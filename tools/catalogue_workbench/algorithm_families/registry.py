@@ -1633,4 +1633,455 @@ FAMILIES = (
                     'Computations, Plenum Press, 1972.',
                     'F. V. Fomin, D. Kratsch, Exact Exponential Algorithms, Springer, 2010.'),
     },
+    {
+        'id': 'maximum-independent-set',
+        'title': 'Maximum independent set by branch and reduce',
+        'summary': ('Finds the largest size of a set of pairwise non-adjacent vertices by taking vertices '
+                    'of degree at most one and otherwise branching on a vertex of largest degree, then '
+                    'decides vertices in increasing order to return the lexicographically smallest '
+                    'maximum set.'),
+        'syllabus': ('adm2-16.2',),
+        'ontology_classes': ('AlgorithmFamily', 'GraphInput', 'ExponentialExactSolver', 'PureFunction',
+                             'Deterministic'),
+        'contract': {
+            'inputs': 'n: int; edges: a tuple of undirected (u, v) int pairs.',
+            'outputs': "('ok', chosen) with chosen a sorted tuple of vertices.",
+            'preconditions': ('n >= 0; endpoints in 0..n-1; no self-loops; repeats allowed.',),
+            'postconditions': ('No edge has both ends in chosen, and no larger such set exists.',
+                               'chosen is the smallest such tuple in lexicographic order.'),
+            'failure': "('reject', 'invalid-input') for malformed input or a self-loop.",
+            'ties': 'Among maximum independent sets the lexicographically smallest sorted tuple is returned.',
+            'arithmetic': 'Integer set operations only.',
+            'effects': PURE,
+            'termination': ('Every branch or reduction removes at least one vertex from the remaining set; '
+                            'the self-reduction makes at most n + 1 searches.'),
+            'resources': 'Exponential in n in the worst case. ' + CHECK_LIMIT,
+        },
+        'domain': {'description': ('All 33868 simple graphs on 0..6 vertices (edges u < v in increasing '
+                                   'order); all 259 sequences of 0..3 edges on 3 vertices over the 6 ordered '
+                                   'pairs u != v; five malformed inputs.'),
+                   'case_count': 34132},
+        'implementation': ('sources/independent_set.py', 'maximum_independent_set'),
+        'reference': ('references/independent_set.py', 'reference',
+                      'Scans subsets by decreasing size in lexicographic order and returns the first '
+                      'independent one; no branching or reduction rules.'),
+        'mutants': (
+            ('greedy-least-degree', 'Takes a vertex of least remaining degree and drops its neighbours, '
+             'without branching; on the domain it also misses the largest size.'),
+            ('takes-degree-two', 'Also takes vertices of degree two without branching, which is not '
+             'always safe.'),
+            ('branch-keeps-neighbours', 'The branch that takes a vertex forgets to remove its neighbours.'),
+        ),
+        'sources': ('R. E. Tarjan, A. E. Trojanowski, Finding a maximum independent set, SIAM Journal on '
+                    'Computing 6(3), 1977.',
+                    'F. V. Fomin, D. Kratsch, Exact Exponential Algorithms, Springer, 2010, Chapter 1.'),
+    },
+    {
+        'id': 'edge-colouring-backtracking',
+        'title': 'Minimum edge colouring by backtracking',
+        'summary': ('Colours the edges of an undirected graph so that edges sharing an endpoint differ, '
+                    'with as few colours as possible, by backtracking over edges in order with budgets '
+                    'from the largest degree upwards; returns the lexicographically smallest such '
+                    'colouring.'),
+        'syllabus': ('adm2-16.8',),
+        'ontology_classes': ('AlgorithmFamily', 'GraphInput', 'ExponentialExactSolver', 'PureFunction',
+                             'Deterministic'),
+        'contract': {
+            'inputs': 'n: int; edges: a tuple of undirected (u, v) int pairs.',
+            'outputs': ("('ok', colouring) with one (u, v, colour) triple per distinct edge, u < v, in "
+                        'increasing order of (u, v); colours are 0..k-1 where k is the chromatic index.'),
+            'preconditions': ('n >= 0; endpoints in 0..n-1; no self-loops; repeats and either orientation '
+                              'name one edge.',),
+            'postconditions': ('Edges sharing an endpoint have different colours, and no proper edge '
+                               'colouring uses fewer colours.',
+                               'The colour sequence is the smallest such sequence in lexicographic order.'),
+            'failure': "('reject', 'invalid-input') for malformed input or a self-loop.",
+            'ties': 'Among minimum edge colourings the lexicographically smallest colour sequence is returned.',
+            'arithmetic': 'Integer indexing only.',
+            'effects': PURE,
+            'termination': ('Each budget is a finite search; the largest degree plus one always succeeds '
+                            "(Vizing's theorem), so at most two budgets are tried."),
+            'resources': 'Exponential in the number of edges in the worst case. ' + CHECK_LIMIT,
+        },
+        'domain': {'description': ('All 1100 simple graphs on 0..5 vertices; all 4944 graphs on 6 vertices '
+                                   'with at most 5 edges; all 259 sequences of 0..3 edges on 3 vertices over '
+                                   'the 6 ordered pairs u != v; five malformed inputs.'),
+                   'case_count': 6308},
+        'implementation': ('sources/edge_colouring.py', 'edge_colouring'),
+        'reference': ('references/edge_colouring.py', 'reference',
+                      'For k = 0, 1, ... tries every colour vector over the edges in lexicographic order; '
+                      'no degree bound or pruning.'),
+        'mutants': (
+            ('first-fit-greedy', 'Gives each edge the smallest free colour without backtracking, so it can '
+             'use more colours than needed.'),
+            ('clash-on-first-endpoint', 'Treats edges as clashing only when they share their smaller '
+             'endpoint.'),
+            ('colours-in-input-order', 'Colours edges in order of first appearance instead of increasing '
+             'order.'),
+        ),
+        'sources': ('S. W. Golomb, L. D. Baumert, Backtrack programming, Journal of the ACM 12(4), 1965.',
+                    'V. G. Vizing, On an estimate of the chromatic class of a p-graph, Diskretnyi Analiz 3, '
+                    '1964.'),
+    },
+    {
+        'id': 'graph-isomorphism-refinement',
+        'title': 'Graph isomorphism by colour refinement and backtracking',
+        'summary': ('Decides whether two graphs on the same vertices are isomorphic by refining a shared '
+                    'vertex colouring and then backtracking only over same-coloured targets; returns the '
+                    'lexicographically smallest isomorphism or reports that none exists.'),
+        'syllabus': ('adm2-16.9',),
+        'ontology_classes': ('AlgorithmFamily', 'GraphInput', 'ExponentialExactSolver', 'PureFunction',
+                             'Deterministic'),
+        'contract': {
+            'inputs': 'n: int; first, second: tuples of undirected (u, v) int pairs.',
+            'outputs': ("('ok', image) with image[v] the vertex of second matched to v; ('not-isomorphic', "
+                        'None) when no isomorphism exists.'),
+            'preconditions': ('n >= 0; endpoints in 0..n-1; no self-loops; repeats and either orientation '
+                              'name one edge.',),
+            'postconditions': ('image is a permutation of 0..n-1 and {u, v} is an edge of first exactly '
+                               'when {image[u], image[v]} is an edge of second.',
+                               'image is the smallest such permutation in lexicographic order.'),
+            'failure': ("('reject', 'invalid-input') for malformed input or a self-loop; ('not-isomorphic', "
+                        'None) when the graphs differ.'),
+            'ties': 'Among isomorphisms the lexicographically smallest image tuple is returned.',
+            'arithmetic': 'Integer indexing and sorting only.',
+            'effects': PURE,
+            'termination': ('Each refinement round either adds a colour or stops, at most 2n rounds; the '
+                            'search extends the map by one vertex per level.'),
+            'resources': 'Exponential in n in the worst case. ' + CHECK_LIMIT,
+        },
+        'domain': {'description': ('Every ordered pair of simple graphs on the same 0..4 vertices (4166); for '
+                                   'each of the 1024 simple graphs on 5 vertices, three partners: its image '
+                                   'under a rotation, under a reflection, and the graph with pairs (0,1) and '
+                                   '(2,3) toggled (3072); every pair of sequences of 0..2 edges on 3 '
+                                   'vertices over the 6 ordered pairs u != v (1849); six malformed inputs.'),
+                   'case_count': 9093},
+        'implementation': ('sources/graph_isomorphism.py', 'isomorphism'),
+        'reference': ('references/graph_isomorphism.py', 'reference',
+                      'Tries every permutation in lexicographic order and compares mapped edge sets; no '
+                      'colouring or pruning.'),
+        'mutants': (
+            ('skips-adjacency-check', 'Returns the first colour-respecting bijection without checking '
+             'edges.'),
+            ('unsorted-neighbour-colours', 'Refines by neighbour colours in vertex order, which is not '
+             'invariant under relabelling, so isomorphic graphs can be rejected.'),
+            ('returns-inverse-map', 'Returns the map from second to first instead.'),
+        ),
+        'sources': ('B. Weisfeiler, A. A. Leman, The reduction of a graph to canonical form and the algebra '
+                    'which appears therein, Nauchno-Technicheskaya Informatsia 2(9), 1968.',
+                    'R. C. Read, D. G. Corneil, The graph isomorphism disease, Journal of Graph Theory 1(4), '
+                    '1977.',
+                    'B. D. McKay, A. Piperno, Practical graph isomorphism, II, Journal of Symbolic '
+                    'Computation 60, 2014.'),
+    },
+    {
+        'id': 'feedback-vertex-set-branching',
+        'title': 'Minimum feedback vertex set by branching on cycles',
+        'summary': ('Finds the least number of vertices whose removal leaves an undirected graph without '
+                    'cycles by setting aside vertices of degree at most one and branching over the '
+                    'vertices of a found cycle, then returns the lexicographically smallest minimum set.'),
+        'syllabus': ('adm2-16.11',),
+        'ontology_classes': ('AlgorithmFamily', 'GraphInput', 'ExponentialExactSolver', 'PureFunction',
+                             'Deterministic'),
+        'contract': {
+            'inputs': 'n: int; edges: a tuple of undirected (u, v) int pairs.',
+            'outputs': "('ok', removed) with removed a sorted tuple of vertices.",
+            'preconditions': ('n >= 0; endpoints in 0..n-1; no self-loops; repeats and either orientation '
+                              'name one edge, so the graph is simple.',),
+            'postconditions': ('Removing removed leaves a forest, and no smaller set does.',
+                               'removed is the smallest such tuple in lexicographic order.'),
+            'failure': "('reject', 'invalid-input') for malformed input or a self-loop.",
+            'ties': 'Among minimum feedback vertex sets the lexicographically smallest sorted tuple is returned.',
+            'arithmetic': 'Integer set operations only.',
+            'effects': PURE,
+            'termination': ('Each branch removes a vertex under a decreasing budget; the cycle walk visits a '
+                            'new vertex at every step until it closes.'),
+            'resources': ('At most n^k branches per search for minimum size k, since a cycle has at most n '
+                          'vertices: exponential in k. ') + CHECK_LIMIT,
+        },
+        'domain': {'description': ('All 33868 simple graphs on 0..6 vertices (edges u < v in increasing '
+                                   'order); all 259 sequences of 0..3 edges on 3 vertices over the 6 ordered '
+                                   'pairs u != v; five malformed inputs.'),
+                   'case_count': 34132},
+        'implementation': ('sources/feedback_vertex_set.py', 'minimum_feedback_vertex_set'),
+        'reference': ('references/feedback_vertex_set.py', 'reference',
+                      'Scans subsets by increasing size in lexicographic order and tests the rest for being '
+                      'a forest by counting edges and components; no cycle search.'),
+        'mutants': (
+            ('branches-on-one-cycle-vertex', 'Tries only the first allowed vertex of each found cycle.'),
+            ('sets-aside-degree-two', 'Also sets aside vertices of degree two, which can lie on cycles.'),
+            ('greedy-largest-degree', 'Removes a vertex of largest degree while a cycle remains; on the '
+             'domain it also misses the least size.'),
+        ),
+        'sources': ('R. G. Downey, M. R. Fellows, Parameterized Complexity, Springer, 1999.',
+                    'M. Cygan, F. V. Fomin, L. Kowalik, D. Lokshtanov, D. Marx, M. Pilipczuk, M. Pilipczuk, '
+                    'S. Saurabh, Parameterized Algorithms, Springer, 2015, Chapter 3.'),
+    },
+    {
+        'id': 'minimum-bisection-branch-and-bound',
+        'title': 'Minimum bisection by branch and bound',
+        'summary': ('Splits the vertices of an undirected graph into halves of sizes floor(n/2) and '
+                    'ceil(n/2) cutting as few edges as possible, by assigning vertices in order with a '
+                    'lower bound on the cut; returns the least cut with the lexicographically smallest '
+                    'smaller half.'),
+        'syllabus': ('adm2-16.6',),
+        'ontology_classes': ('AlgorithmFamily', 'GraphInput', 'ExponentialExactSolver', 'PureFunction',
+                             'Deterministic'),
+        'contract': {
+            'inputs': 'n: int; edges: a tuple of undirected (u, v) int pairs.',
+            'outputs': ("('ok', (cut, side)) with side a sorted tuple of floor(n/2) vertices and cut the "
+                        'number of distinct edges with exactly one end in side.'),
+            'preconditions': ('n >= 0; endpoints in 0..n-1; no self-loops; repeats and either orientation '
+                              'name one edge.',),
+            'postconditions': ('No side of floor(n/2) vertices cuts fewer edges.',
+                               'side is the smallest such tuple in lexicographic order.'),
+            'failure': "('reject', 'invalid-input') for malformed input or a self-loop.",
+            'ties': 'Among least cuts the lexicographically smallest side is returned.',
+            'arithmetic': 'Integer bit-mask operations and counts only.',
+            'effects': PURE,
+            'termination': 'The search tree has depth n and two children per node.',
+            'resources': 'O(2^n * n) time in the worst case. ' + CHECK_LIMIT,
+        },
+        'domain': {'description': ('All 33868 simple graphs on 0..6 vertices (edges u < v in increasing '
+                                   'order); all 259 sequences of 0..3 edges on 3 vertices over the 6 ordered '
+                                   'pairs u != v; five malformed inputs.'),
+                   'case_count': 34132},
+        'implementation': ('sources/graph_bisection.py', 'minimum_bisection'),
+        'reference': ('references/graph_bisection.py', 'reference',
+                      'Scans every choice of floor(n/2) vertices in lexicographic order and keeps the first '
+                      'least cut; no bound.'),
+        'mutants': (
+            ('keeps-last-least-cut', 'Replaces the best side on equal cuts, returning the largest side in '
+             'lexicographic order.'),
+            ('other-side-unbounded', 'Never limits the size of the other side, so side may end smaller.'),
+            ('bound-takes-larger-count', 'The bound counts the larger of each vertex\'s two edge counts, '
+             'which can abandon the least cut.'),
+        ),
+        'sources': ('A. H. Land, A. G. Doig, An automatic method of solving discrete programming problems, '
+                    'Econometrica 28(3), 1960.',
+                    'M. R. Garey, D. S. Johnson, L. Stockmeyer, Some simplified NP-complete graph problems, '
+                    'Theoretical Computer Science 1(3), 1976.'),
+    },
+    {
+        'id': 'maximum-set-packing',
+        'title': 'Maximum set packing by memoized branching',
+        'summary': ('Chooses as many pairwise disjoint sets as possible from a sequence of sets by a '
+                    'memoized take-or-skip recursion over positions and used elements, preferring to take '
+                    'on ties; returns the lexicographically smallest maximum choice of positions.'),
+        'syllabus': ('adm2-18.2',),
+        'ontology_classes': ('AlgorithmFamily', 'SetInput', 'ExponentialExactSolver', 'PreservesOriginalIndex',
+                             'PureFunction', 'Deterministic'),
+        'contract': {
+            'inputs': 'universe: int u naming elements 0..u-1; sets: a tuple of strictly increasing int tuples.',
+            'outputs': "('ok', positions) with the sorted positions of a maximum packing.",
+            'preconditions': ('u >= 0; every element lies in 0..u-1; each set is strictly increasing.',),
+            'postconditions': ('The chosen sets are pairwise disjoint and no larger choice is; an empty set '
+                               'is disjoint from every set.',
+                               'positions is the smallest such tuple in lexicographic order.'),
+            'failure': "('reject', 'invalid-input') for malformed input.",
+            'ties': 'Among maximum packings the lexicographically smallest tuple of positions is returned.',
+            'arithmetic': 'Integer bit-mask operations only.',
+            'effects': PURE,
+            'termination': 'Each call moves to the next position; results are memoized per call.',
+            'resources': 'O(m * 2^u) memo entries for m sets over u elements. ' + CHECK_LIMIT,
+        },
+        'domain': {'description': ('For universe sizes 0..3, every sequence of 0..5 sets, each any subset of the '
+                                   'universe (38883); for universe size 4, every sequence of 0..3 subsets '
+                                   '(4369); seven malformed inputs.'),
+                   'case_count': 43259},
+        'implementation': ('sources/set_packing.py', 'maximum_set_packing'),
+        'reference': ('references/set_packing.py', 'reference',
+                      'Scans position subsets by decreasing size in lexicographic order and returns the first '
+                      'pairwise disjoint one; no memoization or bit masks.'),
+        'mutants': (
+            ('greedy-smallest-sets', 'Takes sets in order of size when they fit; on the domain it also misses '
+             'the largest packing.'),
+            ('checks-last-taken-only', 'Checks a set only against the most recently taken set.'),
+            ('skips-on-ties', 'Prefers skipping when both choices give equal sizes, returning a larger '
+             'tuple in lexicographic order.'),
+        ),
+        'sources': ('R. M. Karp, Reducibility among combinatorial problems, in Complexity of Computer '
+                    'Computations, Plenum Press, 1972.',
+                    'F. V. Fomin, D. Kratsch, Exact Exponential Algorithms, Springer, 2010.'),
+    },
+    {
+        'id': 'shortest-common-superstring',
+        'title': 'Shortest common superstring by dynamic programming over orders',
+        'summary': ('Finds a shortest string containing every given string by dropping contained strings '
+                    'and merging the rest with largest overlaps in every order through a dynamic programme '
+                    'over subsets; returns the lexicographically smallest shortest superstring.'),
+        'syllabus': ('adm2-18.9',),
+        'ontology_classes': ('AlgorithmFamily', 'StringInput', 'ExponentialExactSolver', 'PureFunction',
+                             'Deterministic'),
+        'contract': {
+            'inputs': 'strings: a tuple of str.',
+            'outputs': "('ok', text) with text a shortest string containing every input as a substring.",
+            'preconditions': ('strings is a tuple whose elements are exactly of type str.',),
+            'postconditions': ('Every input string occurs in text as a contiguous substring, and no shorter '
+                               "string has this property; () and ('',) give ''.",
+                               'text is the smallest such string in Python string order.'),
+            'failure': "('reject', 'invalid-input') for malformed input.",
+            'ties': 'Among shortest superstrings the smallest in Python string order is returned.',
+            'arithmetic': 'String comparison and slicing only.',
+            'effects': PURE,
+            'termination': 'One pass over subsets in increasing order, each extended by strings not in it.',
+            'resources': 'O(2^m * m^2) merges of strings for m strings after the containment pass. '
+                         + CHECK_LIMIT,
+        },
+        'domain': {'description': ('Every tuple of 0..3 strings over {a, b} of length 0..3 (3616); every tuple '
+                                   'of 4 strings over {a, b} of length 1..3 (38416); every pair of strings over '
+                                   '{a, b, c} of length 1..3 containing a c (1325); five malformed inputs.'),
+                   'case_count': 43362},
+        'implementation': ('sources/common_superstring.py', 'shortest_common_superstring'),
+        'reference': ('references/common_superstring.py', 'reference',
+                      'Enumerates strings over the input characters by length in lexicographic order and '
+                      'returns the first containing every input; no overlaps or dynamic programme.'),
+        'mutants': (
+            ('keeps-contained-strings', 'Skips the containment pass, so contained strings are merged too.'),
+            ('greedy-largest-overlap', 'Repeatedly merges the pair with the largest overlap; on the domain it '
+             'also misses the shortest length.'),
+            ('first-shortest-kept', 'Keeps the first shortest merge instead of the smallest one.'),
+        ),
+        'sources': ('J. Gallant, D. Maier, J. A. Storer, On finding minimal length superstrings, Journal of '
+                    'Computer and System Sciences 20(1), 1980.',
+                    'D. Gusfield, Algorithms on Strings, Trees, and Sequences, Cambridge University Press, '
+                    '1997.',
+                    'M. Held, R. M. Karp, A dynamic programming approach to sequencing problems, Journal of '
+                    'the SIAM 10(1), 1962.'),
+    },
+    {
+        'id': 'dfa-minimization-hopcroft',
+        'title': "Finite automaton minimization by Hopcroft's refinement",
+        'summary': ('Minimizes a complete deterministic finite automaton by dropping unreachable states and '
+                    "refining the accepting split with Hopcroft's work list, then numbers the classes "
+                    'breadth-first from the start, which makes the minimal automaton canonical.'),
+        'syllabus': ('adm2-18.7',),
+        'ontology_classes': ('AlgorithmFamily', 'GraphInput', 'PolynomialTime', 'PureFunction',
+                             'Deterministic'),
+        'contract': {
+            'inputs': ('transitions: a tuple of n rows, each a tuple of k next states; accepting: a tuple of '
+                       'n bools; the start state is 0.'),
+            'outputs': ("('ok', (table, final)) for the minimal automaton, states numbered breadth-first from "
+                        'the start following symbols in increasing order.'),
+            'preconditions': ('n >= 1, k >= 1, every row has k entries in 0..n-1, and accepting has n bools.',),
+            'postconditions': ('The result accepts exactly the words the input accepts, and no complete '
+                               'deterministic automaton with fewer states does.',
+                               'States are numbered breadth-first, so inputs accepting the same words give '
+                               'equal results.'),
+            'failure': "('reject', 'invalid-input') for malformed input.",
+            'ties': 'Not applicable: the minimal automaton is unique up to renaming and the numbering is fixed.',
+            'arithmetic': 'Integer indexing and set operations only.',
+            'effects': PURE,
+            'termination': 'Every split adds a block, at most n blocks, and each work-list entry is taken once.',
+            'resources': ('O(k * n^2) element operations per work-list entry in this direct form, which keeps '
+                          'no inverse transitions. ' + CHECK_LIMIT),
+        },
+        'domain': {'description': ('Every automaton with 1..3 states over 1 or 2 symbols, with every transition '
+                                   'table and accepting set (6132); every automaton with 4 states over 1 symbol '
+                                   '(4096); seven malformed inputs.'),
+                   'case_count': 10235},
+        'implementation': ('sources/dfa_minimization.py', 'minimize'),
+        'reference': ('references/dfa_minimization.py', 'reference',
+                      'Groups reachable states by their answers on every word of length at most n and builds '
+                      'the breadth-first quotient; no partition refinement.'),
+        'mutants': (
+            ('drops-split-off-work-list', 'When a block not on the work list splits, adds neither half.'),
+            ('keeps-unreachable-states', 'Skips the reachability pass and lists unreachable classes too.'),
+            ('numbers-by-smallest-state', 'Numbers classes by their smallest state instead of breadth-first.'),
+        ),
+        'sources': ('J. E. Hopcroft, An n log n algorithm for minimizing states in a finite automaton, in '
+                    'Theory of Machines and Computations, Academic Press, 1971.',
+                    'T. Knuutila, Re-describing an algorithm by Hopcroft, Theoretical Computer Science 250, '
+                    '2001.',
+                    'E. F. Moore, Gedanken-experiments on sequential machines, in Automata Studies, Princeton '
+                    'University Press, 1956.'),
+    },
+    {
+        'id': 'number-theoretic-transform',
+        'title': 'Discrete Fourier transform modulo 17 by radix-2 Cooley-Tukey',
+        'summary': ('Computes the discrete Fourier transform over the integers modulo 17, with root of unity '
+                    '3^(16/n), for lengths 1, 2, 4, 8 and 16 by bit-reversed reordering and stages of '
+                    'butterflies; exact integer arithmetic throughout.'),
+        'syllabus': ('adm2-13.11',),
+        'ontology_classes': ('AlgorithmFamily', 'SequenceInput', 'NumericInput', 'ExactIntegerArithmetic',
+                             'PolynomialTime', 'PureFunction', 'Deterministic'),
+        'contract': {
+            'inputs': 'values: a tuple of int in 0..16.',
+            'outputs': ("('ok', spectrum) with spectrum[j] = sum of values[i] * w^(i*j) mod 17, "
+                        'w = 3^(16/n) mod 17, n = len(values).'),
+            'preconditions': ('Every value lies in 0..16.', 'n is 1, 2, 4, 8 or 16.'),
+            'postconditions': ('spectrum has length n and every entry lies in 0..16.',
+                               'spectrum equals the transform defined above, entry by entry.'),
+            'failure': ("Checked in this order: ('reject', 'invalid-input') when values is not a tuple of int "
+                        "in 0..16; ('reject', 'unsupported-length') for any other length."),
+            'ties': 'Not applicable: the transform is a function.',
+            'arithmetic': INTEGERS + ' All values are reduced modulo 17.',
+            'effects': PURE,
+            'termination': 'log2(n) stages of n/2 butterflies each.',
+            'resources': 'O(n log n) multiplications modulo 17. ' + CHECK_LIMIT,
+        },
+        'domain': {'description': ('Every vector of length 1, 2 and 4 over 0..16 (83827); every vector of length '
+                                   '8 over {0, 1, 16} (6561); length-16 vectors over {0, 1} with at most two '
+                                   'ones (137) and with one value 2..16 at one position (240); nine malformed '
+                                   'or unsupported inputs.'),
+                   'case_count': 90774},
+        'implementation': ('sources/number_theoretic_transform.py', 'number_theoretic_transform'),
+        'reference': ('references/number_theoretic_transform.py', 'reference',
+                      'Evaluates the defining sum directly with powers by repeated multiplication; no '
+                      'reordering or butterflies.'),
+        'mutants': (
+            ('no-bit-reversal', 'Omits the bit-reversed reordering of the input.'),
+            ('inverse-root', 'Uses the inverse root of unity, giving the unscaled inverse transform.'),
+            ('twiddle-not-advanced', 'Never advances the butterfly factor within a stage.'),
+        ),
+        'sources': ('J. W. Cooley, J. W. Tukey, An algorithm for the machine calculation of complex Fourier '
+                    'series, Mathematics of Computation 19(90), 1965.',
+                    'J. M. Pollard, The fast Fourier transform in a finite field, Mathematics of Computation '
+                    '25(114), 1971.'),
+    },
+    {
+        'id': 'civil-date-day-number',
+        'title': 'Day number and weekday of a Gregorian date',
+        'summary': ('Converts a proleptic Gregorian date to its day count from 1970-01-01 and its ISO '
+                    'weekday by the era method: a year starting in March, 400-year eras and a linear month '
+                    'formula; invalid months and days are refused.'),
+        'syllabus': ('adm2-14.8',),
+        'ontology_classes': ('AlgorithmFamily', 'NumericInput', 'ExactIntegerArithmetic', 'PolynomialTime',
+                             'PureFunction', 'Deterministic'),
+        'contract': {
+            'inputs': 'year, month, day: int, astronomical year numbering (year 0 is 1 BC).',
+            'outputs': ("('ok', (days, weekday)) with days counted from 1970-01-01 (negative before it) and "
+                        'weekday 1 (Monday) to 7 (Sunday).'),
+            'preconditions': ('month in 1..12 and day in 1..length of that month in that year, with '
+                              'Gregorian leap years (divisible by 4, except centuries not divisible by 400).',),
+            'postconditions': ('Consecutive valid dates have consecutive day numbers, and 1970-01-01 is day 0.',
+                               'weekday is (days + 3) mod 7 + 1, so 1970-01-01 is a Thursday.'),
+            'failure': ("Checked in this order: ('reject', 'invalid-input') when an argument is not an int; "
+                        "('reject', 'invalid-date') for a month or day outside the calendar."),
+            'ties': 'Not applicable: the conversion is a function.',
+            'arithmetic': INTEGERS + ' Floor division and modulo for negative years.',
+            'effects': PURE,
+            'termination': 'A fixed sequence of integer operations; no loops.',
+            'resources': 'O(1) integer operations on numbers of the size of the inputs. ' + CHECK_LIMIT,
+        },
+        'domain': {'description': ('For 148 years (every year within 2 of a multiple of 100 from -400 to 2400, and '
+                                   '1969..1971), every month 0..13 with every day 0..32 (68376); four '
+                                   'malformed inputs.'),
+                   'case_count': 68380},
+        'implementation': ('sources/civil_date.py', 'days_from_civil'),
+        'reference': ('references/civil_date.py', 'reference',
+                      'Counts days from year 1 with a leap-year count and a month table; the weekday comes '
+                      "from Zeller's congruence; no era or month formula."),
+        'mutants': (
+            ('no-400-year-exception', 'Treats every century year as common, refusing 29 February 2000.'),
+            ('c-style-era-rounding', 'Keeps the C idiom for truncating division under floor division, '
+             'which is wrong for negative years.'),
+            ('february-in-shifted-year', 'Assigns February to the calendar year instead of the year shifted '
+             'to start in March.'),
+        ),
+        'sources': ('H. Hinnant, chrono-Compatible Low-Level Date Algorithms, 2013.',
+                    'E. M. Reingold, N. Dershowitz, Calendrical Calculations, 3rd ed., Cambridge University '
+                    'Press, 2008.',
+                    'Chr. Zeller, Kalender-Formeln, Acta Mathematica 9, 1887.'),
+    },
 )
