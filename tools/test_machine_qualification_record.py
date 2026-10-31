@@ -106,6 +106,8 @@ class Summary(unittest.TestCase):
         text = record.table(summary)
         self.assertEqual(text.splitlines()[0], "# Paired timing against GCC -O2")
         self.assertNotIn("alibrated paired timing", text)
+        self.assertIn("**uncalibrated**. The recording machine, its load, compiler and call ABI only.", text)
+        self.assertNotIn("This machine", text)  # the table is read on other machines
         self.assertIn("| withheld; uncalibrated observation 0.500000 [", text)
         self.assertIn("| improved 0.500000 [", text)
         self.assertIn("each ratio there is shown only as an uncalibrated observation", text)
@@ -271,7 +273,7 @@ class Campaign(unittest.TestCase):
                          (campaign["date"], campaign["sources_sha256"]))
         text = (self.out / "summary.md").read_text()
         self.assertTrue(text.startswith("# Paired timing against GCC -O2\n"))
-        self.assertIn("This machine, load, compiler and call ABI only", text)
+        self.assertIn("The recording machine, its load, compiler and call ABI only", text)
         self.assertIn("`add64-x86`", text)
 
     def test_an_uncalibrated_mode_withholds_its_classifications(self):

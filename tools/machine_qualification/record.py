@@ -517,7 +517,7 @@ def table(summary: dict) -> str:
     env, protocol = summary["environment"], summary["protocol"]
     modes = [mode for mode in MODES if mode in summary["calibration"]]
     lines = ["# Paired timing against GCC -O2", "",
-             f"- Status: **{summary['status']}**. This machine, load, compiler and call ABI only.",
+             f"- Status: **{summary['status']}**. The recording machine, its load, compiler and call ABI only.",
              f"- CPU: {env['cpu']}, {env['logical_cpus']} logical CPUs; sessions pinned to {env['pinned_cpu']}, "
              f"the recorder to {env.get('recorder_cpus')}; scheduling {env.get('scheduling', 'default')}; "
              f"flags {', '.join(env['timing_flags']) or 'none reported'}; governor {env['governor']}.",

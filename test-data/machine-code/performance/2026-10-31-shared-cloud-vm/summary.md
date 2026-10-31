@@ -1,6 +1,6 @@
 # Paired timing against GCC -O2
 
-- Status: **uncalibrated**. This machine, load, compiler and call ABI only.
+- Status: **uncalibrated**. The recording machine, its load, compiler and call ABI only.
 - CPU: Intel(R) Xeon(R) Processor @ 2.80GHz, 2 logical CPUs; sessions pinned to 1, the recorder to [0]; scheduling SCHED_FIFO priority 1; flags constant_tsc, hypervisor, nonstop_tsc, tsc_known_freq; governor not exposed.
 - Kernel 6.18.44-fc-v185; gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0; Python 3.13.18.
 - Load average 0.80, 0.94, 0.94 at the start and 1.55, 1.19, 1.03 at the end.
