@@ -1,10 +1,27 @@
-"""Library kernels that realize machine-word idioms: each problem states the idiom's meaning, not its trick.
+"""Library kernels that realize machine-word idioms, each problem proved equal to a reference written from its meaning.
 
 Each kernel below was proposed for one idiom of `test-data/machine-code/idioms` and admitted through the library
-route (checker verdict at the recorded cost, `library add`, the calling-convention gate). These tests check what
-the library check does not: that every problem agrees with a reference written here from the meaning, that the
-kernel computes the idiom sides it is recorded as realizing (Z3), that its problem text is not the idiom's own
-text, that it is recorded as a proposal, and that no other entry for the same ISA computes the same results.
+route (checker verdict at the recorded cost, `library add`, the calling-convention gate). The library check proves
+that the bytes compute the problem. These tests check what it does not:
+
+- that every problem equals a reference written here from the operation's meaning, proved with Z3 over all inputs
+  (unknown fails). The references use exact 65- and 130-bit integers, a test per byte or lane, the table of the 64
+  positions of the rightmost 0-bit, and a count of the 64 bits. A Python reference on fixed vectors runs first, as a
+  fast filter only;
+- that the kernel computes the idiom sides it is recorded as realizing (Z3), and never the refuted side of a
+  negative control;
+- which problem outputs are written as an idiom side up to commuted operands, 0 - ~e written for e + 1, and a select
+  on c == 0 written as the select on c with its branches swapped;
+- that each kernel is recorded as a proposal, and that no other entry for the same ISA computes the same results.
+
+Twenty-one problems are written from the meaning. Some of them coincide with an idiom side that itself states the
+meaning, and the bytes do not compute the idiom's other side: the two conditional-negate problems are the idiom's lhs
+up to the select rewrite, and output 1 of the four carry and borrow problems is the idiom's lhs read with the
+carry-in as c & 1. Four problems are not written from the meaning (`WRITTEN_AS_THE_OTHER_SIDE`): the rightmost-0-bit
+mask and the zero-or-power-of-two test, on each ISA, state the idiom's rhs up to commuted operands and 0 - ~x for
+x + 1. The meaning-level statements used here, the 64-case table and the bit count, exceed profile 2's limit of 64
+nodes per output. Their bytes compute the idiom's lhs, so for these four the checker verdict re-decides the
+catalogue identity lhs == rhs, and only the Z3 proof against the meaning reference ties them to the meaning.
 
 Run from the repository root:
     python3 -B -m unittest discover -s tools/catalogue_workbench/tests -t tools/catalogue_workbench \
@@ -91,6 +108,112 @@ def packed_u16x4_subtract(x, y):
     return sum((((x >> (16 * i)) - (y >> (16 * i))) & 0xFFFF) << (16 * i) for i in range(4))
 
 
+# ---------------------------------------------------------------- the same meanings in Z3, over all inputs
+# Each takes the z3 module, a context and 64-bit inputs, and returns one 64-bit term per problem output.
+
+def _word(z3, context, value):
+    return z3.BitVecVal(value, 64, ctx=context)
+
+
+def _flag(z3, context, condition):
+    return z3.If(condition, _word(z3, context, 1), _word(z3, context, 0))
+
+
+def lowest_clear_and_below_z3(z3, context, x):
+    """Bit i is the rightmost 0-bit exactly when bits 0..i-1 of x are 1 and bit i is 0; the result then has bits
+    0..i set. One case per position, all ones when no bit is clear."""
+    result = _word(z3, context, M)
+    for i in range(64):
+        low = (1 << (i + 1)) - 1
+        result = z3.If(x & low == (1 << i) - 1, _word(z3, context, low), result)
+    return (result,)
+
+
+def zero_or_power_of_two_z3(z3, context, x):
+    """At most one of the 64 bits of x is set: the bits, counted."""
+    count = z3.Sum([z3.ZeroExt(63, z3.Extract(i, i, x)) for i in range(64)])
+    return (_flag(z3, context, z3.ULE(count, 1)),)
+
+
+def conditional_negate_z3(z3, context, x, f):
+    return (z3.If(f != 0, -x, x),)
+
+
+def transfer_of_sign_z3(z3, context, x, y):
+    """The magnitude of x as an exact integer, with the sign of y, modulo 2^64."""
+    wide = z3.SignExt(1, x)
+    magnitude = z3.If(wide < 0, -wide, wide)
+    return (z3.Extract(63, 0, z3.If(y < 0, -magnitude, magnitude)),)
+
+
+def compare_signed_z3(z3, context, x, y):
+    return (_flag(z3, context, x > y) - _flag(z3, context, x < y),)
+
+
+def compare_unsigned_z3(z3, context, x, y):
+    return (_flag(z3, context, z3.UGT(x, y)) - _flag(z3, context, z3.ULT(x, y)),)
+
+
+def signed_minimum_z3(z3, context, x, y):
+    return (z3.If(y < x, y, x),)
+
+
+def signed_difference_or_zero_z3(z3, context, x, y):
+    """The exact difference x - y, clipped at zero, modulo 2^64."""
+    difference = z3.SignExt(1, x) - z3.SignExt(1, y)
+    return (z3.If(difference >= 0, z3.Extract(63, 0, difference), _word(z3, context, 0)),)
+
+
+def clamp_unsigned_z3(z3, context, x, lo, hi):
+    raised = z3.If(z3.UGE(x, lo), x, lo)
+    return (z3.If(z3.ULE(raised, hi), raised, hi),)
+
+
+def add_with_carry_z3(z3, context, x, y, c):
+    """x + y + b, b the low bit of c, as an exact 130-bit sum: its low word and the word above it."""
+    total = z3.ZeroExt(66, x) + z3.ZeroExt(66, y) + z3.ZeroExt(129, z3.Extract(0, 0, c))
+    return z3.Extract(63, 0, total), z3.Extract(127, 64, total)
+
+
+def subtract_with_borrow_z3(z3, context, x, y, c):
+    """x - y - b, b the low bit of c, as an exact 130-bit difference: its low word and whether it is negative."""
+    total = z3.ZeroExt(66, x) - z3.ZeroExt(66, y) - z3.ZeroExt(129, z3.Extract(0, 0, c))
+    return z3.Extract(63, 0, total), _flag(z3, context, total < 0)
+
+
+def signed_add_overflow_z3(z3, context, x, y):
+    """The exact 130-bit sum of x and y read as signed lies outside [-2^63, 2^63)."""
+    total = z3.SignExt(66, x) + z3.SignExt(66, y)
+    return (_flag(z3, context, z3.Or(total < -H, total >= H)),)
+
+
+def contains_zero_byte_z3(z3, context, x):
+    return (_flag(z3, context, z3.Or([z3.Extract(8 * i + 7, 8 * i, x) == 0 for i in range(8)])),)
+
+
+def packed_u16x4_subtract_z3(z3, context, x, y):
+    return (z3.Concat(*[z3.Extract(16 * i + 15, 16 * i, x) - z3.Extract(16 * i + 15, 16 * i, y)
+                        for i in reversed(range(4))]),)
+
+
+Z3_MEANING = {
+    lowest_clear_and_below: lowest_clear_and_below_z3,
+    zero_or_power_of_two: zero_or_power_of_two_z3,
+    conditional_negate: conditional_negate_z3,
+    transfer_of_sign: transfer_of_sign_z3,
+    compare_signed: compare_signed_z3,
+    compare_unsigned: compare_unsigned_z3,
+    signed_minimum: signed_minimum_z3,
+    signed_difference_or_zero: signed_difference_or_zero_z3,
+    clamp_unsigned: clamp_unsigned_z3,
+    add_with_carry: add_with_carry_z3,
+    subtract_with_borrow: subtract_with_borrow_z3,
+    signed_add_overflow: signed_add_overflow_z3,
+    contains_zero_byte: contains_zero_byte_z3,
+    packed_u16x4_subtract: packed_u16x4_subtract_z3,
+}
+
+
 # kernel -> (reference, [(idiom, sides the kernel computes as total functions)])
 REALIZES = {
     "lowest-clear-bit-and-below-mask-x86": (lowest_clear_and_below, [("lowest-clear-bit-and-below-mask", ("lhs", "rhs"))]),
@@ -122,6 +245,44 @@ REALIZES = {
     "contains-zero-byte-rv64i": (contains_zero_byte, [("contains-zero-byte", ("lhs", "rhs"))]),
     "packed-u16x4-subtract-x86": (packed_u16x4_subtract, [("packed-u16x4-subtract", ("lhs", "rhs"))]),
 }
+
+# Problems written as an idiom's rhs, up to the rewrites of `normal_form`, whose bytes compute the idiom's lhs. They
+# are not written from the meaning (see the module docstring); `test_each_problem_is_proved_equal_to_its_meaning`
+# is what ties them to it.
+WRITTEN_AS_THE_OTHER_SIDE = {
+    "lowest-clear-bit-and-below-mask-x86": "lowest-clear-bit-and-below-mask",
+    "lowest-clear-bit-and-below-mask-rv64i": "lowest-clear-bit-and-below-mask",
+    "is-power-of-two-or-zero-x86": "is-power-of-two-or-zero",
+    "is-power-of-two-or-zero-rv64i": "is-power-of-two-or-zero",
+}
+
+# Problems written as an idiom's lhs, which states the meaning itself (a select on f), up to the same rewrites. Their
+# bytes do not compute the idiom's rhs, so the checker verdict is not the catalogue identity.
+WRITTEN_AS_THE_MEANING_SIDE = {
+    "conditional-negate-x86": "conditional-negate",
+    "conditional-negate-rv64i": "conditional-negate",
+}
+
+ZERO, ONE = ["const", "0"], ["const", "1"]
+COMMUTATIVE = ("eq", "and", "or", "xor", "add", "mul")
+
+
+def normal_form(node):
+    """node rewritten by three equalities of the checker's semantics: commutative operands in a fixed order, 0 - ~e
+    as e + 1, and a select on (c == 0) as the select on c with its branches swapped."""
+    if node[0] in ("input", "const"):
+        return node
+    if node[0] in ("shl", "lshr", "ashr"):
+        return [node[0], normal_form(node[1]), node[2]]
+    parts = [normal_form(part) for part in node[1:]]
+    if node[0] == "sub" and parts[0] == ZERO and parts[1][0] == "not":
+        return normal_form(["add", parts[1][1], ONE])
+    if node[0] == "ite" and parts[0][0] == "eq" and ZERO in parts[0][1:]:
+        condition = parts[0][2] if parts[0][1] == ZERO else parts[0][1]
+        return normal_form(["ite", condition, parts[2], parts[1]])
+    if node[0] in COMMUTATIVE:
+        parts = sorted(parts, key=json.dumps)
+    return [node[0]] + parts
 
 EDGES = (0, 1, 2, 3, 0x7F, 0x80, 0xFF, 0x100, 0x7FFF, 0x8000, 0xFFFF, (1 << 32) - 1, 1 << 32, H - 1, H, H + 1,
          M - 1, M, 0x0101010101010101, 0x8080808080808080, 0x8000800080008000, 0x0123456789ABCDEF)
@@ -155,8 +316,31 @@ def kernel(name):
     return json.loads((KERNELS / (name + ".json")).read_text())
 
 
+def meaning_proof(problem, meaning, timeout_ms=60_000):
+    """"proved" when Z3 shows that every output of the problem, in the checker's own encoding (`verify2._ast_smt`),
+    equals the Z3 meaning on all inputs; otherwise a counterexample as {input: value}, or "unknown"."""
+    import z3
+    context = z3.Context()
+    names = {name: z3.BitVec("in_" + name, 64, ctx=context) for name in problem["inputs"]}
+    want = meaning(z3, context, *(names[name] for name in problem["inputs"]))
+    got = [idioms.verify2._ast_smt(z3, output, names, context) for output in problem["outputs"]]
+    if len(got) != len(want):
+        return "unknown"
+    solver = z3.Solver(ctx=context)
+    solver.set(timeout=timeout_ms)
+    solver.add(z3.Or([left != right for left, right in zip(got, want)]))
+    answer = solver.check()
+    if answer == z3.unsat:
+        return "proved"
+    if answer == z3.sat:
+        model = solver.model()
+        return {name: model.eval(value, model_completion=True).as_long() for name, value in names.items()}
+    return "unknown"
+
+
 def reference_disagreements(problem, reference):
-    """Vectors on which the problem's outputs, on the checker's concrete semantics, differ from the reference."""
+    """Fixed vectors on which the problem's outputs, on the checker's concrete semantics, differ from the reference.
+    A fast filter only: agreement here covers these vectors, not every input."""
     wrong = []
     for vector in vectors(len(problem["inputs"])):
         env = dict(zip(problem["inputs"], vector))
@@ -254,34 +438,95 @@ class IdiomKernels(unittest.TestCase):
                 if "search over its own" in value["summary"]:
                     self.assertIn(f"search over its own {len(problem['grammar'])} instructions", value["summary"])
 
-    def test_each_problem_agrees_with_a_reference_written_from_the_meaning(self):
+    def test_each_problem_agrees_with_the_python_reference_on_fixed_vectors(self):
+        # A fast filter before the proofs below; it covers only these vectors.
         for name, (reference, _) in REALIZES.items():
             with self.subTest(kernel=name):
                 self.assertEqual(reference_disagreements(self.kernels[name]["problem"], reference), [])
 
-    def test_a_planted_wrong_meaning_disagrees_with_its_reference(self):
+    def test_each_problem_is_proved_equal_to_its_meaning(self):
+        self.assertEqual(set(Z3_MEANING), {reference for reference, _ in REALIZES.values()})
+        for name, (reference, _) in REALIZES.items():
+            with self.subTest(kernel=name):
+                self.assertEqual(meaning_proof(self.kernels[name]["problem"], Z3_MEANING[reference]), "proved")
+
+    def test_a_planted_wrong_meaning_is_refuted(self):
         planted = copy.deepcopy(self.kernels["signed-difference-or-zero-x86"]["problem"])
         planted["outputs"] = json.loads(json.dumps(planted["outputs"]).replace('"sle"', '"ule"'))
         self.assertNotEqual(reference_disagreements(planted, signed_difference_or_zero), [])
+        self.assertIsInstance(meaning_proof(planted, signed_difference_or_zero_z3), dict)
         planted = copy.deepcopy(self.kernels["add-with-carry-in-carry-out-x86"]["problem"])
         planted["outputs"] = planted["outputs"][:1] + [["ult", ["add", ["input", "x"], ["input", "y"]], ["input", "x"]]]
         self.assertNotEqual(reference_disagreements(planted, add_with_carry), [])
+        self.assertIsInstance(meaning_proof(planted, add_with_carry_z3), dict)
+        # x is a nonzero power of two: wrong at x = 0 only.
+        planted = copy.deepcopy(self.kernels["is-power-of-two-or-zero-x86"]["problem"])
+        planted["outputs"] = [["and", planted["outputs"][0], ["ult", ZERO, ["input", "x"]]]]
+        self.assertEqual(meaning_proof(planted, zero_or_power_of_two_z3), {"x": 0})
+        # The rightmost 1-bit and every bit below it, instead of the rightmost 0-bit.
+        planted = copy.deepcopy(self.kernels["lowest-clear-bit-and-below-mask-x86"]["problem"])
+        planted["outputs"] = [["xor", ["input", "x"], ["sub", ["input", "x"], ONE]]]
+        self.assertIsInstance(meaning_proof(planted, lowest_clear_and_below_z3), dict)
 
-    def copied_idiom_text(self, problem, realized):
-        """Outputs of the problem written exactly as a side of an instance of a realized idiom."""
-        texts = {json.dumps(case[side]) for idiom, _ in realized
-                 for case in idioms.instances(self.idioms[idiom]) for side in ("lhs", "rhs")}
-        return [output for output in problem["outputs"] if json.dumps(output) in texts]
-
-    def test_each_problem_is_not_written_as_the_idiom_text(self):
-        for name, (_, realized) in REALIZES.items():
-            with self.subTest(kernel=name):
-                self.assertEqual(self.copied_idiom_text(self.kernels[name]["problem"], realized), [])
-
-    def test_a_problem_copied_from_the_idiom_trick_is_flagged(self):
+    def test_the_proof_finds_an_error_that_the_fixed_vectors_miss(self):
+        k = 0x5DEECE66D1234567
         planted = copy.deepcopy(self.kernels["transfer-of-sign-x86"]["problem"])
-        planted["outputs"] = [copy.deepcopy(self.idioms["transfer-of-sign"]["rhs"])]
-        self.assertEqual(len(self.copied_idiom_text(planted, REALIZES["transfer-of-sign-x86"][1])), 1)
+        planted["outputs"] = [["ite", ["eq", ["input", "x"], ["const", str(k)]], ZERO, planted["outputs"][0]]]
+        self.assertEqual(reference_disagreements(planted, transfer_of_sign), [])
+        self.assertEqual(meaning_proof(planted, transfer_of_sign_z3)["x"], k)
+
+    def idiom_sides_written(self, problem):
+        """(output, idiom, side) for each problem output written as a side of an instance of any catalogue idiom, after
+        `normal_form` on both."""
+        texts = {}
+        for idiom, entry in self.idioms.items():
+            for case in idioms.instances(entry):
+                for side in ("lhs", "rhs"):
+                    texts.setdefault(json.dumps(normal_form(case[side])), set()).add((idiom, side))
+        return sorted((index, idiom, side) for index, output in enumerate(problem["outputs"])
+                      for idiom, side in texts.get(json.dumps(normal_form(output)), ()))
+
+    def test_only_the_listed_problems_are_written_as_an_idiom_side(self):
+        for name in REALIZES:
+            expected = ([(0, WRITTEN_AS_THE_OTHER_SIDE[name], "rhs")] if name in WRITTEN_AS_THE_OTHER_SIDE else
+                        [(0, WRITTEN_AS_THE_MEANING_SIDE[name], "lhs")] if name in WRITTEN_AS_THE_MEANING_SIDE else [])
+            with self.subTest(kernel=name):
+                self.assertEqual(self.idiom_sides_written(self.kernels[name]["problem"]), expected)
+
+    def test_the_listed_problems_are_classified_by_the_side_the_bytes_compute(self):
+        for name, idiom in {**WRITTEN_AS_THE_OTHER_SIDE, **WRITTEN_AS_THE_MEANING_SIDE}.items():
+            with self.subTest(kernel=name):
+                covered, undecided = idioms.kernel_coverage(
+                    [self.idioms[idiom]], idioms._kernel_functions(KERNELS / (name + ".json")))
+                self.assertEqual(undecided, [])
+                sides = {row["side"] for row in covered}
+                # The other-side problems: the bytes compute the lhs too, so the checker re-decides lhs == rhs.
+                self.assertEqual(sides, {"lhs", "rhs"} if name in WRITTEN_AS_THE_OTHER_SIDE else {"lhs"})
+
+    def test_a_problem_copied_from_an_idiom_and_lightly_rewritten_is_flagged(self):
+        def commuted(node):
+            if node[0] in ("input", "const"):
+                return node
+            if node[0] in ("shl", "lshr", "ashr"):
+                return [node[0], commuted(node[1]), node[2]]
+            parts = [commuted(part) for part in node[1:]]
+            return [node[0]] + (parts[::-1] if node[0] in COMMUTATIVE else parts)
+
+        transfer = self.idioms["transfer-of-sign"]
+        planted = {"inputs": ["x", "y"], "outputs": [copy.deepcopy(transfer["rhs"])]}
+        self.assertEqual(self.idiom_sides_written(planted), [(0, "transfer-of-sign", "rhs")])
+        planted["outputs"] = [commuted(transfer["rhs"])]
+        self.assertNotEqual(planted["outputs"], [transfer["rhs"]])
+        self.assertEqual(self.idiom_sides_written(planted), [(0, "transfer-of-sign", "rhs")])
+        # The lhs with its inner selects negated: ite(x < 0, a, b) as ite((x < 0) == 0, b, a).
+        lhs = copy.deepcopy(transfer["lhs"])
+        for branch in (2, 3):
+            lhs[branch] = ["ite", ["eq", lhs[branch][1], ZERO], lhs[branch][3], lhs[branch][2]]
+        planted["outputs"] = [lhs]
+        self.assertEqual(self.idiom_sides_written(planted), [(0, "transfer-of-sign", "lhs")])
+        # x ^ (x + 1) with x + 1 written as 0 - ~x and the operands swapped.
+        planted = {"inputs": ["x"], "outputs": [["xor", ["sub", ZERO, ["not", ["input", "x"]]], ["input", "x"]]]}
+        self.assertEqual(self.idiom_sides_written(planted), [(0, "lowest-clear-bit-and-below-mask", "lhs")])
 
     def test_each_kernel_computes_the_idiom_sides_it_realizes(self):
         for name, (_, realized) in REALIZES.items():
