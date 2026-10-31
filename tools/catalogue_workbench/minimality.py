@@ -11,7 +11,7 @@ its grammar by the palette, as `palettes.py measure` does.
     python3 -B tools/catalogue_workbench/minimality.py run --out DIR [--kernel NAME]... [--palette NAME]...
         [--jobs N] [--deadline-ms MS] [--solver-ms MS] [--workers W] [--groups G] [--split-ms MS] [--rules]
         [--budget-s S] [--replay-solver-ms MS] [--lengths library|cost-closed] [--cvc5 PATH] [--native]
-    python3 -B tools/catalogue_workbench/minimality.py verify --run DIR --out FILE
+    python3 -B tools/catalogue_workbench/minimality.py verify --run DIR --out FILE [--solver-ms MS] [--memory-gib G]
     python3 -B tools/catalogue_workbench/minimality.py summarize --run DIR
 
 Every query writes its own directory `DIR/queries/KERNEL/PALETTE/` and nothing is ever overwritten: the problem,
@@ -20,8 +20,9 @@ keeps realize's status as realize reported it and derives one result:
 
 - `no-program-below`: realize reported every asked length unrealizable, and `realize --replay` rebuilt and
   re-solved the record. It is stated as "no program below N <objective> in palette P under the registered model",
-  with the length bound whenever that bound, not the cost, ends the lengths asked. It says nothing about
-  instructions outside the palette, other instruction sets or global optimality.
+  with the length bound whenever that bound, not the cost, ends the lengths asked, and with the footprint rules
+  whenever the queries were rule-constrained (`--rules`), since the unsat then rests on those rules being exact.
+  It says nothing about instructions outside the palette, other instruction sets or global optimality.
 - `cheaper-kernel`: realize found bytes below the bound, the record replayed, and the candidate passed the library
   route in a scratch directory: a proposal into a fresh session, `emit`, `library add` and `library check` at the
   checked cost, then the pinned cvc5 (`second-solver`) when one is configured and the calling-convention obligations
@@ -34,8 +35,11 @@ keeps realize's status as realize reported it and derives one result:
 - `refused`: the tool refused the query. `not-run`: the global budget was spent before the query started.
 
 `run` exits 0 when every query is a claim, 2 when some are not, 1 on any defect or driver error, and 65 for a
-refused request (nothing is written then). `verify` replays a run's answered records again; `summarize` writes
-the summary of a run that stopped before writing one.
+refused request (nothing is written then). `verify` rebuilds each answered or claimed query from the library and
+the run's settings, checks that the problem, record, outcome and summary state that query, and replays the record
+again, by default with the run's replay solver limit and address-space limit; it exits 0 only when every such row
+holds. `summarize` writes the summary of a run that stopped before writing one. Relative paths are taken from the
+caller's directory.
 
 The tool runs in child processes from the repository root, each in its own process group (killed whole on a
 timeout) under an address-space limit. Niceness and processor affinity are inherited from the caller.
@@ -45,6 +49,7 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import datetime
+import hashlib
 import importlib.util
 import json
 import os
@@ -95,6 +100,8 @@ SCOPE = ("Each row asks whether a program whose cost on the kernel's objective i
          "route in a scratch directory, not an adopted library entry. The palette `kernel-grammar` is the "
          "kernel's own problem grammar; for a kernel whose grammar is exactly its own instructions it asks only "
          "about subsets and orders of them.")
+RULES_CLAUSE = (", with rule-constrained queries (rests on the exactness of the exact-footprint/2 duplicate, order "
+                "and dead rules)")
 _NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 _LAUNCH = ("import os, resource, sys; limit = int(sys.argv[1]); "
            "resource.setrlimit(resource.RLIMIT_AS, (limit, limit)); "
@@ -351,7 +358,8 @@ def replay_verdict(status, parsed) -> str:
 def replay(problem_path: Path, record_path: Path, solver_ms: int, memory_gib: int = 3,
            destination: Path = None) -> dict:
     """`realize --replay` on one record, with the verdict and the tool's answer; written to `destination` if given."""
-    size = Path(record_path).stat().st_size if Path(record_path).is_file() else 0
+    problem_path, record_path = Path(problem_path).resolve(), Path(record_path).resolve()  # the child runs in ROOT
+    size = record_path.stat().st_size if record_path.is_file() else 0
     if size > REPLAY_READ_LIMIT:
         result = {"status": None, "exit": None, "verdict": "too-large", "seconds": 0.0,
                   "reason": f"the record is {size} bytes; the realize command reads at most {REPLAY_READ_LIMIT}"}
@@ -384,6 +392,7 @@ def _route(problem: dict, forms: list) -> str:
 def recheck(query: Query, candidate: dict, folder: Path, values: dict) -> dict:
     """The library route for a realize candidate, in a scratch directory: session proposal, emit, library add and
     library check at the checked cost; then cvc5 (when configured) and the calling-convention obligations."""
+    folder = Path(folder).resolve()  # every step runs in a child started from ROOT
     folder.mkdir()
     problem_path = folder.parent / "problem.json"
     session, artifact, library = folder / "session", folder / "artifact", folder / "library"
@@ -479,7 +488,8 @@ def statement(row: dict) -> str:
     within = f" of at most {row['max_instructions']} instructions" if row["length_bound_limits_claim"] else ""
     lengths = (row["realize"].get("lengths") or {})
     if result == "no-program-below":
-        return f"no program{within} below {row['bound']} {unit} {where} under the registered model"
+        rules = RULES_CLAUSE if row.get("rules") else ""
+        return f"no program{within} below {row['bound']} {unit} {where} under the registered model{rules}"
     if result == "cheaper-kernel":
         check = row["recheck"]
         gates = [f"second solver {check['second_solver']}", f"calling convention {check['calling_convention']}"]
@@ -520,8 +530,8 @@ def run_query(query: Query, out: Path, values: dict, stop_at: float) -> dict:
     folder = out / "queries" / query.kernel / query.palette
     folder.mkdir(parents=True)
     _write(folder / "problem.json", query.problem)
-    outcome = {"schema": QUERY_SCHEMA, **query.row(), "realize": None, "replay": None, "recheck": None,
-               "deadline_ms": None, "seconds": 0.0, "authority": "none", "global_optimality": False}
+    outcome = {"schema": QUERY_SCHEMA, **query.row(), "rules": values["rules"], "realize": None, "replay": None,
+               "recheck": None, "deadline_ms": None, "seconds": 0.0, "authority": "none", "global_optimality": False}
     began = time.monotonic()
     remaining = stop_at - began
     if remaining < MIN_START_S:
@@ -557,7 +567,7 @@ def _now() -> str:
 
 def execute(queries: list, out: Path, values: dict, progress=_progress) -> dict:
     """Run every query into the new directory `out` and write the summary; returns the summary."""
-    out = Path(out)
+    out = Path(out).resolve()  # the children run in ROOT, so every path handed to them is absolute
     _require(not out.exists(), f"{out}: already exists; a run never overwrites")
     out.mkdir(parents=True)
     started = time.monotonic()
@@ -645,29 +655,106 @@ def summarize(out: Path, elapsed=None, errors=()) -> dict:
     return summary
 
 
-def verify(run_dir: Path, out_file: Path, solver_ms: int = 20_000, memory_gib: int = 3) -> dict:
-    """Replay again every realize record a run reported unrealizable or realizable, and check that the record still
-    states the outcome's status and bound. Writes `out_file` (new) and returns the report."""
-    out_file = Path(out_file)
+VERIFY_CHECKS = ("problem_matches_query", "outcome_matches_query", "record_matches_outcome", "result_follows")
+
+
+def _bound_evidence(outcome: dict, folder: Path, query, rules: bool) -> dict:
+    """Whether the problem, record and outcome on disk state the query rebuilt from the library and the run settings:
+    problem.json is that query's problem and the record binds it; the outcome carries the query's fields (bound,
+    instruction bound, objective, palette, whether that bound limits the claim) and the run's rules setting; the
+    record states the outcome's bound, status and rules, and a realizable record the candidate the outcome rechecked."""
+    checks = dict.fromkeys(VERIFY_CHECKS[:3], False)
+    if query is None:
+        return checks
+    try:
+        record = _read(folder / "realize.json")
+        checks["problem_matches_query"] = (
+            _read(folder / "problem.json") == query.problem
+            and record.get("problem_sha256") == hashlib.sha256(palettes.canonical(query.problem)).hexdigest())
+        checks["outcome_matches_query"] = (all(outcome.get(key) == value for key, value in query.row().items())
+                                           and outcome.get("rules", False) is rules)
+        realize = outcome["realize"]
+        same = (record.get("bound") == outcome["bound"] and record.get("status") == realize["status"]
+                and ("rules" in record) is (outcome.get("rules", False) is True))
+        if same and realize["status"] == "realizable":
+            code = record["lengths"][-1]["code_hex"]
+            same = code == realize["candidate"]["code_hex"] == (outcome.get("recheck") or {}).get("code_hex")
+        checks["record_matches_outcome"] = same
+    except (MinimalityRefused, ValueError, OSError, KeyError, IndexError, TypeError, AttributeError):
+        pass
+    return checks
+
+
+def _result_follows(outcome: dict, answer: dict) -> bool:
+    """A claim must follow from the fresh replay (and the recorded recheck); any other result from the outcome's
+    recorded answers. Either way the recorded statement must be the one the outcome's fields give."""
+    try:
+        expected = result_of(dict(outcome, replay=answer)) if outcome.get("result") in CLAIMS else result_of(outcome)
+        return expected == outcome["result"] and statement(outcome) == outcome["statement"]
+    except (KeyError, IndexError, TypeError, AttributeError):
+        return False
+
+
+def verify(run_dir: Path, out_file: Path, solver_ms: int = None, memory_gib: int = None, kernels: Path = KERNELS,
+           palette_dir: Path = PALETTES) -> dict:
+    """Check a run's evidence against the queries it states, and replay it again.
+
+    Every query is rebuilt from `kernels`, `palette_dir` and the run's instruction-bound setting. Each outcome whose
+    realize status is unrealizable or realizable, and each outcome whose result is a claim, becomes a row; the row
+    holds only if every check of `_bound_evidence` holds, the record replays again and the recorded result and
+    statement follow (`_result_follows`). A claim without a decided realize answer is a failed row. When the run has
+    a summary, it must list exactly the outcomes and their counts. The replay uses `solver_ms` and `memory_gib`,
+    by default the run's own replay solver limit and address-space limit. Writes `out_file` (new) and returns the
+    report."""
+    run_dir, out_file = Path(run_dir).resolve(), Path(out_file).resolve()
     _require(not out_file.exists(), f"{out_file}: already exists")
-    _, outcomes = _outcomes(run_dir)
+    run, outcomes = _outcomes(run_dir)
+    recorded = run.get("settings")
+    _require(type(recorded) is dict and type(recorded.get("rules")) is bool
+             and recorded.get("lengths") in ("library", "cost-closed")
+             and all(type(recorded.get(key)) is int for key in ("replay_solver_ms", "memory_gib")),
+             "run.json lacks the settings verify rebuilds and replays the queries with (rules, lengths, "
+             "replay_solver_ms, memory_gib)")
+    solver_ms = recorded["replay_solver_ms"] if solver_ms is None else solver_ms
+    memory_gib = recorded["memory_gib"] if memory_gib is None else memory_gib
+    for key, value in (("replay_solver_ms", solver_ms), ("memory_gib", memory_gib)):
+        low, high = LIMITS[key]
+        name = "--solver-ms" if key == "replay_solver_ms" else "--memory-gib"
+        _require(type(value) is int and low <= value <= high, f"{name} must be {low}..{high}")
+    rules = recorded["rules"] is True
+    planned = {(q.kernel, q.palette): q for q in plan(kernels, palette_dir, lengths=recorded["lengths"])}
     rows = []
-    for outcome in outcomes:
-        if (outcome.get("realize") or {}).get("status") not in ("unrealizable", "realizable"):
+    for item, outcome in zip(run["queries"], outcomes):
+        realize = (outcome.get("realize") or {}).get("status")
+        answered = realize in ("unrealizable", "realizable")
+        if not answered and outcome.get("result") not in CLAIMS:
             continue
-        folder = Path(run_dir) / "queries" / outcome["kernel"] / outcome["palette"]
-        row = {"kernel": outcome["kernel"], "palette": outcome["palette"], "result": outcome["result"]}
-        try:
-            record = _read(folder / "realize.json")
-            bound_ok = record.get("bound") == outcome["bound"] and record.get("status") == outcome["realize"]["status"]
-        except (MinimalityRefused, ValueError, OSError):
-            bound_ok = False
-        answer = replay(folder / "problem.json", folder / "realize.json", solver_ms, memory_gib)
-        row.update(record_matches_outcome=bound_ok, replay=answer["verdict"], failures=answer.get("failures", []))
+        key = (item["kernel"], item["palette"])
+        folder = run_dir / "queries" / key[0] / key[1]
+        row = {"kernel": key[0], "palette": key[1], "result": outcome.get("result"),
+               **_bound_evidence(outcome, folder, planned.get(key), rules)}
+        if key not in planned:
+            row["reason"] = "the kernels and palettes given plan no such query"
+        if answered:
+            answer = replay(folder / "problem.json", folder / "realize.json", solver_ms, memory_gib)
+        else:
+            answer = {"verdict": "not-run", "failures": [f"a claim without a decided realize answer ({realize})"]}
+        row.update(result_follows=_result_follows(outcome, answer), replay=answer["verdict"],
+                   failures=answer.get("failures", []))
         rows.append(row)
-    passed = bool(rows) and all(r["replay"] == "replayed" and r["record_matches_outcome"] for r in rows)
+    summary_matches = None
+    if (run_dir / "summary.json").exists():
+        try:
+            summary = _read(run_dir / "summary.json")
+            summary_matches = (summary.get("queries") == outcomes and summary.get("counts") ==
+                               {name: sum(o.get("result") == name for o in outcomes) for name in RESULTS})
+        except (MinimalityRefused, ValueError, OSError):
+            summary_matches = False
+    passed = (bool(rows) and summary_matches is not False
+              and all(r["replay"] == "replayed" and all(r[check] for check in VERIFY_CHECKS) for r in rows))
     report = {"schema": VERIFY_SCHEMA, "status": "replayed" if passed else "failed", "date": _now(),
-              "rows": rows, "authority": "none"}
+              "solver_ms": solver_ms, "memory_gib": memory_gib, "lengths": recorded["lengths"],
+              "summary_matches_outcomes": summary_matches, "rows": rows, "authority": "none"}
     out_file.parent.mkdir(parents=True, exist_ok=True)
     _write(out_file, report)
     return report
@@ -706,17 +793,23 @@ def main(argv=None) -> int:
     ran.add_argument("--memory-gib", type=int, default=3, help="address-space limit of every child process")
     ran.add_argument("--cvc5", help="pinned cvc5 for the second solver (default: ZENO_FCIS_CVC5)")
     ran.add_argument("--native", action="store_true", help="also run x86 candidates natively (needs gcc)")
-    checked = commands.add_parser("verify", help="replay every answered record of a run again")
+    checked = commands.add_parser("verify", help="check a run's evidence against its queries and replay it again")
     checked.add_argument("--run", required=True, type=Path)
     checked.add_argument("--out", required=True, type=Path, help="new file; never overwrites")
-    checked.add_argument("--solver-ms", type=int, default=20_000)
+    checked.add_argument("--solver-ms", type=int, help="replay solver limit (default: the run's replay solver limit)")
+    checked.add_argument("--memory-gib", type=int,
+                         help="address-space limit of every replay (default: the run's --memory-gib)")
+    checked.add_argument("--kernels-dir", type=Path, default=KERNELS, help=argparse.SUPPRESS)
+    checked.add_argument("--palettes-dir", type=Path, default=PALETTES, help=argparse.SUPPRESS)
     summed = commands.add_parser("summarize", help="write the summary of a run directory that has none")
     summed.add_argument("--run", required=True, type=Path)
     args = parser.parse_args(argv)
+    for name in ("out", "run"):  # child processes run in ROOT; a relative path means the caller's directory
+        if getattr(args, name, None) is not None:
+            setattr(args, name, getattr(args, name).resolve())
     try:
         if args.command == "verify":
-            _require(1 <= args.solver_ms <= 60_000, "--solver-ms must be 1..60000")
-            report = verify(args.run, args.out, args.solver_ms)
+            report = verify(args.run, args.out, args.solver_ms, args.memory_gib, args.kernels_dir, args.palettes_dir)
             print(json.dumps({"status": report["status"], "rows": len(report["rows"])}, sort_keys=True))
             return 0 if report["status"] == "replayed" else 1
         if args.command == "summarize":

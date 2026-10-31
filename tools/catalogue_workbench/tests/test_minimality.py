@@ -9,7 +9,8 @@ no program exists in its own grammar (at most 3 instructions) or in a five-form 
 length, since a fourth instruction from it already costs 13 bytes). `umin-padded-x86` computes the same function with
 a trailing `nop`, one byte above the least cost: below 12 bytes realize must find a cheaper program in both palettes,
 and the candidate must pass the library route. With `ZENO_FCIS_CVC5` set to the pinned cvc5, the second solver must
-confirm each candidate.
+confirm each candidate. The planted cases forge records, problems, outcomes and summaries of that run, and `verify`
+must fail each one.
 """
 import contextlib
 import copy
@@ -17,6 +18,8 @@ import io
 import json
 import os
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -35,6 +38,14 @@ QUERY_MS = 20_000  # generous, so that a loaded host turns no answer into a time
 
 def _json(path: Path, value):
     path.write_bytes(palettes.canonical(value) + b"\n")
+
+
+def _rewrite(path: Path, change):
+    """Replace a never-overwritten record in a copied run by `change(value)` (or by the value `change` edits)."""
+    value = json.loads(path.read_text())
+    value = change(value) or value
+    path.unlink()
+    _json(path, value)
 
 
 def fixture(root: Path) -> tuple:
@@ -103,8 +114,8 @@ class KnownAnswers(unittest.TestCase):
     def test_unrealizable_bounds_are_stated_at_their_strength(self):
         own, select = self.rows[(UMIN, minimality.KERNEL_GRAMMAR)], self.rows[(UMIN, SELECT)]
         for row in (own, select):
-            self.assertEqual((row["realize"]["status"], row["replay"]["verdict"], row["result"]),
-                             ("unrealizable", "replayed", "no-program-below"))
+            self.assertEqual((row["realize"]["status"], row["replay"]["verdict"], row["result"], row["rules"]),
+                             ("unrealizable", "replayed", "no-program-below", False))
             self.assertEqual(row["realize"]["lengths"]["unsat"], [0, 1, 2, 3])
         # The own grammar holds a one-byte nop, so a fourth instruction could still cost less: the bound is stated.
         self.assertTrue(own["length_bound_limits_claim"])
@@ -150,11 +161,94 @@ class KnownAnswers(unittest.TestCase):
             self.assertIn(row["statement"], text)
         self.assertIn("not global optimality", text)
 
+    def verify(self, run: Path, out: Path, *extra) -> tuple:
+        """(exit status, report) of `verify` on `run` against the fixture library."""
+        status, printed = call("verify", "--run", run, "--out", out, "--kernels-dir", self.kernels,
+                               "--palettes-dir", self.family, *extra)
+        report = json.loads(out.read_text())
+        self.assertEqual(printed["status"], report["status"])
+        return status, report
+
+    def planted(self, edit, keep_summary=False) -> tuple:
+        """(exit status, report) of `verify` on a copy of the run after `edit(copy)`. Without `keep_summary` the
+        copy's summary is removed first, so that only the row checks can catch the edit."""
+        with tempfile.TemporaryDirectory() as folder:
+            copied = Path(folder) / "run"
+            shutil.copytree(self.out, copied)
+            if not keep_summary:
+                (copied / "summary.json").unlink()
+            edit(copied)
+            return self.verify(copied, Path(folder) / "verify.json")
+
+    def failing(self, report) -> dict:
+        """{(kernel, palette): the checks that did not hold, and the replay verdict unless it replayed}."""
+        failing = {}
+        for row in report["rows"]:
+            missed = {check for check in minimality.VERIFY_CHECKS if not row[check]}
+            if row["replay"] != "replayed":
+                missed.add(f"replay {row['replay']}")
+            if missed:
+                failing[(row["kernel"], row["palette"])] = missed
+        return failing
+
     def test_verify_replays_an_untouched_run(self):
         with tempfile.TemporaryDirectory() as folder:
-            status, printed = call("verify", "--run", self.out, "--out", Path(folder) / "verify.json",
-                                   "--solver-ms", QUERY_MS)
-        self.assertEqual((status, printed["status"], printed["rows"]), (0, "replayed", 4))
+            status, report = self.verify(self.out, Path(folder) / "verify.json")
+        self.assertEqual((status, report["status"], len(report["rows"])), (0, "replayed", 4))
+        self.assertEqual(self.failing(report), {})
+        self.assertIs(report["summary_matches_outcomes"], True)
+        # Without options, the replay uses the run's own replay solver limit and address-space limit.
+        self.assertEqual((report["solver_ms"], report["memory_gib"], report["lengths"]), (QUERY_MS, 3, "library"))
+
+    def test_a_weaker_problem_with_its_own_record_fails_verify(self):
+        """Planted: problem.json replaced by the same problem at an instruction bound of 0, with a record that realize
+        made for it. The record replays against that problem, but the outcome and summary still state the query at
+        3 instructions."""
+        def weaker(copied):
+            folder = copied / "queries" / UMIN / SELECT
+            _rewrite(folder / "problem.json", lambda problem: dict(problem, max_instructions=0))
+            (folder / "realize.json").unlink()
+            status, printed, _, _ = minimality._process([*minimality._TOOL, "realize", "--problem",
+                                                         folder / "problem.json", "--below", 11, "--out",
+                                                         folder / "realize.json"], 600, 3)
+            self.assertEqual((status, printed["status"]), (0, "unrealizable"))
+
+        status, report = self.planted(weaker, keep_summary=True)
+        self.assertEqual((status, report["status"]), (1, "failed"))
+        self.assertEqual(self.failing(report), {(UMIN, SELECT): {"problem_matches_query"}})
+
+    def test_forged_outcomes_fail_verify(self):
+        """Planted: one outcome changed so that it states more, or something else, than its evidence."""
+        own = minimality.KERNEL_GRAMMAR
+        unbounded = "no program below 11 bytes in palette kernel-grammar under the registered model"
+        cases = [("a claim without a decided answer", (UMIN, SELECT),
+                  lambda o: o.update(realize={"status": "inconclusive"}),
+                  {"record_matches_outcome", "result_follows", "replay not-run"}),
+                 ("a stronger statement", (UMIN, own), lambda o: o.update(statement=unbounded), {"result_follows"}),
+                 ("the instruction bound dropped", (UMIN, own),
+                  lambda o: o.update(statement=unbounded, length_bound_limits_claim=False), {"outcome_matches_query"}),
+                 ("rule-constrained queries claimed", (UMIN, SELECT),
+                  lambda o: o.update(rules=True, statement=o["statement"] + minimality.RULES_CLAUSE),
+                  {"outcome_matches_query", "record_matches_outcome"}),
+                 ("another candidate rechecked", (PADDED, SELECT),
+                  lambda o: o["recheck"].update(code_hex="90" + o["recheck"]["code_hex"]), {"record_matches_outcome"})]
+        for name, (kernel, palette), change, missed in cases:
+            with self.subTest(name):
+                status, report = self.planted(
+                    lambda copied: _rewrite(copied / "queries" / kernel / palette / "outcome.json", change))
+                self.assertEqual((status, report["status"], report["summary_matches_outcomes"]), (1, "failed", None))
+                self.assertEqual(self.failing(report), {(kernel, palette): missed})
+
+    def test_a_stronger_summary_fails_verify(self):
+        """Planted: the summary's statement for one row loses its instruction bound; every outcome is untouched."""
+        def stronger(summary):
+            for row in summary["queries"]:
+                if (row["kernel"], row["palette"]) == (UMIN, minimality.KERNEL_GRAMMAR):
+                    row["statement"] = row["statement"].replace(" of at most 3 instructions", "")
+
+        status, report = self.planted(lambda copied: _rewrite(copied / "summary.json", stronger), keep_summary=True)
+        self.assertEqual((status, report["status"], report["summary_matches_outcomes"]), (1, "failed", False))
+        self.assertEqual(self.failing(report), {})
 
     def test_a_forged_stronger_claim_fails_replay(self):
         """Planted: the 11-byte record relabelled to claim that nothing exists below 12 bytes (an 11-byte one does)."""
@@ -184,10 +278,8 @@ class KnownAnswers(unittest.TestCase):
             record["lengths"][2]["query_sha256"] = "0" * 64
             path.unlink()
             _json(path, record)
-            status, printed = call("verify", "--run", copied, "--out", Path(folder) / "verify.json",
-                                   "--solver-ms", QUERY_MS)
-            report = json.loads((Path(folder) / "verify.json").read_text())
-        self.assertEqual((status, printed["status"]), (1, "failed"))
+            status, report = self.verify(copied, Path(folder) / "verify.json", "--solver-ms", QUERY_MS)
+        self.assertEqual((status, report["status"]), (1, "failed"))
         failed = [row for row in report["rows"] if row["replay"] != "replayed"]
         self.assertEqual([(row["kernel"], row["palette"], row["replay"]) for row in failed],
                          [(UMIN, minimality.KERNEL_GRAMMAR, "failed")])
@@ -303,6 +395,12 @@ class Classification(unittest.TestCase):
         row = dict(row, length_bound_limits_claim=True)
         self.assertEqual(minimality.statement(row), "no program of at most 3 instructions below 11 bytes in palette "
                                                     "test-select under the registered model")
+        # With rule-constrained queries the unsat rests on the footprint rules, and the row says so on its own.
+        self.assertEqual(minimality.statement(dict(row, rules=True)),
+                         "no program of at most 3 instructions below 11 bytes in palette test-select under the "
+                         "registered model, with rule-constrained queries (rests on the exactness of the "
+                         "exact-footprint/2 duplicate, order and dead rules)")
+        self.assertEqual(minimality.statement(dict(row, rules=False)), minimality.statement(row))
 
 
 class Arguments(unittest.TestCase):
@@ -374,6 +472,46 @@ class Arguments(unittest.TestCase):
         self.assertEqual(missing[0]["result"], "not-run")
         self.assertIn("no outcome record", missing[0]["statement"])
         self.assertIn("Driver errors", (self.out / "summary.md").read_text())
+
+    def test_verify_limits_are_checked_and_default_to_the_run(self):
+        status, printed = self.run_args("--budget-s", 1, "--memory-gib", 5, "--replay-solver-ms", 7000)
+        self.assertEqual((status, printed["claims"]), (2, 0))
+        report = self.root / "verify.json"
+        for case in (("--memory-gib", 0), ("--memory-gib", 257), ("--solver-ms", 0), ("--solver-ms", 60_001)):
+            with self.subTest(case=case):
+                status, printed = call("verify", "--run", self.out, "--out", report, "--kernels-dir", self.kernels,
+                                       "--palettes-dir", self.family, *case)
+                self.assertEqual((status, printed["status"]), (65, "refused"))
+                self.assertFalse(report.exists())
+        # No row was answered, so nothing is replayed and verify does not pass; the limits come from the run.
+        status, printed = call("verify", "--run", self.out, "--out", report, "--kernels-dir", self.kernels,
+                               "--palettes-dir", self.family)
+        verified = json.loads(report.read_text())
+        self.assertEqual((status, verified["rows"], verified["solver_ms"], verified["memory_gib"]), (1, [], 7000, 5))
+        # A run record without the settings the queries are rebuilt with is refused, and nothing is written.
+        _rewrite(self.out / "run.json", lambda run: run["settings"].pop("rules") and None)
+        status, printed = call("verify", "--run", self.out, "--out", self.root / "again.json", "--kernels-dir",
+                               self.kernels, "--palettes-dir", self.family)
+        self.assertEqual((status, printed["status"]), (65, "refused"))
+        self.assertIn("lacks the settings", printed["reason"])
+        self.assertFalse((self.root / "again.json").exists())
+
+    def test_relative_paths_are_taken_from_the_callers_directory(self):
+        """The script run from another directory, with relative --out, --run and fixture directories."""
+        script = [sys.executable, "-B", str(Path(minimality.__file__).resolve())]
+        common = {"cwd": self.root, "capture_output": True, "text": True, "timeout": 900}
+        ran = subprocess.run(script + ["run", "--out", "relative-run", "--kernels-dir", "kernels", "--palettes-dir",
+                                       "palettes", "--kernel", UMIN, "--palette", SELECT, "--solver-ms",
+                                       str(QUERY_MS)], **common)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr[-2000:])
+        run = self.root.resolve() / "relative-run"
+        self.assertEqual(json.loads(ran.stdout)["summary"], str(run / "summary.md"))
+        outcome = json.loads((run / "queries" / UMIN / SELECT / "outcome.json").read_text())
+        self.assertEqual((outcome["result"], outcome["replay"]["verdict"]), ("no-program-below", "replayed"))
+        checked = subprocess.run(script + ["verify", "--run", "relative-run", "--out", "verify.json", "--kernels-dir",
+                                           "kernels", "--palettes-dir", "palettes"], **common)
+        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr[-2000:])
+        self.assertEqual(json.loads((self.root / "verify.json").read_text())["status"], "replayed")
 
     def test_filters_select_the_named_queries(self):
         status, printed = call("plan", "--kernels-dir", self.kernels, "--palettes-dir", self.family,
