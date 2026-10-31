@@ -1271,6 +1271,139 @@ def undeclared_host_tools(scenarios, needs=HOST_TOOL_NEEDS):
     return undeclared, run
 
 
+# Scripts whose cvc5 tests skip, and still exit 0, without ZENO_FCIS_CVC5. A workflow that runs one installs cvc5 as
+# formal-tools.yml does (its URL, the digest in release/formal-tools-linux-x86_64.sha256 and the version line) and
+# names that binary in the variable of each step that runs it.
+CVC5_NEEDING = {script for script, tools in HOST_TOOL_NEEDS.items() if atdd.PINNED_CVC5.name in tools}
+CVC5_BINARY = "${{ runner.temp }}/cvc5/cvc5-Linux-x86_64-static/bin/cvc5"
+CVC5_INSTALL = (
+    'curl --fail --location --silent --show-error "$CVC5_URL" --output cvc5-Linux-x86_64-static.zip',
+    'sha256sum --check --ignore-missing "$GITHUB_WORKSPACE/release/formal-tools-linux-x86_64.sha256"',
+    "unzip -q cvc5-Linux-x86_64-static.zip -d cvc5",
+    'cvc5/cvc5-Linux-x86_64-static/bin/cvc5 --version | grep -F "1.3.3"',
+)
+CVC5_UNSET = "ZENO_FCIS_CVC5 does not name the pinned cvc5, so its cvc5 tests skip"
+CVC5_UNINSTALLED = "no earlier step of the job installs and checks the pinned cvc5"
+
+
+def job_steps(text):
+    """{job: [step text, ...]} of a two-space-indented workflow, split by indentation without a YAML parser."""
+    jobs, section, job, in_steps, item = {}, None, None, False, None
+    for line in map(uncommented, text.splitlines()):
+        depth = len(line) - len(line.lstrip())
+        if not line.strip():
+            continue
+        if depth == 0:
+            section, job = line, None
+        elif section == "jobs:" and depth == 2:
+            job, in_steps, item = line.strip().removesuffix(":"), False, None
+            jobs[job] = []
+        elif job and depth == 4 and not line.lstrip().startswith("- "):
+            in_steps, item = line.strip() == "steps:", None
+        elif in_steps and line.lstrip().startswith("- ") and (item is None or depth <= item):
+            item = depth
+            jobs[job].append(line)
+        elif in_steps and item is not None and depth > item:
+            jobs[job][-1] += "\n" + line
+    return jobs
+
+
+def step_env(step):
+    """A step's own `env:` mapping."""
+    lines, mapping = step.splitlines(), {}
+    for index in [index for index, line in enumerate(lines) if re.fullmatch(r"\s+env:", line)][:1]:
+        depth = len(lines[index]) - len(lines[index].lstrip())
+        for line in lines[index + 1:]:
+            if len(line) - len(line.lstrip()) <= depth:
+                break
+            key, _, value = line.strip().partition(":")
+            mapping[key] = value.strip().strip("'\"")
+    return mapping
+
+
+def cvc5_workflow_problems(text, pinned_url, digests):
+    """Why a step of a workflow would skip a script in CVC5_NEEDING or run it on another cvc5 than the pinned one."""
+    archive = pinned_url.rsplit("/", 1)[1]
+    problems = [] if re.search(rf"^[0-9a-f]{{64}}  {re.escape(archive)}$", digests, re.M) else [
+        f"no recorded digest for {archive}"]
+    if re.findall(r"^\s*CVC5_URL:\s*(\S+)\s*$", text, re.M) != [pinned_url]:
+        problems.append(f"CVC5_URL is not the one formal-tools.yml pins ({pinned_url})")
+    covered = set()
+    for job, steps in job_steps(text).items():
+        installed = False
+        for step in steps:
+            installed = installed or all(line in step for line in CVC5_INSTALL)
+            for tokens in workflow_commands(step):
+                scripts = [token for token in tokens if token.endswith(".py")]
+                if tokens[:1] != ["python3"] or not scripts or scripts[0] not in CVC5_NEEDING:
+                    continue
+                if step_env(step).get("ZENO_FCIS_CVC5") != CVC5_BINARY:
+                    problems.append(f"{job}: {shlex.join(tokens)}: {CVC5_UNSET}")
+                elif not installed:
+                    problems.append(f"{job}: {shlex.join(tokens)}: {CVC5_UNINSTALLED}")
+                else:
+                    covered.add((" ".join(tokens[1:tokens.index(scripts[0])]), scripts[0]))
+    problems += [f"no step runs `python3 {options} {script}` with the pinned cvc5"
+                 for script in sorted(CVC5_NEEDING) for options in ("-B", "-O -B") if (options, script) not in covered]
+    return problems
+
+
+class PinnedCvc5WorkflowTests(unittest.TestCase):
+    """The machine-code workflow runs the second-solver and 256-bit tests on the pinned cvc5 instead of skipping."""
+
+    def setUp(self):
+        workflows = atdd.ROOT / ".github/workflows"
+        self.text = (workflows / "machine-code.yml").read_text(encoding="utf-8")
+        [self.url] = re.findall(r"^\s*CVC5_URL:\s*(\S+)\s*$",
+                                (workflows / "formal-tools.yml").read_text(encoding="utf-8"), re.M)
+        self.digests = (atdd.ROOT / "release/formal-tools-linux-x86_64.sha256").read_text(encoding="utf-8")
+
+    def test_every_workflow_runs_the_cvc5_tests_on_the_pin(self):
+        self.assertEqual(CVC5_NEEDING, {"tools/test_machine_code_second_solver.py", "tools/test_machine_code_u256.py"})
+        running = set()
+        for path in sorted((atdd.ROOT / ".github/workflows").glob("*.yml")):
+            text = path.read_text(encoding="utf-8")
+            if any(script in CVC5_NEEDING for tokens in workflow_commands(text) for script, _ in python_runs(tokens)):
+                running.add(path.name)
+                with self.subTest(workflow=path.name):
+                    self.assertEqual(cvc5_workflow_problems(text, self.url, self.digests), [])
+        self.assertIn("machine-code.yml", running)
+
+    def test_acceptance_runs_the_cvc5_tests_under_both_modes(self):
+        commands = set(REGISTERED_SCENARIOS["machine-code-synthesis"].commands)
+        for script in sorted(CVC5_NEEDING):
+            self.assertLessEqual({("python3", "-B", script), ("python3", "-O", "-B", script)}, commands, script)
+
+    def test_planted_workflows_are_refused(self):
+        """Without the variable (the 2.7.0 workflow), without the digest check, on another release or in one mode."""
+        second, u256 = sorted(CVC5_NEEDING)
+
+        def runs(reason):
+            return {f"registered-isa-kernels: python3 {options} {script}: {reason}"
+                    for script in (second, u256) for options in ("-B", "-O -B")}
+
+        def uncovered(scripts=(second, u256), modes=("-B", "-O -B")):
+            return {f"no step runs `python3 {options} {script}` with the pinned cvc5"
+                    for script in scripts for options in modes}
+
+        def without(text, fragment):
+            return "\n".join(line for line in text.splitlines() if fragment not in line) + "\n"
+        archive = self.url.rsplit("/", 1)[1]
+        cases = (
+            ("variable unset", without(self.text, "ZENO_FCIS_CVC5:"), self.digests, runs(CVC5_UNSET) | uncovered()),
+            ("digest unchecked", without(self.text, "sha256sum --check"), self.digests,
+             runs(CVC5_UNINSTALLED) | uncovered()),
+            ("other release", self.text.replace("cvc5-1.3.3/", "cvc5-1.3.2/"), self.digests,
+             {f"CVC5_URL is not the one formal-tools.yml pins ({self.url})"}),
+            ("-B only", without(self.text, f"python3 -O -B {second}"), self.digests, uncovered((second,), ("-O -B",))),
+            ("no recorded digest", self.text, without(self.digests, archive), {f"no recorded digest for {archive}"}),
+        )
+        for name, text, digests, expected in cases:
+            with self.subTest(name):
+                self.assertNotEqual((text, digests), (self.text, self.digests), "the plant changed nothing")
+                self.assertEqual(set(cvc5_workflow_problems(text, self.url, digests)), expected)
+
+
 class InventoryRunnerTests(unittest.TestCase):
     """`run --keep-going`, `--shard` and `--resume` over planted scenarios; no real scenario runs."""
 
