@@ -128,7 +128,27 @@ def mutant_pop_on_empty_fails(operations):
             pushes += 1
             _sift_up(heap, len(heap) - 1)
             observations.append(('pushed', len(heap)))
-        else:  # no empty-queue case
+        else:  # no empty-queue case, so popping an empty queue raises
+            top = heap[0]
+            last = heap.pop()
+            if heap:
+                heap[0] = last
+                _sift_down(heap, 0)
+            observations.append(('popped',) + top)
+    return ('ok', tuple(observations))
+
+
+def mutant_pop_on_empty_unobserved(operations):
+    if not _valid(operations):
+        return ('reject', 'invalid-operation')
+    heap, observations, pushes = [], [], 0
+    for operation in operations:
+        if operation[0] == 'push':
+            heap.append((operation[1], pushes))
+            pushes += 1
+            _sift_up(heap, len(heap) - 1)
+            observations.append(('pushed', len(heap)))
+        elif heap:  # a pop on an empty queue is skipped without an ('empty',) observation
             top = heap[0]
             last = heap.pop()
             if heap:

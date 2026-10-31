@@ -69,8 +69,25 @@ def mutant_greater_block_boundary(values, rank):
 def mutant_accepts_rank_equal_to_length(values, rank):
     if not _valid(values, rank):
         return ('reject', 'invalid-input')
-    if not 0 <= rank <= len(values):  # off-by-one admission
+    if not 0 <= rank <= len(values):  # off-by-one admission; selecting rank len(values) then raises
         return ('reject', 'rank-out-of-range')
+    items, low, high = list(values), 0, len(values)
+    while True:
+        lt, gt = _partition(items, low, high, items[(low + high) // 2])
+        if rank < lt:
+            high = lt
+        elif rank >= gt:
+            low = gt
+        else:
+            return ('ok', items[rank])
+
+
+def mutant_clamps_rank_equal_to_length(values, rank):
+    if not _valid(values, rank):
+        return ('reject', 'invalid-input')
+    if not values or not 0 <= rank <= len(values):  # off-by-one admission for a nonempty tuple
+        return ('reject', 'rank-out-of-range')
+    rank = min(rank, len(values) - 1)  # the admitted rank len(values) is answered as the last position
     items, low, high = list(values), 0, len(values)
     while True:
         lt, gt = _partition(items, low, high, items[(low + high) // 2])

@@ -18,7 +18,10 @@ written reference (``references/``). The reference module also defines
    reference's outcome on every case, with exact types (``True`` is not ``1``
    and a list is not a tuple); an exception is never an agreeing outcome;
 5. runs every declared mutant over the same cases in the same order and
-   records the first case on which it disagrees with the reference.
+   records the first case on which it disagrees with the reference. A mutant
+   that raises there is refuted too, since an exception never agrees, but it is
+   also listed in ``mutants_refuted_by_exception``, so controls refuted by
+   raising are reported apart from controls that return a wrong value.
 
 ``finite-checked`` means every case agreed and every mutant was refuted. That
 is evidence over the stated finite domain only: it is not a proof for other
@@ -96,7 +99,7 @@ def check(family_id):
         got = _outcome(run, case)
         if counterexample is None and not _agree(want, got):
             counterexample = _example(case, want, got)
-    mutants, witnesses = {}, {}
+    mutants, witnesses, raised = {}, {}, []
     for mutant_id, mutant in variants:
         mutants[mutant_id] = 'survived'
         for index, (case, want) in enumerate(zip(cases, expected)):
@@ -104,8 +107,11 @@ def check(family_id):
             if not _agree(want, got):
                 mutants[mutant_id] = 'refuted'
                 witnesses[mutant_id] = dict(case_index=index, **_example(case, want, got))
+                if not got[0]:
+                    raised.append(mutant_id)
                 break
     survived = sorted(name for name, state in mutants.items() if state == 'survived')
+    raised.sort()
     if counterexample is not None:
         status, scope = 'mismatch', ('The implementation disagreed with the reference on the stated '
                                      'domain; the first disagreeing case is reported.')
@@ -114,8 +120,11 @@ def check(family_id):
                                         'domain is too weak for a finite check: ' + ', '.join(survived) + '.')
     else:
         status, scope = 'finite-checked', _FINITE_SCOPE
+    if raised:
+        scope += (' Refuted by raising an exception rather than by returning a wrong value: '
+                  + ', '.join(raised) + '.')
     return _result(identifier, status, declared, cases_checked=len(cases), counterexample=counterexample,
-                   mutants=mutants, witnesses=witnesses, sources=observed, scope=scope)
+                   mutants=mutants, witnesses=witnesses, raised=raised, sources=observed, scope=scope)
 
 
 def check_all():
@@ -238,9 +247,10 @@ def _descriptor(record):
 
 
 def _result(identifier, status, case_count, *, cases_checked=0, counterexample=None,
-            mutants=None, witnesses=None, sources=None, scope):
+            mutants=None, witnesses=None, raised=None, sources=None, scope):
     return {'schema': CHECK_SCHEMA, 'id': identifier, 'status': status,
             'cases_checked': cases_checked, 'case_count': case_count,
             'counterexample': counterexample, 'mutants': dict(mutants or {}),
             'mutant_witnesses': dict(witnesses or {}),
+            'mutants_refuted_by_exception': list(raised or ()),
             'sources_sha256': dict(sources or {}), 'scope': scope, 'authority': 'none'}
