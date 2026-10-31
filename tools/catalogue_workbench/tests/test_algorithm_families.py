@@ -28,9 +28,14 @@ DESCRIPTOR_KEYS = {'schema', 'id', 'title', 'summary', 'syllabus', 'ontology_cla
 CONTRACT_KEYS = {'inputs', 'outputs', 'preconditions', 'postconditions', 'failure', 'ties', 'arithmetic',
                  'effects', 'termination', 'resources'}
 CHECK_KEYS = {'schema', 'id', 'status', 'cases_checked', 'case_count', 'counterexample', 'mutants',
-              'mutant_witnesses', 'sources_sha256', 'scope', 'authority'}
+              'mutant_witnesses', 'mutants_refuted_by_exception', 'sources_sha256', 'scope', 'authority'}
 IDENTIFIER = re.compile(r'^[a-z0-9]+(-[a-z0-9]+)*$')
 FAST_FAMILY = 'gray-code-subsets'
+# Mutants kept to show that an exception never counts as agreement: each raises on its first
+# disagreeing case instead of returning a wrong value. Every other mutant returns a wrong value.
+EXCEPTION_CONTROLS = {('quickselect', 'accepts-rank-equal-to-length'),
+                      ('binary-heap-priority-queue', 'pop-on-empty-fails')}
+RETURNED_VALUE_CONTROLS = 110
 UNSAFE_NAMES = {'__import__', 'exec', 'eval', 'compile', 'open', 'globals', 'locals', 'vars', 'input',
                 'breakpoint', 'getattr', 'setattr', 'delattr', '__builtins__'}
 
@@ -171,6 +176,7 @@ class BoundaryTests(unittest.TestCase):
         self.assertIsNone(result['counterexample'])
         self.assertEqual(result['mutants'], {})
         self.assertEqual(result['mutant_witnesses'], {})
+        self.assertEqual(result['mutants_refuted_by_exception'], [])
         self.assertEqual(result['authority'], 'none')
         self.assertEqual(set(result), CHECK_KEYS)
 
@@ -273,6 +279,30 @@ class BoundaryTests(unittest.TestCase):
         self.assertEqual(result['mutants']['toggles-highest-bit'], 'refuted')
         self.assertIsNone(result['counterexample'])
 
+    def test_a_raising_mutant_is_refuted_and_reported_separately(self):
+        real_load = families._load
+
+        def raising_mutant(relative, data):
+            module = real_load(relative, data)
+            if relative.startswith('sources/'):
+                def mutant(n):
+                    raise ValueError('planted')
+                module.mutant_binary_counting_order = mutant
+            return module
+
+        plain = families.check(FAST_FAMILY)
+        self.assertEqual(plain['mutants_refuted_by_exception'], [])
+        self.assertNotIn('raising an exception', plain['scope'])
+        with patch.object(families, '_load', raising_mutant):
+            result = families.check(FAST_FAMILY)
+        self.assertEqual(result['status'], 'finite-checked')  # the crash guard: raising is never agreement
+        self.assertEqual(result['mutants']['binary-counting-order'], 'refuted')
+        self.assertEqual(result['mutant_witnesses']['binary-counting-order']['actual'], {'raised': 'ValueError'})
+        self.assertEqual(result['mutants_refuted_by_exception'], ['binary-counting-order'])
+        self.assertIn('raising an exception', result['scope'])
+        self.assertIn('binary-counting-order', result['scope'])
+        self.assertEqual(set(result), CHECK_KEYS)
+
     def test_exceptions_never_count_as_agreement(self):
         self.assertFalse(families._agree((False, 'ValueError'), (False, 'ValueError')))
         self.assertFalse(families._agree((True, ('ok', 1)), (True, ('ok', True))))
@@ -338,6 +368,36 @@ class FullCheckTests(unittest.TestCase):
                 self.assertEqual(result['authority'], 'none')
                 self.assertIn('Not a proof', result['scope'])
                 self.assertLess(len(_canonical(result)), 65536)
+
+    def test_returned_wrong_values_and_exceptions_are_counted_separately(self):
+        raised, returned = set(), set()
+        for result in self.results:
+            for mutant_id, witness in result['mutant_witnesses'].items():
+                actual = witness['actual']
+                (raised if type(actual) is dict and set(actual) == {'raised'} else returned).add(
+                    (result['id'], mutant_id))
+        self.assertEqual(raised, EXCEPTION_CONTROLS)
+        self.assertEqual(len(returned), RETURNED_VALUE_CONTROLS)
+        for result in self.results:
+            with self.subTest(family=result['id']):
+                self.assertEqual(result['mutants_refuted_by_exception'],
+                                 sorted(m for family, m in raised if family == result['id']))
+                if result['mutants_refuted_by_exception']:
+                    self.assertIn(', '.join(result['mutants_refuted_by_exception']), result['scope'])
+
+    def test_rank_and_empty_pop_defects_also_have_returned_value_controls(self):
+        witnesses = {r['id']: r['mutant_witnesses'] for r in self.results}
+        self.assertEqual(witnesses['quickselect'].get('clamps-rank-equal-to-length'),
+                         {'case_index': 4, 'input': [[0], 1], 'expected': ['reject', 'rank-out-of-range'],
+                          'actual': ['ok', 0]})
+        self.assertEqual(witnesses['binary-heap-priority-queue'].get('pop-on-empty-unobserved'),
+                         {'case_index': 4, 'input': [[['pop']]], 'expected': ['ok', [['empty']]],
+                          'actual': ['ok', []]})
+        # The exception controls stay: the check must still refute a variant that raises.
+        self.assertEqual(witnesses['quickselect']['accepts-rank-equal-to-length']['actual'],
+                         {'raised': 'IndexError'})
+        self.assertEqual(witnesses['binary-heap-priority-queue']['pop-on-empty-fails']['actual'],
+                         {'raised': 'IndexError'})
 
     def test_at_least_one_mutant_per_family_is_refuted(self):
         for result in self.results:

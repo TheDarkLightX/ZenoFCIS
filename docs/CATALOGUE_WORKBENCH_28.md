@@ -258,8 +258,12 @@ and selection, data structures, numerical problems, combinatorial generation, po
 problems, geometry, and sets and strings. Each has a typed contract and literature sources, is pinned by SHA-256,
 and is compared exhaustively with a separately written reference on a declared finite domain: 1,055,250 cases in
 all.
-Every one of the 110 deliberately wrong mutants must be refuted on the same domain, so a domain that cannot tell
-right from wrong fails the check. Two claims lean on more than the domain and say so: Miller-Rabin below 2^64
+Every one of the 112 deliberately wrong mutants must be refuted on the same domain, so a domain that cannot tell
+right from wrong fails the check. 110 of them are refuted by returning a wrong value. The other two raise an
+exception on their first disagreeing case (quickselect admitting a rank equal to the length, and a priority queue
+popping an empty heap); they are kept to show that an exception never counts as agreement, and each check result
+lists them under `mutants_refuted_by_exception`. Both defects also have a mutant that returns a wrong value
+instead. Two claims lean on more than the domain and say so: Miller-Rabin below 2^64
 relies on published pseudoprime searches, and the lexicographically smallest Eulerian trail is checked only on its
 domain. Run `python3 -B tools/catalogue_workbench/algorithm_families/check.py` (about 35 seconds).
 
