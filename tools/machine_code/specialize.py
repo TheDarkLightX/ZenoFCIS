@@ -474,9 +474,14 @@ def specialize_kernel(problem: dict, code: bytes, fixed: dict, results: int) -> 
         found = [name for name in registers if hw[name] == item]
         return found + (["zero"] if target == verify2.RV64 and item == ("c", 0) else [])
 
+    # The destination of the instruction being placed: it is overwritten when that instruction runs, so the copy it
+    # holds does not keep a value alive past it.
+    clobbered = set()
+
     def free(name, reserved):
         item = hw[name]
-        return name not in reserved and (uses.get(item, 0) <= 0 or len(holders(item)) > 1)
+        survivors = [other for other in holders(item) if other != name and other not in clobbered]
+        return name not in reserved and (uses.get(item, 0) <= 0 or bool(survivors))
 
     def pick(prefer, reserved):
         for name in ([prefer] if prefer in registers else []) + list(registers):
@@ -552,14 +557,22 @@ def specialize_kernel(problem: dict, code: bytes, fixed: dict, results: int) -> 
             else:
                 choice = pick(hint or original, set())
         reserved = protect | ({choice} if modifies else set())
+        clobbered = {choice} if choice is not None else set()
         for position in sources:
             if form[position] != "zero":
                 form[position] = place(step["operands"][step["form"][position]], step["form"][position], reserved)
                 reserved.add(form[position])
         if destination is not None:
             form[destination] = choice
+            if not sources:
+                # A same-register idiom (x86 `sbb r, r`, `xor r, r`, `sub r, r`; RV64I `sub`/`xor` with rd = rs):
+                # renaming its destination alone would make it read another register.
+                for position in range(destination + 1, len(form)):
+                    if form[position] == original:
+                        form[position] = choice
             hw[choice] = step["out"][written]
         emitted.append(form)
+        clobbered = set()
     # The results, including a cycle between result registers through a free temporary.
     results_at = verify2.RESULTS[target][:results]
     pending = []

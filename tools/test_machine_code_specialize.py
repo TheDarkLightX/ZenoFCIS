@@ -165,6 +165,21 @@ class Specialization(unittest.TestCase):
                     outcomes[status] = outcomes.get(status, 0) + 1
         self.assertGreaterEqual(outcomes.get("specialized", 0), 55, outcomes)
 
+    def test_same_register_idioms_and_overwritten_copies_are_placed_exactly(self):
+        # Unsigned: `sbb rax, rax` must keep one register in both operands when its destination is renamed.
+        # Signed: the copy held by the destination of the instruction being placed does not keep a value alive,
+        # so another register holding that value is not free.
+        for name, fixes in (("absolute-difference-unsigned-x86", ["x=2047"]),
+                            ("absolute-difference-signed-x86", ["x=808149597640924651"])):
+            problem, code = kernel(name)
+            with self.subTest(kernel=name):
+                result = specialize.specialize(problem, fixes, None, code, timeout_ms=SOLVER_MS)
+                self.assertEqual(result["status"], "specialized", result)
+                forms = [i.form() for i in verify2.decode(problem["target"], bytes.fromhex(result["code_hex"]))[:-1]]
+                idioms = [form for form in forms if form[0] == "sbb"]
+                self.assertTrue(all(form[1] == form[2] for form in idioms), forms)
+                self.assertEqual(len(idioms), 1 if name.endswith("unsigned-x86") else 0, forms)
+
     def test_known_operands_and_flags_remove_work(self):
         # b_lo = 0: the low ADD becomes a copy that clears CF, so ADC becomes ADD and the moves disappear.
         problem, code = kernel("add128-x86")
