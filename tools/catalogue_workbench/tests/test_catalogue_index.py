@@ -374,7 +374,7 @@ class PaletteLibraryDrift(unittest.TestCase):
 
 def own_instruction_grammar(value):
     """True when the problem's grammar is the program's own instructions: the code is a sequence of grammar forms,
-    then the return, that uses every form, so search over that grammar can only confirm the program."""
+    then the return, that uses every form, so search over that grammar can only confirm the program's instructions."""
     targets = catalogue._machine_module('machine_code.targets')
     target, grammar = value['problem']['target'], value['problem'].get('grammar', [])
     forms = [targets.encode_instruction(target, form) for form in grammar]
@@ -391,6 +391,14 @@ def own_instruction_grammar(value):
             if form and rest.startswith(form):
                 yield from parses(rest[len(form):], used | {index})
     return any(used == set(range(len(forms))) for used in parses(code[:-len(tail)], frozenset()))
+
+
+def grammar_in_program_order(value):
+    """True when encoding the grammar forms in their listed order reproduces the code exactly; otherwise the search
+    over that grammar chose the order."""
+    targets = catalogue._machine_module('machine_code.targets')
+    problem = value['problem']
+    return targets.encode_program(problem['target'], problem.get('grammar', [])).hex() == value['code_hex']
 
 
 class KernelProvenance(unittest.TestCase):
@@ -426,6 +434,25 @@ class KernelProvenance(unittest.TestCase):
         # Real searches: the grammar has forms the program does not use.
         for name in ('add64-x86', 'is-power-of-two-x86', 'umax-x86', 'abs-rv64i'):
             self.assertFalse(own_instruction_grammar(kernels[name]), name)
+
+    def test_proposals_whose_search_chose_the_order_are_the_nine_the_guide_counts(self):
+        kernels = self.kernels()
+        reordered = sorted(name for name, value in kernels.items()
+                           if value['route'] == 'proposal' and not grammar_in_program_order(value))
+        self.assertEqual(reordered, ['average-ceiling-unsigned-rv64i', 'average-floor-unsigned-rv64i',
+                                     'isolate-lowest-clear-bit-rv64i', 'nlz-equal-rv64i', 'nlz-greater-or-equal-x86',
+                                     'nlz-less-x86', 'signed-saturating-sub-rv64i', 'trailing-zeros-mask-rv64i',
+                                     'umax-rv64i'])
+        for name in reordered:
+            self.assertTrue(own_instruction_grammar(kernels[name]), name)
+
+    def test_the_order_check_flags_a_planted_reordered_grammar(self):
+        value = self.kernels()['clear-lowest-set-bit-x86']
+        self.assertTrue(grammar_in_program_order(value))
+        planted = copy.deepcopy(value)
+        planted['problem']['grammar'].reverse()
+        self.assertTrue(own_instruction_grammar(planted))
+        self.assertFalse(grammar_in_program_order(planted))
 
 
 class Query(unittest.TestCase):

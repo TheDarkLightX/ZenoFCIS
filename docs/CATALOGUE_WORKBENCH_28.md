@@ -221,10 +221,12 @@ and palette it was checked against. 2.7.0 held 20 entries; the 2.8 tree holds 66
 
 **How the bytes were found.** Each entry records its route, `search` or `proposal`. Of the 46 entries added in
 2.8, 17 are recorded as `search`: exact search over a grammar wider than the program's own instructions found them.
-The other 29 are recorded as `proposal`: the problem's grammar is exactly the program's own instructions, so exact
-search over it confirmed the proposed program and its order rather than finding it. Of these, `nlz-equal-x86` takes
-GCC's instruction choice, and for 19 of the other 28 the family palettes, measured against the library, reached the
-same cost. The whole library holds 43 proposals and 23 search results.
+The other 29 are recorded as `proposal`: the problem's grammar is exactly the program's own instructions, so search
+over it can confirm the proposed instructions but cannot find others. For 28 of them that exact search confirmed
+the proposed instructions; for 9 of those 28 the grammar lists them in a different order from the code, so the
+search chose the order. `nlz-equal-x86` takes GCC's instruction choice and was admitted through the gate below. For
+19 of the 28 the family palettes, measured against the library, reached the same cost. The whole library holds 43
+proposals and 23 search results.
 
 Every entry was admitted only after:
 
