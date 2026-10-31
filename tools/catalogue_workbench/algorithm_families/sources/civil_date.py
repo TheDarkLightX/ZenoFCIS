@@ -18,6 +18,8 @@ and weekday the ISO number, 1 for Monday to 7 for Sunday. ('reject',
 def _leap(year, rule='gregorian'):
     if rule == 'no-400-exception':
         return year % 4 == 0 and year % 100 != 0
+    if rule == 'only-400':
+        return year % 400 == 0
     return year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
 
 
@@ -69,3 +71,8 @@ def mutant_c_style_era_rounding(year, month, day):
 def mutant_february_in_shifted_year(year, month, day):
     refusal = _check(year, month, day)
     return refusal if refusal else _days(year, month, day, january_february=(1,))
+
+
+def mutant_leap_only_every_400_years(year, month, day):
+    refusal = _check(year, month, day, rule='only-400')  # refuses 29 February 2024
+    return refusal if refusal else _days(year, month, day)

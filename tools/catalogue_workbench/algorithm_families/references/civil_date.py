@@ -42,14 +42,15 @@ def reference(year, month, day):
     return ('ok', (days, _zeller_iso_weekday(year, month, day)))
 
 
+# Centuries test the 100 and 400 rules; -4, 1968, 1972 and 2024 are ordinary leap years.
 YEARS = tuple(sorted({centre + offset for centre in range(-400, 2401, 100) for offset in range(-2, 3)}
-                     | {1969, 1970, 1971}))
+                     | set(range(1968, 1973)) | {-4, 2024}))
 
 
 def cases():
-    """For 148 years (every year within 2 of a multiple of 100 from -400 to
-    2400, and 1969..1971), every month 0..13 with every day 0..32 (68376
-    cases); four malformed inputs."""
+    """For 152 years (every year within 2 of a multiple of 100 from -400 to
+    2400, 1968..1972, -4 and 2024), every month 0..13 with every day 0..32
+    (70224 cases); four malformed inputs."""
     for year in YEARS:
         for month in range(14):
             for day in range(33):

@@ -2064,10 +2064,10 @@ FAMILIES = (
             'termination': 'A fixed sequence of integer operations; no loops.',
             'resources': 'O(1) integer operations on numbers of the size of the inputs. ' + CHECK_LIMIT,
         },
-        'domain': {'description': ('For 148 years (every year within 2 of a multiple of 100 from -400 to 2400, and '
-                                   '1969..1971), every month 0..13 with every day 0..32 (68376); four '
-                                   'malformed inputs.'),
-                   'case_count': 68380},
+        'domain': {'description': ('For 152 years (every year within 2 of a multiple of 100 from -400 to 2400, '
+                                   '1968..1972, -4 and 2024), every month 0..13 with every day 0..32 (70224); '
+                                   'four malformed inputs.'),
+                   'case_count': 70228},
         'implementation': ('sources/civil_date.py', 'days_from_civil'),
         'reference': ('references/civil_date.py', 'reference',
                       'Counts days from year 1 with a leap-year count and a month table; the weekday comes '
@@ -2078,6 +2078,8 @@ FAMILIES = (
              'which is wrong for negative years.'),
             ('february-in-shifted-year', 'Assigns February to the calendar year instead of the year shifted '
              'to start in March.'),
+            ('leap-only-every-400-years', 'Drops the divisible-by-4 rule, so only years divisible by 400 are '
+             'leap, refusing 29 February 2024.'),
         ),
         'sources': ('H. Hinnant, chrono-Compatible Low-Level Date Algorithms, 2013.',
                     'E. M. Reingold, N. Dershowitz, Calendrical Calculations, 3rd ed., Cambridge University '
