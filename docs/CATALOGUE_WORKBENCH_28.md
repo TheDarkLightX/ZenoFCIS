@@ -199,7 +199,7 @@ and palette it was checked against. 2.7.0 held 20 entries; the 2.8 tree holds 66
   saturating addition and subtraction (see `test-data/machine-code/rv64i-ports/README.md`; the packed 16-bit add
   and the zero-byte mask ran out of search budget and stay x86-only);
 - cheaper kernels for entries made earlier in this cycle, found by the family palettes below or, for
-  `nlz-equal-x86`, by paired timing against GCC:
+  `nlz-equal-x86`, by following GCC's instruction choice for the same expression:
 
 | Entry | Before | Now | How |
 | --- | --- | --- | --- |
@@ -210,7 +210,7 @@ and palette it was checked against. 2.7.0 held 20 entries; the 2.8 tree holds 66
 | `is-power-of-two-rv64i` | 24 bytes, 5 instructions | 16 bytes, 3 instructions | `(x - 1) <u (x ^ (x - 1))` |
 | `sign-rv64i` | 20 bytes, 4 instructions | 16 bytes, 3 instructions | `slt`, `srai`, `add` |
 | `saturating-add-sbb-x86` (new) | | 10 bytes, 3 instructions | `add`, `sbb`, `or`; the 13-byte 2.7 entry stays |
-| `nlz-equal-x86` | 23 bytes, 7 instructions | 20 bytes, 6 instructions | `setae` instead of `setbe`, from GCC's code |
+| `nlz-equal-x86` | 23 bytes, 7 instructions | 20 bytes, 6 instructions | `setae` instead of `setbe`, as in GCC's code |
 
 Every entry was admitted only after:
 
@@ -221,12 +221,15 @@ Every entry was admitted only after:
 3. **native vectors** on an x86-64 host, for x86 entries (512 per kernel);
 4. `library add`, which replays the emitted artifact once more and never overwrites an entry.
 
-Each replacement is smaller, in bytes and in instructions, than the entry it replaced. The x86 replacements were
-also timed against GCC's code before adoption, in diagnostic campaigns that were uncalibrated and are not
-committed, so no speed ordering between a replacement and the entry it replaced is claimed. `nlz-equal-x86` now
-uses the instruction sequence GCC emits for the same expression: `setae` with the comparison operands swapped
-instead of `setbe`, and one `mov` fewer. That is 20 bytes and 6 instructions instead of the 23 and 7 it was first
-admitted with, after the same admission gate.
+Each replacement is smaller, in bytes and in instructions, than the entry it replaced. The palette-found x86
+replacements were also timed against GCC's code before adoption, in diagnostic campaigns that were uncalibrated and
+are not committed, so no speed ordering between a replacement and the entry it replaced is claimed; the current
+`nlz-equal-x86` was timed only after adoption, in the committed campaign. `nlz-equal-x86` now follows the
+instruction sequence that GCC 13.3 emits for the same expression with `-O2 -fcf-protection=none`: `setae` with the
+comparison operands swapped instead of `setbe`, and one `mov` fewer. The only byte difference is the final
+zero-extension: the kernel uses the 64-bit form (`48 0f b6 c0`) where GCC uses the 32-bit form (`0f b6 c0`), which
+clears the upper half as well, so the kernel is one byte longer. That is 20 bytes and 6 instructions instead of the
+23 and 7 it was first admitted with, after the same admission gate.
 
 RV64I entries are checked under the registered RV64I model and are neither executed nor timed here. Recheck
 everything with `python3 -B -m tools.machine_code.run library check --dir test-data/machine-code/kernels` (add
