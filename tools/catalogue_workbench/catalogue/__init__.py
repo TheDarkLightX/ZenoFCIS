@@ -10,13 +10,15 @@ re-establishes their evidence, and every evidence item names its basis:
   checks, about 35 s; idiom solver and small-width checks, about 55 s), bound to the SHA-256 of every file each
   check read and, for idioms, the Z3 version;
 - recorded: an observation that rerunning would replace rather than confirm (palette effectiveness, paired timing),
-  with its date and any drift since it was recorded;
+  with its date and any drift since it was recorded (checker sources, and for palettes the library costs);
 - declared: what an entry is, not evidence that it is correct (composition operators).
 A recheck that does not pass turns its item into `refuted`, `not-established` or `stale`, with the reason. Only
-items in a strong state with basis rechecked-now or bound-record count toward syllabus coverage. Checks too slow
-for a listing (calling-convention obligations, native execution, paired timing) are named as further checks.
-`entry` reruns one entry's checks live, including a kernel's calling-convention obligations, and `recheck` also
-runs a kernel natively. `cli.py record-checks --verify` reruns every recorded check and compares it with the record;
+items in a strong state with basis rechecked-now or bound-record count toward syllabus coverage, and only from
+entries none of whose rechecked-now or bound-record items is refuted, not established or stale (a negative
+control's expected refutation excepted). Checks too slow for a listing (calling-convention obligations, native
+execution, paired timing) are named as further checks. `entry` reruns one entry's checks live, including the
+plugin goals' bounded search (instead of their workload report) and a kernel's calling-convention obligations,
+and `recheck` also runs a kernel natively. `cli.py record-checks --verify` reruns every recorded check and compares it with the record;
 the acceptance scenario runs it, so a committed record that a fresh run contradicts fails acceptance.
 
 A source that cannot be read is reported in the source status, file by file where possible, and never hides the
@@ -338,11 +340,32 @@ def _bound(record, source, key, inputs, shared):
 
 # ---------------------------------------------------------------------------------------------------------- goals
 
+def _report_evidence(record, domain, command):
+    """Evidence for a plugin goal from its bound workload report: finite-checked only when the report itself says
+    that at least one plan qualified on the registered host domain and every qualified plan was found equivalent."""
+    outcomes = record['finite_outcome_counts']
+    qualified = len(record['qualified_candidate_ids'])
+    plans = sum(outcomes.values())
+    scope = (f'evaluation report bound to this source identity: {qualified} of {plans} candidate plans qualified '
+             f'against the registered reference on all {record["finite_domain"]["case_count"]} cases of the host '
+             f'domain; {record["case_count"]} larger workload cases recorded beside it')
+    if record['finite_domain'] != domain:
+        reason = 'the report\'s host domain differs from the registered domain'
+    elif not qualified:
+        reason = 'no plan qualified on the host domain'
+    elif outcomes.get('equivalent', 0) != qualified:
+        reason = f'{qualified} plans are listed as qualified but {outcomes.get("equivalent", 0)} were equivalent'
+    else:
+        return _evidence('finite-checked', scope, command, basis='bound-record')
+    return _evidence('not-established', scope, command, basis='bound-record', reason=reason)
+
+
 def _goal_entries(verify, only=None, live=False):
+    """Goal entries. A listing reads the plugin goals' bound workload report; `live` reruns their search instead."""
     examples = {item['id']: item for item in zal_adapter.examples()}
     domains = engine.domains()
     report, report_error = None, None
-    if verify and any(goal in engine.PLUGIN_MODULES for goal in engine.GOALS if only in (None, goal)):
+    if verify and not live and any(goal in engine.PLUGIN_MODULES for goal in engine.GOALS if only in (None, goal)):
         import server
         try:
             report = server.workload_report()
@@ -357,17 +380,12 @@ def _goal_entries(verify, only=None, live=False):
         if not verify:
             evidence = [_evidence('finite-checked', f'{cases} cases of the registered finite domain', search,
                                   basis='declared')]
-        elif goal in engine.PLUGIN_MODULES:
+        elif goal in engine.PLUGIN_MODULES and not live:
             if report is None:
                 evidence = [_evidence('stale', 'evaluation report of the plugin goals', search, basis='bound-record',
                                       reason=report_error)]
             else:
-                record = report['goals'][goal]
-                qualified = len(record['qualified_candidate_ids'])
-                evidence = [_evidence(
-                    'finite-checked', f'evaluation report bound to this source identity: {qualified} of '
-                    f'{len(record["candidates"])} candidate plans qualified against the registered reference on '
-                    f'the host domain ({record["case_count"]} cases)', search, basis='bound-record')]
+                evidence = [_report_evidence(report['goals'][goal], domains[goal], search)]
         else:
             result = engine.run_request({'example_id': goal, 'zal_source': examples[goal]['zal_source'],
                                          'max_candidates': 32, 'candidate_id': None})
@@ -792,6 +810,17 @@ def _idiom_evidence(result, value, command, basis):
 
 # ------------------------------------------------------------------------------------------------------- palettes
 
+def _library_cost(name, cache):
+    """The current cost of register-kernel library entry `name`, or None when it is absent or unreadable."""
+    if name not in cache:
+        try:
+            value = _read_json(MACHINE / 'kernels' / f'{name}.json') if NAME.fullmatch(name) else None
+            cache[name] = value.get('cost') if isinstance(value, dict) else None
+        except (OSError, ValueError, CatalogueError):
+            cache[name] = None
+    return cache[name]
+
+
 def _palette_entries(verify, only=None, live=False):
     folder = MACHINE / 'palettes'
     if not folder.is_dir() or not any(folder.glob('*.json')):
@@ -799,6 +828,7 @@ def _palette_entries(verify, only=None, live=False):
     relative = _relative(folder)
     current = {path.name: _sha256(path.read_bytes())
                for path in sorted((REPOSITORY / 'tools' / 'machine_code').glob('*.py'))}
+    costs = {}
     rows, refused = [], []
     for path in sorted(folder.glob('*.json')):
         if only not in (None, path.stem):
@@ -813,11 +843,17 @@ def _palette_entries(verify, only=None, live=False):
                             and o['status'] == 'none-within-budget')
             recorded = measured['checker_sources_sha256']
             drift = sorted(name for name in set(recorded) | set(current) if recorded.get(name) != current.get(name))
+            # The reached and below counts compare with the library cost at measurement time; name every entry
+            # whose current cost differs (or that is gone), since those counts no longer describe this library.
+            library_drift = sorted(o['problem'] for o in outcomes
+                                   if _library_cost(o['problem'], costs) != o['library_cost'])
             scope = (f'reached or beat the library cost on {reached} of {len(outcomes)} library problems ({below} '
                      f'below it; {exhausted} exhausted with none found) at {measured["budget"]["max_candidates"]:,} '
                      f'candidates per search, measured {measured["date"]}; search effectiveness on this library only, '
                      'not speed. ' + ('Machine-code sources changed since: ' + ', '.join(drift) + '.' if drift else
-                                      'Machine-code sources unchanged since.'))
+                                      'Machine-code sources unchanged since.')
+                     + (' Library costs changed since: ' + ', '.join(library_drift) + '.' if library_drift else
+                        ' Library costs unchanged since.'))
             rows.append(_entry(
                 'palette', value['name'], value['name'], value['summary'],
                 {'target': value['target'], 'family': value['family'], 'forms': len(value['forms']),
@@ -827,7 +863,7 @@ def _palette_entries(verify, only=None, live=False):
                            basis='recorded')],
                 ['Palette', _target_class(value['target'])],
                 links={'file': f'{relative}/{path.name}', 'reached': reached, 'below': below, 'exhausted': exhausted,
-                       'measured_problems': len(outcomes), 'checker_drift': drift}))
+                       'measured_problems': len(outcomes), 'checker_drift': drift, 'library_drift': library_drift}))
         except (CatalogueError, ValueError, KeyError, TypeError) as error:
             refused.append({'file': f'{relative}/{path.name}', 'reason': f'{type(error).__name__}: {error}'[:300]})
     return rows, refused
@@ -875,14 +911,30 @@ def entries(kinds=None, verify=True, only=None, live=False):
     return rows, status
 
 
+FAILING = {'refuted', 'not-established', 'stale'}
+
+
+def _counts_toward_coverage(row):
+    """False when any established item of the entry failed: refuted, not established or stale. A negative
+    control's expected refutation is its passing result, not a failure."""
+    expected_refutation = row['kind'] == 'idiom' and (row.get('contract') or {}).get('expected') == 'refuted'
+    return not any(item['state'] in FAILING and item.get('basis') in ESTABLISHED
+                   and not (expected_refutation and item['state'] == 'refuted') for item in row['evidence'])
+
+
 def coverage(rows=None):
-    """Syllabus coverage from established evidence only: checked, example-only or missing."""
+    """Syllabus coverage from established evidence only: checked, example-only or missing.
+
+    An entry counts only when none of its established items failed, so a passing item (a small-width check, a
+    recorded finite check) never lets an entry whose own 64-bit check or fixture failed cover a problem.
+    """
     rows = entries()[0] if rows is None else rows
     value = syllabus()
     result = []
     for problem in value['problems']:
         tagged = [row for row in rows if problem['id'] in row['syllabus'] and row['kind'] != 'operator']
-        established = [item for row in tagged for item in row['evidence'] if item.get('basis') in ESTABLISHED]
+        established = [item for row in tagged if _counts_toward_coverage(row)
+                       for item in row['evidence'] if item.get('basis') in ESTABLISHED]
         states = {item['state'] for item in established}
         status = ('checked' if states & STRONG else
                   'example-only' if 'example-agreement' in states else 'missing')
@@ -899,7 +951,9 @@ def coverage(rows=None):
             'scope': 'A syllabus status describes this index only. "checked" means at least one tagged entry has '
                      'finite, solver or machine evidence established during this call (rechecked now, or a record '
                      'whose binding was verified now) for its own stated scope, not that the whole problem is '
-                     'solved. "example-only" means only a fixed example agreed.'}
+                     'solved. "example-only" means only a fixed example agreed. An entry with any refuted, '
+                     'not-established or stale item established during this call counts for nothing (a negative '
+                     'control\'s expected refutation excepted).'}
 
 
 def summary(rows=None, sources=None):

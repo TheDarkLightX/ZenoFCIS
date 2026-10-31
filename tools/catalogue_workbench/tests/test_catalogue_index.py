@@ -128,6 +128,55 @@ class Coverage(unittest.TestCase):
         self.assertEqual(value['denominator'], 75)
         self.assertIn('not that the whole problem is solved', value['scope'])
 
+    def test_an_entry_with_a_failed_item_counts_for_nothing(self):
+        def mixed(identifier, kind, states, syllabus, contract=None):
+            row = {'id': identifier, 'kind': kind, 'syllabus': [syllabus],
+                   'evidence': [{'state': state, 'basis': basis} for state, basis in states]}
+            if contract is not None:
+                row['contract'] = contract
+            return row
+        rows = [mixed('idiom:a', 'idiom', [('refuted', 'bound-record'), ('finite-checked', 'bound-record')],
+                      'adm2-14.1', {'expected': 'holds'}),
+                mixed('recipe:b', 'recipe', [('finite-checked', 'bound-record'), ('refuted', 'rechecked-now')],
+                      'adm2-14.2'),
+                mixed('idiom:c', 'idiom', [('not-established', 'rechecked-now'), ('finite-checked', 'rechecked-now')],
+                      'adm2-14.3', {'expected': 'holds'}),
+                mixed('recipe:d', 'recipe', [('stale', 'bound-record'), ('example-agreement', 'rechecked-now')],
+                      'adm2-14.4'),
+                # A failed entry never hides a passing one on the same problem.
+                mixed('recipe:e', 'recipe', [('finite-checked', 'bound-record'), ('refuted', 'rechecked-now')],
+                      'adm2-14.5'),
+                mixed('family:f', 'family', [('finite-checked', 'bound-record')], 'adm2-14.5'),
+                # A negative control's expected refutation does not disqualify it.
+                mixed('idiom:g', 'idiom', [('refuted', 'bound-record'), ('finite-checked', 'bound-record')],
+                      'adm2-14.6', {'expected': 'refuted'}),
+                # Only established items can disqualify: a stale recorded measurement does not.
+                mixed('kernel:h', 'kernel', [('decoded-machine-checked', 'rechecked-now'), ('stale', 'recorded')],
+                      'adm2-14.7')]
+        status = {p['id']: p['status'] for p in catalogue.coverage(rows)['problems']}
+        self.assertEqual(status['adm2-14.1'], 'missing')  # 64-bit refuted, small width held
+        self.assertEqual(status['adm2-14.2'], 'missing')  # recorded finite check held, fixture refuted
+        self.assertEqual(status['adm2-14.3'], 'missing')  # 64-bit inconclusive
+        self.assertEqual(status['adm2-14.4'], 'missing')  # stale record beside an agreeing example
+        self.assertEqual(status['adm2-14.5'], 'checked')
+        self.assertEqual(status['adm2-14.6'], 'checked')
+        self.assertEqual(status['adm2-14.7'], 'checked')
+
+    def test_an_identity_refuted_at_64_bits_does_not_cover_its_problem(self):
+        value = {'kind': 'identity'}
+        result = {'z3_64': 'refuted', 'witness': {'x': 256}, 'verdict_matches_expected': False,
+                  'exhaustive': {'status': 'holds', 'width': 8, 'inputs_checked': 256}}
+        evidence = catalogue._idiom_evidence(result, value, ['check'], 'bound-record')
+        self.assertEqual([item['state'] for item in evidence], ['refuted', 'finite-checked'])
+        row = {'id': 'idiom:x', 'kind': 'idiom', 'syllabus': ['adm2-18.3'], 'evidence': evidence,
+               'contract': {'expected': 'holds'}}
+        status = {p['id']: p['status'] for p in catalogue.coverage([row])['problems']}
+        self.assertEqual(status['adm2-18.3'], 'missing')
+        row['evidence'] = catalogue._idiom_evidence(dict(result, z3_64='holds', witness=None), value, ['check'],
+                                                    'bound-record')
+        status = {p['id']: p['status'] for p in catalogue.coverage([row])['problems']}
+        self.assertEqual(status['adm2-18.3'], 'checked')
+
     def test_unknown_syllabus_id_refuses(self):
         bad = dict(catalogue.entries(['goal'])[0][0], syllabus=['adm2-99.9'])
         with patch.object(catalogue, '_goal_entries', return_value=([bad], [])):
@@ -229,6 +278,98 @@ class SourceChanges(unittest.TestCase):
                     catalogue._kernel_entries(True)
                 status = catalogue.entries(['kernel'])[1]
         self.assertEqual(status['kernels']['status'], 'refused')
+
+
+class PluginGoals(unittest.TestCase):
+    """The plugin goals' evidence follows what their bound workload report says, and `show` reruns them."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.report = server.workload_report()
+
+    def listed(self, report, goal):
+        with patch.object(server, 'workload_report', return_value=report):
+            rows = catalogue._goal_entries(True, goal)[0]
+        self.assertEqual(len(rows), 1)
+        return rows[0]
+
+    def test_the_committed_report_is_a_finite_check_scoped_to_the_host_domain(self):
+        domains = catalogue.engine.domains()
+        for goal in ('batch-lower-bounds', 'graph-reachability'):
+            with self.subTest(goal=goal):
+                record = self.report['goals'][goal]
+                item = self.listed(self.report, goal)['evidence'][0]
+                self.assertEqual((item['state'], item['basis']), ('finite-checked', 'bound-record'))
+                plans = sum(record['finite_outcome_counts'].values())
+                self.assertIn(f'{len(record["qualified_candidate_ids"])} of {plans} candidate plans', item['scope'])
+                self.assertIn(f'all {domains[goal]["case_count"]} cases of the host domain', item['scope'])
+                self.assertIn(f'{record["case_count"]} larger workload cases', item['scope'])
+        self.assertEqual(sum(self.report['goals']['batch-lower-bounds']['finite_outcome_counts'].values()), 19)
+        self.assertEqual(domains['batch-lower-bounds']['case_count'], 800)
+
+    def test_a_report_without_a_qualified_plan_is_not_established(self):
+        forged = copy.deepcopy(self.report)
+        forged['goals']['batch-lower-bounds']['qualified_candidate_ids'] = []
+        forged['goals']['batch-lower-bounds']['finite_outcome_counts'] = {'refuted': 13, 'refused': 6}
+        row = self.listed(forged, 'batch-lower-bounds')
+        item = row['evidence'][0]
+        self.assertEqual(item['state'], 'not-established')
+        self.assertIn('no plan qualified', item['reason'])
+        status = {p['id']: p['status'] for p in catalogue.coverage([row])['problems']}
+        self.assertEqual(status['adm2-14.2'], 'missing')
+
+    def test_qualified_plans_that_were_not_equivalent_are_not_established(self):
+        forged = copy.deepcopy(self.report)
+        forged['goals']['graph-reachability']['finite_outcome_counts'] = {'equivalent': 1, 'refuted': 4}
+        item = self.listed(forged, 'graph-reachability')['evidence'][0]
+        self.assertEqual(item['state'], 'not-established')
+        self.assertIn('were equivalent', item['reason'])
+
+    def test_a_report_for_another_host_domain_is_not_established(self):
+        forged = copy.deepcopy(self.report)
+        forged['goals']['batch-lower-bounds']['finite_domain'] = dict(
+            forged['goals']['batch-lower-bounds']['finite_domain'], case_count=24)
+        item = self.listed(forged, 'batch-lower-bounds')['evidence'][0]
+        self.assertEqual(item['state'], 'not-established')
+        self.assertIn('differs from the registered domain', item['reason'])
+
+    def test_show_reruns_a_plugin_goal_instead_of_reading_its_report(self):
+        with patch.object(server, 'workload_report', side_effect=AssertionError('the report must not be read')):
+            row = catalogue.entry('goal:batch-lower-bounds')
+        self.assertEqual([(i['state'], i['basis']) for i in row['evidence']], [('finite-checked', 'rechecked-now')])
+        self.assertIn('all 800 cases', row['evidence'][0]['scope'])
+
+
+class PaletteLibraryDrift(unittest.TestCase):
+    """A palette's reached and below counts name every library cost that changed since it was measured."""
+
+    def test_the_committed_palettes_match_the_current_library_costs(self):
+        rows = catalogue.entries(['palette'])[0]
+        self.assertEqual(len(rows), 10)
+        for row in rows:
+            with self.subTest(palette=row['id']):
+                self.assertEqual(row['links']['library_drift'], [])
+                self.assertIn('Library costs unchanged since.', row['evidence'][0]['scope'])
+
+    def test_a_changed_or_removed_kernel_is_named_as_library_drift(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / 'machine-code'
+            shutil.copytree(catalogue.MACHINE / 'palettes', root / 'palettes')
+            shutil.copytree(catalogue.MACHINE / 'kernels', root / 'kernels')
+            changed = root / 'kernels' / 'clear-lowest-set-bit-x86.json'
+            value = json.loads(changed.read_text())
+            value['cost'] = {'bytes': value['cost']['bytes'] + 1, 'instructions': value['cost']['instructions']}
+            changed.write_text(json.dumps(value))
+            (root / 'kernels' / 'isolate-lowest-set-bit-x86.json').unlink()
+            with patch.object(catalogue, 'MACHINE', root), patch.object(catalogue, 'REPOSITORY', Path(temp)):
+                rows, status = catalogue.entries(['palette'])
+        self.assertEqual(status['palettes'], {'status': 'loaded', 'refused_files': []})
+        drift = {row['id']: row['links']['library_drift'] for row in rows}
+        self.assertEqual(drift['palette:x86-rightmost-bits'],
+                         ['clear-lowest-set-bit-x86', 'isolate-lowest-set-bit-x86'])
+        self.assertEqual(drift['palette:rv64i-rightmost-bits'], [])
+        scope = next(r for r in rows if r['id'] == 'palette:x86-rightmost-bits')['evidence'][0]['scope']
+        self.assertIn('Library costs changed since: clear-lowest-set-bit-x86, isolate-lowest-set-bit-x86.', scope)
 
 
 def own_instruction_grammar(value):
