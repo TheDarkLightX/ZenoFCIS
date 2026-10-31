@@ -338,13 +338,13 @@ new bound makes eligible is missing. So do records with missing, repeated or
 relabelled lengths, a changed status, statement or objective, or another
 mode's entries.
 
-A record file is at most 8 MiB (8,388,608 bytes). Problems and every other JSON
-input keep their 64 KiB limit, but a partitioned record carries a query hash and
-its examples for every subspace and can outgrow 64 KiB. `--out` and `--replay`
-apply the same record limit. `--out` refuses a larger record with the reason
-`RecordTooLarge` and writes nothing; `--replay` refuses a larger file with the
-same reason. Every record that `--out` writes is therefore one that `--replay`
-reads.
+A record file is at most 8 MiB (8,388,608 bytes). A problem and every other JSON
+document that `realize` reads keep the 64 KiB limit, but a partitioned record
+carries a query hash and its examples for every subspace and can outgrow 64 KiB.
+`--out` and `--replay` apply the same record limit. `--out` refuses a larger
+record with the reason `RecordTooLarge` and writes nothing; `--replay` refuses a
+larger file with the same reason. Every record that `--out` writes is therefore
+one that `--replay` reads.
 
 A bound of 0 is admitted: no length can cost less, so every length is excluded
 and the record is unrealizable without a query. This is what `--session` asks

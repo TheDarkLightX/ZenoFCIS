@@ -36,7 +36,7 @@ STATEMENT = ("no admitted program of length {length} with {objective} cost below
 MAX_ROUNDS = 64
 # One byte limit for a record file, kept by `write_record` and `read_record` alike, so that every record `--out`
 # writes is one `--replay` reads. A partitioned record carries a query hash and examples for every subspace, so it can
-# outgrow the 64 KiB limit that problems and every other input keep (`model.MAX_JSON_BYTES`).
+# outgrow the 64 KiB limit that a problem and every other JSON document `realize` reads keep (`model.MAX_JSON_BYTES`).
 MAX_RECORD_BYTES = 8 << 20
 
 
