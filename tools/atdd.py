@@ -78,6 +78,15 @@ GNU_X86_TOOLS = tuple(HostTool(f"GNU {name} (/usr/bin/{name})", executable=f"/us
 PYTHON_Z3 = HostTool("Python z3 module (python3 -c 'import z3')", executable="python3",
                      version=("-c", "import z3; print(z3.get_version_string())"),
                      version_pattern=r"\d+\.\d+\.\d+(\.\d+)?")
+# `record-checks --verify` compares with tools/catalogue_workbench/catalogue/check_record.json, which binds the
+# idiom results to this exact Z3 version; another version reports `differs` and fails instead of blocking.
+PYTHON_Z3_PINNED = HostTool("Python z3 module 4.15.4 (tools/machine_code_requirements.txt)", executable="python3",
+                            version=("-c", "import z3; print(z3.get_version_string())"),
+                            version_pattern=r"4\.15\.4")
+# tools/machine_code/native.py runs x86 kernels only on a Linux x86-64 host (its unsupported_host check); elsewhere
+# the catalogue recheck reports `not-established` and the tests that expect native execution fail.
+X86_64_LINUX = HostTool("Linux x86-64 host (uname -sm)", executable="uname", version=("-sm",),
+                        version_pattern=r"Linux x86_64")
 # tools/test_check_lean_proofs.py runs `elan run leanprover/lean4:vX lean` for each version in
 # check_lean_proofs.VERSIONS. That command downloads a missing toolchain, so these probes run elan and
 # each installed toolchain's own `lean --version` instead, and a probe never downloads.
@@ -123,7 +132,7 @@ SCENARIOS: dict[str, AcceptanceScenario] = {
          ("python3", "-B", "tools/catalogue_workbench/palettes.py", "validate", "--dir", "test-data/machine-code/palettes"),
          ("node", "--test", "tools/catalogue_workbench/web/state.test.js"),
          ("node", "--check", "tools/catalogue_workbench/web/app.js")),
-        requires=(NODE, PYTHON_Z3),
+        requires=(X86_64_LINUX, *GNU_X86_TOOLS, NODE, PYTHON_Z3_PINNED),
     ),
     "full-width-value-schema": AcceptanceScenario(
         "Admit nominal full-width values through explicit codec2 and Schema2 boundaries",

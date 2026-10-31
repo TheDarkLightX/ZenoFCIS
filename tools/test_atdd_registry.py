@@ -1419,6 +1419,11 @@ class InventoryRunnerTests(unittest.TestCase):
             "tools/test_machine_code_profile2_verifier.py": {atdd.PYTHON_Z3.name},
             "tools/check_probity.py": {atdd.NODE_EXACT.name},
             "tools/test_check_lean_proofs.py": {atdd.ELAN.name, *(tool.name for tool in atdd.LEAN_TOOLCHAINS)},
+            # The catalogue index and CLI tests and the MCP catalogue tests recheck an x86 kernel natively.
+            "tools/catalogue_workbench/tests": {atdd.X86_64_LINUX.name, *(tool.name for tool in atdd.GNU_X86_TOOLS)},
+            "test_catalogue_tools.py": {atdd.X86_64_LINUX.name, *(tool.name for tool in atdd.GNU_X86_TOOLS)},
+            # `record-checks --verify` compares with a record bound to one Z3 version.
+            "tools/catalogue_workbench/cli.py": {atdd.PYTHON_Z3_PINNED.name},
         }
         checked = set()
         for name, scenario in REGISTERED_SCENARIOS.items():
@@ -1463,6 +1468,39 @@ class InventoryRunnerTests(unittest.TestCase):
         self.assertIsNone(atdd.missing_tool(manager))
         for tool in atdd.GNU_X86_TOOLS:
             self.assertTrue(tool.executable.startswith("/usr/bin/"), "resolved exactly as the tests resolve them")
+
+    def test_planted_other_z3_version_or_host_blocks_the_catalogue_workbench(self):
+        """Another Z3 version or a host that is not Linux x86-64 must block, never fail, catalogue-workbench."""
+        import platform
+        record = json.loads((atdd.ROOT / "tools/catalogue_workbench/catalogue/check_record.json").read_text())
+        recorded = record["shared_inputs_sha256"]["idioms"]["z3"]
+        self.assertIsNotNone(re.fullmatch(atdd.PYTHON_Z3_PINNED.version_pattern, recorded),
+                             "the pinned probe accepts exactly the version the record was made with")
+        self.assertIn(f"z3-solver=={recorded}", (atdd.ROOT / "tools/machine_code_requirements.txt").read_text())
+        self.assertEqual(atdd.missing_tool(atdd.X86_64_LINUX) is None,
+                         (platform.system(), platform.machine()) == ("Linux", "x86_64"),
+                         "the probe agrees with the host test of tools/machine_code/native.py")
+        with mock.patch.dict(os.environ, {"PATH": str(self.root)}):
+            fake = self.root / "python3"
+            fake.write_text("#!/bin/sh\necho 4.15.5\n")
+            fake.chmod(0o755)
+            self.assertEqual(atdd.missing_tool(atdd.PYTHON_Z3_PINNED),
+                             f"{atdd.PYTHON_Z3_PINNED.name}: python3 reports 4.15.5")
+            self.assertIsNone(atdd.missing_tool(atdd.PYTHON_Z3), "the generic probe accepts any version")
+            fake.write_text("#!/bin/sh\necho 4.15.4\n")
+            self.assertIsNone(atdd.missing_tool(atdd.PYTHON_Z3_PINNED))
+            uname = self.root / "uname"
+            for reported in ("Linux aarch64", "Darwin x86_64"):
+                uname.write_text(f"#!/bin/sh\necho '{reported}'\n")
+                uname.chmod(0o755)
+                self.assertEqual(atdd.missing_tool(atdd.X86_64_LINUX),
+                                 f"{atdd.X86_64_LINUX.name}: uname reports {reported}")
+            uname.write_text("#!/bin/sh\necho 'Linux x86_64'\n")
+            self.assertIsNone(atdd.missing_tool(atdd.X86_64_LINUX))
+        requires = REGISTERED_SCENARIOS["catalogue-workbench"].requires
+        for tool in (atdd.X86_64_LINUX, *atdd.GNU_X86_TOOLS, atdd.NODE, atdd.PYTHON_Z3_PINNED):
+            self.assertIn(tool, requires)
+        self.assertNotIn(atdd.PYTHON_Z3, requires, "the generic probe would let another Z3 version fail the record")
 
     def test_planted_absent_elan_and_lean_toolchains_block(self):
         """A host without elan or a pinned Lean toolchain must block, never fail or pass, lean-proof-tools."""
