@@ -5,6 +5,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import tempfile
 import threading
@@ -104,6 +105,23 @@ class IndexEntries(unittest.TestCase):
         self.assertEqual(value['authority'], 'none')
 
 
+def page_coverage_rule_gaps(app):
+    """Where the workbench page's copy of the coverage rule differs from the index: its evidence sets must equal
+    catalogue.STRONG and catalogue.ESTABLISHED, and its coverage note must state that an entry with a failed check
+    counts for nothing."""
+    gaps = []
+    for name, expected in (('STRONG_EVIDENCE', catalogue.STRONG), ('ESTABLISHED_BASIS', catalogue.ESTABLISHED)):
+        match = re.search(rf'const {name} = new Set\(\[([^\]]*)\]\);', app)
+        if match is None or set(json.loads(f'[{match.group(1)}]')) != expected:
+            gaps.append(name)
+    note = re.search(r'\$\("unified-coverage-note"\)\.textContent=`([^`]*)`', app)
+    if note is None or not all(phrase in note.group(1) for phrase in (
+            'any refuted, not established or stale check from this load counts for nothing',
+            "a negative control's expected refutation excepted")):
+        gaps.append('coverage note')
+    return gaps
+
+
 class Coverage(unittest.TestCase):
     def row(self, identifier, kind, state, syllabus, basis='rechecked-now'):
         return {'id': identifier, 'kind': kind, 'syllabus': [syllabus], 'evidence': [{'state': state, 'basis': basis}]}
@@ -176,6 +194,16 @@ class Coverage(unittest.TestCase):
                                                     'bound-record')
         status = {p['id']: p['status'] for p in catalogue.coverage([row])['problems']}
         self.assertEqual(status['adm2-18.3'], 'checked')
+
+    def test_the_workbench_page_states_the_same_rule(self):
+        app = (Path(catalogue.__file__).resolve().parents[1] / 'web' / 'app.js').read_text()
+        self.assertEqual(page_coverage_rule_gaps(app), [])
+        # Planted: the note without the failed-entry sentence, and a page set that drifted from the index.
+        sentence = ' An entry with any refuted, not established or stale check from this load counts for nothing'
+        self.assertIn(sentence, app)
+        self.assertEqual(page_coverage_rule_gaps(app.replace(sentence, '')), ['coverage note'])
+        drifted = app.replace('"rechecked-now","bound-record"]', '"rechecked-now","bound-record","recorded"]', 1)
+        self.assertEqual(page_coverage_rule_gaps(drifted), ['ESTABLISHED_BASIS'])
 
     def test_unknown_syllabus_id_refuses(self):
         bad = dict(catalogue.entries(['goal'])[0][0], syllabus=['adm2-99.9'])

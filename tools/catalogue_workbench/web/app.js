@@ -365,7 +365,7 @@ const KIND_ORDER = ["family","kernel","idiom","palette","recipe","goal","operato
 const KIND_LABEL = {goal:"Goal", operator:"Operator", recipe:"Recipe", family:"Family", kernel:"Kernel", idiom:"Idiom", palette:"Palette"};
 const KIND_PLURAL = {goal:"Goals", operator:"Operators", recipe:"Recipes", family:"Families", kernel:"Kernels", idiom:"Idioms", palette:"Palettes"};
 const EVIDENCE_LABEL = {"finite-checked":"Finite check", "example-agreement":"Example agreed", "solver-proved":"Solver check", "decoded-machine-checked":"Machine check", "abi-qualified":"ABI gate", "native-tested":"Native run", "measured":"Measured", "refuted":"Refuted", "not-established":"Not established", "stale":"Stale", "component-only":"Component"};
-// Mirrors catalogue.STRONG and catalogue.ESTABLISHED: only these count toward syllabus coverage.
+// Mirrors catalogue.STRONG and catalogue.ESTABLISHED: only these items can count toward syllabus coverage, and only from entries with no failed established item.
 const STRONG_EVIDENCE = new Set(["finite-checked","solver-proved","decoded-machine-checked"]);
 const ESTABLISHED_BASIS = new Set(["rechecked-now","bound-record"]);
 const BASIS_LABEL = {"rechecked-now":"rechecked now", "bound-record":"bound record, verified now", "recorded":"recorded observation", "declared":"declared"};
@@ -407,7 +407,7 @@ function inspectProblem(problem) {
   $("matrix-inspector").textContent=`${problem.section} ${problem.problem}. ${verdictLabel(COVERAGE_LABEL[problem.status])}; ${entries}.`;
 }
 function renderCoverage(view) {
-  $("unified-coverage-note").textContent=`${view.coverage.denominator} problems from ${view.coverage.citation} A cell is checked when a tagged entry has finite, solver or machine evidence for its own scope, established during this load: rechecked now, or a record whose binding to the current bytes was verified now. That does not mean the whole problem is solved.`;
+  $("unified-coverage-note").textContent=`${view.coverage.denominator} problems from ${view.coverage.citation} A cell is checked when a tagged entry has finite, solver or machine evidence for its own scope, established during this load: rechecked now, or a record whose binding to the current bytes was verified now. An entry with any refuted, not established or stale check from this load counts for nothing (a negative control's expected refutation excepted). That does not mean the whole problem is solved.`;
   const categories=[];
   for (const problem of view.coverage.problems) if (!categories.includes(problem.category)) categories.push(problem.category);
   const rows=categories.map(category=>{
