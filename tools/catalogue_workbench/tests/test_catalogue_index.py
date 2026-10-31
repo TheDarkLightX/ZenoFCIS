@@ -519,6 +519,81 @@ class Record(unittest.TestCase):
                           for source in catalogue.RECORDED_SOURCES})
 
 
+class RecordVerification(unittest.TestCase):
+    """`record-checks --verify` fails when a fresh run contradicts the record. The fresh run is patched with a copy of
+    the committed record, changed in one place, so these tests do not rerun every slow check."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.committed = json.loads(catalogue.RECORD.read_text())
+
+    def fresh(self, change=None):
+        value = copy.deepcopy(self.committed)
+        if change:
+            change(value)
+        return patch.object(catalogue, 'record_checks', return_value=value)
+
+    def verify_cli(self):
+        import cli
+        with patch('sys.stdout'):
+            return cli.main(['record-checks', '--verify'])
+
+    def test_an_unchanged_fresh_run_matches(self):
+        with self.fresh():
+            self.assertEqual(catalogue.verify_record()['status'], 'matches')
+            self.assertEqual(self.verify_cli(), 0)
+
+    def test_a_changed_result_differs_and_names_the_entry(self):
+        def change(value):  # a fresh run in which one mutant was no longer refuted
+            mutants = value['families']['heapsort']['result']['mutants']
+            mutants[sorted(mutants)[0]] = 'survived'
+        with self.fresh(change):
+            result = catalogue.verify_record()
+            self.assertEqual(self.verify_cli(), 1)
+        self.assertEqual(result['status'], 'differs')
+        self.assertEqual(result['differences'], [{'source': 'families', 'id': 'heapsort', 'fields': ['result']}])
+
+    def test_a_changed_input_digest_differs_and_names_the_field(self):
+        def change(value):
+            item = value['idioms']['absolute-value']['inputs_sha256']
+            item[sorted(item)[0]] = '0' * 64
+        with self.fresh(change):
+            result = catalogue.verify_record()
+            self.assertEqual(self.verify_cli(), 1)
+        self.assertEqual(result['differences'], [{'source': 'idioms', 'id': 'absolute-value',
+                                                  'fields': ['inputs_sha256']}])
+
+    def test_a_missing_or_extra_entry_and_changed_shared_inputs_differ(self):
+        def change(value):
+            del value['recipes']['algo.integer-power.v1']
+            value['shared_inputs_sha256']['idioms']['z3'] = 'another-version'
+            value['idiom_machine_code_modules'] = value['idiom_machine_code_modules'] + ['extra.py']
+        with self.fresh(change):
+            result = catalogue.verify_record()
+        self.assertEqual(result['status'], 'differs')
+        self.assertIn({'source': 'recipes', 'id': 'algo.integer-power.v1', 'fields': ['inputs_sha256', 'result']},
+                      result['differences'])
+        self.assertIn({'source': 'idioms', 'id': '*', 'fields': ['shared_inputs_sha256']}, result['differences'])
+        self.assertIn({'source': 'idioms', 'id': '*', 'fields': ['idiom_machine_code_modules']},
+                      result['differences'])
+
+    def test_an_absent_record_exits_2(self):
+        with self.fresh(), patch.object(catalogue, '_record', return_value=None):
+            self.assertEqual(catalogue.verify_record()['status'], 'absent')
+            self.assertEqual(self.verify_cli(), 2)
+
+    def test_out_writes_a_new_record_and_never_replaces_a_file(self):
+        import cli
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / 'record.json'
+            with self.fresh(), patch('sys.stdout'):
+                self.assertEqual(cli.main(['record-checks', '--out', str(target)]), 0)
+                self.assertEqual(json.loads(target.read_text()), self.committed)
+                target.write_text('kept\n')
+                self.assertEqual(cli.main(['record-checks', '--out', str(target)]), 3)
+            self.assertEqual(target.read_text(), 'kept\n')
+
+
 class CatalogueHTTP(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
