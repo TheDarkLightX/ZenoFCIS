@@ -16,7 +16,11 @@ read at all:
   is calibrated only if this is `regressed`: a known slowdown is detected, in the right direction.
 In an uncalibrated mode every kernel classification is withheld: the readout's point estimate and interval move
 under `uncalibrated_observation` and are shown only labelled as uncalibrated observations, which are not speed
-claims.
+claims. The same rule holds for the saved report of every comparison (`reports/`, schema
+`zeno-fcis/machine-performance-campaign/1#report`), which is written only after its mode's calibration is decided
+and names that decision. A control's report keeps its classification, because that classification is the
+calibration check. `performance.py` run alone on a plan and its rows prints an analysis-only report (schema
+`zeno-fcis/machine-performance-report/1`), which carries no calibration decision and is not a campaign result.
 
 Each session process compares the bytes at the candidate's entry with the expected bytes before and after its pairs
 (`artifact_unchanged`), compares candidate and baseline outputs on 1024 vectors before timing, and checks that each
@@ -72,6 +76,7 @@ def _module(name: str):
 bench, library, targets = _module("bench"), _module("library"), _module("targets")
 
 SCHEMA = "zeno-fcis/machine-performance-campaign/1"
+REPORT_SCHEMA = SCHEMA + "#report"
 MODES = ("latency", "throughput")
 CALLS = 2_000_000
 CALL_RANGE = (10_000, 100_000_000)
@@ -91,8 +96,18 @@ SCOPE = ("Median paired elapsed-time ratio of the kernel over GCC -O2 code for t
          "control run in each mode; a mode is calibrated only when both pass (see calibration and status). In an "
          "uncalibrated mode no kernel is classified and its ratios are uncalibrated observations. Not a portable "
          "speedup, an instruction latency or an application saving.")
-NONCLAIMS = (performance.NONCLAIMS + " The recorder cannot establish that the sessions are independent, identically "
-             "distributed or representative, and a calibrated mode is calibrated for this run only.")
+NONCLAIMS = ("Measured by the recorder on the recording machine, its load, compiler and call ABI only. The "
+             "interval's coverage needs independent, identically distributed, representative sessions, which the "
+             "recorder cannot establish, and a calibrated mode is calibrated for this run only. Not mean execution "
+             "time, application savings, instruction latency, amortization, universal optimality or a portable "
+             "speedup claim.")
+# What a saved report copies from its comparison's analysis: identity always; the computed values (every ratio, the
+# interval and the classification's inputs) in full, or, for a kernel in an uncalibrated mode, only under
+# `uncalibrated_observation`. Any other field the analysis carries is not copied into a withheld report.
+IDENTITY_FIELDS = ("plan_id", "plan_sha256", "observations_sha256", "candidate", "baseline", "baseline_label")
+OBSERVED_FIELDS = ("metric", "pair_ratios", "session_summaries", "point_estimate", "comparisons", "family_alpha",
+                   "practical_margin", "interval")
+WITHHELD_REASON = "this mode's controls did not pass"
 
 HARNESS = r'''
 #include <stdint.h>
@@ -448,13 +463,14 @@ def record(libraries: list, output: Path, names=(), modes=MODES, calls=CALLS, se
                         "rows": rows[key]}
         (output / "observations" / f"{frozen['plan_id']}.json").write_text(json.dumps(observations, sort_keys=True,
                                                                                          separators=(",", ":")) + "\n")
-        report = performance.analyze(frozen, observations)
-        (output / "reports" / f"{frozen['plan_id']}.json").write_text(json.dumps(report, indent=1, sort_keys=True)
-                                                                     + "\n")
-        reports[key] = report
+        reports[key] = performance.analyze(frozen, observations)
     summary = summarise(subjects, skipped, builds, reports, modes, calls, seed, comparisons, dict(
         env, load_average_start=list(load_start), load_average_end=list(load_end)), failures,
         date=date, sources_sha256=sources)
+    for (name, mode), report in reports.items():  # only now is each mode's calibration decided
+        saved = campaign_report(campaign, name, mode, report, summary["calibration"][mode]["calibrated"])
+        (output / "reports" / f"{report['plan_id']}.json").write_text(json.dumps(saved, indent=1, sort_keys=True)
+                                                                      + "\n")
     (output / "summary.json").write_text(json.dumps(summary, indent=1, sort_keys=True) + "\n")
     (output / "summary.md").write_text(table(summary))
     return summary
@@ -474,18 +490,46 @@ def _readout(report: dict) -> dict:
 def withhold(readout: dict) -> dict:
     """A valid readout of an uncalibrated mode: no classification; point and interval only as an uncalibrated
     observation, so nothing reads them as a classified result."""
-    return {"status": "valid", "classification": "withheld", "reason": "this mode's controls did not pass",
+    return {"status": "valid", "classification": "withheld", "reason": WITHHELD_REASON,
             "uncalibrated_observation": {"point": readout["point"], "interval": readout["interval"]},
             "observations_sha256": readout["observations_sha256"]}
 
 
-def summarise(subjects, skipped, builds, reports, modes, calls, seed, comparisons, env, failures, *, date,
-              sources_sha256) -> dict:
+def calibrate(reports: dict, modes) -> dict:
+    """Each mode's control readouts, and whether both controls gave their expected classification."""
     calibration = {}
     for mode in modes:
         controls = {name: _readout(reports[(name, mode)]) for name in CONTROLS}
         passed = all(controls[name]["classification"] == EXPECTED_CONTROL[name] for name in CONTROLS)
         calibration[mode] = {"calibrated": passed, "controls": controls}
+    return calibration
+
+
+def campaign_report(campaign: str, name: str, mode: str, analysis: dict, calibrated: bool) -> dict:
+    """The saved report of one comparison, once its mode's calibration is decided, with that decision attached.
+
+    A control keeps its analysis and classification, which are the calibration check. A kernel keeps them only in a
+    calibrated mode; in an uncalibrated mode its classification is `withheld` and its computed values appear only
+    under `uncalibrated_observation`. An invalid comparison keeps only its reasons.
+    """
+    role = "control" if name in CONTROLS else "kernel"
+    report = {"schema": REPORT_SCHEMA, "authority": "none", "campaign": campaign, "subject": name, "mode": mode,
+              "role": role, "mode_calibrated": calibrated, "status": analysis["status"],
+              **{field: analysis[field] for field in IDENTITY_FIELDS}, "scope": SCOPE, "nonclaims": NONCLAIMS}
+    if role == "control":
+        report["control"] = {"expected": EXPECTED_CONTROL[name],
+                             "passed": analysis.get("classification") == EXPECTED_CONTROL[name]}
+    if analysis["status"] != "valid":
+        return dict(report, classification="invalid", reasons=analysis["reasons"])
+    if role == "kernel" and not calibrated:
+        return dict(report, classification="withheld", reason=WITHHELD_REASON,
+                    uncalibrated_observation={field: analysis[field] for field in OBSERVED_FIELDS})
+    return dict(report, classification=analysis["classification"], analysis=analysis)
+
+
+def summarise(subjects, skipped, builds, reports, modes, calls, seed, comparisons, env, failures, *, date,
+              sources_sha256) -> dict:
+    calibration = calibrate(reports, modes)
     kernels = []
     for subject in subjects:
         line = {"kernel": subject["name"], "target": subject["problem"]["target"], "cost": subject["cost"],

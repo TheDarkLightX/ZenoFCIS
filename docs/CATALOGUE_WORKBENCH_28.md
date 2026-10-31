@@ -320,8 +320,8 @@ expression and supplies the rows that the frozen paired-ratio analysis of 2.7 (`
 - **Calibration controls.** A *null* control times GCC's code for `x + y` against a byte-identical copy at another
   address; it must be `practically_equivalent`, within 1/50. A *planted* control adds eight dependent
   value-preserving multiplies; it must be `regressed`. A mode whose controls do not both pass is *uncalibrated*:
-  every kernel classification in it is withheld, and its ratios appear only under `uncalibrated_observation`,
-  labelled as uncalibrated observations, which are not speed claims.
+  every kernel classification in it is withheld, in the summary and in every saved report, and its ratios appear
+  only under `uncalibrated_observation`, labelled as uncalibrated observations, which are not speed claims.
 - **Provenance.** The summary records the environment, the compiler flags, the UTC date and the SHA-256 of the
   recorder sources (`record.py`, `performance.py`, `bench.py`, `targets.py`).
 
@@ -330,7 +330,13 @@ python3 -B -m tools.machine_qualification.record --library test-data/machine-cod
     --cpu 1 [--realtime] [--calls 2000000] [--seed S]
 ```
 
-The output directory holds the preregistration, every plan, every row, every analysis and a summary table.
+The output directory holds the preregistration, every plan, every row, a report for every comparison and a summary
+table. The reports (schema `zeno-fcis/machine-performance-campaign/1#report`) are written only after each mode's
+calibration is decided, and each names its campaign and that decision. In an uncalibrated mode the report of a valid
+kernel comparison is `withheld`: its ratios, interval and point estimate appear only under
+`uncalibrated_observation`. A control's report keeps its classification, because that classification is the
+calibration check. `performance.py` run alone on a plan and its rows prints an analysis-only report (schema
+`zeno-fcis/machine-performance-report/1`), which carries no calibration decision and is not a campaign result.
 `test-data/machine-code/performance/` keeps the summary of the campaign recorded for this tree, and the catalogue
 shows each kernel's readout as a recorded observation bound to its exact bytes.
 

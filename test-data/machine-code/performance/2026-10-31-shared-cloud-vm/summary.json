@@ -1380,7 +1380,7 @@
    }
   }
  ],
- "nonclaims": "Analysis of supplied measurements only: no measurement, timing or execution was performed here. The interval's coverage needs independent identically distributed representative sessions, which the analysis cannot establish. Not mean execution time, application savings, instruction latency, amortization, universal optimality or a portable speedup claim. The recorder cannot establish that the sessions are independent, identically distributed or representative, and a calibrated mode is calibrated for this run only.",
+ "nonclaims": "Measured by the recorder on the recording machine, its load, compiler and call ABI only. The interval's coverage needs independent, identically distributed, representative sessions, which the recorder cannot establish, and a calibrated mode is calibrated for this run only. Not mean execution time, application savings, instruction latency, amortization, universal optimality or a portable speedup claim.",
  "protocol": {
   "calls_per_arm": 2000000,
   "comparisons": 76,

@@ -10,7 +10,7 @@ of `tools/machine_qualification/performance.py`, with a null and a planted contr
   readout.
 - `summary.md`: the same as a table.
 
-The preregistration (`campaign.json`), plans, rows and per-comparison analyses are not committed; the observation
+The preregistration (`campaign.json`), plans, rows and per-comparison reports are not committed; the observation
 digests in the summary identify them. Rerun a campaign with:
 
 ```sh
@@ -22,8 +22,10 @@ A readout is a ratio of kernel time over GCC time (below 1 is faster) with its i
 both controls of its mode pass: the null control (identical code against itself) must be practically equivalent
 within 1/50 and the planted control (eight extra dependent multiplies) must be a regression. Otherwise its
 classification is `withheld`, and its ratio and interval appear only under `uncalibrated_observation`, labelled as
-an uncalibrated observation, which is not a speed claim. The catalogue shows each readout as a recorded
-observation bound to the kernel's exact bytes; once a kernel's bytes change, its readout no longer applies.
+an uncalibrated observation, which is not a speed claim. The recorder applies the same rule to every
+per-comparison report it saves, and writes those reports only after each mode's calibration is decided. The
+catalogue shows each readout as a recorded observation bound to the kernel's exact bytes; once a kernel's bytes
+change, its readout no longer applies.
 
 Every readout holds for that machine, that load, that compiler and that call ABI only. None is a portable speedup,
 an instruction latency or an application saving.
@@ -38,8 +40,9 @@ On that host the null control's interval reached beyond ±2% in both modes (late
 [0.966, 1.041]) while the planted slowdown was detected, so every kernel classification is `withheld`. Earlier
 diagnostic campaigns on the same host are not committed and support no claim.
 
-That campaign predates the date, recorder-source and compiler-flag fields. The recorder committed with it did not
-yet pass `-fcf-protection=none`, and that compiler defaults to `-fcf-protection=full`, so its baselines and
-controls each began with an `endbr64` that the kernels lack; the recorder now passes `-fcf-protection=none`. Its
-summary was later rewritten into the recorder's current layout (scope wording, heading, withheld ratios moved under
-`uncalibrated_observation`); no recorded value or digest changed.
+That campaign predates the date, recorder-source and compiler-flag fields, and the gating of saved per-comparison
+reports. The recorder committed with it did not yet pass `-fcf-protection=none`, and that compiler defaults to
+`-fcf-protection=full`, so its baselines and controls each began with an `endbr64` that the kernels lack; the
+recorder now passes `-fcf-protection=none`. Its summary was later rewritten into the recorder's current layout
+(scope and nonclaims wording, heading, withheld ratios moved under `uncalibrated_observation`); no recorded value or
+digest changed.
