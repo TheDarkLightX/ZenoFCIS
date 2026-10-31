@@ -1,13 +1,17 @@
 """Unified catalogue index: closed entries, evidence re-established when listed, honest coverage, isolated source
 failures, ZAL-derived filtering, single-entry rechecks and HTTP routes."""
 import copy
+from fractions import Fraction
+import hashlib
 import http.client
+import importlib.util
 import json
 import os
 from pathlib import Path
 import platform
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -15,6 +19,7 @@ import unittest
 from unittest.mock import patch
 
 import catalogue
+import palettes
 import server
 from server import WorkbenchServer
 
@@ -398,8 +403,298 @@ class PaletteLibraryDrift(unittest.TestCase):
         self.assertEqual(drift['palette:x86-rightmost-bits'],
                          ['clear-lowest-set-bit-x86', 'isolate-lowest-set-bit-x86'])
         self.assertEqual(drift['palette:rv64i-rightmost-bits'], [])
-        scope = next(r for r in rows if r['id'] == 'palette:x86-rightmost-bits')['evidence'][0]['scope']
+        drifted = next(r for r in rows if r['id'] == 'palette:x86-rightmost-bits')
+        scope = drifted['evidence'][0]['scope']
         self.assertIn('Library costs changed since: clear-lowest-set-bit-x86, isolate-lowest-set-bit-x86.', scope)
+        # Its counts compare with costs the library no longer has: stale, and no count is shown as a result.
+        self.assertEqual(drifted['evidence'][0]['state'], 'stale')
+        self.assertEqual([drifted['links'][key] for key in ('reached', 'below', 'exhausted', 'measured_problems')],
+                         [None] * 4)
+        kept = next(r for r in rows if r['id'] == 'palette:rv64i-rightmost-bits')
+        self.assertEqual(kept['evidence'][0]['state'], 'measured')
+        self.assertEqual(kept['links']['reached'], 10)
+
+
+class PaletteValidation(unittest.TestCase):
+    """A palette observation its own validator refuses is refused, never counted (review finding F4)."""
+
+    def listed(self, change, write=None):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / 'machine-code'
+            shutil.copytree(catalogue.MACHINE / 'kernels', root / 'kernels')
+            (root / 'palettes').mkdir()
+            source = catalogue.MACHINE / 'palettes' / 'x86-rightmost-bits.json'
+            value = json.loads(source.read_text())
+            change(value)
+            (root / 'palettes' / source.name).write_bytes(
+                write(value) if write else palettes.canonical(value) + b'\n')
+            with patch.object(catalogue, 'MACHINE', root), patch.object(catalogue, 'REPOSITORY', Path(temp)):
+                return catalogue.entries(['palette'])
+
+    def test_the_committed_palettes_pass_their_own_validator(self):
+        rows, status = catalogue.entries(['palette'])
+        self.assertEqual(status['palettes'], {'status': 'loaded', 'refused_files': []})
+        self.assertEqual({row['evidence'][0]['state'] for row in rows}, {'measured'})
+
+    def test_an_outcome_whose_status_disagrees_with_its_costs_is_refused(self):
+        def change(value):  # claims below the library cost while the found cost equals it
+            outcome = value['measured']['outcomes'][0]
+            outcome['status'], outcome['found_cost'] = 'below-library-cost', dict(outcome['library_cost'])
+        rows, status = self.listed(change)
+        self.assertEqual(rows, [])
+        [refused] = status['palettes']['refused_files']
+        self.assertEqual(refused['file'], 'machine-code/palettes/x86-rightmost-bits.json')
+        self.assertIn('status disagrees with the found and library costs', refused['reason'])
+
+    def test_a_malformed_or_non_canonical_palette_is_refused(self):
+        for change, write, reason in (
+                (lambda value: value['forms'].append(['nonsense']), None, 'form 16'),
+                (lambda value: None, lambda value: json.dumps(value, indent=1).encode() + b'\n', 'canonical'),
+                (lambda value: value.update(name='another-name'), None, 'file name')):
+            with self.subTest(reason=reason):
+                rows, status = self.listed(change, write)
+                self.assertEqual(rows, [])
+                self.assertIn(reason, status['palettes']['refused_files'][0]['reason'])
+
+
+class TimingReadouts(unittest.TestCase):
+    """A timing readout is classified only when its mode's controls passed, a summary whose stored decisions contradict
+    its own controls or intervals is refused, and the date and recorder-source drift are stated (review finding F3)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.summary = json.loads((catalogue.MACHINE / 'performance' / '2026-10-31-shared-cloud-vm' /
+                                  'summary.json').read_text())
+        cls.performance = catalogue._machine_module('machine_qualification.performance')
+        cls.recorder = catalogue._machine_module('machine_qualification.record')
+
+    def listed(self, summary, kernel='abs-x86'):
+        """(timing evidence of `kernel`, refused files) with `summary` as the only campaign."""
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp) / 'machine-code' / 'performance' / 'campaign'
+            folder.mkdir(parents=True)
+            (folder / 'summary.json').write_text(json.dumps(summary))
+            with patch.object(catalogue, 'MACHINE', Path(temp) / 'machine-code'), \
+                    patch.object(catalogue, 'REPOSITORY', Path(temp)):
+                timing, refused = catalogue._timing()
+        code = bytes.fromhex(json.loads((catalogue.MACHINE / 'kernels' / f'{kernel}.json').read_text())['code_hex'])
+        return catalogue._timing_evidence(kernel, code, timing, 'kernels'), refused
+
+    def one(self, kernel='abs-x86'):
+        value = copy.deepcopy(self.summary)
+        value['kernels'] = [line for line in value['kernels'] if line['kernel'] == kernel]
+        return value
+
+    def calibrated(self, kernel='abs-x86'):
+        """The committed campaign as if both controls had passed: every readout classified from its own interval."""
+        value = self.one(kernel)
+        for item in value['calibration'].values():
+            item['calibrated'] = True
+            item['controls']['control-null-copy'].update(classification='practically_equivalent', point='1.000000',
+                                                          interval=['0.990000', '1.010000'])
+        for line in value['kernels']:
+            for mode in value['calibration']:
+                readout = line[mode]
+                observed = readout.pop('uncalibrated_observation')
+                del readout['reason']
+                readout.update(observed, classification=self.performance.classify(
+                    Fraction(observed['interval'][0]), Fraction(observed['interval'][1])))
+        value['status'] = 'calibrated'
+        return value
+
+    def test_the_committed_campaign_is_withheld_and_says_what_it_lacks(self):
+        evidence, refused = self.listed(self.summary)
+        self.assertEqual(refused, [])
+        [item] = evidence
+        self.assertEqual((item['state'], item['basis']), ('measured', 'recorded'))
+        for phrase in ('latency withheld', 'throughput withheld', 'campaign status uncalibrated',
+                       'date not recorded', 'recorder source digests not recorded'):
+            self.assertIn(phrase, item['scope'])
+        self.assertNotIn('1.003563', item['scope'])  # an uncalibrated ratio is never shown
+
+    def test_a_classification_in_a_mode_whose_controls_failed_is_refused(self):
+        value = self.one()
+        readout = value['kernels'][0]['latency']
+        readout.update(readout.pop('uncalibrated_observation'), classification='improved')
+        evidence, refused = self.listed(value)
+        self.assertEqual(evidence, [])
+        [item] = refused
+        self.assertIn('abs-x86 latency', item['reason'])
+        self.assertIn("controls did not pass", item['reason'])
+
+    def test_a_ratio_outside_the_uncalibrated_label_is_refused(self):
+        value = self.one()
+        value['kernels'][0]['throughput']['point'] = '0.500000'
+        evidence, refused = self.listed(value)
+        self.assertEqual(evidence, [])
+        self.assertIn('abs-x86 throughput', refused[0]['reason'])
+
+    def test_a_calibration_flag_its_controls_contradict_is_refused(self):
+        value = self.one()
+        value['calibration']['latency']['calibrated'] = True
+        evidence, refused = self.listed(value)
+        self.assertEqual(evidence, [])
+        self.assertIn('latency', refused[0]['reason'])
+        self.assertIn('did not pass', refused[0]['reason'])
+
+    def test_a_status_its_modes_contradict_is_refused(self):
+        value = self.one()
+        value['status'] = 'calibrated'
+        evidence, refused = self.listed(value)
+        self.assertEqual(evidence, [])
+        self.assertIn("'uncalibrated'", refused[0]['reason'])
+
+    def test_a_calibrated_mode_shows_its_classification_with_its_interval(self):
+        evidence, refused = self.listed(self.calibrated())
+        self.assertEqual(refused, [])
+        self.assertIn('latency practically_equivalent 1.003563 [0.981322, 1.013679]', evidence[0]['scope'])
+        self.assertIn('campaign status calibrated', evidence[0]['scope'])
+
+    def test_a_classification_its_own_interval_contradicts_is_refused(self):
+        for classification in ('improved', 'regressed', 'inconclusive'):
+            with self.subTest(classification=classification):
+                value = self.calibrated()
+                value['kernels'][0]['latency']['classification'] = classification
+                evidence, refused = self.listed(value)
+                self.assertEqual(evidence, [])
+                self.assertIn('contradicts its interval', refused[0]['reason'])
+        value = self.calibrated()
+        value['calibration']['throughput']['controls']['control-null-copy']['classification'] = 'improved'
+        evidence, refused = self.listed(value)
+        self.assertEqual(evidence, [])
+        self.assertIn('control-null-copy', refused[0]['reason'])
+
+    def test_the_date_and_recorder_source_drift_are_stated(self):
+        value = self.one()
+        value.update(date='2020-01-01', sources_sha256={'record.py': '0' * 64})
+        evidence, refused = self.listed(value)
+        self.assertEqual(refused, [])
+        self.assertIn('recorded 2020-01-01', evidence[0]['scope'])
+        self.assertIn('recorder sources changed since: bench.py, performance.py, record.py, targets.py',
+                      evidence[0]['scope'])
+        value['sources_sha256'] = self.recorder._sources_sha256()
+        self.assertIn('recorder sources unchanged since', self.listed(value)[0][0]['scope'])
+        value['date'] = 'yesterday'
+        self.assertIn('date', self.listed(value)[1][0]['reason'])
+
+
+class SourceAdmission(unittest.TestCase):
+    """A bound record is used only for a layout the live check would admit (review finding F5)."""
+
+    def test_a_symlinked_family_source_directory_is_stale_as_the_live_check_refuses_it(self):
+        import algorithm_families
+        real = Path(algorithm_families.__file__).resolve().parent
+        with tempfile.TemporaryDirectory() as temp:
+            package = Path(temp) / 'algorithm_families'
+            shutil.copytree(real, package, ignore=shutil.ignore_patterns('sources', '__pycache__'))
+            (package / 'sources').symlink_to(real / 'sources', target_is_directory=True)
+            spec = importlib.util.spec_from_file_location('algorithm_families', package / '__init__.py',
+                                                          submodule_search_locations=[str(package)])
+            with patch.dict(sys.modules):
+                for name in [n for n in sys.modules if n.split('.')[0] == 'algorithm_families']:
+                    del sys.modules[name]
+                module = importlib.util.module_from_spec(spec)
+                sys.modules['algorithm_families'] = module
+                spec.loader.exec_module(module)
+                live = module.check('gray-code-subsets')['status']
+                rows = catalogue.entries(['family'], only='gray-code-subsets')[0]
+        self.assertEqual(live, 'source-changed')
+        self.assertEqual([(i['state'], i['basis']) for i in rows[0]['evidence']], [('stale', 'bound-record')])
+        self.assertEqual({p['status'] for p in catalogue.coverage(rows)['problems']}, {'missing'})
+
+    def test_a_symlinked_recipe_source_directory_is_stale_as_the_live_check_refuses_it(self):
+        import known_recipe_examples as adapter
+        import recipe_checks
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / 'copy'
+            shutil.copytree(adapter._ROOT, root, ignore=shutil.ignore_patterns('sources', '__pycache__'))
+            (root / 'sources').symlink_to(adapter._ROOT / 'sources', target_is_directory=True)
+            with patch.object(adapter, '_ROOT', root):
+                live = recipe_checks.check('algo.lcs-length.v1')['status']
+                rows = catalogue.entries(['recipe'], only='algo.lcs-length.v1')[0]
+        self.assertEqual(live, 'source-changed')
+        self.assertEqual((rows[0]['evidence'][0]['state'], rows[0]['evidence'][0]['basis']), ('stale', 'bound-record'))
+
+
+# A scratch idiom checker that edits its own file: while one check runs, or as soon as it has been imported.
+_EDIT = r'''
+def _edit_own_source():
+    source = Path(__file__)
+    needle = "def _decide(case: dict, names: list, timeout_ms: int) -> tuple:\n"
+    source.write_text(source.read_text().replace(needle, needle + "    return 'inconclusive', None, 'edited'\n", 1))
+'''
+EDIT_WHILE_CHECKING = _EDIT + r'''
+_checked = check
+
+
+def check(entry, timeout_ms=DEFAULT_TIMEOUT_MS):
+    _edit_own_source()
+    return _checked(entry, timeout_ms)
+'''
+EDIT_AFTER_IMPORT = _EDIT + '\n_edit_own_source()\n'
+
+
+class RecordBinding(unittest.TestCase):
+    """A record binds each result to the checker bytes that produced it (review finding F1). Each test records in a
+    scratch tree with no recipe or family checks and one idiom, so it takes seconds, not minutes."""
+
+    def scratch(self, temp, idioms_suffix=''):
+        root = Path(temp)
+        workbench = root / 'tools' / 'catalogue_workbench'
+        (workbench / 'catalogue').mkdir(parents=True)
+        for name in ('__init__.py', 'syllabus_adm2.json'):
+            shutil.copyfile(catalogue.HERE / name, workbench / 'catalogue' / name)
+        for name in ('core', 'zal_adapter', 'known_recipe_examples'):  # imported, but read by no recorded check
+            (workbench / name).symlink_to(catalogue.WORKBENCH / name, target_is_directory=True)
+        (workbench / 'recipe_checks.py').write_text((catalogue.WORKBENCH / 'recipe_checks.py').read_text()
+                                                   + '\nCHECKS = {}\n')
+        (workbench / 'algorithm_families').mkdir()
+        for name in ('__init__.py', 'pins.py'):
+            shutil.copyfile(catalogue.WORKBENCH / 'algorithm_families' / name, workbench / 'algorithm_families' / name)
+        (workbench / 'algorithm_families' / 'registry.py').write_text('FAMILIES = ()\n')
+        (workbench / 'idioms.py').write_text((catalogue.WORKBENCH / 'idioms.py').read_text() + idioms_suffix)
+        (root / 'tools' / 'machine_code').mkdir()
+        for path in (catalogue.REPOSITORY / 'tools' / 'machine_code').glob('*.py'):
+            shutil.copyfile(path, root / 'tools' / 'machine_code' / path.name)
+        (root / 'test-data' / 'machine-code' / 'idioms').mkdir(parents=True)
+        shutil.copyfile(catalogue.MACHINE / 'idioms' / 'isolate-lowest-set-bit.json',
+                        root / 'test-data' / 'machine-code' / 'idioms' / 'isolate-lowest-set-bit.json')
+        return workbench
+
+    def record(self, workbench):
+        """{'record': ...} or {'refused': reason} from the scratch tree's own catalogue."""
+        code = ('import json, sys\nsys.path.insert(0, sys.argv[1])\nimport catalogue\ntry:\n'
+                '    value = {"record": catalogue.record_checks()}\nexcept catalogue.CatalogueError as error:\n'
+                '    value = {"refused": str(error)}\nprint(json.dumps(value))\n')
+        flags = ['-O'] * sys.flags.optimize
+        done = subprocess.run([sys.executable, *flags, '-B', '-c', code, str(workbench)], capture_output=True,
+                              text=True, timeout=600, cwd=workbench)
+        self.assertEqual(done.returncode, 0, done.stderr[-3000:])
+        return json.loads(done.stdout.splitlines()[-1])
+
+    def test_an_unchanged_checker_is_recorded_with_the_digest_of_its_bytes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            workbench = self.scratch(temp)
+            value = self.record(workbench)
+            self.assertIn('record', value, value)
+            record = value['record']
+            self.assertEqual(record['idioms']['isolate-lowest-set-bit']['result']['z3_64'], 'holds')
+            self.assertEqual(record['shared_inputs_sha256']['idioms']['idioms.py'],
+                             hashlib.sha256((workbench / 'idioms.py').read_bytes()).hexdigest())
+            self.assertEqual((record['recipes'], record['families']), ({}, {}))
+
+    def test_a_checker_edited_while_recording_refuses_the_record(self):
+        with tempfile.TemporaryDirectory() as temp:
+            value = self.record(self.scratch(temp, EDIT_WHILE_CHECKING))
+        self.assertIn('refused', value, value)
+        self.assertIn('changed while its check was recorded (idioms.py)', value['refused'])
+
+    def test_a_checker_edited_after_it_was_loaded_refuses_the_record(self):
+        # Hashing before and after the checks cannot see this edit; only the bytes noted at loading can.
+        with tempfile.TemporaryDirectory() as temp:
+            value = self.record(self.scratch(temp, EDIT_AFTER_IMPORT))
+        self.assertIn('refused', value, value)
+        self.assertIn('idioms.py on disk is not the file this process loaded and ran', value['refused'])
 
 
 def own_instruction_grammar(value):
