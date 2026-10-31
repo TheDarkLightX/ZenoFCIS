@@ -154,6 +154,29 @@ REGISTER: dict[str, tuple[str | None, str]] = {
         None, "upstream pins of the integrated ontology package; a change is a reviewed re-integration"),
     "integrations/zal/zal_notation/READING_QUALIFICATION.json": (
         None, "qualification record of the notation reading over pinned sources; a change is a new record"),
+    "tools/catalogue_workbench/catalogue/check_record.json": (
+        "python3 tools/catalogue_workbench/cli.py record-checks --out NEW_FILE",
+        "slow recipe, family and idiom check results bound to their input digests and the Z3 version; the producer "
+        "never overwrites, so a fresh record replaces this file by a reviewed move, and record-checks --verify reruns "
+        "every check and compares"),
+    "tools/catalogue_workbench/evaluation/RESULTS.json": (
+        "python3 tools/catalogue_workbench/evaluation/run_evaluation.py",
+        "frozen-plan operation-vector results bound to the evaluated source digests"),
+    "tools/catalogue_workbench/evaluation/QUALIFICATION.json": (
+        "python3 tools/catalogue_workbench/evaluation/publish_summary.py",
+        "finite qualification of the two workload goals, bound to the workbench source identity"),
+    "tools/catalogue_workbench/evaluation/workload_summary.json": (
+        "python3 tools/catalogue_workbench/evaluation/publish_summary.py",
+        "compact workload report derived from RESULTS.json and the workbench source identity"),
+    "tools/catalogue_workbench/evaluation/batch-lower-bounds-finite-receipt.json": (
+        "python3 tools/catalogue_workbench/evaluation/publish_summary.py",
+        "finite receipt of the batch-lower-bounds goal, bound to the workbench source identity"),
+    "tools/catalogue_workbench/evaluation/graph-reachability-finite-receipt.json": (
+        "python3 tools/catalogue_workbench/evaluation/publish_summary.py",
+        "finite receipt of the graph-reachability goal, bound to the workbench source identity"),
+    "tools/catalogue_workbench/known_recipe_examples/provenance.json": (
+        None, "provenance of the 15 pinned example copies; the tests require its sources to equal _pins.py, so a "
+              "change is a reviewed edit of both files"),
 }
 
 

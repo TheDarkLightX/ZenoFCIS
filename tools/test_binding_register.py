@@ -12,6 +12,10 @@ import binding_register as register  # noqa: E402
 ROOT = register.ROOT
 FIVE = ("record_arithmetic_proof_sources", "record_category_capsule", "record_core_app_references",
         "record_v1_baseline", "record_finite_library_components")
+CATALOGUE_BINDINGS = tuple("tools/catalogue_workbench/" + name for name in (
+    "catalogue/check_record.json", "evaluation/RESULTS.json", "evaluation/QUALIFICATION.json",
+    "evaluation/workload_summary.json", "evaluation/batch-lower-bounds-finite-receipt.json",
+    "evaluation/graph-reachability-finite-receipt.json", "known_recipe_examples/provenance.json"))
 
 
 def git(root, *argv):
@@ -61,6 +65,21 @@ class CurrentTree(unittest.TestCase):
             with self.subTest(binding=name):
                 self.assertIn(name, found)
                 self.assertIsNotNone(register.entry(name))
+
+    def test_catalogue_workbench_bindings_are_registered_by_exact_path(self):
+        found = register.detect()
+        for name in CATALOGUE_BINDINGS:
+            with self.subTest(binding=name):
+                self.assertIn(name, found)
+                pattern, (producer, _) = register.entry(name)
+                self.assertEqual(pattern, name, "an exact entry, not a wildcard that happens to match")
+                if producer is not None:
+                    self.assertTrue((ROOT / producer.split()[1]).is_file(), producer)
+        # Planted: without their entries the check names exactly these seven files.
+        without = {pattern: row for pattern, row in register.REGISTER.items() if pattern not in CATALOGUE_BINDINGS}
+        unregistered = {problem.split()[2] for problem in register.check(ROOT, without)
+                        if problem.startswith("unregistered binding: ")}
+        self.assertEqual(unregistered, set(CATALOGUE_BINDINGS))
 
     def test_every_entry_has_a_producer_or_a_reason_that_names_why(self):
         for pattern, (producer, reason) in register.REGISTER.items():

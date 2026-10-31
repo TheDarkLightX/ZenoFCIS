@@ -80,7 +80,9 @@ python3 tools/atdd.py run --resume RUN_DIR
   against (`probity-guardrails`), GNU `gcc`, `as`, `objcopy`, `readelf` and
   `nm` under `/usr/bin` and the Python `z3` module, which the native and
   verifier machine-code tests resolve themselves (`machine-code-synthesis`),
-  the published 2.6.0 executable and checkout (`released-26-compatibility`),
+  a Linux x86-64 host, the same GNU tools, Node.js and the Python `z3` module
+  at exactly 4.15.4, the version the committed catalogue check record was
+  made with (`catalogue-workbench`), the published 2.6.0 executable and checkout (`released-26-compatibility`),
   `/usr/bin/bwrap`, `/usr/bin/prlimit` and `cc` (`native-worker-host`), and
   `elan` with the installed Lean 4.28.0 and 4.32.0 toolchains
   (`lean-proof-tools`). A toolchain is probed with its own `lean --version`
