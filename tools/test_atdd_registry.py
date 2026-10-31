@@ -1241,6 +1241,36 @@ def inherited_stdout():
             captured.write(sink.read().decode())
 
 
+GCC = next(tool.name for tool in atdd.GNU_X86_TOOLS if tool.executable == "/usr/bin/gcc")
+# Read from the scenario argv: the scripts below stop, error or skip without these tools.
+HOST_TOOL_NEEDS = {
+    "tools/test_machine_code_native.py": {tool.name for tool in atdd.GNU_X86_TOOLS},
+    "tools/test_machine_code_conformance.py": {tool.name for tool in atdd.GNU_X86_TOOLS},
+    "tools/test_machine_code_verifier.py": {atdd.PYTHON_Z3.name},
+    "tools/test_machine_code_profile2_verifier.py": {atdd.PYTHON_Z3.name},
+    # These skip, and still exit 0, without the tool, so only the declaration keeps an inventory from passing them.
+    "tools/test_machine_code_second_solver.py": {atdd.PINNED_CVC5.name},
+    "tools/test_machine_code_u256.py": {atdd.PINNED_CVC5.name, GCC},
+    "tools/test_machine_qualification_abi.py": {GCC},
+    "tools/check_probity.py": {atdd.NODE_EXACT.name},
+    "tools/test_check_lean_proofs.py": {atdd.ELAN.name, *(tool.name for tool in atdd.LEAN_TOOLCHAINS)},
+}
+
+
+def undeclared_host_tools(scenarios, needs=HOST_TOOL_NEEDS):
+    """Each (scenario, script, tool) where a scenario runs a listed script without declaring a tool it needs,
+    and the listed scripts that some scenario runs."""
+    undeclared, run = set(), set()
+    for name, scenario in scenarios.items():
+        declared = {tool.name for tool in scenario.requires}
+        for command in scenario.commands:
+            for script in command:
+                if script in needs:
+                    run.add(script)
+                    undeclared.update((name, script, tool) for tool in needs[script] - declared)
+    return undeclared, run
+
+
 class InventoryRunnerTests(unittest.TestCase):
     """`run --keep-going`, `--shard` and `--resume` over planted scenarios; no real scenario runs."""
 
@@ -1411,24 +1441,11 @@ class InventoryRunnerTests(unittest.TestCase):
         self.assertTrue(output.getvalue().endswith("atdd: complete PASS (3 scenarios)\n"))
 
     def test_scenarios_declare_the_host_tools_their_commands_resolve(self):
-        """Read from the scenario argv: the scripts below stop or error without these tools."""
-        needs = {
-            "tools/test_machine_code_native.py": {tool.name for tool in atdd.GNU_X86_TOOLS},
-            "tools/test_machine_code_conformance.py": {tool.name for tool in atdd.GNU_X86_TOOLS},
-            "tools/test_machine_code_verifier.py": {atdd.PYTHON_Z3.name},
-            "tools/test_machine_code_profile2_verifier.py": {atdd.PYTHON_Z3.name},
-            "tools/check_probity.py": {atdd.NODE_EXACT.name},
-            "tools/test_check_lean_proofs.py": {atdd.ELAN.name, *(tool.name for tool in atdd.LEAN_TOOLCHAINS)},
-        }
-        checked = set()
+        """Every scenario that runs a script in HOST_TOOL_NEEDS declares the tools listed for it."""
+        undeclared, checked = undeclared_host_tools(REGISTERED_SCENARIOS)
+        self.assertEqual(undeclared, set())
         for name, scenario in REGISTERED_SCENARIOS.items():
             declared = {tool.name for tool in scenario.requires}
-            for command in scenario.commands:
-                for script in command:
-                    for required in needs.get(script, ()):
-                        checked.add(script)
-                        with self.subTest(scenario=name, script=script, tool=required):
-                            self.assertIn(required, declared)
             whole_cli_crate = any(
                 command[:1] == ("cargo",) and "test" in command and "zeno-fcis-cli" in command
                 and not any(part in ("--test", "--bin", "--lib") or part.startswith(("rc3_cli_", "cli_"))
@@ -1439,7 +1456,55 @@ class InventoryRunnerTests(unittest.TestCase):
                     self.assertIn(atdd.SYSTEMD_USER_MANAGER.name, declared,
                                   "the whole CLI test crate runs the physical systemd stage test")
         # Every listed script is run by some registered scenario, so no entry passes vacuously.
-        self.assertEqual(checked, set(needs))
+        self.assertEqual(checked, set(HOST_TOOL_NEEDS))
+
+    def test_planted_scenario_without_the_pinned_cvc5_is_refused(self):
+        """The 2.7.0 declaration: on a host without cvc5 the second-solver tests skipped and the scenario passed."""
+        registered = REGISTERED_SCENARIOS["machine-code-synthesis"]
+        planted = {"machine-code-synthesis": atdd.AcceptanceScenario(
+            registered.title, registered.commands, requires=(*atdd.GNU_X86_TOOLS, atdd.PYTHON_Z3))}
+        skipping = ("tools/test_machine_code_second_solver.py", "tools/test_machine_code_u256.py")
+        self.assertEqual(undeclared_host_tools(planted)[0],
+                         {("machine-code-synthesis", script, atdd.PINNED_CVC5.name) for script in skipping})
+
+    def test_planted_absent_or_unpinned_cvc5_blocks_machine_code_synthesis(self):
+        """Unless ZENO_FCIS_CVC5 names the cvc5 release second_solver accepts, an inventory blocks the scenario."""
+        from machine_code import second_solver
+        cvc5 = atdd.PINNED_CVC5
+
+        def fake(path, banner):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"#!/bin/sh\necho '{banner}'\n")
+            path.chmod(0o755)
+            return path
+        pinned = fake(self.root / "cvc5", f"This is cvc5 version {second_solver.VERSION} [git 8ff882e on branch HEAD]")
+        other = fake(self.root / "other" / "cvc5", "This is cvc5 version 1.1.2")
+        absent = self.root / "absent" / "cvc5"
+        with mock.patch.dict(os.environ, {"PATH": str(self.root)}):
+            os.environ.pop("ZENO_FCIS_CVC5", None)
+            # The pinned release on PATH does not stand in for the variable.
+            self.assertEqual(atdd.missing_tool(cvc5), f"{cvc5.name}: ZENO_FCIS_CVC5 unset")
+            for named, reason in ((absent, f"{absent} not found"),
+                                  (other, f"{other} reports This is cvc5 version 1.1.2")):
+                with mock.patch.dict(os.environ, {"ZENO_FCIS_CVC5": str(named)}):
+                    self.assertEqual(atdd.missing_tool(cvc5), f"{cvc5.name}: {reason}")
+            with mock.patch.dict(os.environ, {"ZENO_FCIS_CVC5": str(pinned)}):
+                self.assertIsNone(atdd.missing_tool(cvc5))
+            # Under --keep-going the registered declaration blocks the scenario by name and runs none of its commands;
+            # only the cvc5 probe is real, so the result does not depend on the other host tools.
+            registered = REGISTERED_SCENARIOS["machine-code-synthesis"]
+            planted = atdd.AcceptanceScenario(registered.title, ((sys.executable, "-c", "pass"),),
+                                              requires=registered.requires)
+            probe = atdd.missing_tool
+            with mock.patch.object(atdd, "SCENARIOS", {"machine-code-synthesis": planted}), \
+                    mock.patch.object(atdd, "missing_tool",
+                                      side_effect=lambda tool: probe(tool) if tool is cvc5 else None):
+                code, output = self.inventory(all=True, run_dir=self.root / "run")
+        self.assertEqual(code, 2, output)
+        receipt = self.receipt(self.root / "run", "machine-code-synthesis")
+        self.assertEqual((receipt["status"], receipt["commands"], receipt["missing"]),
+                         ("blocked", [], [f"{cvc5.name}: ZENO_FCIS_CVC5 unset"]))
+        self.assertIn(f"atdd: INVENTORY blocked machine-code-synthesis: {cvc5.name}: ZENO_FCIS_CVC5 unset", output)
 
     def test_planted_absent_python_module_and_user_manager_block(self):
         """A host without z3 or a user manager must block, never pass, the scenarios that need them."""

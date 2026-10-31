@@ -78,6 +78,12 @@ GNU_X86_TOOLS = tuple(HostTool(f"GNU {name} (/usr/bin/{name})", executable=f"/us
 PYTHON_Z3 = HostTool("Python z3 module (python3 -c 'import z3')", executable="python3",
                      version=("-c", "import z3; print(z3.get_version_string())"),
                      version_pattern=r"\d+\.\d+\.\d+(\.\d+)?")
+# tools/test_machine_code_second_solver.py and the cvc5 test of tools/test_machine_code_u256.py skip, and still
+# exit 0, without ZENO_FCIS_CVC5; machine_code.second_solver refuses any cvc5 but 1.3.3. The variable is required,
+# so a cvc5 on PATH is never probed in its place.
+PINNED_CVC5 = HostTool("pinned cvc5 1.3.3 (ZENO_FCIS_CVC5)", executable="cvc5", executable_env="ZENO_FCIS_CVC5",
+                       version=("--version",), version_pattern=r"This is cvc5 version 1\.3\.3( .*)?",
+                       environment=("ZENO_FCIS_CVC5",))
 # tools/test_check_lean_proofs.py runs `elan run leanprover/lean4:vX lean` for each version in
 # check_lean_proofs.VERSIONS. That command downloads a missing toolchain, so these probes run elan and
 # each installed toolchain's own `lean --version` instead, and a probe never downloads.
@@ -196,11 +202,11 @@ SCENARIOS: dict[str, AcceptanceScenario] = {
          ("python3", "-O", "-B", "tools/test_machine_code_u256.py"),
          ("python3", "-B", "tools/test_machine_code_profile3_native.py"),
          ("python3", "-O", "-B", "tools/test_machine_code_profile3_native.py"),
-         # Skips without ZENO_FCIS_CVC5 (the pinned cvc5); the machine-code workflow runs it with the pin.
+         # Skips without ZENO_FCIS_CVC5; PINNED_CVC5 blocks an inventory on such a host instead.
          ("python3", "-B", "tools/test_machine_code_second_solver.py"),
          ("python3", "-B", "-m", "tools.machine_qualification.controls", "run"),
          ("python3", "-B", "-m", "tools.machine_qualification.pruning_defects", "run")),
-         requires=(*GNU_X86_TOOLS, PYTHON_Z3),
+         requires=(*GNU_X86_TOOLS, PYTHON_Z3, PINNED_CVC5),
     ),
     "app-factory-journey": AcceptanceScenario(
         "Generate and run the checked core, shell, ingress and UI together",

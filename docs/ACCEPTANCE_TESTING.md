@@ -78,16 +78,22 @@ python3 tools/atdd.py run --resume RUN_DIR
   physical systemd stage test of the CLI crate needs (`finite-synthesis`),
   the exact pinned Node.js 22.23.1 that the probity guardrail compares
   against (`probity-guardrails`), GNU `gcc`, `as`, `objcopy`, `readelf` and
-  `nm` under `/usr/bin` and the Python `z3` module, which the native and
-  verifier machine-code tests resolve themselves (`machine-code-synthesis`),
-  the published 2.6.0 executable and checkout (`released-26-compatibility`),
-  `/usr/bin/bwrap`, `/usr/bin/prlimit` and `cc` (`native-worker-host`), and
-  `elan` with the installed Lean 4.28.0 and 4.32.0 toolchains
-  (`lean-proof-tools`). A toolchain is probed with its own `lean --version`
-  under `ELAN_HOME`, never through `elan run`, which downloads a missing
-  toolchain. QEMU is not declared because no scenario executes it: RV64I
-  execution under QEMU runs only in the machine-code workflow, which requires
-  it explicitly. Ordinary runs do not check prerequisites.
+  `nm` under `/usr/bin`, the Python `z3` module and cvc5 1.3.3 named by
+  `ZENO_FCIS_CVC5` (`machine-code-synthesis`), the published 2.6.0
+  executable and checkout (`released-26-compatibility`), `/usr/bin/bwrap`,
+  `/usr/bin/prlimit` and `cc` (`native-worker-host`), and `elan` with the
+  installed Lean 4.28.0 and 4.32.0 toolchains (`lean-proof-tools`). The
+  native and verifier machine-code tests resolve the GNU tools and `z3`
+  themselves. Without `ZENO_FCIS_CVC5` the second-solver tests skip and still
+  exit 0, so only the cvc5 declaration keeps an inventory from passing
+  `machine-code-synthesis` on a host without cvc5. Its probe requires the
+  variable, never a `cvc5` on `PATH`, and checks the 1.3.3 version line. A
+  toolchain is probed with its own `lean --version` under `ELAN_HOME`, never
+  through `elan run`, which downloads a missing toolchain. QEMU is not
+  declared because no scenario executes it: RV64I execution under QEMU runs
+  only in the machine-code workflow, which requires it explicitly. Ordinary
+  runs do not check prerequisites, so there a missing cvc5 skips the
+  second-solver tests without failing `machine-code-synthesis`.
 - `RUN_DIR/receipts/ID.json` (`zeno-fcis/atdd-receipt/1`) records the
   scenario's status, the commit, its tree, whether tracked files differ from
   it (`dirty`) and the SHA-256 of those differences, each command's argv,
