@@ -22,10 +22,10 @@ A readout is a ratio of kernel time over GCC time (below 1 is faster) with its i
 both controls of its mode pass: the null control (identical code against itself) must be practically equivalent
 within 1/50 and the planted control (eight extra dependent multiplies) must be a regression. Otherwise its
 classification is `withheld`, and its ratio and interval appear only under `uncalibrated_observation`, labelled as
-an uncalibrated observation, which is not a speed claim. The recorder applies the same rule to every
-per-comparison report it saves, and writes those reports only after each mode's calibration is decided. The
-catalogue shows each readout as a recorded observation bound to the kernel's exact bytes; once a kernel's bytes
-change, its readout no longer applies.
+an uncalibrated observation, which is not a speed claim. The recorder applies the same rule to the saved report of
+every kernel comparison, and writes every report only after each mode's calibration is decided; a control's report
+keeps its classification and ratios, because they are the calibration check. The catalogue shows each readout as a
+recorded observation bound to the kernel's exact bytes; once a kernel's bytes change, its readout no longer applies.
 
 Every readout holds for that machine, that load, that compiler and that call ABI only. None is a portable speedup,
 an instruction latency or an application saving.

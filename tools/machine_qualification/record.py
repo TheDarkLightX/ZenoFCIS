@@ -16,9 +16,9 @@ read at all:
   is calibrated only if this is `regressed`: a known slowdown is detected, in the right direction.
 In an uncalibrated mode every kernel classification is withheld: the readout's point estimate and interval move
 under `uncalibrated_observation` and are shown only labelled as uncalibrated observations, which are not speed
-claims. The same rule holds for the saved report of every comparison (`reports/`, schema
-`zeno-fcis/machine-performance-campaign/1#report`), which is written only after its mode's calibration is decided
-and names that decision. A control's report keeps its classification, because that classification is the
+claims. The same rule holds for the saved report of every kernel comparison (`reports/`, schema
+`zeno-fcis/machine-performance-campaign/1#report`). Every saved report is written only after its mode's calibration
+is decided and names that decision. A control's report keeps its classification and ratios, because they are the
 calibration check. `performance.py` run alone on a plan and its rows prints an analysis-only report (schema
 `zeno-fcis/machine-performance-report/1`), which carries no calibration decision and is not a campaign result.
 

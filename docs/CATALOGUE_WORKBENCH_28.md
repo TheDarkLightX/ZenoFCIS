@@ -320,8 +320,9 @@ expression and supplies the rows that the frozen paired-ratio analysis of 2.7 (`
 - **Calibration controls.** A *null* control times GCC's code for `x + y` against a byte-identical copy at another
   address; it must be `practically_equivalent`, within 1/50. A *planted* control adds eight dependent
   value-preserving multiplies; it must be `regressed`. A mode whose controls do not both pass is *uncalibrated*:
-  every kernel classification in it is withheld, in the summary and in every saved report, and its ratios appear
-  only under `uncalibrated_observation`, labelled as uncalibrated observations, which are not speed claims.
+  every kernel classification in it is withheld, in the summary and in every saved kernel report, and the kernels'
+  ratios appear only under `uncalibrated_observation`, labelled as uncalibrated observations, which are not speed
+  claims.
 - **Provenance.** The summary records the environment, the compiler flags, the UTC date and the SHA-256 of the
   recorder sources (`record.py`, `performance.py`, `bench.py`, `targets.py`).
 
@@ -334,7 +335,7 @@ The output directory holds the preregistration, every plan, every row, a report 
 table. The reports (schema `zeno-fcis/machine-performance-campaign/1#report`) are written only after each mode's
 calibration is decided, and each names its campaign and that decision. In an uncalibrated mode the report of a valid
 kernel comparison is `withheld`: its ratios, interval and point estimate appear only under
-`uncalibrated_observation`. A control's report keeps its classification, because that classification is the
+`uncalibrated_observation`. A control's report keeps its classification and ratios, because they are the
 calibration check. `performance.py` run alone on a plan and its rows prints an analysis-only report (schema
 `zeno-fcis/machine-performance-report/1`), which carries no calibration decision and is not a campaign result.
 `test-data/machine-code/performance/` keeps the summary of the campaign recorded for this tree, and the catalogue
@@ -350,10 +351,11 @@ inconclusive: its interval was [0.987, 1.038] in latency and [0.966, 1.041] in t
 recorder therefore withheld every kernel classification, as designed. To obtain classifications, run it on a
 dedicated, quiet x86-64 host.
 
-That campaign predates two recorder changes. The recorder committed with it did not yet pass
+That campaign predates three recorder changes. The recorder committed with it did not yet pass
 `-fcf-protection=none`, and that compiler defaults to `-fcf-protection=full`, so its baselines and controls each
-began with an `endbr64` that the kernels lack. Its summary carries no date or recorder source digests. Its
-preregistration (`campaign.json`), plans, rows and analyses are not committed; the observation digests in the
+began with an `endbr64` that the kernels lack. Its summary carries no date, compiler flags or recorder source
+digests. Its per-comparison analyses were saved before calibration was decided, so each carried a classification.
+Its preregistration (`campaign.json`), plans, rows and analyses are not committed; the observation digests in the
 summary identify them. Three earlier diagnostic campaigns on the same host are not committed either, and nothing
 here relies on them.
 
