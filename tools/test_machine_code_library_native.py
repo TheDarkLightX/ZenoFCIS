@@ -78,7 +78,10 @@ class LibraryNative(unittest.TestCase):
         summary = report["native_summary"]
         self.assertGreaterEqual(summary["agreed"], 10)
         self.assertEqual((summary["mismatch"], summary["error"]), (0, 0))
-        self.assertEqual(set(summary["not_run"]), {"add128-rv64i.json", "add64-rv64i.json"})
+        # Exactly the RV64I entries are not run; every x86 entry was run and agreed (checked per row above).
+        self.assertEqual(set(summary["not_run"]),
+                         {row["file"] for row in report["kernels"] if row["target"].startswith("rv64i")})
+        self.assertGreaterEqual(len(summary["not_run"]), 2)
         self.assertEqual(summary["vectors"], sum(r["native"].get("vectors", 0) for r in report["kernels"]))
         self.assertIn("RV64I code is not run", report["scope"])
         self.assertEqual(main(["library", "check", "--native", "--dir", str(KERNELS)])[0], 0)

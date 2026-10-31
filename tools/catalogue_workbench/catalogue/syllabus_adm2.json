@@ -1,0 +1,488 @@
+{
+ "schema": "zeno-fcis/catalogue-syllabus/1",
+ "syllabus": "adm2-part2",
+ "citation": "Steven S. Skiena, The Algorithm Design Manual, 2nd edition, Springer, 2008, Part II, A Catalog of Algorithmic Problems (chapters 12 to 18).",
+ "use": "Problem names and section numbers only, as a declared denominator for coverage claims. No text of the book is reproduced; entry descriptions are original.",
+ "categories": [
+  {
+   "chapter": 12,
+   "title": "Data Structures"
+  },
+  {
+   "chapter": 13,
+   "title": "Numerical Problems"
+  },
+  {
+   "chapter": 14,
+   "title": "Combinatorial Problems"
+  },
+  {
+   "chapter": 15,
+   "title": "Graph Problems: Polynomial-Time"
+  },
+  {
+   "chapter": 16,
+   "title": "Graph Problems: Hard Problems"
+  },
+  {
+   "chapter": 17,
+   "title": "Computational Geometry"
+  },
+  {
+   "chapter": 18,
+   "title": "Set and String Problems"
+  }
+ ],
+ "problems": [
+  {
+   "id": "adm2-12.1",
+   "section": "12.1",
+   "category": "Data Structures",
+   "problem": "Dictionaries"
+  },
+  {
+   "id": "adm2-12.2",
+   "section": "12.2",
+   "category": "Data Structures",
+   "problem": "Priority Queues"
+  },
+  {
+   "id": "adm2-12.3",
+   "section": "12.3",
+   "category": "Data Structures",
+   "problem": "Suffix Trees and Arrays"
+  },
+  {
+   "id": "adm2-12.4",
+   "section": "12.4",
+   "category": "Data Structures",
+   "problem": "Graph Data Structures"
+  },
+  {
+   "id": "adm2-12.5",
+   "section": "12.5",
+   "category": "Data Structures",
+   "problem": "Set Data Structures"
+  },
+  {
+   "id": "adm2-12.6",
+   "section": "12.6",
+   "category": "Data Structures",
+   "problem": "Kd-Trees"
+  },
+  {
+   "id": "adm2-13.1",
+   "section": "13.1",
+   "category": "Numerical Problems",
+   "problem": "Solving Linear Equations"
+  },
+  {
+   "id": "adm2-13.2",
+   "section": "13.2",
+   "category": "Numerical Problems",
+   "problem": "Bandwidth Reduction"
+  },
+  {
+   "id": "adm2-13.3",
+   "section": "13.3",
+   "category": "Numerical Problems",
+   "problem": "Matrix Multiplication"
+  },
+  {
+   "id": "adm2-13.4",
+   "section": "13.4",
+   "category": "Numerical Problems",
+   "problem": "Determinants and Permanents"
+  },
+  {
+   "id": "adm2-13.5",
+   "section": "13.5",
+   "category": "Numerical Problems",
+   "problem": "Constrained and Unconstrained Optimization"
+  },
+  {
+   "id": "adm2-13.6",
+   "section": "13.6",
+   "category": "Numerical Problems",
+   "problem": "Linear Programming"
+  },
+  {
+   "id": "adm2-13.7",
+   "section": "13.7",
+   "category": "Numerical Problems",
+   "problem": "Random Number Generation"
+  },
+  {
+   "id": "adm2-13.8",
+   "section": "13.8",
+   "category": "Numerical Problems",
+   "problem": "Factoring and Primality Testing"
+  },
+  {
+   "id": "adm2-13.9",
+   "section": "13.9",
+   "category": "Numerical Problems",
+   "problem": "Arbitrary-Precision Arithmetic"
+  },
+  {
+   "id": "adm2-13.10",
+   "section": "13.10",
+   "category": "Numerical Problems",
+   "problem": "Knapsack Problem"
+  },
+  {
+   "id": "adm2-13.11",
+   "section": "13.11",
+   "category": "Numerical Problems",
+   "problem": "Discrete Fourier Transform"
+  },
+  {
+   "id": "adm2-14.1",
+   "section": "14.1",
+   "category": "Combinatorial Problems",
+   "problem": "Sorting"
+  },
+  {
+   "id": "adm2-14.2",
+   "section": "14.2",
+   "category": "Combinatorial Problems",
+   "problem": "Searching"
+  },
+  {
+   "id": "adm2-14.3",
+   "section": "14.3",
+   "category": "Combinatorial Problems",
+   "problem": "Median and Selection"
+  },
+  {
+   "id": "adm2-14.4",
+   "section": "14.4",
+   "category": "Combinatorial Problems",
+   "problem": "Generating Permutations"
+  },
+  {
+   "id": "adm2-14.5",
+   "section": "14.5",
+   "category": "Combinatorial Problems",
+   "problem": "Generating Subsets"
+  },
+  {
+   "id": "adm2-14.6",
+   "section": "14.6",
+   "category": "Combinatorial Problems",
+   "problem": "Generating Partitions"
+  },
+  {
+   "id": "adm2-14.7",
+   "section": "14.7",
+   "category": "Combinatorial Problems",
+   "problem": "Generating Graphs"
+  },
+  {
+   "id": "adm2-14.8",
+   "section": "14.8",
+   "category": "Combinatorial Problems",
+   "problem": "Calendrical Calculations"
+  },
+  {
+   "id": "adm2-14.9",
+   "section": "14.9",
+   "category": "Combinatorial Problems",
+   "problem": "Job Scheduling"
+  },
+  {
+   "id": "adm2-14.10",
+   "section": "14.10",
+   "category": "Combinatorial Problems",
+   "problem": "Satisfiability"
+  },
+  {
+   "id": "adm2-15.1",
+   "section": "15.1",
+   "category": "Graph Problems: Polynomial-Time",
+   "problem": "Connected Components"
+  },
+  {
+   "id": "adm2-15.2",
+   "section": "15.2",
+   "category": "Graph Problems: Polynomial-Time",
+   "problem": "Topological Sorting"
+  },
+  {
+   "id": "adm2-15.3",
+   "section": "15.3",
+   "category": "Graph Problems: Polynomial-Time",
+   "problem": "Minimum Spanning Tree"
+  },
+  {
+   "id": "adm2-15.4",
+   "section": "15.4",
+   "category": "Graph Problems: Polynomial-Time",
+   "problem": "Shortest Path"
+  },
+  {
+   "id": "adm2-15.5",
+   "section": "15.5",
+   "category": "Graph Problems: Polynomial-Time",
+   "problem": "Transitive Closure and Reduction"
+  },
+  {
+   "id": "adm2-15.6",
+   "section": "15.6",
+   "category": "Graph Problems: Polynomial-Time",
+   "problem": "Matching"
+  },
+  {
+   "id": "adm2-15.7",
+   "section": "15.7",
+   "category": "Graph Problems: Polynomial-Time",
+   "problem": "Eulerian Cycle/Chinese Postman"
+  },
+  {
+   "id": "adm2-15.8",
+   "section": "15.8",
+   "category": "Graph Problems: Polynomial-Time",
+   "problem": "Edge and Vertex Connectivity"
+  },
+  {
+   "id": "adm2-15.9",
+   "section": "15.9",
+   "category": "Graph Problems: Polynomial-Time",
+   "problem": "Network Flow"
+  },
+  {
+   "id": "adm2-15.10",
+   "section": "15.10",
+   "category": "Graph Problems: Polynomial-Time",
+   "problem": "Drawing Graphs Nicely"
+  },
+  {
+   "id": "adm2-15.11",
+   "section": "15.11",
+   "category": "Graph Problems: Polynomial-Time",
+   "problem": "Drawing Trees"
+  },
+  {
+   "id": "adm2-15.12",
+   "section": "15.12",
+   "category": "Graph Problems: Polynomial-Time",
+   "problem": "Planarity Detection and Embedding"
+  },
+  {
+   "id": "adm2-16.1",
+   "section": "16.1",
+   "category": "Graph Problems: Hard Problems",
+   "problem": "Clique"
+  },
+  {
+   "id": "adm2-16.2",
+   "section": "16.2",
+   "category": "Graph Problems: Hard Problems",
+   "problem": "Independent Set"
+  },
+  {
+   "id": "adm2-16.3",
+   "section": "16.3",
+   "category": "Graph Problems: Hard Problems",
+   "problem": "Vertex Cover"
+  },
+  {
+   "id": "adm2-16.4",
+   "section": "16.4",
+   "category": "Graph Problems: Hard Problems",
+   "problem": "Traveling Salesman Problem"
+  },
+  {
+   "id": "adm2-16.5",
+   "section": "16.5",
+   "category": "Graph Problems: Hard Problems",
+   "problem": "Hamiltonian Cycle"
+  },
+  {
+   "id": "adm2-16.6",
+   "section": "16.6",
+   "category": "Graph Problems: Hard Problems",
+   "problem": "Graph Partition"
+  },
+  {
+   "id": "adm2-16.7",
+   "section": "16.7",
+   "category": "Graph Problems: Hard Problems",
+   "problem": "Vertex Coloring"
+  },
+  {
+   "id": "adm2-16.8",
+   "section": "16.8",
+   "category": "Graph Problems: Hard Problems",
+   "problem": "Edge Coloring"
+  },
+  {
+   "id": "adm2-16.9",
+   "section": "16.9",
+   "category": "Graph Problems: Hard Problems",
+   "problem": "Graph Isomorphism"
+  },
+  {
+   "id": "adm2-16.10",
+   "section": "16.10",
+   "category": "Graph Problems: Hard Problems",
+   "problem": "Steiner Tree"
+  },
+  {
+   "id": "adm2-16.11",
+   "section": "16.11",
+   "category": "Graph Problems: Hard Problems",
+   "problem": "Feedback Edge/Vertex Set"
+  },
+  {
+   "id": "adm2-17.1",
+   "section": "17.1",
+   "category": "Computational Geometry",
+   "problem": "Robust Geometric Primitives"
+  },
+  {
+   "id": "adm2-17.2",
+   "section": "17.2",
+   "category": "Computational Geometry",
+   "problem": "Convex Hull"
+  },
+  {
+   "id": "adm2-17.3",
+   "section": "17.3",
+   "category": "Computational Geometry",
+   "problem": "Triangulation"
+  },
+  {
+   "id": "adm2-17.4",
+   "section": "17.4",
+   "category": "Computational Geometry",
+   "problem": "Voronoi Diagrams"
+  },
+  {
+   "id": "adm2-17.5",
+   "section": "17.5",
+   "category": "Computational Geometry",
+   "problem": "Nearest Neighbor Search"
+  },
+  {
+   "id": "adm2-17.6",
+   "section": "17.6",
+   "category": "Computational Geometry",
+   "problem": "Range Search"
+  },
+  {
+   "id": "adm2-17.7",
+   "section": "17.7",
+   "category": "Computational Geometry",
+   "problem": "Point Location"
+  },
+  {
+   "id": "adm2-17.8",
+   "section": "17.8",
+   "category": "Computational Geometry",
+   "problem": "Intersection Detection"
+  },
+  {
+   "id": "adm2-17.9",
+   "section": "17.9",
+   "category": "Computational Geometry",
+   "problem": "Bin Packing"
+  },
+  {
+   "id": "adm2-17.10",
+   "section": "17.10",
+   "category": "Computational Geometry",
+   "problem": "Medial-Axis Transform"
+  },
+  {
+   "id": "adm2-17.11",
+   "section": "17.11",
+   "category": "Computational Geometry",
+   "problem": "Polygon Partitioning"
+  },
+  {
+   "id": "adm2-17.12",
+   "section": "17.12",
+   "category": "Computational Geometry",
+   "problem": "Simplifying Polygons"
+  },
+  {
+   "id": "adm2-17.13",
+   "section": "17.13",
+   "category": "Computational Geometry",
+   "problem": "Shape Similarity"
+  },
+  {
+   "id": "adm2-17.14",
+   "section": "17.14",
+   "category": "Computational Geometry",
+   "problem": "Motion Planning"
+  },
+  {
+   "id": "adm2-17.15",
+   "section": "17.15",
+   "category": "Computational Geometry",
+   "problem": "Maintaining Line Arrangements"
+  },
+  {
+   "id": "adm2-17.16",
+   "section": "17.16",
+   "category": "Computational Geometry",
+   "problem": "Minkowski Sum"
+  },
+  {
+   "id": "adm2-18.1",
+   "section": "18.1",
+   "category": "Set and String Problems",
+   "problem": "Set Cover"
+  },
+  {
+   "id": "adm2-18.2",
+   "section": "18.2",
+   "category": "Set and String Problems",
+   "problem": "Set Packing"
+  },
+  {
+   "id": "adm2-18.3",
+   "section": "18.3",
+   "category": "Set and String Problems",
+   "problem": "String Matching"
+  },
+  {
+   "id": "adm2-18.4",
+   "section": "18.4",
+   "category": "Set and String Problems",
+   "problem": "Approximate String Matching"
+  },
+  {
+   "id": "adm2-18.5",
+   "section": "18.5",
+   "category": "Set and String Problems",
+   "problem": "Text Compression"
+  },
+  {
+   "id": "adm2-18.6",
+   "section": "18.6",
+   "category": "Set and String Problems",
+   "problem": "Cryptography"
+  },
+  {
+   "id": "adm2-18.7",
+   "section": "18.7",
+   "category": "Set and String Problems",
+   "problem": "Finite State Machine Minimization"
+  },
+  {
+   "id": "adm2-18.8",
+   "section": "18.8",
+   "category": "Set and String Problems",
+   "problem": "Longest Common Substring/Subsequence"
+  },
+  {
+   "id": "adm2-18.9",
+   "section": "18.9",
+   "category": "Set and String Problems",
+   "problem": "Shortest Common Superstring"
+  }
+ ]
+}

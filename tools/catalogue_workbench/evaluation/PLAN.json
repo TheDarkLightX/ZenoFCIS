@@ -1,0 +1,46 @@
+{
+  "schema": "zenofcis-independent-algorithm-evaluation-v1",
+  "freeze_utc": "2026-10-31T13:37:30Z",
+  "purpose": "Independent larger-domain correctness and operation-vector evaluation of known compositional algorithms; no runtime or novelty claim",
+  "separation": "New generated instances; no previous reserved held-out corpus read. Authors asked not to inspect evaluation directory until candidate source freeze. Shared filesystem is procedural separation, not security isolation.",
+  "seed": 89734129,
+  "batch": {
+    "sizes": [257, 4096],
+    "regimes": ["dense_ordered", "sparse_ordered", "skew_ordered", "unsorted_duplicates"],
+    "replications": 3,
+    "required_baselines": ["independent_binary", "finger_binary", "cursor", "gallop"],
+    "oracle": "Independent Python bisect_left on validated sorted values, one answer per original query position",
+    "dense_ordered": "n queries sampled across full value range and sorted",
+    "sparse_ordered": "17 queries sampled across full value range and sorted",
+    "skew_ordered": "n queries sampled from narrow lower-end range and sorted",
+    "unsorted_duplicates": "n shuffled queries drawn from 17 sampled keys; original ordering retained",
+    "values": "Sorted n pseudorandom integers from [-2*n,2*n], permitting duplicates"
+  },
+  "graph": {
+    "sizes": [33, 129],
+    "regimes": ["scc_heavy", "dag", "sparse", "disconnected"],
+    "query_counts": [1, 1024],
+    "replications": 3,
+    "required_baselines": ["repeated_bfs", "raw_transitive_closure"],
+    "oracle": "Independent per-source graph traversal with visited set; reflexive reachability; original query order retained",
+    "scc_heavy": "Cycles within blocks of 8, forward links between successive blocks, seeded extra intrablock edges",
+    "dag": "Seeded edges u<v at probability 0.08",
+    "sparse": "Seeded directed edges for three random destinations per vertex, self edges excluded",
+    "disconnected": "Disjoint halves with directed edges within each at probability 0.12"
+  },
+  "acceptance": {
+    "every_case_every_candidate": true,
+    "oracle_equality": "Exact answer sequence and exact result value types",
+    "premise_failures": "Record explicit inapplicability separately; cannot suppress arbitrary-query candidates or classify failed valid inputs as inapplicable",
+    "costs": "Report complete declared nonnegative integer operation vectors, including input validation, preprocessing, query execution and result reordering. Missing accounting is a limitation, not zero.",
+    "rankings": "No summation of heterogeneous operation categories or cycle estimates. Report componentwise Pareto comparisons and individual components only.",
+    "failures": "Retain all mismatches, exceptions, and missing baseline/cost coverage; never rerun new seeds to remove a failure",
+    "source_freeze": "Record candidate source identities before actual evaluation and verify unchanged afterward"
+  },
+  "timing_proposal_not_authorized": {
+    "gate": "Parent review clearance only after all correctness outcomes and cost coverage reviewed",
+    "design": "Freeze interpreter, platform, candidate sources, generator and plan; separate warmup; 30 blocks per case; all candidates once per block in balanced Latin-square orders with seeded permutation of initial order. Include input validation and preprocessing for end-to-end workloads, report query-only separately with explicit amortization. Retain all observations and exact checksums; no adaptive stopping or rerunning for significance.",
+    "estimand": "Paired per-block time differences and ratios with confidence intervals, workload and machine scoped; no general CPU speed or novelty claims",
+    "status": "NOT RUN"
+  }
+}

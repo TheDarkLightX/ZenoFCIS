@@ -1,0 +1,73 @@
+# All 24 reviewed catalogue families: executable examples
+
+`inventory()` reports every exact catalogue ID. `run_example(id)` executes a
+small fixed fixture using the copied reviewed implementation, not a saved output
+or a reconstructed sketch. All 24 families are supported. The call accepts only
+an ID; inputs, source paths, function names, and code are not caller-controlled.
+
+## What the result means
+
+- `example-agreement`: this invocation's actual semantic output equals the
+  independently hand-calculated expected fixture, preserving exact types.
+- `example-mismatch`: actual execution differed from that fixture.
+- `source_changed`: a required source or imported adapter identity changed.
+  `executed` explicitly records whether candidate execution had already occurred;
+  no agreement or output is retained. Ordinary preexecution refusal executes none.
+- Unknown IDs, string subclasses, and non-string IDs raise `ValueError`.
+- `authority` is always `none`. This is **one fixed example**, not a proof over
+  a domain, an arbitrary-input API, speed evidence, novelty, or admission into
+  the synthesis grammar. Existing packet reviews retain their separate scope.
+
+`output` contains semantic observations; `raw_output` additionally retains
+implementation diagnostics (for example comparisons or relaxations). Those
+counters are not compared to the semantic reference and imply no runtime claim.
+`fixture.expected_reason` explains the independent hand calculation. Persistent
+range-sum explicitly executes build, assignment, and old/new version queries.
+The output's `projection` names the transparent semantic projection.
+
+## Source and execution boundary
+
+The 15 files in `sources/` are byte-identical copies of reviewed
+Python implementations. `provenance.json` records original relative packet
+paths and prior catalogue evidence; the embedded catalogue snapshot describes
+its **historical** browse-only status, not this adapter's capabilities. It does
+not contain copied book prose. `_pins.py` fixes source digests; required bytes
+are all verified before any source loads. The very same bytes are compiled and
+executed with a fixed import whitelist and an invocation-local `common` binding.
+There are no research-tree reads, absolute source paths, `sys.path` changes,
+`sys.modules` registrations, retained algorithm scratch, result caches, dynamic
+caller imports, network requests, native execution, or filesystem writes.
+Whole original modules are copied rather than modifying their internal imports
+or extracting function text: this preserves reviewed identities and dependencies.
+Their oracles, generators, and deliberately wrong controls are not called.
+
+All three adapter files (`__init__.py`, `_registry.py`, `_pins.py`) are snapshotted
+at import. Inventory and execution compare disk bytes against that imported
+identity, refusing edits, deletion, or symlink substitution. Checks run before
+lookup/loading/candidate execution and after semantic operations. A mid-call
+change reports `source_changed` with `executed: true` and discards outputs; a
+preexecution change reports `executed: false`. Returned adapter hashes always
+name the imported snapshot, never freshly edited bytes. These are not
+signed attestations and do not defend against a party rewriting the application
+and its pins together. CPython and standard-library modules are the host trust
+base. Result dictionaries/lists are fresh serialization objects, not retained
+aliases or authoritative proof objects. Normal Python import may itself emit
+bytecode unless launched with `-B`; fixture execution does not write files.
+
+## Checks
+
+From the repository root:
+
+```sh
+python3 -B -m unittest discover -s tools/catalogue_workbench/tests -t tools/catalogue_workbench -p 'test_known_recipes.py' -v
+python3 -O -B -m unittest discover -s tools/catalogue_workbench/tests -t tools/catalogue_workbench -p 'test_known_recipes.py' -v
+```
+
+The suite checks exact 24-ID coverage, real executions, strict ID refusal,
+immutable fixture data, no state/cache aliasing, exact-type equality, changed and
+missing dependencies, symlink refusal, mismatch detection with an injected wrong
+candidate, JSON size below 32 KiB, and isolated relocated-copy operation.
+It does not repeat the prior exhaustive packet campaigns or establish their
+claims anew. To expand this example inventory, author and review new immutable
+fixtures and expected semantics in `_registry.py`; do not expose it as a remote
+registration or arbitrary-argument interface.

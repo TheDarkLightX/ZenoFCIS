@@ -1,0 +1,406 @@
+{
+  "schema": "zenofcis-workbench/catalogue-snapshot/1",
+  "authority": "none",
+  "entries": [
+    {
+      "id": "bellman-ford-negative-weights",
+      "title": "Bellman Ford Negative Weights",
+      "description": "directed-single-source-shortest-walk-distances-with-negative-cycle-status",
+      "requires": [],
+      "status": "reviewed-bounded-proposal",
+      "executable_in_prototype": false,
+      "evidence": {
+        "source_path": "frontier/palette-search/results/dot-known-bellman-ford/catalogue.json",
+        "source_sha256": "33c1d033827cdcb6681bf207fb83aa9250716e8ac17308b9dbf5a96537656edd"
+      },
+      "scope": "Historical bounded evidence; no automatic whole-program, machine, or runtime admission.",
+      "requires_status": "not-normalized"
+    },
+    {
+      "id": "algo.bfs.v1",
+      "title": "Bfs",
+      "description": "tuple indexed by vertex: minimum number of directed edges from start, or None if unreachable.",
+      "requires": [
+        "canonical-directed-graph",
+        "valid-source",
+        "unit-edge-cost"
+      ],
+      "status": "reviewed-bounded-proposal",
+      "executable_in_prototype": false,
+      "evidence": {
+        "source_path": "frontier/palette-search/results/dot-algorithms/catalogue.json",
+        "source_sha256": "149096db0ee3e1d8d65470a734c1c5174761d4cce56db1e55953674be0dc9102"
+      },
+      "scope": "Historical bounded evidence; no automatic whole-program, machine, or runtime admission.",
+      "requires_status": "source-excerpt"
+    },
+    {
+      "id": "algo.dijkstra.v1",
+      "title": "Dijkstra",
+      "description": "tuple indexed by vertex: minimum mathematical sum of weights along a directed path, or None if unreachable.",
+      "requires": [
+        "canonical-directed-graph",
+        "valid-source",
+        "nonnegative-weights"
+      ],
+      "status": "reviewed-bounded-proposal",
+      "executable_in_prototype": false,
+      "evidence": {
+        "source_path": "frontier/palette-search/results/dot-algorithms/catalogue.json",
+        "source_sha256": "149096db0ee3e1d8d65470a734c1c5174761d4cce56db1e55953674be0dc9102"
+      },
+      "scope": "Historical bounded evidence; no automatic whole-program, machine, or runtime admission.",
+      "requires_status": "source-excerpt"
+    },
+    {
+      "id": "algo.edit-distance.v1",
+      "title": "Edit Distance",
+      "description": "Minimum unit edit count transforming a into b; value only.",
+      "requires": [
+        "integer-symbol-sequences",
+        "unit-edit-cost"
+      ],
+      "status": "reviewed-bounded-proposal",
+      "executable_in_prototype": false,
+      "evidence": {
+        "source_path": "frontier/palette-search/results/dot-algorithms/catalogue.json",
+        "source_sha256": "149096db0ee3e1d8d65470a734c1c5174761d4cce56db1e55953674be0dc9102"
+      },
+      "scope": "Historical bounded evidence; no automatic whole-program, machine, or runtime admission.",
+      "requires_status": "source-excerpt"
+    },
+    {
+      "id": "equal_range_count_membership_composition",
+      "title": "Equal Range Count Membership Composition",
+      "description": "Return lower and upper insertion boundaries l,u, count u-l and membership l<u, including empty and absent-key cases.",
+      "requires": [
+        "same immutable tuple and key for both searches",
+        "same exact-integer comparison order",
+        "validated input before search"
+      ],
+      "status": "reviewed-bounded-proposal",
+      "executable_in_prototype": false,
+      "evidence": {
+        "source_path": "frontier/palette-search/results/dot-array-search-composition/catalogue.json",
+        "source_sha256": "b96a0f1a6bf7b1017ee5d32b730b9efa57eb34aad5ef64934346f97b71284fd7"
+      },
+      "scope": "Historical bounded evidence; no automatic whole-program, machine, or runtime admission.",
+      "requires_status": "source-excerpt"
+    },
+    {
+      "id": "algo.euclidean-gcd.v1",
+      "title": "Euclidean Gcd",
+      "description": "Nonnegative greatest common divisor after sign normalization; gcd(0,0)=0 and gcd(a,0)=abs(a).",
+      "requires": [],
+      "status": "reviewed-bounded-proposal",
+      "executable_in_prototype": false,
+      "evidence": {
+        "source_path": "frontier/palette-search/results/dot-integer-algorithms/catalogue.json",
+        "source_sha256": "a932418c158d0ab1263b11a44cae434ed6c419d2571f3864602886e59ee886ad"
+      },
+      "scope": "Historical bounded evidence; no automatic whole-program, machine, or runtime admission.",
+      "requires_status": "not-normalized"
+    },
+    {
+      "id": "algo.integer-power.v1",
+      "title": "Integer Power",
+      "description": "Exact nonnegative integer exponentiation; 0^0 = 1; negative exponents refused.",
+      "requires": [
+        "exact integers",
+        "nonnegative exponent"
+      ],
+      "status": "reviewed-bounded-proposal",
+      "executable_in_prototype": false,
+      "evidence": {
+        "source_path": "frontier/palette-search/results/dot-algorithms/power-extension/metadata.json",
+        "source_sha256": "59a7ddd19280cc3e204587d3138c2b1b16d6d53201ed2ed2f9852fb34be8684e"
+      },
+      "scope": "Historical bounded evidence; no automatic whole-program, machine, or runtime admission.",
+      "requires_status": "source-excerpt"
+    },
+    {
+      "id": "algo.integer-square-root.v1",
+      "title": "Integer Square Root",
+      "description": "For n>=0 return q>=0 with q*q<=n<(q+1)*(q+1) over mathematical integers; negative n rejects after exact type validation.",
+      "requires": [],
+      "status": "reviewed-bounded-proposal",
+      "executable_in_prototype": false,
+      "evidence": {
+        "source_path": "frontier/palette-search/results/dot-integer-algorithms/catalogue.json",
+        "source_sha256": "a932418c158d0ab1263b11a44cae434ed6c419d2571f3864602886e59ee886ad"
+      },
+      "scope": "Historical bounded evidence; no automatic whole-program, machine, or runtime admission.",
+      "requires_status": "not-normalized"
+    },
+    {
+      "id": "algo.interval-scheduling.v1",
+      "title": "Interval Scheduling",
+      "description": "Maximum-cardinality nonoverlapping indexed subset; among optima minimize chosen rank tuple under priority(end,start,input_index); return indexes in priority order.",
+      "requires": [
+        "single-half-open-intervals",
+        "equal-rewards"
+      ],
+      "status": "reviewed-bounded-proposal",
+      "executable_in_prototype": false,
+      "evidence": {
+        "source_path": "frontier/palette-search/results/dot-algorithms/catalogue.json",
+        "source_sha256": "149096db0ee3e1d8d65470a734c1c5174761d4cce56db1e55953674be0dc9102"
+      },
+      "scope": "Historical bounded evidence; no automatic whole-program, machine, or runtime admission.",
+      "requires_status": "source-excerpt"
+    },
+    {
+      "id": "algo.kruskal-forest.v1",
+      "title": "Kruskal Forest",
+      "description": "Acyclic subset preserving every original connected component, minimizing (total weight, tuple of chosen (weight,u,v) sorted increasingly)); return edges in that order.",
+      "requires": [
+        "canonical-undirected-graph",
+        "exact-integer-weights"
+      ],
+      "status": "reviewed-bounded-proposal",
+      "executable_in_prototype": false,
+      "evidence": {
+        "source_path": "frontier/palette-search/results/dot-algorithms/catalogue.json",
+        "source_sha256": "149096db0ee3e1d8d65470a734c1c5174761d4cce56db1e55953674be0dc9102"
+      },
+      "scope": "Historical bounded evidence; no automatic whole-program, machine, or runtime admission.",
+      "requires_status": "source-excerpt"
+    },
+    {
+      "id": "algo.lcs-length.v1",
+      "title": "Lcs Length",
+      "description": "Maximum length of a tuple obtainable by deletion from both a and b; value only.",
+      "requires": [
+        "integer-symbol-sequences"
+      ],
+      "status": "reviewed-bounded-proposal",
+      "executable_in_prototype": false,
+      "evidence": {
+        "source_path": "frontier/palette-search/results/dot-algorithms/catalogue.json",
+        "source_sha256": "149096db0ee3e1d8d65470a734c1c5174761d4cce56db1e55953674be0dc9102"
+      },
+      "scope": "Historical bounded evidence; no automatic whole-program, machine, or runtime admission.",
+      "requires_status": "source-excerpt"
+    },
+    {
+      "id": "algo.lower-bound.v1",
+      "title": "Lower Bound",
+      "description": "least i in [0,n] such that i=n or values[i]>=key; all j<i satisfy values[j]<key",
+      "requires": [
+        "sorted-sequence",
+        "exact-integers"
+      ],
+      "status": "reviewed-bounded-proposal",
+      "executable_in_prototype": false,
+      "evidence": {
+        "source_path": "frontier/palette-search/results/dot-algorithms/catalogue.json",
+        "source_sha256": "149096db0ee3e1d8d65470a734c1c5174761d4cce56db1e55953674be0dc9102"
+      },
+      "scope": "Historical bounded evidence; no automatic whole-program, machine, or runtime admission.",
+      "requires_status": "source-excerpt"
+    },
+    {
+      "id": "algo.maximum-subarray.v1",
+      "title": "Maximum Subarray",
+      "description": "max({sum(values[lo:hi]):0<=lo<=hi<=n}); return the value only.",
+      "requires": [
+        "exact-integers",
+        "empty-choice"
+      ],
+      "status": "reviewed-bounded-proposal",
+      "executable_in_prototype": false,
+      "evidence": {
+        "source_path": "frontier/palette-search/results/dot-algorithms/catalogue.json",
+        "source_sha256": "149096db0ee3e1d8d65470a734c1c5174761d4cce56db1e55953674be0dc9102"
+      },
+      "scope": "Historical bounded evidence; no automatic whole-program, machine, or runtime admission.",
+      "requires_status": "source-excerpt"
+    },
+    {
+      "id": "monotone-batch-lower-bound",
+      "title": "Monotone Batch Lower Bound",
+      "description": "one lower-bound index per query, with counted core comparisons and validation adjacency comparisons",
+      "requires": [
+        "tuple shape",
+        "exact int elements excluding bool",
+        "nondecreasing array",
+        "nondecreasing query sequence"
+      ],
+      "status": "reviewed-bounded-proposal",
+      "executable_in_prototype": false,
+      "evidence": {
+        "source_path": "frontier/palette-search/results/dot-algorithm-batch-search/catalogue.json",
+        "source_sha256": "86f75c8d18b223ffb19f49cad333e723eb261450dec01e80cd9a60e0e18c671a"
+      },
+      "scope": "Historical bounded evidence; no automatic whole-program, machine, or runtime admission.",
+      "requires_status": "source-excerpt"
+    },
+    {
+      "id": "persistent-range-sum-point-assignment",
+      "title": "Persistent Range Sum Point Assignment",
+      "description": "frozen Tree containing only tuples, ints and None; exact int query result",
+      "requires": [],
+      "status": "reviewed-bounded-proposal",
+      "executable_in_prototype": false,
+      "evidence": {
+        "source_path": "frontier/palette-search/results/dot-known-persistent-range-tree/catalogue.json",
+        "source_sha256": "028ac4bc6e0815a0426b9cad25ab2bcb031ec1c76ddb6c28f37f2df0ef0d6065"
+      },
+      "scope": "Historical bounded evidence; no automatic whole-program, machine, or runtime admission.",
+      "requires_status": "not-normalized"
+    },
+    {
+      "id": "algo.prefix-range-sum.v1",
+      "title": "Prefix Range Sum",
+      "description": "sum(values[lo:hi]); empty ranges return 0.",
+      "requires": [
+        "exact-integers",
+        "half-open-range"
+      ],
+      "status": "reviewed-bounded-proposal",
+      "executable_in_prototype": false,
+      "evidence": {
+        "source_path": "frontier/palette-search/results/dot-algorithms/catalogue.json",
+        "source_sha256": "149096db0ee3e1d8d65470a734c1c5174761d4cce56db1e55953674be0dc9102"
+      },
+      "scope": "Historical bounded evidence; no automatic whole-program, machine, or runtime admission.",
+      "requires_status": "source-excerpt"
+    },
+    {
+      "id": "algo.sliding-window-extrema-earliest.v1",
+      "title": "Sliding Window Extrema Earliest",
+      "description": "fixed-width contiguous window minimum and maximum with stable earliest argmin/argmax",
+      "requires": [
+        "immutable tuple of exact int",
+        "exact integer width",
+        "1 <= width <= length"
+      ],
+      "status": "reviewed-bounded-proposal",
+      "executable_in_prototype": false,
+      "evidence": {
+        "source_path": "frontier/palette-search/results/dot-rd-algorithms/catalogue.json",
+        "source_sha256": "b609494b273aa405f7060e78849233809d52ac783f1999a5bec56d64ea9d8cfc"
+      },
+      "scope": "Historical bounded evidence; no automatic whole-program, machine, or runtime admission.",
+      "requires_status": "source-excerpt"
+    },
+    {
+      "id": "algo.stable-merge-sort.v1",
+      "title": "Stable Merge Sort",
+      "description": "Permutation of input records ordered by (key,original_input_index), projected back to records.",
+      "requires": [
+        "records",
+        "exact-integers"
+      ],
+      "status": "reviewed-bounded-proposal",
+      "executable_in_prototype": false,
+      "evidence": {
+        "source_path": "frontier/palette-search/results/dot-algorithms/catalogue.json",
+        "source_sha256": "149096db0ee3e1d8d65470a734c1c5174761d4cce56db1e55953674be0dc9102"
+      },
+      "scope": "Historical bounded evidence; no automatic whole-program, machine, or runtime admission.",
+      "requires_status": "source-excerpt"
+    },
+    {
+      "id": "strong-components-condensation",
+      "title": "Strong Components Condensation",
+      "description": "Canonical mutual-reachability partition, vertex-to-component map and deduplicated loopless condensation DAG",
+      "requires": [
+        "vertices are 0..n-1",
+        "edge tuples contain valid vertex labels"
+      ],
+      "status": "reviewed-bounded-proposal",
+      "executable_in_prototype": false,
+      "evidence": {
+        "source_path": "frontier/palette-search/results/dot-known-scc/catalogue.json",
+        "source_sha256": "52b609fcb2184d763265442b7a91301544520afd1d3757e8b3d7015979eb9521"
+      },
+      "scope": "Historical bounded evidence; no automatic whole-program, machine, or runtime admission.",
+      "requires_status": "source-excerpt"
+    },
+    {
+      "id": "thresholded-unit-levenshtein",
+      "title": "Thresholded Unit Levenshtein",
+      "description": "distance(d) iff d<=k; otherwise above_threshold; never claims exact distance above threshold",
+      "requires": [],
+      "status": "reviewed-bounded-proposal",
+      "executable_in_prototype": false,
+      "evidence": {
+        "source_path": "frontier/palette-search/results/dot-algorithm-threshold-distance/catalogue.json",
+        "source_sha256": "c6a291ecac5d391367f791bf313e06cb2e6b16782f2f09d1b2fbad5d54c05f58"
+      },
+      "scope": "Historical bounded evidence; no automatic whole-program, machine, or runtime admission.",
+      "requires_status": "not-normalized"
+    },
+    {
+      "id": "algo.topological-sort.v1",
+      "title": "Topological Sort",
+      "description": "Lexicographically smallest permutation of [0,n) satisfying pos(u)<pos(v) for every edge; reject cycle if none.",
+      "requires": [
+        "canonical-directed-graph"
+      ],
+      "status": "reviewed-bounded-proposal",
+      "executable_in_prototype": false,
+      "evidence": {
+        "source_path": "frontier/palette-search/results/dot-algorithms/catalogue.json",
+        "source_sha256": "149096db0ee3e1d8d65470a734c1c5174761d4cce56db1e55953674be0dc9102"
+      },
+      "scope": "Historical bounded evidence; no automatic whole-program, machine, or runtime admission.",
+      "requires_status": "source-excerpt"
+    },
+    {
+      "id": "upper_bound_sorted_integer_tuple",
+      "title": "Upper Bound Sorted Integer Tuple",
+      "description": "For immutable ascending exact-integer tuple a and integer k, return min({i in [0,n): a[i]>k} union {n}).",
+      "requires": [
+        "exact built-in tuple",
+        "all values and key exact built-in int, excluding bool",
+        "nondecreasing order"
+      ],
+      "status": "reviewed-bounded-proposal",
+      "executable_in_prototype": false,
+      "evidence": {
+        "source_path": "frontier/palette-search/results/dot-array-search-composition/catalogue.json",
+        "source_sha256": "b96a0f1a6bf7b1017ee5d32b730b9efa57eb34aad5ef64934346f97b71284fd7"
+      },
+      "scope": "Historical bounded evidence; no automatic whole-program, machine, or runtime admission.",
+      "requires_status": "source-excerpt"
+    },
+    {
+      "id": "zero-one-bfs",
+      "title": "Zero One Bfs",
+      "description": "immutable Result; ok distances tuple of exact integers or None; refused reason and no partial result",
+      "requires": [
+        "finite directed graph",
+        "binary nonnegative weights",
+        "valid source"
+      ],
+      "status": "reviewed-bounded-proposal",
+      "executable_in_prototype": false,
+      "evidence": {
+        "source_path": "frontier/palette-search/results/dot-known-zero-one-bfs/catalogue.json",
+        "source_sha256": "7043f8dd1ac0bd0f323a3815b9b58c88556b3b2f7e3e8ed1ae3ab994fcff70eb"
+      },
+      "scope": "Historical bounded evidence; no automatic whole-program, machine, or runtime admission.",
+      "requires_status": "source-excerpt"
+    },
+    {
+      "id": "algo.zero-one-knapsack.v1",
+      "title": "Zero One Knapsack",
+      "description": "Maximum sum of item values over indexed subsets with total weight<=capacity; each input item used at most once.",
+      "requires": [
+        "positive-integer-weights",
+        "nonnegative-values",
+        "nonnegative-capacity"
+      ],
+      "status": "reviewed-bounded-proposal",
+      "executable_in_prototype": false,
+      "evidence": {
+        "source_path": "frontier/palette-search/results/dot-algorithms/catalogue.json",
+        "source_sha256": "149096db0ee3e1d8d65470a734c1c5174761d4cce56db1e55953674be0dc9102"
+      },
+      "scope": "Historical bounded evidence; no automatic whole-program, machine, or runtime admission.",
+      "requires_status": "source-excerpt"
+    }
+  ]
+}
