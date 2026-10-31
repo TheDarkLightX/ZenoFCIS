@@ -45,12 +45,13 @@ def _pairs(items):
     return result
 
 
-def read_json(path: Path) -> dict:
-    if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_JSON_BYTES:
+def read_json(path: Path, limit: int = MAX_JSON_BYTES) -> dict:
+    """Every input keeps the default limit except a realize record, which `realize.read_record` reads under its own."""
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > limit:
         raise ValueError("JSON input must be a bounded regular non-symlink file")
     with path.open("rb") as stream:
-        data = stream.read(MAX_JSON_BYTES + 1)
-    if len(data) > MAX_JSON_BYTES:
+        data = stream.read(limit + 1)
+    if len(data) > limit:
         raise ValueError("JSON input grew beyond its byte limit")
     def bad_constant(value):
         raise ValueError(f"non-JSON constant: {value}")
