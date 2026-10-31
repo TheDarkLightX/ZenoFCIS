@@ -32,7 +32,7 @@ Sources:
 - machine kernels: test-data/machine-code/{kernels,memory-kernels,u256-kernels} (rechecked by the machine-code tool)
 - idioms: test-data/machine-code/idioms (64-bit solver check and small-width exhaustive check)
 - palettes: test-data/machine-code/palettes (search effectiveness recorded at a stated budget)
-- paired timing: test-data/machine-code/performance/*/summary.json (calibrated campaigns, bound to kernel bytes)
+- paired timing: test-data/machine-code/performance/*/summary.json (timing campaigns with their calibration status, bound to kernel bytes)
 - syllabus: catalogue/syllabus_adm2.json (the declared denominator for coverage)
 """
 from __future__ import annotations
@@ -564,7 +564,7 @@ def _signedness(problem):
 
 
 def _timing():
-    """({code sha256: (readout line, campaign, path)}, refused files) for every committed calibrated campaign."""
+    """({code sha256: (readout line, campaign, path)}, refused files) for every committed timing campaign, calibrated or not."""
     folder = MACHINE / 'performance'
     if not folder.is_dir():
         return {}, []
@@ -598,9 +598,10 @@ def _timing_evidence(name, code, timing, folder):
                             f'[{readout["interval"][0]}, {readout["interval"][1]}]')
         elif readout:
             readouts.append(f'{mode} {readout["classification"]}')
-    scope = (f'kernel time over GCC -O2 time for the same expression, median paired ratio with its interval: '
+    scope = (f'kernel time over GCC -O2 time for the same expression; a calibrated mode gives the median paired ratio '
+             f'with its interval, an uncalibrated mode withholds it: '
              + '; '.join(readouts) + f'. {environment["cpu"]}, {environment["compiler"]}, campaign status '
-             f'{campaign["status"]}, recorded in {path}. This host, load and call ABI only.')
+             f'{campaign["status"]}, recorded in {path}. The recording machine, its load and call ABI only.')
     command = ['python3', '-B', '-m', 'tools.machine_qualification.record', '--library', folder, '--kernel', name,
                '--out', 'NEW_DIR']
     return [_evidence('measured', scope, command, basis='recorded')]
@@ -674,10 +675,10 @@ def _kernel_entries(verify, only=None, live=False):
                                 ' and native execution on this host' if target.startswith('x86_64') else ''),
                                 here, 'this entry only; `show` adds the obligations, `recheck` also runs it natively')]
             if target in ('x86_64-sysv-register/1', 'x86_64-sysv-register/2'):
-                further.append(_further('calibrated paired timing against GCC -O2',
+                further.append(_further('paired timing against GCC -O2 with calibration controls',
                                         ['python3', '-B', '-m', 'tools.machine_qualification.record', '--library',
                                          relative, '--kernel', name, '--out', 'NEW_DIR'],
-                                        'this host, load, compiler and call ABI only; null and planted controls'))
+                                        'the recording machine, its load, compiler and call ABI only; null and planted controls'))
             classes = ['MachineKernel', _target_class(target), 'Deterministic',
                        'MemoryEffects' if memory else 'PureFunction', *_signedness(problem)]
             rows.append(_entry(

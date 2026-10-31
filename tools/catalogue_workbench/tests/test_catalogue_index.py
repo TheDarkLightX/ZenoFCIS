@@ -5,8 +5,10 @@ import http.client
 import json
 import os
 from pathlib import Path
+import platform
 import re
 import shutil
+import sys
 import tempfile
 import threading
 import unittest
@@ -534,7 +536,8 @@ class Recheck(unittest.TestCase):
         self.assertEqual(value['exit'], 0)
         states = [item['state'] for item in value['evidence']]
         self.assertEqual(states[:2], ['decoded-machine-checked', 'abi-qualified'])
-        self.assertIn(states[-1], ('native-tested', 'not-established'))  # not-established off x86-64 Linux
+        native = platform.machine() in ('x86_64', 'AMD64') and sys.platform.startswith('linux')
+        self.assertEqual(states[-1], 'native-tested' if native else 'not-established')
         self.assertEqual(value['authority'], 'none')
 
     def test_a_family_entry_is_checked_live(self):

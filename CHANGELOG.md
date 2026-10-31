@@ -32,7 +32,7 @@ embedded in ZenoFCIS values.
   register-kernel library; 40 exhaustively checked algorithm families with
   mutants; 133 solver-checked machine-word idioms, 18 of them negative
   controls; and 10 family palettes with measured search effectiveness.
-- Add a calibrated paired timing recorder for x86 kernels
+- Add a paired timing recorder with calibration controls for x86 kernels
   (`tools/machine_qualification/record.py`). It supplies rows to the frozen
   paired-ratio analysis of 2.7, interleaves a byte-identical null control and
   a planted slowdown with the kernels, and withholds every classification in

@@ -263,7 +263,7 @@ right from wrong fails the check. Two claims lean on more than the domain and sa
 relies on published pseudoprime searches, and the lexicographically smallest Eulerian trail is checked only on its
 domain. Run `python3 -B tools/catalogue_workbench/algorithm_families/check.py` (about 35 seconds).
 
-The 24 earlier recipe examples remain as they were reviewed: pinned sources with one fixed fixture each. Thirteen
+The 24 earlier recipe examples remain unchanged: pinned sources with one fixed fixture each. Thirteen
 of them, in 5 of the 15 pinned modules, also carry their family's own check definition: a reference function, a
 case enumerator with its expected count, invalid inputs with their expected refusals, extra edge cases and a
 deliberately wrong mutant. `python3 -B tools/catalogue_workbench/recipe_checks.py` runs those definitions through
