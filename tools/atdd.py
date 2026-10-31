@@ -105,6 +105,26 @@ def historical_oracle(test_filter: str, *, exact: bool = False) -> tuple[str, ..
 
 
 SCENARIOS: dict[str, AcceptanceScenario] = {
+    "catalogue-workbench": AcceptanceScenario(
+        "Route, check, replay and index the catalogue workbench and its libraries",
+        (("python3", "-B", "-m", "unittest", "discover", "-s", "tools/catalogue_workbench/tests",
+          "-t", "tools/catalogue_workbench"),
+         ("python3", "-O", "-B", "-m", "unittest", "discover", "-s", "tools/catalogue_workbench/tests",
+          "-t", "tools/catalogue_workbench"),
+         ("python3", "-B", "-m", "unittest", "discover", "-s", "tools/catalogue_workbench/zal_adapter",
+          "-t", "tools/catalogue_workbench", "-p", "test_*.py"),
+         ("python3", "-O", "-B", "-m", "unittest", "discover", "-s", "tools/catalogue_workbench/zal_adapter",
+          "-t", "tools/catalogue_workbench", "-p", "test_*.py"),
+         ("python3", "-B", "-m", "unittest", "discover", "-s", "integrations/mcp", "-p", "test_catalogue_tools.py"),
+         ("python3", "-O", "-B", "-m", "unittest", "discover", "-s", "integrations/mcp", "-p", "test_catalogue_tools.py"),
+         # Reruns every recorded recipe, family and idiom check and requires the committed record to match.
+         ("python3", "-B", "tools/catalogue_workbench/cli.py", "record-checks", "--verify"),
+         ("python3", "-B", "tools/catalogue_workbench/idioms.py", "check", "--dir", "test-data/machine-code/idioms"),
+         ("python3", "-B", "tools/catalogue_workbench/palettes.py", "validate", "--dir", "test-data/machine-code/palettes"),
+         ("node", "--test", "tools/catalogue_workbench/web/state.test.js"),
+         ("node", "--check", "tools/catalogue_workbench/web/app.js")),
+        requires=(NODE, PYTHON_Z3),
+    ),
     "full-width-value-schema": AcceptanceScenario(
         "Admit nominal full-width values through explicit codec2 and Schema2 boundaries",
         (("cargo", "+1.97.1", "test", "--locked", "--offline", "-p", "zeno-fcis-value",
@@ -160,6 +180,8 @@ SCENARIOS: dict[str, AcceptanceScenario] = {
          ("python3", "-O", "-B", "tools/test_machine_code_library.py"),
          ("python3", "-B", "tools/test_machine_qualification_performance.py"),
          ("python3", "-O", "-B", "tools/test_machine_qualification_performance.py"),
+         ("python3", "-B", "tools/test_machine_qualification_record.py"),
+         ("python3", "-O", "-B", "tools/test_machine_qualification_record.py"),
          ("python3", "-B", "tools/test_machine_code_native.py"),
          ("python3", "-B", "tools/test_machine_code_library_native.py"),
          ("python3", "-O", "-B", "tools/test_machine_code_library_native.py"),

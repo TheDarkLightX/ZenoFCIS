@@ -1569,7 +1569,7 @@
       "source_identity": {
         "attestation": "source-file binding, not hostile-process attestation",
         "core_files_sha256": {
-          "../server.py": "dda059ae162dcf41d289a48ab68eff4b3e38896fda53b79127f1a5364d6402b6",
+          "../server.py": "826fa3a7a2016b6588b9eabaff02c94d5785f1618b6298c4f6118a4b0565cfb3",
           "__init__.py": "fbb8735af1c12d349dd696a5f2fca3981a461f6aa7bd75bb3ea8de53ca047d5e",
           "catalogue_snapshot.json": "d45e6ea77a3f0903779cd89e1196a6183cacb0f6b604a6222a04c5e733e052bb",
           "engine.py": "4f4b67b50d49c91820232f9e888764d0babfda98458f7416ca868d30eeb698fc",
@@ -1577,7 +1577,7 @@
           "plugins/batch_search.py": "7662f535caa70a87ac3ad3253acf3d81aa51e9d9e8f33464ad4c9681c75cb71b",
           "plugins/graph_reachability.py": "3e54d27b0f18a71ec3bf9db93ccfad7cfc66e38bfca98cde5985f0b50a054eb9",
           "pruning/__init__.py": "bed6fa895e2cc9e1635b3e88255251fcd2cb12812be2d825c692abc26f78986f",
-          "refinement_search.py": "a034f302df513792209659ce2ef319d4f7a05a220ff25e9d3c03381463aaabf3",
+          "refinement_search.py": "db8a3cc5a6c175bde7da5432e025bc0e8f2b83dca45e705edd104c81ac0c4c54",
           "strict.py": "2418d458c5fedd11cefe8eddb27b3cb4260e2def7c6445be5a727ec0e62a409d"
         },
         "schema": "zenofcis-workbench/source-identity/1",
@@ -1605,8 +1605,8 @@
           },
           "package": "integrations/zal/zal_notation",
           "runtime_source_sha256": {
-            "__init__.py": "1b61d9efa79868a2feb1da6d36a371447279cd21753502eaed81612035716268",
-            "test_adapter.py": "276e56776ebe7893f26482f385e62c0cc87da59ca90aa800793cef178b4fa07a"
+            "__init__.py": "4f270393a0dfac8b6df822fc03a22ae8cc3acbb4fa8578def90bf8115a454113",
+            "test_adapter.py": "1bceed6f9766e4902e6e4329be4e3bbd2eabb048735ab95ee43a445874d5c52f"
           },
           "schema": "zenofcis.zal-adapter-identity/2",
           "zal_package_version": "0.2.0"
@@ -1637,8 +1637,8 @@
           },
           "package": "integrations/zal/zal_notation",
           "runtime_source_sha256": {
-            "__init__.py": "1b61d9efa79868a2feb1da6d36a371447279cd21753502eaed81612035716268",
-            "test_adapter.py": "276e56776ebe7893f26482f385e62c0cc87da59ca90aa800793cef178b4fa07a"
+            "__init__.py": "4f270393a0dfac8b6df822fc03a22ae8cc3acbb4fa8578def90bf8115a454113",
+            "test_adapter.py": "1bceed6f9766e4902e6e4329be4e3bbd2eabb048735ab95ee43a445874d5c52f"
           },
           "schema": "zenofcis.zal-adapter-identity/2",
           "zal_package_version": "0.2.0"
@@ -1909,8 +1909,8 @@
             },
             "package": "integrations/zal/zal_notation",
             "runtime_source_sha256": {
-              "__init__.py": "1b61d9efa79868a2feb1da6d36a371447279cd21753502eaed81612035716268",
-              "test_adapter.py": "276e56776ebe7893f26482f385e62c0cc87da59ca90aa800793cef178b4fa07a"
+              "__init__.py": "4f270393a0dfac8b6df822fc03a22ae8cc3acbb4fa8578def90bf8115a454113",
+              "test_adapter.py": "1bceed6f9766e4902e6e4329be4e3bbd2eabb048735ab95ee43a445874d5c52f"
             },
             "schema": "zenofcis.zal-adapter-identity/2",
             "zal_package_version": "0.2.0"
@@ -2375,7 +2375,7 @@
       "source_identity": {
         "attestation": "source-file binding, not hostile-process attestation",
         "core_files_sha256": {
-          "../server.py": "dda059ae162dcf41d289a48ab68eff4b3e38896fda53b79127f1a5364d6402b6",
+          "../server.py": "826fa3a7a2016b6588b9eabaff02c94d5785f1618b6298c4f6118a4b0565cfb3",
           "__init__.py": "fbb8735af1c12d349dd696a5f2fca3981a461f6aa7bd75bb3ea8de53ca047d5e",
           "catalogue_snapshot.json": "d45e6ea77a3f0903779cd89e1196a6183cacb0f6b604a6222a04c5e733e052bb",
           "engine.py": "4f4b67b50d49c91820232f9e888764d0babfda98458f7416ca868d30eeb698fc",
@@ -2383,7 +2383,7 @@
           "plugins/batch_search.py": "7662f535caa70a87ac3ad3253acf3d81aa51e9d9e8f33464ad4c9681c75cb71b",
           "plugins/graph_reachability.py": "3e54d27b0f18a71ec3bf9db93ccfad7cfc66e38bfca98cde5985f0b50a054eb9",
           "pruning/__init__.py": "bed6fa895e2cc9e1635b3e88255251fcd2cb12812be2d825c692abc26f78986f",
-          "refinement_search.py": "a034f302df513792209659ce2ef319d4f7a05a220ff25e9d3c03381463aaabf3",
+          "refinement_search.py": "db8a3cc5a6c175bde7da5432e025bc0e8f2b83dca45e705edd104c81ac0c4c54",
           "strict.py": "2418d458c5fedd11cefe8eddb27b3cb4260e2def7c6445be5a727ec0e62a409d"
         },
         "schema": "zenofcis-workbench/source-identity/1",
@@ -2411,8 +2411,8 @@
           },
           "package": "integrations/zal/zal_notation",
           "runtime_source_sha256": {
-            "__init__.py": "1b61d9efa79868a2feb1da6d36a371447279cd21753502eaed81612035716268",
-            "test_adapter.py": "276e56776ebe7893f26482f385e62c0cc87da59ca90aa800793cef178b4fa07a"
+            "__init__.py": "4f270393a0dfac8b6df822fc03a22ae8cc3acbb4fa8578def90bf8115a454113",
+            "test_adapter.py": "1bceed6f9766e4902e6e4329be4e3bbd2eabb048735ab95ee43a445874d5c52f"
           },
           "schema": "zenofcis.zal-adapter-identity/2",
           "zal_package_version": "0.2.0"
@@ -2443,8 +2443,8 @@
           },
           "package": "integrations/zal/zal_notation",
           "runtime_source_sha256": {
-            "__init__.py": "1b61d9efa79868a2feb1da6d36a371447279cd21753502eaed81612035716268",
-            "test_adapter.py": "276e56776ebe7893f26482f385e62c0cc87da59ca90aa800793cef178b4fa07a"
+            "__init__.py": "4f270393a0dfac8b6df822fc03a22ae8cc3acbb4fa8578def90bf8115a454113",
+            "test_adapter.py": "1bceed6f9766e4902e6e4329be4e3bbd2eabb048735ab95ee43a445874d5c52f"
           },
           "schema": "zenofcis.zal-adapter-identity/2",
           "zal_package_version": "0.2.0"
@@ -2715,8 +2715,8 @@
             },
             "package": "integrations/zal/zal_notation",
             "runtime_source_sha256": {
-              "__init__.py": "1b61d9efa79868a2feb1da6d36a371447279cd21753502eaed81612035716268",
-              "test_adapter.py": "276e56776ebe7893f26482f385e62c0cc87da59ca90aa800793cef178b4fa07a"
+              "__init__.py": "4f270393a0dfac8b6df822fc03a22ae8cc3acbb4fa8578def90bf8115a454113",
+              "test_adapter.py": "1bceed6f9766e4902e6e4329be4e3bbd2eabb048735ab95ee43a445874d5c52f"
             },
             "schema": "zenofcis.zal-adapter-identity/2",
             "zal_package_version": "0.2.0"
@@ -2760,7 +2760,7 @@
       "authority": "none",
       "checked_candidates": 19,
       "outcome": "replayed",
-      "receipt_sha256": "3b05c690b0818cf4c94cf761d457926a51d02ef79e63589ee995769f15fa5d91",
+      "receipt_sha256": "5dfdd4f213203de019300a39a86629f1d54f159e4fd6a2fbcbce4d664c8f34a4",
       "scope": [
         "Exhaustive equivalence only for the goal-specific finite host domain listed in contract.domain.",
         "The real ZAL ontology parser/classifier/replay supplies routing evidence, not behavioral correctness.",
@@ -2773,7 +2773,7 @@
       "authority": "none",
       "checked_candidates": 5,
       "outcome": "replayed",
-      "receipt_sha256": "3fb9b423fbfef7d1e239e829097adc5c19c780ed4fae0094287eae234cabf0ba",
+      "receipt_sha256": "dfbe6a2dc8aa773100b4a6c6257419d086f423ad7d3693b504f0cf45da067792",
       "scope": [
         "Exhaustive equivalence only for the goal-specific finite host domain listed in contract.domain.",
         "The real ZAL ontology parser/classifier/replay supplies routing evidence, not behavioral correctness.",
@@ -2786,7 +2786,7 @@
   "source_identity": {
     "attestation": "source-file binding, not hostile-process attestation",
     "core_files_sha256": {
-      "../server.py": "dda059ae162dcf41d289a48ab68eff4b3e38896fda53b79127f1a5364d6402b6",
+      "../server.py": "826fa3a7a2016b6588b9eabaff02c94d5785f1618b6298c4f6118a4b0565cfb3",
       "__init__.py": "fbb8735af1c12d349dd696a5f2fca3981a461f6aa7bd75bb3ea8de53ca047d5e",
       "catalogue_snapshot.json": "d45e6ea77a3f0903779cd89e1196a6183cacb0f6b604a6222a04c5e733e052bb",
       "engine.py": "4f4b67b50d49c91820232f9e888764d0babfda98458f7416ca868d30eeb698fc",
@@ -2794,7 +2794,7 @@
       "plugins/batch_search.py": "7662f535caa70a87ac3ad3253acf3d81aa51e9d9e8f33464ad4c9681c75cb71b",
       "plugins/graph_reachability.py": "3e54d27b0f18a71ec3bf9db93ccfad7cfc66e38bfca98cde5985f0b50a054eb9",
       "pruning/__init__.py": "bed6fa895e2cc9e1635b3e88255251fcd2cb12812be2d825c692abc26f78986f",
-      "refinement_search.py": "a034f302df513792209659ce2ef319d4f7a05a220ff25e9d3c03381463aaabf3",
+      "refinement_search.py": "db8a3cc5a6c175bde7da5432e025bc0e8f2b83dca45e705edd104c81ac0c4c54",
       "strict.py": "2418d458c5fedd11cefe8eddb27b3cb4260e2def7c6445be5a727ec0e62a409d"
     },
     "schema": "zenofcis-workbench/source-identity/1",
@@ -2822,8 +2822,8 @@
       },
       "package": "integrations/zal/zal_notation",
       "runtime_source_sha256": {
-        "__init__.py": "1b61d9efa79868a2feb1da6d36a371447279cd21753502eaed81612035716268",
-        "test_adapter.py": "276e56776ebe7893f26482f385e62c0cc87da59ca90aa800793cef178b4fa07a"
+        "__init__.py": "4f270393a0dfac8b6df822fc03a22ae8cc3acbb4fa8578def90bf8115a454113",
+        "test_adapter.py": "1bceed6f9766e4902e6e4329be4e3bbd2eabb048735ab95ee43a445874d5c52f"
       },
       "schema": "zenofcis.zal-adapter-identity/2",
       "zal_package_version": "0.2.0"

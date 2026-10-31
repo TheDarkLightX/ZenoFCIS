@@ -5,8 +5,10 @@ Every call runs `tools/catalogue_workbench/cli.py` from the repository root as a
 and checks the response contract. Nothing here writes to the repository, admits an entry, or grants authority.
 """
 import json
+import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 import sys
 from typing import Any
@@ -25,19 +27,29 @@ class CatalogueToolError(ValueError):
 
 
 def _run(arguments, timeout=900, accept=(0,)):
+    """Run the CLI in its own process group; at the time limit the whole group is killed, children included."""
     try:
-        result = subprocess.run([sys.executable, "-B", str(CLI), *arguments], cwd=ROOT, capture_output=True,
-                                text=True, timeout=timeout, check=False)
-    except (OSError, subprocess.TimeoutExpired) as error:
-        raise CatalogueToolError("The catalogue command did not complete.") from error
+        process = subprocess.Popen([sys.executable, "-B", str(CLI), *arguments], cwd=ROOT, stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, text=True, start_new_session=True)
+    except OSError as error:
+        raise CatalogueToolError("The catalogue command could not start.") from error
     try:
-        value = json.loads(result.stdout)
+        stdout, _ = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired as error:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        process.communicate()
+        raise CatalogueToolError("The catalogue command did not complete within its time limit.") from error
+    try:
+        value = json.loads(stdout)
     except json.JSONDecodeError as error:
         raise CatalogueToolError("Invalid catalogue response.") from error
-    if result.returncode not in accept:
+    if process.returncode not in accept or (isinstance(value, dict) and value.get("status") == "refused"):
         reason = value.get("reason") if isinstance(value, dict) else None
-        raise CatalogueToolError(reason or f"The catalogue command exited {result.returncode}.")
-    return value, result.returncode
+        raise CatalogueToolError(reason or f"The catalogue command exited {process.returncode}.")
+    return value, process.returncode
 
 
 def _checked(value, schema):
@@ -47,7 +59,10 @@ def _checked(value, schema):
 
 
 def catalogue_summary() -> dict[str, Any]:
-    """Counts by kind, evidence state and target, syllabus coverage totals and which sources loaded."""
+    """Counts by kind, evidence state, evidence basis and target, syllabus coverage totals and source status.
+
+    Every count comes from evidence re-established during the call (rechecked now, or a record whose binding to the
+    current bytes was verified now)."""
     return _checked(_run(["catalogue", "--summary"])[0], "zeno-fcis/catalogue-summary/1")
 
 
@@ -57,7 +72,8 @@ def catalogue_coverage() -> dict[str, Any]:
 
 
 def catalogue_entry(entry_id: str) -> dict[str, Any]:
-    """One index entry: contract, evidence kinds with recheck commands, syllabus, sources and dedup scope."""
+    """One index entry with every check rerun live now: contract, evidence with its basis, further checks,
+    syllabus, sources and dedup scope."""
     if not isinstance(entry_id, str) or not ENTRY_ID.fullmatch(entry_id):
         raise CatalogueToolError("Use an exact entry id such as kernel:abs-x86 from catalogue_query.")
     return _checked(_run(["show", "--id", entry_id], accept=(0,))[0], "zeno-fcis/catalogue-entry/1")
@@ -77,10 +93,11 @@ def catalogue_query(classes: list[str], kind: str | None = None) -> dict[str, An
 
 
 def catalogue_recheck(entry_id: str) -> dict[str, Any]:
-    """Run one entry's recheck command now. Returns the fresh result; the index stores no verdict."""
+    """Rerun one entry's checks now, with native execution for x86 kernels. Status established, refuted,
+    not-established or stale; the index stores no verdict."""
     if not isinstance(entry_id, str) or not ENTRY_ID.fullmatch(entry_id):
         raise CatalogueToolError("Use an exact entry id such as kernel:abs-x86 from catalogue_query.")
-    value, _ = _run(["recheck", "--id", entry_id], accept=(0, 1, 2))
+    value, _ = _run(["recheck", "--id", entry_id], accept=(0, 1, 2, 65))
     return _checked(value, "zeno-fcis/catalogue-recheck/1")
 
 

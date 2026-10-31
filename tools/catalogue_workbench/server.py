@@ -1,6 +1,7 @@
 """Loopback-only, bounded local prototype service; no remote execution."""
 import argparse
 import copy
+import hashlib
 import hmac
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
@@ -28,6 +29,15 @@ def workload_report():
         raise Refusal('Unsupported workload report schema.')
     if canonical(report.get('source_identity')) != canonical(engine.source_identity()):
         raise Refusal('Workload report is stale for the current source identity.')
+    evaluation = ROOT / 'evaluation'
+    digest = lambda name: hashlib.sha256((evaluation / name).read_bytes()).hexdigest()
+    sources = report.get('evaluation_source_sha256')
+    if (type(sources) is not dict or not sources
+            or any(type(name) is not str or not name.startswith('evaluation/') or '/' in name[len('evaluation/'):]
+                   or digest(name[len('evaluation/'):]) != value for name, value in sources.items())):
+        raise Refusal('Workload report is stale: the evaluation scripts or plan changed.')
+    if report.get('results_sha256') != digest('RESULTS.json') or report.get('plan_sha256') != digest('PLAN.json'):
+        raise Refusal('Workload report is stale: RESULTS.json or PLAN.json changed.')
     if type(report.get('goals')) is not dict or set(report['goals']) != set(engine.PLUGIN_MODULES):
         raise Refusal('Workload report goal coverage is invalid.')
     return report
@@ -36,12 +46,17 @@ def recipe_inventory():
     import known_recipe_examples
     return known_recipe_examples.inventory()
 
+def catalogue_error():
+    import catalogue
+    return catalogue.CatalogueError
+
 def catalogue_view():
     """The unified index: entries, counts and syllabus coverage. Read-only; no entry gains authority here."""
     import catalogue
     rows, sources = catalogue.entries()
     return dict(schema='zeno-fcis/catalogue-view/1', authority='none', summary=catalogue.summary(rows, sources),
-                coverage=catalogue.coverage(rows), entries=rows, evidence_states=catalogue.EVIDENCE_STATES)
+                coverage=catalogue.coverage(rows), entries=rows, evidence_states=catalogue.EVIDENCE_STATES,
+                evidence_bases=catalogue.BASES)
 
 def catalogue_query(body):
     exact_keys(body, {'classes', 'kind'})
@@ -63,6 +78,10 @@ def run_recipe_example(body):
     if len(canonical(result)) > 32768:
         raise Refusal('recipe example response exceeds fixed limit')
     return result
+
+class UnknownJob(KeyError):
+    """No job with this id: never created here, or evicted."""
+
 
 class JobStore:
     def __init__(self):
@@ -89,12 +108,12 @@ class JobStore:
 
     def snapshot(self, jid):
         with self.lock:
-            if jid not in self.jobs: raise KeyError(jid)
+            if jid not in self.jobs: raise UnknownJob(jid)
             return copy.deepcopy({k:v for k,v in self.jobs[jid].items() if not k.startswith('_')})
 
     def cancel(self, jid):
         with self.lock:
-            if jid not in self.jobs: raise KeyError(jid)
+            if jid not in self.jobs: raise UnknownJob(jid)
             job=self.jobs[jid]
             if job['status'] in ('queued','running'):
                 job['_cancel'].set()
@@ -104,7 +123,7 @@ class JobStore:
 
     def export(self, jid):
         with self.lock:
-            if jid not in self.jobs: raise KeyError(jid)
+            if jid not in self.jobs: raise UnknownJob(jid)
             j=self.jobs[jid]
             if j['status'] != 'completed': raise Refusal('Only a completed job can export evidence.')
             request,result=copy.deepcopy((j['_request'],j['result']))
@@ -216,9 +235,11 @@ class Handler(BaseHTTPRequestHandler):
                 name,mime=static[self.path]
                 return self._send(200,(ROOT/'web'/name).read_bytes(),mime)
             return self._error(404,'not_found','No such route.')
-        except KeyError: self._error(404,'not_found','Unknown or evicted job.')
+        except UnknownJob: self._error(404,'not_found','Unknown or evicted job.')
         except (Refusal,zal_adapter.AdapterError) as exc: self._error(400,'refused',str(exc))
+        except catalogue_error() as exc: self._error(500,'catalogue_unavailable',str(exc)[:400])
         except (OSError,ValueError): self._error(500,'unavailable','Local resource unavailable.')
+        except Exception as exc: self._error(500,'internal','Internal error: '+type(exc).__name__)
     def do_POST(self):
         try:
             self._boundary(post=True)
@@ -238,9 +259,11 @@ class Handler(BaseHTTPRequestHandler):
                 exact_keys(body,{'receipt'})
                 return self._send(200,engine.replay(body['receipt']))
             return self._error(404,'not_found','No such route.')
-        except KeyError: self._error(404,'not_found','Unknown or evicted job.')
+        except UnknownJob: self._error(404,'not_found','Unknown or evicted job.')
         except (Refusal,zal_adapter.AdapterError) as exc: self._error(400,'refused',str(exc))
+        except catalogue_error() as exc: self._error(500,'catalogue_unavailable',str(exc)[:400])
         except (OSError,ValueError): self._error(400,'refused','Invalid or incomplete request.')
+        except Exception as exc: self._error(500,'internal','Internal error: '+type(exc).__name__)
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)

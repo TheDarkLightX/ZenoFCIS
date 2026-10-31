@@ -39,7 +39,10 @@ There are no research-tree reads, absolute source paths, `sys.path` changes,
 caller imports, network requests, native execution, or filesystem writes.
 Whole original modules are copied rather than modifying their internal imports
 or extracting function text: this preserves reviewed identities and dependencies.
-Their oracles, generators, and deliberately wrong controls are not called.
+The fixed-example path never calls their oracles, generators or deliberately
+wrong controls. A separate tool, `recipe_checks.py` in the workbench directory,
+does: for 13 recipes it runs each module's own enumerator against its own oracle
+and mutant through this adapter's verified loader (see that file).
 
 All three adapter files (`__init__.py`, `_registry.py`, `_pins.py`) are snapshotted
 at import. Inventory and execution compare disk bytes against that imported

@@ -4,6 +4,11 @@ The workbench executes the repository's own `integrations/zal/zal_notation` pack
 CLI and MCP tools import, instead of a vendored copy. It binds the SHA-256 of every module file of that package
 loaded at import, plus the git blob identities of the four frontend files, and refuses if any of those files
 changes on disk after import. Hashes bind bytes, not origin, and are not loaded-bytecode attestation.
+
+The bytes bound are the ones present at import: the package is part of this repository's reviewed tree, and unlike
+the vendored copy the adapter does not compare them with a separately reviewed pin list. A `zal_notation` package
+imported from anywhere else before this adapter is refused. Only a copy of the adapter placed outside a checkout
+(as one test does) loads the package from the import path, and its identity then says so.
 """
 from __future__ import annotations
 
@@ -37,16 +42,26 @@ def _git_blob(data):
     return hashlib.sha1(b'blob ' + str(len(data)).encode() + b'\0' + data).hexdigest()
 
 
+IN_TREE_PACKAGE = (ZAL_ROOT / 'zal_notation').resolve()
+
+
+def _package_root(module):
+    return Path(module.__file__).resolve().parent
+
+
 def _load_frontend():
-    """Load exactly the zal_notation package, without adding integrations/zal to sys.path.
+    """Load exactly the in-tree zal_notation package, without adding integrations/zal to sys.path.
 
     That directory also holds generic module names (server, run, mcp) that would shadow the workbench's own
-    modules. An already-imported package is reused, and a caller may supply the package on sys.path instead
-    (a test that copies this adapter elsewhere does); the identity below records whichever bytes loaded.
+    modules. A package already imported is reused only if it is the in-tree one. When this adapter is not inside a
+    checkout (a test copies it elsewhere), the package comes from the import path and the identity says so.
     """
-    if 'zal_notation' in sys.modules:
-        return sys.modules['zal_notation']
     initializer = ZAL_ROOT / 'zal_notation' / '__init__.py'
+    if 'zal_notation' in sys.modules:
+        module = sys.modules['zal_notation']
+        if initializer.is_file() and _package_root(module) != IN_TREE_PACKAGE:
+            raise ImportError('a zal_notation package from outside this repository is already imported')
+        return module
     if not initializer.is_file():
         return importlib.import_module('zal_notation')
     spec = importlib.util.spec_from_file_location('zal_notation', initializer,
@@ -66,10 +81,12 @@ try:
     from zal_notation.core import NotationError  # noqa: F401  (re-exported for callers)
     from zal_notation.ontology import classify_ontology, replay_ontology
     from zal_notation.ontology_cnl import parse_ontology_cnl
-except ImportError as error:  # pragma: no cover - depends on the checkout
-    raise AdapterError('the in-tree ZAL frontend (integrations/zal/zal_notation) is not importable') from error
+except ImportError as error:
+    raise AdapterError('the in-tree ZAL frontend (integrations/zal/zal_notation) is not importable: '
+                       + str(error)) from error
 
-PACKAGE_ROOT = Path(zal_notation.__file__).resolve().parent
+PACKAGE_ROOT = _package_root(zal_notation)
+IN_TREE = PACKAGE_ROOT == IN_TREE_PACKAGE
 # Exactly the package modules loaded now. Parsing, classification and replay load no further modules.
 LOADED_MODULES = tuple(sorted(name for name, module in sys.modules.items()
                               if (name == 'zal_notation' or name.startswith('zal_notation.'))
@@ -100,8 +117,11 @@ def identity():
     current = _files()
     if current != _INITIAL_FILES:
         raise AdapterError('Adapter or ZAL files changed since import; restart and review before use')
-    return {'schema': 'zenofcis.zal-adapter-identity/2', 'integration': 'executed-in-tree-zal-notation-package',
-            'package': 'integrations/zal/zal_notation', 'zal_package_version': getattr(zal_notation, '__version__', None),
+    return {'schema': 'zenofcis.zal-adapter-identity/2',
+            'integration': ('executed-in-tree-zal-notation-package' if IN_TREE
+                            else 'executed-zal-notation-package-from-import-path'),
+            'package': 'integrations/zal/zal_notation' if IN_TREE else 'import path (adapter outside a checkout)',
+            'zal_package_version': getattr(zal_notation, '__version__', None),
             'frontend_git_blobs': dict(current['frontend_git_blobs']),
             'loaded_module_sha256': dict(current['zal_modules']),
             'runtime_source_sha256': dict(current['adapter']),

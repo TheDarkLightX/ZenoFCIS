@@ -227,6 +227,10 @@ progress { width: 100%; height: 6px; accent-color: var(--proof); }
 .evidence { padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid var(--rule); color: var(--graphite); background: var(--paper); }
 .evidence.strong { background: var(--proof-soft); border-color: var(--proof-mid); color: var(--proof); }
 .evidence.refuted { background: var(--failure-bg); border-color: transparent; color: var(--failure-ink); }
+/* Stale or not established: the check ran or the binding broke; nothing is claimed. */
+.evidence.open { background: var(--refused-bg); border-color: transparent; color: var(--refused-ink); }
+/* A recorded observation (a measurement): outlined, never filled like established evidence. */
+.evidence.recorded { border-style: dashed; }
 .syllabus-ref { font-size: 12.5px; color: var(--graphite); font-variant-numeric: tabular-nums; }
 .entry .disclosure { grid-column: 2; margin-top: 2px; border-top: 0; padding-top: 0; }
 .entry .disclosure > summary, .candidate .disclosure > summary { font-size: 13px; font-weight: 560; }

@@ -69,6 +69,8 @@ test("certified pruning has a distinct presentation from refutation and refusal"
   assert.equal(statusClass("certified-pruned"),"pruned");
   assert.notEqual(statusClass("certified-pruned"),statusClass("refuted"));
   assert.notEqual(statusClass("certified-pruned"),statusClass("refused"));
+  assert.equal(statusClass("failed"),"caution"); // a tool failure is never styled as a refutation
+  assert.notEqual(statusClass("failed"),statusClass("refuted"));
 });
 
 test("comparison UI stale submissions, cancellation and export are fenced (mock DOM, not browser QA)", async()=>{
@@ -120,7 +122,7 @@ test("comparison UI stale submissions, cancellation and export are fenced (mock 
 
 test("catalogue view validation refuses incomplete or authority-bearing views", async () => {
   const {checkedCatalogueView} = await import("./state.js");
-  const entry = {id: "kernel:k", kind: "kernel", authority: "none", evidence: [{state: "decoded-machine-checked"}]};
+  const entry = {id: "kernel:k", kind: "kernel", authority: "none", evidence: [{state: "decoded-machine-checked", basis: "rechecked-now"}]};
   const view = {schema: "zeno-fcis/catalogue-view/1", authority: "none", summary: {}, entries: [entry],
                 coverage: {denominator: 1, problems: [{id: "adm2-14.1"}]}};
   assert.equal(checkedCatalogueView(view), view);
@@ -129,6 +131,8 @@ test("catalogue view validation refuses incomplete or authority-bearing views", 
   assert.throws(() => checkedCatalogueView({...view, entries: [{...entry, kind: "anything"}]}));
   assert.throws(() => checkedCatalogueView({...view, entries: [{...entry, authority: "granted"}]}));
   assert.throws(() => checkedCatalogueView({...view, entries: [{...entry, evidence: []}]}));
+  // Evidence without a stated basis is never displayed (an item must say whether it was rechecked now).
+  assert.throws(() => checkedCatalogueView({...view, entries: [{...entry, evidence: [{state: "decoded-machine-checked"}]}]}));
 });
 
 test("catalogue filtering by kind, text and classified ids", async () => {

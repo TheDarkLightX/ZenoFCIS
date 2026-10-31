@@ -1,0 +1,1379 @@
+{
+ "authority": "none",
+ "calibration": {
+  "latency": {
+   "calibrated": false,
+   "controls": {
+    "control-null-copy": {
+     "classification": "inconclusive",
+     "interval": [
+      "0.987161",
+      "1.037157"
+     ],
+     "observations_sha256": "1170171395e0e8e127c8b1dfa0bc2773255cfab17b35caa31a25922d97847fba",
+     "point": "0.995018",
+     "status": "valid"
+    },
+    "control-planted-imul8": {
+     "classification": "regressed",
+     "interval": [
+      "4.134995",
+      "5.031527"
+     ],
+     "observations_sha256": "66ad624801136284e8983ef1b2959a67b0c262a6886489cbf859d4837a118e5d",
+     "point": "4.978835",
+     "status": "valid"
+    }
+   }
+  },
+  "throughput": {
+   "calibrated": false,
+   "controls": {
+    "control-null-copy": {
+     "classification": "inconclusive",
+     "interval": [
+      "0.966169",
+      "1.040840"
+     ],
+     "observations_sha256": "bad9891a3a832cc5255d2ff53ff7741aa0940eaa2cba288f2a6f62420cd51894",
+     "point": "0.998893",
+     "status": "valid"
+    },
+    "control-planted-imul8": {
+     "classification": "regressed",
+     "interval": [
+      "1.238744",
+      "1.374668"
+     ],
+     "observations_sha256": "5c70ce111e115d7460f0539fd30f2bf512411679e598117880fa8bad3b0c109f",
+     "point": "1.331821",
+     "status": "valid"
+    }
+   }
+  }
+ },
+ "environment": {
+  "compiler": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
+  "governor": "not exposed",
+  "kernel": "6.18.44-fc-v185",
+  "load_average_end": [
+   1.5517578125,
+   1.18603515625,
+   1.0341796875
+  ],
+  "load_average_start": [
+   0.79638671875,
+   0.94384765625,
+   0.9443359375
+  ],
+  "logical_cpus": 2,
+  "pinned_cpu": 1,
+  "python": "3.13.18",
+  "recorder_cpus": [
+   0
+  ],
+  "scheduling": "SCHED_FIFO priority 1",
+  "timing_flags": [
+   "constant_tsc",
+   "hypervisor",
+   "nonstop_tsc",
+   "tsc_known_freq"
+  ]
+ },
+ "failures": [],
+ "kernels": [
+  {
+   "baseline_c": "((uint64_t)((int64_t)in_x < (int64_t)UINT64_C(0)) ? (UINT64_C(0) - in_x) : in_x)",
+   "code_sha256": "5cd49a18da8abff2986a27371b0d4bdd71e8c2c9a5b790bf2deccc09a60b8587",
+   "cost": {
+    "bytes": 11,
+    "instructions": 3
+   },
+   "kernel": "abs-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.981322",
+     "1.013679"
+    ],
+    "observations_sha256": "081b68cc0257567a28ee26117cf401efbd33986c22cdfe78d09486e0ee585fd7",
+    "point": "1.003563",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.987241",
+     "1.011089"
+    ],
+    "observations_sha256": "d086a32bc1269b9d115103cc70cad2c22df053df98a1d25023bed857dd3aa782",
+    "point": "0.996267",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "(pair){(in_x + in_y), (uint64_t)((in_x + in_y) < in_x)}",
+   "code_sha256": "e13a47cdc2412419bc2e8dbcf8e2b4e5b04d4598019b968edb58c2f8a28e2e82",
+   "cost": {
+    "bytes": 13,
+    "instructions": 4
+   },
+   "kernel": "add-carry-out-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.669731",
+     "1.010446"
+    ],
+    "observations_sha256": "c445a552ddddf48f33e61e2d3ade36da271d06729712834b17746af6b5515917",
+    "point": "0.978451",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.766033",
+     "1.003420"
+    ],
+    "observations_sha256": "115c2b9c64a3712d3b858a4197f8e9f8ccde41a0cfd4e039386d4e2a87005aa2",
+    "point": "0.993507",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "(pair){(in_a_lo + in_b_lo), ((in_a_hi + in_b_hi) + (uint64_t)((in_a_lo + in_b_lo) < in_a_lo))}",
+   "code_sha256": "bfd29fd35a086a2cf7f5731c27ed3149df24bdbe573dd05202998cc7e2e9a731",
+   "cost": {
+    "bytes": 13,
+    "instructions": 4
+   },
+   "kernel": "add128-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.821419",
+     "0.873014"
+    ],
+    "observations_sha256": "f5bce521d0b9a93a5e89a0ca388a1a19108db8516055578b28a0f8bb64678ce7",
+    "point": "0.838136",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.845666",
+     "0.879600"
+    ],
+    "observations_sha256": "aa3d6d90b34a5009e86da2bf059d09b0c188e60295820d94a8488d464814d889",
+    "point": "0.858911",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "(x + y)",
+   "code_sha256": "d9cf89c572e9a193175b8735a341790208fabfe36d704868ed206cb6a85af1ba",
+   "cost": {
+    "bytes": 5,
+    "instructions": 1
+   },
+   "kernel": "add64-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.973739",
+     "1.015081"
+    ],
+    "observations_sha256": "742b616a9a79bcdd05ddaf9db890b86ef19801f9b75150b73d4a5559da887ebc",
+    "point": "1.001845",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/1",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.963919",
+     "1.030965"
+    ],
+    "observations_sha256": "42912e0c6e321d90f6446b7f88e7776b576123cbc4555392d295f4c8d73ddc70",
+    "point": "1.000278",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "((in_x | in_y) - ((in_x ^ in_y) >> 1))",
+   "code_sha256": "4e9a2501c06729bc8db4f6006767eb89e8c0e473679986c8077bad5d7ad3b011",
+   "cost": {
+    "bytes": 19,
+    "instructions": 6
+   },
+   "kernel": "average-ceiling-unsigned-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.981202",
+     "1.103631"
+    ],
+    "observations_sha256": "00ac53559285feb7623b87249c3acc40463d1a3c2139811312060ed288c0f28d",
+    "point": "1.019716",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.961735",
+     "1.016956"
+    ],
+    "observations_sha256": "3748bbad4ea8446c559d57ad706f139fee6151db216dd44c69e07f73667cf405",
+    "point": "0.998396",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "((in_x & in_y) + ((in_x ^ in_y) >> 1))",
+   "code_sha256": "0620eb8fa3089d29fc61efb70510656007456061468c78b3b1c3eb2aca0666d4",
+   "cost": {
+    "bytes": 19,
+    "instructions": 6
+   },
+   "kernel": "average-floor-unsigned-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.993398",
+     "1.091091"
+    ],
+    "observations_sha256": "97dc39cf1e7131b6f70b4d77831727df65f8f150507e9c46f232fbd5b3c97d31",
+    "point": "1.009159",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.986469",
+     "1.047557"
+    ],
+    "observations_sha256": "155f10e0b418894c11fa05a30e06c8eeb453a24be6ee2efdce03c7af4f600297",
+    "point": "1.003197",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "(((in_x | (in_x - UINT64_C(1))) + UINT64_C(1)) & in_x)",
+   "code_sha256": "f369de21f542489e102418739656a86bf93ab3e4c7e284499db6eb1b785dcaf9",
+   "cost": {
+    "bytes": 18,
+    "instructions": 5
+   },
+   "kernel": "clear-lowest-run-of-ones-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.816921",
+     "0.844983"
+    ],
+    "observations_sha256": "519478bb6d8a909dc94b6c323d4208a2fd33d0f70d1d1fdbc108da4438e9c89b",
+    "point": "0.829580",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.819545",
+     "0.859960"
+    ],
+    "observations_sha256": "34cf412543f384dcdf533acd94e4fd8d4926372c2ac1d6e1ba9a0192ed97c8b5",
+    "point": "0.829884",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "(in_x & (in_x - UINT64_C(1)))",
+   "code_sha256": "20f40b2a107108b5c01dde2b7eeb3f615a1d36a11310aa9af7b3776fdf18af9a",
+   "cost": {
+    "bytes": 11,
+    "instructions": 3
+   },
+   "kernel": "clear-lowest-set-bit-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.981464",
+     "1.011161"
+    ],
+    "observations_sha256": "f49059ac90636eae47398361ff7112347109d444ee3927d3661820dab97527b6",
+    "point": "0.993623",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.981537",
+     "1.008030"
+    ],
+    "observations_sha256": "8b4bf1ca9cca291eb56abd6901e55097f69a5ee93425d356ff08499fcc4acdec",
+    "point": "0.995609",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "(in_x & (in_x + UINT64_C(1)))",
+   "code_sha256": "86b5e2c84f7c8c994c981e46a989d1425c7cde9de1a4c90252fee29d78ffd187",
+   "cost": {
+    "bytes": 11,
+    "instructions": 3
+   },
+   "kernel": "clear-trailing-ones-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.977147",
+     "1.022012"
+    ],
+    "observations_sha256": "de7539d7eb00f5d5ade1d2d4e3845a14f2a8fff77ce3dddb9bbe38ac770b71b6",
+    "point": "0.996593",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.970543",
+     "1.015448"
+    ],
+    "observations_sha256": "76fc551ff70053e68f110cf585c305fac619daa7a30ade643d3970f16d186462",
+    "point": "0.998170",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "((uint64_t)(((in_x - UINT64_C(1)) & in_x) == UINT64_C(0)) ? ((uint64_t)(in_x == UINT64_C(0)) ? UINT64_C(0) : UINT64_C(1)) : UINT64_C(0))",
+   "code_sha256": "8a2306e4ae96a38ea094a2575609dc79116efa6a5d73ee83b2d4ba8c2a1ba356",
+   "cost": {
+    "bytes": 28,
+    "instructions": 8
+   },
+   "kernel": "is-power-of-two-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.890836",
+     "0.937515"
+    ],
+    "observations_sha256": "f7e7dc149aee780e420020fdbe1c8dffae4f907d9c72d9140cb984277afc252e",
+    "point": "0.910937",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.820875",
+     "0.915935"
+    ],
+    "observations_sha256": "e1c631cbd05bd12081ed410917ffe7b90a096f369318bcc0c808237bc7eca4ba",
+    "point": "0.834883",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "((~in_x) & (in_x + UINT64_C(1)))",
+   "code_sha256": "be8d38df4483ca077511d841184eb2d5a7cce1bc9368d515eb94fc0396c0d44a",
+   "cost": {
+    "bytes": 14,
+    "instructions": 4
+   },
+   "kernel": "isolate-lowest-clear-bit-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.816677",
+     "0.848698"
+    ],
+    "observations_sha256": "8e3fc8a4b864e8b0626aa5c14a4278bd3eb6190c4457de53d2cbf96959fada41",
+    "point": "0.833953",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.819815",
+     "0.840650"
+    ],
+    "observations_sha256": "0ba09c439f0cfcc46b5f8fa380102357690e75f8bc52a696695003acc6d5fca1",
+    "point": "0.830838",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "(in_x & (UINT64_C(0) - in_x))",
+   "code_sha256": "43d9a74f8ca7751746ff1ae77a153e5d996b464d3669d9db8c49e2c63da13bee",
+   "cost": {
+    "bytes": 10,
+    "instructions": 3
+   },
+   "kernel": "isolate-lowest-set-bit-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.982891",
+     "1.011927"
+    ],
+    "observations_sha256": "b6be8cc1f7f8d024824969b00cd976d6a7fa300f716bb45605e34cd72602e19d",
+    "point": "0.999289",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.970403",
+     "1.020338"
+    ],
+    "observations_sha256": "8fb0a6e3a06e2e74c8197834ab12b232fa944f892951fb49918f94a5cc91fcb7",
+    "point": "0.997212",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "(in_x ^ (in_x - UINT64_C(1)))",
+   "code_sha256": "5c5924057b4e1847c464c02afa6d0bf22c9c27fc67f95159432538e85063105e",
+   "cost": {
+    "bytes": 11,
+    "instructions": 3
+   },
+   "kernel": "lowest-set-bit-trailing-mask-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.981351",
+     "1.013309"
+    ],
+    "observations_sha256": "9ee94d60c95630b547ab422ddfa4900d00fad76a22c0cfcec3d4c260408e44e1",
+    "point": "0.998464",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.987107",
+     "1.027731"
+    ],
+    "observations_sha256": "f9662653e5710a6bba6bab8d174e80e31ed86bbda342f44a2005f5aa2848b31c",
+    "point": "0.999209",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "(pair){((uint64_t)(in_x < in_y) ? in_x : in_y), ((uint64_t)(in_x < in_y) ? in_y : in_x)}",
+   "code_sha256": "1b55cd30c37c91a35e6275701546050dd662a8f340c980bd90e07baa367d73de",
+   "cost": {
+    "bytes": 18,
+    "instructions": 5
+   },
+   "kernel": "minmax-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.822688",
+     "0.926985"
+    ],
+    "observations_sha256": "2eb191cfacb528bc06c292d7abeb5b321b526207f8170c8cb1868ad4328bcff4",
+    "point": "0.834188",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.848043",
+     "0.964950"
+    ],
+    "observations_sha256": "370078050d669ca623f627e5b9069a12a7e4c9b99f977de64ef91cc1b8c2352b",
+    "point": "0.874502",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "(uint64_t)((in_x ^ in_y) <= (in_x & in_y))",
+   "code_sha256": "aca9291627f0e746a05d75869f9a178b8ae7bdfc8f11f59cd01c3307fb095246",
+   "cost": {
+    "bytes": 20,
+    "instructions": 6
+   },
+   "kernel": "nlz-equal-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.992002",
+     "1.049704"
+    ],
+    "observations_sha256": "845ff3e142475e81f0bd032e2123606904f747fa86fc680ed0184dc4297a5a4c",
+    "point": "1.005096",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.994043",
+     "1.026960"
+    ],
+    "observations_sha256": "942d249458af9fba8e74d6a429c938f439bc6b0476b805de879aadb7418ece37",
+    "point": "1.005401",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "(uint64_t)((in_x & (~in_y)) <= in_y)",
+   "code_sha256": "ba6b34742a68f59a69ea7949857c227ddfbc4d4a7e9771e52080d2974f2c41b7",
+   "cost": {
+    "bytes": 21,
+    "instructions": 6
+   },
+   "kernel": "nlz-greater-or-equal-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.989182",
+     "1.042768"
+    ],
+    "observations_sha256": "9fccb2cb92d957ce7e2e6d4863b06bd6fc6beb8986a8c235e35aa53341384166",
+    "point": "1.007034",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.984751",
+     "1.014564"
+    ],
+    "observations_sha256": "957e43db41e1eb3a7b906043e730a7b564544d793fb4ecd6a9291686095948b9",
+    "point": "0.999529",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "(uint64_t)(in_y < (in_x & (~in_y)))",
+   "code_sha256": "8ef5a1e21541ca31ec03f3e4d1f79bb3585c787818f6b9c1303c6cb067f07c9b",
+   "cost": {
+    "bytes": 21,
+    "instructions": 6
+   },
+   "kernel": "nlz-less-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.998563",
+     "1.015721"
+    ],
+    "observations_sha256": "470c89b6ff3d194f9fbee4a0520d88c3f6efc64d9b3abd63d169f968a4f0f873",
+    "point": "1.004869",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.991408",
+     "1.034206"
+    ],
+    "observations_sha256": "66158df768b983827f2adc88529db72ee8a79888d2b0196edc546f0640bd5d91",
+    "point": "1.013032",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "(((((((in_x >> 0) & UINT64_C(65535)) + ((in_y >> 0) & UINT64_C(65535))) & UINT64_C(65535)) << 0) | (((((in_x >> 16) & UINT64_C(65535)) + ((in_y >> 16) & UINT64_C(65535))) & UINT64_C(65535)) << 16)) | ((((((in_x >> 32) & UINT64_C(65535)) + ((in_y >> 32) & UINT64_C(65535))) & UINT64_C(65535)) << 32) | (((((in_x >> 48) & UINT64_C(65535)) + ((in_y >> 48) & UINT64_C(65535))) & UINT64_C(65535)) << 48)))",
+   "code_sha256": "1f7f38a66b94408432423c724ff6e43339597bb33aece8a6ceb8797cc9b7653d",
+   "cost": {
+    "bytes": 42,
+    "instructions": 9
+   },
+   "kernel": "packed-u16x4-add-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.570084",
+     "0.603987"
+    ],
+    "observations_sha256": "0b43e60c02db7af824d7aaa7e73c7c13e9c1460a726126759f4d020994deadb3",
+    "point": "0.596184",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.632352",
+     "0.698780"
+    ],
+    "observations_sha256": "e23f619f22254c9b49ae6261c1875b152c4b448529152a17ee20f70c40f6bcab",
+    "point": "0.684727",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "(in_x | (in_x - UINT64_C(1)))",
+   "code_sha256": "19dc331686e31f30a3b4e3b0ca17f505acee16e181666cc802f8830526feafb5",
+   "cost": {
+    "bytes": 11,
+    "instructions": 3
+   },
+   "kernel": "propagate-lowest-set-bit-right-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.989128",
+     "1.015934"
+    ],
+    "observations_sha256": "6dd83717a379aa2562f6672d725c6b7224ba3491001b9689f5ce290121b649d1",
+    "point": "1.001144",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.987716",
+     "1.024274"
+    ],
+    "observations_sha256": "241bba409c7a67b9295e8e2f549993397bd60295a72e30cde08ef571fa3b5f43",
+    "point": "1.001177",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "((uint64_t)((in_x + in_y) < in_x) ? UINT64_C(18446744073709551615) : (in_x + in_y))",
+   "code_sha256": "a920eab4c012a49b5b17759dbfc4f5006d835e1a82c9ec19294e90591eb63ab3",
+   "cost": {
+    "bytes": 10,
+    "instructions": 3
+   },
+   "kernel": "saturating-add-sbb-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.966636",
+     "1.022517"
+    ],
+    "observations_sha256": "b1d3b900af525b34e2cd9c7b5e9ac982d0d0ccbb85c62f3c0763669ed7293b02",
+    "point": "0.998240",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.966269",
+     "1.012467"
+    ],
+    "observations_sha256": "d1c6f5d5c1227eed7cf7ee02f6284ab3f7ed33bd3b6cb084998cfbbad366414b",
+    "point": "0.996733",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "((uint64_t)((in_x + in_y) < in_x) ? UINT64_C(18446744073709551615) : (in_x + in_y))",
+   "code_sha256": "d21ada083e40316014e0aa89f1a8b3b90e02a82e6c615c71a2f600801a2e79cf",
+   "cost": {
+    "bytes": 13,
+    "instructions": 4
+   },
+   "kernel": "saturating-add-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.987574",
+     "1.014390"
+    ],
+    "observations_sha256": "66b91d35c46e4d8a7f2e9725eab25a62788ba4e26f4efd9fe5d175157b272f56",
+    "point": "1.004928",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.992842",
+     "1.022599"
+    ],
+    "observations_sha256": "01de7fefabeaea7123fb3770def803b8a73bb67c79a2fbd9f2a819a0d7cb9393",
+    "point": "1.004888",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "(in_x | (in_x + UINT64_C(1)))",
+   "code_sha256": "55e9fc18e01caaab2fff5a10e02bc9555b76c9d22d3a1c9ee5e916d67bee08a0",
+   "cost": {
+    "bytes": 11,
+    "instructions": 3
+   },
+   "kernel": "set-lowest-clear-bit-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.968524",
+     "1.012105"
+    ],
+    "observations_sha256": "ee16c6e2c094a380751a74576767abbd59b052d34970a1bd713d7da7ea1cd76d",
+    "point": "0.996339",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.979726",
+     "1.025982"
+    ],
+    "observations_sha256": "6f0b06f6e3f27e7dbebe2c40165bcfb7a4edae0c95fec4f02b5286ce030624a4",
+    "point": "1.002301",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "((uint64_t)((int64_t)in_x >> 63) | ((UINT64_C(0) - in_x) >> 63))",
+   "code_sha256": "09df424a91343dcf37b10457948b100c8ccab4816dcc753623580bfaf1d7a0ec",
+   "cost": {
+    "bytes": 14,
+    "instructions": 4
+   },
+   "kernel": "sign-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.813646",
+     "0.842121"
+    ],
+    "observations_sha256": "7a368d5aa49907fb0d9bc424d9318b88a7991f4d241f391234bf27614b876186",
+    "point": "0.832488",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.814613",
+     "0.862194"
+    ],
+    "observations_sha256": "636c38a180c1412f1089c902d66f21544fee2477bbef7ce18326da88c93433c3",
+    "point": "0.833834",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "((uint64_t)((int64_t)((in_x ^ (in_x + in_y)) & (in_y ^ (in_x + in_y))) < (int64_t)UINT64_C(0)) ? ((uint64_t)((int64_t)in_x < (int64_t)UINT64_C(0)) ? UINT64_C(9223372036854775808) : UINT64_C(9223372036854775807)) : (in_x + in_y))",
+   "code_sha256": "823ee5322b076a7b0a04997c0b1404e33645d58b29822a5d76cd58efad4b6425",
+   "cost": {
+    "bytes": 22,
+    "instructions": 6
+   },
+   "kernel": "signed-saturating-add-adc-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.783281",
+     "0.862455"
+    ],
+    "observations_sha256": "2215b1f47f2689625b3ad929147ed741d0d80d5b8672ceb6ca2cc063a82c5fd0",
+    "point": "0.825977",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.831994",
+     "0.912542"
+    ],
+    "observations_sha256": "250821aa92a8f9254d7ab75487c955d89b860eb217ee77ec74972126cb11cc47",
+    "point": "0.846504",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "((uint64_t)((int64_t)((in_x ^ (in_x + in_y)) & (in_y ^ (in_x + in_y))) < (int64_t)UINT64_C(0)) ? ((uint64_t)((int64_t)in_x < (int64_t)UINT64_C(0)) ? UINT64_C(9223372036854775808) : UINT64_C(9223372036854775807)) : (in_x + in_y))",
+   "code_sha256": "4ecce50a68501078d5f6726cac939c8267afa384524328a7a7d1ccd7b6bbcb34",
+   "cost": {
+    "bytes": 25,
+    "instructions": 5
+   },
+   "kernel": "signed-saturating-add-sbb-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.747858",
+     "0.838709"
+    ],
+    "observations_sha256": "56c9bba74bba0344087e8dfb20451a8fcbdfb1635548e9f330047913d44eead2",
+    "point": "0.825044",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.813991",
+     "0.859791"
+    ],
+    "observations_sha256": "a72766d333160d5831e779406a5533fbbbe19d5894c279ea75c9448d75912f99",
+    "point": "0.844811",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "((uint64_t)((int64_t)((in_x ^ (in_x + in_y)) & (in_y ^ (in_x + in_y))) < (int64_t)UINT64_C(0)) ? ((uint64_t)((int64_t)in_x < (int64_t)UINT64_C(0)) ? UINT64_C(9223372036854775808) : UINT64_C(9223372036854775807)) : (in_x + in_y))",
+   "code_sha256": "214c51e666af6d4b9370537a3a66f1a40035c3bbb0b0d3ed3430b721afd25c15",
+   "cost": {
+    "bytes": 31,
+    "instructions": 7
+   },
+   "kernel": "signed-saturating-add-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.813589",
+     "0.849495"
+    ],
+    "observations_sha256": "c45b0495b464ee43726cab070d33cd020b4c93e7f2e3eb0c2b9d155a812db842",
+    "point": "0.829274",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.829603",
+     "0.896252"
+    ],
+    "observations_sha256": "47261bc8f551333bcbce09fc21af97e3fb9d024a81b074facc54ad429092321a",
+    "point": "0.839494",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "((uint64_t)((int64_t)((in_x ^ in_y) & (in_x ^ (in_x - in_y))) < (int64_t)UINT64_C(0)) ? ((uint64_t)((int64_t)in_x < (int64_t)UINT64_C(0)) ? UINT64_C(9223372036854775808) : UINT64_C(9223372036854775807)) : (in_x - in_y))",
+   "code_sha256": "36accff47568039763563a22fb880e86829b60fa79b763fd1c3733bff739703f",
+   "cost": {
+    "bytes": 22,
+    "instructions": 6
+   },
+   "kernel": "signed-saturating-sub-adc-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.789523",
+     "0.841785"
+    ],
+    "observations_sha256": "0ab393bb2b1076a3be03eb55e17f3cbe190758a92169c96103dcea8c8ccb9828",
+    "point": "0.832115",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.752606",
+     "0.824363"
+    ],
+    "observations_sha256": "7a05efbb340873a184d33468a54d4d43fe7aaf7894d30fbb84b6f1f0e50eb1c6",
+    "point": "0.766279",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "((uint64_t)((int64_t)((in_x ^ in_y) & (in_x ^ (in_x - in_y))) < (int64_t)UINT64_C(0)) ? ((uint64_t)((int64_t)in_x < (int64_t)UINT64_C(0)) ? UINT64_C(9223372036854775808) : UINT64_C(9223372036854775807)) : (in_x - in_y))",
+   "code_sha256": "6d206edb5c3f2bd45147b66400eb8be035b2e4faf528ec2a3705954c254ed846",
+   "cost": {
+    "bytes": 25,
+    "instructions": 5
+   },
+   "kernel": "signed-saturating-sub-sbb-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.744535",
+     "0.843587"
+    ],
+    "observations_sha256": "cbe074285a0e7d01e3a0a1f113011e46a8e75f540afaf42c7214b7383a9c91ed",
+    "point": "0.827466",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.733958",
+     "0.840162"
+    ],
+    "observations_sha256": "f4ef543132d4cbea9022578f9146041445784904a5ad00a02e2e314e2c85405f",
+    "point": "0.759902",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "((uint64_t)((int64_t)in_x < (int64_t)in_y) ? in_y : in_x)",
+   "code_sha256": "a337784266e160822dcd1c7f978e01cfbec1a9ac594892648b4dd8812146badc",
+   "cost": {
+    "bytes": 11,
+    "instructions": 3
+   },
+   "kernel": "smax-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.987022",
+     "1.014061"
+    ],
+    "observations_sha256": "599f5644f5305869a436d00e60ff8291de5f71cab0acbd5802f319b154d319f9",
+    "point": "1.001152",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.968923",
+     "1.017102"
+    ],
+    "observations_sha256": "2b39e4a1f83c3dab2026a5e1b0cdab0a008b86155edd5bd57078d0fe7f685b0e",
+    "point": "1.001131",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "(pair){(in_a_lo - in_b_lo), ((in_a_hi - in_b_hi) - (uint64_t)(in_a_lo < in_b_lo))}",
+   "code_sha256": "fc2e1e99be26a16b99298fd5b408a2b818970e3ee86faec0b5b8087fa6577792",
+   "cost": {
+    "bytes": 13,
+    "instructions": 4
+   },
+   "kernel": "sub128-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.804668",
+     "0.864393"
+    ],
+    "observations_sha256": "2e5e759087ab364bfb63ac3aa8abf7cd556d4f66afca71ec9e6a0e64ac50ccf4",
+    "point": "0.838704",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.845210",
+     "0.890355"
+    ],
+    "observations_sha256": "76b389c4aa9ffb6f9a04c1ad8f345f60b07fafbecd048efb2d95654c482300ae",
+    "point": "0.864529",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "((in_x - UINT64_C(1)) & (~in_x))",
+   "code_sha256": "900d9def676c01f1f3b0ff317a325821e8e0a4c6c4a23160f76fb7fc56621d56",
+   "cost": {
+    "bytes": 14,
+    "instructions": 4
+   },
+   "kernel": "trailing-zeros-mask-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.983144",
+     "1.017530"
+    ],
+    "observations_sha256": "38bd55e2bd38a1a9d0bab831ebd247948121b80657486a863c64dfd3069aac9b",
+    "point": "0.994561",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.990443",
+     "1.017361"
+    ],
+    "observations_sha256": "5a6879e1e431b43badabfaebc843067210057b20b9246574131bc722f295d450",
+    "point": "1.005732",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "(x * UINT64_C(3))",
+   "code_sha256": "3651fc68e2e62317bc507f2d69dd379c73929fe4eff44865cf47710310530784",
+   "cost": {
+    "bytes": 5,
+    "instructions": 1
+   },
+   "kernel": "triple64-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.984158",
+     "1.007470"
+    ],
+    "observations_sha256": "1ae678f5d5a10554b74c4221f52faae98b6c20b6e1cd33460c2443c7d1504d69",
+    "point": "0.992764",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/1",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.966110",
+     "1.016735"
+    ],
+    "observations_sha256": "5459ad6bdb175699bb10fcc7372c0b09b48514660b1998ff0f075517df91e259",
+    "point": "0.994666",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "(((in_x ^ in_y) & (UINT64_C(0) - (uint64_t)(in_y <= in_x))) ^ in_y)",
+   "code_sha256": "1082cd8343e32e49878346aaac4586418a30aa3585d51ec9d104f7ecb5152f7e",
+   "cost": {
+    "bytes": 11,
+    "instructions": 3
+   },
+   "kernel": "umax-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.903807",
+     "1.011295"
+    ],
+    "observations_sha256": "b3fc971cc83b039bea613e1fc6b8ca6f987f3c77d5544359a09ac1edf3c1afb0",
+    "point": "0.995845",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.832863",
+     "0.890122"
+    ],
+    "observations_sha256": "5e0940aacb26a0c38e616526d386dd0319407a9aa5554db3a325e2918200197d",
+    "point": "0.859194",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "((uint64_t)(in_x <= in_y) ? in_x : in_y)",
+   "code_sha256": "fb5ebb7dfc739886e123e0ffe6b8eba7c84c203b8f90078e291455dfa538a6be",
+   "cost": {
+    "bytes": 11,
+    "instructions": 3
+   },
+   "kernel": "umin-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.983254",
+     "1.015791"
+    ],
+    "observations_sha256": "2e138dd4fc0967bc35ef776fecac61290e1368bcb8d00e240253e7f3ca5ec5d3",
+    "point": "0.999967",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.983546",
+     "1.013318"
+    ],
+    "observations_sha256": "bf30a9c46509c571a0f9a3fe387a1caad6aeaf7795b9380185765ef69fe45dc5",
+    "point": "1.002229",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "((uint64_t)(in_x < in_y) ? UINT64_C(0) : (in_x - in_y))",
+   "code_sha256": "be79600cf101f868bee0f586e9a3fc74850b4c9a79c2871f3b576b994b86f97f",
+   "cost": {
+    "bytes": 11,
+    "instructions": 3
+   },
+   "kernel": "unsigned-difference-or-zero-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.946691",
+     "1.010444"
+    ],
+    "observations_sha256": "a93abe6d66945f9432c7542671c128620ff447c92e9b0793e002974babd2f4df",
+    "point": "0.993023",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.836090",
+     "0.865824"
+    ],
+    "observations_sha256": "3f335e208fcac9f71bfb1c16f87dd7a1c6dbcbb49be06191ad6ebd92ab6f1b30",
+    "point": "0.859007",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  },
+  {
+   "baseline_c": "(((((uint64_t)((in_x & UINT64_C(255)) == UINT64_C(0)) << 7) | ((uint64_t)((in_x & UINT64_C(65280)) == UINT64_C(0)) << 15)) | (((uint64_t)((in_x & UINT64_C(16711680)) == UINT64_C(0)) << 23) | ((uint64_t)((in_x & UINT64_C(4278190080)) == UINT64_C(0)) << 31))) | ((((uint64_t)((in_x & UINT64_C(1095216660480)) == UINT64_C(0)) << 39) | ((uint64_t)((in_x & UINT64_C(280375465082880)) == UINT64_C(0)) << 47)) | (((uint64_t)((in_x & UINT64_C(71776119061217280)) == UINT64_C(0)) << 55) | ((uint64_t)((in_x & UINT64_C(18374686479671623680)) == UINT64_C(0)) << 63))))",
+   "code_sha256": "fc48dc4f09a1887a19cce4f396a7ffd6022863e5feaade7b491e79e332c9acbd",
+   "cost": {
+    "bytes": 30,
+    "instructions": 7
+   },
+   "kernel": "zero-byte-mask-x86",
+   "latency": {
+    "classification": "withheld",
+    "interval": [
+     "0.338852",
+     "0.359784"
+    ],
+    "observations_sha256": "7cb8bc7fa788883a47f9d970bb6e76604b547b2969b3dd0dcc09e954106d404d",
+    "point": "0.346061",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   },
+   "target": "x86_64-sysv-register/2",
+   "throughput": {
+    "classification": "withheld",
+    "interval": [
+     "0.343774",
+     "0.368110"
+    ],
+    "observations_sha256": "d827f5df3a66eb57be95fbfd02d8c3748dff42855b27c6d1948cce5d76802575",
+    "point": "0.355908",
+    "reason": "this mode's controls did not pass",
+    "status": "valid"
+   }
+  }
+ ],
+ "nonclaims": "Analysis of supplied measurements only: no measurement, timing or execution was performed here. The interval's coverage needs independent identically distributed representative sessions, which the analysis cannot establish. Not mean execution time, application savings, instruction latency, amortization, universal optimality or a portable speedup claim. The recorder cannot establish that the sessions are independent, identically distributed or representative, and a calibrated mode is calibrated for this run only.",
+ "protocol": {
+  "calls_per_arm": 2000000,
+  "comparisons": 76,
+  "coverage_per_comparison": "524077/524288",
+  "family_alpha": "1/20",
+  "interval_ranks": [
+   3,
+   18
+  ],
+  "pairs_per_session": 6,
+  "practical_margin": "1/50",
+  "seed": 20261102,
+  "sessions": 20
+ },
+ "schema": "zeno-fcis/machine-performance-campaign/1",
+ "scope": "Median paired elapsed-time ratio of the kernel over GCC -O2 code for the same expression, called through a function pointer, on this machine, load, compiler and call ABI only. Calibrated by a null and a planted control in each mode. Not a portable speedup, an instruction latency or an application saving.",
+ "skipped": [
+  {
+   "kernel": "abs-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "add-carry-out-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "add128-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "add64-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "average-ceiling-unsigned-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "average-floor-unsigned-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "clear-lowest-run-of-ones-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "clear-lowest-set-bit-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "clear-trailing-ones-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "is-power-of-two-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "isolate-lowest-clear-bit-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "isolate-lowest-set-bit-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "lowest-set-bit-trailing-mask-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "minmax-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "nlz-equal-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "nlz-greater-or-equal-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "nlz-less-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "propagate-lowest-set-bit-right-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "saturating-add-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "set-lowest-clear-bit-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "sign-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "signed-saturating-add-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "signed-saturating-sub-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "smax-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "sub128-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "trailing-zeros-mask-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "triple64-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "umax-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "umin-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  },
+  {
+   "kernel": "unsigned-difference-or-zero-rv64i",
+   "reason": "not an x86 register kernel; not executed on this host"
+  }
+ ],
+ "status": "uncalibrated"
+}

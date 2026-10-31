@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import hashlib
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -29,9 +30,22 @@ class V2ServiceTests(unittest.TestCase):
             path = root / 'evaluation' / 'workload_summary.json'
             with patch.object(server, 'ROOT', root):
                 with self.assertRaisesRegex(Refusal, 'not available'): server.workload_report()
+                digest = lambda name: hashlib.sha256((root / 'evaluation' / name).read_bytes()).hexdigest()
+                for name in ('PLAN.json', 'RESULTS.json', 'run_evaluation.py'):
+                    (root / 'evaluation' / name).write_bytes(b'fixture ' + name.encode() + b'\n')
                 report = dict(schema='zenofcis-workbench/workload-report/1', source_identity=engine.source_identity(),
-                              goals={goal: {} for goal in engine.PLUGIN_MODULES}, scope=['fixture, not performance evidence'])
+                              goals={goal: {} for goal in engine.PLUGIN_MODULES}, scope=['fixture, not performance evidence'],
+                              evaluation_source_sha256={'evaluation/PLAN.json': digest('PLAN.json'),
+                                                        'evaluation/run_evaluation.py': digest('run_evaluation.py')},
+                              results_sha256=digest('RESULTS.json'), plan_sha256=digest('PLAN.json'))
                 path.write_bytes(canonical(report))
+                self.assertEqual(server.workload_report(), report)
+                # The report's own plan, results and script digests are verified, not only the source identity.
+                for name in ('RESULTS.json', 'run_evaluation.py'):
+                    original = (root / 'evaluation' / name).read_bytes()
+                    (root / 'evaluation' / name).write_bytes(original + b'changed\n')
+                    with self.assertRaisesRegex(Refusal, 'stale'): server.workload_report()
+                    (root / 'evaluation' / name).write_bytes(original)
                 self.assertEqual(server.workload_report(), report)
                 report['source_identity']['core_files_sha256']['engine.py'] = '0' * 64
                 path.write_bytes(canonical(report))

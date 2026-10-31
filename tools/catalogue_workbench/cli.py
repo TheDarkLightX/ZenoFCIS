@@ -11,7 +11,9 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+import subprocess
 import sys
+import traceback
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:  # direct invocation already puts this directory first
@@ -65,6 +67,10 @@ def main(argv=None):
     replay = commands.add_parser('replay', help='semantically replay a finite or comparison receipt')
     replay.add_argument('--receipt', required=True)
     commands.add_parser('recipe', help='run one fixed recipe example').add_argument('--id', required=True)
+    record = commands.add_parser('record-checks', help='rerun the slow checks; write a new record or verify it')
+    choice = record.add_mutually_exclusive_group(required=True)
+    choice.add_argument('--out', help='write a fresh check record to this new file')
+    choice.add_argument('--verify', action='store_true', help='compare a fresh run with the committed record')
     serve = commands.add_parser('serve', help='local loopback web workbench')
     serve.add_argument('--port', type=int, default=8765)
     try:
@@ -76,8 +82,7 @@ def main(argv=None):
             if args.summary:
                 _print(catalogue.summary())
             else:
-                rows = catalogue.entries()[0]
-                _print([row for row in rows if args.kind is None or row['kind'] == args.kind])
+                _print(catalogue.entries(None if args.kind is None else [args.kind])[0])
             return 0
         if args.command == 'show':
             _print(catalogue.entry(args.id))
@@ -91,7 +96,7 @@ def main(argv=None):
         if args.command == 'recheck':
             result = catalogue.recheck(args.id)
             _print(result)
-            return 0 if result['exit'] == 0 else (2 if result['exit'] == 2 else 1)
+            return result['exit']  # 0 established, 1 refuted, 2 not established, 65 stale
         if args.command == 'goals':
             _print([{'id': item['id'], 'title': item['title'], 'zal_source': item['zal_source'],
                      'domain': engine.domains()[item['id']]} for item in zal_adapter.examples()])
@@ -106,7 +111,9 @@ def main(argv=None):
                 return 0
             return 2 if result['outcome'] == 'unknown' else 1
         if args.command == 'compare':
-            depth = args.max_depth or refinement_search.default_depths()[args.goal]
+            if args.goal not in engine.GOALS:
+                raise Refusal('unknown goal; choose one of ' + ', '.join(engine.GOALS))
+            depth = args.max_depth if args.max_depth is not None else refinement_search.default_depths()[args.goal]
             request = {'example_id': args.goal, 'zal_source': _goal_request(args.goal, 32)['zal_source'],
                        'max_depth': depth}
             result = refinement_search.compare(request)
@@ -124,7 +131,19 @@ def main(argv=None):
             import known_recipe_examples
             result = known_recipe_examples.run_example(args.id)
             _print(result)
-            return 0 if result['status'] == 'example-agreement' else 1
+            if result['status'] == 'example-agreement':
+                return 0
+            return 65 if result['status'] in ('source_changed', 'source-changed') else 1
+        if args.command == 'record-checks':
+            if args.verify:
+                result = catalogue.verify_record()
+                _print(result)
+                return {'matches': 0, 'differs': 1}.get(result['status'], 2)
+            value = catalogue.record_checks()
+            with Path(args.out).open('x') as handle:  # never replaces an existing file; indented for review
+                handle.write(json.dumps(value, sort_keys=True, indent=1) + '\n')
+            _print({'status': 'written', 'path': args.out, 'authority': 'none'})
+            return 0
         if args.command == 'serve':
             import server
             sys.argv = ['server.py', '--port', str(args.port)]
@@ -132,9 +151,20 @@ def main(argv=None):
             return 0
     except (Refusal, zal_adapter.AdapterError, catalogue.CatalogueError) as error:
         _print({'status': 'refused', 'reason': str(error), 'authority': 'none'})
-        return 65 if args.command != 'replay' else 1
-    except (OSError, json.JSONDecodeError) as error:
+        return 65 if args.command != 'replay' else 1  # a receipt that does not replay is a negative verdict
+    except subprocess.TimeoutExpired as error:
+        _print({'status': 'unknown', 'reason': f'time limit reached: {error}', 'authority': 'none'})
+        return 2
+    except OSError as error:
         _print({'status': 'failed', 'reason': f'{type(error).__name__}: {error}', 'authority': 'none'})
+        return 3
+    except (ValueError, KeyError, TypeError) as error:  # malformed or unknown input, including invalid JSON
+        _print({'status': 'refused', 'reason': f'{type(error).__name__}: {error}', 'authority': 'none'})
+        return 65
+    except Exception as error:  # a tool failure is never reported as a verdict
+        traceback.print_exc(file=sys.stderr)
+        _print({'status': 'failed', 'reason': f'internal error, {type(error).__name__}: {error}',
+                'authority': 'none'})
         return 3
     return 64
 

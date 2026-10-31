@@ -96,6 +96,10 @@ def run(out, screenshots=None):
                 check('unified-catalogue-loaded', True, page.text_content('#unified-status'))
                 rows = page.locator('#unified-list .entry').count()
                 check('index-rows-one-page', 0 < rows <= 30, rows)
+                strong = page.locator('#unified-list .evidence.strong')
+                title = strong.first.get_attribute('title') if strong.count() else ''
+                check('established-evidence-states-its-basis',
+                      bool(title) and ('rechecked now' in title or 'bound record' in title), title)
                 check('show-more-offered-when-truncated', page.is_visible('#unified-more'))
                 matrix_rows = page.locator('#unified-coverage .matrix-row').count()
                 check('coverage-matrix-has-seven-categories', matrix_rows == 7, matrix_rows)

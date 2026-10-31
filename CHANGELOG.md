@@ -4,6 +4,43 @@ All notable Rust API and packaging changes are recorded here. Canonical
 protocol compatibility is governed separately by the identifiers and versions
 embedded in ZenoFCIS values.
 
+## Unreleased: 2.8.0 development
+
+- Add the experimental [catalogue workbench](docs/CATALOGUE_WORKBENCH_28.md)
+  (`tools/catalogue_workbench/`): ZAL-routed bounded composition search for
+  four registered finite goals, independent whole-domain checking, pruning
+  certificates, a three-arm search-guidance comparison and replayable
+  receipts. It runs on the in-tree ZAL frontend instead of a vendored copy.
+  Routing results on the registered sources and the evaluation workload are
+  unchanged; the in-tree frontend applies ZAL's own JSON number policy, so a
+  source with negative zero, a decimal that does not round-trip or a number
+  over 4,300 characters is now refused. Receipts bind the in-tree source
+  identity, and neither finite nor comparison receipts are exported after a
+  core, adapter or ZAL source change. Workspace package versions are
+  unchanged until release.
+- Add a unified catalogue index over goals, composition operators, recipe
+  examples, algorithm families, machine-code kernels, idioms and palettes.
+  The index stores no verdict: each listing reruns the kernels' machine
+  checks and the fixed examples, verifies that recorded slow checks still
+  match the exact bytes they ran on, and states the basis of every evidence
+  item. Stale or failing evidence is shown as such and never counts toward
+  the coverage of a declared 75-problem algorithm syllabus. Read-only MCP
+  tools expose the index, coverage, ZAL-derived filtering, single-entry
+  rechecks and bounded search. Nothing in the index grants authority.
+- Grow the checked libraries: Hacker's Delight problems of the Brahma
+  benchmark and RV64I versions of earlier x86-only problems in the
+  register-kernel library; 40 exhaustively checked algorithm families with
+  mutants; 133 solver-checked machine-word idioms, 18 of them negative
+  controls; and 10 family palettes with measured search effectiveness.
+- Add a calibrated paired timing recorder for x86 kernels
+  (`tools/machine_qualification/record.py`). It supplies rows to the frozen
+  paired-ratio analysis of 2.7, interleaves a byte-identical null control and
+  a planted slowdown with the kernels, and withholds every classification in
+  a mode whose controls do not pass.
+- Not qualified: native RV64I execution, timing beyond the host, load,
+  compiler and call ABI of a recorded campaign, optimality beyond each
+  stated scope, and admission of any catalogue entry.
+
 ## 2.7.0 - 2026-10-31
 
 - All workspace packages are version 2.7.0. The release has open

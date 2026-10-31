@@ -96,6 +96,19 @@ def c_expression(node, prefix="") -> str:
 
 def _sources(problem) -> tuple:
     """(baseline C source, harness C source, baseline return expression) for a profile-1 or profile-2 problem."""
+    baseline, fields, expression = baseline_and_fields(problem)
+    harness = HARNESS.replace("#include <stdio.h>", "#include <stdio.h>\n#include <stdlib.h>")
+    for key in sorted(fields, key=len, reverse=True):
+        harness = harness.replace(key, fields[key])
+    return baseline, harness, expression
+
+
+def baseline_and_fields(problem) -> tuple:
+    """(baseline C source, harness substitution fields, baseline return expression) for a profile-1 or -2 problem.
+
+    The fields name the C result type, parameter list, result fold, equality test and the latency, throughput and
+    agreement-check argument lists; the paired recorder in `tools/machine_qualification/record.py` reuses them.
+    """
     if "outputs" in problem:
         names, outputs, prefix = ["in_" + n for n in problem["inputs"]], problem["outputs"], "in_"
     else:
@@ -116,10 +129,7 @@ def _sources(problem) -> tuple:
               "LATENCY_ARGUMENTS": ", ".join(["x"] + [f"y{k}" for k in range(1, count)]),
               "THROUGHPUT_ARGUMENTS": ", ".join(f"inputs[(i + {7 * k}) & 1023]" for k in range(count)),
               "CHECK_ARGUMENTS": ", ".join(check[:count])}
-    harness = HARNESS.replace("#include <stdio.h>", "#include <stdio.h>\n#include <stdlib.h>")
-    for key in sorted(fields, key=len, reverse=True):
-        harness = harness.replace(key, fields[key])
-    return baseline, harness, expression
+    return baseline, fields, expression
 
 
 def _run(arguments, cwd):

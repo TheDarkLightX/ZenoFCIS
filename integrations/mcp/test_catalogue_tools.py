@@ -22,7 +22,8 @@ class CatalogueToolCalls(unittest.TestCase):
         self.assertTrue(all(match["id"].endswith("-rv64i") for match in matches))
         recheck = tools.catalogue_recheck("kernel:abs-x86")
         self.assertEqual(recheck["exit"], 0)
-        self.assertEqual([k["status"] for k in recheck["output"]["kernels"]], ["equivalent"])
+        self.assertEqual(recheck["status"], "established")
+        self.assertEqual([item["state"] for item in recheck["evidence"]][:2], ["decoded-machine-checked", "abi-qualified"])
 
     def test_search_is_bounded_and_carries_no_authority(self):
         result = tools.workbench_search("membership", 4)
@@ -39,6 +40,21 @@ class CatalogueToolCalls(unittest.TestCase):
                      lambda: tools.workbench_search("sorting"), lambda: tools.workbench_search("membership", 33)):
             with self.assertRaises(tools.CatalogueToolError):
                 call()
+
+
+class TimeLimit(unittest.TestCase):
+    def test_the_time_limit_kills_the_command_and_its_work(self):
+        import shutil
+        import subprocess
+        import time
+        if shutil.which("pgrep") is None:
+            self.skipTest("pgrep is not available")
+        marker = ["recheck", "--id", "family:floyd-warshall"]  # a live check of several seconds
+        with self.assertRaisesRegex(tools.CatalogueToolError, "time limit"):
+            tools._run(marker, timeout=0.5)
+        time.sleep(0.2)
+        left = subprocess.run(["pgrep", "-f", "cli.py recheck --id family:floyd-warshall"], capture_output=True)
+        self.assertEqual(left.returncode, 1, left.stdout)
 
 
 class CatalogueToolsOverMCP(unittest.IsolatedAsyncioTestCase):

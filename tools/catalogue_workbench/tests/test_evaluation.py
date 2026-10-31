@@ -156,6 +156,18 @@ class EvaluationTests(unittest.TestCase):
             self.assertEqual(evidence['replay_results'][goal]['outcome'], 'replayed')
             self.assertEqual(evidence['replay_results'][goal]['checked_candidates'], result['counts']['available'])
 
+    def test_committed_host_receipts_replay_now(self):
+        # The recorded "replayed" strings above say what happened when the evaluation ran; this replays the
+        # committed receipts against the current checker, which refuses them after any source change.
+        from core import engine
+        for goal in ('batch-lower-bounds', 'graph-reachability'):
+            path = ev.ROOT / f'evaluation/{goal}-finite-receipt.json'
+            if not path.exists():
+                self.skipTest('host qualification has not yet run')
+            with self.subTest(goal=goal):
+                result = engine.replay(json.loads(path.read_text()))
+                self.assertEqual(result['outcome'], 'replayed')
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -579,9 +579,11 @@ A developer who needs a branch-free 128-bit add, a saturating add or an
 absolute value should not have to rerun a search or trust old output. The
 library in `test-data/machine-code/kernels/` keeps each checked kernel as one
 entry: the problem it was checked against, the exact bytes, the cost and how the
-bytes were found (`proposal` or `search`). It holds 20 kernels across both
-profiles and both targets, such as `add128-x86`, `add128-rv64i`, `sub128-x86`,
-`umin-x86`, `signed-saturating-add-x86` and `abs-x86`.
+bytes were found (`proposal` or `search`). In 2.7.0 it holds 20 kernels across
+both profiles and both targets, such as `add128-x86`, `add128-rv64i`,
+`sub128-x86`, `umin-x86`, `signed-saturating-add-x86` and `abs-x86`. The 2.8
+development tree extends it; see the
+[catalogue workbench](CATALOGUE_WORKBENCH_28.md#machine-code-kernels).
 
 Seven entries were proposed by LLMs and checked by the checker against
 specifications written from their meaning:
@@ -849,7 +851,8 @@ environment, is not claimed; the emitted RV64 object keeps `e_flags = 0`.
 
 `tools/machine_qualification/performance.py` implements the qualification design's frozen paired-ratio analysis
 over measurements that someone else supplies. It runs, times and measures nothing, and it makes no measurement
-claim of its own.
+claim of its own. The 2.8 development tree adds a recorder that supplies such rows for library kernels, with null
+and planted controls; see [calibrated paired timing](CATALOGUE_WORKBENCH_28.md#calibrated-paired-timing).
 
 ```sh
 python3 -B -m tools.machine_qualification.performance --plan PLAN.json --observations ROWS.json

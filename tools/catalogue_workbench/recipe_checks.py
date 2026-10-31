@@ -1,11 +1,12 @@
 """Exhaustive finite checks for the recipe examples whose pinned module carries its own check definition.
 
-Thirteen of the 24 recipe modules ship, beside the implementation, the reference ("oracle") function, a case
-enumerator with its expected case count, invalid inputs with their expected refusals, additional edge cases and a
-deliberately wrong mutant, as written and reviewed with each family. The fixed-example adapter never calls them.
-This module runs them through that adapter's own verified loader, so only pinned, hash-checked bytes execute and a
-changed source refuses before anything runs. The reference lives in the same pinned module as the implementation:
-the evidence is exhaustive agreement on the stated finite domain with that reference, not an arbitrary-size proof.
+Thirteen of the 24 recipe examples, in 5 of the 15 pinned modules, ship beside the implementation the reference
+("oracle") function, a case enumerator with its expected case count, invalid inputs with their expected refusals,
+additional edge cases and a deliberately wrong mutant, as written and reviewed with each family. The fixed-example
+adapter never calls them. This module runs them through that adapter's own verified loader, so only pinned,
+hash-checked bytes execute and a changed source refuses before anything runs. The reference lives in the same
+pinned module as the implementation, so the evidence is exhaustive agreement on the stated finite domain with that
+reference, not an independent reference and not an arbitrary-size proof.
 
 From the repository root:
     python3 -B tools/catalogue_workbench/recipe_checks.py [--id RECIPE_ID]

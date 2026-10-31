@@ -199,7 +199,7 @@ function renderJob(job) {
   $("job-label").textContent=`Job ${job.job_id}`;
   renderProgress(job.progress);
   const messages={queued:"Queued by the local backend.",running:"Checking the declared finite domain. Progress below is reported by the backend.",cancelled:"The backend reports this job cancelled. No completed result is being claimed.",failed:"The job failed. A failure is not a semantic counterexample."};
-  $("run-message").textContent=job.error || messages[job.status] || verdictSentence(job.result);
+  $("run-message").textContent=job.status==="failed" ? `${messages.failed}${job.error?` Reported error: ${job.error}`:""}` : (messages[job.status] || verdictSentence(job.result));
   if (TERMINAL.has(job.status)) $("progress-wrap").hidden=true;
   if (job.result) renderResult(job.result);
   if (TERMINAL.has(job.status)) { state.busy=false; stopPolling(); }
@@ -272,7 +272,8 @@ async function exportEvidence() {
   try {
     const receipt=await api(`/api/jobs/${encodeURIComponent(id)}/export`);
     if (!runGate.accepts(epoch) || !canExport(state.job,id,$("zal-source").value===state.sourceSnapshot)) return;
-    const url=URL.createObjectURL(new Blob([jsonText(receipt)+"\n"],{type:"application/json"}));
+    // Compact, as the CLI writes receipts: the replay limit applies to the compact form.
+    const url=URL.createObjectURL(new Blob([JSON.stringify(receipt)+"\n"],{type:"application/json"}));
     const link=element("a"); link.href=url; link.download=safeFilename(id); document.body.append(link); link.click(); link.remove();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   } catch(error) { if (runGate.accepts(epoch)) pageError(`Could not export receipt: ${errorMessage(error)}`); }
@@ -281,7 +282,7 @@ async function exportEvidence() {
 async function replayReceipt() {
   const file=$("receipt-file").files[0]; if (!file || state.replayBusy) return;
   const epoch=replayGate.next(); const cap=state.bootstrap.limits.max_body_bytes || 131072;
-  if (file.size>cap-32) { $("replay-status").textContent=`Receipt exceeds the request limit (${cap} bytes including the JSON envelope).`; return; }
+  if (file.size>4*cap) { $("replay-status").textContent=`Receipt file is far larger than the request limit (${cap} bytes for the compact JSON envelope).`; return; }
   state.replayBusy=true; updateControls(); $("replay-status").textContent="Reading and submitting the receipt for backend replay…";
   try {
     const receipt=JSON.parse(await file.text());
@@ -363,8 +364,24 @@ const unified = {view:null, ids:null, explanations:null, limit:UNIFIED_PAGE, syl
 const KIND_ORDER = ["family","kernel","idiom","palette","recipe","goal","operator"];
 const KIND_LABEL = {goal:"Goal", operator:"Operator", recipe:"Recipe", family:"Family", kernel:"Kernel", idiom:"Idiom", palette:"Palette"};
 const KIND_PLURAL = {goal:"Goals", operator:"Operators", recipe:"Recipes", family:"Families", kernel:"Kernels", idiom:"Idioms", palette:"Palettes"};
-const EVIDENCE_LABEL = {"finite-checked":"Finite check", "example-agreement":"Example agreed", "solver-proved":"Solver check", "decoded-machine-checked":"Machine check", "abi-qualified":"ABI gate", "native-tested":"Native run", "measured":"Measured", "refuted":"Refuted control", "component-only":"Component"};
-const STRONG_EVIDENCE = new Set(["finite-checked","solver-proved","decoded-machine-checked","abi-qualified","native-tested"]);
+const EVIDENCE_LABEL = {"finite-checked":"Finite check", "example-agreement":"Example agreed", "solver-proved":"Solver check", "decoded-machine-checked":"Machine check", "abi-qualified":"ABI gate", "native-tested":"Native run", "measured":"Measured", "refuted":"Refuted", "not-established":"Not established", "stale":"Stale", "component-only":"Component"};
+// Mirrors catalogue.STRONG and catalogue.ESTABLISHED: only these count toward syllabus coverage.
+const STRONG_EVIDENCE = new Set(["finite-checked","solver-proved","decoded-machine-checked"]);
+const ESTABLISHED_BASIS = new Set(["rechecked-now","bound-record"]);
+const BASIS_LABEL = {"rechecked-now":"rechecked now", "bound-record":"bound record, verified now", "recorded":"recorded observation", "declared":"declared"};
+function evidenceClass(item) {
+  if (item.state==="stale" || item.state==="not-established") return "evidence open";
+  if (item.state==="refuted") return "evidence refuted";
+  if (STRONG_EVIDENCE.has(item.state) && ESTABLISHED_BASIS.has(item.basis)) return "evidence strong";
+  return `evidence${item.basis==="recorded"?" recorded":""}`;
+}
+function evidenceChip(item) {
+  const chip=element("span",evidenceClass(item),EVIDENCE_LABEL[item.state] || verdictLabel(item.state));
+  // The basis is spoken as part of the chip, not left to a hover title that keyboards and screen readers miss.
+  chip.append(element("span","visually-hidden",`, ${BASIS_LABEL[item.basis] || item.basis}`));
+  chip.title=`${BASIS_LABEL[item.basis] || item.basis}: ${item.scope}${item.reason?` (${item.reason})`:""}`;
+  return chip;
+}
 const COVERAGE_LABEL = {"checked":"checked", "example-only":"example only", "missing":"missing"};
 function tallyItem(label,value,wide=false) {
   const group=element("div",wide?"tally-wide":null);
@@ -379,6 +396,10 @@ function renderUnifiedSummary(view) {
   if (x86) items.push(tallyItem("x86-64 kernels",x86));
   if (rv64) items.push(tallyItem("RV64I kernels",rv64));
   items.push(tallyItem("Syllabus",`${summary.coverage_totals.checked || 0} of ${summary.denominator} checked`,true));
+  const basis=summary.by_basis || {};
+  items.push(tallyItem("Checks rerun now",basis["rechecked-now"] || 0),tallyItem("Records verified now",basis["bound-record"] || 0));
+  const open=(summary.by_evidence_state["stale"] || 0)+(summary.by_evidence_state["not-established"] || 0);
+  if (open) items.push(tallyItem("Stale or open",open,true));
   $("unified-summary").replaceChildren(...items);
 }
 function inspectProblem(problem) {
@@ -386,7 +407,7 @@ function inspectProblem(problem) {
   $("matrix-inspector").textContent=`${problem.section} ${problem.problem}. ${verdictLabel(COVERAGE_LABEL[problem.status])}; ${entries}.`;
 }
 function renderCoverage(view) {
-  $("unified-coverage-note").textContent=`${view.coverage.denominator} problems from ${view.coverage.citation} A cell is checked when a tagged entry has finite, solver or machine evidence for its own scope; that does not mean the whole problem is solved.`;
+  $("unified-coverage-note").textContent=`${view.coverage.denominator} problems from ${view.coverage.citation} A cell is checked when a tagged entry has finite, solver or machine evidence for its own scope, established during this load: rechecked now, or a record whose binding to the current bytes was verified now. That does not mean the whole problem is solved.`;
   const categories=[];
   for (const problem of view.coverage.problems) if (!categories.includes(problem.category)) categories.push(problem.category);
   const rows=categories.map(category=>{
@@ -431,15 +452,16 @@ function unifiedEntry(row) {
   if (row.summary) item.append(element("p","entry-summary",row.summary));
   if (unified.explanations?.has(row.id)) item.append(element("p","note",`Classes: ${Object.entries(unified.explanations.get(row.id)).map(([name,how])=>`${name} (${how})`).join(", ")}`));
   const meta=element("div","entry-meta");
-  for (const evidence of row.evidence) meta.append(element("span",`evidence${STRONG_EVIDENCE.has(evidence.state)?" strong":evidence.state==="refuted"?" refuted":""}`,EVIDENCE_LABEL[evidence.state] || verdictLabel(evidence.state)));
+  for (const evidence of row.evidence) meta.append(evidenceChip(evidence));
   const fact=entryFact(row);
   if (fact) meta.append(element("span","entry-fact",fact));
   if (row.syllabus.length) meta.append(element("span","syllabus-ref",`Syllabus ${row.syllabus.map(id=>id.replace(/^adm2-/,"")).join(", ")}`));
   item.append(meta);
   const details=element("details","disclosure");
-  const evidence=row.evidence.map(e=>`${EVIDENCE_LABEL[e.state] || e.state}: ${e.scope}${e.recheck?`\n  recheck: ${e.recheck.join(" ")}`:""}`).join("\n");
-  details.append(element("summary",null,"Evidence, recheck commands and contract"),
-    element("pre",null,`${evidence}\n\n${jsonText({contract:row.contract,links:row.links,sources:row.sources,dedup:row.dedup,ontology_classes:row.ontology_classes})}`));
+  const evidence=row.evidence.map(e=>`${EVIDENCE_LABEL[e.state] || e.state} (${BASIS_LABEL[e.basis] || e.basis}): ${e.scope}${e.reason?`\n  reason: ${e.reason}`:""}${e.recheck?`\n  recheck: ${e.recheck.join(" ")}`:""}`).join("\n");
+  const further=(row.further_checks || []).map(f=>`${f.name}: ${f.command.join(" ")}\n  ${f.scope}`).join("\n");
+  details.append(element("summary",null,"Evidence, further checks and contract"),
+    element("pre",null,`${evidence}${further?`\n\nFurther checks, not run in this listing:\n${further}`:""}\n\n${jsonText({contract:row.contract,links:row.links,sources:row.sources,dedup:row.dedup,ontology_classes:row.ontology_classes})}`));
   item.append(details); return item;
 }
 function renderUnified() {
@@ -457,7 +479,7 @@ function renderUnified() {
 function resetUnifiedLimit() { unified.limit=UNIFIED_PAGE; }
 async function loadUnifiedCatalogue() {
   const epoch=catalogueGate.next();
-  $("unified-status").textContent="Loading the catalogue.";
+  $("unified-status").textContent="Rechecking the catalogue now: kernels are rechecked by the machine-code tool and recorded checks are bound to the current bytes. This takes a few seconds.";
   try {
     const view=checkedCatalogueView(await api("/api/catalogue"));
     if (!catalogueGate.accepts(epoch)) return;
@@ -621,7 +643,7 @@ function renderComparisonJob(job) {
   if (job.result) renderComparison(job.result);
   comparison.job=job;
   const messages={queued:"Comparison queued by backend.",running:"Comparison running. No invented progress or speed estimate.",completed:"Comparison completed. Inspect exact bounded sets, cache scope and separated work counters below.",cancelled:"Backend confirmed comparison cancellation. No completed comparison claimed.",failed:"Comparison failed. A tool failure is not a semantic refutation."};
-  $("comparison-status").textContent=job.error || messages[job.status];
+  $("comparison-status").textContent=job.status==="failed" ? `${messages.failed}${job.error?` Reported error: ${job.error}`:""}` : messages[job.status];
   if (TERMINAL.has(job.status)) { comparison.busy=false; comparison.poll?.abort(); comparison.poll=null; }
   updateControls();
 }
@@ -695,7 +717,7 @@ async function replayComparison() {
   const file=$("comparison-receipt-file").files[0];if (!file || comparison.replayBusy) return;
   const epoch=comparisonReplayGate.next(),cap=state.bootstrap.limits.max_body_bytes || 131072;
   $("comparison-replay-output").textContent="No replay response for this request.";
-  if (file.size>cap-32) { $("comparison-replay-status").textContent="Comparison receipt exceeds request size limit.";return; }
+  if (file.size>4*cap) { $("comparison-replay-status").textContent=`Comparison receipt file is far larger than the request limit (${cap} bytes for the compact JSON envelope).`;return; }
   comparison.replayBusy=true;updateControls();$("comparison-replay-status").textContent="Replaying bounded comparison evidence…";
   try {
     const receipt=JSON.parse(await file.text());

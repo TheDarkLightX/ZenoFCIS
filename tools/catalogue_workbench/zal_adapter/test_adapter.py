@@ -33,8 +33,17 @@ class ActualZalIntegrationTests(unittest.TestCase):
         with self.assertRaisesRegex(AdapterError, 'inconsistent'):
             parse_contract(s, 'membership')
     def test_budget_rejected(self):
-        with self.assertRaises(AdapterError):
-            parse_contract('x' * 512001, 'membership')
+        # Valid statements padded with blank lines: only the byte budget can refuse this source.
+        self.assertEqual(parse_contract(self.source + '\n' * 1000, 'membership')['classification']['status'],
+                         'classified')
+        with self.assertRaisesRegex(AdapterError, 'byte budget'):
+            parse_contract(self.source + '\n' * 512001, 'membership')
+
+    def test_in_tree_number_policy_refuses_what_the_vendored_copy_accepted(self):
+        # Deliberate change from the vendored frontend: ZAL's own JSON number policy now applies to Origin values.
+        for value, reason in (('-0', 'negative-zero'), ('0.10000000000000000555', 'inexact-decimal')):
+            with self.subTest(value=value), self.assertRaisesRegex(AdapterError, reason):
+                parse_contract(self.source + 'Origin {"a":' + value + '}.\n', 'membership')
     def test_tampered_receipt_does_not_replay(self):
         r = parse_contract(self.source, 'membership')
         tampered = copy.deepcopy(r['classification'])
@@ -100,3 +109,57 @@ class ActualZalIntegrationTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class OnDiskIdentity(unittest.TestCase):
+    """Real byte changes on disk and foreign packages, in a separate process over a copied tree."""
+
+    def _tree(self, temp):
+        import shutil
+        from pathlib import Path
+        import zal_adapter
+        root = Path(temp)
+        shutil.copytree(zal_adapter.ROOT, root / 'tools' / 'catalogue_workbench' / 'zal_adapter',
+                        ignore=shutil.ignore_patterns('__pycache__'))
+        shutil.copytree(zal_adapter.IN_TREE_PACKAGE, root / 'integrations' / 'zal' / 'zal_notation',
+                        ignore=shutil.ignore_patterns('__pycache__'))
+        return root
+
+    def _run(self, root, code):
+        import subprocess
+        import sys
+        return subprocess.run([sys.executable, '-B', '-c', code], cwd=root / 'tools' / 'catalogue_workbench',
+                              capture_output=True, text=True, timeout=120, env={'PATH': '/usr/bin:/bin'})
+
+    def test_in_tree_package_is_the_one_loaded(self):
+        import zal_adapter
+        self.assertTrue(zal_adapter.IN_TREE)
+        self.assertEqual(zal_adapter.PACKAGE_ROOT, zal_adapter.IN_TREE_PACKAGE)
+        self.assertEqual(identity()['package'], 'integrations/zal/zal_notation')
+
+    def test_a_module_edited_on_disk_after_import_refuses(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            root = self._tree(temp)
+            code = ('import zal_adapter, pathlib\n'
+                    'zal_adapter.identity()\n'
+                    'path = zal_adapter.PACKAGE_ROOT / "ontology.py"\n'
+                    'path.write_bytes(path.read_bytes() + b"\\n# edited\\n")\n'
+                    'try:\n    zal_adapter.identity()\nexcept zal_adapter.AdapterError as error:\n'
+                    '    print("refused", error)\n')
+            result = self._run(root, code)
+            self.assertIn('refused Adapter or ZAL files changed', result.stdout, result.stderr)
+
+    def test_a_foreign_package_imported_first_refuses(self):
+        import shutil
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            root = self._tree(temp)
+            shutil.copytree(root / 'integrations' / 'zal' / 'zal_notation', root / 'elsewhere' / 'zal_notation')
+            code = ('import sys\nsys.path.insert(0, %r)\nimport zal_notation\n'
+                    'try:\n    import zal_adapter\nexcept Exception as error:\n    print("refused", error)\n'
+                    % str(root / 'elsewhere'))
+            result = self._run(root, code)
+            self.assertIn('refused', result.stdout, result.stderr)
+            self.assertIn('outside this repository', result.stdout)
+

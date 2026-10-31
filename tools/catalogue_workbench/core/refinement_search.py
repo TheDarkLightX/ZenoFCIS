@@ -234,6 +234,9 @@ def compare(request, cancelled=lambda: False, progress=lambda checked, total: No
 
 
 def receipt(request, result):
+    # Refuse publication after any core, adapter or ZAL source change since import, exactly as the finite receipt
+    # does: engine.source_identity() raises Refusal for core edits and the adapter's identity() for ZAL edits.
+    engine.source_identity()
     body = {'schema': 'zenofcis-workbench/search-evidence/1', 'authority': 'none',
             'request': validate_request(request), 'result': result}
     document = dict(body, receipt_sha256=hashlib.sha256(canonical(body)).hexdigest())

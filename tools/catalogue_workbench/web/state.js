@@ -9,8 +9,9 @@ export const TERMINAL = new Set(["completed", "cancelled", "failed"]);
 export function statusClass(value) {
   if (value === "certified-pruned") return "pruned";
   if (["equivalent", "replayed"].includes(value)) return "positive";
-  if (["refuted", "failed"].includes(value)) return "negative";
-  if (["unknown", "refused", "cancelled"].includes(value)) return "caution";
+  if (value === "refuted") return "negative";
+  // A tool failure is not a semantic refutation: it is styled like other unestablished outcomes.
+  if (["unknown", "refused", "cancelled", "failed"].includes(value)) return "caution";
   return "neutral";
 }
 export function checkedBudget(raw, maximum) {
@@ -102,7 +103,8 @@ export function checkedCatalogueView(view) {
   }
   for (const row of view.entries) {
     if (!row || typeof row.id !== "string" || !CATALOGUE_KINDS.includes(row.kind) || row.authority !== "none" ||
-        !Array.isArray(row.evidence) || !row.evidence.length) {
+        !Array.isArray(row.evidence) || !row.evidence.length ||
+        !row.evidence.every(item => item && typeof item.state === "string" && typeof item.basis === "string")) {
       throw new Error("A catalogue entry is malformed; nothing is displayed.");
     }
   }
