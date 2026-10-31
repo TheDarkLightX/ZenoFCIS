@@ -3,10 +3,10 @@
 `performance.py` analyses paired rows that someone supplies and measures nothing. This module supplies them. For
 each x86 register kernel of a library that rechecks now, it times the kernel against GCC's `-O2` code for the same
 expression, under one preregistered `zeno-fcis/machine-performance-plan/1` plan per kernel and mode: 20 sessions of
-6 pairs, 3 AB and 3 BA, in an order schedule derived from the seed. Every session is a fresh process pinned to one
-CPU, and the sessions of all comparisons are interleaved, so slow drift is spread over every comparison instead of
-landing on one. The frozen analysis then classifies each comparison against the 1/50 margin at family alpha 1/20,
-with m = every comparison in the campaign, controls included.
+6 pairs, 3 AB and 3 BA, in an order schedule derived from the seed. Every session is a fresh process (with
+`--cpu K`, pinned to CPU K), and the sessions of all comparisons are interleaved, so slow drift is spread over every
+comparison instead of landing on one. The frozen analysis then classifies each comparison against the 1/50 margin
+at family alpha 1/20, with m = every comparison in the campaign, controls included.
 
 Two controls run interleaved with the kernels, in every mode, and decide whether that mode's classifications may be
 read at all:
@@ -14,31 +14,38 @@ read at all:
   this is `practically_equivalent`: identical code shows no difference beyond the margin on this host.
 - planted: the same code against itself followed by eight dependent, value-preserving `imul` instructions. The mode
   is calibrated only if this is `regressed`: a known slowdown is detected, in the right direction.
-An uncalibrated mode's kernel classifications are withheld, never reported.
+In an uncalibrated mode every kernel classification is withheld: the readout's point estimate and interval move
+under `uncalibrated_observation` and are shown only labelled as uncalibrated observations, which are not speed
+claims.
 
 Each session process compares the bytes at the candidate's entry with the expected bytes before and after its pairs
 (`artifact_unchanged`), compares candidate and baseline outputs on 1024 vectors before timing, and checks that each
 pair's two arms folded to the same value (`outputs_agreed`). Time is CLOCK_MONOTONIC_RAW nanoseconds around each
 arm's loop of `call_count` calls through a function pointer, so call overhead is included equally on both sides.
+Baselines and controls are compiled with `-fcf-protection=none`, so they do not start with an `endbr64` that the
+library kernels lack; an object that still does stops the build (exit 3).
 
     python3 -B -m tools.machine_qualification.record --library DIR [--library DIR]... --out NEW_DIR
         [--kernel NAME]... [--mode latency|throughput]... [--calls N] [--seed S] [--cpu K [--realtime]]
 
 With `--cpu K` every session runs only on CPU K and the recorder itself runs on the other CPUs; `--realtime` also
-runs each session under SCHED_FIFO priority 1, so no other process of this system preempts it. Both are recorded in
-the summary's environment.
+runs each session under SCHED_FIFO priority 1, ahead of ordinary (SCHED_OTHER) tasks. Higher-priority real-time
+threads, real-time throttling and the hypervisor can still take the CPU. Both settings, the compiler flags, the UTC
+date and the SHA-256 of the recorder sources are recorded in the summary.
 
 Exit 0: every comparison valid and every requested mode calibrated. 1: an invalid comparison or an uncalibrated
-mode. 2: inconclusive (not a Linux x86-64 host, or no gcc). 3: an I/O error. 64: usage. 65: refused input.
+mode. 2: inconclusive (not a Linux x86-64 host, or no gcc). 3: an I/O error or a failed build or tool step.
+64: usage. 65: refused input.
 
-Results hold for this machine, this load, this compiler and this call ABI only. They are not a portable speedup,
-an instruction latency or an application saving, and the interval's coverage additionally needs independent,
-identically distributed, representative sessions, which no recorder can establish.
+Results hold for the recording machine, its load, its compiler and this call ABI only. They are not a portable
+speedup, an instruction latency or an application saving, and the interval's coverage additionally needs
+independent, identically distributed, representative sessions, which no recorder can establish.
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime
 from fractions import Fraction
 import hashlib
 from importlib import import_module
@@ -74,9 +81,16 @@ CONTROL_PROBLEM = {"target": "x86_64-sysv-register/1", "expression": ["add", ["i
 CONTROLS = ("control-null-copy", "control-planted-imul8")
 EXPECTED_CONTROL = {"control-null-copy": "practically_equivalent", "control-planted-imul8": "regressed"}
 ENVIRONMENT = {"PATH": "/usr/bin:/bin", "LANG": "C", "LC_ALL": "C"}
+# The library kernels carry no `endbr64`; distribution compilers often default to -fcf-protection=full, which would
+# put one at the start of every baseline and of both control arms.
+COMPILE_FLAGS = ("-std=gnu11", "-O2", "-fno-lto", "-fno-asynchronous-unwind-tables", "-fcf-protection=none")
+LINK_FLAGS = ("-std=gnu11", "-O2", "-fno-lto", "-Wl,-z,noexecstack")
+ENDBR64 = bytes.fromhex("f30f1efa")
 SCOPE = ("Median paired elapsed-time ratio of the kernel over GCC -O2 code for the same expression, called through "
-         "a function pointer, on this machine, load, compiler and call ABI only. Calibrated by a null and a planted "
-         "control in each mode. Not a portable speedup, an instruction latency or an application saving.")
+         "a function pointer, on the recording machine, load, compiler and call ABI only. A null and a planted "
+         "control run in each mode; a mode is calibrated only when both pass (see calibration and status). In an "
+         "uncalibrated mode no kernel is classified and its ratios are uncalibrated observations. Not a portable "
+         "speedup, an instruction latency or an application saving.")
 NONCLAIMS = (performance.NONCLAIMS + " The recorder cannot establish that the sessions are independent, identically "
              "distributed or representative, and a calibrated mode is calibrated for this run only.")
 
@@ -210,16 +224,18 @@ def _harness(problem: dict, expected: bytes) -> tuple:
 
 
 def _compile(gcc: str, work: Path, name: str, source: str) -> Path:
+    """Compile one baseline or control object; a build step failure when its code starts with `endbr64`."""
     (work / f"{name}.c").write_text(source)
-    _run([gcc, "-std=gnu11", "-O2", "-fno-lto", "-fno-asynchronous-unwind-tables", "-c", f"{name}.c",
-          "-o", f"{name}.o"], work)
+    _run([gcc, *COMPILE_FLAGS, "-c", f"{name}.c", "-o", f"{name}.o"], work)
+    if text_section((work / f"{name}.o").read_bytes()).startswith(ENDBR64):
+        raise ValueError(f"{name}.o starts with endbr64, which the library kernels lack; "
+                         "the compiler did not apply -fcf-protection=none")
     return work / f"{name}.o"
 
 
 def _link(gcc: str, work: Path, harness: str, objects: list) -> Path:
     (work / "harness.c").write_text(harness)
-    _run([gcc, "-std=gnu11", "-O2", "-fno-lto", "-Wl,-z,noexecstack", "harness.c",
-          *[str(path) for path in objects], "-o", "pair"], work)
+    _run([gcc, *LINK_FLAGS, "harness.c", *[str(path) for path in objects], "-o", "pair"], work)
     return work / "pair"
 
 
@@ -259,8 +275,9 @@ def build_control(gcc: str, work: Path, name: str) -> dict:
 def _session(binary: Path, mode: str, calls: int, orders: list, cpu, realtime=False) -> dict:
     """One fresh process: six pairs in the scheduled order; raises ValueError when the session cannot be used.
 
-    With `cpu` the process runs only there; with `realtime` it also runs under SCHED_FIFO priority 1, so no other
-    process of this system preempts it. The hypervisor can still interrupt it; the controls show how much.
+    With `cpu` the process runs only there; with `realtime` it also runs under SCHED_FIFO priority 1, ahead of
+    ordinary tasks. Higher-priority real-time threads, real-time throttling and the hypervisor can still take the
+    CPU; the controls show how much that moves the readouts.
     """
     letters = "".join("A" if order == "AB" else "B" for order in orders)
 
@@ -299,7 +316,8 @@ def environment(gcc: str, cpu) -> dict:
             "timing_flags": sorted(flags & {"constant_tsc", "nonstop_tsc", "tsc_known_freq", "hypervisor"}),
             "governor": governor.read_text().strip() if governor.is_file() else "not exposed",
             "kernel": platform.release(), "python": platform.python_version(),
-            "compiler": _run([gcc, "--version"], Path("/")).splitlines()[0]}
+            "compiler": _run([gcc, "--version"], Path("/")).splitlines()[0],
+            "compile_flags": {"baselines_and_controls": list(COMPILE_FLAGS), "harness": list(LINK_FLAGS)}}
 
 
 def _sources_sha256() -> dict:
@@ -363,6 +381,8 @@ def record(libraries: list, output: Path, names=(), modes=MODES, calls=CALLS, se
     subjects, skipped = _subjects(libraries, set(names))
     _need(subjects, "no kernel to measure")
     output.mkdir(mode=0o700)
+    date = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+    sources = _sources_sha256()
     campaign = f"c{seed}"
     comparisons = (len(subjects) + len(CONTROLS)) * len(modes)
     if recorder_cpus:
@@ -381,7 +401,7 @@ def record(libraries: list, output: Path, names=(), modes=MODES, calls=CALLS, se
     for value in plans.values():
         (output / "plans" / f"{value['plan_id']}.json").write_text(json.dumps(value, indent=1, sort_keys=True) + "\n")
     preregistration = {"schema": SCHEMA + "#preregistration", "campaign": campaign, "seed": seed, "calls": calls,
-                       "modes": list(modes), "comparisons": comparisons, "sources_sha256": _sources_sha256(),
+                       "modes": list(modes), "comparisons": comparisons, "sources_sha256": sources, "date": date,
                        "plans_sha256": {value["plan_id"]: performance.digest(value) for value in plans.values()},
                        "kernels": [{"kernel": s["name"], "code_sha256": hashlib.sha256(s["code"]).hexdigest(),
                                     "target": s["problem"]["target"]} for s in subjects],
@@ -433,7 +453,8 @@ def record(libraries: list, output: Path, names=(), modes=MODES, calls=CALLS, se
                                                                      + "\n")
         reports[key] = report
     summary = summarise(subjects, skipped, builds, reports, modes, calls, seed, comparisons, dict(
-        env, load_average_start=list(load_start), load_average_end=list(load_end)), failures)
+        env, load_average_start=list(load_start), load_average_end=list(load_end)), failures,
+        date=date, sources_sha256=sources)
     (output / "summary.json").write_text(json.dumps(summary, indent=1, sort_keys=True) + "\n")
     (output / "summary.md").write_text(table(summary))
     return summary
@@ -450,7 +471,16 @@ def _readout(report: dict) -> dict:
             "observations_sha256": report["observations_sha256"]}
 
 
-def summarise(subjects, skipped, builds, reports, modes, calls, seed, comparisons, env, failures) -> dict:
+def withhold(readout: dict) -> dict:
+    """A valid readout of an uncalibrated mode: no classification; point and interval only as an uncalibrated
+    observation, so nothing reads them as a classified result."""
+    return {"status": "valid", "classification": "withheld", "reason": "this mode's controls did not pass",
+            "uncalibrated_observation": {"point": readout["point"], "interval": readout["interval"]},
+            "observations_sha256": readout["observations_sha256"]}
+
+
+def summarise(subjects, skipped, builds, reports, modes, calls, seed, comparisons, env, failures, *, date,
+              sources_sha256) -> dict:
     calibration = {}
     for mode in modes:
         controls = {name: _readout(reports[(name, mode)]) for name in CONTROLS}
@@ -464,7 +494,7 @@ def summarise(subjects, skipped, builds, reports, modes, calls, seed, comparison
         for mode in modes:
             readout = _readout(reports[(subject["name"], mode)])
             if readout["status"] == "valid" and not calibration[mode]["calibrated"]:
-                readout = dict(readout, classification="withheld", reason="this mode's controls did not pass")
+                readout = withhold(readout)
             line[mode] = readout
         kernels.append(line)
     valid = all(report["status"] == "valid" for report in reports.values())
@@ -479,24 +509,28 @@ def summarise(subjects, skipped, builds, reports, modes, calls, seed, comparison
                          "practical_margin": "1/50", "interval_ranks": [k, performance.SESSIONS - k + 1] if k else None,
                          "coverage_per_comparison": (f"{coverage.numerator}/{coverage.denominator}"
                                                      if coverage is not None else None)},
-            "environment": env, "scope": SCOPE, "nonclaims": NONCLAIMS}
+            "environment": env, "date": date, "sources_sha256": sources_sha256, "scope": SCOPE,
+            "nonclaims": NONCLAIMS}
 
 
 def table(summary: dict) -> str:
     env, protocol = summary["environment"], summary["protocol"]
     modes = [mode for mode in MODES if mode in summary["calibration"]]
-    lines = ["# Calibrated paired timing against GCC -O2", "",
+    lines = ["# Paired timing against GCC -O2", "",
              f"- Status: **{summary['status']}**. This machine, load, compiler and call ABI only.",
              f"- CPU: {env['cpu']}, {env['logical_cpus']} logical CPUs; sessions pinned to {env['pinned_cpu']}, "
              f"the recorder to {env.get('recorder_cpus')}; scheduling {env.get('scheduling', 'default')}; "
              f"flags {', '.join(env['timing_flags']) or 'none reported'}; governor {env['governor']}.",
-             f"- Kernel {env['kernel']}; {env['compiler']}; Python {env['python']}.",
-             f"- Load average {', '.join(f'{x:.2f}' for x in env['load_average_start'])} at the start and "
-             f"{', '.join(f'{x:.2f}' for x in env['load_average_end'])} at the end.",
-             f"- {protocol['sessions']} sessions of {protocol['pairs_per_session']} pairs, {protocol['calls_per_arm']:,} "
-             f"calls per arm, seed {protocol['seed']}; m = {protocol['comparisons']} comparisons, family alpha "
-             f"{protocol['family_alpha']}, margin {protocol['practical_margin']}, interval ranks "
-             f"{protocol['interval_ranks']}.", ""]
+             f"- Kernel {env['kernel']}; {env['compiler']}; Python {env['python']}."]
+    if summary.get("date"):
+        lines.append(f"- Recorded {summary['date']} (UTC); baselines and controls compiled with "
+                     f"`{' '.join(env['compile_flags']['baselines_and_controls'])}`.")
+    lines += [f"- Load average {', '.join(f'{x:.2f}' for x in env['load_average_start'])} at the start and "
+              f"{', '.join(f'{x:.2f}' for x in env['load_average_end'])} at the end.",
+              f"- {protocol['sessions']} sessions of {protocol['pairs_per_session']} pairs, "
+              f"{protocol['calls_per_arm']:,} calls per arm, seed {protocol['seed']}; m = {protocol['comparisons']} "
+              f"comparisons, family alpha {protocol['family_alpha']}, margin {protocol['practical_margin']}, "
+              f"interval ranks {protocol['interval_ranks']}.", ""]
     lines += ["| Mode | Null copy (want practically_equivalent) | Planted 8 imul (want regressed) | Calibrated |",
               "| --- | --- | --- | --- |"]
     for mode in modes:
@@ -505,14 +539,22 @@ def table(summary: dict) -> str:
                           if r["status"] == "valid" and r.get("interval") else r["classification"])
         lines.append(f"| {mode} | {cell(controls[CONTROLS[0]])} | {cell(controls[CONTROLS[1]])} | "
                      f"{'yes' if summary['calibration'][mode]['calibrated'] else 'no'} |")
-    lines += ["", "Ratio is kernel time over GCC time: below 1 is faster. Intervals are rounded outward.", "",
+    lines += ["", "Ratio is kernel time over GCC time: below 1 is faster. Intervals are rounded outward."]
+    if not all(summary["calibration"][mode]["calibrated"] for mode in modes):
+        lines += ["", "In a mode whose controls did not pass, no kernel is classified: each ratio there is shown only "
+                  "as an uncalibrated observation, which is not a speed claim."]
+    lines += ["",
               "| Kernel | Bytes | Instructions | " + " | ".join(mode.capitalize() for mode in modes) + " |",
               "| --- | --- | --- | " + " | ".join("---" for _ in modes) + " |"]
     for line in summary["kernels"]:
         cells = []
         for mode in modes:
             readout = line[mode]
-            if readout["status"] == "valid" and readout.get("interval"):
+            observed = readout.get("uncalibrated_observation")
+            if readout["status"] == "valid" and observed and observed.get("interval"):
+                cells.append(f"withheld; uncalibrated observation {observed['point']} "
+                             f"[{', '.join(observed['interval'])}]")
+            elif readout["status"] == "valid" and readout.get("interval"):
                 cells.append(f"{readout['classification']} {readout['point']} [{', '.join(readout['interval'])}]")
             else:
                 cells.append(readout["classification"])
