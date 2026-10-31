@@ -1,8 +1,18 @@
-"""Catalogue workbench MCP tools: direct calls, refusals, and a real MCP client session."""
+"""Catalogue workbench MCP tools: direct calls, refusals, the server's registration of them, and a real MCP
+client session. The registration is checked without the MCP SDK through a recording stand-in; the client
+session needs the pinned SDK and skips without it."""
 
+import contextlib
+import importlib
+import sys
+import types
 import unittest
+from unittest import mock
 
 import zeno_fcis_catalogue as tools
+
+SIX = ["catalogue_summary", "catalogue_coverage", "catalogue_entry", "catalogue_query", "catalogue_recheck",
+       "workbench_search"]
 
 
 class CatalogueToolCalls(unittest.TestCase):
@@ -57,17 +67,77 @@ class TimeLimit(unittest.TestCase):
         self.assertEqual(left.returncode, 1, left.stdout)
 
 
+class CatalogueToolsRegistration(unittest.TestCase):
+    """What zeno_fcis_synthesis registers, recorded by a stand-in for the three SDK names it imports."""
+
+    def register(self, catalogue_tools=None):
+        """Import the server against the stand-in; (name, annotations, function) per registration, and its ToolError."""
+        recorded = []
+
+        class ToolError(Exception):
+            pass
+
+        class MCPServer:
+            def __init__(self, name):
+                self.name = name
+
+            def tool(self, annotations=None):
+                def decorate(function):
+                    recorded.append((function.__name__, annotations, function))
+                    return function
+                return decorate
+
+        stand_in = {name: types.ModuleType(name) for name in
+                    ("mcp", "mcp.server", "mcp.server.mcpserver", "mcp.server.mcpserver.exceptions")}
+        stand_in["mcp.server"].MCPServer = MCPServer
+        stand_in["mcp.server.mcpserver.exceptions"].ToolError = ToolError
+        reduced = (mock.patch.object(tools, "TOOLS", catalogue_tools) if catalogue_tools is not None
+                   else contextlib.nullcontext())
+        with mock.patch.dict(sys.modules, stand_in), reduced:
+            sys.modules.pop("zeno_fcis_synthesis", None)
+            importlib.import_module("zeno_fcis_synthesis")
+        return recorded, ToolError
+
+    def test_each_catalogue_tool_is_registered_once_read_only(self):
+        recorded, _ = self.register()
+        names = [name for name, _, _ in recorded]
+        self.assertEqual([handler.__name__ for handler in tools.TOOLS], SIX)
+        self.assertEqual(len(names), len(set(names)), "no tool name is registered twice")
+        annotations = {name: value for name, value, _ in recorded}
+        for name in SIX:
+            with self.subTest(tool=name):
+                self.assertIs(annotations[name], tools.ANNOTATIONS, "the catalogue branch, not another one")
+        self.assertEqual(tools.ANNOTATIONS, {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False})
+        # Control: the stand-in tells registrations apart; the synthesis tools carry no annotations.
+        self.assertIsNone(annotations["synthesize_finite_core"])
+
+    def test_a_registered_tool_wraps_its_handler_and_refuses_as_a_tool_error(self):
+        recorded, tool_error = self.register()
+        entry = {name: function for name, _, function in recorded}["catalogue_entry"]
+        self.assertIs(entry.__wrapped__, tools.catalogue_entry)
+        with self.assertRaises(tool_error) as refused:
+            entry(entry_id="nonsense")
+        self.assertIsInstance(refused.exception.__cause__, tools.CatalogueToolError)
+
+    def test_planted_missing_handler_is_not_registered(self):
+        """The stand-in records only what the server registers, so a dropped handler shows up as missing."""
+        recorded, _ = self.register(tuple(handler for handler in tools.TOOLS if handler is not tools.catalogue_entry))
+        names = {name for name, _, _ in recorded}
+        self.assertNotIn("catalogue_entry", names)
+        self.assertEqual(set(SIX) - names, {"catalogue_entry"})
+
+
 class CatalogueToolsOverMCP(unittest.IsolatedAsyncioTestCase):
     async def test_registered_and_callable_through_a_real_client(self):
         try:
             from mcp import Client
             from zeno_fcis_synthesis import mcp
         except ImportError:
-            self.skipTest("the pinned MCP SDK is not installed")
+            self.skipTest("the pinned MCP SDK is not installed; CatalogueToolsRegistration checks the "
+                          "registration without it")
         async with Client(mcp) as client:
             listed = {tool.name: tool for tool in (await client.list_tools()).tools}
-            for name in ("catalogue_summary", "catalogue_coverage", "catalogue_entry", "catalogue_query",
-                         "catalogue_recheck", "workbench_search"):
+            for name in SIX:
                 self.assertIn(name, listed)
                 self.assertTrue(listed[name].annotations.read_only_hint)
                 self.assertFalse(listed[name].annotations.destructive_hint)

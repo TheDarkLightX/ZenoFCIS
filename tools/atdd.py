@@ -124,6 +124,8 @@ SCENARIOS: dict[str, AcceptanceScenario] = {
           "-t", "tools/catalogue_workbench", "-p", "test_*.py"),
          ("python3", "-O", "-B", "-m", "unittest", "discover", "-s", "tools/catalogue_workbench/zal_adapter",
           "-t", "tools/catalogue_workbench", "-p", "test_*.py"),
+         # Registration of the six tools is checked against a recording stand-in for the MCP SDK. The session
+         # through a real MCP client skips without the pinned SDK, as integrations/mcp/test_server.py is manual.
          ("python3", "-B", "-m", "unittest", "discover", "-s", "integrations/mcp", "-p", "test_catalogue_tools.py"),
          ("python3", "-O", "-B", "-m", "unittest", "discover", "-s", "integrations/mcp", "-p", "test_catalogue_tools.py"),
          # Reruns every recorded recipe, family and idiom check and requires the committed record to match.
