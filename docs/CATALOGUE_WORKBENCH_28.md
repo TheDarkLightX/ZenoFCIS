@@ -212,6 +212,13 @@ and palette it was checked against. 2.7.0 held 20 entries; the 2.8 tree holds 66
 | `saturating-add-sbb-x86` (new) | | 10 bytes, 3 instructions | `add`, `sbb`, `or`; the 13-byte 2.7 entry stays |
 | `nlz-equal-x86` | 23 bytes, 7 instructions | 20 bytes, 6 instructions | `setae` instead of `setbe`, from GCC's code |
 
+**How the bytes were found.** Each entry records its route, `search` or `proposal`. Of the 46 entries added in
+2.8, 17 are recorded as `search`: exact search over a grammar wider than the program's own instructions found them.
+The other 29 are recorded as `proposal`: the problem's grammar is exactly the program's own instructions, so exact
+search over it confirmed the proposed program and its order rather than finding it. Of these, `nlz-equal-x86` takes
+GCC's instruction choice, and for 19 of the other 28 the family palettes, measured against the library, reached the
+same cost. The whole library holds 43 proposals and 23 search results.
+
 Every entry was admitted only after:
 
 1. **exact-contract deduplication**: a Z3 query decides whether the new problem computes the same output tuple as

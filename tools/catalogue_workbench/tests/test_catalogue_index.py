@@ -231,6 +231,62 @@ class SourceChanges(unittest.TestCase):
         self.assertEqual(status['kernels']['status'], 'refused')
 
 
+def own_instruction_grammar(value):
+    """True when the problem's grammar is the program's own instructions: the code is a sequence of grammar forms,
+    then the return, that uses every form, so search over that grammar can only confirm the program."""
+    targets = catalogue._machine_module('machine_code.targets')
+    target, grammar = value['problem']['target'], value['problem'].get('grammar', [])
+    forms = [targets.encode_instruction(target, form) for form in grammar]
+    tail = targets.encode_program(target, [])
+    code = bytes.fromhex(value['code_hex'])
+    if not forms or not code.endswith(tail):
+        return False
+
+    def parses(rest, used):
+        if not rest:
+            yield used
+            return
+        for index, form in enumerate(forms):
+            if form and rest.startswith(form):
+                yield from parses(rest[len(form):], used | {index})
+    return any(used == set(range(len(forms))) for used in parses(code[:-len(tail)], frozenset()))
+
+
+class KernelProvenance(unittest.TestCase):
+    """A kernel recorded as found by search had a grammar wider than its own instructions."""
+
+    def kernels(self):
+        return {path.stem: json.loads(path.read_text())
+                for path in sorted((catalogue.MACHINE / 'kernels').glob('*.json'))}
+
+    def test_no_search_route_kernel_searched_only_its_own_instructions(self):
+        kernels = self.kernels()
+        flagged = sorted(name for name, value in kernels.items()
+                         if value['route'] == 'search' and own_instruction_grammar(value))
+        self.assertEqual(flagged, [])
+        routes = [value['route'] for value in kernels.values()]
+        self.assertEqual((routes.count('search'), routes.count('proposal')), (23, 43))  # as the guide states
+        for name, value in kernels.items():
+            if value['route'] == 'proposal':
+                self.assertNotIn('palette search', value['summary'], name)
+
+    def test_the_check_flags_a_planted_search_label_on_an_own_instruction_grammar(self):
+        kernels = self.kernels()
+        self.assertTrue(own_instruction_grammar(dict(kernels['clear-lowest-set-bit-x86'], route='search')))
+        self.assertTrue(own_instruction_grammar(kernels['clear-lowest-set-bit-rv64i']))
+        self.assertTrue(own_instruction_grammar(kernels['nlz-less-x86']))  # forms listed out of program order
+        # A grammar of the program's own forms with one of them used twice is still its own instruction list.
+        targets = catalogue._machine_module('machine_code.targets')
+        target = 'x86_64-sysv-register/1'
+        program = [['mov', 'rax', 'rdi'], ['add', 'rax', 'rax'], ['add', 'rax', 'rax']]
+        repeated = {'code_hex': targets.encode_program(target, program).hex(),
+                    'problem': {'target': target, 'grammar': program[:2]}}
+        self.assertTrue(own_instruction_grammar(repeated))
+        # Real searches: the grammar has forms the program does not use.
+        for name in ('add64-x86', 'is-power-of-two-x86', 'umax-x86', 'abs-rv64i'):
+            self.assertFalse(own_instruction_grammar(kernels[name]), name)
+
+
 class Query(unittest.TestCase):
     def test_target_and_kind_classification(self):
         value = catalogue.query(['MachineKernel', 'TargetRV64I'])
