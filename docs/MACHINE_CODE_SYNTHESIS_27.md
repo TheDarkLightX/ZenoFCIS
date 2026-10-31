@@ -560,9 +560,21 @@ which it runs under `python3 -B` and `python3 -O -B`. The
 `machine-code-synthesis` acceptance scenario runs both tests in both modes
 too. A `--keep-going` [inventory](ACCEPTANCE_TESTING.md#inventory-receipts-shards-and-resume)
 blocks that scenario on a host without the variable, but an ordinary run
-still lets the tests skip. `tools/test_atdd_registry.py` refuses a workflow
-that runs either test without the variable, without that installation or in
-only one mode.
+still lets the tests skip.
+
+`tools/test_atdd_registry.py` reads every workflow and shared action. It
+refuses one unless each shell line that names either test, by path or module
+name, or loads it through `unittest discover`, meets all of these:
+
+- the line is `python3 [options] SCRIPT` and nothing else;
+- the step that runs it sets `ZENO_FCIS_CVC5` to the installed binary in its
+  own `env:`, and the step's commands only read the variable;
+- that step, or an earlier step of the same job, contains the pinned
+  installation commands and sets `working-directory: ${{ runner.temp }}`.
+
+Both tests must also run that way under `-B` and under `-O -B`. The check reads
+the workflow text without a YAML parser. It does not interpret `if:`,
+`continue-on-error:` or values written to `GITHUB_ENV`.
 
 ## Artifacts and independent replay
 
