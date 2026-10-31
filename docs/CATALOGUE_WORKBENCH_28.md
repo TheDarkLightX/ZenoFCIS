@@ -151,17 +151,21 @@ Each item also names its **basis**:
 - **Rechecked now**: the check ran during this request. Every listing reruns the decoded-machine check of every
   kernel (about two seconds for the whole library), every fixed recipe example and a bounded search for each
   built-in goal.
-- **Bound record, verified now**: a recorded result whose binding was verified during this request. The plugin
-  goals use the workload report. The slow checks (recipe finite checks, about 2 s; family finite checks, about
+- **Bound record, verified now**: a recorded result whose binding was verified during this request. In a listing
+  the plugin goals use the workload report, and a goal is a finite check only when the report records at least one
+  plan qualified on the registered host domain and every qualified plan found equivalent; otherwise it is not
+  established. The slow checks (recipe finite checks, about 2 s; family finite checks, about
   35 s; idiom solver and small-width checks, about 55 s) are kept in `tools/catalogue_workbench/catalogue/
   check_record.json`, which binds each result to the SHA-256 of every file that check read and, for idioms, to the
   Z3 version. One changed byte, checker file or solver version makes that item stale.
 - **Recorded observation**: a measurement (palette effectiveness, paired timing). The index states its date and any
-  checker drift since; it is never correctness evidence.
+  checker drift since, and for a palette every library entry whose cost changed since it was measured, because its
+  reached and below counts compare with the old costs; it is never correctness evidence.
 - **Declared**: what a component is, not evidence that it is correct.
 
-`show --id ID` reruns one entry's checks live (the recorded ones included) and adds a kernel's calling-convention
-obligations; `recheck --id ID` also runs an x86 kernel natively. `record-checks --verify` reruns every recorded
+`show --id ID` reruns one entry's checks live (the recorded ones included, and a plugin goal's bounded search
+instead of its workload report) and adds a kernel's calling-convention obligations; `recheck --id ID` also runs an
+x86 kernel natively. `record-checks --verify` reruns every recorded
 check and requires the committed record to match it exactly, input digests and results alike; the acceptance
 scenario runs it. After reviewing a change to a recipe, family or idiom, or to their checkers, write a new record
 with `record-checks --out NEW_FILE` and replace the committed one.
@@ -173,8 +177,11 @@ symlinked kernel file is refused alone, and a broken library never hides the oth
 (Springer, 2008), serve as the declared denominator. Only problem names and section numbers are used. A problem is
 *checked* when at least one tagged entry has finite, solver or machine evidence for its own stated scope that was
 rechecked now or bound to the current bytes; *example only* when only a fixed example agreed; and *missing*
-otherwise. Stale, refuted, measured and declared items never count. A checked cell never means the whole problem
-is solved in general.
+otherwise. Stale, refuted, measured and declared items never count, and an entry with any refuted, not established
+or stale item that was rechecked now or bound to a record counts for nothing, even when another of its items passed:
+an identity whose 64-bit check fails is not rescued by its small-width check, nor a recipe whose fixture fails by
+its recorded finite check. A negative control's expected refutation is its passing result. A checked cell never
+means the whole problem is solved in general.
 
 **Filtering by meaning.** `query` builds a small ontology from the entries' asserted classes and a few vocabulary
 axioms (for example, every `WeightedGraphInput` is a `GraphInput`), classifies it with the in-tree ZAL classifier,
@@ -211,6 +218,15 @@ and palette it was checked against. 2.7.0 held 20 entries; the 2.8 tree holds 66
 | `sign-rv64i` | 20 bytes, 4 instructions | 16 bytes, 3 instructions | `slt`, `srai`, `add` |
 | `saturating-add-sbb-x86` (new) | | 10 bytes, 3 instructions | `add`, `sbb`, `or`; the 13-byte 2.7 entry stays |
 | `nlz-equal-x86` | 23 bytes, 7 instructions | 20 bytes, 6 instructions | `setae` instead of `setbe`, as in GCC's code |
+
+**How the bytes were found.** Each entry records its route, `search` or `proposal`. Of the 46 entries added in
+2.8, 17 are recorded as `search`: exact search over a grammar wider than the program's own instructions found them.
+The other 29 are recorded as `proposal`: the problem's grammar is exactly the program's own instructions, so search
+over it can confirm the proposed instructions but cannot find others. For 28 of them that exact search confirmed
+the proposed instructions; for 9 of those 28 the grammar lists them in a different order from the code, so the
+search chose the order. `nlz-equal-x86` takes GCC's instruction choice and was admitted through the gate below. For
+19 of the 28 the family palettes, measured against the library, reached the same cost. The whole library holds 43
+proposals and 23 search results.
 
 Every entry was admitted only after:
 
@@ -258,7 +274,8 @@ on the stated finite domain, not an independent reference or an arbitrary-size p
 ### Idioms
 
 `test-data/machine-code/idioms/` holds 133 machine-word identities in 25 families: 115 identities and 18
-deliberately false negative controls, with 18 parameter families expanding to 1,243 instances. They are written in
+deliberately false negative controls. 18 entries are parameter families expanding to 1,128 instances, so the 133
+entries stand for 1,243 instances in all. They are written in
 the machine-code problem vocabulary, so either side of an idiom can seed a kernel problem directly. Each identity
 holds under Z3 at 64 bits and agrees exhaustively at a small width, which is reported separately as evidence about
 a smaller related statement; each control is refuted with a witness replayed on the checker's concrete semantics.

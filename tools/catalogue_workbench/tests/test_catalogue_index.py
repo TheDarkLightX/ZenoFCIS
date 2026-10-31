@@ -5,6 +5,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import tempfile
 import threading
@@ -104,6 +105,23 @@ class IndexEntries(unittest.TestCase):
         self.assertEqual(value['authority'], 'none')
 
 
+def page_coverage_rule_gaps(app):
+    """Where the workbench page's copy of the coverage rule differs from the index: its evidence sets must equal
+    catalogue.STRONG and catalogue.ESTABLISHED, and its coverage note must state that an entry with a failed check
+    counts for nothing."""
+    gaps = []
+    for name, expected in (('STRONG_EVIDENCE', catalogue.STRONG), ('ESTABLISHED_BASIS', catalogue.ESTABLISHED)):
+        match = re.search(rf'const {name} = new Set\(\[([^\]]*)\]\);', app)
+        if match is None or set(json.loads(f'[{match.group(1)}]')) != expected:
+            gaps.append(name)
+    note = re.search(r'\$\("unified-coverage-note"\)\.textContent=`([^`]*)`', app)
+    if note is None or not all(phrase in note.group(1) for phrase in (
+            'any refuted, not established or stale check from this load counts for nothing',
+            "a negative control's expected refutation excepted")):
+        gaps.append('coverage note')
+    return gaps
+
+
 class Coverage(unittest.TestCase):
     def row(self, identifier, kind, state, syllabus, basis='rechecked-now'):
         return {'id': identifier, 'kind': kind, 'syllabus': [syllabus], 'evidence': [{'state': state, 'basis': basis}]}
@@ -127,6 +145,65 @@ class Coverage(unittest.TestCase):
         self.assertEqual(status['adm2-14.7'], 'missing')  # a measurement is not correctness evidence
         self.assertEqual(value['denominator'], 75)
         self.assertIn('not that the whole problem is solved', value['scope'])
+
+    def test_an_entry_with_a_failed_item_counts_for_nothing(self):
+        def mixed(identifier, kind, states, syllabus, contract=None):
+            row = {'id': identifier, 'kind': kind, 'syllabus': [syllabus],
+                   'evidence': [{'state': state, 'basis': basis} for state, basis in states]}
+            if contract is not None:
+                row['contract'] = contract
+            return row
+        rows = [mixed('idiom:a', 'idiom', [('refuted', 'bound-record'), ('finite-checked', 'bound-record')],
+                      'adm2-14.1', {'expected': 'holds'}),
+                mixed('recipe:b', 'recipe', [('finite-checked', 'bound-record'), ('refuted', 'rechecked-now')],
+                      'adm2-14.2'),
+                mixed('idiom:c', 'idiom', [('not-established', 'rechecked-now'), ('finite-checked', 'rechecked-now')],
+                      'adm2-14.3', {'expected': 'holds'}),
+                mixed('recipe:d', 'recipe', [('stale', 'bound-record'), ('example-agreement', 'rechecked-now')],
+                      'adm2-14.4'),
+                # A failed entry never hides a passing one on the same problem.
+                mixed('recipe:e', 'recipe', [('finite-checked', 'bound-record'), ('refuted', 'rechecked-now')],
+                      'adm2-14.5'),
+                mixed('family:f', 'family', [('finite-checked', 'bound-record')], 'adm2-14.5'),
+                # A negative control's expected refutation does not disqualify it.
+                mixed('idiom:g', 'idiom', [('refuted', 'bound-record'), ('finite-checked', 'bound-record')],
+                      'adm2-14.6', {'expected': 'refuted'}),
+                # Only established items can disqualify: a stale recorded measurement does not.
+                mixed('kernel:h', 'kernel', [('decoded-machine-checked', 'rechecked-now'), ('stale', 'recorded')],
+                      'adm2-14.7')]
+        status = {p['id']: p['status'] for p in catalogue.coverage(rows)['problems']}
+        self.assertEqual(status['adm2-14.1'], 'missing')  # 64-bit refuted, small width held
+        self.assertEqual(status['adm2-14.2'], 'missing')  # recorded finite check held, fixture refuted
+        self.assertEqual(status['adm2-14.3'], 'missing')  # 64-bit inconclusive
+        self.assertEqual(status['adm2-14.4'], 'missing')  # stale record beside an agreeing example
+        self.assertEqual(status['adm2-14.5'], 'checked')
+        self.assertEqual(status['adm2-14.6'], 'checked')
+        self.assertEqual(status['adm2-14.7'], 'checked')
+
+    def test_an_identity_refuted_at_64_bits_does_not_cover_its_problem(self):
+        value = {'kind': 'identity'}
+        result = {'z3_64': 'refuted', 'witness': {'x': 256}, 'verdict_matches_expected': False,
+                  'exhaustive': {'status': 'holds', 'width': 8, 'inputs_checked': 256}}
+        evidence = catalogue._idiom_evidence(result, value, ['check'], 'bound-record')
+        self.assertEqual([item['state'] for item in evidence], ['refuted', 'finite-checked'])
+        row = {'id': 'idiom:x', 'kind': 'idiom', 'syllabus': ['adm2-18.3'], 'evidence': evidence,
+               'contract': {'expected': 'holds'}}
+        status = {p['id']: p['status'] for p in catalogue.coverage([row])['problems']}
+        self.assertEqual(status['adm2-18.3'], 'missing')
+        row['evidence'] = catalogue._idiom_evidence(dict(result, z3_64='holds', witness=None), value, ['check'],
+                                                    'bound-record')
+        status = {p['id']: p['status'] for p in catalogue.coverage([row])['problems']}
+        self.assertEqual(status['adm2-18.3'], 'checked')
+
+    def test_the_workbench_page_states_the_same_rule(self):
+        app = (Path(catalogue.__file__).resolve().parents[1] / 'web' / 'app.js').read_text()
+        self.assertEqual(page_coverage_rule_gaps(app), [])
+        # Planted: the note without the failed-entry sentence, and a page set that drifted from the index.
+        sentence = ' An entry with any refuted, not established or stale check from this load counts for nothing'
+        self.assertIn(sentence, app)
+        self.assertEqual(page_coverage_rule_gaps(app.replace(sentence, '')), ['coverage note'])
+        drifted = app.replace('"rechecked-now","bound-record"]', '"rechecked-now","bound-record","recorded"]', 1)
+        self.assertEqual(page_coverage_rule_gaps(drifted), ['ESTABLISHED_BASIS'])
 
     def test_unknown_syllabus_id_refuses(self):
         bad = dict(catalogue.entries(['goal'])[0][0], syllabus=['adm2-99.9'])
@@ -231,6 +308,181 @@ class SourceChanges(unittest.TestCase):
         self.assertEqual(status['kernels']['status'], 'refused')
 
 
+class PluginGoals(unittest.TestCase):
+    """The plugin goals' evidence follows what their bound workload report says, and `show` reruns them."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.report = server.workload_report()
+
+    def listed(self, report, goal):
+        with patch.object(server, 'workload_report', return_value=report):
+            rows = catalogue._goal_entries(True, goal)[0]
+        self.assertEqual(len(rows), 1)
+        return rows[0]
+
+    def test_the_committed_report_is_a_finite_check_scoped_to_the_host_domain(self):
+        domains = catalogue.engine.domains()
+        for goal in ('batch-lower-bounds', 'graph-reachability'):
+            with self.subTest(goal=goal):
+                record = self.report['goals'][goal]
+                item = self.listed(self.report, goal)['evidence'][0]
+                self.assertEqual((item['state'], item['basis']), ('finite-checked', 'bound-record'))
+                plans = sum(record['finite_outcome_counts'].values())
+                self.assertIn(f'{len(record["qualified_candidate_ids"])} of {plans} candidate plans', item['scope'])
+                self.assertIn(f'all {domains[goal]["case_count"]} cases of the host domain', item['scope'])
+                self.assertIn(f'{record["case_count"]} larger workload cases', item['scope'])
+        self.assertEqual(sum(self.report['goals']['batch-lower-bounds']['finite_outcome_counts'].values()), 19)
+        self.assertEqual(domains['batch-lower-bounds']['case_count'], 800)
+
+    def test_a_report_without_a_qualified_plan_is_not_established(self):
+        forged = copy.deepcopy(self.report)
+        forged['goals']['batch-lower-bounds']['qualified_candidate_ids'] = []
+        forged['goals']['batch-lower-bounds']['finite_outcome_counts'] = {'refuted': 13, 'refused': 6}
+        row = self.listed(forged, 'batch-lower-bounds')
+        item = row['evidence'][0]
+        self.assertEqual(item['state'], 'not-established')
+        self.assertIn('no plan qualified', item['reason'])
+        status = {p['id']: p['status'] for p in catalogue.coverage([row])['problems']}
+        self.assertEqual(status['adm2-14.2'], 'missing')
+
+    def test_qualified_plans_that_were_not_equivalent_are_not_established(self):
+        forged = copy.deepcopy(self.report)
+        forged['goals']['graph-reachability']['finite_outcome_counts'] = {'equivalent': 1, 'refuted': 4}
+        item = self.listed(forged, 'graph-reachability')['evidence'][0]
+        self.assertEqual(item['state'], 'not-established')
+        self.assertIn('were equivalent', item['reason'])
+
+    def test_a_report_for_another_host_domain_is_not_established(self):
+        forged = copy.deepcopy(self.report)
+        forged['goals']['batch-lower-bounds']['finite_domain'] = dict(
+            forged['goals']['batch-lower-bounds']['finite_domain'], case_count=24)
+        item = self.listed(forged, 'batch-lower-bounds')['evidence'][0]
+        self.assertEqual(item['state'], 'not-established')
+        self.assertIn('differs from the registered domain', item['reason'])
+
+    def test_show_reruns_a_plugin_goal_instead_of_reading_its_report(self):
+        with patch.object(server, 'workload_report', side_effect=AssertionError('the report must not be read')):
+            row = catalogue.entry('goal:batch-lower-bounds')
+        self.assertEqual([(i['state'], i['basis']) for i in row['evidence']], [('finite-checked', 'rechecked-now')])
+        self.assertIn('all 800 cases', row['evidence'][0]['scope'])
+
+
+class PaletteLibraryDrift(unittest.TestCase):
+    """A palette's reached and below counts name every library cost that changed since it was measured."""
+
+    def test_the_committed_palettes_match_the_current_library_costs(self):
+        rows = catalogue.entries(['palette'])[0]
+        self.assertEqual(len(rows), 10)
+        for row in rows:
+            with self.subTest(palette=row['id']):
+                self.assertEqual(row['links']['library_drift'], [])
+                self.assertIn('Library costs unchanged since.', row['evidence'][0]['scope'])
+
+    def test_a_changed_or_removed_kernel_is_named_as_library_drift(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / 'machine-code'
+            shutil.copytree(catalogue.MACHINE / 'palettes', root / 'palettes')
+            shutil.copytree(catalogue.MACHINE / 'kernels', root / 'kernels')
+            changed = root / 'kernels' / 'clear-lowest-set-bit-x86.json'
+            value = json.loads(changed.read_text())
+            value['cost'] = {'bytes': value['cost']['bytes'] + 1, 'instructions': value['cost']['instructions']}
+            changed.write_text(json.dumps(value))
+            (root / 'kernels' / 'isolate-lowest-set-bit-x86.json').unlink()
+            with patch.object(catalogue, 'MACHINE', root), patch.object(catalogue, 'REPOSITORY', Path(temp)):
+                rows, status = catalogue.entries(['palette'])
+        self.assertEqual(status['palettes'], {'status': 'loaded', 'refused_files': []})
+        drift = {row['id']: row['links']['library_drift'] for row in rows}
+        self.assertEqual(drift['palette:x86-rightmost-bits'],
+                         ['clear-lowest-set-bit-x86', 'isolate-lowest-set-bit-x86'])
+        self.assertEqual(drift['palette:rv64i-rightmost-bits'], [])
+        scope = next(r for r in rows if r['id'] == 'palette:x86-rightmost-bits')['evidence'][0]['scope']
+        self.assertIn('Library costs changed since: clear-lowest-set-bit-x86, isolate-lowest-set-bit-x86.', scope)
+
+
+def own_instruction_grammar(value):
+    """True when the problem's grammar is the program's own instructions: the code is a sequence of grammar forms,
+    then the return, that uses every form, so search over that grammar can only confirm the program's instructions."""
+    targets = catalogue._machine_module('machine_code.targets')
+    target, grammar = value['problem']['target'], value['problem'].get('grammar', [])
+    forms = [targets.encode_instruction(target, form) for form in grammar]
+    tail = targets.encode_program(target, [])
+    code = bytes.fromhex(value['code_hex'])
+    if not forms or not code.endswith(tail):
+        return False
+
+    def parses(rest, used):
+        if not rest:
+            yield used
+            return
+        for index, form in enumerate(forms):
+            if form and rest.startswith(form):
+                yield from parses(rest[len(form):], used | {index})
+    return any(used == set(range(len(forms))) for used in parses(code[:-len(tail)], frozenset()))
+
+
+def grammar_in_program_order(value):
+    """True when encoding the grammar forms in their listed order reproduces the code exactly; otherwise the search
+    over that grammar chose the order."""
+    targets = catalogue._machine_module('machine_code.targets')
+    problem = value['problem']
+    return targets.encode_program(problem['target'], problem.get('grammar', [])).hex() == value['code_hex']
+
+
+class KernelProvenance(unittest.TestCase):
+    """A kernel recorded as found by search had a grammar wider than its own instructions."""
+
+    def kernels(self):
+        return {path.stem: json.loads(path.read_text())
+                for path in sorted((catalogue.MACHINE / 'kernels').glob('*.json'))}
+
+    def test_no_search_route_kernel_searched_only_its_own_instructions(self):
+        kernels = self.kernels()
+        flagged = sorted(name for name, value in kernels.items()
+                         if value['route'] == 'search' and own_instruction_grammar(value))
+        self.assertEqual(flagged, [])
+        routes = [value['route'] for value in kernels.values()]
+        self.assertEqual((routes.count('search'), routes.count('proposal')), (23, 43))  # as the guide states
+        for name, value in kernels.items():
+            if value['route'] == 'proposal':
+                self.assertNotIn('palette search', value['summary'], name)
+
+    def test_the_check_flags_a_planted_search_label_on_an_own_instruction_grammar(self):
+        kernels = self.kernels()
+        self.assertTrue(own_instruction_grammar(dict(kernels['clear-lowest-set-bit-x86'], route='search')))
+        self.assertTrue(own_instruction_grammar(kernels['clear-lowest-set-bit-rv64i']))
+        self.assertTrue(own_instruction_grammar(kernels['nlz-less-x86']))  # forms listed out of program order
+        # A grammar of the program's own forms with one of them used twice is still its own instruction list.
+        targets = catalogue._machine_module('machine_code.targets')
+        target = 'x86_64-sysv-register/1'
+        program = [['mov', 'rax', 'rdi'], ['add', 'rax', 'rax'], ['add', 'rax', 'rax']]
+        repeated = {'code_hex': targets.encode_program(target, program).hex(),
+                    'problem': {'target': target, 'grammar': program[:2]}}
+        self.assertTrue(own_instruction_grammar(repeated))
+        # Real searches: the grammar has forms the program does not use.
+        for name in ('add64-x86', 'is-power-of-two-x86', 'umax-x86', 'abs-rv64i'):
+            self.assertFalse(own_instruction_grammar(kernels[name]), name)
+
+    def test_proposals_whose_search_chose_the_order_are_the_nine_the_guide_counts(self):
+        kernels = self.kernels()
+        reordered = sorted(name for name, value in kernels.items()
+                           if value['route'] == 'proposal' and not grammar_in_program_order(value))
+        self.assertEqual(reordered, ['average-ceiling-unsigned-rv64i', 'average-floor-unsigned-rv64i',
+                                     'isolate-lowest-clear-bit-rv64i', 'nlz-equal-rv64i', 'nlz-greater-or-equal-x86',
+                                     'nlz-less-x86', 'signed-saturating-sub-rv64i', 'trailing-zeros-mask-rv64i',
+                                     'umax-rv64i'])
+        for name in reordered:
+            self.assertTrue(own_instruction_grammar(kernels[name]), name)
+
+    def test_the_order_check_flags_a_planted_reordered_grammar(self):
+        value = self.kernels()['clear-lowest-set-bit-x86']
+        self.assertTrue(grammar_in_program_order(value))
+        planted = copy.deepcopy(value)
+        planted['problem']['grammar'].reverse()
+        self.assertTrue(own_instruction_grammar(planted))
+        self.assertFalse(grammar_in_program_order(planted))
+
+
 class Query(unittest.TestCase):
     def test_target_and_kind_classification(self):
         value = catalogue.query(['MachineKernel', 'TargetRV64I'])
@@ -320,6 +572,81 @@ class Record(unittest.TestCase):
         self.assertEqual(record['shared_inputs_sha256'],
                          {source: catalogue._shared_inputs(source, record['idiom_machine_code_modules'])
                           for source in catalogue.RECORDED_SOURCES})
+
+
+class RecordVerification(unittest.TestCase):
+    """`record-checks --verify` fails when a fresh run contradicts the record. The fresh run is patched with a copy of
+    the committed record, changed in one place, so these tests do not rerun every slow check."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.committed = json.loads(catalogue.RECORD.read_text())
+
+    def fresh(self, change=None):
+        value = copy.deepcopy(self.committed)
+        if change:
+            change(value)
+        return patch.object(catalogue, 'record_checks', return_value=value)
+
+    def verify_cli(self):
+        import cli
+        with patch('sys.stdout'):
+            return cli.main(['record-checks', '--verify'])
+
+    def test_an_unchanged_fresh_run_matches(self):
+        with self.fresh():
+            self.assertEqual(catalogue.verify_record()['status'], 'matches')
+            self.assertEqual(self.verify_cli(), 0)
+
+    def test_a_changed_result_differs_and_names_the_entry(self):
+        def change(value):  # a fresh run in which one mutant was no longer refuted
+            mutants = value['families']['heapsort']['result']['mutants']
+            mutants[sorted(mutants)[0]] = 'survived'
+        with self.fresh(change):
+            result = catalogue.verify_record()
+            self.assertEqual(self.verify_cli(), 1)
+        self.assertEqual(result['status'], 'differs')
+        self.assertEqual(result['differences'], [{'source': 'families', 'id': 'heapsort', 'fields': ['result']}])
+
+    def test_a_changed_input_digest_differs_and_names_the_field(self):
+        def change(value):
+            item = value['idioms']['absolute-value']['inputs_sha256']
+            item[sorted(item)[0]] = '0' * 64
+        with self.fresh(change):
+            result = catalogue.verify_record()
+            self.assertEqual(self.verify_cli(), 1)
+        self.assertEqual(result['differences'], [{'source': 'idioms', 'id': 'absolute-value',
+                                                  'fields': ['inputs_sha256']}])
+
+    def test_a_missing_or_extra_entry_and_changed_shared_inputs_differ(self):
+        def change(value):
+            del value['recipes']['algo.integer-power.v1']
+            value['shared_inputs_sha256']['idioms']['z3'] = 'another-version'
+            value['idiom_machine_code_modules'] = value['idiom_machine_code_modules'] + ['extra.py']
+        with self.fresh(change):
+            result = catalogue.verify_record()
+        self.assertEqual(result['status'], 'differs')
+        self.assertIn({'source': 'recipes', 'id': 'algo.integer-power.v1', 'fields': ['inputs_sha256', 'result']},
+                      result['differences'])
+        self.assertIn({'source': 'idioms', 'id': '*', 'fields': ['shared_inputs_sha256']}, result['differences'])
+        self.assertIn({'source': 'idioms', 'id': '*', 'fields': ['idiom_machine_code_modules']},
+                      result['differences'])
+
+    def test_an_absent_record_exits_2(self):
+        with self.fresh(), patch.object(catalogue, '_record', return_value=None):
+            self.assertEqual(catalogue.verify_record()['status'], 'absent')
+            self.assertEqual(self.verify_cli(), 2)
+
+    def test_out_writes_a_new_record_and_never_replaces_a_file(self):
+        import cli
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / 'record.json'
+            with self.fresh(), patch('sys.stdout'):
+                self.assertEqual(cli.main(['record-checks', '--out', str(target)]), 0)
+                self.assertEqual(json.loads(target.read_text()), self.committed)
+                target.write_text('kept\n')
+                self.assertEqual(cli.main(['record-checks', '--out', str(target)]), 3)
+            self.assertEqual(target.read_text(), 'kept\n')
 
 
 class CatalogueHTTP(unittest.TestCase):
