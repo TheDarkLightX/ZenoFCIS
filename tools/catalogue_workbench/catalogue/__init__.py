@@ -8,9 +8,17 @@ re-establishes their evidence, and every evidence item names its basis:
   the plugin goals (bound to the current source identity and its own plan, results and script digests), and the
   check record `catalogue/check_record.json` for the slow checks (recipe finite checks, about 2 s; family finite
   checks, about 35 s; idiom solver and small-width checks, about 55 s), bound to the SHA-256 of every file each
-  check read and, for idioms, the Z3 version;
+  check read and, for idioms, the Z3 version. The record is made in a fresh Python process that notes the bytes of
+  every checker file it loads and refuses a file changed since, so it binds the checker bytes that actually ran. A
+  listing uses a recorded result only for files the check itself would admit (no symlinked file or parent
+  directory);
 - recorded: an observation that rerunning would replace rather than confirm (palette effectiveness, paired timing),
-  with its date and any drift since it was recorded (checker sources, and for palettes the library costs);
+  with its date and any drift since it was recorded (checker or recorder sources, and for palettes the library
+  costs). A palette must pass the palette tool's own validation and a timing summary its own controls and
+  intervals, or its file is refused; a palette measured against library costs that changed since is stale and
+  shows no counts, though each drifted outcome must still pass the outcome check against the cost it records (a
+  gone entry's target, shape and objective excepted), and a timing mode is shown classified only when both of its
+  controls passed;
 - declared: what an entry is, not evidence that it is correct (composition operators).
 A recheck that does not pass turns its item into `refuted`, `not-established` or `stale`, with the reason. Only
 items in a strong state with basis rechecked-now or bound-record count toward syllabus coverage, and only from
@@ -22,8 +30,9 @@ and `recheck` also runs a kernel natively. `cli.py record-checks --verify` rerun
 the acceptance scenario runs it, so a committed record that a fresh run contradicts fails acceptance.
 
 A source that cannot be read is reported in the source status, file by file where possible, and never hides the
-other sources. Appearing here confers no authority: the index never admits, publishes or ranks anything, and a
-missing fact stays unknown.
+other sources, except that a kernel file the palette tool cannot read refuses every palette, because that tool
+validates each palette against the whole kernel library. Appearing here confers no authority: the index never
+admits, publishes or ranks anything, and a missing fact stays unknown.
 
 Sources:
 - registered goals and composition operators: core.engine (closed finite grammar, whole-plan finite checks)
@@ -37,12 +46,15 @@ Sources:
 """
 from __future__ import annotations
 
+import copy
+from fractions import Fraction
 import hashlib
 import importlib
 import json
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -53,12 +65,13 @@ HERE = Path(__file__).resolve().parent
 WORKBENCH = HERE.parent
 REPOSITORY = WORKBENCH.parents[1]
 MACHINE = REPOSITORY / 'test-data' / 'machine-code'
+TOOLS = REPOSITORY / 'tools'
 SCHEMA = 'zeno-fcis/catalogue-entry/1'
 KINDS = ('goal', 'operator', 'recipe', 'family', 'kernel', 'idiom', 'palette')
 EVIDENCE_STATES = {
     'finite-checked': 'Exhaustive agreement with a reference over the stated finite domain only; the scope names '
                       'the reference.',
-    'example-agreement': 'One fixed fixture agreed with its hand-calculated expectation; not exhaustive.',
+    'example-agreement': 'One fixed fixture agreed with the expected output stored with it; not exhaustive.',
     'solver-proved': 'An SMT solver found no counterexample at the stated width; solver-attested, not a proof '
                      'certificate.',
     'decoded-machine-checked': 'Exact bytes decoded and checked equivalent under the registered ISA model for all '
@@ -177,7 +190,7 @@ def syllabus():
 
 def _machine_module(name):
     """A module of tools/machine_code or tools/machine_qualification, imported under its package name."""
-    tools = str(REPOSITORY / 'tools')
+    tools = str(TOOLS)
     if tools not in sys.path:
         sys.path.append(tools)  # appended, never ahead of the workbench's own modules
     return importlib.import_module(name)
@@ -191,11 +204,12 @@ RECORDED_SOURCES = ('recipes', 'families', 'idioms')
 
 
 def _digests(files):
-    """{label: SHA-256} of the named files; a symlink or unreadable file gets a marker that never matches."""
+    """{label: SHA-256} of the named files. A file that is a symlink or sits in a symlinked directory (both pinned
+    loaders refuse either) or cannot be read gets a marker that never matches."""
     found = {}
     for label, path in sorted(files.items()):
         try:
-            found[label] = 'symlink' if path.is_symlink() else _sha256(path.read_bytes())
+            found[label] = 'symlink' if path.is_symlink() or path.parent.is_symlink() else _sha256(path.read_bytes())
         except OSError:
             found[label] = 'unreadable'
     return found
@@ -210,30 +224,43 @@ def _recipe_inputs(identifier):
 
 
 def _family_inputs(families, descriptor):
-    root = Path(families.__file__).resolve().parent
-    return _digests({'algorithm_families/' + descriptor[side]['path']: root / descriptor[side]['path']
-                     for side in ('implementation', 'reference')})
+    """Digests of a family's implementation and reference, read by the family checker's own reader, so a file it
+    refuses (a symlink, a symlinked directory, an unreadable file) never matches a recorded digest."""
+    found = {}
+    for side in ('implementation', 'reference'):
+        relative = descriptor[side]['path']
+        found['algorithm_families/' + relative] = families._read(relative)[1] or 'refused'
+    return dict(sorted(found.items()))
 
 
 def _idiom_inputs(path):
     return _digests({'entry': path})
 
 
-def _shared_inputs(source, modules=()):
-    """Digests of the files every check of one source reads: its checker and adapter, and for idioms Z3."""
+def _shared_files(source, modules=()):
+    """{label: path} of the Python files every check of one source runs: its checker and adapter, and for idioms the
+    machine-code modules the idiom tool loaded."""
     if source == 'recipes':
         import known_recipe_examples as adapter
         files = {'recipe_checks.py': WORKBENCH / 'recipe_checks.py'}
         files.update({f'known_recipe_examples/{n}': adapter._ROOT / n for n in adapter._ADAPTER_FILES})
-        return _digests(files)
+        return files
     if source == 'families':
         root = Path(importlib.import_module('algorithm_families').__file__).resolve().parent
-        return _digests({f'algorithm_families/{n}': root / n for n in ('__init__.py', 'registry.py', 'pins.py')})
-    import z3
+        return {f'algorithm_families/{n}': root / n for n in ('__init__.py', 'registry.py', 'pins.py')}
     idioms = importlib.import_module('idioms')
     files = {'idioms.py': Path(idioms.__file__).resolve()}
     files.update({'machine_code/' + name: REPOSITORY / 'tools' / 'machine_code' / name for name in modules})
-    return dict(_digests(files), z3=z3.get_version_string())
+    return files
+
+
+def _shared_inputs(source, modules=()):
+    """Digests of the files every check of one source reads: its checker and adapter, and for idioms Z3."""
+    found = _digests(_shared_files(source, modules))
+    if source == 'idioms':
+        import z3
+        found['z3'] = z3.get_version_string()
+    return found
 
 
 def _idiom_modules(idioms):
@@ -243,8 +270,69 @@ def _idiom_modules(idioms):
                   if (name == prefix or name.startswith(prefix + '.')) and getattr(module, '__file__', None))
 
 
+RECORD_SECONDS = 1800
+# Run as `python -B -X pycache_prefix=EMPTY_DIR -c _RECORD_PROCESS WORKBENCH CATALOGUE_FILE RESULT_FILE`. The empty
+# bytecode cache makes every module the source-file loader imports, the checkers among them, load from its source
+# file rather than cached bytecode (frozen and extension modules aside), and the wrapped loader notes the SHA-256 of
+# the source bytes it reads, before any checker is imported; a file read twice with different bytes is marked so.
+_RECORD_PROCESS = r'''
+import hashlib
+import importlib.machinery
+import json
+from pathlib import Path
+import sys
+
+loaded = {}
+_read = importlib.machinery.SourceFileLoader.get_data
+
+
+def _noting(self, path):
+    data = _read(self, path)
+    if str(path).endswith('.py'):
+        key, digest = str(Path(path).resolve()), hashlib.sha256(data).hexdigest()
+        loaded[key] = digest if loaded.get(key, digest) == digest else 'read twice with different bytes'
+    return data
+
+
+importlib.machinery.SourceFileLoader.get_data = _noting
+sys.path[:] = [sys.argv[1]] + [entry for entry in sys.path if entry not in ('', '.', sys.argv[1])]
+import catalogue
+if Path(catalogue.__file__).resolve() != Path(sys.argv[2]).resolve():
+    raise SystemExit('the recording process imported another catalogue module: ' + str(catalogue.__file__))
+try:
+    result = {'record': catalogue._record_here(loaded)}
+except catalogue.CatalogueError as error:
+    result = {'refused': str(error)}
+Path(sys.argv[3]).write_text(json.dumps(result))
+'''
+
+
 def record_checks():
-    """Run every slow check now and return the record that binds each result to the exact bytes it read."""
+    """Run every slow check now in a fresh Python process and return the record that binds each result to the exact
+    bytes it read, the checker files included: that process loads every checker module from its source file and
+    notes the bytes it loaded, and the record is refused when a checker file on disk differs from what ran (changed
+    after that process loaded it)."""
+    with tempfile.TemporaryDirectory(prefix='zeno-catalogue-record-') as work:
+        cache, result = Path(work) / 'bytecode', Path(work) / 'result.json'
+        cache.mkdir()
+        command = [sys.executable, *['-O'] * sys.flags.optimize, '-B', '-X', f'pycache_prefix={cache}',
+                   '-c', _RECORD_PROCESS, str(WORKBENCH), str(WORKBENCH / 'catalogue' / '__init__.py'), str(result)]
+        done = subprocess.run(command, cwd=WORKBENCH, capture_output=True, text=True, timeout=RECORD_SECONDS)
+        try:
+            value = json.loads(result.read_text()) if done.returncode == 0 else None
+        except (OSError, ValueError):
+            value = None
+    if not isinstance(value, dict) or set(value) not in ({'record'}, {'refused'}):
+        raise RuntimeError(f'the recording process failed (exit {done.returncode}): {done.stderr.strip()[-600:]}')
+    if 'refused' in value:
+        raise CatalogueError(value['refused'])
+    return value['record']
+
+
+def _record_here(loaded):
+    """The record of every slow check, run in this process. `loaded` maps the resolved path of every Python source
+    the import system read in this process to the SHA-256 of those bytes; every checker file must be in it with the
+    digest it has on disk now, so the checkers must first be imported after it started (see record_checks)."""
     import platform
     import known_recipe_examples  # noqa: F401 - the adapter must load before its files are hashed
     import recipe_checks
@@ -256,9 +344,10 @@ def record_checks():
                        'for idioms the Z3 version, still match.',
               'recipes': {}, 'families': {}, 'idioms': {}}
     def unchanged(before, after, what):
-        if before != after:
-            raise CatalogueError(f'{what} changed while its check was recorded; record again')
-    shared = {'recipes': _shared_inputs('recipes'), 'families': _shared_inputs('families')}
+        changed = _changed(before, after)
+        if changed:
+            raise CatalogueError(f'{what} changed while its check was recorded ({", ".join(changed)}); record again')
+    shared = {source: _shared_inputs(source, _idiom_modules(idioms)) for source in RECORDED_SOURCES}
     for identifier in recipe_checks.CHECKS:
         inputs = _recipe_inputs(identifier)
         result = recipe_checks.check(identifier)
@@ -281,8 +370,14 @@ def record_checks():
     modules = _idiom_modules(idioms)
     record['idiom_machine_code_modules'] = modules
     record['shared_inputs_sha256'] = {source: _shared_inputs(source, modules) for source in RECORDED_SOURCES}
-    for source in ('recipes', 'families'):
-        unchanged(shared[source], record['shared_inputs_sha256'][source], f'the {source} checker')
+    for source in RECORDED_SOURCES:
+        after = record['shared_inputs_sha256'][source]
+        # Modules loaded during the checks join the idiom list; every file hashed before must still match.
+        unchanged(shared[source], {label: after.get(label) for label in shared[source]}, f'the {source} checker')
+        for label, path in _shared_files(source, modules).items():
+            if loaded.get(str(path.resolve())) != after[label]:
+                raise CatalogueError(f'{label} on disk is not the file this process loaded and ran (changed after '
+                                     'loading, loaded before recording began, or symlinked); record again')
     return record
 
 
@@ -479,7 +574,7 @@ def _recipe_entries(verify, only=None, live=False):
                                 _evidence('stale', finite_scope, finite, basis='bound-record', reason=reason))
             ran = known_recipe_examples.run_example(identifier)
             state = {'example-agreement': 'example-agreement', 'source_changed': 'stale'}.get(ran['status'], 'refuted')
-            evidence.append(_evidence(state, 'one fixed fixture, compared with its hand-calculated expectation',
+            evidence.append(_evidence(state, 'one fixed fixture, compared with the expected output stored with it',
                                       fixture, reason=None if state == 'example-agreement' else 'status ' + ran['status']))
         rows.append(_entry(
             'recipe', name, identifier, rationale.get(identifier, ''),
@@ -563,45 +658,182 @@ def _signedness(problem):
     return ['SignedModular64'] if signed else ['UnsignedModular64']
 
 
+TIMING_SCHEMA = 'zeno-fcis/machine-performance-campaign/1'
+CLASSIFIED = ('improved', 'practically_equivalent', 'regressed', 'inconclusive')
+DATE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
+
+
+def _interval_contradiction(readout, margin):
+    """Why a classified readout's classification contradicts its own interval, or None. The interval endpoints are
+    rounded outward from the exact ones the classification used, so a class is refused only when no exact interval
+    of that class rounds outward to the stated one."""
+    classification, interval = readout['classification'], readout['interval']
+    if interval is None:
+        return None if classification == 'inconclusive' else f'{classification} without an interval'
+    if type(interval) is not list or len(interval) != 2 or not all(type(x) is str for x in interval):
+        return 'its interval is not a pair of decimals'
+    low, high, point = Fraction(interval[0]), Fraction(interval[1]), Fraction(readout['point'])
+    if not low <= point <= high:
+        return 'its point lies outside its interval'
+    lower, upper = 1 - margin, 1 + margin
+    allowed = {'improved': high <= lower, 'practically_equivalent': low >= lower and high <= upper,
+               'regressed': low >= upper,
+               'inconclusive': high >= lower and low <= upper and (low < lower or high > upper)}[classification]
+    return None if allowed else (f'{classification} contradicts its interval [{interval[0]}, {interval[1]}] under '
+                                 f'the {margin} practical margin')
+
+
+def _readout_contradiction(readout, may_classify, margin):
+    """Why one readout contradicts what its mode allows, or None. Only a mode whose controls passed may classify;
+    in any other mode a valid readout is withheld and keeps its ratio only under `uncalibrated_observation`."""
+    if type(readout) is not dict:
+        return 'missing readout'
+    status, classification = readout.get('status'), readout.get('classification')
+    if status == 'invalid':
+        return None if classification == 'invalid' else f'an invalid readout is classified {classification}'
+    if status != 'valid':
+        return f'unknown readout status {status!r}'
+    if not may_classify:
+        if classification != 'withheld':
+            return f"classified {classification} although this mode's controls did not pass"
+        if 'point' in readout or 'interval' in readout:
+            return "a ratio outside the uncalibrated-observation label although this mode's controls did not pass"
+        return None
+    if classification not in CLASSIFIED:
+        return f'classification {classification!r} in a calibrated mode'
+    if 'uncalibrated_observation' in readout:
+        return 'an uncalibrated observation in a calibrated mode'
+    return _interval_contradiction(readout, margin)
+
+
+def _timing_shape(value):
+    """Why a timing summary lacks the shape of a field the index reads outside its readouts, or None."""
+    if type(value) is not dict:
+        return 'a timing summary is a JSON object'
+    if value.get('schema') != TIMING_SCHEMA:
+        return 'unsupported timing campaign schema'
+    environment, kernels = value.get('environment'), value.get('kernels')
+    if type(environment) is not dict or not all(type(environment.get(key)) is str for key in ('cpu', 'compiler')):
+        return 'environment must name its cpu and compiler'
+    if type(kernels) is not list or not all(type(line) is dict and type(line.get('kernel')) is str
+                                            and type(line.get('code_sha256')) is str for line in kernels):
+        return 'kernels must be a list of objects, each naming its kernel and code_sha256'
+    return None
+
+
+def _timing_contradiction(value, recorder, margin):
+    """The first place where a timing summary's stored decisions contradict its own controls and intervals, or None.
+    A mode is calibrated exactly when both of its controls are valid and classified as the recorder expects."""
+    modes = value['calibration']
+    if type(modes) is not dict or not modes or any(mode not in recorder.MODES for mode in modes):
+        return 'unknown or missing timing modes'
+    valid = True
+    for mode, item in modes.items():
+        controls = item['controls']
+        if type(controls) is not dict or set(controls) != set(recorder.CONTROLS):
+            return f'{mode}: the controls differ from the recorder\'s'
+        for name in recorder.CONTROLS:
+            problem = _readout_contradiction(controls[name], True, margin)
+            if problem:
+                return f'{mode} control {name}: {problem}'
+            valid = valid and controls[name]['status'] == 'valid'
+        passed = all(controls[name]['status'] == 'valid'
+                     and controls[name]['classification'] == recorder.EXPECTED_CONTROL[name]
+                     for name in recorder.CONTROLS)
+        if item['calibrated'] is not passed:
+            return (f'{mode}: calibrated is {item["calibrated"]!r} but its controls '
+                    + ('passed' if passed else 'did not pass'))
+    for line in value['kernels']:
+        extra = sorted(set(line) & set(recorder.MODES) - set(modes))
+        if extra:
+            return f'{line["kernel"]}: a readout for a mode without controls: {", ".join(extra)}'
+        for mode, item in modes.items():
+            problem = _readout_contradiction(line.get(mode), item['calibrated'], margin)
+            if problem:
+                return f'{line["kernel"]} {mode}: {problem}'
+            valid = valid and line[mode]['status'] == 'valid'
+    status = ('calibrated' if valid and all(item['calibrated'] for item in modes.values()) else
+              'uncalibrated' if valid else 'invalid')
+    if value['status'] != status:
+        return f'status {value["status"]!r} where its readouts give {status!r}'
+    return None
+
+
+def _timing_provenance(value, current):
+    """The date and recorder-source drift of a timing summary, or 'not recorded' for a summary older than both."""
+    date, recorded = value.get('date'), value.get('sources_sha256')
+    if date is not None and (type(date) is not str or not DATE.fullmatch(date)):
+        raise CatalogueError('date must be YYYY-MM-DD')
+    if recorded is not None and (type(recorded) is not dict
+                                 or not all(type(k) is str and type(v) is str for k, v in recorded.items())):
+        raise CatalogueError('sources_sha256 must map recorder file names to digests')
+    if recorded is None:
+        drift = 'recorder source digests not recorded'
+    else:
+        changed = sorted(name for name in set(recorded) | set(current) if recorded.get(name) != current.get(name))
+        drift = ('recorder sources changed since: ' + ', '.join(changed) if changed else
+                 'recorder sources unchanged since')
+    return f'{"recorded " + date if date else "date not recorded"}; {drift}'
+
+
 def _timing():
-    """({code sha256: (readout line, campaign, path)}, refused files) for every committed timing campaign, calibrated or not."""
+    """({code sha256: (readout line, campaign, path, provenance)}, refused files) for every committed timing
+    campaign, calibrated or not. A summary that is malformed, or whose stored classification, calibration flag or
+    status contradicts its own controls or intervals, is refused as a whole and alone: none of its lines is used."""
     folder = MACHINE / 'performance'
     if not folder.is_dir():
         return {}, []
+    paths = sorted(folder.glob('*/summary.json'))
+    try:
+        recorder = _machine_module('machine_qualification.record')
+        margin = _machine_module('machine_qualification.performance').MARGIN
+        current = recorder._sources_sha256()
+    except (ImportError, AttributeError, OSError) as error:
+        return {}, [{'file': _relative(path), 'reason': f'the recorder could not be loaded to check this summary: '
+                                                        f'{type(error).__name__}: {error}'[:300]} for path in paths]
     found, refused = {}, []
-    for path in sorted(folder.glob('*/summary.json')):
+    for path in paths:
         try:
             value = _read_json(path)
-            if value.get('schema') != 'zeno-fcis/machine-performance-campaign/1':
-                raise CatalogueError('unsupported timing campaign schema')
-            for line in value['kernels']:
-                found[line['code_sha256']] = (line, value, _relative(path))
-        except (CatalogueError, ValueError, KeyError, TypeError) as error:
+            problem = _timing_shape(value)
+            if problem:
+                raise CatalogueError(problem)
+            problem = _timing_contradiction(value, recorder, margin)
+            if problem:
+                raise CatalogueError('contradictory timing summary: ' + problem)
+            provenance = _timing_provenance(value, current)
+            lines = {line['code_sha256']: (line, value, _relative(path), provenance) for line in value['kernels']}
+        except (CatalogueError, OSError, ValueError, KeyError, TypeError, AttributeError, ArithmeticError,
+                RecursionError) as error:
+            # OSError: unreadable, or a directory in its place; ArithmeticError: an infinite JSON number as a point
+            # (OverflowError) or a zero division; RecursionError: nesting too deep to parse
             refused.append({'file': _relative(path), 'reason': f'{type(error).__name__}: {error}'[:300]})
+            continue
+        found.update(lines)
     return found, refused
 
 
 def _timing_evidence(name, code, timing, folder):
     record = timing.get(_sha256(code))
     if record is None:
-        named = [line for line, _, _ in timing.values() if line['kernel'] == name]
+        named = [line for line, _, _, _ in timing.values() if line['kernel'] == name]
         if named:  # a campaign timed other bytes under this name
             return [_evidence('stale', 'paired timing against GCC -O2', None, basis='recorded',
                               reason='the recorded campaign timed other bytes for this kernel')]
         return []
-    line, campaign, path = record
+    line, campaign, path, provenance = record
     environment, readouts = campaign['environment'], []
-    for mode in ('latency', 'throughput'):
-        readout = line.get(mode)
-        if readout and readout.get('interval'):
+    for mode in campaign['calibration']:
+        readout = line[mode]
+        if readout['classification'] in CLASSIFIED and readout['interval']:
             readouts.append(f'{mode} {readout["classification"]} {readout["point"]} '
                             f'[{readout["interval"][0]}, {readout["interval"][1]}]')
-        elif readout:
+        else:
             readouts.append(f'{mode} {readout["classification"]}')
-    scope = (f'kernel time over GCC -O2 time for the same expression; a calibrated mode gives the median paired ratio '
-             f'with its interval, an uncalibrated mode withholds it: '
-             + '; '.join(readouts) + f'. {environment["cpu"]}, {environment["compiler"]}, campaign status '
-             f'{campaign["status"]}, recorded in {path}. The recording machine, its load and call ABI only.')
+    scope = (f'kernel time over GCC -O2 time for the same expression: ' + '; '.join(readouts) + '. A mode is '
+             f'classified, with its median paired ratio and interval, only when both of its controls passed; '
+             f'otherwise its ratio is withheld. {environment["cpu"]}, {environment["compiler"]}, campaign status '
+             f'{campaign["status"]}, {provenance}, in {path}. The recording machine, its load and call ABI only.')
     command = ['python3', '-B', '-m', 'tools.machine_qualification.record', '--library', folder, '--kernel', name,
                '--out', 'NEW_DIR']
     return [_evidence('measured', scope, command, basis='recorded')]
@@ -811,61 +1043,140 @@ def _idiom_evidence(result, value, command, basis):
 
 # ------------------------------------------------------------------------------------------------------- palettes
 
-def _library_cost(name, cache):
-    """The current cost of register-kernel library entry `name`, or None when it is absent or unreadable."""
-    if name not in cache:
+LIBRARY_READ_ERRORS = (ValueError, KeyError, TypeError, AttributeError, OSError)  # PaletteRefused is a ValueError
+
+
+def _library_file_failure(palettes, path):
+    """Why the palette tool's library reader cannot read kernel file `path`, or None: the same reads that
+    `palettes.library` makes of each file, used only to name the file it failed on."""
+    try:
+        value = palettes.read_json(path)
+        problem = value['problem']
+        {value['name']: (problem['target'], len(problem['inputs']),
+                         len(problem['outputs']) if 'outputs' in problem else 1, value['cost'], problem['objective'])}
+    except LIBRARY_READ_ERRORS as error:
+        return f'{type(error).__name__}: {error}'
+    return None
+
+
+def _palette_library(palettes, kernels):
+    """The kernel library as the palette tool reads it. Its validation of every palette reads the whole library,
+    so when the tool cannot read it, raises CatalogueError naming the first kernel file it cannot read."""
+    try:
+        return palettes.library(kernels)
+    except LIBRARY_READ_ERRORS as error:
+        for path in sorted(kernels.glob('*.json')):
+            failure = _library_file_failure(palettes, path)
+            if failure:
+                raise CatalogueError(f'palette validation reads the whole kernel library; '
+                                     f'{_relative(kernels)}/{path.name}: {failure}') from None
+        raise CatalogueError(f'palette validation reads the whole kernel library, which the palette tool cannot '
+                             f'read: {type(error).__name__}: {error}') from None
+
+
+def _drifted_outcome(palettes, value, outcome, known):
+    """Refuse an outcome whose library entry has another cost now, or is gone, when its own record contradicts it:
+    the palette tool's outcome check against the library cost the outcome records. A gone entry's target and shape
+    are taken to be the palette's, and its objective is unknown, so a status that either cost order gives passes.
+    `value` has passed the palette tool's validation without its drifted outcomes."""
+    name = outcome['problem']
+    if name in known:
+        entries = [dict(known[name], cost=outcome['library_cost'])]
+    else:
+        entries = [{'target': value['target'], 'inputs': value['inputs'], 'outputs': value['outputs'],
+                    'cost': outcome['library_cost'], 'objective': objective} for objective in ('bytes', 'instructions')]
+    refusals = []
+    for entry in entries:
         try:
-            value = _read_json(MACHINE / 'kernels' / f'{name}.json') if NAME.fullmatch(name) else None
-            cache[name] = value.get('cost') if isinstance(value, dict) else None
-        except (OSError, ValueError, CatalogueError):
-            cache[name] = None
-    return cache[name]
+            palettes._outcome(value, outcome, {name: entry}, value['measured']['budget'])
+            return
+        except palettes.PaletteRefused as error:
+            refusals.append(error)
+    raise refusals[0]
+
+
+def _palette_record(palettes, path, kernels, known):
+    """(palette record, library drift) when the file passes the palette tool's own reading and validation, read
+    strictly as its loader reads each file, against `known`, the library as that tool reads it. Library drift names
+    every outcome whose library entry has another cost now or is gone; the rest of such a record must validate as it
+    is, and each drifted outcome against the library cost it records. Raises PaletteRefused or CatalogueError."""
+    value = palettes.read_json(path)
+    if path.read_bytes() != palettes.canonical(value) + b'\n':
+        raise CatalogueError('not canonical JSON with one newline')
+    if type(value) is not dict or value.get('name') != path.stem:
+        raise CatalogueError('the file name differs from the palette name')
+    outcomes = value['measured']['outcomes']
+    library_drift = sorted(o['problem'] for o in outcomes if (known.get(o['problem']) or {}).get('cost')
+                           != o['library_cost'])
+    checked = copy.deepcopy(value)
+    checked['measured']['outcomes'] = [o for o in outcomes if o['problem'] not in library_drift]
+    palettes.validate(checked, kernels)  # schema, forms, and every remaining status against its found and library cost
+    seen = set()
+    for outcome in outcomes:
+        if outcome['problem'] in seen:
+            raise palettes.PaletteRefused(f'outcome for {outcome["problem"]} is repeated')
+        seen.add(outcome['problem'])
+        if outcome['problem'] in library_drift:
+            _drifted_outcome(palettes, value, outcome, known)
+    return value, library_drift
 
 
 def _palette_entries(verify, only=None, live=False):
     folder = MACHINE / 'palettes'
     if not folder.is_dir() or not any(folder.glob('*.json')):
         raise _Absent()
+    palettes = importlib.import_module('palettes')
     relative = _relative(folder)
     current = {path.name: _sha256(path.read_bytes())
                for path in sorted((REPOSITORY / 'tools' / 'machine_code').glob('*.py'))}
-    costs = {}
     rows, refused = [], []
+    try:
+        known, unreadable = _palette_library(palettes, MACHINE / 'kernels'), None
+    except CatalogueError as error:  # refuses every palette, each naming the kernel file
+        known, unreadable = None, str(error)
     for path in sorted(folder.glob('*.json')):
         if only not in (None, path.stem):
             continue
         try:
-            value = _read_json(path)
+            if unreadable:
+                raise CatalogueError(unreadable)
+            value, library_drift = _palette_record(palettes, path, MACHINE / 'kernels', known)
             measured = value['measured']
             outcomes = measured['outcomes']
-            reached = sum(1 for o in outcomes if o['status'] in ('reached-library-cost', 'below-library-cost'))
-            below = sum(1 for o in outcomes if o['status'] == 'below-library-cost')
-            exhausted = sum(1 for o in outcomes if o.get('stop_reason') == 'grammar-exhausted'
-                            and o['status'] == 'none-within-budget')
             recorded = measured['checker_sources_sha256']
             drift = sorted(name for name in set(recorded) | set(current) if recorded.get(name) != current.get(name))
-            # The reached and below counts compare with the library cost at measurement time; name every entry
-            # whose current cost differs (or that is gone), since those counts no longer describe this library.
-            library_drift = sorted(o['problem'] for o in outcomes
-                                   if _library_cost(o['problem'], costs) != o['library_cost'])
-            scope = (f'reached or beat the library cost on {reached} of {len(outcomes)} library problems ({below} '
-                     f'below it; {exhausted} exhausted with none found) at {measured["budget"]["max_candidates"]:,} '
-                     f'candidates per search, measured {measured["date"]}; search effectiveness on this library only, '
-                     'not speed. ' + ('Machine-code sources changed since: ' + ', '.join(drift) + '.' if drift else
-                                      'Machine-code sources unchanged since.')
-                     + (' Library costs changed since: ' + ', '.join(library_drift) + '.' if library_drift else
-                        ' Library costs unchanged since.'))
+            sources = ('Machine-code sources changed since: ' + ', '.join(drift) + '.' if drift else
+                       'Machine-code sources unchanged since.')
+            budget = f'{measured["budget"]["max_candidates"]:,} candidates per search, measured {measured["date"]}'
+            command = ['python3', '-B', 'tools/catalogue_workbench/palettes.py', 'measure', '--palette',
+                       f'{relative}/{path.name}', '--out', 'NEW_FILE']
+            if library_drift:
+                # The reached and below counts compare with library costs this library no longer has.
+                counts = dict.fromkeys(('reached', 'below', 'exhausted', 'measured_problems'))
+                evidence = _evidence('stale', f'{len(outcomes)} library problems at {budget}; its reached and below '
+                                     'counts compare with the costs at that time and are not shown. ' + sources
+                                     + ' Library costs changed since: ' + ', '.join(library_drift) + '.', command,
+                                     basis='recorded', reason='library costs changed since it was measured; '
+                                                              'measure it again')
+            else:
+                counts = {'reached': sum(1 for o in outcomes
+                                         if o['status'] in ('reached-library-cost', 'below-library-cost')),
+                          'below': sum(1 for o in outcomes if o['status'] == 'below-library-cost'),
+                          'exhausted': sum(1 for o in outcomes if o['stop_reason'] == 'grammar-exhausted'
+                                           and o['status'] == 'none-within-budget'),
+                          'measured_problems': len(outcomes)}
+                evidence = _evidence('measured', f'reached or beat the library cost on {counts["reached"]} of '
+                                     f'{len(outcomes)} library problems ({counts["below"]} below it; '
+                                     f'{counts["exhausted"]} exhausted with none found) at {budget}; search '
+                                     'effectiveness on this library only, not speed. ' + sources
+                                     + ' Library costs unchanged since.', command, basis='recorded')
             rows.append(_entry(
                 'palette', value['name'], value['name'], value['summary'],
                 {'target': value['target'], 'family': value['family'], 'forms': len(value['forms']),
                  'inputs': value.get('inputs'), 'outputs': value.get('outputs')},
-                [_evidence('measured', scope, ['python3', '-B', 'tools/catalogue_workbench/palettes.py', 'measure',
-                                               '--palette', f'{relative}/{path.name}', '--out', 'NEW_FILE'],
-                           basis='recorded')],
-                ['Palette', _target_class(value['target'])],
-                links={'file': f'{relative}/{path.name}', 'reached': reached, 'below': below, 'exhausted': exhausted,
-                       'measured_problems': len(outcomes), 'checker_drift': drift, 'library_drift': library_drift}))
-        except (CatalogueError, ValueError, KeyError, TypeError) as error:
+                [evidence], ['Palette', _target_class(value['target'])],
+                links=dict(counts, file=f'{relative}/{path.name}', checker_drift=drift, library_drift=library_drift)))
+        except (CatalogueError, ValueError, KeyError, TypeError) as error:  # PaletteRefused is a ValueError
             refused.append({'file': f'{relative}/{path.name}', 'reason': f'{type(error).__name__}: {error}'[:300]})
     return rows, refused
 

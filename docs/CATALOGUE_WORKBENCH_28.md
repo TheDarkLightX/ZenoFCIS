@@ -135,7 +135,7 @@ syllabus tags, sources and its deduplication scope.
 | Evidence state | Meaning |
 | --- | --- |
 | Finite check | Exhaustive agreement with a reference over the stated finite domain only; the scope names the reference |
-| Example agreed | One fixed fixture agreed with its hand-calculated expectation; not exhaustive |
+| Example agreed | One fixed fixture agreed with the expected output stored with it; not exhaustive |
 | Solver check | An SMT solver found no counterexample at the stated width; solver-attested, not a proof certificate |
 | Machine check | Exact bytes decoded and checked equivalent under the registered ISA model for all inputs |
 | ABI gate | Calling-convention obligations A-01 to A-07 hold for the exact bytes |
@@ -157,10 +157,22 @@ Each item also names its **basis**:
   established. The slow checks (recipe finite checks, about 2 s; family finite checks, about
   35 s; idiom solver and small-width checks, about 55 s) are kept in `tools/catalogue_workbench/catalogue/
   check_record.json`, which binds each result to the SHA-256 of every file that check read and, for idioms, to the
-  Z3 version. One changed byte, checker file or solver version makes that item stale.
-- **Recorded observation**: a measurement (palette effectiveness, paired timing). The index states its date and any
-  checker drift since, and for a palette every library entry whose cost changed since it was measured, because its
-  reached and below counts compare with the old costs; it is never correctness evidence.
+  Z3 version. One changed byte, checker file or solver version makes that item stale. The record is made in a
+  fresh Python process that loads every checker module from its source file and notes the bytes it loaded, so a
+  checker file that changes on disk after that process loaded it no longer matches what ran and refuses the
+  record. A listing uses a recorded result only for files the check itself would admit: a symlinked file or source
+  directory makes the item stale, as the live check refuses it.
+- **Recorded observation**: a measurement (palette effectiveness, paired timing); it is never correctness evidence.
+  A palette file must pass the palette tool's own reading and validation, including each outcome's status against
+  its found and library costs, or the file is refused. When a library entry's cost has changed since the
+  measurement, or the entry is gone, the reached and below counts compare with the old costs, so the item is stale,
+  names those entries and shows no counts. Each such outcome must still pass the same outcome check against the
+  library cost it records, or the file is refused; a gone entry's target, shape and objective are no longer known,
+  so its outcome is checked without them and its status may follow either objective. A timing summary that is
+  malformed, or whose stored classification, calibration flag or status contradicts its own controls or intervals,
+  is refused; a mode is shown classified, with its ratio and interval, only when both of its controls passed, and
+  otherwise as withheld. The index states each observation's date and the drift of the checker or recorder sources
+  since, or "not recorded" for a timing summary that predates those fields.
 - **Declared**: what a component is, not evidence that it is correct.
 
 `show --id ID` reruns one entry's checks live (the recorded ones included, and a plugin goal's bounded search
@@ -171,7 +183,10 @@ scenario runs it. After reviewing a change to a recipe, family or idiom, or to t
 with `record-checks --out NEW_FILE` and replace the committed one.
 
 A source that cannot be read is reported in the source status, file by file where possible: a malformed or
-symlinked kernel file is refused alone, and a broken library never hides the others.
+symlinked kernel file, a palette its own validator refuses and a malformed or contradictory timing summary are each
+refused alone, and a broken library never hides the others, with one exception. The palette tool validates every
+palette against the whole kernel library, so a kernel file it cannot read refuses every palette as well, each with
+a reason that names that kernel file.
 
 **Syllabus coverage.** The 75 problems of Part II of Steven S. Skiena, *The Algorithm Design Manual*, 2nd edition
 (Springer, 2008), serve as the declared denominator. Only problem names and section numbers are used. A problem is
@@ -332,7 +347,9 @@ python3 -B -m tools.machine_qualification.record --library test-data/machine-cod
 
 The output directory holds the preregistration, every plan, every row, every analysis and a summary table.
 `test-data/machine-code/performance/` keeps the summary of the campaign recorded for this tree, and the catalogue
-shows each kernel's readout as a recorded observation bound to its exact bytes.
+shows each kernel's readout as a recorded observation bound to its exact bytes: classified only in a mode whose
+controls passed, with the summary's date and recorder-source drift. A summary that contradicts its own controls or
+intervals is refused.
 
 ### Results on the recording host
 
