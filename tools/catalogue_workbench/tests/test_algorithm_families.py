@@ -116,6 +116,26 @@ class DescriptorTests(unittest.TestCase):
             with self.subTest(family=d['id']):
                 self.assertIsNone(re.search(r'\b(optimal|optimality|proved|proven|novel)\b', text, re.I))
 
+    def test_empty_pop_variant_description_matches_its_shortfall_on_the_domain(self):
+        record = next(r for r in FAMILIES if r['id'] == 'binary-heap-priority-queue')
+        implementation, reference = _pinned_modules(record)
+        oracle = getattr(reference, record['reference'][1])
+        shortfalls = set()
+        for case in reference.cases():
+            expected = oracle(*case)
+            actual = implementation.mutant_pop_on_empty_unobserved(*case)
+            if expected[0] != 'ok':
+                self.assertEqual(actual, expected, case)
+                continue
+            # It drops exactly the ('empty',) observations: one per pop on an empty queue.
+            self.assertEqual(actual, ('ok', tuple(o for o in expected[1] if o != ('empty',))), case)
+            shortfalls.add(len(expected[1]) - len(actual[1]))
+        self.assertEqual(shortfalls, set(range(8)))  # up to seven pops on an empty queue go unobserved
+        descriptor = next(d for d in families.families() if d['id'] == record['id'])
+        description = next(m['description'] for m in descriptor['mutants'] if m['id'] == 'pop-on-empty-unobserved')
+        self.assertIn('every pop on an empty queue', description)
+        self.assertTrue(description.endswith('one observation too few for each such pop.'), description)
+
     def test_descriptors_are_fresh_objects(self):
         first = families.families()
         first[0]['contract']['preconditions'].append('changed')

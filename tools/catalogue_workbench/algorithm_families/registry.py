@@ -214,8 +214,8 @@ FAMILIES = (
              'arrival order.'),
             ('pop-on-empty-fails', 'Has no empty-queue case, so popping an empty queue raises; this control '
              'is refuted by an exception.'),
-            ('pop-on-empty-unobserved', "Skips a pop on an empty queue without recording ('empty',), so it "
-             'returns one observation too few.'),
+            ('pop-on-empty-unobserved', "Skips every pop on an empty queue without recording ('empty',), so it "
+             'returns one observation too few for each such pop.'),
         ),
         'sources': ('J. W. J. Williams, Algorithm 232: Heapsort, Communications of the ACM 7(6), 1964.',
                     'T. H. Cormen, C. E. Leiserson, R. L. Rivest, C. Stein, Introduction to Algorithms, '
