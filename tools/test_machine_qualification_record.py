@@ -32,6 +32,8 @@ ENV = {"cpu": "synthetic", "logical_cpus": 2, "pinned_cpu": 1, "recorder_cpus": 
        "load_average_start": [0.0, 0.0, 0.0], "load_average_end": [0.0, 0.0, 0.0],
        "compile_flags": {"baselines_and_controls": list(record.COMPILE_FLAGS), "harness": list(record.LINK_FLAGS)}}
 SOURCES = {"record.py": "0" * 64}
+# The analyser's own disclaimer, true of an analysis-only report and false of a campaign, which did time something.
+ANALYSIS_ONLY_NONCLAIM = "no measurement, timing or execution was performed here"
 
 
 def _observed(frozen: dict, ratio) -> dict:
@@ -173,7 +175,7 @@ class CommittedCampaigns(unittest.TestCase):
                 self.assertEqual(summary["schema"], record.SCHEMA)
                 self.assertEqual(_withholding_problems(summary), [])
                 self.assertEqual((path.parent / "summary.md").read_text(), record.table(summary))
-                self.assertNotIn("no measurement, timing or execution was performed here", summary["nonclaims"])
+                self.assertNotIn(ANALYSIS_ONLY_NONCLAIM, json.dumps(summary))
 
     def test_the_rule_check_catches_an_unlabelled_or_classified_readout(self):
         summary = json.loads(next((ROOT / "test-data" / "machine-code" / "performance").glob("*/summary.json"))
@@ -237,20 +239,24 @@ def _paths(value, path=()):
 
 
 def _report_problems(report: dict) -> list:
-    """Ways a saved report breaks the rule: it must be a campaign report carrying its mode's calibration decision; a
-    kernel's report in an uncalibrated mode has no classification but `withheld` or `invalid` and no ratio outside
+    """Ways a saved report breaks the rule: it must be a campaign report carrying its mode's calibration decision,
+    with no part of an analysis-only report (its schema or its nonclaims) anywhere inside it; a kernel's report in an
+    uncalibrated mode has no classification but `withheld` or `invalid` and no ratio outside
     `uncalibrated_observation`, which itself has no classification; in a calibrated mode, no uncalibrated
     observation."""
     name = report.get("plan_id")
     schema = getattr(record, "REPORT_SCHEMA", None)
     if report.get("schema") != schema or type(report.get("mode_calibrated")) is not bool:
         return [f"{name}: not a campaign report carrying its mode's calibration decision"]
+    text = json.dumps(report)
+    problems = [f"{name}: carries the analysis-only report's {part}"
+                for part, mark in (("schema", performance.REPORT_SCHEMA), ("nonclaims", ANALYSIS_ONLY_NONCLAIM))
+                if mark in text]
     if report.get("role") != "kernel":
-        return []
+        return problems
     if report["mode_calibrated"]:
-        return ([f"{name}: uncalibrated observation in a calibrated mode"]
-                if "uncalibrated_observation" in report else [])
-    problems = []
+        return problems + ([f"{name}: uncalibrated observation in a calibrated mode"]
+                           if "uncalibrated_observation" in report else [])
     if report.get("classification") not in ("withheld", "invalid"):
         problems.append(f"{name}: classified in an uncalibrated mode")
     for path in _paths(report):
@@ -311,6 +317,11 @@ class SavedReports(unittest.TestCase):
                 self.assertTrue(_report_problems(planted))
         calibrated = self.saved[(SUBJECT["name"], "latency")]
         self.assertTrue(_report_problems(dict(calibrated, uncalibrated_observation={})))
+        # An analysis-only report embedded whole, as in a calibrated kernel's or any control's report, is caught.
+        for key in ((SUBJECT["name"], "latency"), ("control-null-copy", "throughput"),
+                    ("control-planted-imul8", "latency")):
+            with self.subTest(embedded=key):
+                self.assertTrue(_report_problems(dict(self.saved[key], analysis=self._replayed(key))))
 
     def test_campaign_reports_are_distinguishable_from_analysis_only_reports(self):
         for key, report in self.saved.items():
@@ -319,12 +330,13 @@ class SavedReports(unittest.TestCase):
                 self.assertNotEqual(report["schema"], performance.REPORT_SCHEMA)
                 self.assertEqual((report["campaign"], report["subject"], report["mode"]), ("c1", *key))
                 self.assertEqual(report["mode_calibrated"], self.summary["calibration"][key[1]]["calibrated"])
-                self.assertNotIn("no measurement, timing or execution was performed here", report["nonclaims"])
+                self.assertNotIn(ANALYSIS_ONLY_NONCLAIM, json.dumps(report))
+                self.assertNotIn(performance.REPORT_SCHEMA, json.dumps(report))
         alone = self._replayed((SUBJECT["name"], "latency"))
         self.assertEqual(alone["schema"], performance.REPORT_SCHEMA)
         self.assertFalse({"campaign", "mode_calibrated"} & set(alone))
-        self.assertIn("no measurement, timing or execution was performed here", alone["nonclaims"])
-        self.assertNotIn("no measurement, timing or execution was performed here", self.summary["nonclaims"])
+        self.assertIn(ANALYSIS_ONLY_NONCLAIM, alone["nonclaims"])
+        self.assertNotIn(ANALYSIS_ONLY_NONCLAIM, json.dumps(self.summary))
 
     def test_every_saved_report_replays_from_its_saved_plan_and_rows(self):
         for key, report in self.saved.items():

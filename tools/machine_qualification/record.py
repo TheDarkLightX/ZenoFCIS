@@ -101,9 +101,10 @@ NONCLAIMS = ("Measured by the recorder on the recording machine, its load, compi
              "recorder cannot establish, and a calibrated mode is calibrated for this run only. Not mean execution "
              "time, application savings, instruction latency, amortization, universal optimality or a portable "
              "speedup claim.")
-# What a saved report copies from its comparison's analysis: identity always; the computed values (every ratio, the
-# interval and the classification's inputs) in full, or, for a kernel in an uncalibrated mode, only under
-# `uncalibrated_observation`. Any other field the analysis carries is not copied into a withheld report.
+# What a saved report copies from its comparison's analysis: identity always, at the top level; the computed values
+# (every ratio, the interval and the classification's inputs) under `analysis` with the classification, or, for a
+# kernel in an uncalibrated mode, only under `uncalibrated_observation`. Nothing else is copied: in particular not the
+# analyser's schema, authority or nonclaims, which describe an analysis-only report, not a campaign result.
 IDENTITY_FIELDS = ("plan_id", "plan_sha256", "observations_sha256", "candidate", "baseline", "baseline_label")
 OBSERVED_FIELDS = ("metric", "pair_ratios", "session_summaries", "point_estimate", "comparisons", "family_alpha",
                    "practical_margin", "interval")
@@ -508,8 +509,8 @@ def calibrate(reports: dict, modes) -> dict:
 def campaign_report(campaign: str, name: str, mode: str, analysis: dict, calibrated: bool) -> dict:
     """The saved report of one comparison, once its mode's calibration is decided, with that decision attached.
 
-    A control keeps its analysis and classification, which are the calibration check. A kernel keeps them only in a
-    calibrated mode; in an uncalibrated mode its classification is `withheld` and its computed values appear only
+    A control keeps its computed values and classification, which are the calibration check. A kernel keeps them only
+    in a calibrated mode; in an uncalibrated mode its classification is `withheld` and its computed values appear only
     under `uncalibrated_observation`. An invalid comparison keeps only its reasons.
     """
     role = "control" if name in CONTROLS else "kernel"
@@ -524,7 +525,8 @@ def campaign_report(campaign: str, name: str, mode: str, analysis: dict, calibra
     if role == "kernel" and not calibrated:
         return dict(report, classification="withheld", reason=WITHHELD_REASON,
                     uncalibrated_observation={field: analysis[field] for field in OBSERVED_FIELDS})
-    return dict(report, classification=analysis["classification"], analysis=analysis)
+    return dict(report, classification=analysis["classification"],
+                analysis={field: analysis[field] for field in (*OBSERVED_FIELDS, "classification")})
 
 
 def summarise(subjects, skipped, builds, reports, modes, calls, seed, comparisons, env, failures, *, date,
