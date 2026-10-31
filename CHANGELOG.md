@@ -35,8 +35,9 @@ embedded in ZenoFCIS values.
 - Add a paired timing recorder with calibration controls for x86 kernels
   (`tools/machine_qualification/record.py`). It supplies rows to the frozen
   paired-ratio analysis of 2.7, interleaves a byte-identical null control and
-  a planted slowdown with the kernels, and withholds every classification in
-  a mode whose controls do not pass.
+  a planted slowdown with the kernels, and withholds every kernel
+  classification, in its summary and in every saved per-comparison report,
+  in a mode whose controls do not pass.
 - Not qualified: native RV64I execution, timing beyond the host, load,
   compiler and call ABI of a recorded campaign, optimality beyond each
   stated scope, and admission of any catalogue entry.

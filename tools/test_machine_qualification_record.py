@@ -32,6 +32,8 @@ ENV = {"cpu": "synthetic", "logical_cpus": 2, "pinned_cpu": 1, "recorder_cpus": 
        "load_average_start": [0.0, 0.0, 0.0], "load_average_end": [0.0, 0.0, 0.0],
        "compile_flags": {"baselines_and_controls": list(record.COMPILE_FLAGS), "harness": list(record.LINK_FLAGS)}}
 SOURCES = {"record.py": "0" * 64}
+# The analyser's own disclaimer, true of an analysis-only report and false of a campaign, which did time something.
+ANALYSIS_ONLY_NONCLAIM = "no measurement, timing or execution was performed here"
 
 
 def _observed(frozen: dict, ratio) -> dict:
@@ -173,6 +175,7 @@ class CommittedCampaigns(unittest.TestCase):
                 self.assertEqual(summary["schema"], record.SCHEMA)
                 self.assertEqual(_withholding_problems(summary), [])
                 self.assertEqual((path.parent / "summary.md").read_text(), record.table(summary))
+                self.assertNotIn(ANALYSIS_ONLY_NONCLAIM, json.dumps(summary))
 
     def test_the_rule_check_catches_an_unlabelled_or_classified_readout(self):
         summary = json.loads(next((ROOT / "test-data" / "machine-code" / "performance").glob("*/summary.json"))
@@ -187,6 +190,216 @@ class CommittedCampaigns(unittest.TestCase):
         calibrated = _summary(self, _classes())
         calibrated["kernels"][0]["latency"]["uncalibrated_observation"] = {"point": "1", "interval": None}
         self.assertEqual(len(_withholding_problems(calibrated)), 1)
+
+
+# Pair ratio per (comparison, mode) for a synthetic campaign: latency is calibrated; throughput is not, because the
+# null control regresses there.
+SYNTHETIC = {("control-null-copy", "latency"): Fraction(1), ("control-planted-imul8", "latency"): Fraction(3, 2),
+             ("control-null-copy", "throughput"): Fraction(2), ("control-planted-imul8", "throughput"): Fraction(3, 2),
+             (SUBJECT["name"], "latency"): Fraction(1, 2), (SUBJECT["name"], "throughput"): Fraction(1, 2)}
+# Fields that carry a classification or a ratio; in an uncalibrated mode a kernel's saved report may hold them only
+# under `uncalibrated_observation` (a top-level `classification` of `withheld` or `invalid` excepted).
+RATIO_FIELDS = {"classification", "analysis", "point", "point_estimate", "interval", "pair_ratios", "session_summaries"}
+
+
+def _synthetic_build(gcc, work, *_):
+    """A stand-in for a built pair binary: a file whose digest the recorder rechecks after each session."""
+    work.mkdir(mode=0o700)
+    (work / "pair").write_bytes(work.name.encode())
+    return {"binary": work / "pair", "expected": b"", "baseline_c": "synthetic"}
+
+
+def _synthetic_session(binary, mode, calls, orders, cpu, realtime=False):
+    ratio = SYNTHETIC[(binary.parent.name, mode)]
+    return {"pid": 1000, "unchanged": True, "pairs": [[int(1_000_000 * ratio), 1_000_000, True] for _ in orders]}
+
+
+def _synthetic_campaign(out: Path, session=_synthetic_session) -> dict:
+    """record() with its real plans, analysis and persistence, but synthetic builds and session times: no host
+    requirement and no speed claim."""
+    with patch.object(record.bench, "unsupported_host", return_value=None), \
+            patch.object(record.bench, "compiler", return_value=("gcc", None)), \
+            patch.object(record, "environment", return_value=dict(ENV)), \
+            patch.object(record, "_subjects", return_value=([SUBJECT], [])), \
+            patch.object(record, "build_kernel", _synthetic_build), \
+            patch.object(record, "build_control", _synthetic_build), \
+            patch.object(record, "_session", session):
+        return record.record([LIBRARY], out, calls=10_000, seed=1)
+
+
+def _paths(value, path=()):
+    """The key path of every object member in a JSON value."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield path + (key,)
+            yield from _paths(item, path + (key,))
+    elif isinstance(value, list):
+        for item in value:
+            yield from _paths(item, path)
+
+
+def _report_problems(report: dict) -> list:
+    """Ways a saved report breaks the rule: it must be a campaign report carrying its mode's calibration decision,
+    with no part of an analysis-only report (its schema or its nonclaims) anywhere inside it; a kernel's report in an
+    uncalibrated mode has no classification but `withheld` or `invalid` and no ratio outside
+    `uncalibrated_observation`, which itself has no classification; in a calibrated mode, no uncalibrated
+    observation."""
+    name = report.get("plan_id")
+    schema = getattr(record, "REPORT_SCHEMA", None)
+    if report.get("schema") != schema or type(report.get("mode_calibrated")) is not bool:
+        return [f"{name}: not a campaign report carrying its mode's calibration decision"]
+    text = json.dumps(report)
+    problems = [f"{name}: carries the analysis-only report's {part}"
+                for part, mark in (("schema", performance.REPORT_SCHEMA), ("nonclaims", ANALYSIS_ONLY_NONCLAIM))
+                if mark in text]
+    if report.get("role") != "kernel":
+        return problems
+    if report["mode_calibrated"]:
+        return problems + ([f"{name}: uncalibrated observation in a calibrated mode"]
+                           if "uncalibrated_observation" in report else [])
+    if report.get("classification") not in ("withheld", "invalid"):
+        problems.append(f"{name}: classified in an uncalibrated mode")
+    for path in _paths(report):
+        if path[0] == "uncalibrated_observation":
+            if path[-1] == "classification":
+                problems.append(f"{name}: classification inside the uncalibrated observation")
+        elif path[-1] in RATIO_FIELDS and path != ("classification",):
+            problems.append(f"{name}: unlabelled {'.'.join(path)} in an uncalibrated mode")
+    return problems
+
+
+class SavedReports(unittest.TestCase):
+    """The per-comparison reports a campaign saves, under synthetic session times, so this runs on every host."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.out = Path(cls.temp.name) / "campaign"
+        cls.summary = _synthetic_campaign(cls.out)
+        cls.keys = [(name, mode) for name in (SUBJECT["name"], *record.CONTROLS) for mode in record.MODES]
+        cls.saved = {key: json.loads((cls.out / "reports" / f"c1.{key[0]}.{key[1]}.json").read_text())
+                     for key in cls.keys}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.temp.cleanup()
+
+    def _replayed(self, key) -> dict:
+        frozen = json.loads((self.out / "plans" / f"c1.{key[0]}.{key[1]}.json").read_text())
+        observations = json.loads((self.out / "observations" / f"c1.{key[0]}.{key[1]}.json").read_text())
+        return performance.analyze(frozen, observations)
+
+    def test_the_fixture_has_one_calibrated_and_one_uncalibrated_mode(self):
+        self.assertEqual(self.summary["status"], "uncalibrated")
+        self.assertTrue(self.summary["calibration"]["latency"]["calibrated"])
+        self.assertFalse(self.summary["calibration"]["throughput"]["calibrated"])
+        self.assertEqual(sorted(path.name for path in (self.out / "reports").iterdir()),
+                         sorted(f"c1.{name}.{mode}.json" for name, mode in self.keys))
+
+    def test_no_saved_report_classifies_or_shows_an_unlabelled_ratio_in_an_uncalibrated_mode(self):
+        self.assertEqual([problem for report in self.saved.values() for problem in _report_problems(report)], [])
+        withheld = self.saved[(SUBJECT["name"], "throughput")]
+        self.assertEqual((withheld["classification"], withheld["mode_calibrated"]), ("withheld", False))
+        self.assertEqual(Fraction(withheld["uncalibrated_observation"]["point_estimate"]["exact"]), Fraction(1, 2))
+        classified = self.saved[(SUBJECT["name"], "latency")]
+        self.assertEqual((classified["classification"], classified["mode_calibrated"]), ("improved", True))
+        self.assertEqual(classified["analysis"]["classification"], "improved")
+
+    def test_the_rule_check_catches_a_classified_or_unlabelled_saved_report(self):
+        withheld = self.saved[(SUBJECT["name"], "throughput")]
+        observed = withheld["uncalibrated_observation"]
+        analysis = self._replayed((SUBJECT["name"], "throughput"))
+        for planted in (dict(withheld, classification="improved"), dict(withheld, analysis=analysis),
+                        dict(withheld, point_estimate=observed["point_estimate"]),
+                        dict(withheld, uncalibrated_observation=dict(observed, classification="improved")),
+                        dict(withheld, mode_calibrated=None), analysis):
+            with self.subTest(planted=sorted(planted)):
+                self.assertTrue(_report_problems(planted))
+        calibrated = self.saved[(SUBJECT["name"], "latency")]
+        self.assertTrue(_report_problems(dict(calibrated, uncalibrated_observation={})))
+        # An analysis-only report embedded whole, as in a calibrated kernel's or any control's report, is caught.
+        for key in ((SUBJECT["name"], "latency"), ("control-null-copy", "throughput"),
+                    ("control-planted-imul8", "latency")):
+            with self.subTest(embedded=key):
+                self.assertTrue(_report_problems(dict(self.saved[key], analysis=self._replayed(key))))
+
+    def test_campaign_reports_are_distinguishable_from_analysis_only_reports(self):
+        for key, report in self.saved.items():
+            with self.subTest(comparison=key):
+                self.assertEqual(report["schema"], record.REPORT_SCHEMA)
+                self.assertNotEqual(report["schema"], performance.REPORT_SCHEMA)
+                self.assertEqual((report["campaign"], report["subject"], report["mode"]), ("c1", *key))
+                self.assertEqual(report["mode_calibrated"], self.summary["calibration"][key[1]]["calibrated"])
+                self.assertNotIn(ANALYSIS_ONLY_NONCLAIM, json.dumps(report))
+                self.assertNotIn(performance.REPORT_SCHEMA, json.dumps(report))
+        alone = self._replayed((SUBJECT["name"], "latency"))
+        self.assertEqual(alone["schema"], performance.REPORT_SCHEMA)
+        self.assertFalse({"campaign", "mode_calibrated"} & set(alone))
+        self.assertIn(ANALYSIS_ONLY_NONCLAIM, alone["nonclaims"])
+        self.assertNotIn(ANALYSIS_ONLY_NONCLAIM, json.dumps(self.summary))
+
+    def test_every_saved_report_replays_from_its_saved_plan_and_rows(self):
+        for key, report in self.saved.items():
+            with self.subTest(comparison=key):
+                analysis = self._replayed(key)
+                calibrated = self.summary["calibration"][key[1]]["calibrated"]
+                self.assertEqual(report, record.campaign_report("c1", *key, analysis, calibrated))
+                self.assertEqual(report["observations_sha256"], analysis["observations_sha256"])
+        analysis = self._replayed((SUBJECT["name"], "throughput"))
+        self.assertEqual(self.saved[(SUBJECT["name"], "throughput")]["uncalibrated_observation"],
+                         {field: analysis[field] for field in record.OBSERVED_FIELDS})
+        # A field the analysis adds later must be placed deliberately, not carried into a withheld report unseen.
+        self.assertLessEqual(set(analysis), {*record.IDENTITY_FIELDS, *record.OBSERVED_FIELDS, "classification",
+                                             "schema", "authority", "status", "nonclaims"})
+
+    def test_control_reports_keep_their_classification_as_the_calibration_check(self):
+        for mode in record.MODES:
+            for name in record.CONTROLS:
+                with self.subTest(control=name, mode=mode):
+                    report = self.saved[(name, mode)]
+                    summary = self.summary["calibration"][mode]["controls"][name]
+                    self.assertEqual(report["role"], "control")
+                    self.assertEqual(report["classification"], summary["classification"])
+                    self.assertEqual(report["control"], {"expected": record.EXPECTED_CONTROL[name],
+                                                         "passed": summary["classification"]
+                                                         == record.EXPECTED_CONTROL[name]})
+        self.assertFalse(self.saved[("control-null-copy", "throughput")]["control"]["passed"])
+
+    def test_saved_reports_agree_with_the_summary(self):
+        line = self.summary["kernels"][0]
+        for mode in record.MODES:
+            with self.subTest(mode=mode):
+                report = self.saved[(SUBJECT["name"], mode)]
+                self.assertEqual(report["classification"], line[mode]["classification"])
+                self.assertEqual(report["observations_sha256"], line[mode]["observations_sha256"])
+
+    def test_an_invalid_comparison_keeps_only_its_reasons(self):
+        def disagreeing(binary, mode, *rest):  # the kernel's two arms fold to different values in every pair
+            value = _synthetic_session(binary, mode, *rest)
+            if binary.parent.name == SUBJECT["name"]:
+                value["pairs"] = [[candidate, baseline, False] for candidate, baseline, _ in value["pairs"]]
+            return value
+
+        with tempfile.TemporaryDirectory() as temp:
+            out = Path(temp) / "campaign"
+            summary = _synthetic_campaign(out, disagreeing)
+            self.assertEqual(summary["status"], "invalid")
+            for mode in record.MODES:
+                with self.subTest(mode=mode):
+                    report = json.loads((out / "reports" / f"c1.{SUBJECT['name']}.{mode}.json").read_text())
+                    self.assertEqual((report["status"], report["classification"]), ("invalid", "invalid"))
+                    self.assertTrue(report["reasons"])
+                    self.assertFalse({"analysis", "uncalibrated_observation"} & set(report))
+                    self.assertEqual(_report_problems(report), [])
+
+    def test_no_report_is_written_before_calibration_is_decided(self):
+        with tempfile.TemporaryDirectory() as temp, \
+                patch.object(record, "summarise", side_effect=RuntimeError("calibration not decided")):
+            out = Path(temp) / "campaign"
+            with self.assertRaisesRegex(RuntimeError, "calibration not decided"):
+                _synthetic_campaign(out)
+            self.assertEqual(len(list((out / "observations").iterdir())), len(self.keys))
+            self.assertEqual(list((out / "reports").iterdir()), [])
 
 
 class Refusals(unittest.TestCase):
@@ -246,9 +459,13 @@ class Campaign(unittest.TestCase):
             self.assertEqual(observations["plan_sha256"], digest)
             self.assertEqual(len(observations["rows"]), performance.SESSIONS * performance.PAIRS)
             self.assertTrue(all(row["outputs_agreed"] and row["artifact_unchanged"] for row in observations["rows"]))
+            analysis = performance.analyze(frozen, observations)
+            self.assertEqual(analysis["status"], "valid")
+            _, name, mode = plan_id.split(".")
             report = json.loads((self.out / "reports" / f"{plan_id}.json").read_text())
-            self.assertEqual(report, performance.analyze(frozen, observations))
-            self.assertEqual(report["status"], "valid")
+            self.assertEqual(report, record.campaign_report(
+                campaign["campaign"], name, mode, analysis, self.summary["calibration"][mode]["calibrated"]))
+            self.assertEqual(_report_problems(report), [])
 
     def test_sessions_are_separate_processes(self):
         observations = json.loads((self.out / "observations" / "c11.add64-x86.latency.json").read_text())
@@ -278,9 +495,10 @@ class Campaign(unittest.TestCase):
 
     def test_an_uncalibrated_mode_withholds_its_classifications(self):
         reports = {}
-        for path in (self.out / "reports").glob("*.json"):
-            value = json.loads(path.read_text())
-            reports[tuple(value["plan_id"].split(".")[1:])] = value
+        for path in (self.out / "plans").glob("*.json"):
+            frozen = json.loads(path.read_text())
+            observations = json.loads((self.out / "observations" / path.name).read_text())
+            reports[tuple(frozen["plan_id"].split(".")[1:])] = performance.analyze(frozen, observations)
         null = dict(reports[("control-null-copy", "latency")], classification="inconclusive")
         reports[("control-null-copy", "latency")] = null
         subjects = [{"name": "add64-x86", "problem": {"target": "x86_64-sysv-register/2"}, "code": b"\x00",
