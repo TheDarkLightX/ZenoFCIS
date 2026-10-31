@@ -375,8 +375,73 @@ class PluginGoals(unittest.TestCase):
         self.assertIn('all 800 cases', row['evidence'][0]['scope'])
 
 
+def listed_palette(change, write=None, remove=()):
+    """(rows, source status) of a palette listing whose only palette is x86-rightmost-bits after `change`, written
+    by `write` (canonical JSON by default), over the kernel library without the entries named in `remove`."""
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp) / 'machine-code'
+        shutil.copytree(catalogue.MACHINE / 'kernels', root / 'kernels')
+        for name in remove:
+            (root / 'kernels' / f'{name}.json').unlink()
+        (root / 'palettes').mkdir()
+        source = catalogue.MACHINE / 'palettes' / 'x86-rightmost-bits.json'
+        value = json.loads(source.read_text())
+        change(value)
+        (root / 'palettes' / source.name).write_bytes(write(value) if write else palettes.canonical(value) + b'\n')
+        with patch.object(catalogue, 'MACHINE', root), patch.object(catalogue, 'REPOSITORY', Path(temp)):
+            return catalogue.entries(['palette'])
+
+
 class PaletteLibraryDrift(unittest.TestCase):
     """A palette's reached and below counts name every library cost that changed since it was measured."""
+
+    def test_a_drifted_outcome_is_still_checked_against_the_cost_it_records(self):
+        """An outcome whose library cost changed since, or whose entry is gone, still passes the palette tool's
+        outcome check against the library cost it records, or its file is refused (not merely stale)."""
+        def drifted(edit, remove=()):
+            def change(value):
+                outcome = value['measured']['outcomes'][0]  # abs-x86, none-within-budget at 11 bytes, 3 instructions
+                self.assertEqual(outcome['problem'], 'abs-x86')
+                if not remove:  # drift by a recorded cost that the library entry no longer has
+                    outcome['library_cost'] = dict(outcome['library_cost'], bytes=outcome['library_cost']['bytes'] + 1)
+                edit(value['measured']['outcomes'], outcome)
+            return listed_palette(change, remove=remove)
+
+        def found(status, bytes_delta, instructions_delta):
+            def edit(outcomes, outcome):
+                cost = outcome['library_cost']
+                outcome.update(status=status, found_cost={'bytes': cost['bytes'] + bytes_delta,
+                                                          'instructions': cost['instructions'] + instructions_delta})
+            return edit
+
+        def junk(outcomes, outcome):
+            outcome.update(status='no-such-status', proposed=-7, junk=1)
+
+        for label, edit, remove, reason in (
+                ('fields outside the closed schema', junk, (), 'outcome fields differ from the closed schema'),
+                ('an unknown status', lambda outcomes, outcome: outcome.update(status='no-such-status'), (),
+                 'unknown status'),
+                ('a status its recorded costs contradict', found('below-library-cost', 0, 0), (),
+                 'status disagrees with the found and library costs'),
+                ('a repeated outcome', lambda outcomes, outcome: outcomes.append(copy.deepcopy(outcome)), (),
+                 'repeated'),
+                ('a gone entry and a status no cost order allows', found('below-library-cost', 1, 1), ('abs-x86',),
+                 'status disagrees with the found and library costs')):
+            with self.subTest(label):
+                rows, status = drifted(edit, remove)
+                self.assertEqual(rows, [])
+                [refused] = status['palettes']['refused_files']
+                self.assertIn(reason, refused['reason'])
+        # Controls: a drifted outcome that its own record does not contradict stays a stale item without counts.
+        # When the entry is gone its objective is unknown, so a status that one of the two cost orders gives passes.
+        for label, edit, remove in (('a changed cost', lambda outcomes, outcome: None, ()),
+                                    ('a gone entry', found('below-library-cost', -1, 1), ('abs-x86',))):
+            with self.subTest(label):
+                rows, status = drifted(edit, remove)
+                self.assertEqual(status['palettes'], {'status': 'loaded', 'refused_files': []})
+                [row] = rows
+                self.assertEqual((row['evidence'][0]['state'], row['links']['library_drift'], row['links']['reached']),
+                                 ('stale', ['abs-x86'], None))
 
     def test_the_committed_palettes_match_the_current_library_costs(self):
         rows = catalogue.entries(['palette'])[0]
@@ -419,17 +484,34 @@ class PaletteValidation(unittest.TestCase):
     """A palette observation its own validator refuses is refused, never counted (review finding F4)."""
 
     def listed(self, change, write=None):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp) / 'machine-code'
-            shutil.copytree(catalogue.MACHINE / 'kernels', root / 'kernels')
-            (root / 'palettes').mkdir()
-            source = catalogue.MACHINE / 'palettes' / 'x86-rightmost-bits.json'
-            value = json.loads(source.read_text())
-            change(value)
-            (root / 'palettes' / source.name).write_bytes(
-                write(value) if write else palettes.canonical(value) + b'\n')
-            with patch.object(catalogue, 'MACHINE', root), patch.object(catalogue, 'REPOSITORY', Path(temp)):
-                return catalogue.entries(['palette'])
+        return listed_palette(change, write)
+
+    def test_a_kernel_file_the_palette_tool_cannot_read_refuses_every_palette_and_is_named(self):
+        """The palette tool validates each palette against the whole kernel library, so one kernel file it cannot
+        read refuses every palette; the reason names that file instead of reading as a malformed palette."""
+        def broken_json(folder):
+            (folder / 'zz-broken.json').write_text('{"name": "zz-broken"\n')
+        def symlinked(folder):
+            os.symlink(folder / 'abs-x86.json', folder / 'zz-broken.json')
+        def without_problem(folder):
+            (folder / 'zz-broken.json').write_text('{"name": "zz-broken"}')
+        for label, plant, error in (('invalid JSON', broken_json, 'JSONDecodeError'),
+                                    ('a symlinked file', symlinked, 'PaletteRefused'),
+                                    ('no problem field', without_problem, 'KeyError')):
+            with self.subTest(label), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp) / 'machine-code'
+                shutil.copytree(catalogue.MACHINE / 'kernels', root / 'kernels')
+                shutil.copytree(catalogue.MACHINE / 'palettes', root / 'palettes')
+                plant(root / 'kernels')
+                with patch.object(catalogue, 'MACHINE', root), patch.object(catalogue, 'REPOSITORY', Path(temp)):
+                    rows, status = catalogue.entries(['palette'])
+                self.assertEqual(rows, [])
+                self.assertEqual(status['palettes']['status'], 'loaded')
+                refused = status['palettes']['refused_files']
+                self.assertEqual(len(refused), 10)
+                for item in refused:
+                    self.assertIn('palette validation reads the whole kernel library; '
+                                  f'machine-code/kernels/zz-broken.json: {error}', item['reason'])
 
     def test_the_committed_palettes_pass_their_own_validator(self):
         rows, status = catalogue.entries(['palette'])
@@ -468,17 +550,59 @@ class TimingReadouts(unittest.TestCase):
         cls.performance = catalogue._machine_module('machine_qualification.performance')
         cls.recorder = catalogue._machine_module('machine_qualification.record')
 
+    def timing(self, summary, kernels=False):
+        """(timing, refused files) with `summary` as the only campaign (a function plants its summary.json path
+        itself), or with `kernels` the kernel listing (rows, source status) over the abs-x86 kernel file alone."""
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / 'machine-code'
+            folder = root / 'performance' / 'campaign'
+            folder.mkdir(parents=True)
+            if callable(summary):
+                summary(folder / 'summary.json')
+            else:
+                (folder / 'summary.json').write_text(json.dumps(summary))
+            if kernels:
+                (root / 'kernels').mkdir()
+                shutil.copyfile(catalogue.MACHINE / 'kernels' / 'abs-x86.json', root / 'kernels' / 'abs-x86.json')
+            with patch.object(catalogue, 'MACHINE', root), patch.object(catalogue, 'REPOSITORY', Path(temp)):
+                return catalogue.entries(['kernel']) if kernels else catalogue._timing()
+
     def listed(self, summary, kernel='abs-x86'):
         """(timing evidence of `kernel`, refused files) with `summary` as the only campaign."""
-        with tempfile.TemporaryDirectory() as temp:
-            folder = Path(temp) / 'machine-code' / 'performance' / 'campaign'
-            folder.mkdir(parents=True)
-            (folder / 'summary.json').write_text(json.dumps(summary))
-            with patch.object(catalogue, 'MACHINE', Path(temp) / 'machine-code'), \
-                    patch.object(catalogue, 'REPOSITORY', Path(temp)):
-                timing, refused = catalogue._timing()
+        timing, refused = self.timing(summary)
         code = bytes.fromhex(json.loads((catalogue.MACHINE / 'kernels' / f'{kernel}.json').read_text())['code_hex'])
         return catalogue._timing_evidence(kernel, code, timing, 'kernels'), refused
+
+    def test_a_malformed_summary_is_refused_alone_and_never_hides_the_kernels(self):
+        with_string = self.one()
+        with_string['kernels'].append('a string where a kernel line belongs')
+        infinite = self.calibrated()
+        infinite['kernels'][0]['latency']['point'] = float('inf')  # written as the JSON constant Infinity
+        no_environment = self.one()
+        del no_environment['environment']
+        no_name = self.one()
+        del no_name['kernels'][0]['kernel']
+        too_deep = '[' * 100_000 + ']' * 100_000
+        for label, summary in (('a string among the kernel lines', with_string),
+                               ('an infinite calibrated point', infinite), ('a top-level array', [self.one()]),
+                               ('no environment', no_environment), ('a kernel line without its name', no_name),
+                               ('a directory in its place', lambda path: path.mkdir()),
+                               ('nesting too deep to parse', lambda path: path.write_text(too_deep))):
+            with self.subTest(label):
+                rows, status = self.timing(summary, kernels=True)
+                self.assertEqual(status['kernels']['status'], 'loaded')
+                self.assertEqual([item['file'] for item in status['kernels']['refused_files']],
+                                 ['machine-code/performance/campaign/summary.json'])
+                self.assertEqual([row['id'] for row in rows], ['kernel:abs-x86'])
+                self.assertEqual([item['state'] for item in rows[0]['evidence']], ['decoded-machine-checked'])
+
+    def test_a_summary_refused_on_a_later_line_uses_none_of_its_lines(self):
+        value = copy.deepcopy(self.summary)
+        self.assertGreater(len(value['kernels']), 1)
+        del value['kernels'][-1]['code_sha256']
+        timing, refused = self.timing(value)
+        self.assertEqual(timing, {})
+        self.assertEqual([item['file'] for item in refused], ['machine-code/performance/campaign/summary.json'])
 
     def one(self, kernel='abs-x86'):
         value = copy.deepcopy(self.summary)

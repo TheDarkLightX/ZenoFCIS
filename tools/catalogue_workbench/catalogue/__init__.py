@@ -16,7 +16,9 @@ re-establishes their evidence, and every evidence item names its basis:
   with its date and any drift since it was recorded (checker or recorder sources, and for palettes the library
   costs). A palette must pass the palette tool's own validation and a timing summary its own controls and
   intervals, or its file is refused; a palette measured against library costs that changed since is stale and
-  shows no counts, and a timing mode is shown classified only when both of its controls passed;
+  shows no counts, though each drifted outcome must still pass the outcome check against the cost it records (a
+  gone entry's target, shape and objective excepted), and a timing mode is shown classified only when both of its
+  controls passed;
 - declared: what an entry is, not evidence that it is correct (composition operators).
 A recheck that does not pass turns its item into `refuted`, `not-established` or `stale`, with the reason. Only
 items in a strong state with basis rechecked-now or bound-record count toward syllabus coverage, and only from
@@ -28,8 +30,9 @@ and `recheck` also runs a kernel natively. `cli.py record-checks --verify` rerun
 the acceptance scenario runs it, so a committed record that a fresh run contradicts fails acceptance.
 
 A source that cannot be read is reported in the source status, file by file where possible, and never hides the
-other sources. Appearing here confers no authority: the index never admits, publishes or ranks anything, and a
-missing fact stays unknown.
+other sources, except that a kernel file the palette tool cannot read refuses every palette, because that tool
+validates each palette against the whole kernel library. Appearing here confers no authority: the index never
+admits, publishes or ranks anything, and a missing fact stays unknown.
 
 Sources:
 - registered goals and composition operators: core.engine (closed finite grammar, whole-plan finite checks)
@@ -269,8 +272,9 @@ def _idiom_modules(idioms):
 
 RECORD_SECONDS = 1800
 # Run as `python -B -X pycache_prefix=EMPTY_DIR -c _RECORD_PROCESS WORKBENCH CATALOGUE_FILE RESULT_FILE`. The empty
-# bytecode cache makes every module load from its source file, and the wrapped loader notes the SHA-256 of the
-# source bytes it reads, before any checker is imported; a file read twice with different bytes is marked so.
+# bytecode cache makes every module the source-file loader imports, the checkers among them, load from its source
+# file rather than cached bytecode (frozen and extension modules aside), and the wrapped loader notes the SHA-256 of
+# the source bytes it reads, before any checker is imported; a file read twice with different bytes is marked so.
 _RECORD_PROCESS = r'''
 import hashlib
 import importlib.machinery
@@ -305,7 +309,7 @@ Path(sys.argv[3]).write_text(json.dumps(result))
 
 def record_checks():
     """Run every slow check now in a fresh Python process and return the record that binds each result to the exact
-    bytes it read, the checker files included: that process loads every Python module from its source file and
+    bytes it read, the checker files included: that process loads every checker module from its source file and
     notes the bytes it loaded, and the record is refused when a checker file on disk differs from what ran (changed
     after that process loaded it)."""
     with tempfile.TemporaryDirectory(prefix='zeno-catalogue-record-') as work:
@@ -702,6 +706,21 @@ def _readout_contradiction(readout, may_classify, margin):
     return _interval_contradiction(readout, margin)
 
 
+def _timing_shape(value):
+    """Why a timing summary lacks the shape of a field the index reads outside its readouts, or None."""
+    if type(value) is not dict:
+        return 'a timing summary is a JSON object'
+    if value.get('schema') != TIMING_SCHEMA:
+        return 'unsupported timing campaign schema'
+    environment, kernels = value.get('environment'), value.get('kernels')
+    if type(environment) is not dict or not all(type(environment.get(key)) is str for key in ('cpu', 'compiler')):
+        return 'environment must name its cpu and compiler'
+    if type(kernels) is not list or not all(type(line) is dict and type(line.get('kernel')) is str
+                                            and type(line.get('code_sha256')) is str for line in kernels):
+        return 'kernels must be a list of objects, each naming its kernel and code_sha256'
+    return None
+
+
 def _timing_contradiction(value, recorder, margin):
     """The first place where a timing summary's stored decisions contradict its own controls and intervals, or None.
     A mode is calibrated exactly when both of its controls are valid and classified as the recorder expects."""
@@ -759,8 +778,8 @@ def _timing_provenance(value, current):
 
 def _timing():
     """({code sha256: (readout line, campaign, path, provenance)}, refused files) for every committed timing
-    campaign, calibrated or not. A summary whose stored classification, calibration flag or status contradicts its
-    own controls or intervals is refused as a whole."""
+    campaign, calibrated or not. A summary that is malformed, or whose stored classification, calibration flag or
+    status contradicts its own controls or intervals, is refused as a whole and alone: none of its lines is used."""
     folder = MACHINE / 'performance'
     if not folder.is_dir():
         return {}, []
@@ -776,16 +795,21 @@ def _timing():
     for path in paths:
         try:
             value = _read_json(path)
-            if value.get('schema') != TIMING_SCHEMA:
-                raise CatalogueError('unsupported timing campaign schema')
+            problem = _timing_shape(value)
+            if problem:
+                raise CatalogueError(problem)
             problem = _timing_contradiction(value, recorder, margin)
             if problem:
                 raise CatalogueError('contradictory timing summary: ' + problem)
             provenance = _timing_provenance(value, current)
-            for line in value['kernels']:
-                found[line['code_sha256']] = (line, value, _relative(path), provenance)
-        except (CatalogueError, ValueError, KeyError, TypeError, ZeroDivisionError) as error:
+            lines = {line['code_sha256']: (line, value, _relative(path), provenance) for line in value['kernels']}
+        except (CatalogueError, OSError, ValueError, KeyError, TypeError, AttributeError, ArithmeticError,
+                RecursionError) as error:
+            # OSError: unreadable, or a directory in its place; ArithmeticError: an infinite JSON number as a point
+            # (OverflowError) or a zero division; RecursionError: nesting too deep to parse
             refused.append({'file': _relative(path), 'reason': f'{type(error).__name__}: {error}'[:300]})
+            continue
+        found.update(lines)
     return found, refused
 
 
@@ -1019,32 +1043,81 @@ def _idiom_evidence(result, value, command, basis):
 
 # ------------------------------------------------------------------------------------------------------- palettes
 
-def _library_cost(name, cache):
-    """The current cost of register-kernel library entry `name`, or None when it is absent or unreadable."""
-    if name not in cache:
+LIBRARY_READ_ERRORS = (ValueError, KeyError, TypeError, AttributeError, OSError)  # PaletteRefused is a ValueError
+
+
+def _library_file_failure(palettes, path):
+    """Why the palette tool's library reader cannot read kernel file `path`, or None: the same reads that
+    `palettes.library` makes of each file, used only to name the file it failed on."""
+    try:
+        value = palettes.read_json(path)
+        problem = value['problem']
+        {value['name']: (problem['target'], len(problem['inputs']),
+                         len(problem['outputs']) if 'outputs' in problem else 1, value['cost'], problem['objective'])}
+    except LIBRARY_READ_ERRORS as error:
+        return f'{type(error).__name__}: {error}'
+    return None
+
+
+def _palette_library(palettes, kernels):
+    """The kernel library as the palette tool reads it. Its validation of every palette reads the whole library,
+    so when the tool cannot read it, raises CatalogueError naming the first kernel file it cannot read."""
+    try:
+        return palettes.library(kernels)
+    except LIBRARY_READ_ERRORS as error:
+        for path in sorted(kernels.glob('*.json')):
+            failure = _library_file_failure(palettes, path)
+            if failure:
+                raise CatalogueError(f'palette validation reads the whole kernel library; '
+                                     f'{_relative(kernels)}/{path.name}: {failure}') from None
+        raise CatalogueError(f'palette validation reads the whole kernel library, which the palette tool cannot '
+                             f'read: {type(error).__name__}: {error}') from None
+
+
+def _drifted_outcome(palettes, value, outcome, known):
+    """Refuse an outcome whose library entry has another cost now, or is gone, when its own record contradicts it:
+    the palette tool's outcome check against the library cost the outcome records. A gone entry's target and shape
+    are taken to be the palette's, and its objective is unknown, so a status that either cost order gives passes.
+    `value` has passed the palette tool's validation without its drifted outcomes."""
+    name = outcome['problem']
+    if name in known:
+        entries = [dict(known[name], cost=outcome['library_cost'])]
+    else:
+        entries = [{'target': value['target'], 'inputs': value['inputs'], 'outputs': value['outputs'],
+                    'cost': outcome['library_cost'], 'objective': objective} for objective in ('bytes', 'instructions')]
+    refusals = []
+    for entry in entries:
         try:
-            value = _read_json(MACHINE / 'kernels' / f'{name}.json') if NAME.fullmatch(name) else None
-            cache[name] = value.get('cost') if isinstance(value, dict) else None
-        except (OSError, ValueError, CatalogueError):
-            cache[name] = None
-    return cache[name]
+            palettes._outcome(value, outcome, {name: entry}, value['measured']['budget'])
+            return
+        except palettes.PaletteRefused as error:
+            refusals.append(error)
+    raise refusals[0]
 
 
-def _palette_record(palettes, path, kernels):
+def _palette_record(palettes, path, kernels, known):
     """(palette record, library drift) when the file passes the palette tool's own reading and validation, read
-    strictly as its loader reads each file. Library drift names every outcome whose library entry has another cost
-    now or is gone; the rest of such a record must still validate. Raises PaletteRefused or CatalogueError."""
+    strictly as its loader reads each file, against `known`, the library as that tool reads it. Library drift names
+    every outcome whose library entry has another cost now or is gone; the rest of such a record must validate as it
+    is, and each drifted outcome against the library cost it records. Raises PaletteRefused or CatalogueError."""
     value = palettes.read_json(path)
     if path.read_bytes() != palettes.canonical(value) + b'\n':
         raise CatalogueError('not canonical JSON with one newline')
     if type(value) is not dict or value.get('name') != path.stem:
         raise CatalogueError('the file name differs from the palette name')
-    costs = {}
     outcomes = value['measured']['outcomes']
-    library_drift = sorted(o['problem'] for o in outcomes if _library_cost(o['problem'], costs) != o['library_cost'])
+    library_drift = sorted(o['problem'] for o in outcomes if (known.get(o['problem']) or {}).get('cost')
+                           != o['library_cost'])
     checked = copy.deepcopy(value)
     checked['measured']['outcomes'] = [o for o in outcomes if o['problem'] not in library_drift]
     palettes.validate(checked, kernels)  # schema, forms, and every remaining status against its found and library cost
+    seen = set()
+    for outcome in outcomes:
+        if outcome['problem'] in seen:
+            raise palettes.PaletteRefused(f'outcome for {outcome["problem"]} is repeated')
+        seen.add(outcome['problem'])
+        if outcome['problem'] in library_drift:
+            _drifted_outcome(palettes, value, outcome, known)
     return value, library_drift
 
 
@@ -1057,11 +1130,17 @@ def _palette_entries(verify, only=None, live=False):
     current = {path.name: _sha256(path.read_bytes())
                for path in sorted((REPOSITORY / 'tools' / 'machine_code').glob('*.py'))}
     rows, refused = [], []
+    try:
+        known, unreadable = _palette_library(palettes, MACHINE / 'kernels'), None
+    except CatalogueError as error:  # refuses every palette, each naming the kernel file
+        known, unreadable = None, str(error)
     for path in sorted(folder.glob('*.json')):
         if only not in (None, path.stem):
             continue
         try:
-            value, library_drift = _palette_record(palettes, path, MACHINE / 'kernels')
+            if unreadable:
+                raise CatalogueError(unreadable)
+            value, library_drift = _palette_record(palettes, path, MACHINE / 'kernels', known)
             measured = value['measured']
             outcomes = measured['outcomes']
             recorded = measured['checker_sources_sha256']
