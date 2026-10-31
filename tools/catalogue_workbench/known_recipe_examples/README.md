@@ -9,7 +9,7 @@ caller-controlled.
 ## What the result means
 
 - `example-agreement`: this invocation's actual semantic output equals the
-  independently hand-calculated expected fixture, preserving exact types.
+  independently calculated expected fixture, preserving exact types.
 - `example-mismatch`: actual execution differed from that fixture.
 - `source_changed`: a required source or imported adapter identity changed.
   `executed` explicitly records whether candidate execution had already occurred;
@@ -22,7 +22,7 @@ caller-controlled.
 `output` contains semantic observations; `raw_output` additionally retains
 implementation diagnostics (for example comparisons or relaxations). Those
 counters are not compared to the semantic reference and imply no runtime claim.
-`fixture.expected_reason` explains the independent hand calculation. Persistent
+`fixture.expected_reason` explains the independent calculation. Persistent
 range-sum explicitly executes build, assignment, and old/new version queries.
 The output's `projection` names the transparent semantic projection.
 
