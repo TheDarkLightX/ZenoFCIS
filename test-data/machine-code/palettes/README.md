@@ -82,7 +82,8 @@ not run natively.
 | `umax-x86` | `x86-carry-saturation` | `sub rdi,rsi; sbb rax,rax; or rax,rdi; add rax,rsi; adc rax,0` | 17 B, 5 I | 27 B, 8 I | not adopted: the 11-byte form is smaller |
 | `saturating-add-x86` | `x86-carry-saturation` | `add rdi,rsi; sbb rax,rax; or rax,rdi` | 10 B, 3 I | 13 B, 4 I | added as `saturating-add-sbb-x86`; the 2.7 entry stays |
 
-Before adoption the x86 kernels were timed against GCC's code and against the entries they replaced (see
-`docs/CATALOGUE_WORKBENCH_28.md`, calibrated paired timing): each was as fast as the entry it replaced or faster on
-that host. The remaining "below" outcome is `saturating-add-x86`, which keeps its 2.7 bytes beside the cheaper
-variant.
+Each adopted kernel is smaller, in bytes and in instructions, than the entry it replaced. The x86 kernels were also
+timed against GCC's code before adoption, in diagnostic campaigns that were uncalibrated and are not committed, so
+no speed ordering between a kernel and the entry it replaced is claimed (see `docs/CATALOGUE_WORKBENCH_28.md`,
+paired timing against GCC). The remaining "below" outcome is `saturating-add-x86`, which keeps its 2.7 bytes beside
+the cheaper variant.

@@ -852,7 +852,7 @@ environment, is not claimed; the emitted RV64 object keeps `e_flags = 0`.
 `tools/machine_qualification/performance.py` implements the qualification design's frozen paired-ratio analysis
 over measurements that someone else supplies. It runs, times and measures nothing, and it makes no measurement
 claim of its own. The 2.8 development tree adds a recorder that supplies such rows for library kernels, with null
-and planted controls; see [calibrated paired timing](CATALOGUE_WORKBENCH_28.md#calibrated-paired-timing).
+and planted controls; see [paired timing against GCC](CATALOGUE_WORKBENCH_28.md#paired-timing-against-gcc).
 
 ```sh
 python3 -B -m tools.machine_qualification.performance --plan PLAN.json --observations ROWS.json

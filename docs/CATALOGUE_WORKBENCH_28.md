@@ -221,12 +221,12 @@ Every entry was admitted only after:
 3. **native vectors** on an x86-64 host, for x86 entries (512 per kernel);
 4. `library add`, which replays the emitted artifact once more and never overwrites an entry.
 
-Before adoption the x86 replacements were timed against GCC's code and against the entries they replaced (see
-calibrated paired timing below; those readouts are uncalibrated observations): none was slower than the entry it
-replaced, and the old `umax-x86` was about 1.2 times slower than GCC's code in latency. Timing also showed the first
-`nlz-equal-x86` about 1.19 times slower than GCC in every campaign. Its code tested the comparison with `setbe`,
-which reads two flags; GCC swaps the operands and uses `setae`, which reads one. The entry now uses GCC's
-instruction choice, 20 bytes and 6 instructions instead of 23 and 7, after the same admission gate.
+Each replacement is smaller, in bytes and in instructions, than the entry it replaced. The x86 replacements were
+also timed against GCC's code before adoption, in diagnostic campaigns that were uncalibrated and are not
+committed, so no speed ordering between a replacement and the entry it replaced is claimed. `nlz-equal-x86` now
+uses the instruction sequence GCC emits for the same expression: `setae` with the comparison operands swapped
+instead of `setbe`, and one `mov` fewer. That is 20 bytes and 6 instructions instead of the 23 and 7 it was first
+admitted with, after the same admission gate.
 
 RV64I entries are checked under the registered RV64I model and are neither executed nor timed here. Recheck
 everything with `python3 -B -m tools.machine_code.run library check --dir test-data/machine-code/kernels` (add
@@ -276,7 +276,7 @@ grammar means no program in that palette up to the length bound computes the fun
 question stays open. Run `python3 -B tools/catalogue_workbench/palettes.py validate --dir
 test-data/machine-code/palettes`, and `measure` to remeasure one palette into a new file.
 
-## Calibrated paired timing
+## Paired timing against GCC
 
 Machine code is only worth its cost when it is faster or more assured than what the compiler already produces, and
 a speed claim needs an instrument that has been calibrated on the host that makes it.
@@ -287,16 +287,23 @@ expression and supplies the rows that the frozen paired-ratio analysis of 2.7 (`
   each result feeds the next call; throughput, with independent calls): 20 sessions of 6 pairs, 3 AB and 3 BA in an
   order schedule derived from the seed. `m` counts every comparison in the campaign, controls included, so each
   interval is corrected for the whole family at alpha 1/20.
-- **Independent sessions.** Each session is a fresh process pinned to one CPU, and the sessions of all comparisons
-  are interleaved, so drift is spread over every comparison. Time is `CLOCK_MONOTONIC_RAW` around each arm's loop,
-  through a function pointer for both sides.
+- **Separate sessions.** Each session is a fresh process, pinned to one CPU with `--cpu K`, and the sessions of all
+  comparisons are interleaved, so drift is spread over every comparison. `--realtime` runs each session under
+  `SCHED_FIFO` priority 1, ahead of ordinary tasks; higher-priority real-time threads, real-time throttling and the
+  hypervisor can still take the CPU. Time is `CLOCK_MONOTONIC_RAW` around each arm's loop, through a function
+  pointer for both sides.
 - **Checked rows.** A session compares the bytes at the kernel's entry with the library bytes before and after its
   pairs, compares kernel and baseline outputs on 1,024 vectors before timing, and requires both arms of every pair
   to fold to the same value. A failing row makes its comparison invalid.
+- **Matching entry code.** Baselines and controls are compiled with `-fcf-protection=none`, so they do not start
+  with an `endbr64` that the library kernels lack; the build stops if an object still does.
 - **Calibration controls.** A *null* control times GCC's code for `x + y` against a byte-identical copy at another
   address; it must be `practically_equivalent`, within 1/50. A *planted* control adds eight dependent
-  value-preserving multiplies; it must be `regressed`. A mode whose controls do not both pass is *uncalibrated*, and
-  every kernel classification in it is withheld.
+  value-preserving multiplies; it must be `regressed`. A mode whose controls do not both pass is *uncalibrated*:
+  every kernel classification in it is withheld, and its ratios appear only under `uncalibrated_observation`,
+  labelled as uncalibrated observations, which are not speed claims.
+- **Provenance.** The summary records the environment, the compiler flags, the UTC date and the SHA-256 of the
+  recorder sources (`record.py`, `performance.py`, `bench.py`, `targets.py`).
 
 ```sh
 python3 -B -m tools.machine_qualification.record --library test-data/machine-code/kernels --out NEW_DIR \
@@ -307,42 +314,39 @@ The output directory holds the preregistration, every plan, every row, every ana
 `test-data/machine-code/performance/` keeps the summary of the campaign recorded for this tree, and the catalogue
 shows each kernel's readout as a recorded observation bound to its exact bytes.
 
-### Results on this host
+### Results on the recording host
 
-This tree was timed on a shared cloud virtual machine: an Intel Xeon at 2.80 GHz exposed as two vCPUs under KVM,
-Linux 6.18, GCC 13.3.0, with the sessions pinned to one vCPU and the recorder to the other. Every campaign was
-**uncalibrated**. The planted slowdown was detected in every mode of every campaign (about 4 to 5 times slower in
-latency and 1.2 to 1.3 in throughput), but the null control, identical code timed against itself, never stayed
-within ±2%:
-
-| Campaign | Settings | Null control, latency | Null control, throughput |
-| --- | --- | --- | --- |
-| 1, diagnostic, old and new kernels side by side | 2,000,000 calls per arm | [0.988, 1.021] | [0.992, 1.046] |
-| 2, diagnostic | 200,000 calls per arm | [0.963, 1.060] | [0.933, 1.096] |
-| 3, settings fixed before it ran | 2,000,000 calls, real-time scheduling | [0.992, 1.050] | [0.977, 1.027] |
-| 4, the same settings after the `nlz-equal-x86` replacement | 2,000,000 calls, real-time scheduling | [0.987, 1.038] | [0.966, 1.041] |
-
-The spread comes from the host: identical code drifted by a few percent between sessions, in episodes. Address
-randomization was ruled out by rerunning the null control with it disabled, and real-time scheduling narrowed the
-spread without removing the hypervisor's share. The frozen ±2% protocol therefore cannot classify kernels on this
-machine, and the recorder withheld every classification, as designed. To obtain classifications, run it on a
+The committed campaign ran on a shared cloud virtual machine: an Intel Xeon at 2.80 GHz exposed as two vCPUs under
+KVM, Linux 6.18, GCC 13.3.0, with 2,000,000 calls per arm, the sessions pinned to one vCPU under real-time
+scheduling and the recorder on the other. It is **uncalibrated** in both modes. The planted slowdown was detected
+(4.98 in latency, 1.33 in throughput), but the null control, identical code timed against itself, was
+inconclusive: its interval was [0.987, 1.038] in latency and [0.966, 1.041] in throughput, not within ±2%. The
+recorder therefore withheld every kernel classification, as designed. To obtain classifications, run it on a
 dedicated, quiet x86-64 host.
 
-**Observations, not classifications.** Some differences are far larger than the null control's spread and agreed
-in all four campaigns, with every interval below 0.95 (kernel time over GCC time):
+That campaign predates two recorder changes. The recorder committed with it did not yet pass
+`-fcf-protection=none`, and that compiler defaults to `-fcf-protection=full`, so its baselines and controls each
+began with an `endbr64` that the kernels lack. Its summary carries no date or recorder source digests. Its
+preregistration (`campaign.json`), plans, rows and analyses are not committed; the observation digests in the
+summary identify them. Three earlier diagnostic campaigns on the same host are not committed either, and nothing
+here relies on them.
+
+**Uncalibrated observations, not classifications.** In that campaign the readouts below had intervals entirely
+under 0.95, outside the null control's interval in either mode (kernel time over GCC time, point estimates):
 
 - `zero-byte-mask-x86`: about 0.35 in both modes;
-- `packed-u16x4-add-x86`: about 0.59 in latency and 0.66 to 0.69 in throughput;
-- the signed saturating add and subtract kernels: 0.67 to 0.88;
-- `add128-x86` and `sub128-x86` in latency, `clear-lowest-run-of-ones-x86`, `isolate-lowest-clear-bit-x86` and
-  `sign-x86`: about 0.81 to 0.84;
-- `is-power-of-two-x86` and `unsigned-difference-or-zero-x86` in throughput: about 0.83 to 0.87.
+- `packed-u16x4-add-x86`: 0.60 in latency and 0.68 in throughput;
+- the five signed saturating add and subtract kernels: 0.76 to 0.85;
+- `add128-x86`, `sub128-x86`, `clear-lowest-run-of-ones-x86`, `isolate-lowest-clear-bit-x86` and `sign-x86`: 0.83
+  to 0.86;
+- `is-power-of-two-x86`: 0.91 in latency and 0.83 in throughput;
+- `minmax-x86` in latency: 0.83;
+- `umax-x86` and `unsigned-difference-or-zero-x86` in throughput: 0.86.
 
-The first `nlz-equal-x86` was above 1.05 in latency in the three campaigns that timed it (about 1.19) and was
-replaced, as described above; its replacement reads about 1.005 in campaign 4, level with GCC's code. Most kernels
-of one to three instructions sit at about 1.00: GCC already emits equivalent code for them. These readouts hold
-for this host, load, compiler and call ABI only; they are recorded observations, not speed claims.
-`test-data/machine-code/performance/` keeps the summary of campaign 4, which covers the library as committed.
+Twelve of the 14 kernels of one to three instructions read between 0.99 and 1.01 in both modes. These readouts hold
+for that host, load, compiler and call ABI only, with the `endbr64` difference above. They classify no kernel and
+are not speed claims. `test-data/machine-code/performance/` keeps the campaign's summary, which covers every x86
+register kernel of `test-data/machine-code/kernels` as committed.
 
 ## Deduplicating against another catalogue
 
