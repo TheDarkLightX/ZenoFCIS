@@ -1,6 +1,7 @@
-"""The checked kernel library rechecks every entry, and the check can fail."""
+"""The checked kernel library rechecks every entry, the check can fail, and it reports dominated entries."""
 
 from contextlib import redirect_stdout
+import copy
 import io
 import json
 from pathlib import Path
@@ -128,6 +129,123 @@ class KernelLibrary(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "artifact bytes changed"):
             library.add(artifact, directory, value["name"], value["summary"], value["route"])
         self.assertEqual(list(directory.iterdir()), [])
+
+
+def swap_addition(expr):
+    """The expression with every x + y written as y + x: the same function, written differently."""
+    if expr == ["add", ["input", "x"], ["input", "y"]]:
+        return ["add", ["input", "y"], ["input", "x"]]
+    return [swap_addition(part) if isinstance(part, list) else part for part in expr]
+
+
+def cost(size, count):
+    return {"bytes": size, "instructions": count}
+
+
+class DominatedEntries(unittest.TestCase):
+    """`library check` lists each dominated same-contract entry with the entries that dominate it, and only reports."""
+
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix="zeno-kernel-dominance-")
+        self.root = Path(self.temporary.name)
+
+    def tearDown(self):
+        self.temporary.cleanup()
+
+    def copy(self, *names):
+        directory = self.root / "library"
+        directory.mkdir()
+        for name in names:
+            shutil.copyfile(KERNELS / (name + ".json"), directory / (name + ".json"))
+        return directory
+
+    def cli(self, argv):
+        printed = io.StringIO()
+        with redirect_stdout(printed):
+            status = cli(argv)
+        return status, json.loads(printed.getvalue())
+
+    def test_the_three_repository_cases_are_reported_and_the_check_still_passes(self):
+        names = ("saturating-add-x86", "saturating-add-sbb-x86", "signed-saturating-add-x86",
+                 "signed-saturating-add-adc-x86", "signed-saturating-add-sbb-x86")
+        directory = self.copy(*names)
+        report = library.check(directory)
+        self.assertEqual(report["status"], "checked", report["kernels"])
+        # saturating-add-sbb-x86 (10, 3) would also dominate the signed entries if outputs were ignored.
+        self.assertEqual(report["dominated"], [
+            {"name": "saturating-add-x86", "cost": cost(13, 4),
+             "dominated_by": [{"name": "saturating-add-sbb-x86", "cost": cost(10, 3)}]},
+            {"name": "signed-saturating-add-x86", "cost": cost(31, 7),
+             "dominated_by": [{"name": "signed-saturating-add-adc-x86", "cost": cost(22, 6)},
+                              {"name": "signed-saturating-add-sbb-x86", "cost": cost(25, 5)}]}])
+        self.assertIn("Reporting only", report["dominance_scope"])
+        self.assertIn("syntactically equal", report["dominance_scope"])
+        self.assertIn("written differently are not detected", report["dominance_scope"])
+        status, printed = self.cli(["library", "check", "--dir", str(directory)])
+        self.assertEqual((status, printed["status"]), (0, "checked"))
+        self.assertEqual(printed["dominated"], report["dominated"])
+        self.assertEqual(sorted(path.stem for path in directory.iterdir()), sorted(names))
+
+    def test_a_size_against_instruction_count_trade_off_is_not_dominated(self):
+        directory = self.copy("signed-saturating-add-adc-x86", "signed-saturating-add-sbb-x86")
+        report = library.check(directory)
+        self.assertEqual(report["status"], "checked", report["kernels"])
+        self.assertEqual({row["name"]: row["cost"] for row in report["kernels"]},
+                         {"signed-saturating-add-adc-x86": cost(22, 6), "signed-saturating-add-sbb-x86": cost(25, 5)})
+        self.assertEqual(report["dominated"], [])
+
+    def test_an_entry_for_another_target_is_not_compared(self):
+        x86, rv64i = entry("saturating-add-x86"), entry("saturating-add-rv64i")
+        self.assertEqual((x86["problem"]["inputs"], x86["problem"]["outputs"]),
+                         (rv64i["problem"]["inputs"], rv64i["problem"]["outputs"]))
+        self.assertNotEqual(x86["problem"]["target"], rv64i["problem"]["target"])
+        # Control: compared on cost alone, the x86 entry (13, 4) would dominate the RV64I entry (20, 4).
+        self.assertTrue(library._dominates(x86["cost"], rv64i["cost"]))
+        report = library.check(self.copy("saturating-add-x86", "saturating-add-rv64i"))
+        self.assertEqual(report["status"], "checked", report["kernels"])
+        self.assertEqual(report["dominated"], [])
+
+    def test_an_entry_that_does_not_recheck_dominates_nothing(self):
+        directory = self.copy("saturating-add-x86")
+        wrong = entry("saturating-add-x86")
+        # Without the SBB/OR pair the sum wraps instead of saturating; it is cheaper in both measures.
+        code = targets.encode_program(wrong["problem"]["target"], [["mov", "rax", "rdi"], ["add", "rax", "rsi"]])
+        wrong.update(name="saturating-add-wrapping-x86", code_hex=code.hex(), cost=cost(len(code), 2))
+        self.assertTrue(library._dominates(wrong["cost"], entry("saturating-add-x86")["cost"]))
+        (directory / "saturating-add-wrapping-x86.json").write_bytes(model.canonical(wrong) + b"\n")
+        report = library.check(directory)
+        self.assertEqual(report["status"], "failed")
+        self.assertEqual({row["name"]: row["status"] for row in report["kernels"]},
+                         {"saturating-add-x86": "equivalent", "saturating-add-wrapping-x86": "counterexample"})
+        self.assertEqual(report["dominated"], [])
+
+    def test_the_contract_ignores_search_settings_and_compares_the_specification_text(self):
+        base, searched = entry("saturating-add-x86")["problem"], entry("saturating-add-sbb-x86")["problem"]
+        self.assertNotEqual(base["grammar"], searched["grammar"])
+        self.assertEqual(library.contract(base), library.contract(searched))
+        settings = dict(base, objective="instructions", max_instructions=2, grammar=[["mov", "rax", "rdi"]])
+        self.assertEqual(library.contract(session._validated(settings)), library.contract(base))
+        swapped = session._validated(dict(base, outputs=swap_addition(base["outputs"])))
+        self.assertNotEqual(swapped["outputs"], base["outputs"])
+        retargeted = session._validated(dict(copy.deepcopy(base), target="rv64i-register/2",
+                                             grammar=[["add", "a0", "a0", "a1"]]))
+        # The input order fixes the argument registers: with inputs [y, x], x - y is rsi - rdi, not rdi - rsi.
+        difference = session._validated(dict(base, outputs=[["sub", ["input", "x"], ["input", "y"]]]))
+        permuted = session._validated(dict(difference, inputs=["y", "x"]))
+        self.assertEqual(permuted["outputs"], difference["outputs"])
+        self.assertNotEqual(library.contract(permuted), library.contract(difference))
+        found = library.dominated([("written", base, cost(13, 4)), ("searched", searched, cost(10, 3)),
+                                   ("same-cost", searched, cost(10, 3)), ("swapped", swapped, cost(1, 1)),
+                                   ("retargeted", retargeted, cost(1, 1)), ("settings", settings, cost(13, 3)),
+                                   ("difference", difference, cost(13, 4)), ("permuted", permuted, cost(1, 1))])
+        # Equal costs do not dominate each other. The swapped, retargeted and permuted problems are other
+        # contracts, so the cheaper permuted problem neither dominates the difference nor is dominated.
+        self.assertEqual(found, [
+            {"name": "settings", "cost": cost(13, 3),
+             "dominated_by": [{"name": "same-cost", "cost": cost(10, 3)}, {"name": "searched", "cost": cost(10, 3)}]},
+            {"name": "written", "cost": cost(13, 4),
+             "dominated_by": [{"name": "same-cost", "cost": cost(10, 3)}, {"name": "searched", "cost": cost(10, 3)},
+                              {"name": "settings", "cost": cost(13, 3)}]}])
 
 
 if __name__ == "__main__":

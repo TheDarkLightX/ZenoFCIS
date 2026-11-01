@@ -32,6 +32,47 @@ embedded in ZenoFCIS values.
   register-kernel library; 50 exhaustively checked algorithm families with
   mutants; 133 solver-checked machine-word idioms, 18 of them negative
   controls; and 10 family palettes with measured search effectiveness.
+- Add seven register kernels for techniques from Sean Eron Anderson's
+  [Bit Twiddling Hacks](https://graphics.stanford.edu/~seander/bithacks.html),
+  which brings the register-kernel library to 121 entries (65 x86-64,
+  56 RV64I): the low byte of a word in reverse bit order, on x86-64 by
+  multiplication ('Reverse the bits in a byte with 4 operations (64-bit
+  multiply, no division)') and on RV64I by swapping bit fields ('Reverse an
+  N-bit quantity in parallel in 5 * lg(N) operations'); a 0/1 test for a
+  byte above 126 on both targets ('Determine if a word has a byte greater
+  than n'); a 0/1 test for an ASCII digit byte on x86-64 ('Determine if a
+  word has a byte between m and n'); and sign extension from the bit picked
+  by the lowest set bit of a mask on both targets ('Sign extending from a
+  variable bit-width'), so a width w is passed as 2^(w-1). Only the page
+  and its section titles are cited: each specification states the
+  function, and the summaries are our own. All seven are generated
+  proposals. Each rechecks at its recorded cost, cvc5 1.3.3 confirms the
+  verdict, the calling-convention obligations A-01 to A-07 hold, and the
+  four x86-64 kernels agree natively on 512 gate vectors and in
+  `library check --native`. The three RV64I kernels are checked under the
+  RV64I model only; they were not executed, because the admitting host has
+  no RV64I emulator. No entry claims to be minimal, new or fast.
+- Not added from the same page: rounding up to a power of two, the integer
+  base-2 logarithm, reversing a whole 64-bit word and Morton interleaving,
+  whose smallest statements of the function found exceed the 64-node
+  specification limit; and the trailing-zero count, whose shortest
+  constructions found take 23 instructions on x86-64, whose profile has no
+  `tzcnt` or `bsf`, and 25 on RV64I, over the 16-instruction limit. Two
+  more are added only in part. Sign extension takes the width as a mask:
+  the specification language shifts only by constants, and the smallest
+  statement with the width as a count found builds 2^(w-1) as a product
+  over the bits of w-1 and takes 117 nodes. The digit test is x86-64 only:
+  the RV64I profile has no `LUI` or multiply, and the shortest RV64I
+  construction found takes 17 instructions. The multiply form of the byte
+  reversal is x86-64 only, because the RV64I profile has no multiply.
+- `library check` now also lists dominated entries. An entry is dominated
+  when another entry with the same contract (problems syntactically equal
+  apart from the search settings) costs no more in bytes and in
+  instructions and less in at least one. The list only reports: the
+  status, the exit code and the library are unchanged. It names
+  `saturating-add-x86` (dominated by `saturating-add-sbb-x86`) and
+  `signed-saturating-add-x86` (dominated by the `-adc` and `-sbb`
+  variants), and makes no minimality claim for any entry.
 - Add a paired timing recorder with calibration controls for x86 kernels
   (`tools/machine_qualification/record.py`). It supplies rows to the frozen
   paired-ratio analysis of 2.7, interleaves a byte-identical null control and

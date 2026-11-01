@@ -658,6 +658,35 @@ on each failing entry. An empty library, a stray file, a misnamed entry or an
 unknown field fails. `add` imports only an emitted artifact that replays here,
 and never replaces an existing entry (exit 65).
 
+<a id="dominated-entries"></a>**Dominated entries.** The `check` report also
+lists, under `dominated`, each dominated entry with the entries that dominate
+it, and states the rule in `dominance_scope`.
+
+- **Same contract:** two entries have the same contract when their problems
+  are syntactically equal, after canonical JSON encoding, in every field except
+  the search settings `grammar`, `max_instructions` and `objective`. That means
+  the same schema, target, inputs and outputs (or the profile-1 expression),
+  and for profile 3 the same regions and memory.
+- **Dominated:** an entry is dominated when a same-contract entry costs no more
+  in bytes and no more in instructions, and less in at least one. Entries with
+  equal costs do not dominate each other.
+- **Compared entries:** only entries that rechecked as `equivalent` at their
+  recorded cost are compared.
+- **Report only:** the list changes neither the status nor the exit code, and
+  no entry is deleted, because documents cite some dominated entries, this page
+  among them.
+- **Syntactic only:** two specifications that state the same function in
+  different words, for example with the operands of an addition swapped, are
+  different contracts here and are not compared.
+
+In the repository library, `saturating-add-x86` (13 bytes, 4 instructions) is
+dominated by `saturating-add-sbb-x86` (10 bytes, 3 instructions).
+`signed-saturating-add-x86` (31 bytes, 7 instructions) is dominated by both
+`signed-saturating-add-adc-x86` (22, 6) and `signed-saturating-add-sbb-x86`
+(25, 5). Those two trade size against instruction count, so neither dominates
+the other; the same holds for the two signed saturating subtracts. The report
+makes no minimality claim for any entry, dominated or not.
+
 Entries store no verdict or receipt. A receipt binds the checker identity (the
 checker sources, Python and Z3 hashes), so it would go stale after any checker
 edit or on another host. A fresh recheck does not. The library check gives the
@@ -665,7 +694,10 @@ same ISA-model guarantee as a session check, for each entry on the current
 checker. On its own it does not establish native execution, timing, global
 optimality or fitness for a particular use. CI runs
 `tools/test_machine_code_library.py`, which also checks that a wrong kernel, a
-wrong cost and malformed entries fail.
+wrong cost and malformed entries fail. Its dominance tests check the three
+repository cases above, a trade-off pair that is not dominated, an entry for
+another target that is not compared, and a cheaper wrong kernel that dominates
+nothing.
 
 ```text
 python3 -B -m tools.machine_code.run library check --native --dir test-data/machine-code/kernels
