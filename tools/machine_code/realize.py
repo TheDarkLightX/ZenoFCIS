@@ -24,7 +24,7 @@ from __future__ import annotations
 import time
 
 from . import profile2, profile3
-from .model import canonical, digest, integer
+from .model import canonical, digest, integer, read_json
 from .targets import encode_instruction, encode_program
 
 SCHEMA = "zeno-fcis/machine-realize/1"
@@ -34,6 +34,10 @@ RULES_STATEMENT = ("no program of length {length} with {objective} cost below {b
 STATEMENT = ("no admitted program of length {length} with {objective} cost below {bound} exists "
              "under the stated model and palette")
 MAX_ROUNDS = 64
+# One byte limit for a record file, kept by `write_record` and `read_record` alike, so that every record `--out`
+# writes is one `--replay` reads. A partitioned record carries a query hash and examples for every subspace, so it can
+# outgrow the 64 KiB limit that a problem and every other JSON document `realize` reads keep (`model.MAX_JSON_BYTES`).
+MAX_RECORD_BYTES = 8 << 20
 
 
 class _Profile1:
@@ -592,6 +596,26 @@ def _derived_status(statuses):
     if statuses and statuses[-1] == "realizable":
         return "realizable"
     return "inconclusive" if "inconclusive" in statuses else "unrealizable"
+
+
+def _too_large():
+    return f"RecordTooLarge: realize records are limited to {MAX_RECORD_BYTES} bytes"
+
+
+def write_record(path, record):
+    """Write the record's canonical bytes to a new file; over the limit it is refused and nothing is written."""
+    from .session import _write
+    data = canonical(record) + b"\n"
+    if len(data) > MAX_RECORD_BYTES:
+        raise ValueError(_too_large())
+    _write(path, data)
+
+
+def read_record(path):
+    """A record file for `replay`, read under the same limit `write_record` keeps."""
+    if not path.is_symlink() and path.is_file() and path.stat().st_size > MAX_RECORD_BYTES:
+        raise ValueError(_too_large())
+    return read_json(path, MAX_RECORD_BYTES)
 
 
 def replay(problem, record, timeout_ms=10_000):

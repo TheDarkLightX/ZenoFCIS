@@ -171,13 +171,13 @@ def main(argv=None):
                 result = realize.realize_session(args.session, args.solver_ms, args.max_rounds, args.deadline_ms,
                                                  args.groups, args.workers, args.split_ms, args.rules)
             elif args.replay is not None:
-                result = realize.replay(read_json(args.problem), read_json(args.replay), args.solver_ms)
+                result = realize.replay(read_json(args.problem), realize.read_record(args.replay), args.solver_ms)
             else:
                 result = realize.realize(read_json(args.problem), args.below, args.solver_ms, args.max_rounds,
                                          args.deadline_ms, groups=args.groups, workers=args.workers,
                                          split_ms=args.split_ms, rules=args.rules)
             if args.out is not None:
-                session._json(args.out, result)
+                realize.write_record(args.out, result)
         elif args.command == "open":
             result = session.open_session(args.problem, args.session)
         elif args.command == "packet":

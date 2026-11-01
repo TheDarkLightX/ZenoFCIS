@@ -17,11 +17,12 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
-from machine_code import realize, run, session  # noqa: E402
+from machine_code import model, realize, run, session  # noqa: E402
 from machine_code.model import read_json  # noqa: E402
 
 DATA = ROOT / "test-data/machine-code"
@@ -441,6 +442,81 @@ class RealizeReplay(unittest.TestCase):
             self.assertEqual(result["bound"], 5)
             self.assertEqual(result["incumbent"]["recheck"], "equivalent")
 
+
+class RealizeRecordLimit(unittest.TestCase):
+    """`--out` and `--replay` keep one byte limit for records; problems and other inputs keep the 64 KiB one."""
+
+    def cli(self, *argv):
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            code = run.main(list(argv))
+        return code, json.loads(printed.getvalue())
+
+    def too_large(self):
+        return f"RecordTooLarge: realize records are limited to {realize.MAX_RECORD_BYTES} bytes"
+
+    def test_a_record_over_64_kib_round_trips_through_the_cli(self):
+        # Two groups over two constant forms at lengths 0 to 6: 127 subspaces, each with its query hash and examples,
+        # in a record of about 140 KB that is made and replayed in seconds.
+        with tempfile.TemporaryDirectory() as directory:
+            problem, out = Path(directory) / "problem.json", Path(directory) / "record.json"
+            problem.write_text(json.dumps(dict(CONSTANTS_ONLY, max_instructions=6)))
+            code, result = self.cli("realize", "--problem", str(problem), "--groups", "2", "--out", str(out), *BUDGET)
+            self.assertEqual((code, result["status"]), (0, "unrealizable"), result)
+            self.assertGreater(out.stat().st_size, model.MAX_JSON_BYTES)
+            self.assertLessEqual(out.stat().st_size, realize.MAX_RECORD_BYTES)
+            code, result = self.cli("realize", "--problem", str(problem), "--replay", str(out), *BUDGET)
+        self.assertEqual((code, result["status"]), (0, "replayed"), result)
+        self.assertEqual(len(result["replayed"]), 127)
+
+    def test_a_record_over_the_limit_is_neither_written_nor_read(self):
+        # A genuine record padded with a field replay ignores, to exactly the limit and to one byte over it.
+        record = realize.realize(LEA_ONLY, 1, QUERY_MS, deadline_ms=DEADLINE_MS)
+        unpadded = len(model.canonical(record)) + 1
+        padding = len(',"padding":""')
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            (work / "problem.json").write_text(json.dumps(LEA_ONLY))
+            replay = ["realize", "--problem", str(work / "problem.json"), *BUDGET, "--replay"]
+            record["padding"] = "x" * (realize.MAX_RECORD_BYTES - unpadded - padding)
+            realize.write_record(work / "at.json", record)
+            self.assertEqual((work / "at.json").stat().st_size, realize.MAX_RECORD_BYTES)
+            code, result = self.cli(*replay, str(work / "at.json"))
+            self.assertEqual((code, result["status"]), (0, "replayed"), result)
+            record["padding"] += "x"
+            with self.assertRaises(ValueError) as raised:
+                realize.write_record(work / "over.json", record)
+            self.assertEqual(str(raised.exception), self.too_large())
+            self.assertFalse((work / "over.json").exists())
+            (work / "over.json").write_bytes(model.canonical(record) + b"\n")
+            self.assertEqual((work / "over.json").stat().st_size, realize.MAX_RECORD_BYTES + 1)
+            code, result = self.cli(*replay, str(work / "over.json"))
+        self.assertEqual((code, result["status"], result.get("reason")), (65, "refused", self.too_large()))
+
+    def test_cli_out_refuses_an_over_limit_record_and_writes_nothing(self):
+        # With the limit lowered below any record, the CLI's own writer must refuse with the named reason.
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(realize, "MAX_RECORD_BYTES", 256):
+            work = Path(directory)
+            (work / "problem.json").write_text(json.dumps(LEA_ONLY))
+            code, result = self.cli("realize", "--problem", str(work / "problem.json"), "--below", "1",
+                                    "--out", str(work / "record.json"), *BUDGET)
+            self.assertEqual((code, result["status"], result.get("reason")), (65, "refused", self.too_large()))
+            self.assertFalse((work / "record.json").exists())
+
+    def test_problems_keep_the_64_kib_input_limit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            (work / "problem.json").write_text(json.dumps(LEA_ONLY))
+            code, _ = self.cli("realize", "--problem", str(work / "problem.json"), "--below", "1",
+                               "--out", str(work / "record.json"), *BUDGET)
+            self.assertEqual(code, 0)
+            text = json.dumps(LEA_ONLY)
+            (work / "large.json").write_text(text + " " * (model.MAX_JSON_BYTES + 1 - len(text)))
+            self.assertEqual((work / "large.json").stat().st_size, model.MAX_JSON_BYTES + 1)
+            for extra in ([], ["--replay", str(work / "record.json")]):
+                with self.subTest(extra=extra):
+                    code, result = self.cli("realize", "--problem", str(work / "large.json"), *extra, *BUDGET)
+                    self.assertEqual((code, result["status"], result.get("reason")),
+                                     (65, "refused", "JSON input must be a bounded regular non-symlink file"))
 
 
 class RealizeBudget(unittest.TestCase):
