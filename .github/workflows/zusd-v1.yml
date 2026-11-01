@@ -30,7 +30,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Install the pinned Rust toolchain
-        run: rustup toolchain install 1.97.1 --profile minimal
+        run: rustup toolchain install 1.97.1 --profile minimal --component clippy
       - name: Fetch locked crates
         uses: ./.github/actions/fetch-locked-crates
         env:
@@ -51,3 +51,5 @@ jobs:
       # The crate's test profile sets opt-level 1 and keeps overflow checks.
       - name: Run the native suite
         run: cargo +1.97.1 test --locked --offline --manifest-path core-apps/zusd-v1/Cargo.toml --features std
+      - name: Strict Clippy on every target
+        run: cargo +1.97.1 clippy --locked --offline --manifest-path core-apps/zusd-v1/Cargo.toml --all-targets --features std -- -D warnings
