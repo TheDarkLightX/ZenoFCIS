@@ -10,6 +10,13 @@ checker edit or another host; a fresh recheck can.
 establishes the registered ISA-model equivalence for each entry on this checker; it is not native execution,
 timing, a kernel proof or a deployment grant.
 
+`check` also reports dominated entries, without changing its status. Two entries share a contract when the
+specification fields of their problems are syntactically equal: every field except the search settings `grammar`,
+`max_instructions` and `objective`. One entry dominates another of the same contract when it costs no more in bytes
+and no more in instructions, and less in at least one. Only entries that rechecked as equivalent are compared.
+Semantically equal problems written differently, for example with the operands of an addition swapped, are not
+detected.
+
 `check --native` also runs each x86 entry's rebuilt object on this processor (see `native.py`) and reports RV64I
 entries as not run. `bench` times each rechecked x86 entry against GCC's code for the same expression (see
 `bench.py`) and writes one table, scoped to this machine and load.
@@ -35,6 +42,15 @@ NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 SUMMARY = re.compile(r"[ -~]{1,200}")
 MAX_ENTRIES = 256
 NOT_TIMED = {"status": "not-run", "reason": "memory kernels are not timed"}
+SEARCH_SETTINGS = ("grammar", "max_instructions", "objective")
+DOMINANCE_SCOPE = (
+    "Reporting only: dominated entries change neither the status nor the exit code, and no entry is removed. Two "
+    "entries share a contract when their problems are syntactically equal, after canonical JSON encoding, in every "
+    "field except the search settings grammar, max_instructions and objective: the same schema, target, inputs and "
+    "outputs or expression, and for profile 3 the same regions and memory. Semantically equal specifications that "
+    "are written differently are not detected. An entry is dominated when a same-contract entry costs no more in "
+    "bytes and no more in instructions, and less in at least one. Only entries that rechecked as equivalent at their "
+    "recorded cost are compared.")
 
 
 def _validate(value: dict, name: str | None = None) -> tuple[dict, bytes]:
@@ -56,6 +72,34 @@ def _validate(value: dict, name: str | None = None) -> tuple[dict, bytes]:
     if canonical(problem) != canonical(value["problem"]):
         raise ValueError("kernel problem is not in validated form")
     return problem, bytes.fromhex(value["code_hex"])
+
+
+def contract(problem: dict) -> bytes:
+    """The canonical encoding of a validated problem's specification: every field except the search settings."""
+    return canonical({key: value for key, value in problem.items() if key not in SEARCH_SETTINGS})
+
+
+def _dominates(cost: dict, other: dict) -> bool:
+    """Whether `cost` is no larger than `other` in bytes and in instructions, and differs from it."""
+    return cost["bytes"] <= other["bytes"] and cost["instructions"] <= other["instructions"] and cost != other
+
+
+def dominated(entries: list) -> list:
+    """Each dominated entry, with the same-contract entries that dominate it, sorted by name.
+
+    `entries` holds one (name, validated problem, cost) triple per entry; names are distinct.
+    """
+    groups = {}
+    for name, problem, cost in entries:
+        groups.setdefault(contract(problem), []).append((name, cost))
+    found = []
+    for members in groups.values():
+        for name, cost in members:
+            better = sorted((pair for pair in members if _dominates(pair[1], cost)), key=lambda pair: pair[0])
+            if better:
+                found.append({"name": name, "cost": cost,
+                              "dominated_by": [{"name": other, "cost": other_cost} for other, other_cost in better]})
+    return sorted(found, key=lambda item: item["name"])
 
 
 def entry(artifact: Path, name: str, summary: str, route: str, timeout_ms: int = 1000) -> dict:
@@ -116,7 +160,9 @@ def _recheck(library: Path, timeout_ms: int) -> list:
 def check(library: Path, timeout_ms: int = 1000, native: bool = False) -> dict:
     """Recheck every entry; the library passes only if every entry is equivalent at its recorded cost.
 
-    With `native`, every x86 entry must also agree natively, and RV64I entries are reported as not run.
+    With `native`, every x86 entry must also agree natively, and RV64I entries are reported as not run. The report
+    also lists dominated entries among those that rechecked as equivalent (see `DOMINANCE_SCOPE`); that list never
+    changes the status.
     """
     checked = _recheck(library, timeout_ms)
     rows = [row for row, _, _ in checked]
@@ -125,7 +171,10 @@ def check(library: Path, timeout_ms: int = 1000, native: bool = False) -> dict:
              "cost, and its ELF object and assembly were rebuilt from the bytes. Not native execution, "
              "timing, global optimality, a kernel proof or a deployment grant.")
     report = {"schema": REPORT, "status": "checked" if passed else "failed", "kernels": rows,
-              "identity": session.identity(), "assurance": session.ASSURANCE, "authority": "none", "scope": scope}
+              "identity": session.identity(), "assurance": session.ASSURANCE, "authority": "none", "scope": scope,
+              "dominated": dominated([(row["name"], problem, row["cost"]) for row, problem, _ in checked
+                                      if row["status"] == "equivalent"]),
+              "dominance_scope": DOMINANCE_SCOPE}
     if not native:
         return report
     unsupported = execution.unsupported_host()

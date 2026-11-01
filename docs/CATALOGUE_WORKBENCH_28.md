@@ -210,7 +210,7 @@ and both when it uses neither. A query reads only vocabulary and returns no evid
 ### Machine-code kernels
 
 The register-kernel library in `test-data/machine-code/kernels/` keeps each checked kernel with the exact problem
-and palette it was checked against. 2.7.0 held 20 entries; the 2.8 tree holds 66, 36 for x86-64 and 30 for RV64I
+and palette it was checked against. 2.7.0 held 20 entries; the 2.8 tree holds 121, 65 for x86-64 and 56 for RV64I
 (the memory and 256-bit kernels keep their own directories). The additions are:
 
 - the Hacker's Delight problems of the Brahma benchmark (Gulwani, Jha, Tiwari and Venkatesan, *Synthesis of
@@ -220,6 +220,16 @@ and palette it was checked against. 2.7.0 held 20 entries; the 2.8 tree holds 66
 - RV64I versions of earlier x86-only problems, including 128-bit subtraction, minimum and maximum, and signed
   saturating addition and subtraction (see `test-data/machine-code/rv64i-ports/README.md`; the packed 16-bit add
   and the zero-byte mask ran out of search budget and stay x86-only);
+- 26 checked 64-bit arithmetic kernels, 13 operations on both targets: checked signed add and subtract and checked
+  unsigned subtract, signed minimum, unsigned and signed clamp, unsigned and signed absolute difference, signed floor
+  and ceiling averages, unsigned and signed 128-bit less-than, and 128-bit negation
+  (`tools/test_machine_code_library_arith.py` states each meaning again);
+- 22 kernels that realize identities of the idiom catalogue below (`tools/catalogue_workbench/tests/
+  test_idiom_kernels.py`); three more idiom kernels matched arithmetic entries at the same cost, and the library
+  keeps the arithmetic entries;
+- seven kernels for techniques from Sean Eron Anderson's
+  [Bit Twiddling Hacks](https://graphics.stanford.edu/~seander/bithacks.html), listed
+  [below](#bit-twiddling-hacks-entries);
 - cheaper kernels for entries made earlier in this cycle, found by the family palettes below or, for
   `nlz-equal-x86`, by following GCC's instruction choice for the same expression:
 
@@ -234,14 +244,42 @@ and palette it was checked against. 2.7.0 held 20 entries; the 2.8 tree holds 66
 | `saturating-add-sbb-x86` (new) | | 10 bytes, 3 instructions | `add`, `sbb`, `or`; the 13-byte 2.7 entry stays |
 | `nlz-equal-x86` | 23 bytes, 7 instructions | 20 bytes, 6 instructions | `setae` instead of `setbe`, as in GCC's code |
 
-**How the bytes were found.** Each entry records its route, `search` or `proposal`. Of the 46 entries added in
-2.8, 17 are recorded as `search`: exact search over a grammar wider than the program's own instructions found them.
+<a id="bit-twiddling-hacks-entries"></a>**Bit Twiddling Hacks entries.** The page's code snippets are in the public
+domain, but the collection and its descriptions are not, so these entries cite section titles only. Each
+specification states the function, not the technique, and each summary is our own text. All seven are generated
+proposals, checked at their recorded cost:
+
+| Entry | Function | Section | Cost |
+| --- | --- | --- | --- |
+| `reverse-byte-bits-x86` | the low byte of `x` in reverse bit order; bits 8 to 63 of the result are 0 | Reverse the bits in a byte with 4 operations (64-bit multiply, no division) | 54 bytes, 9 instructions |
+| `reverse-byte-bits-rv64i` | the same, by swapping 1-, 2- and 4-bit fields (the RV64I profile has no multiply) | Reverse an N-bit quantity in parallel in 5 * lg(N) operations | 60 bytes, 14 instructions |
+| `contains-byte-above-126-x86` | 1 when some byte of `x`, read unsigned, is greater than 126, otherwise 0 | Determine if a word has a byte greater than n | 31 bytes, 7 instructions |
+| `contains-byte-above-126-rv64i` | the same | the same | 44 bytes, 10 instructions |
+| `contains-byte-from-48-to-57-x86` | 1 when some byte of `x` is from 48 to 57, an ASCII digit, otherwise 0 | Determine if a word has a byte between m and n | 62 bytes, 13 instructions |
+| `sign-extend-from-mask-bit-x86` | with `2^k` the lowest set bit of `m`, bits 0 to `k` of `x` with bit `k` copied into bits `k+1` to 63; `x` when `m = 0` | Sign extending from a variable bit-width | 30 bytes, 9 instructions |
+| `sign-extend-from-mask-bit-rv64i` | the same | the same | 32 bytes, 7 instructions |
+
+The sign extension takes a width `w` from 1 to 64 as the mask `m = 2^(w-1)`, because the specification language
+shifts only by constants. Seven other techniques from the page did not fit the current limits. For rounding up to
+a power of two, the integer base-2 logarithm, reversing a whole 64-bit word and interleaving two bytes into a Morton
+number, the smallest statements found that state the function rather than the technique take 320, 251, 319 and 78
+nodes, over the limit of 64. Sign extension with the width as a count needs a variable shift, which the
+specification language lacks. For the trailing-zero count (with `ctz(0) = 64`) on x86-64 and the digit test on
+RV64I, the shortest constructions found take 23 and 20 instructions, over the limit of 16; the profiles admit no
+`tzcnt` on x86-64 and no `LUI` or multiply on RV64I.
+
+**How the bytes were found.** Each entry records its route, `search` or `proposal`. Of the first 46 entries added
+in 2.8, 17 are recorded as `search`: exact search over a grammar wider than the program's own instructions found them.
 The other 29 are recorded as `proposal`: the problem's grammar is exactly the program's own instructions, so search
 over it can confirm the proposed instructions but cannot find others. For 28 of them that exact search confirmed
 the proposed instructions; for 9 of those 28 the grammar lists them in a different order from the code, so the
 search chose the order. `nlz-equal-x86` takes GCC's instruction choice and was admitted through the gate below. For
-19 of the 28 the family palettes, measured against the library, reached the same cost. The whole library holds 43
-proposals and 23 search results.
+19 of the 28 the family palettes, measured against the library, reached the same cost. Of the 55 later additions,
+the two signed minimums of the arithmetic set were found by exact search over the compare-and-select family
+palettes, and the other 53 are proposals. Exact search over the own forms of each Bit Twiddling Hacks entry
+confirmed two of them, and for `contains-byte-above-126-x86` it chose the order; for the other five it ran out of
+budget. Three of those five use one instruction form more than once, so their grammars, which list each form once,
+are not in program order. The whole library holds 96 proposals and 25 search results.
 
 Every entry was admitted only after:
 

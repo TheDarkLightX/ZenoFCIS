@@ -20,7 +20,7 @@
   "binary-heap-priority-queue": {
    "inputs_sha256": {
     "algorithm_families/references/binary_heap.py": "a69be30627715c42eb18dbe5d526cb1b436d36f31c87abebfc0553948fb572df",
-    "algorithm_families/sources/binary_heap.py": "8a662332a926757594f3694b6a8bc088bdb2770a561b25539466749208271951"
+    "algorithm_families/sources/binary_heap.py": "a4938dda0dee2264e1a18f8b5bdf42a9e1409682191873455cbde62349b9f73e"
    },
    "result": {
     "case_count": 21850,
@@ -28,6 +28,7 @@
     "mutants": {
      "ignores-right-child": "refuted",
      "pop-on-empty-fails": "refuted",
+     "pop-on-empty-unobserved": "refuted",
      "ties-ignore-push-order": "refuted"
     },
     "status": "finite-checked"
@@ -95,6 +96,23 @@
     "status": "finite-checked"
    }
   },
+  "civil-date-day-number": {
+   "inputs_sha256": {
+    "algorithm_families/references/civil_date.py": "b245be5d1f2534e0859ff8309248ad767be032311a623bc7375d3b863237d7d5",
+    "algorithm_families/sources/civil_date.py": "8cc5b41669eae03850027f4fbb931005d5eb8b4b7f45dba5990975804e01e445"
+   },
+   "result": {
+    "case_count": 70228,
+    "cases_checked": 70228,
+    "mutants": {
+     "c-style-era-rounding": "refuted",
+     "february-in-shifted-year": "refuted",
+     "leap-only-every-400-years": "refuted",
+     "no-400-year-exception": "refuted"
+    },
+    "status": "finite-checked"
+   }
+  },
   "connected-components": {
    "inputs_sha256": {
     "algorithm_families/references/connected_components.py": "c17a38bcaee1ba226a26f4152cc94d16360c44e8e5577b0b5597d795e4fb1c18",
@@ -121,6 +139,38 @@
     "mutants": {
      "fills-from-end-scanning-forward": "refuted",
      "misses-negative-keys": "refuted"
+    },
+    "status": "finite-checked"
+   }
+  },
+  "dfa-minimization-hopcroft": {
+   "inputs_sha256": {
+    "algorithm_families/references/dfa_minimization.py": "a69ea2aaaec21ddde1f677302650ca51776759bb1442fd53d5fd460d8a2b9e92",
+    "algorithm_families/sources/dfa_minimization.py": "1bd73c3c70033a17e2bf7e1eb15d84e0b650561518d52372b57964ab63d39464"
+   },
+   "result": {
+    "case_count": 10235,
+    "cases_checked": 10235,
+    "mutants": {
+     "drops-split-off-work-list": "refuted",
+     "keeps-unreachable-states": "refuted",
+     "numbers-by-smallest-state": "refuted"
+    },
+    "status": "finite-checked"
+   }
+  },
+  "edge-colouring-backtracking": {
+   "inputs_sha256": {
+    "algorithm_families/references/edge_colouring.py": "ad90b76977991faccaef2b6186aa43ae821ba9be3bcea5e7c01ca3a7645a6187",
+    "algorithm_families/sources/edge_colouring.py": "1460d9f6864770e1e112310af9c06ff0e0b536a8b86c298b3c50c671685fb426"
+   },
+   "result": {
+    "case_count": 6308,
+    "cases_checked": 6308,
+    "mutants": {
+     "clash-on-first-endpoint": "refuted",
+     "colours-in-input-order": "refuted",
+     "first-fit-greedy": "refuted"
     },
     "status": "finite-checked"
    }
@@ -153,6 +203,22 @@
      "greedy-largest-set": "refuted",
      "infeasible-reported-empty": "refuted",
      "prefers-later-positions": "refuted"
+    },
+    "status": "finite-checked"
+   }
+  },
+  "feedback-vertex-set-branching": {
+   "inputs_sha256": {
+    "algorithm_families/references/feedback_vertex_set.py": "68331351a92fa303cb9744fc67c5035404a03912bf3965f69fee3d9e61109e4c",
+    "algorithm_families/sources/feedback_vertex_set.py": "84434fa7124871f44d816d9a514e4fc04216ee6cfafbe782ec2cf61e59368e43"
+   },
+   "result": {
+    "case_count": 34132,
+    "cases_checked": 34132,
+    "mutants": {
+     "branches-on-one-cycle-vertex": "refuted",
+     "greedy-largest-degree": "refuted",
+     "sets-aside-degree-two": "refuted"
     },
     "status": "finite-checked"
    }
@@ -201,6 +267,22 @@
      "back-substitution-skips-last": "refuted",
      "no-row-exchange": "refuted",
      "rhs-not-exchanged": "refuted"
+    },
+    "status": "finite-checked"
+   }
+  },
+  "graph-isomorphism-refinement": {
+   "inputs_sha256": {
+    "algorithm_families/references/graph_isomorphism.py": "29e8af872b73e133f577ce9a1d419d290788553311e638eb45145ed16d54c85c",
+    "algorithm_families/sources/graph_isomorphism.py": "f181606eabeac79bbc1d22fbde7a8f920d173f022ee85bec97c1ebae911865e4"
+   },
+   "result": {
+    "case_count": 9093,
+    "cases_checked": 9093,
+    "mutants": {
+     "returns-inverse-map": "refuted",
+     "skips-adjacency-check": "refuted",
+     "unsorted-neighbour-colours": "refuted"
     },
     "status": "finite-checked"
    }
@@ -361,6 +443,38 @@
     "status": "finite-checked"
    }
   },
+  "maximum-independent-set": {
+   "inputs_sha256": {
+    "algorithm_families/references/independent_set.py": "fe6663caa186ac6f3c4793ada695def4ae0c1b6b1400b28d4e693102f5df25af",
+    "algorithm_families/sources/independent_set.py": "eae7a29cc1e4fc175620c9e1e496a1e6ab6027c8269e6af13f0b3576191ea925"
+   },
+   "result": {
+    "case_count": 34132,
+    "cases_checked": 34132,
+    "mutants": {
+     "branch-keeps-neighbours": "refuted",
+     "greedy-least-degree": "refuted",
+     "takes-degree-two": "refuted"
+    },
+    "status": "finite-checked"
+   }
+  },
+  "maximum-set-packing": {
+   "inputs_sha256": {
+    "algorithm_families/references/set_packing.py": "ea090464f6b9c900ddaefb9cda2de40b37fac01652009db2bb102d95ef77bf90",
+    "algorithm_families/sources/set_packing.py": "8e99b49f11a6177e2952fc40df76caf40e998b2ad5bccce66f2e9ad11ccb8ffe"
+   },
+   "result": {
+    "case_count": 43259,
+    "cases_checked": 43259,
+    "mutants": {
+     "checks-last-taken-only": "refuted",
+     "greedy-smallest-sets": "refuted",
+     "skips-on-ties": "refuted"
+    },
+    "status": "finite-checked"
+   }
+  },
   "miller-rabin-64": {
    "inputs_sha256": {
     "algorithm_families/references/miller_rabin.py": "c8e92dfd63b917cb78f1a5715166d830c399272d7a632df093ca162ba79b1c40",
@@ -374,6 +488,22 @@
      "four-bases": "refuted",
      "no-small-prime-guard": "refuted",
      "one-squaring-short": "refuted"
+    },
+    "status": "finite-checked"
+   }
+  },
+  "minimum-bisection-branch-and-bound": {
+   "inputs_sha256": {
+    "algorithm_families/references/graph_bisection.py": "70b003f31285680c6e8e36dcf05edc20eddc93c73c43f9b968a18b88c299eb02",
+    "algorithm_families/sources/graph_bisection.py": "1adc7f68425aa0b03a67e32693d1009cb4eddf628022b08ad611423aedc9f814"
+   },
+   "result": {
+    "case_count": 34132,
+    "cases_checked": 34132,
+    "mutants": {
+     "bound-takes-larger-count": "refuted",
+     "keeps-last-least-cut": "refuted",
+     "other-side-unbounded": "refuted"
     },
     "status": "finite-checked"
    }
@@ -442,6 +572,22 @@
     "status": "finite-checked"
    }
   },
+  "number-theoretic-transform": {
+   "inputs_sha256": {
+    "algorithm_families/references/number_theoretic_transform.py": "4e3f7216f78d6927509a212f7e410e32b5d93cc07ca9cbda40b7d3d540f9738b",
+    "algorithm_families/sources/number_theoretic_transform.py": "3005488bfdcc15c01f18c326abc8ae1acc6e7657d6fa9905c2e6959307a5133b"
+   },
+   "result": {
+    "case_count": 90774,
+    "cases_checked": 90774,
+    "mutants": {
+     "inverse-root": "refuted",
+     "no-bit-reversal": "refuted",
+     "twiddle-not-advanced": "refuted"
+    },
+    "status": "finite-checked"
+   }
+  },
   "prim-minimum-spanning-tree": {
    "inputs_sha256": {
     "algorithm_families/references/prim_mst.py": "9b7d69786b4fa0e35fc4a31210638ea27f95aa5893a3a5d6a9a628c1cab30546",
@@ -461,13 +607,14 @@
   "quickselect": {
    "inputs_sha256": {
     "algorithm_families/references/quickselect.py": "bff70d910122d984503f61385103f320fff584a2ec27077eefce6648c507dbef",
-    "algorithm_families/sources/quickselect.py": "0380c1f0d67d231437abd70a39f2bb5398f2a9e4b99e3f37ea87a8edd68a64db"
+    "algorithm_families/sources/quickselect.py": "4d1ab7d05cc8a1dda19bddf48ae321adf08af6266562cfd5aa06120e09ff7829"
    },
    "result": {
     "case_count": 46194,
     "cases_checked": 46194,
     "mutants": {
      "accepts-rank-equal-to-length": "refuted",
+     "clamps-rank-equal-to-length": "refuted",
      "greater-block-boundary": "refuted",
      "two-way-partition": "refuted"
     },
@@ -486,6 +633,22 @@
      "box-checks-x-only": "refuted",
      "one-sided-straddle": "refuted",
      "touching-not-counted": "refuted"
+    },
+    "status": "finite-checked"
+   }
+  },
+  "shortest-common-superstring": {
+   "inputs_sha256": {
+    "algorithm_families/references/common_superstring.py": "10dbe6f85aaf4d41ea0c6bf1a8f6f0414d618ea2bf2b0bd5b110526fc518cb17",
+    "algorithm_families/sources/common_superstring.py": "dc22e022632bf90f8a4e8e6fbfe3acc10290b5401f6e13fdfc532336d6abf644"
+   },
+   "result": {
+    "case_count": 43362,
+    "cases_checked": 43362,
+    "mutants": {
+     "first-shortest-kept": "refuted",
+     "greedy-largest-overlap": "refuted",
+     "keeps-contained-strings": "refuted"
     },
     "status": "finite-checked"
    }
@@ -2688,7 +2851,7 @@
    }
   }
  },
- "python": "3.13.18",
+ "python": "3.12.3",
  "recipes": {
   "algo.bfs.v1": {
    "inputs_sha256": {
@@ -2876,9 +3039,9 @@
  "scope": "Each result was produced by a fresh run of the named check. It is current only while the digests of the files that check read (its own inputs and its source's shared inputs), and for idioms the Z3 version, still match.",
  "shared_inputs_sha256": {
   "families": {
-   "algorithm_families/__init__.py": "bfd8f0425faa7216ebdea67980974f37facdd70edf81a0ebe7f5774736880742",
-   "algorithm_families/pins.py": "99aa9c8e70cfe27b30b4fc56c563bb103450d95994c771f910d75c36dc045536",
-   "algorithm_families/registry.py": "bc48a35e5a4a3075112944725fc81f2a7b94b3cbd7106013178cdaa03ddf2e7b"
+   "algorithm_families/__init__.py": "eb2bce06be0403436826615c59e3a8e251a75fee320a81ca34d8e15fb214d7d0",
+   "algorithm_families/pins.py": "df605954db2033029420abf4823a05bf88e7d05d8e3eaff82214643b2261ce93",
+   "algorithm_families/registry.py": "4d94c695da73b1a56c452b5e99599b9be1309e8a2e72f5a6fac7f9c7b7235120"
   },
   "idioms": {
    "idioms.py": "475e6a109a164a738002d8553c4d8e93604743de2238152ce44c8e1fe1d0033d",

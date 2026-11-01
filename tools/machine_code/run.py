@@ -43,7 +43,8 @@ def main(argv=None):
     replay.add_argument("--solver-ms", type=int, default=1000)
     library = commands.add_parser("library", help="recheck, run, time or add to a checked kernel library")
     actions = library.add_subparsers(dest="action", required=True)
-    checked = actions.add_parser("check", help="recheck every entry; exit 0 only if all are equivalent")
+    checked = actions.add_parser("check", help="recheck every entry; exit 0 only if all are equivalent; also list "
+                                 "dominated same-contract entries, which never changes the exit code")
     checked.add_argument("--native", action="store_true",
                          help="also run every x86 entry on this processor against the integer reference")
     timed = actions.add_parser("bench", help="recheck, then time every x86 entry against gcc -O2 in one table")

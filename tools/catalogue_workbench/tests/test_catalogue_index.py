@@ -863,7 +863,7 @@ class KernelProvenance(unittest.TestCase):
                          if value['route'] == 'search' and own_instruction_grammar(value))
         self.assertEqual(flagged, [])
         routes = [value['route'] for value in kernels.values()]
-        self.assertEqual((routes.count('search'), routes.count('proposal')), (23, 43))  # as the guide states
+        self.assertEqual((routes.count('search'), routes.count('proposal')), (25, 96))  # as the guide states
         for name, value in kernels.items():
             if value['route'] == 'proposal':
                 self.assertNotIn('palette search', value['summary'], name)
@@ -884,16 +884,25 @@ class KernelProvenance(unittest.TestCase):
         for name in ('add64-x86', 'is-power-of-two-x86', 'umax-x86', 'abs-rv64i'):
             self.assertFalse(own_instruction_grammar(kernels[name]), name)
 
-    def test_proposals_whose_search_chose_the_order_are_the_nine_the_guide_counts(self):
+    def test_proposals_out_of_grammar_order_are_the_ones_the_guide_names(self):
         kernels = self.kernels()
         reordered = sorted(name for name, value in kernels.items()
                            if value['route'] == 'proposal' and not grammar_in_program_order(value))
-        self.assertEqual(reordered, ['average-ceiling-unsigned-rv64i', 'average-floor-unsigned-rv64i',
-                                     'isolate-lowest-clear-bit-rv64i', 'nlz-equal-rv64i', 'nlz-greater-or-equal-x86',
-                                     'nlz-less-x86', 'signed-saturating-sub-rv64i', 'trailing-zeros-mask-rv64i',
-                                     'umax-rv64i'])
+        # The search over the grammar chose the order: the nine the guide counts among the first 2.8 additions, and
+        # one Bit Twiddling Hacks entry.
+        search_chose_order = ['average-ceiling-unsigned-rv64i', 'average-floor-unsigned-rv64i',
+                              'contains-byte-above-126-x86', 'isolate-lowest-clear-bit-rv64i', 'nlz-equal-rv64i',
+                              'nlz-greater-or-equal-x86', 'nlz-less-x86', 'signed-saturating-sub-rv64i',
+                              'trailing-zeros-mask-rv64i', 'umax-rv64i']
+        # The code uses one form more than once, so no listing of the grammar encodes to it.
+        repeated_form = ['contains-byte-above-126-rv64i', 'reverse-byte-bits-rv64i', 'reverse-byte-bits-x86']
+        self.assertEqual(reordered, sorted(search_chose_order + repeated_form))
         for name in reordered:
             self.assertTrue(own_instruction_grammar(kernels[name]), name)
+        for name in search_chose_order:
+            self.assertEqual(len(kernels[name]['problem']['grammar']), kernels[name]['cost']['instructions'], name)
+        for name in repeated_form:
+            self.assertLess(len(kernels[name]['problem']['grammar']), kernels[name]['cost']['instructions'], name)
 
     def test_the_order_check_flags_a_planted_reordered_grammar(self):
         value = self.kernels()['clear-lowest-set-bit-x86']
