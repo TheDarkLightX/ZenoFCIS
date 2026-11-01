@@ -163,7 +163,7 @@ def run_example(identifier):
     result = {'id': identifier, 'fixture_id': 'fixed-1', 'scope': _SCOPE,
               'authority': 'none', 'source': source, 'projection': projection,
               'fixture': {'arguments': _json(args), 'expected_reason': rationale},
-              'reference': _json(expected), 'reference_kind': 'independent hand-calculated fixed fixture',
+              'reference': _json(expected), 'reference_kind': 'independently calculated fixed fixture',
               'equal': False, 'status': 'source_changed', 'output': None,
               'executed': False}
     try:

@@ -130,7 +130,8 @@ SCENARIOS: dict[str, AcceptanceScenario] = {
          ("python3", "-O", "-B", "-m", "unittest", "discover", "-s", "integrations/mcp", "-p", "test_catalogue_tools.py"),
          # Reruns every recorded recipe, family, idiom and kernel check and requires the committed record to match.
          ("python3", "-B", "tools/catalogue_workbench/cli.py", "record-checks", "--verify"),
-         # The defect log must validate: every fixed defect names guarding tests, and every named test exists and runs.
+         # The defect log must validate: every fixed defect names guarding tests, and every named test exists, is
+         # collected by its runner and is not skipped unconditionally (a conditionally skipped guard is listed).
          ("python3", "-B", "tools/catalogue_workbench/cli.py", "defects"),
          ("python3", "-B", "tools/catalogue_workbench/idioms.py", "check", "--dir", "test-data/machine-code/idioms"),
          ("python3", "-B", "tools/catalogue_workbench/palettes.py", "validate", "--dir", "test-data/machine-code/palettes"),

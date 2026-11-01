@@ -57,15 +57,26 @@ def _example(example_id):
 
 
 def template(example_id):
-    """The question template of one goal: its registered ontology without the facts the questions state."""
+    """The question template of one goal: its registered ontology without the facts the questions state.
+
+    The template is validated here, so question data that forms no valid template (a duplicate id, an option hidden
+    inside another) is reported as the readings' own fault, never as a refused request."""
     spec = _load('goal_questions.json')
-    if spec.get('schema') != QUESTIONS_SCHEMA:
+    if type(spec) is not dict or spec.get('schema') != QUESTIONS_SCHEMA:
         raise ReadingUnavailable('unsupported goal question schema')
-    base = parse_ontology_cnl(_example(example_id)['zal_source'])
-    asked = {fact['id'] for question in spec['questions'] for option in question['options']
-             for fact in option['facts']}
-    base['facts'] = [fact for fact in base['facts'] if fact['id'] not in asked]
-    return {'schema': ontology_readings.QUESTIONS_SCHEMA, 'base': base, 'questions': copy.deepcopy(spec['questions'])}
+    example = _example(example_id)  # an unknown goal is the request's fault
+    try:
+        base = parse_ontology_cnl(example['zal_source'])
+        asked = {fact['id'] for question in spec['questions'] for option in question['options']
+                 for fact in option['facts']}
+        base['facts'] = [fact for fact in base['facts'] if fact['id'] not in asked]
+        value = {'schema': ontology_readings.QUESTIONS_SCHEMA, 'base': base,
+                 'questions': copy.deepcopy(spec['questions'])}
+        ontology_readings.validate_template(value)
+    except (ValueError, KeyError, TypeError, RecursionError) as error:
+        raise ReadingUnavailable(f'goal_questions.json forms no valid question template for {example_id}: '
+                                 f'{error}'[:400]) from error
+    return value
 
 
 def route(example_id, source):
@@ -104,14 +115,14 @@ def _refusing(action):
 def readings(example_id, source):
     def build():
         document = parse_ontology_cnl(source)
+        form = template(example_id)  # outside the try below: a fault in its data is never shown as unanswerable
         try:
-            questions = ontology_readings.recover_answers(template(example_id), document)
+            questions = ontology_readings.recover_answers(form, document)
             asked = None
         except ValueError as error:
             questions, asked = None, str(error)
         value = ontology_readings.readings(document, vocabulary())
-        value['questions'] = dict(ontology_readings.questions_view(template(example_id)), answers=questions,
-                                  unanswerable=asked)
+        value['questions'] = dict(ontology_readings.questions_view(form), answers=questions, unanswerable=asked)
         value['route'] = route(example_id, source)
         return value
     return _refusing(build)

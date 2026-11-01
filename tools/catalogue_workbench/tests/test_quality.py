@@ -2,6 +2,9 @@
 to fail in the same run, and a second independent method is needed for the top level."""
 import copy
 import json
+from pathlib import Path
+import shutil
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -82,6 +85,22 @@ class Rules(unittest.TestCase):
         self.assertEqual(grade['level'], 3)
         self.assertIn('RV64I', grade['next']['action'])
         self.assertEqual(quality.grade(kernel(X86, caught=0))['level'], 2)  # its planted kernel survived
+
+    def test_a_kernels_reference_criterion_is_not_applicable_rather_than_met(self):
+        """The decoded check compares the bytes with the entry's own specification, so no separate reference exists
+        whose independence could be shown; the criterion is not applicable, never claimed as met."""
+        for contract in (X86, RV64I):
+            grade = quality.grade(kernel(contract, item('calling-convention', 'abi-qualified')))
+            criterion = next(c for c in grade['criteria'] if c['id'] == 'independent-reference')
+            self.assertIsNone(criterion['met'])
+            self.assertTrue(criterion['detail'].startswith('not applicable'), criterion['detail'])
+            self.assertEqual(grade['level'], 3)
+
+    def test_an_x86_kernels_second_method_says_what_it_shares_with_the_first(self):
+        grade = quality.grade(kernel(X86, item('calling-convention', 'abi-qualified'),
+                                     item('native', 'native-tested', 'bound-record')))
+        detail = next(c['detail'] for c in grade['criteria'] if c['id'] == 'second-method')
+        self.assertIn('specification evaluator', detail)
 
     def test_a_timing_observation_never_changes_the_grade(self):
         base = kernel(X86, item('calling-convention', 'abi-qualified'), item('native', 'native-tested'))
@@ -245,6 +264,26 @@ class Gauges(unittest.TestCase):
         self.assertEqual({entry['quality']['level'] for entry in identities}, {2})
         self.assertFalse(next(entry for entry in rows if entry['id'] == 'idiom:' + control)
                          ['quality']['criteria'][0]['met'])
+
+    def test_an_unreadable_idiom_file_counts_as_a_negative_control_not_caught(self):
+        """A file the idiom tool refuses might be a negative control, so it joins the denominator: one unreadable
+        file turns 18 of 18 into 18 of 19, and no identity's solver check counts as shown able to fail."""
+        import idioms
+        record = json.loads(catalogue.RECORD.read_text())
+        shared = catalogue._shared_inputs('idioms', record['idiom_machine_code_modules'])
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp) / 'idioms'
+            shutil.copytree(catalogue.MACHINE / 'idioms', folder)
+            whole = catalogue._idiom_controls(idioms, folder, record, shared, live=False)
+            (folder / 'zz-unreadable.json').write_text('{"name": ')
+            broken = catalogue._idiom_controls(idioms, folder, record, shared, live=False)
+        self.assertEqual(whole['caught'], whole['of'])
+        self.assertEqual((broken['caught'], broken['of']), (whole['caught'], whole['of'] + 1))
+        self.assertIn('unreadable', broken['what'])
+        identity = row('idiom', [dict(item('solver-64', 'solver-proved'), controls=broken),
+                                 item('concrete-64', 'vector-tested')])
+        grade = quality.grade(identity)
+        self.assertEqual((grade['level'], grade['next']['criterion']), (2, 'can-fail'))
 
     def test_a_plugin_goal_with_no_qualified_plan_is_not_checked(self):
         import server

@@ -1,4 +1,4 @@
-import {EpochGate, TERMINAL, statusClass, checkedBudget, canExport, checkedProgress, safeFilename, goalMetadata, counterexampleExplanation, recipeExample, selectionSummary, checkedWorkloadReport, checkedComparison, comparisonModeLabel, CATALOGUE_KINDS, checkedCatalogueView, filterCatalogue, parseClassList, verdictLabel, gradeOf, checkedDefectLog, checkedReading, layoutDiagramPanel, fitDiagram} from "./state.js";
+import {EpochGate, TERMINAL, statusClass, checkedBudget, canExport, checkedProgress, safeFilename, goalMetadata, counterexampleExplanation, recipeExample, selectionSummary, checkedWorkloadReport, checkedComparison, comparisonModeLabel, CATALOGUE_KINDS, checkedCatalogueView, filterCatalogue, parseClassList, verdictLabel, gradeOf, checkedDefectLog, defectGuardNote, checkedReading, layoutDiagramPanel, fitDiagram} from "./state.js";
 
 const $ = id => document.getElementById(id);
 const runGate = new EpochGate();
@@ -780,10 +780,11 @@ function renderDefects(log) {
   const metrics=checked.metrics || {}, status=metrics.by_status || {};
   $("defect-summary").replaceChildren(tallyItem("Records",checked.records.length),tallyItem("Fixed",status.fixed || 0),
     tallyItem("Contained",status.contained || 0),tallyItem("Open",status.open || 0),
-    tallyItem("Found after development",(metrics.escapes || []).length),tallyItem("Without a guarding test",(metrics.unguarded || []).length));
+    tallyItem("Found after development",(metrics.escapes || []).length),tallyItem("Without a guarding test",(metrics.unguarded || []).length),
+    tallyItem("Guarded only on some hosts",(metrics.guarded_only_conditionally || []).length));
   const filter=$("defect-filter").value;
   const records=checked.records.filter(record=>!filter || record.status===filter);
-  $("defect-status").textContent=`${records.length} of ${checked.records.length} records${filter?`, ${filter}`:""}. Every guarding test named here exists and runs; acceptance checks it.`;
+  $("defect-status").textContent=`${records.length} of ${checked.records.length} records${filter?`, ${filter}`:""}. ${defectGuardNote(metrics)}`;
   $("defect-list").replaceChildren(...records.map(record=>{
     const item=element("li","defect"), head=element("div","defect-head");
     head.append(element("span",`status-badge ${DEFECT_BADGE[record.status] || "neutral"}`,capitalise(record.status)),
@@ -793,7 +794,7 @@ function renderDefects(log) {
     details.append(element("summary",null,"Cause, escape, containment and guards"));
     for (const [label,value] of [["Symptom",record.symptom],["Root cause",record.root_cause],["Why it escaped",record.escape_cause],
                                  ["Containment",record.containment],["Process change",record.process_fix],
-                                 ["Guarded by",record.guarded_by.length?record.guarded_by.join("\n"):"No guarding test yet"],
+                                 ["Guarded by",record.guarded_by.length?record.guarded_by.map(guard=>(metrics.conditional_guards || []).includes(guard)?`${guard} (skipped where its condition fails)`:guard).join("\n"):"No guarding test yet"],
                                  ["Fixed in",record.fixed_in?`${record.fixed_in}${record.commit?`, commit ${record.commit}`:""}`:null]]) {
       if (value) facts.append(element("dt",null,label),element("dd",label==="Guarded by"?"mono":null,value));
     }

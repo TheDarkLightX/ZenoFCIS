@@ -736,6 +736,11 @@ def _template(template):
         taken |= question_facts
 
 
+def validate_template(template):
+    """Refuse (NotationError) a question template whose answers could not be compiled and recovered exactly."""
+    _template(template)
+
+
 def compile_answers(template, answers):
     """The document stated by a set of answers: the base ontology plus the facts of every chosen option."""
     _template(template)
@@ -774,14 +779,19 @@ def recover_answers(template, document):
         used.add(fact["id"])
     answers = {}
     for question in template["questions"]:
-        full = []
+        def stated(option):
+            return [present.get(fact["id"]) == canonical(fact) for fact in option["facts"]]
+        full = [option for option in question["options"] if option["facts"] and all(stated(option))]
+        # Options of a choose-one question may share an identical fact: a fact that a fully stated option states
+        # does not make another option partly stated, but any other fact of a partly stated option does.
+        explained = {canonical(fact) for option in full for fact in option["facts"]}
         for option in question["options"]:
-            states = [present.get(fact["id"]) == canonical(fact) for fact in option["facts"]]
-            if option["facts"] and all(states):
-                full.append(option["id"])
-                used |= {fact["id"] for fact in option["facts"]}
-            else:
-                need(not any(states), f"question {question['id']}: option {option['id']} is only partly stated")
+            if option not in full:
+                need(not any(state and canonical(fact) not in explained
+                             for fact, state in zip(option["facts"], stated(option))),
+                     f"question {question['id']}: option {option['id']} is only partly stated")
+        used |= {fact["id"] for option in full for fact in option["facts"]}
+        full = [option["id"] for option in full]
         empty = [option["id"] for option in question["options"] if not option["facts"]]
         if question["choose"] == "one":
             if not full and len(empty) == 1:

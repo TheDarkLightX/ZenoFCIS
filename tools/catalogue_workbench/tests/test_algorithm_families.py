@@ -419,6 +419,16 @@ class FullCheckTests(unittest.TestCase):
         self.assertEqual(witnesses['binary-heap-priority-queue']['pop-on-empty-fails']['actual'],
                          {'raised': 'IndexError'})
 
+    def test_the_guide_states_the_counts_of_this_check(self):
+        cases = sum(result['cases_checked'] for result in self.results)
+        mutants = sum(len(result['mutants']) for result in self.results)
+        guide = ' '.join((WORKBENCH.parents[1] / 'docs' / 'CATALOGUE_WORKBENCH_28.md').read_text().split())
+        for text in (f'holds {len(self.results)} families', f'{cases:,} cases in all',
+                     f'Every one of the {mutants} deliberately wrong mutants',
+                     f'{mutants - len(EXCEPTION_CONTROLS)} of them are refuted by returning a wrong value'):
+            with self.subTest(text=text):
+                self.assertIn(text, guide)
+
     def test_at_least_one_mutant_per_family_is_refuted(self):
         for result in self.results:
             with self.subTest(family=result['id']):

@@ -139,6 +139,14 @@ export function checkedDefectLog(log) {
   }
   return log;
 }
+/** What the validated log shows about its guards. The validator reads the tests rather than running them, so a
+ *  guard skipped under a condition (such as a missing browser) is collected but may not run on a given host. */
+export function defectGuardNote(metrics) {
+  const only = Array.isArray(metrics?.guarded_only_conditionally) ? metrics.guarded_only_conditionally : [];
+  const note = "Every guarding test named here exists, is collected by its runner and is not skipped unconditionally; acceptance checks it.";
+  if (!only.length) return note;
+  return `${note} Some guards skip where a condition fails, such as a missing browser; on such a host nothing guards ${only.join(", ")}.`;
+}
 /** A reading response of /api/zal-reading, or the readings inside a compose or Precise English response. */
 export function checkedReading(value) {
   if (!value || value.schema !== "zal.ontology-reading/1" || value.authority !== "none" || typeof value.notation !== "string" ||

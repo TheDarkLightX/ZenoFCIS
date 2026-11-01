@@ -224,7 +224,7 @@
 
       <section class="pane" aria-labelledby="defects-title">
         <div class="pane-head split">
-          <div><h2 id="defects-title">Defects and process gaps</h2><p>What went wrong, why the earlier checks missed it, what contained it and what changed so it does not recur. A fixed defect must name the tests that guard it, and acceptance checks that those tests exist and run.</p></div>
+          <div><h2 id="defects-title">Defects and process gaps</h2><p>What went wrong, why the earlier checks missed it, what contained it and what changed so it does not recur. A fixed defect must name the tests that guard it, and acceptance checks that each one exists, is collected by its runner and is not skipped unconditionally. A test that skips under a condition, such as a missing browser, may not run on every host.</p></div>
           <div class="search-box"><label for="defect-filter">Show</label><select id="defect-filter" disabled><option value="">All records</option><option value="open">Open</option><option value="contained">Contained</option><option value="fixed">Fixed</option></select></div>
         </div>
         <dl id="defect-summary" class="tally compact"></dl>

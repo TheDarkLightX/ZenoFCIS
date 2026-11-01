@@ -169,7 +169,9 @@ def _kernel(row):
     abi = _established(row, 'calling-convention', 'abi-qualified')
     if native:
         second = native['scope'] + '; the hardware runs the bytes and an integer evaluator computes the expected words, '
-        second += 'so neither the ISA model nor the solver is involved'
+        second += ('so neither the ISA model nor the solver is involved. The expected words come from the machine-code '
+                   "tool's own specification evaluator, the tool whose checker the first method uses, so the two "
+                   'share its reading of the specification')
     elif x86:
         second = 'native execution: ' + _why_not(row, 'native')
     else:
@@ -177,9 +179,11 @@ def _kernel(row):
     return [checked,
             _criterion('can-fail', 3, met, detail,
                        'add a planted wrong kernel for this checker profile to catalogue/planted_kernels.json'),
-            _criterion('independent-reference', 3, True,
-                       "the bytes are compared with the entry's own specification expression. The ISA model is "
-                       'shared with the search that found the bytes; the second method guards against that.'),
+            _criterion('independent-reference', 3, None,
+                       "not applicable: the claim is the entry's own specification expression, which the decoded "
+                       'check compares the bytes with directly, so there is no separate reference whose independence '
+                       'could be shown. The ISA model is shared with the search that found the bytes; the second '
+                       'method guards against that.'),
             _criterion('second-method', 4, native is not None, second,
                        'run it natively with the entry recheck (cli.py recheck --id ID)' if x86 else
                        'execute it on RV64I hardware or an emulator against the integer reference'),

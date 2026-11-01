@@ -1,4 +1,4 @@
-"""Fixed tiny fixtures with independently hand-calculated expected semantics.
+"""Fixed tiny fixtures with independently calculated expected semantics.
 
 No expected value is obtained by executing its candidate. These examples show
 useful edge semantics, but are not exhaustive tests or composition admission.

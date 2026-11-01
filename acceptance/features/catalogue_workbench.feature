@@ -9,7 +9,7 @@ Feature: Catalogue workbench for checked compositions and libraries
     When the workbench, adapter, index, CLI, MCP tool, family, idiom and palette suites run under normal and optimized Python
     And the MCP server's registration of the seven catalogue tools is checked against a recording stand-in for the MCP SDK, while a session through a real MCP client runs only where the pinned SDK is installed
     And every recorded recipe, family, idiom and kernel check is rerun and compared with the committed check record
-    And the defect log is validated, including that every guarding test it names exists and runs
+    And the defect log is validated, including that every guarding test it names exists, is collected by its runner and is not skipped unconditionally, and the records guarded only by tests that skip under a condition are listed
     And the browser-state tests run under Node
     Then every finite result replays, tampered receipts and stale sources refuse, and negative controls fail with witnesses
     And every index evidence item states its check and basis, and only evidence rechecked now or bound to the current bytes counts

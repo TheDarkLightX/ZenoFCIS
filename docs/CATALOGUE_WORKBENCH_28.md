@@ -189,13 +189,15 @@ Each item also names its **basis**:
   and small-width checks, and each kernel's calling-convention obligations and native run. Recording them all took
   about 145 s on the development host. The record binds each result to the SHA-256 of every file that check read
   and, for idioms and kernels, to the Z3 version; a kernel's shared inputs are every file of
-  `tools/machine_code/` and `tools/machine_qualification/abi.py`. One changed byte, checker file or solver version
-  makes that item stale. The record is made in a fresh Python process that loads every checker module from its
-  source file and notes the bytes it loaded, so a checker file that changes on disk after that process loaded it
-  no longer matches what ran and refuses the record; a machine-code file that no kernel check imports is bound by
-  its digest alone. A native run is compared by `record-checks --verify` only on an x86-64 Linux host, and a
-  listing shows the run recorded on the recording host. A listing uses a recorded result only for files the check
-  itself would admit: a symlinked file or source directory makes the item stale, as the live check refuses it.
+  `tools/machine_code/` and `tools/machine_qualification/abi.py` with its package file. One changed byte, checker
+  file or solver version makes that item stale. The version of the C compiler, with the assembler and linker it
+  runs, that builds each native run is not bound. The record is made in a fresh Python process that loads every
+  checker module from its source file and notes the bytes it loaded, so a checker file that changes on disk after
+  that process loaded it no longer matches what ran and refuses the record; a machine-code file that no kernel
+  check imports is bound by its digest alone. A native run is compared by `record-checks --verify` only on an
+  x86-64 Linux host, and a listing shows the run recorded on the recording host. A listing uses a recorded result
+  only for files the check itself would admit: a symlinked file or source directory makes the item stale, as the
+  live check refuses it.
 - **Recorded observation**: a measurement (palette effectiveness, paired timing); it is never correctness evidence.
   A palette file must pass the palette tool's own reading and validation, including each outcome's status against
   its found and library costs, or the file is refused. When a library entry's cost has changed since the
@@ -215,8 +217,11 @@ planted wrong kernels refuted, negative-control idioms refuted, or candidate pla
 
 `show --id ID` reruns one entry's checks live (the recorded ones included, and a plugin goal's bounded search
 instead of its workload report) and adds a kernel's calling-convention obligations, showing its recorded native
-run; `recheck --id ID` also runs an x86 kernel natively. A recorded observation such as paired timing is reported
-by `recheck` but never decides its status. `record-checks --verify` reruns every recorded
+run; `recheck --id ID` also runs an x86 kernel natively. That run replaces the recorded one whenever it was
+attempted, failed runs included; the recorded run stays, with the reason beside it, only on a host that cannot run
+the kernel. Paired timing, an observation of speed, is reported by `recheck` but never decides its status; every
+other item does, so a palette measured against library costs that changed since rechecks as stale (exit 65).
+`record-checks --verify` reruns every recorded
 check and requires the committed record to match it exactly, input digests and results alike; the acceptance
 scenario runs it. After reviewing a change to a recipe, family, idiom or kernel, or to their checkers, write a new
 record with `record-checks --out NEW_FILE` and replace the committed one.
@@ -225,7 +230,10 @@ A source that cannot be read is reported in the source status, file by file wher
 symlinked kernel file, a palette its own validator refuses and a malformed or contradictory timing summary are each
 refused alone, and a broken library never hides the others, with one exception. The palette tool validates every
 palette against the whole kernel library, so a kernel file it cannot read refuses every palette as well, each with
-a reason that names that kernel file.
+a reason that names that kernel file. A planted-kernel file (`catalogue/planted_kernels.json`) that cannot be
+read refuses the whole kernel source, with its reason, because no kernel check could then be shown able to fail.
+An idiom file the idiom tool cannot read is refused alone, and it also counts as a negative control that was not
+caught, since it might be one, so no identity's solver check counts as shown able to fail until it is repaired.
 
 **Syllabus coverage.** The 75 problems of Part II of Steven S. Skiena, *The Algorithm Design Manual*, 2nd edition
 (Springer, 2008), serve as the declared denominator. Only problem names and section numbers are used. A problem is
@@ -272,8 +280,12 @@ says what the two still share.
 | Goal | Candidate plans refuted on an observation (precondition refusals do not count) | None yet. The unpruned scan rechecks every answer against separately written specifications, which makes the reference independent (level 3), but it runs the same plans on the same cases with the same evaluator, so goals stop at level 3 |
 | Recipe | Its planted mutant | None yet: its reference ships in the same module, so recipes stop at level 2 |
 | Family | Every planted mutant | None yet: one exhaustive comparison, so families stop at level 3 |
-| Kernel | The planted wrong kernel of its own checker profile and instruction set, refuted with a counterexample in the same call | Native execution of the exact bytes against an integer evaluator, plus the calling-convention obligations; x86-64 only |
+| Kernel | The planted wrong kernel of its own checker profile and instruction set, refuted with a counterexample in the same call | Native execution of the exact bytes against an integer evaluator, plus the calling-convention obligations; x86-64 only. The expected words come from the machine-code tool's own specification evaluator, so the two methods share its reading of the specification |
 | Idiom | Every negative-control idiom | A 64-bit vector test: both sides of every instance evaluated with exact integers on edge words and fixed pseudo-random words, at least 16 admitted inputs per instance |
+
+The independent-reference criterion is not applicable to kernels and idioms, rather than met: their claim is the
+entry's own specification expression or equation, which the check compares with directly, so there is no separate
+reference whose independence could be shown.
 
 A plugin goal also needs its frozen larger experiment to agree before level 3: a run in which an intended plan
 disagrees with the reference or changes its input refutes the goal. `show` reruns a plugin goal's search instead of
@@ -295,16 +307,20 @@ grade that relied on it, which the tests exercise.
 `tools/catalogue_workbench/catalogue/defect_log.json` records each defect and process gap of the workbench and its
 libraries: its symptom, its root cause, why the earlier checks missed it, its containment, the process change and
 the tests that guard it. `cli.py defects` validates it: every field is present and well typed, closed fields take
-listed values, a fixed defect names at least one guarding test, and every named test is one a runner executes (a
-test function or method in a test file, in a class with a base class, not skipped unconditionally; for
-JavaScript, a `test(...)` call that starts a line). Malformed records are reported, never raised. The acceptance
-scenario runs it, so renaming, deleting or skipping a guarding test fails acceptance until the log is updated. The
-summary reports counts by status, category and the stage that found each record, the defects found after
-development (escapes) and the records without a guard. When a defect is fixed in one place, the same fault is
+listed values, a fixed defect names at least one guarding test, and every named test exists, is collected by its
+runner and is not skipped unconditionally: a Python guard is a test method of a class in a test file that derives
+from unittest's `TestCase` through classes of the same file (unittest collects no module-level function), and a
+JavaScript guard is a `test(...)` call that starts a line. Malformed records are reported, never raised. The
+validator reads the tests rather than running them. The acceptance scenario runs it, so renaming, deleting or
+unconditionally skipping a guarding test fails acceptance until the log is updated. A guard skipped under a
+condition (`skipIf` or `skipUnless` on it or a class it inherits from, or a `SkipTest` while its class is set up)
+still validates, but may not run on a given host, so the summary lists these guards and the records that rely only
+on them; the browser tests below are such guards. The summary also reports counts by status, category and the
+stage that found each record, the defects found after development (escapes) and the records without a guard. When a defect is fixed in one place, the same fault is
 looked for wherever the same pattern occurs, and what that search finds is logged too.
 
-The page's request handling has its own tests, `tests/test_browser_requests.py`, which drive Chromium wherever
-Playwright and its browser are installed: a response held until the person has typed must never replace what they
+The page's request handling has its own tests, `tests/test_browser_requests.py`, which drive Chromium only where
+Playwright and its browser are installed (elsewhere they skip, and the acceptance scenario does not require them): a response held until the person has typed must never replace what they
 typed, and the catalogue is rechecked only when one of its views is shown, so a recheck of several seconds never
 holds back the readings of a request on the one-request-at-a-time local server.
 
@@ -377,13 +393,13 @@ everything with `python3 -B -m tools.machine_code.run library check --dir test-d
 
 ### Algorithm families
 
-`tools/catalogue_workbench/algorithm_families/` holds 40 families covering all seven syllabus categories: sorting
+`tools/catalogue_workbench/algorithm_families/` holds 50 families covering all seven syllabus categories: sorting
 and selection, data structures, numerical problems, combinatorial generation, polynomial-time and hard graph
 problems, geometry, and sets and strings. Each has a typed contract and literature sources, is pinned by SHA-256,
-and is compared exhaustively with a separately written reference on a declared finite domain: 1,055,250 cases in
+and is compared exhaustively with a separately written reference on a declared finite domain: 1,430,905 cases in
 all.
-Every one of the 112 deliberately wrong mutants must be refuted on the same domain, so a domain that cannot tell
-right from wrong fails the check. 110 of them are refuted by returning a wrong value. The other two raise an
+Every one of the 143 deliberately wrong mutants must be refuted on the same domain, so a domain that cannot tell
+right from wrong fails the check. 141 of them are refuted by returning a wrong value. The other two raise an
 exception on their first disagreeing case (quickselect admitting a rank equal to the length, and a priority queue
 popping an empty heap); they are kept to show that an exception never counts as agreement, and each check result
 lists them under `mutants_refuted_by_exception`. Both defects also have a mutant that returns a wrong value

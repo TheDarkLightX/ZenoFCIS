@@ -7,12 +7,19 @@ the process change, and the tests that guard it. `check` validates the log:
 - every field is present and every closed field takes one of its listed values;
 - identifiers are unique and in ascending order;
 - a fixed defect names at least one guarding test, because a fix without a guard can regress silently;
-- every named test exists: a Python test as path::Class::method (or path::function), found in the file's syntax
-  tree, and a JavaScript test as path::name, found as a test("name", ...) call.
+- every named test exists and is collected by its runner, and none is skipped unconditionally: a Python test as
+  path::Class::method, found in the file's syntax tree as a test method of a class that derives, through classes
+  of the same file, from unittest's TestCase (unittest collects no module-level function); a JavaScript test as
+  path::name, found as a test("name", ...) call that starts a line.
+
+This is a reading of the source, not a run: a test skipped under a condition (skipIf or skipUnless on the test or
+a class it inherits from in the file, or a SkipTest raised or skipTest called while its class is set up) is
+collected, but may not run on a given host. `conditional` says which guards those are.
 
 `metrics` summarises the log the way a quality review reads it: counts by status, kind, severity, category and the
 stage that found each record; escapes (defects found after development, by review, acceptance, measurement or
-grading); and the residual risks (records that are not fixed, and contained defects without a guard).
+grading); and the residual risks (records that are not fixed, contained defects without a guard, and records whose
+every guard is conditional, so a host where the conditions fail runs none of them).
 
 The log is kept in the repository, reviewed, and grants no authority. Quality grades show each entry's current
 evidence; this log shows how the process failed and changed.
@@ -21,6 +28,7 @@ from __future__ import annotations
 
 import ast
 from datetime import date
+import functools
 import json
 from pathlib import Path
 import re
@@ -60,36 +68,89 @@ def load(path=LOG):
     return value
 
 
-def _skipped(node):
-    """Whether a class or function is skipped unconditionally by a decorator (a conditional skip is not)."""
+TEST_CASES = ('TestCase', 'IsolatedAsyncioTestCase')  # unittest's test case classes
+FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
+SET_UP = ('setUp', 'setUpClass', 'asyncSetUp')
+
+
+def _name(node):
+    """The last name of a Name or dotted Attribute expression, else None."""
+    return node.id if isinstance(node, ast.Name) else node.attr if isinstance(node, ast.Attribute) else None
+
+
+def _skip(node):
+    """'always' when a decorator skips a class or function unconditionally, 'conditional' when skipIf or
+    skipUnless does, else None."""
+    found = None
     for decorator in getattr(node, 'decorator_list', ()):
-        target = decorator.func if isinstance(decorator, ast.Call) else decorator
-        if isinstance(target, ast.Attribute) and target.attr == 'skip' or isinstance(target, ast.Name) and target.id == 'skip':
-            return True
+        name = _name(decorator.func if isinstance(decorator, ast.Call) else decorator)
+        if name == 'skip':
+            return 'always'
+        if name in ('skipIf', 'skipUnless'):
+            found = 'conditional'
+    return found
+
+
+def _skips_while_set_up(body, names=SET_UP):
+    """Whether a set-up function in `body` (a class's methods, or a module's setUpModule) raises SkipTest or calls
+    skipTest, which skips tests at run time."""
+    for method in body:
+        if isinstance(method, FUNCTIONS) and method.name in names:
+            for node in ast.walk(method):
+                if isinstance(node, ast.Raise) and node.exc is not None and _name(
+                        node.exc.func if isinstance(node.exc, ast.Call) else node.exc) == 'SkipTest':
+                    return True
+                if isinstance(node, ast.Call) and _name(node.func) == 'skipTest':
+                    return True
     return False
 
 
+def _lineage(owner, classes):
+    """(the class and every class of the same file it inherits from, whether it derives from a unittest test case
+    class). A base imported from another module is not followed, so such a class is not shown to be a test case."""
+    chain, pending, case = [], [owner], False
+    while pending:
+        node = pending.pop()
+        if any(node is seen for seen in chain):
+            continue
+        chain.append(node)
+        for base in node.bases:
+            name = _name(base)
+            if name in classes and classes[name] is not node:
+                pending.append(classes[name])
+            elif name in TEST_CASES:
+                case = True
+    return chain, case
+
+
+@functools.lru_cache(maxsize=32)
+def _parse(text):
+    """The syntax tree of a test file's text, kept while the text is unchanged (a log names one file many times)."""
+    return ast.parse(text)
+
+
 def _python_test(path, names):
-    """None when path::names is a test that runs, else why not: a module-level test_ function, or a test_
-    method of a class that derives from another class, neither skipped unconditionally."""
-    tree = ast.parse(path.read_text(), filename=str(path))
-    kinds = (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+    """(None, conditional) when path::Class::method is a test that unittest collects and does not skip
+    unconditionally, with whether a condition may skip it; else (why not, False)."""
+    tree = _parse(path.read_text())
     if len(names) == 1:
-        found = next((node for node in tree.body if isinstance(node, kinds[1:]) and node.name == names[0]), None)
-        owner = None
-    else:
-        owner = next((node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == names[0]), None)
-        found = owner and next((node for node in owner.body if isinstance(node, kinds[1:]) and node.name == names[1]),
-                               None)
+        return 'not a test unittest collects: name a test method as path::Class::method', False
+    classes = {node.name: node for node in tree.body if isinstance(node, ast.ClassDef)}
+    owner = classes.get(names[0])
+    found = owner and next((node for node in owner.body if isinstance(node, FUNCTIONS) and node.name == names[1]),
+                           None)
     if found is None:
-        return 'no such test in the file'
+        return 'no such test in the file', False
     if not found.name.startswith('test'):
-        return 'not a test: a test function or method name starts with test'
-    if owner is not None and not owner.bases:
-        return 'not a test: its class derives from no test case class'
-    if _skipped(found) or (owner is not None and _skipped(owner)):
-        return 'the test is skipped unconditionally'
-    return None
+        return 'not a test: a test method name starts with test', False
+    chain, case = _lineage(owner, classes)
+    if not case:
+        return 'not a test: its class does not derive from unittest.TestCase through classes of this file', False
+    skips = [_skip(found)] + [_skip(node) for node in chain]
+    if 'always' in skips:
+        return 'the test is skipped unconditionally', False
+    return None, ('conditional' in skips or _skips_while_set_up(tree.body, ('setUpModule',))
+                  or any(_skips_while_set_up(node.body) for node in chain))
 
 
 _JS_TEST = re.compile(r'^[ \t]*test\([ \t]*(["\'`])(.*?)\1[ \t]*,', re.M)
@@ -106,21 +167,35 @@ def _test_file(path):
             or path.name.endswith('.test.js'))
 
 
-def resolve(reference, root=REPOSITORY):
-    """None when the named test exists and runs, else the reason it does not resolve."""
+def _inspect(reference, root):
+    """(None, conditional) when the named test exists, is collected and is not skipped unconditionally, with
+    whether a condition may skip it; else (the reason it does not resolve, False)."""
     if type(reference) is not str:
-        return 'not a test reference'
+        return 'not a test reference', False
     parts = reference.split('::')
     if len(parts) < 2 or not all(parts):
-        return 'not of the form path::test'
+        return 'not of the form path::test', False
     path = root / parts[0]
     if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(root.resolve()):
-        return 'no such test file'
+        return 'no such test file', False
     if not _test_file(path):
-        return 'not a test file'
+        return 'not a test file', False
     if path.suffix == '.py':
-        return _python_test(path, parts[1:]) if len(parts) in (2, 3) else 'not of the form path::Class::test'
-    return _javascript_test(path, parts[1]) if len(parts) == 2 else 'not of the form path::test name'
+        return _python_test(path, parts[1:]) if len(parts) in (2, 3) else ('not of the form path::Class::test', False)
+    return (_javascript_test(path, parts[1]) if len(parts) == 2 else 'not of the form path::test name'), False
+
+
+def resolve(reference, root=REPOSITORY):
+    """None when the named test exists, is collected by its runner and is not skipped unconditionally, else the
+    reason it does not resolve. A test skipped under a condition resolves; `conditional` says so."""
+    return _inspect(reference, root)[0]
+
+
+def conditional(reference, root=REPOSITORY):
+    """Whether a resolving test is skipped under a condition (skipIf or skipUnless, or a SkipTest at set-up), so it
+    may not run on a given host. A reference that does not resolve is not conditional: `resolve` reports it."""
+    reason, skippable = _inspect(reference, root)
+    return reason is None and skippable
 
 
 def _date(text):
@@ -190,9 +265,11 @@ def _count(records, field):
     return counts
 
 
-def metrics(value):
+def metrics(value, root=REPOSITORY):
+    """The summary of a valid log; guards are read again to say which are conditional."""
     records = value['records']
     defects = [record for record in records if record['kind'] == 'defect']
+    skippable = {reference: conditional(reference, root) for record in records for reference in record['guarded_by']}
     return {
         'records': len(records), 'by_status': _count(records, 'status'), 'by_kind': _count(records, 'kind'),
         'by_severity': _count(records, 'severity'), 'by_category': _count(records, 'category'),
@@ -201,6 +278,9 @@ def metrics(value):
         'open': sorted(record['id'] for record in records if record['status'] == 'open'),
         'unguarded': sorted(record['id'] for record in records
                             if record['status'] != 'fixed' and not record['guarded_by']),
+        'conditional_guards': sorted(reference for reference, flag in skippable.items() if flag),
+        'guarded_only_conditionally': sorted(record['id'] for record in records if record['guarded_by']
+                                             and all(skippable[reference] for reference in record['guarded_by'])),
     }
 
 
@@ -209,5 +289,5 @@ def report(path=LOG, root=REPOSITORY):
     value = load(path)
     problems = check(value, root)
     return {'schema': 'zeno-fcis/catalogue-defects/1', 'status': 'invalid' if problems else 'valid',
-            'problems': problems, 'metrics': None if problems else metrics(value), 'records': value['records'],
+            'problems': problems, 'metrics': None if problems else metrics(value, root), 'records': value['records'],
             'scope': value.get('scope'), 'authority': 'none'}

@@ -29,7 +29,7 @@ embedded in ZenoFCIS values.
   rechecks and bounded search. Nothing in the index grants authority.
 - Grow the checked libraries: Hacker's Delight problems of the Brahma
   benchmark and RV64I versions of earlier x86-only problems in the
-  register-kernel library; 40 exhaustively checked algorithm families with
+  register-kernel library; 50 exhaustively checked algorithm families with
   mutants; 133 solver-checked machine-word idioms, 18 of them negative
   controls; and 10 family palettes with measured search effectiveness.
 - Add a paired timing recorder with calibration controls for x86 kernels
@@ -52,17 +52,25 @@ embedded in ZenoFCIS values.
   established. The summary lists the unmet criteria that hold entries back,
   most frequent first. Kernel calling-convention obligations and native runs
   join the bound check record. Evidence items name the check that produced
-  them, and a recorded observation such as paired timing no longer decides a
-  recheck status. Only the entry's own check, or a refutation by any check,
+  them, and paired timing, an observation of speed, no longer decides a
+  recheck status; a native run attempted during a recheck replaces the
+  recorded run, which stays only on a host that cannot run the kernel.
+  Kernels and idioms mark the independent-reference criterion not
+  applicable, since their claim is their own specification, and an
+  unreadable idiom file counts as a negative control that was not caught.
+  Only the entry's own check, or a refutation by any check,
   decides whether it counts toward syllabus coverage, so a native run that
   cannot execute on a host without a compiler leaves coverage unchanged.
 - Add a defect log with root causes, escape causes, containment, process
   changes and guarding tests; `cli.py defects` validates it, including that
-  every guard is a test a runner executes, acceptance runs it, and a seventh
-  MCP tool, `catalogue_defects`, reads it. Its 41 records include 13
-  defects found by an independent review of the grades, the log and the
-  readings, and 2 more found while fixing them; each of those 15 is fixed and
-  guarded by a test shown to fail on it.
+  every guard exists, is collected by its runner and is not skipped
+  unconditionally, and lists the records guarded only by tests that skip
+  under a condition (the browser tests skip without Playwright). Acceptance
+  runs it, and a seventh MCP tool, `catalogue_defects`, reads it. Its 49
+  records include 13 defects found by an independent review of the grades,
+  the log and the readings, 2 more found while fixing them, and 8 found by a
+  review of the merged branch; each of those 23 is fixed and guarded by a
+  test shown to fail on it.
 - Add ontology readings to ZAL (`zal_notation.ontology_readings`): Precise
   English that parses back to the identical document, a plain reading with
   reasons, per-individual drawings, description-logic formulas and closed

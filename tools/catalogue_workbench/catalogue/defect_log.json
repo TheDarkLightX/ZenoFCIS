@@ -1,7 +1,7 @@
 {
  "schema": "zeno-fcis/catalogue-defect-log/1",
  "authority": "none",
- "scope": "Defects and process gaps of the 2.8 catalogue workbench and its libraries, each with the cause of the defect, the reason earlier checks missed it, the containment, the process change, and the tests that guard it. A fixed defect must name at least one guarding test, and every named test must exist and be one that a test runner executes. Quality grades show the current state of each entry; this log records how defects arose and what changed so they do not recur.",
+ "scope": "Defects and process gaps of the 2.8 catalogue workbench and its libraries, each with the cause of the defect, the reason earlier checks missed it, the containment, the process change, and the tests that guard it. A fixed defect must name at least one guarding test, and every named test must exist, be collected by its test runner and not be skipped unconditionally. The log is validated by reading the tests, not by running them: a guard skipped under a condition may not run on a given host, and the summary lists the records that rely only on such guards. Quality grades show the current state of each entry; this log records how defects arose and what changed so they do not recur.",
  "records": [
   {
    "id": "D-001",
@@ -817,7 +817,7 @@
    "root_cause": "Typing scheduled a new reading but did not make the responses already in flight stale; only a new request of the same kind did.",
    "escape_cause": "The browser check waits for every response before acting, so it never typed while one was in flight.",
    "containment": "Every edit of the notation and every change of goal makes all reading, composition and Precise English responses in flight stale.",
-   "process_fix": "Browser tests hold a response, type, release it and require the typed text to remain. They run wherever Playwright and its Chromium are installed, which includes acceptance on this host.",
+   "process_fix": "Browser tests hold a response, type, release it and require the typed text to remain. They run only where Playwright and its Chromium are installed; acceptance does not require them, so a host without them runs no guard for this record (see D-044).",
    "guarded_by": [
     "tools/catalogue_workbench/tests/test_browser_requests.py::LateResponses::test_a_late_composition_never_replaces_typed_notation",
     "tools/catalogue_workbench/tests/test_browser_requests.py::LateResponses::test_a_late_precise_english_response_never_replaces_typed_notation"
@@ -1015,6 +1015,210 @@
    "containment": "The catalogue grades the kernel's correctness only; the summary's statement counts for nothing.",
    "process_fix": "Keep the realize record with the kernel and recheck it with replay, or reword the summary.",
    "status": "open"
+  },
+  {
+   "id": "D-042",
+   "kind": "defect",
+   "title": "A palette made stale by library changes rechecked as established",
+   "severity": "medium",
+   "category": "error-contract",
+   "found": "2026-10-31",
+   "found_by": "independent review of the merged catalogue branch",
+   "found_in": "review",
+   "introduced_in": "fd5e6fef",
+   "affects": [
+    "tools/catalogue_workbench/catalogue/__init__.py"
+   ],
+   "symptom": "recheck left every item whose basis is recorded out of its status. A palette's only item is its recorded measurement, so a palette measured against library costs that changed since rechecked as established with exit 0 instead of stale with exit 65.",
+   "root_cause": "The fix for D-023 left out every recorded item, when only paired timing, an observation of speed, should decide nothing.",
+   "escape_cause": "The test for D-023 rechecked a kernel with a stale timing item; no test rechecked a palette.",
+   "containment": "Only paired timing items are left out of the status; every other item decides, a recorded one included.",
+   "process_fix": "A test rechecks a palette whose library costs drifted and requires stale with exit 65. When one kind of item is excluded from a decision, each other kind that shares the excluded field is tested too.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_catalogue_index.py::Recheck::test_a_palette_measured_against_changed_library_costs_rechecks_as_stale",
+    "tools/catalogue_workbench/tests/test_catalogue_index.py::Recheck::test_a_stale_observation_never_decides_a_recheck"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev"
+  },
+  {
+   "id": "D-043",
+   "kind": "defect",
+   "title": "A native run that failed here left the recorded run, and the grade, in place",
+   "severity": "medium",
+   "category": "evidence-integrity",
+   "found": "2026-10-31",
+   "found_by": "independent review of the merged catalogue branch",
+   "found_in": "review",
+   "introduced_in": "f4022db2",
+   "affects": [
+    "tools/catalogue_workbench/catalogue/__init__.py"
+   ],
+   "symptom": "When a recheck ran an x86 kernel natively and the run failed, for example a crash that left a short result file, the recorded agreed run was kept beside the failure, so recheck reported grade 4, assured, next to status not established.",
+   "root_cause": "Only an agreed run or a mismatch replaced the recorded run; every other result was treated like a host that cannot run the kernel.",
+   "escape_cause": "The fix for D-032 was tested on a host that cannot run the kernel and on a recorded mismatch, not on a run that was attempted and failed.",
+   "containment": "The recorded run stays only when this host cannot run the kernel. Any other result replaces it: an agreed run, a mismatch, a failed run, or an entry file changed since its decoded-machine check.",
+   "process_fix": "A test makes the native run fail on a host that can run it and requires the recorded run to be replaced and the grade to drop to level 3.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_catalogue_index.py::Recheck::test_a_native_run_that_fails_here_replaces_the_recorded_run",
+    "tools/catalogue_workbench/tests/test_quality.py::Gauges::test_a_recheck_that_cannot_run_natively_keeps_the_recorded_counterexample"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev"
+  },
+  {
+   "id": "D-044",
+   "kind": "defect",
+   "title": "The defect log said every guard runs, though some never do",
+   "severity": "medium",
+   "category": "tooling",
+   "found": "2026-10-31",
+   "found_by": "independent review of the merged catalogue branch",
+   "found_in": "review",
+   "introduced_in": "fd5e6fef",
+   "affects": [
+    "tools/catalogue_workbench/catalogue/defects.py",
+    "tools/catalogue_workbench/web/app.js",
+    "tools/catalogue_workbench/web/index.html",
+    "acceptance/features/catalogue_workbench.feature"
+   ],
+   "symptom": "The page, the acceptance scenario and the changelog said every guarding test exists and runs. D-033, D-034 and D-039 are guarded only by browser tests that skip unless Playwright is installed, and acceptance does not require it, so on such a host none of their guards runs. The validator also accepted a module-level test function, which unittest discovery never runs, and a test method of a class with any base class.",
+   "root_cause": "The validator reads the tests rather than running them, so it can show that a test exists and is collected, not that it runs; the wording claimed more, and its rule for what unittest collects was incomplete.",
+   "escape_cause": "The fix for D-031 was reviewed for which references resolve, not for what the page says about them or which runner collects them, and the five skips in each suite run went unread.",
+   "containment": "A Python guard must be a test method of a class that derives from unittest's TestCase through classes of the same file; a module-level function is refused. A guard skipped under a condition (skipIf or skipUnless on it or a class it inherits from, or a SkipTest while its class is set up) still validates but is listed, with the records that rely only on such guards. The page, the acceptance scenario and the guide say each guard exists, is collected by its runner and is not skipped unconditionally.",
+   "process_fix": "Tests name each refused and each conditional form and require D-033, D-034 and D-039 to be listed; a Node test requires the page's note to name the records guarded only conditionally.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_defects.py::Validation::test_guard_references_resolve_only_to_tests_that_run",
+    "tools/catalogue_workbench/tests/test_defects.py::Validation::test_guards_that_skip_under_a_condition_are_reported_as_conditional",
+    "tools/catalogue_workbench/tests/test_defects.py::Validation::test_the_browser_guards_are_listed_as_conditional",
+    "tools/catalogue_workbench/web/state.test.js::the defect guard note never says a conditionally skipped guard runs"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev"
+  },
+  {
+   "id": "D-045",
+   "kind": "defect",
+   "title": "Choose-one options that share a fact could not be recovered",
+   "severity": "low",
+   "category": "meaning",
+   "found": "2026-10-31",
+   "found_by": "independent review of the merged catalogue branch",
+   "found_in": "review",
+   "introduced_in": "fd5e6fef",
+   "affects": [
+    "integrations/zal/zal_notation/ontology_readings.py"
+   ],
+   "symptom": "The template validator admits choose-one options that share an identical fact without either containing the other, such as {shape, order} and {shape, size}. Recovery then refused both answers, because the shared fact made the option not chosen look partly stated.",
+   "root_cause": "Recovery looked for partly stated options before knowing which option was fully stated, so a fact of the chosen option counted against the other.",
+   "escape_cause": "The fix for D-036 narrowed the validator to options that contain one another; the tests covered contained options, not overlapping ones.",
+   "containment": "A fact that a fully stated option states no longer makes another option partly stated; any other fact of a partly stated option still refuses the document.",
+   "process_fix": "A test recovers both answers of a template whose options share a fact, and refuses a document that states only the shared fact or both options.",
+   "guarded_by": [
+    "integrations/zal/zal_notation/tests/test_ontology_readings.py::Questions::test_choose_one_options_that_share_a_fact_recover_their_answers"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev"
+  },
+  {
+   "id": "D-046",
+   "kind": "defect",
+   "title": "An unreadable idiom file shrank the count of negative controls",
+   "severity": "low",
+   "category": "evidence-integrity",
+   "found": "2026-10-31",
+   "found_by": "independent review of the merged catalogue branch",
+   "found_in": "review",
+   "introduced_in": "fd5e6fef",
+   "affects": [
+    "tools/catalogue_workbench/catalogue/__init__.py"
+   ],
+   "symptom": "A negative-control idiom file that the idiom tool could not read was skipped before it was counted, so 18 of 18 became 17 of 17 and every identity kept level 3 as if every control had been caught.",
+   "root_cause": "The controls were counted among the files that could be read, so a lost control left the denominator as well as the numerator.",
+   "escape_cause": "The gauge tests made a control stop failing; none made a control unreadable.",
+   "containment": "Every idiom file that cannot be read counts as a control that was not caught, because it might be one, and the control text says how many files were unreadable.",
+   "process_fix": "A test adds an unreadable idiom file and requires 18 of 19 and level 2 for an identity.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_quality.py::Gauges::test_an_unreadable_idiom_file_counts_as_a_negative_control_not_caught"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev"
+  },
+  {
+   "id": "D-047",
+   "kind": "defect",
+   "title": "Kernels were graded as having an independent reference",
+   "severity": "low",
+   "category": "labelling",
+   "found": "2026-10-31",
+   "found_by": "independent review of the merged catalogue branch",
+   "found_in": "review",
+   "introduced_in": "fd5e6fef",
+   "affects": [
+    "tools/catalogue_workbench/catalogue/quality.py"
+   ],
+   "symptom": "The kernel grader set the independent-reference criterion to met for every kernel, though the decoded check compares the bytes with the entry's own specification and no separate reference exists.",
+   "root_cause": "The criterion was written as a constant instead of being read from the entry or marked not applicable.",
+   "escape_cause": "The review that tied the goals' criterion to their scan did not revisit the kernels.",
+   "containment": "The criterion is not applicable for kernels, as for idioms, with the reason; no grade changes, because a criterion that is not applicable does not block a level. The second method's detail now also says that the native run's expected words come from the machine-code tool's own specification evaluator.",
+   "process_fix": "Tests require the kernel criterion to be not applicable and the second method's detail to say what it shares with the first.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_quality.py::Rules::test_a_kernels_reference_criterion_is_not_applicable_rather_than_met",
+    "tools/catalogue_workbench/tests/test_quality.py::Rules::test_an_x86_kernels_second_method_says_what_it_shares_with_the_first"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev"
+  },
+  {
+   "id": "D-048",
+   "kind": "defect",
+   "title": "Question data that forms no valid template was reported as a refused request",
+   "severity": "low",
+   "category": "error-contract",
+   "found": "2026-10-31",
+   "found_by": "independent review of the merged catalogue branch",
+   "found_in": "review",
+   "introduced_in": "f4022db2",
+   "affects": [
+    "tools/catalogue_workbench/zal_readings/__init__.py"
+   ],
+   "symptom": "With well-formed JSON in goal_questions.json that the template validator refuses, such as a duplicate option id, the reading routes answered 400, blaming the request, and a reading showed the fault as an unanswerable request. The fix for D-037 had said that malformed reading data gives 500.",
+   "root_cause": "The template was validated only when answers were compiled or recovered, inside the code that turns a ValueError into a refusal.",
+   "escape_cause": "The test for D-037 removed the data files; none supplied data that parses but is invalid.",
+   "containment": "The template is validated when it is built, and data that forms no valid template raises the readings' own error, which the server reports as an internal failure.",
+   "process_fix": "A test writes a duplicate option id and requires 500 from the reading and composition routes.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_zal_readings.py::ReadingRoutes::test_question_data_that_forms_no_valid_template_is_an_internal_failure"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev"
+  },
+  {
+   "id": "D-049",
+   "kind": "defect",
+   "title": "The guide's family counts lagged the library",
+   "severity": "low",
+   "category": "labelling",
+   "found": "2026-10-31",
+   "found_by": "independent review of the merged catalogue branch",
+   "found_in": "review",
+   "introduced_in": "a6d32677",
+   "affects": [
+    "docs/CATALOGUE_WORKBENCH_28.md",
+    "CHANGELOG.md",
+    "test-data/machine-code/rv64i-ports/README.md",
+    "tools/catalogue_workbench/known_recipe_examples"
+   ],
+   "symptom": "The guide still said 40 families, 1,055,250 cases and 112 mutants after the library grew to 50 families, 1,430,905 cases and 143 mutants, and the changelog said 40 families. The RV64I ports README said that no cheaper program exists before saying that this is not a proof of minimality, and two recipe example files still claimed that a person calculated their fixtures, which nothing in the repository shows.",
+   "root_cause": "Counts were written into prose and nothing compared them with the check that produces them.",
+   "escape_cause": "No test reads the guide; reviews of the new families checked the code and the record.",
+   "containment": "The counts and wording are corrected: the README says that the search found no cheaper program, and the recipe examples say independently calculated.",
+   "process_fix": "A family test compares the guide's family, case and mutant counts with the full check it runs.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_algorithm_families.py::FullCheckTests::test_the_guide_states_the_counts_of_this_check"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev"
   }
  ]
 }

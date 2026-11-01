@@ -187,6 +187,17 @@ test("defect logs and readings are validated before display", async () => {
   assert.throws(() => checkedReading({...reading, route: undefined}));
 });
 
+test("the defect guard note never says a conditionally skipped guard runs", async () => {
+  const {defectGuardNote} = await import("./state.js");
+  const plain = defectGuardNote({guarded_only_conditionally: [], conditional_guards: []});
+  assert.match(plain, /exists, is collected by its runner and is not skipped unconditionally/);
+  assert.doesNotMatch(plain, /exists and runs/);
+  const some = defectGuardNote({guarded_only_conditionally: ["D-033", "D-039"], conditional_guards: ["a::b::c"]});
+  assert.match(some, /D-033, D-039/);
+  assert.match(some, /skip/);
+  assert.equal(defectGuardNote(undefined), plain);
+});
+
 test("reasoning drawings flow left to right without overlapping nodes", async () => {
   const {layoutDiagramPanel, wrapLabel} = await import("./state.js");
   assert.deepEqual(wrapLabel("asks for the first original position of the key", 22),

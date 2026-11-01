@@ -4568,13 +4568,14 @@
    "machine_code/verify.py": "0cc8973d6d3e5f2249fe1290cd6b3131ea2d976ad2211f3518050af615a6472d",
    "machine_code/verify2.py": "ec2034765aef24555e30b633eddbbb53621865ecd38374e76c105f61b9e270f0",
    "machine_code/verify3.py": "2f07279ce1215347b8aa7b7e5057b419e8957c6bed592f8815af1deb90382f19",
+   "machine_qualification/__init__.py": "03b3ea324b695f9d5a909344555b32d65cabb5ea37db80350b65464eb15d6097",
    "machine_qualification/abi.py": "2bc5af288e931e942e7dfcf7a0b305e357057eee82e01b9728a2d15f997f0ca1",
    "z3": "4.15.4"
   },
   "recipes": {
-   "known_recipe_examples/__init__.py": "b867594f366693fe4f1c49751cd081c7b7ea7ff9186e13a1c29fed44a950d7a9",
+   "known_recipe_examples/__init__.py": "7d16b42011826b705c45edc3f09468d7fe5e35a89477d2b24f1d2d5dfe5f99e7",
    "known_recipe_examples/_pins.py": "82423fcefd70fe79d382eb744137ff87e25b4abae7976bf980ac9ef3e4dbdc20",
-   "known_recipe_examples/_registry.py": "d6ef0d4a9b4642417051d2b643dfd40b8f6ee632570052033be02c3d81fdb443",
+   "known_recipe_examples/_registry.py": "6570933f75afbd1be5b61c16b9f378805b0c5b4d1b379c4b2d5894641808c79f",
    "recipe_checks.py": "1addb4d44d4b83692f8542165e34a7e85e83df6133d9d4fbac4fdf1b91ba9a72"
   }
  }

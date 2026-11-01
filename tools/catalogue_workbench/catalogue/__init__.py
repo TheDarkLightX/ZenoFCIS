@@ -40,8 +40,10 @@ Each verified entry also carries a quality grade (`catalogue/quality.py`): a lev
 
 A source that cannot be read is reported in the source status, file by file where possible, and never hides the
 other sources, except that a kernel file the palette tool cannot read refuses every palette, because that tool
-validates each palette against the whole kernel library. Appearing here confers no authority: the index never
-admits, publishes or ranks anything, and a missing fact stays unknown.
+validates each palette against the whole kernel library, and a planted-kernel file (`catalogue/planted_kernels.json`)
+that cannot be read refuses the kernel source, because no kernel check could then be shown able to fail. An idiom
+file the idiom tool cannot read also counts as a negative control that was not caught. Appearing here confers no
+authority: the index never admits, publishes or ranks anything, and a missing fact stays unknown.
 
 Sources:
 - registered goals and composition operators: core.engine (closed finite grammar, whole-plan finite checks)
@@ -323,7 +325,8 @@ def _shared_files(source, modules=()):
         return {f'algorithm_families/{n}': root / n for n in ('__init__.py', 'registry.py', 'pins.py')}
     if source == 'kernels':  # every checker, decoder and native-execution file, and the calling-convention gate
         files = {'machine_code/' + path.name: path for path in sorted((TOOLS / 'machine_code').glob('*.py'))}
-        files['machine_qualification/abi.py'] = TOOLS / 'machine_qualification' / 'abi.py'
+        for name in ('__init__.py', 'abi.py'):  # the gate and its package file, which importing the gate runs
+            files['machine_qualification/' + name] = TOOLS / 'machine_qualification' / name
         return files
     idioms = importlib.import_module('idioms')
     files = {'idioms.py': Path(idioms.__file__).resolve()}
@@ -1202,25 +1205,30 @@ def _kernel_obligations(row):
 
 
 def _kernel_native(row):
+    """(native evidence, whether it replaces the recorded run), or (None, False) for a kernel with no native runner.
+
+    The recorded run stays only when this host cannot run the kernel. Any other result replaces it: an agreed run,
+    a mismatch, a run that was attempted and failed, or an entry file changed since its decoded-machine check."""
     native = _machine_module('machine_code.native')
     value = _read_json(REPOSITORY / row['links']['file'])
     problem, code = value['problem'], bytes.fromhex(value['code_hex'])
     command = ['python3', '-B', 'tools/catalogue_workbench/cli.py', 'recheck', '--id', row['id']]
     if problem['target'] not in native.X86_TARGETS:
-        return None
+        return None, False
     if value['code_hex'] != row['links']['code_hex']:
         return _evidence('native', 'stale', 'native execution', command,
-                         reason='the entry file changed after its decoded-machine check')
+                         reason='the entry file changed after its decoded-machine check'), True
     unsupported = native.unsupported_host()
     if unsupported:
-        return _evidence('native', 'not-established', 'native execution', command, reason=unsupported)
+        return _evidence('native', 'not-established', 'native execution', command, reason=unsupported), False
     with tempfile.TemporaryDirectory(prefix='zeno-catalogue-native-') as work:
         result = native.execute(problem, code, Path(work) / 'run', row['id'])
     if result['status'] == 'agreed':
         return _evidence('native', 'native-tested', f'{result.get("vectors", 0)} edge and pseudo-random vectors on '
-                         'this x86-64 host', command)
+                         'this x86-64 host', command), True
     state = 'refuted' if result['status'] == 'mismatch' else 'not-established'
-    return _evidence('native', state, 'native execution', command, reason=json.dumps(result, sort_keys=True)[:300])
+    return _evidence('native', state, 'native execution', command,
+                     reason=json.dumps(result, sort_keys=True)[:300]), True
 
 
 # --------------------------------------------------------------------------------------------------------- idioms
@@ -1362,13 +1370,16 @@ def _idiom_vectors(idioms, value):
 def _idiom_controls(idioms, folder, record, shared, live):
     """How many negative-control idioms the idiom checker refuted: live, or from their bound records.
 
-    An identity's solver check counts as shown able to fail only when every negative control was refuted."""
-    caught = total = 0
+    An identity's solver check counts as shown able to fail only when every negative control was refuted. A file the
+    idiom tool cannot read might be a negative control, so it counts as one that was not caught."""
+    caught = total = unreadable = 0
     for path in sorted(folder.glob('*.json')):
         try:
             value = idioms.load(path)
         except (ValueError, OSError):
-            continue  # refused by the listing itself
+            total += 1  # also refused by the listing itself
+            unreadable += 1
+            continue
         if value['kind'] != 'negative-control':
             continue
         total += 1
@@ -1380,7 +1391,9 @@ def _idiom_controls(idioms, folder, record, shared, live):
             caught += 1
     return {'caught': caught, 'of': total,
             'what': 'negative-control idioms refuted by the same checker' + (
-                ' in this call' if live else ', from recorded checks of their exact bytes')}
+                ' in this call' if live else ', from recorded checks of their exact bytes') + (
+                f'; {unreadable} unreadable idiom file{"s" if unreadable != 1 else ""} counted as not caught'
+                if unreadable else '')}
 
 
 def _idiom_evidence(result, value, command, basis, controls=None):
@@ -1693,7 +1706,8 @@ def _defect_summary():
         return {'status': 'invalid', 'problems': len(result['problems'])}
     value = result['metrics']
     return {'status': 'valid', 'records': value['records'], 'by_status': value['by_status'],
-            'open': value['open'], 'unguarded': value['unguarded'], 'escapes': len(value['escapes'])}
+            'open': value['open'], 'unguarded': value['unguarded'], 'escapes': len(value['escapes']),
+            'guarded_only_conditionally': value['guarded_only_conditionally']}
 
 
 def _ontology_source(batch, classes):
@@ -1787,17 +1801,18 @@ def recheck(identifier):
     row = entry(identifier)
     evidence = list(row['evidence'])
     if row['kind'] == 'kernel' and evidence[0]['state'] == 'decoded-machine-checked':
-        native = _kernel_native(row)
-        if native is not None and native['state'] in ('native-tested', 'refuted'):  # it ran: it replaces the record
+        native, replaces = _kernel_native(row)
+        if replaces:  # it ran, or was attempted, or the bytes changed: the recorded run no longer stands
             evidence = [item for item in evidence if item['check'] != 'native'] + [native]
-        elif native is not None:  # it could not run here: the recorded run stays, and the reason is shown beside it
+        elif native is not None:  # this host cannot run it: the recorded run stays, with the reason beside it
             evidence.append(native)
     established = [item for item in evidence if item['basis'] in ESTABLISHED]
     if not established and not any(item['state'] in EXIT_FOR for item in evidence):
         raise CatalogueError(f'{identifier} has no evidence to recheck; ' + evidence[0]['meaning'])
     expected_refutation = row['kind'] == 'idiom' and row['contract'].get('expected') == 'refuted'
-    # A negative control must be refuted, and an observation (paired timing) is reported but decides nothing.
-    states = {item['state'] for item in evidence if item['basis'] != 'recorded'
+    # A negative control must be refuted, and paired timing is an observation of speed that decides nothing. Every
+    # other item decides, a recorded one included: a palette measured against library costs that changed is stale.
+    states = {item['state'] for item in evidence if item['check'] != 'timing'
               and not (expected_refutation and item['state'] == 'refuted')}
     # A refutation is the most specific answer, then a changed source, then an open question.
     status = next((state for state in ('refuted', 'stale', 'not-established') if state in states), 'established')

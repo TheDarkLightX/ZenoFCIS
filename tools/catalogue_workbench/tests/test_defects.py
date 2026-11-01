@@ -65,27 +65,75 @@ class Validation(unittest.TestCase):
             root = Path(temp)
             (root / 'tests').mkdir()
             (root / 'tests' / 'test_x.py').write_text(
-                'import unittest\nclass Case(unittest.TestCase):\n    def test_a(self):\n        pass\n'
+                'import unittest\nfrom unittest import TestCase\n'
+                'class Case(unittest.TestCase):\n    def test_a(self):\n        pass\n'
                 '    def helper(self):\n        pass\n'
                 '    @unittest.skip("later")\n    def test_skipped(self):\n        pass\n'
                 '    @unittest.skipUnless(True, "host")\n    def test_conditional(self):\n        pass\n'
                 'class Plain:\n    def test_b(self):\n        pass\n'
+                'class Mixin:\n    pass\n'
+                'class FromMixin(Mixin):\n    def test_c(self):\n        pass\n'
+                'class Base(TestCase):\n    pass\n'
+                'class Child(Base):\n    def test_d(self):\n        pass\n'
+                '@unittest.skip("never")\nclass SkippedBase(unittest.TestCase):\n    pass\n'
+                'class SkippedChild(SkippedBase):\n    def test_e(self):\n        pass\n'
                 'def test_top():\n    pass\ndef item():\n    pass\n')
             (root / 'tests' / 'tool.py').write_text('def test_like():\n    pass\n')
             (root / 'tests' / 'state.test.js').write_text(
                 'test("named case", () => {});\n// test("commented case", () => {});\n'
                 'latest("inner case", 1);\nconst s = \'test("quoted case", x)\';\n')
-            for reference in ('tests/test_x.py::Case::test_a', 'tests/test_x.py::test_top',
+            for reference in ('tests/test_x.py::Case::test_a', 'tests/test_x.py::Child::test_d',
                               'tests/test_x.py::Case::test_conditional', 'tests/state.test.js::named case'):
                 self.assertIsNone(defects.resolve(reference, root), reference)
+            # unittest discovery collects no module-level function, and no class that is not a TestCase
             for reference in ('tests/test_x.py::Case::test_b', 'tests/test_x.py::Other::test_a',
                               'tests/test_x.py', 'tests/missing.py::Case::test_a', '../outside.py::x::y',
                               'tests/state.test.js::other case', 'tests/test_x.py::::test_a',
                               'tests/test_x.py::Case::helper', 'tests/test_x.py::item', 'tests/test_x.py::Case',
                               'tests/test_x.py::Plain::test_b', 'tests/test_x.py::Case::test_skipped',
+                              'tests/test_x.py::test_top', 'tests/test_x.py::FromMixin::test_c',
+                              'tests/test_x.py::SkippedChild::test_e',
                               'tests/tool.py::test_like', 'tests/state.test.js::commented case',
                               'tests/state.test.js::inner case', 'tests/state.test.js::quoted case', 7):
                 self.assertIsNotNone(defects.resolve(reference, root), reference)
+
+    def test_guards_that_skip_under_a_condition_are_reported_as_conditional(self):
+        """A guard skipped by skipIf or skipUnless, on its method or any class it inherits from in the file, or by a
+        SkipTest raised while its class is set up, may not run on a given host; the metrics list the records that
+        rely only on such guards."""
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / 'tests').mkdir()
+            (root / 'tests' / 'test_y.py').write_text(
+                'import unittest\nHOST = False\n'
+                'class Always(unittest.TestCase):\n    def test_a(self):\n        pass\n'
+                '    @unittest.skipIf(HOST, "host")\n    def test_b(self):\n        pass\n'
+                '@unittest.skipUnless(HOST, "host")\nclass OnHost(unittest.TestCase):\n    pass\n'
+                'class Inherits(OnHost):\n    def test_c(self):\n        pass\n'
+                'class Starts(unittest.TestCase):\n    @classmethod\n    def setUpClass(cls):\n'
+                '        raise unittest.SkipTest("no browser")\n    def test_d(self):\n        pass\n')
+            (root / 'tests' / 'state.test.js').write_text('test("named case", () => {});\n')
+            expected = {'tests/test_y.py::Always::test_a': False, 'tests/test_y.py::Always::test_b': True,
+                        'tests/test_y.py::Inherits::test_c': True, 'tests/test_y.py::Starts::test_d': True,
+                        'tests/state.test.js::named case': False}
+            for reference, conditional in expected.items():
+                with self.subTest(reference=reference):
+                    self.assertIsNone(defects.resolve(reference, root))
+                    self.assertIs(defects.conditional(reference, root), conditional)
+            value = copy.deepcopy(self.value)
+            value['records'] = value['records'][:2]
+            value['records'][0]['guarded_by'] = ['tests/test_y.py::Always::test_b', 'tests/test_y.py::Starts::test_d']
+            value['records'][1]['guarded_by'] = ['tests/test_y.py::Inherits::test_c', 'tests/state.test.js::named case']
+            metrics = defects.metrics(value, root)
+        self.assertEqual(metrics['guarded_only_conditionally'], [value['records'][0]['id']])
+        self.assertEqual(metrics['conditional_guards'], ['tests/test_y.py::Always::test_b',
+                                                          'tests/test_y.py::Inherits::test_c',
+                                                          'tests/test_y.py::Starts::test_d'])
+
+    def test_the_browser_guards_are_listed_as_conditional(self):
+        metrics = defects.report()['metrics']
+        self.assertTrue({'D-033', 'D-034', 'D-039'} <= set(metrics['guarded_only_conditionally']))
+        self.assertTrue(all('test_browser_requests.py' in reference for reference in metrics['conditional_guards']))
 
     def test_malformed_records_are_reported_never_raised(self):
         for change in ({'id': 5}, {'found': '2026-19-39'}, {'fixed_in': True}, {'status': ['fixed']},

@@ -120,6 +120,29 @@ class ReadingRoutes(unittest.TestCase):
                                                            'zal_source': registered('membership')})
         self.assertEqual((status, value['error']['code']), (500, 'internal'))
 
+    def test_question_data_that_forms_no_valid_template_is_an_internal_failure(self):
+        """Well-formed JSON whose questions the template validator refuses (here a duplicate option id) is the
+        readings' own fault: every route answers 500, and no reading shows it as an unanswerable request."""
+        import shutil
+        import tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            for name in ('goal_vocabulary.json', 'goal_questions.json'):
+                shutil.copyfile(zal_readings.HERE / name, Path(temp) / name)
+            spec = json.loads((Path(temp) / 'goal_questions.json').read_text())
+            options = spec['questions'][0]['options']
+            options[1]['id'] = options[0]['id']
+            (Path(temp) / 'goal_questions.json').write_text(json.dumps(spec))
+            with patch.object(zal_readings, 'HERE', Path(temp)):
+                with self.assertRaises(zal_readings.ReadingUnavailable):
+                    zal_readings.readings('membership', registered('membership'))
+                for path, body in (('/api/zal-reading', {'example_id': 'membership',
+                                                         'zal_source': registered('membership')}),
+                                   ('/api/zal-compose', {'example_id': 'membership', 'answers': EXPECTED['membership']})):
+                    with self.subTest(path=path):
+                        status, value = self.call(path, body)
+                        self.assertEqual((status, value['error']['code']), (500, 'internal'))
+
     def test_malformed_requests_are_refused(self):
         cases = [('/api/zal-reading', {'example_id': 'membership'}, True),
                  ('/api/zal-reading', {'example_id': 'membership', 'zal_source': 'x' * 20000}, True),

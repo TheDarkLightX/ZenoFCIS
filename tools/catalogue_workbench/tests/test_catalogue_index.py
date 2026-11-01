@@ -928,6 +928,9 @@ class RecordBinding(unittest.TestCase):
             gate = workbench.parents[1] / 'tools' / 'machine_qualification' / 'abi.py'
             self.assertEqual(record['shared_inputs_sha256']['kernels']['machine_qualification/abi.py'],
                              hashlib.sha256(gate.read_bytes()).hexdigest())
+            package = gate.parent / '__init__.py'  # importing the gate runs its package file too
+            self.assertEqual(record['shared_inputs_sha256']['kernels']['machine_qualification/__init__.py'],
+                             hashlib.sha256(package.read_bytes()).hexdigest())
 
     def test_a_calling_convention_gate_edited_while_recording_refuses_the_record(self):
         # The gate is first imported by the kernel check, after its bytes were hashed; it edits itself on import.
@@ -1107,6 +1110,36 @@ class Recheck(unittest.TestCase):
             value = catalogue.recheck('kernel:clear-lowest-set-bit-rv64i')
         self.assertIn('stale', [item['state'] for item in value['evidence']])
         self.assertEqual((value['status'], value['exit']), ('established', 0))
+
+    def test_a_palette_measured_against_changed_library_costs_rechecks_as_stale(self):
+        """Only paired timing is ignored: a palette whose one item is stale is stale (exit 65), never established."""
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / 'machine-code'
+            shutil.copytree(catalogue.MACHINE / 'kernels', root / 'kernels')
+            (root / 'palettes').mkdir()
+            source = catalogue.MACHINE / 'palettes' / 'x86-rightmost-bits.json'
+            value = json.loads(source.read_text())
+            outcome = value['measured']['outcomes'][0]
+            outcome['library_cost'] = dict(outcome['library_cost'], bytes=outcome['library_cost']['bytes'] + 1)
+            (root / 'palettes' / source.name).write_bytes(palettes.canonical(value) + b'\n')
+            with patch.object(catalogue, 'MACHINE', root), patch.object(catalogue, 'REPOSITORY', Path(temp)):
+                result = catalogue.recheck('palette:x86-rightmost-bits')
+        self.assertEqual([(i['state'], i['basis']) for i in result['evidence']], [('stale', 'recorded')])
+        self.assertEqual((result['status'], result['exit']), ('stale', 65))
+
+    def test_a_native_run_that_fails_here_replaces_the_recorded_run(self):
+        """The recorded native run stays only when this host cannot run the kernel; a run that was attempted and
+        failed replaces it, so the grade no longer rests on the recorded run."""
+        native = catalogue._machine_module('machine_code.native')
+        crashed = {'status': 'error', 'reason': 'runner wrote a short result file', 'vectors': 512}
+        with patch.object(native, 'unsupported_host', return_value=None), \
+                patch.object(native, 'execute', return_value=crashed):
+            value = catalogue.recheck('kernel:abs-x86')
+        native_items = [(i['state'], i['basis']) for i in value['evidence'] if i['check'] == 'native']
+        self.assertEqual(native_items, [('not-established', 'rechecked-now')])
+        self.assertEqual((value['status'], value['exit']), ('not-established', 2))
+        self.assertEqual(value['quality']['level'], 3)
+        self.assertEqual(value['quality']['next']['criterion'], 'second-method')
 
     def test_a_family_entry_is_checked_live(self):
         row = catalogue.entry('family:gray-code-subsets')

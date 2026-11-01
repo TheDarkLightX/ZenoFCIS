@@ -392,6 +392,31 @@ class Questions(unittest.TestCase):
         with self.assertRaises(NotationError):
             readings.compile_answers(empty_any, {"shape": "sequence", "extras": []})
 
+    def test_choose_one_options_that_share_a_fact_recover_their_answers(self):
+        """Options of a choose-one question may share an identical fact without containing each other; a fact the
+        chosen option states does not make another option partly stated, but a fact no chosen option explains does."""
+        sequence = {"id": "shape", "kind": "type", "individual": "request", "class": "Sequence"}
+        sorted_too = {"id": "order", "kind": "type", "individual": "request", "class": "Sorted"}
+        graph_too = {"id": "size", "kind": "type", "individual": "request", "class": "Graph"}
+        shared = template()
+        shared["questions"][0]["options"] = [
+            {"id": "big", "label": "Sorted sequence", "facts": [sequence, sorted_too]},
+            {"id": "small", "label": "Sequence and graph", "facts": [dict(sequence), graph_too]}]
+        readings.validate_template(shared)
+        for answer in ("big", "small"):
+            with self.subTest(answer=answer):
+                answers = {"shape": answer, "extras": []}
+                document = readings.compile_answers(shared, answers)
+                self.assertEqual(readings.recover_answers(shared, document), answers)
+        document = readings.compile_answers(shared, {"shape": "big", "extras": []})
+        only_shared = copy.deepcopy(document)
+        only_shared["facts"] = [fact for fact in only_shared["facts"] if fact["id"] != "order"]
+        both = copy.deepcopy(document)
+        both["facts"].append(dict(graph_too))
+        for broken, reason in ((only_shared, "only partly stated"), (both, "exactly one option")):
+            with self.subTest(reason=reason), self.assertRaisesRegex(NotationError, reason):
+                readings.recover_answers(shared, broken)
+
     def test_questions_view_lists_options_and_the_answers_of_a_document(self):
         document = readings.compile_answers(template(), {"shape": "graph", "extras": ["sorted"]})
         view = readings.questions_view(template(), document)
