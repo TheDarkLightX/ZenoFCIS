@@ -27,6 +27,57 @@ def replace(value, bindings):
     return value
 
 
+OPERATORS = ('->', '&&', '||', '==', '!=', '<=', '>=', '+', '-', '*', '<', '>')
+
+
+def top_level_operators(formula):
+    """The operator spellings that occur outside every group of `formula`."""
+    depth, found, index = 0, set(), 0
+    while index < len(formula):
+        char = formula[index]
+        if char == '(':
+            depth += 1
+        elif char == ')':
+            depth -= 1
+        elif depth == 0:
+            spelling = next((op for op in OPERATORS if formula.startswith(op, index)), None)
+            if spelling is not None:
+                found.add(spelling)
+                index += len(spelling) - 1
+        index += 1
+    return found
+
+
+def flatten_associative(formula):
+    """Write left-folded && and || chains without their nested groups.
+
+    Spot's Expr.binary groups every operation, so a chain of n conjuncts nests
+    n groups deep, and the 2.7.0 checked parser refuses a map source nested
+    deeper than 32 levels (ZENO-E0207). A group becomes ungrouped only when it
+    opens right after another '(', the same operator follows it, and that
+    operator is its only top-level one: `((a && b) && c)` -> `(a && b && c)`.
+    && and || are associative, so every decision is unchanged.
+    """
+    while True:
+        closing, opened = {}, []
+        for index, char in enumerate(formula):
+            if char == '(':
+                opened.append(index)
+            elif char == ')':
+                closing[opened.pop()] = index
+        for start in sorted(closing):
+            end = closing[start]
+            if start == 0 or formula[start - 1] != '(':
+                continue
+            inner = formula[start + 1:end]
+            follows = next((op for op in ('&&', '||') if formula.startswith(f' {op} ', end + 1)), None)
+            if follows is not None and top_level_operators(inner) == {follows}:
+                formula = formula[:start] + inner + formula[end + 1:]
+                break
+        else:
+            return formula
+
+
 def build(out):
     c = pool_contract()
     c.name = 'keyed-spot-fixture'
@@ -125,7 +176,9 @@ def build(out):
         f'(command.101.120 == 4 && (pre.100.171 + ({native["payout0"]}) > {N} || pre.100.172 + ({native["payout1"]}) > {N}))',
         f'((command.101.120 == 1 || command.101.120 == 2) && ((command.101.121 == 1 && pre.100.171 + ({native["paid"]}) > {N}) || (command.101.121 == 0 && pre.100.172 + ({native["paid"]}) > {N})))',
     ]
-    c.laws=[(i,n,s,'(' + f + ') || (' + ' || '.join(account_failures) + ')' if i==524 else f,k) for i,n,s,f,k in c.laws]
+    # The account-failure disjunction makes law 524 the one law nested deeper
+    # than the 2.7.0 parser accepts; write its chains flat.
+    c.laws=[(i,n,s,flatten_associative('(' + f + ') || (' + ' || '.join(account_failures) + ')') if i==524 else f,k) for i,n,s,f,k in c.laws]
     c.write(out)
     p=out/'project.zeno'
     p.write_text(p.read_text().replace('// Regenerate: python3 core-apps/zenodex-spot/tools/build_contracts.py','// Synthesized test fixture. Regenerate: python3 test-projects/zenodex/build.py --out DIR'))
