@@ -9,10 +9,24 @@ from dataclasses import asdict
 import json
 from pathlib import Path
 import sys
+import os
+import subprocess
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'core-apps/zenodex-spot/tools'))
 from spot_reference import World, Command, step
-from native_check import probe,world_json
+from native_check import expected_observation, parse_observation, world_json, state_values, command_values
+
+def probe(world, command, expected, out, label, cli):
+    argv=[str(cli), "--no-kb", "contract", "probe", "explain", str(ROOT/"core-apps/zenodex-spot"), "--input", " ".join(map(str,state_values(world)+command_values(command)+(1,))), "--out", str(out/(label+".json"))]
+    result=subprocess.run(argv,capture_output=True,text=True,timeout=300)
+    record={"argv":argv,"cwd":str(ROOT),"exit_code":result.returncode,"timeout_seconds":300,"environment":{k:os.environ[k] for k in ("ZENO_FCIS_Z3","ZENO_FCIS_CVC5") if k in os.environ},"stdout":result.stdout,"stderr":result.stderr}
+    (out/(label+".command.json")).write_text(json.dumps(record,indent=2)+"\n")
+    assert result.returncode==0, result.stderr
+    packet=json.loads((out/(label+".json")).read_text())
+    actual=packet["result"]["authority"]
+    assert "example" in actual,actual
+    assert parse_observation(actual["example"])==expected_observation(expected),actual
+    return packet
 
 
 def game(directory):
@@ -62,7 +76,7 @@ def game(directory):
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('--cli',required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--game',type=Path,required=True);a=p.parse_args();a.out.mkdir(parents=True,exist_ok=True)
-    world=World(None,(0,0,0,0,2000,2000,10,10));rows=[]
+    world=World(None,(0,0,0,0,1001,1001,10,10));rows=[]
     for name,cmd in [('create',Command(0,a=1001,b=1001,sqrt=1001)),('other-trader-swap',Command(1,a=3,actor=1,recipient=1)),('provider-withdraw',Command(4,a=1))]:
         result=step(world,cmd)
         probe(world,cmd,result,a.out,name,cli=Path(a.cli))
@@ -71,7 +85,21 @@ def main():
     assert world.pool.status==0 and world.shares[0]==1
     assert rows[-1]['reason']=='ZERO_PAYOUT' and rows[-1]['pre']==rows[-1]['post']
     assert (world.pool.r0,world.pool.r1,world.pool.supply)==(1004,1000,1001)
-    (a.out/'WITNESS.json').write_text(json.dumps({'trace':rows,'share':1,'payout_x':1,'payout_y':0,'reason':219,'paused':False,'native_replayed':True},indent=2)+'\n')
+    assert world.balances[4:6]==(0,0)
+    rejected=[]
+    for name,cmd in [
+        ('retry-create',Command(0,a=1001,b=1001,sqrt=1001)),
+        ('try-swap-in',Command(1,a=3)),
+        ('try-swap-out',Command(2,a=1,limit0=1000)),
+        ('try-add',Command(3,a=1004,b=1000)),
+        ('try-zero-burn',Command(4,a=0)),
+        ('try-one-burn',Command(4,a=1)),
+        ('try-two-burn',Command(4,a=2)),
+        ('try-unknown-command',Command(5,a=1))]:
+        result=step(world,cmd);assert result.reason is not None and result.post==world and result.effects==()
+        probe(world,cmd,result,a.out,name,cli=Path(a.cli));rejected.append({'name':name,'command':asdict(cmd),'reason':result.reason})
+    (a.out/'COMMAND_CASES.json').write_text(json.dumps({'provider_wallet':[0,0],'cases':rejected,'scope':'native representatives; all-amount command partition follows the separately stated source guard argument, not exhaustive enumeration'},indent=2)+'\n')
+    (a.out/'WITNESS.json').write_text(json.dumps({'trace':rows,'share':1,'payout_x':1,'payout_y':0,'reason':219,'paused':False,'provider_wallet':[0,0],'native_replayed':True},indent=2)+'\n')
     game(a.game)
     print('PASS: exact native Spot decisions confirm reachable active-pool ZERO_PAYOUT; no policy changed')
 
