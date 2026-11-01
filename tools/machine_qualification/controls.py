@@ -434,6 +434,14 @@ DEFECTS = (
            "            if False:\n",
            RULES + "test_constraints_keep_exactly_the_judged_candidates",
            "A write that is only observed at the end counts as dead, so every program is excluded."),
+    Defect("realize-rules-recheck-applies-lost-input", "realize_rules.py", "rule recheck",
+           "            and not (choice and pruner.dead(choice, True)))",
+           "            and not (choice and pruner.dead(choice, True))\n"
+           "            and not any(pruner.lost(choice[:n]) for n in range(1, len(choice) + 1)))",
+           "test_machine_code_realize_rules.RulesCrossCheck.test_a_candidate_that_loses_an_input_is_refined_not_refused",
+           "The recheck applies the lost-input rule, which the constraints do not encode, so a candidate that fits "
+           "the examples but erases a required input stops the run instead of yielding a counterexample.",
+           "test_machine_code_realize_rules.RulesCrossCheck.test_the_recheck_equals_the_judge_without_the_lost_input_rule"),
     Defect("realize-replay-skips-length-coverage", "realize.py", "record replay",
            '    if _derived_status(statuses) != "realizable" and len(entries) != len(asked):',
            "    if False:",

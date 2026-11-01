@@ -79,6 +79,13 @@ embedded in ZenoFCIS values.
   it in Precise English; the bound frontend still parses and classifies
   every statement before a search. A late response never replaces what a
   person is typing, and the catalogue is rechecked only when it is shown.
+- Fix `realize --rules` refusing a solvable problem: the recheck of each
+  solver candidate applied all four search rules, although the constraints
+  encode three, so a candidate that fit the examples so far but lost a
+  required input stopped the run with "rule constraints admitted a candidate
+  the enumerator prunes". The recheck now applies the duplicate, order and
+  dead rules, and the checker's counterexample refines the query as in plain
+  mode. Plain `realize` was not affected; no record was wrong.
 - Not qualified: native RV64I execution, timing beyond the host, load,
   compiler and call ABI of a recorded campaign, optimality beyond each
   stated scope, a second method for families, recipes and goals, and

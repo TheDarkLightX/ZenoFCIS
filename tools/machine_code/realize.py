@@ -374,7 +374,7 @@ def _cegis(problem, length, bound, examples, ranges, timeout_ms, max_rounds, dea
         if rules:
             from . import realize_rules
             if not realize_rules.kept(realize_rules.tables(problem)[0], choice):
-                raise ValueError("rule constraints admitted a candidate the enumerator prunes")
+                raise ValueError("rule constraints admitted a candidate the encoded rules prune")
         remaining = int((deadline - time.time()) * 1000)
         if remaining <= 0:
             entry.update(status="inconclusive", reason="budget-exhausted")
