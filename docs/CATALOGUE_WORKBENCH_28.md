@@ -260,13 +260,18 @@ proposals, checked at their recorded cost:
 | `sign-extend-from-mask-bit-rv64i` | the same | the same | 32 bytes, 7 instructions |
 
 The sign extension takes a width `w` from 1 to 64 as the mask `m = 2^(w-1)`, because the specification language
-shifts only by constants. Seven other techniques from the page did not fit the current limits. For rounding up to
-a power of two, the integer base-2 logarithm, reversing a whole 64-bit word and interleaving two bytes into a Morton
-number, the smallest statements found that state the function rather than the technique take 320, 251, 319 and 78
-nodes, over the limit of 64. Sign extension with the width as a count needs a variable shift, which the
-specification language lacks. For the trailing-zero count (with `ctz(0) = 64`) on x86-64 and the digit test on
-RV64I, the shortest constructions found take 23 and 20 instructions, over the limit of 16; the profiles admit no
-`tzcnt` on x86-64 and no `LUI` or multiply on RV64I.
+shifts only by constants. Five other techniques from the page are not in the library, and two are there only in
+part, because they did not fit the current limits:
+
+- For rounding up to a power of two, the integer base-2 logarithm, reversing a whole 64-bit word and interleaving
+  two bytes into a Morton number, the smallest statements found that state the function rather than the technique
+  take 320, 251, 319 and 78 nodes, over the limit of 64.
+- For the trailing-zero count (with `ctz(0) = 64`), the shortest constructions found take 23 instructions on
+  x86-64, whose profile admits no `tzcnt` or `bsf`, and 25 on RV64I, over the limit of 16.
+- Sign extension is there with the width as a mask only. The smallest statement with the width as a count found
+  builds `2^(w-1)` as a product over the bits of `w - 1`, because there is no variable shift, and takes 117 nodes.
+- The digit test is there for x86-64 only. The RV64I profile admits no `LUI` or multiply, so each byte-repeated
+  constant is built from shifts, and the shortest RV64I construction found takes 17 instructions.
 
 **How the bytes were found.** Each entry records its route, `search` or `proposal`. Of the first 46 entries added
 in 2.8, 17 are recorded as `search`: exact search over a grammar wider than the program's own instructions found them.

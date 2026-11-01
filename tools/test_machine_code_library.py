@@ -229,10 +229,17 @@ class DominatedEntries(unittest.TestCase):
         self.assertNotEqual(swapped["outputs"], base["outputs"])
         retargeted = session._validated(dict(copy.deepcopy(base), target="rv64i-register/2",
                                              grammar=[["add", "a0", "a0", "a1"]]))
+        # The input order fixes the argument registers: with inputs [y, x], x - y is rsi - rdi, not rdi - rsi.
+        difference = session._validated(dict(base, outputs=[["sub", ["input", "x"], ["input", "y"]]]))
+        permuted = session._validated(dict(difference, inputs=["y", "x"]))
+        self.assertEqual(permuted["outputs"], difference["outputs"])
+        self.assertNotEqual(library.contract(permuted), library.contract(difference))
         found = library.dominated([("written", base, cost(13, 4)), ("searched", searched, cost(10, 3)),
                                    ("same-cost", searched, cost(10, 3)), ("swapped", swapped, cost(1, 1)),
-                                   ("retargeted", retargeted, cost(1, 1)), ("settings", settings, cost(13, 3))])
-        # Equal costs do not dominate each other; the swapped and retargeted problems are other contracts.
+                                   ("retargeted", retargeted, cost(1, 1)), ("settings", settings, cost(13, 3)),
+                                   ("difference", difference, cost(13, 4)), ("permuted", permuted, cost(1, 1))])
+        # Equal costs do not dominate each other. The swapped, retargeted and permuted problems are other
+        # contracts, so the cheaper permuted problem neither dominates the difference nor is dominated.
         self.assertEqual(found, [
             {"name": "settings", "cost": cost(13, 3),
              "dominated_by": [{"name": "same-cost", "cost": cost(10, 3)}, {"name": "searched", "cost": cost(10, 3)}]},

@@ -55,12 +55,16 @@ embedded in ZenoFCIS values.
 - Not added from the same page: rounding up to a power of two, the integer
   base-2 logarithm, reversing a whole 64-bit word and Morton interleaving,
   whose smallest statements of the function found exceed the 64-node
-  specification limit; sign extension with the width as a count, which
-  needs a variable shift the specification language lacks; and the
-  trailing-zero count on x86-64 and the digit test on RV64I, whose shortest
-  constructions found (23 and 20 instructions) exceed the 16-instruction
-  limit without `tzcnt`, `LUI` or a multiply. The multiply form of the
-  byte reversal is x86-64 only, because the RV64I profile has no multiply.
+  specification limit; and the trailing-zero count, whose shortest
+  constructions found take 23 instructions on x86-64, whose profile has no
+  `tzcnt` or `bsf`, and 25 on RV64I, over the 16-instruction limit. Two
+  more are added only in part. Sign extension takes the width as a mask:
+  the specification language shifts only by constants, and the smallest
+  statement with the width as a count found builds 2^(w-1) as a product
+  over the bits of w-1 and takes 117 nodes. The digit test is x86-64 only:
+  the RV64I profile has no `LUI` or multiply, and the shortest RV64I
+  construction found takes 17 instructions. The multiply form of the byte
+  reversal is x86-64 only, because the RV64I profile has no multiply.
 - `library check` now also lists dominated entries. An entry is dominated
   when another entry with the same contract (problems syntactically equal
   apart from the search settings) costs no more in bytes and in
