@@ -317,85 +317,85 @@
       "path_roles": [
         "external-tool-boundary"
       ],
-      "production_lines": 2617,
+      "production_lines": 2741,
       "rank": 1,
       "score": 100,
       "signals": [
         {
           "id": "ambient-context",
           "lines": [
-            933,
-            1392,
-            2050,
-            2309,
-            2434,
-            2558,
-            2625,
-            2704
+            993,
+            1464,
+            2122,
+            2441,
+            2566,
+            2690,
+            2757,
+            2836
           ]
         },
         {
           "id": "cryptographic-verification",
           "lines": [
-            890,
-            981,
-            983,
-            2291,
-            2298,
-            2300,
-            2877,
-            2932
+            950,
+            1053,
+            1055,
+            2278,
+            2299,
+            2423,
+            2430,
+            2432
           ]
         },
         {
           "id": "json-or-line-protocol",
           "lines": [
-            731,
-            1408,
-            1779,
-            2396
+            791,
+            1480,
+            1851,
+            2528
           ]
         },
         {
           "id": "potential-amplification",
           "lines": [
-            777,
-            830,
-            882,
-            1114,
-            1279,
-            1294,
-            1297,
-            1334
+            837,
+            890,
+            942,
+            1186,
+            1351,
+            1366,
+            1369,
+            1406
           ]
         },
         {
           "id": "release-or-publish",
           "lines": [
-            263,
-            553,
-            559,
-            616,
-            618,
-            1061,
-            1349,
-            1363
+            289,
+            613,
+            619,
+            676,
+            678,
+            1133,
+            1421,
+            1435
           ]
         },
         {
           "id": "replay-outbox-commit",
           "lines": [
-            972,
-            2931
+            1044,
+            3063
           ]
         },
         {
           "id": "strict-decoder",
           "lines": [
-            731,
-            1408,
-            1779,
-            2396
+            791,
+            1480,
+            1851,
+            2528
           ]
         }
       ],
@@ -874,44 +874,43 @@
       "path_roles": [
         "sqlite-production-port"
       ],
-      "production_lines": 776,
+      "production_lines": 789,
       "rank": 5,
       "score": 98,
       "signals": [
         {
           "id": "cryptographic-verification",
           "lines": [
-            855,
-            897,
-            898,
-            901,
-            916
+            867,
+            909,
+            910,
+            913
           ]
         },
         {
           "id": "potential-amplification",
           "lines": [
-            716
+            728
           ]
         },
         {
           "id": "replay-outbox-commit",
           "lines": [
-            192,
-            434
+            204,
+            446
           ]
         },
         {
           "id": "sql-boundary",
           "lines": [
-            43,
-            83,
-            84,
-            169,
-            172,
-            194,
-            201,
-            215
+            46,
+            92,
+            93,
+            181,
+            184,
+            206,
+            213,
+            227
           ]
         }
       ],
@@ -1057,7 +1056,7 @@
       "path_roles": [
         "sqlite-production-port"
       ],
-      "production_lines": 591,
+      "production_lines": 597,
       "rank": 7,
       "score": 98,
       "signals": [
@@ -1086,17 +1085,17 @@
         {
           "id": "replay-outbox-commit",
           "lines": [
-            541,
-            544,
-            545
+            546,
+            549,
+            550
           ]
         },
         {
           "id": "sql-boundary",
           "lines": [
-            607,
-            609,
-            612
+            612,
+            614,
+            617
           ]
         }
       ],
@@ -1166,15 +1165,15 @@
       "path_roles": [
         "external-tool-boundary"
       ],
-      "production_lines": 379,
+      "production_lines": 384,
       "rank": 8,
       "score": 96,
       "signals": [
         {
           "id": "ambient-context",
           "lines": [
-            271,
-            277
+            276,
+            282
           ]
         },
         {
@@ -1182,23 +1181,23 @@
           "lines": [
             83,
             139,
-            227,
-            275,
-            375
+            232,
+            280,
+            380
           ]
         },
         {
           "id": "json-or-line-protocol",
           "lines": [
             105,
-            294,
-            384
+            299,
+            389
           ]
         },
         {
           "id": "release-or-publish",
           "lines": [
-            266
+            271
           ]
         },
         {
@@ -1211,6 +1210,70 @@
           "id": "strict-decoder",
           "lines": [
             105
+          ]
+        }
+      ],
+      "tier": "priority-1"
+    },
+    {
+      "categories": [
+        "authority-access",
+        "effects-injection",
+        "resource-exhaustion",
+        "state-replay"
+      ],
+      "components": {
+        "authority": 5,
+        "chain_adjacency": 4,
+        "complexity": 4,
+        "hazardous_mechanisms": 5,
+        "reachability": 5,
+        "state_coupling": 5
+      },
+      "confidence": "medium",
+      "cwes": [
+        "CWE-22",
+        "CWE-73",
+        "CWE-78",
+        "CWE-89",
+        "CWE-94",
+        "CWE-269",
+        "CWE-284",
+        "CWE-285",
+        "CWE-362",
+        "CWE-367",
+        "CWE-400",
+        "CWE-664",
+        "CWE-667",
+        "CWE-674",
+        "CWE-770",
+        "CWE-789",
+        "CWE-834",
+        "CWE-841",
+        "CWE-862",
+        "CWE-863"
+      ],
+      "path": "crates/zeno-fcis-shell-sqlite/src/collections/pages.rs",
+      "path_roles": [
+        "sqlite-production-port"
+      ],
+      "production_lines": 133,
+      "rank": 9,
+      "score": 96,
+      "signals": [
+        {
+          "id": "potential-amplification",
+          "lines": [
+            117
+          ]
+        },
+        {
+          "id": "sql-boundary",
+          "lines": [
+            66,
+            76,
+            84,
+            111
           ]
         }
       ],
@@ -1264,7 +1327,7 @@
         "sqlite-production-port"
       ],
       "production_lines": 229,
-      "rank": 9,
+      "rank": 10,
       "score": 96,
       "signals": [
         {
@@ -1340,7 +1403,7 @@
         "sqlite-production-port"
       ],
       "production_lines": 97,
-      "rank": 10,
+      "rank": 11,
       "score": 96,
       "signals": [
         {
@@ -1408,7 +1471,7 @@
         "sqlite-production-port"
       ],
       "production_lines": 112,
-      "rank": 11,
+      "rank": 12,
       "score": 96,
       "signals": [
         {
@@ -1504,7 +1567,7 @@
         "external-tool-boundary"
       ],
       "production_lines": 4045,
-      "rank": 12,
+      "rank": 13,
       "score": 95,
       "signals": [
         {
@@ -1676,41 +1739,41 @@
       "path_roles": [
         "sqlite-production-port"
       ],
-      "production_lines": 1019,
-      "rank": 13,
+      "production_lines": 1062,
+      "rank": 14,
       "score": 94,
       "signals": [
         {
           "id": "canonical-commitment",
           "lines": [
-            201
+            203
           ]
         },
         {
           "id": "potential-amplification",
           "lines": [
-            497,
-            1098,
-            1100,
-            1210,
-            1212
+            499,
+            1121,
+            1123,
+            1233,
+            1235
           ]
         },
         {
           "id": "replay-outbox-commit",
           "lines": [
-            961,
-            972
+            963,
+            974
           ]
         },
         {
           "id": "strict-decoder",
           "lines": [
-            592,
-            603,
-            607,
-            927,
-            1047
+            594,
+            605,
+            609,
+            929,
+            1070
           ]
         }
       ],
@@ -1720,6 +1783,7 @@
       "categories": [
         "authority-access",
         "effects-injection",
+        "errors-observability",
         "input-canonicalization",
         "resource-exhaustion",
         "state-replay"
@@ -1732,7 +1796,7 @@
         "reachability": 5,
         "state_coupling": 5
       },
-      "confidence": "medium",
+      "confidence": "high",
       "cwes": [
         "CWE-20",
         "CWE-22",
@@ -1741,6 +1805,8 @@
         "CWE-89",
         "CWE-94",
         "CWE-174",
+        "CWE-209",
+        "CWE-248",
         "CWE-269",
         "CWE-284",
         "CWE-285",
@@ -1748,10 +1814,13 @@
         "CWE-367",
         "CWE-400",
         "CWE-502",
+        "CWE-532",
         "CWE-664",
         "CWE-667",
         "CWE-674",
+        "CWE-754",
         "CWE-770",
+        "CWE-778",
         "CWE-789",
         "CWE-834",
         "CWE-841",
@@ -1763,26 +1832,33 @@
       "path_roles": [
         "sqlite-production-port"
       ],
-      "production_lines": 458,
-      "rank": 14,
+      "production_lines": 475,
+      "rank": 15,
       "score": 94,
       "signals": [
         {
+          "id": "panic-or-unchecked-result",
+          "lines": [
+            28,
+            30
+          ]
+        },
+        {
           "id": "potential-amplification",
           "lines": [
-            116
+            135
           ]
         },
         {
           "id": "replay-outbox-commit",
           "lines": [
-            401
+            421
           ]
         },
         {
           "id": "strict-decoder",
           "lines": [
-            382
+            402
           ]
         }
       ],
@@ -1851,37 +1927,37 @@
       "path_roles": [
         "external-tool-boundary"
       ],
-      "production_lines": 455,
-      "rank": 15,
+      "production_lines": 470,
+      "rank": 16,
       "score": 93,
       "signals": [
         {
           "id": "ambient-context",
           "lines": [
             168,
-            338,
-            423,
-            437
+            353,
+            440,
+            454
           ]
         },
         {
           "id": "concurrency-primitive",
           "lines": [
-            330,
-            334
+            345,
+            349
           ]
         },
         {
           "id": "cryptographic-verification",
           "lines": [
             95,
-            169,
-            222,
-            235,
-            297,
-            369,
-            434,
-            463
+            179,
+            232,
+            245,
+            311,
+            386,
+            451,
+            480
           ]
         },
         {
@@ -1889,53 +1965,54 @@
           "lines": [
             73,
             75,
-            187,
-            190,
-            388,
-            402,
-            412
+            172,
+            174,
+            197,
+            200,
+            405,
+            419
           ]
         },
         {
           "id": "host-process-execution",
           "lines": [
-            313
+            327
           ]
         },
         {
           "id": "json-or-line-protocol",
           "lines": [
-            223,
-            235,
-            246,
+            233,
+            245,
             256,
-            367,
-            369,
-            404,
-            444
+            270,
+            384,
+            386,
+            421,
+            461
           ]
         },
         {
           "id": "potential-amplification",
           "lines": [
-            332,
-            336,
-            339
+            347,
+            351,
+            354
           ]
         },
         {
           "id": "replay-outbox-commit",
           "lines": [
-            385
+            402
           ]
         },
         {
           "id": "strict-decoder",
           "lines": [
-            246,
             256,
-            367,
-            404
+            270,
+            384,
+            421
           ]
         }
       ],
@@ -2001,7 +2078,7 @@
         "external-tool-boundary"
       ],
       "production_lines": 671,
-      "rank": 16,
+      "rank": 17,
       "score": 93,
       "signals": [
         {
@@ -2121,65 +2198,65 @@
       "path_roles": [
         "external-tool-boundary"
       ],
-      "production_lines": 1929,
-      "rank": 17,
+      "production_lines": 1941,
+      "rank": 18,
       "score": 93,
       "signals": [
         {
           "id": "ambient-context",
           "lines": [
-            630
+            642
           ]
         },
         {
           "id": "concurrency-primitive",
           "lines": [
-            97
+            100
           ]
         },
         {
           "id": "external-verifier-result",
           "lines": [
-            1891
+            1903
           ]
         },
         {
           "id": "filesystem-mutation",
           "lines": [
-            881,
-            2067
+            893,
+            2079
           ]
         },
         {
           "id": "generated-source",
           "lines": [
-            83,
-            1317
+            86,
+            1329
           ]
         },
         {
           "id": "host-process-execution",
           "lines": [
-            685
+            697
           ]
         },
         {
           "id": "json-or-line-protocol",
           "lines": [
-            2007
+            2019
           ]
         },
         {
           "id": "potential-amplification",
           "lines": [
-            280,
-            604,
-            631,
-            662,
-            837,
-            838,
-            1067,
-            1171
+            285,
+            616,
+            643,
+            674,
+            849,
+            850,
+            1079,
+            1183
           ]
         }
       ],
@@ -2252,8 +2329,8 @@
       "path_roles": [
         "external-tool-boundary"
       ],
-      "production_lines": 1897,
-      "rank": 18,
+      "production_lines": 1892,
+      "rank": 19,
       "score": 93,
       "signals": [
         {
@@ -2262,17 +2339,17 @@
             130,
             131,
             307,
-            522,
-            526,
-            527,
-            619,
-            627
+            515,
+            519,
+            520,
+            612,
+            620
           ]
         },
         {
           "id": "concurrency-primitive",
           "lines": [
-            687
+            680
           ]
         },
         {
@@ -2292,22 +2369,22 @@
           "id": "filesystem-read-path",
           "lines": [
             442,
-            965,
-            1004,
-            1580,
-            1729,
-            1837,
-            1842,
-            1901
+            958,
+            997,
+            1576,
+            1725,
+            1833,
+            1838,
+            1897
           ]
         },
         {
           "id": "host-process-execution",
           "lines": [
-            748,
-            1602,
-            1796,
-            1833
+            741,
+            1598,
+            1792,
+            1829
           ]
         },
         {
@@ -2326,14 +2403,14 @@
         {
           "id": "panic-or-unchecked-result",
           "lines": [
+            676,
+            679,
             683,
-            686,
-            690,
-            696,
-            701,
-            704,
-            705,
-            715
+            689,
+            694,
+            697,
+            698,
+            708
           ]
         },
         {
@@ -2341,12 +2418,12 @@
           "lines": [
             182,
             383,
-            488,
-            620,
-            658,
-            843,
-            1277,
-            1374
+            613,
+            651,
+            836,
+            1270,
+            1367,
+            1516
           ]
         },
         {
@@ -2355,9 +2432,9 @@
             192,
             347,
             390,
-            847,
-            1432,
-            1514
+            840,
+            1425,
+            1507
           ]
         }
       ],
@@ -2416,7 +2493,7 @@
         "generator-boundary"
       ],
       "production_lines": 1133,
-      "rank": 19,
+      "rank": 20,
       "score": 92,
       "signals": [
         {
@@ -2459,6 +2536,7 @@
       "categories": [
         "authority-access",
         "effects-injection",
+        "errors-observability",
         "formal-evidence",
         "input-canonicalization",
         "resource-exhaustion",
@@ -2485,6 +2563,8 @@
         "CWE-174",
         "CWE-200",
         "CWE-208",
+        "CWE-209",
+        "CWE-248",
         "CWE-269",
         "CWE-284",
         "CWE-285",
@@ -2504,6 +2584,7 @@
         "CWE-674",
         "CWE-754",
         "CWE-770",
+        "CWE-778",
         "CWE-789",
         "CWE-807",
         "CWE-829",
@@ -2519,39 +2600,45 @@
       "path_roles": [
         "external-tool-boundary"
       ],
-      "production_lines": 842,
-      "rank": 20,
+      "production_lines": 865,
+      "rank": 21,
       "score": 92,
       "signals": [
         {
           "id": "canonical-commitment",
           "lines": [
-            792
+            817
           ]
         },
         {
           "id": "cryptographic-verification",
           "lines": [
-            316,
-            324,
-            557,
-            804,
-            875
+            317,
+            325,
+            575,
+            829,
+            900
+          ]
+        },
+        {
+          "id": "panic-or-unchecked-result",
+          "lines": [
+            525
           ]
         },
         {
           "id": "potential-amplification",
           "lines": [
-            310,
             311,
-            313,
-            314
+            312,
+            314,
+            315
           ]
         },
         {
           "id": "release-or-publish",
           "lines": [
-            635
+            654
           ]
         }
       ],
@@ -2624,7 +2711,7 @@
         "release-control"
       ],
       "production_lines": 2042,
-      "rank": 21,
+      "rank": 22,
       "score": 91,
       "signals": [
         {
@@ -2784,8 +2871,8 @@
       "path_roles": [
         "external-tool-boundary"
       ],
-      "production_lines": 2666,
-      "rank": 22,
+      "production_lines": 2681,
+      "rank": 23,
       "score": 90,
       "signals": [
         {
@@ -2817,14 +2904,14 @@
         {
           "id": "filesystem-mutation",
           "lines": [
-            1982,
-            1988,
-            2003,
-            2821,
-            2843,
-            2846,
-            2853,
-            2869
+            1998,
+            2004,
+            2019,
+            2837,
+            2859,
+            2862,
+            2869,
+            2885
           ]
         },
         {
@@ -2845,8 +2932,8 @@
           "lines": [
             1032,
             1360,
-            1893,
-            2013
+            1908,
+            2029
           ]
         },
         {
@@ -2894,8 +2981,8 @@
           "lines": [
             148,
             181,
-            1859,
-            2313
+            1855,
+            2329
           ]
         }
       ],
@@ -2948,7 +3035,7 @@
         "sqlite-production-port"
       ],
       "production_lines": 378,
-      "rank": 23,
+      "rank": 24,
       "score": 90,
       "signals": [
         {
@@ -3014,7 +3101,7 @@
         "sqlite-production-port"
       ],
       "production_lines": 700,
-      "rank": 24,
+      "rank": 25,
       "score": 90,
       "signals": [
         {
@@ -3080,7 +3167,7 @@
         "external-tool-boundary"
       ],
       "production_lines": 385,
-      "rank": 25,
+      "rank": 26,
       "score": 89,
       "signals": [
         {
@@ -3180,7 +3267,7 @@
         "external-tool-boundary"
       ],
       "production_lines": 496,
-      "rank": 26,
+      "rank": 27,
       "score": 89,
       "signals": [
         {
@@ -3278,7 +3365,7 @@
         "external-tool-boundary"
       ],
       "production_lines": 341,
-      "rank": 27,
+      "rank": 28,
       "score": 89,
       "signals": [
         {
@@ -3379,38 +3466,38 @@
       "path_roles": [
         "external-tool-boundary"
       ],
-      "production_lines": 1400,
-      "rank": 28,
+      "production_lines": 1464,
+      "rank": 29,
       "score": 89,
       "signals": [
         {
           "id": "information-flow-observation",
           "lines": [
-            1008,
-            1009,
-            1010,
-            1011,
-            1012,
-            1020,
-            1021,
-            1022
+            1072,
+            1073,
+            1074,
+            1075,
+            1076,
+            1084,
+            1085,
+            1086
           ]
         },
         {
           "id": "potential-amplification",
           "lines": [
             283,
-            1478
+            1542
           ]
         },
         {
           "id": "replay-outbox-commit",
           "lines": [
-            1020,
-            1021,
-            1022,
-            1023,
-            1024
+            1084,
+            1085,
+            1086,
+            1087,
+            1088
           ]
         }
       ],
@@ -3418,7 +3505,9 @@
     },
     {
       "categories": [
+        "authority-access",
         "effects-injection",
+        "errors-observability",
         "formal-evidence",
         "input-canonicalization",
         "resource-exhaustion",
@@ -3432,7 +3521,7 @@
         "reachability": 5,
         "state_coupling": 5
       },
-      "confidence": "medium",
+      "confidence": "high",
       "cwes": [
         "CWE-20",
         "CWE-22",
@@ -3441,51 +3530,79 @@
         "CWE-89",
         "CWE-94",
         "CWE-174",
+        "CWE-209",
+        "CWE-248",
+        "CWE-269",
+        "CWE-284",
+        "CWE-285",
         "CWE-345",
         "CWE-362",
         "CWE-367",
         "CWE-400",
         "CWE-502",
+        "CWE-532",
         "CWE-664",
         "CWE-667",
         "CWE-674",
         "CWE-754",
         "CWE-770",
+        "CWE-778",
         "CWE-789",
         "CWE-807",
         "CWE-829",
         "CWE-834",
         "CWE-841",
+        "CWE-862",
+        "CWE-863",
         "CWE-1287"
       ],
       "path": "crates/zeno-fcis-cli/src/contract/review/deliveries.rs",
       "path_roles": [
         "external-tool-boundary"
       ],
-      "production_lines": 286,
-      "rank": 29,
+      "production_lines": 342,
+      "rank": 30,
       "score": 89,
       "signals": [
         {
+          "id": "ambient-context",
+          "lines": [
+            77,
+            82
+          ]
+        },
+        {
           "id": "json-or-line-protocol",
           "lines": [
-            300
+            357
+          ]
+        },
+        {
+          "id": "panic-or-unchecked-result",
+          "lines": [
+            62,
+            70,
+            71,
+            77,
+            80,
+            81,
+            83
           ]
         },
         {
           "id": "potential-amplification",
           "lines": [
-            190,
-            192,
-            301
+            247,
+            249,
+            358
           ]
         },
         {
           "id": "replay-outbox-commit",
           "lines": [
-            35,
-            95,
-            116
+            92,
+            152,
+            173
           ]
         }
       ],
@@ -3537,32 +3654,35 @@
       "path_roles": [
         "external-tool-boundary"
       ],
-      "production_lines": 911,
-      "rank": 30,
+      "production_lines": 1188,
+      "rank": 31,
       "score": 89,
       "signals": [
         {
           "id": "json-or-line-protocol",
           "lines": [
-            402
+            416
           ]
         },
         {
           "id": "potential-amplification",
           "lines": [
-            263,
-            394,
-            430,
-            492
+            276,
+            408,
+            444,
+            506
           ]
         },
         {
           "id": "replay-outbox-commit",
           "lines": [
-            497,
-            698,
-            747,
-            765
+            511,
+            635,
+            644,
+            898,
+            980,
+            1038,
+            1058
           ]
         }
       ],
@@ -3620,7 +3740,7 @@
         "external-tool-boundary"
       ],
       "production_lines": 284,
-      "rank": 31,
+      "rank": 32,
       "score": 89,
       "signals": [
         {
@@ -3733,7 +3853,7 @@
         "external-tool-boundary"
       ],
       "production_lines": 873,
-      "rank": 32,
+      "rank": 33,
       "score": 89,
       "signals": [
         {
@@ -3803,6 +3923,73 @@
     },
     {
       "categories": [
+        "effects-injection",
+        "formal-evidence",
+        "input-canonicalization",
+        "resource-exhaustion",
+        "state-replay"
+      ],
+      "components": {
+        "authority": 4,
+        "chain_adjacency": 5,
+        "complexity": 4,
+        "hazardous_mechanisms": 4,
+        "reachability": 5,
+        "state_coupling": 5
+      },
+      "confidence": "medium",
+      "cwes": [
+        "CWE-20",
+        "CWE-22",
+        "CWE-73",
+        "CWE-78",
+        "CWE-89",
+        "CWE-94",
+        "CWE-174",
+        "CWE-345",
+        "CWE-362",
+        "CWE-367",
+        "CWE-400",
+        "CWE-502",
+        "CWE-664",
+        "CWE-667",
+        "CWE-674",
+        "CWE-754",
+        "CWE-770",
+        "CWE-789",
+        "CWE-807",
+        "CWE-829",
+        "CWE-834",
+        "CWE-841",
+        "CWE-1287"
+      ],
+      "path": "crates/zeno-fcis-cli/src/contract/review/lemma.rs",
+      "path_roles": [
+        "external-tool-boundary"
+      ],
+      "production_lines": 491,
+      "rank": 34,
+      "score": 89,
+      "signals": [
+        {
+          "id": "potential-amplification",
+          "lines": [
+            55,
+            540
+          ]
+        },
+        {
+          "id": "replay-outbox-commit",
+          "lines": [
+            364,
+            480
+          ]
+        }
+      ],
+      "tier": "priority-1"
+    },
+    {
+      "categories": [
         "authority-access",
         "effects-injection",
         "errors-observability",
@@ -3864,16 +4051,16 @@
       "path_roles": [
         "external-tool-boundary"
       ],
-      "production_lines": 748,
-      "rank": 33,
+      "production_lines": 750,
+      "rank": 35,
       "score": 89,
       "signals": [
         {
           "id": "cryptographic-verification",
           "lines": [
-            824,
-            825,
-            827
+            827,
+            828,
+            830
           ]
         },
         {
@@ -3887,31 +4074,31 @@
         {
           "id": "panic-or-unchecked-result",
           "lines": [
-            800,
-            801,
-            802,
-            811,
-            812,
-            821,
-            829,
-            839
+            803,
+            804,
+            805,
+            814,
+            815,
+            824,
+            832,
+            842
           ]
         },
         {
           "id": "potential-amplification",
           "lines": [
-            384,
-            385,
-            420,
-            421,
-            443,
-            460
+            386,
+            387,
+            423,
+            424,
+            446,
+            463
           ]
         },
         {
           "id": "replay-outbox-commit",
           "lines": [
-            405
+            408
           ]
         }
       ],
@@ -3964,7 +4151,7 @@
         "external-tool-boundary"
       ],
       "production_lines": 799,
-      "rank": 34,
+      "rank": 36,
       "score": 89,
       "signals": [
         {
@@ -4035,7 +4222,7 @@
         "external-tool-boundary"
       ],
       "production_lines": 311,
-      "rank": 35,
+      "rank": 37,
       "score": 89,
       "signals": [
         {
@@ -4095,12 +4282,89 @@
         "CWE-841",
         "CWE-1287"
       ],
+      "path": "crates/zeno-fcis-cli/src/contract/review/probe.rs",
+      "path_roles": [
+        "external-tool-boundary"
+      ],
+      "production_lines": 611,
+      "rank": 38,
+      "score": 89,
+      "signals": [
+        {
+          "id": "json-or-line-protocol",
+          "lines": [
+            670
+          ]
+        },
+        {
+          "id": "potential-amplification",
+          "lines": [
+            198,
+            523,
+            604
+          ]
+        },
+        {
+          "id": "replay-outbox-commit",
+          "lines": [
+            249,
+            260,
+            301,
+            452,
+            464
+          ]
+        }
+      ],
+      "tier": "priority-1"
+    },
+    {
+      "categories": [
+        "effects-injection",
+        "formal-evidence",
+        "input-canonicalization",
+        "resource-exhaustion",
+        "state-replay"
+      ],
+      "components": {
+        "authority": 4,
+        "chain_adjacency": 5,
+        "complexity": 4,
+        "hazardous_mechanisms": 4,
+        "reachability": 5,
+        "state_coupling": 5
+      },
+      "confidence": "medium",
+      "cwes": [
+        "CWE-20",
+        "CWE-22",
+        "CWE-73",
+        "CWE-78",
+        "CWE-89",
+        "CWE-94",
+        "CWE-174",
+        "CWE-345",
+        "CWE-362",
+        "CWE-367",
+        "CWE-400",
+        "CWE-502",
+        "CWE-664",
+        "CWE-667",
+        "CWE-674",
+        "CWE-754",
+        "CWE-770",
+        "CWE-789",
+        "CWE-807",
+        "CWE-829",
+        "CWE-834",
+        "CWE-841",
+        "CWE-1287"
+      ],
       "path": "crates/zeno-fcis-cli/src/contract/review/run_properties.rs",
       "path_roles": [
         "external-tool-boundary"
       ],
       "production_lines": 378,
-      "rank": 36,
+      "rank": 39,
       "score": 89,
       "signals": [
         {
@@ -4173,7 +4437,7 @@
         "external-tool-boundary"
       ],
       "production_lines": 429,
-      "rank": 37,
+      "rank": 40,
       "score": 89,
       "signals": [
         {
@@ -4197,6 +4461,90 @@
             75,
             80,
             89
+          ]
+        }
+      ],
+      "tier": "priority-1"
+    },
+    {
+      "categories": [
+        "authority-access",
+        "effects-injection",
+        "formal-evidence",
+        "input-canonicalization",
+        "resource-exhaustion",
+        "state-replay"
+      ],
+      "components": {
+        "authority": 4,
+        "chain_adjacency": 5,
+        "complexity": 4,
+        "hazardous_mechanisms": 4,
+        "reachability": 5,
+        "state_coupling": 5
+      },
+      "confidence": "high",
+      "cwes": [
+        "CWE-20",
+        "CWE-22",
+        "CWE-73",
+        "CWE-78",
+        "CWE-89",
+        "CWE-94",
+        "CWE-174",
+        "CWE-269",
+        "CWE-284",
+        "CWE-285",
+        "CWE-345",
+        "CWE-362",
+        "CWE-367",
+        "CWE-400",
+        "CWE-502",
+        "CWE-664",
+        "CWE-667",
+        "CWE-674",
+        "CWE-754",
+        "CWE-770",
+        "CWE-789",
+        "CWE-807",
+        "CWE-829",
+        "CWE-834",
+        "CWE-841",
+        "CWE-862",
+        "CWE-863",
+        "CWE-1287"
+      ],
+      "path": "crates/zeno-fcis-cli/src/contract/review/slicing.rs",
+      "path_roles": [
+        "external-tool-boundary"
+      ],
+      "production_lines": 514,
+      "rank": 41,
+      "score": 89,
+      "signals": [
+        {
+          "id": "ambient-context",
+          "lines": [
+            120,
+            121
+          ]
+        },
+        {
+          "id": "json-or-line-protocol",
+          "lines": [
+            35
+          ]
+        },
+        {
+          "id": "potential-amplification",
+          "lines": [
+            538
+          ]
+        },
+        {
+          "id": "replay-outbox-commit",
+          "lines": [
+            245
           ]
         }
       ],
@@ -4253,14 +4601,14 @@
       "path_roles": [
         "external-tool-boundary"
       ],
-      "production_lines": 706,
-      "rank": 38,
+      "production_lines": 671,
+      "rank": 42,
       "score": 89,
       "signals": [
         {
           "id": "json-or-line-protocol",
           "lines": [
-            524
+            525
           ]
         },
         {
@@ -4274,17 +4622,17 @@
           "id": "potential-amplification",
           "lines": [
             284,
-            398,
-            408,
-            459,
-            462,
-            522
+            399,
+            409,
+            460,
+            463,
+            523
           ]
         },
         {
           "id": "replay-outbox-commit",
           "lines": [
-            614
+            615
           ]
         }
       ],
@@ -4337,7 +4685,7 @@
         "external-tool-boundary"
       ],
       "production_lines": 159,
-      "rank": 39,
+      "rank": 43,
       "score": 89,
       "signals": [
         {
@@ -4422,38 +4770,38 @@
       "path_roles": [
         "external-tool-boundary"
       ],
-      "production_lines": 794,
-      "rank": 40,
+      "production_lines": 798,
+      "rank": 44,
       "score": 89,
       "signals": [
         {
           "id": "cryptographic-verification",
           "lines": [
-            712
+            716
           ]
         },
         {
           "id": "json-or-line-protocol",
           "lines": [
-            194,
-            204,
-            572,
-            597
+            198,
+            208,
+            576,
+            601
           ]
         },
         {
           "id": "potential-amplification",
           "lines": [
-            761,
-            802,
-            889
+            765,
+            806,
+            893
           ]
         },
         {
           "id": "release-or-publish",
           "lines": [
-            502,
-            612
+            506,
+            616
           ]
         }
       ],
@@ -4517,46 +4865,46 @@
       "path_roles": [
         "external-tool-boundary"
       ],
-      "production_lines": 135,
-      "rank": 41,
+      "production_lines": 161,
+      "rank": 45,
       "score": 89,
       "signals": [
         {
           "id": "cryptographic-verification",
           "lines": [
-            81
+            83
           ]
         },
         {
           "id": "json-or-line-protocol",
           "lines": [
-            70
+            72
           ]
         },
         {
           "id": "potential-amplification",
           "lines": [
-            56
+            58
           ]
         },
         {
           "id": "release-or-publish",
           "lines": [
-            77,
-            84,
-            105,
-            118,
-            127,
-            137,
-            149,
-            154
+            79,
+            86,
+            107,
+            120,
+            129,
+            139,
+            151,
+            156
           ]
         },
         {
           "id": "strict-decoder",
           "lines": [
-            70,
-            71
+            72,
+            73
           ]
         }
       ],
@@ -4621,8 +4969,8 @@
       "path_roles": [
         "external-tool-boundary"
       ],
-      "production_lines": 698,
-      "rank": 42,
+      "production_lines": 712,
+      "rank": 46,
       "score": 89,
       "signals": [
         {
@@ -4630,19 +4978,19 @@
           "lines": [
             159,
             160,
-            550,
-            674
+            556,
+            688
           ]
         },
         {
           "id": "cryptographic-verification",
           "lines": [
             193,
-            232,
-            434,
-            620,
-            725,
-            726
+            235,
+            440,
+            634,
+            739,
+            740
           ]
         },
         {
@@ -4650,45 +4998,45 @@
           "lines": [
             213,
             220,
-            292
+            295
           ]
         },
         {
           "id": "json-or-line-protocol",
           "lines": [
-            234,
-            244,
-            258,
-            259,
-            282,
-            408,
-            461,
-            727
+            237,
+            247,
+            261,
+            262,
+            285,
+            414,
+            467,
+            741
           ]
         },
         {
           "id": "potential-amplification",
           "lines": [
-            368,
-            405,
-            408,
+            374,
             411,
-            449,
-            451,
-            462,
-            488
+            414,
+            417,
+            455,
+            457,
+            468,
+            494
           ]
         },
         {
           "id": "replay-outbox-commit",
           "lines": [
-            544
+            550
           ]
         },
         {
           "id": "strict-decoder",
           "lines": [
-            282
+            285
           ]
         }
       ],
@@ -4761,7 +5109,7 @@
         "external-tool-boundary"
       ],
       "production_lines": 229,
-      "rank": 43,
+      "rank": 47,
       "score": 89,
       "signals": [
         {
@@ -4859,7 +5207,7 @@
         "external-tool-boundary"
       ],
       "production_lines": 910,
-      "rank": 44,
+      "rank": 48,
       "score": 89,
       "signals": [
         {
@@ -4971,8 +5319,8 @@
       "path_roles": [
         "external-tool-boundary"
       ],
-      "production_lines": 534,
-      "rank": 45,
+      "production_lines": 537,
+      "rank": 49,
       "score": 89,
       "signals": [
         {
@@ -4980,7 +5328,7 @@
           "lines": [
             77,
             160,
-            266
+            269
           ]
         },
         {
@@ -4992,28 +5340,28 @@
             114,
             176,
             194,
-            243,
-            245
+            246,
+            248
           ]
         },
         {
           "id": "potential-amplification",
           "lines": [
-            321,
-            350,
-            351,
-            368,
-            370,
-            467,
-            474,
-            501
+            324,
+            353,
+            354,
+            371,
+            373,
+            470,
+            477,
+            504
           ]
         },
         {
           "id": "replay-outbox-commit",
           "lines": [
             96,
-            330
+            333
           ]
         },
         {
@@ -5023,8 +5371,8 @@
             94,
             114,
             176,
-            243,
-            376
+            246,
+            379
           ]
         }
       ],
@@ -5093,7 +5441,7 @@
         "external-tool-boundary"
       ],
       "production_lines": 1054,
-      "rank": 46,
+      "rank": 50,
       "score": 89,
       "signals": [
         {
@@ -5155,449 +5503,6 @@
           "lines": [
             598,
             611
-          ]
-        }
-      ],
-      "tier": "priority-1"
-    },
-    {
-      "categories": [
-        "authority-access",
-        "effects-injection",
-        "formal-evidence",
-        "input-canonicalization",
-        "resource-exhaustion",
-        "secrets-crypto",
-        "side-covert-channel",
-        "state-replay"
-      ],
-      "components": {
-        "authority": 4,
-        "chain_adjacency": 5,
-        "complexity": 4,
-        "hazardous_mechanisms": 4,
-        "reachability": 5,
-        "state_coupling": 5
-      },
-      "confidence": "high",
-      "cwes": [
-        "CWE-20",
-        "CWE-22",
-        "CWE-73",
-        "CWE-78",
-        "CWE-89",
-        "CWE-94",
-        "CWE-174",
-        "CWE-200",
-        "CWE-203",
-        "CWE-208",
-        "CWE-269",
-        "CWE-284",
-        "CWE-285",
-        "CWE-321",
-        "CWE-327",
-        "CWE-331",
-        "CWE-345",
-        "CWE-362",
-        "CWE-367",
-        "CWE-385",
-        "CWE-400",
-        "CWE-502",
-        "CWE-532",
-        "CWE-664",
-        "CWE-667",
-        "CWE-674",
-        "CWE-754",
-        "CWE-770",
-        "CWE-789",
-        "CWE-807",
-        "CWE-829",
-        "CWE-834",
-        "CWE-841",
-        "CWE-862",
-        "CWE-863",
-        "CWE-1287"
-      ],
-      "path": "crates/zeno-fcis-cli/src/loop_version_space.rs",
-      "path_roles": [
-        "external-tool-boundary"
-      ],
-      "production_lines": 591,
-      "rank": 47,
-      "score": 89,
-      "signals": [
-        {
-          "id": "ambient-context",
-          "lines": [
-            286,
-            287,
-            553
-          ]
-        },
-        {
-          "id": "cryptographic-verification",
-          "lines": [
-            457,
-            530,
-            558,
-            583
-          ]
-        },
-        {
-          "id": "information-flow-observation",
-          "lines": [
-            219
-          ]
-        },
-        {
-          "id": "json-or-line-protocol",
-          "lines": [
-            457
-          ]
-        },
-        {
-          "id": "potential-amplification",
-          "lines": [
-            528,
-            529,
-            577
-          ]
-        },
-        {
-          "id": "replay-outbox-commit",
-          "lines": [
-            446
-          ]
-        }
-      ],
-      "tier": "priority-1"
-    },
-    {
-      "categories": [
-        "authority-access",
-        "effects-injection",
-        "formal-evidence",
-        "input-canonicalization",
-        "resource-exhaustion",
-        "secrets-crypto",
-        "state-replay"
-      ],
-      "components": {
-        "authority": 4,
-        "chain_adjacency": 5,
-        "complexity": 4,
-        "hazardous_mechanisms": 4,
-        "reachability": 5,
-        "state_coupling": 5
-      },
-      "confidence": "medium",
-      "cwes": [
-        "CWE-20",
-        "CWE-22",
-        "CWE-73",
-        "CWE-78",
-        "CWE-89",
-        "CWE-94",
-        "CWE-174",
-        "CWE-200",
-        "CWE-208",
-        "CWE-269",
-        "CWE-284",
-        "CWE-285",
-        "CWE-321",
-        "CWE-327",
-        "CWE-331",
-        "CWE-345",
-        "CWE-362",
-        "CWE-367",
-        "CWE-400",
-        "CWE-502",
-        "CWE-532",
-        "CWE-664",
-        "CWE-667",
-        "CWE-674",
-        "CWE-754",
-        "CWE-770",
-        "CWE-789",
-        "CWE-807",
-        "CWE-829",
-        "CWE-834",
-        "CWE-841",
-        "CWE-862",
-        "CWE-863",
-        "CWE-1287"
-      ],
-      "path": "crates/zeno-fcis-cli/src/neural_loop/session.rs",
-      "path_roles": [
-        "external-tool-boundary"
-      ],
-      "production_lines": 1305,
-      "rank": 48,
-      "score": 89,
-      "signals": [
-        {
-          "id": "cryptographic-verification",
-          "lines": [
-            712,
-            867,
-            1086
-          ]
-        },
-        {
-          "id": "potential-amplification",
-          "lines": [
-            990
-          ]
-        },
-        {
-          "id": "replay-outbox-commit",
-          "lines": [
-            840,
-            1146,
-            1163,
-            1250,
-            1299
-          ]
-        }
-      ],
-      "tier": "priority-1"
-    },
-    {
-      "categories": [
-        "authority-access",
-        "effects-injection",
-        "formal-evidence",
-        "input-canonicalization",
-        "resource-exhaustion",
-        "secrets-crypto",
-        "state-replay"
-      ],
-      "components": {
-        "authority": 4,
-        "chain_adjacency": 5,
-        "complexity": 4,
-        "hazardous_mechanisms": 4,
-        "reachability": 5,
-        "state_coupling": 5
-      },
-      "confidence": "high",
-      "cwes": [
-        "CWE-20",
-        "CWE-22",
-        "CWE-73",
-        "CWE-78",
-        "CWE-89",
-        "CWE-94",
-        "CWE-174",
-        "CWE-200",
-        "CWE-208",
-        "CWE-269",
-        "CWE-284",
-        "CWE-285",
-        "CWE-321",
-        "CWE-327",
-        "CWE-331",
-        "CWE-345",
-        "CWE-362",
-        "CWE-367",
-        "CWE-400",
-        "CWE-502",
-        "CWE-532",
-        "CWE-664",
-        "CWE-667",
-        "CWE-674",
-        "CWE-754",
-        "CWE-770",
-        "CWE-789",
-        "CWE-807",
-        "CWE-829",
-        "CWE-834",
-        "CWE-841",
-        "CWE-862",
-        "CWE-863",
-        "CWE-1287"
-      ],
-      "path": "crates/zeno-fcis-cli/src/transform.rs",
-      "path_roles": [
-        "external-tool-boundary"
-      ],
-      "production_lines": 622,
-      "rank": 49,
-      "score": 89,
-      "signals": [
-        {
-          "id": "cryptographic-verification",
-          "lines": [
-            148,
-            588,
-            591,
-            779
-          ]
-        },
-        {
-          "id": "json-or-line-protocol",
-          "lines": [
-            651
-          ]
-        },
-        {
-          "id": "potential-amplification",
-          "lines": [
-            693,
-            712
-          ]
-        },
-        {
-          "id": "replay-outbox-commit",
-          "lines": [
-            472,
-            478,
-            525
-          ]
-        },
-        {
-          "id": "strict-decoder",
-          "lines": [
-            651
-          ]
-        }
-      ],
-      "tier": "priority-1"
-    },
-    {
-      "categories": [
-        "authority-access",
-        "codegen-build",
-        "effects-injection",
-        "errors-observability",
-        "formal-evidence",
-        "input-canonicalization",
-        "resource-exhaustion",
-        "secrets-crypto",
-        "state-replay"
-      ],
-      "components": {
-        "authority": 4,
-        "chain_adjacency": 5,
-        "complexity": 4,
-        "hazardous_mechanisms": 4,
-        "reachability": 5,
-        "state_coupling": 5
-      },
-      "confidence": "high",
-      "cwes": [
-        "CWE-20",
-        "CWE-22",
-        "CWE-73",
-        "CWE-78",
-        "CWE-89",
-        "CWE-94",
-        "CWE-174",
-        "CWE-200",
-        "CWE-208",
-        "CWE-209",
-        "CWE-248",
-        "CWE-269",
-        "CWE-284",
-        "CWE-285",
-        "CWE-321",
-        "CWE-327",
-        "CWE-331",
-        "CWE-345",
-        "CWE-353",
-        "CWE-362",
-        "CWE-367",
-        "CWE-400",
-        "CWE-494",
-        "CWE-502",
-        "CWE-532",
-        "CWE-664",
-        "CWE-667",
-        "CWE-674",
-        "CWE-754",
-        "CWE-770",
-        "CWE-778",
-        "CWE-789",
-        "CWE-807",
-        "CWE-829",
-        "CWE-834",
-        "CWE-841",
-        "CWE-862",
-        "CWE-863",
-        "CWE-1287"
-      ],
-      "path": "crates/zeno-fcis-cli/src/transform_command.rs",
-      "path_roles": [
-        "external-tool-boundary"
-      ],
-      "production_lines": 837,
-      "rank": 50,
-      "score": 89,
-      "signals": [
-        {
-          "id": "ambient-context",
-          "lines": [
-            248,
-            744,
-            790,
-            829,
-            872,
-            888
-          ]
-        },
-        {
-          "id": "cryptographic-verification",
-          "lines": [
-            401,
-            419,
-            420,
-            496,
-            530,
-            531,
-            556
-          ]
-        },
-        {
-          "id": "filesystem-mutation",
-          "lines": [
-            795,
-            834,
-            877,
-            901
-          ]
-        },
-        {
-          "id": "filesystem-read-path",
-          "lines": [
-            910
-          ]
-        },
-        {
-          "id": "panic-or-unchecked-result",
-          "lines": [
-            768,
-            774,
-            776,
-            795,
-            818,
-            822,
-            834,
-            858
-          ]
-        },
-        {
-          "id": "potential-amplification",
-          "lines": [
-            628
-          ]
-        },
-        {
-          "id": "replay-outbox-commit",
-          "lines": [
-            167,
-            224,
-            536,
-            552
           ]
         }
       ],
@@ -5909,8 +5814,8 @@
               "score": 95
             },
             {
-              "path": "crates/zeno-fcis-cli/src/posix_process.rs",
-              "score": 93
+              "path": "crates/zeno-fcis-shell-sqlite/src/v2/migration/payload.rs",
+              "score": 94
             }
           ],
           "category": "errors-observability"
@@ -5924,10 +5829,6 @@
             {
               "path": "crates/zeno-fcis-cli/src/contract/render.rs",
               "score": 89
-            },
-            {
-              "path": "crates/zeno-fcis-cli/src/loop_version_space.rs",
-              "score": 89
             }
           ],
           "category": "side-covert-channel"
@@ -5939,18 +5840,18 @@
     }
   ],
   "scope": {
-    "admitted_bytes": 22554962,
-    "admitted_files": 1541,
-    "inventory_sha256": "f970a9544d8fa31d4ec0d95b4777d56362ee78f0d6e39b560ed59ac53a7b97a0",
-    "ranked_above_minimum": 1356,
+    "admitted_bytes": 24142060,
+    "admitted_files": 1639,
+    "inventory_sha256": "04cc501514eb9f33ca6b6b8e1d30d697689ab18fb0a39fa0ffd2872da8e705c9",
+    "ranked_above_minimum": 1452,
     "reported_hotspots": 50,
     "selection": "production crate source, host tools, GitHub workflows, and security-relevant root configuration; tests and fixtures are evidence, not runtime hotspots",
     "tier_counts": {
-      "priority-1": 77,
-      "priority-2": 394,
-      "priority-3": 539,
-      "priority-4": 246,
-      "priority-5": 285
+      "priority-1": 84,
+      "priority-2": 448,
+      "priority-3": 570,
+      "priority-4": 251,
+      "priority-5": 286
     }
   }
 }
