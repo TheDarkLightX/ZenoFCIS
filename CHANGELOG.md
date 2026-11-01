@@ -4,6 +4,16 @@ All notable Rust API and packaging changes are recorded here. Canonical
 protocol compatibility is governed separately by the identifiers and versions
 embedded in ZenoFCIS values.
 
+## Unreleased: 2.8.0 development
+
+- Fix `realize --rules` refusing a solvable problem: the recheck of each
+  solver candidate applied all four search rules, although the constraints
+  encode three, so a candidate that fit the examples so far but lost a
+  required input stopped the run with "rule constraints admitted a candidate
+  the enumerator prunes". The recheck now applies the duplicate, order and
+  dead rules, and the checker's counterexample refines the query as in plain
+  mode. Plain `realize` was not affected; no record was wrong.
+
 ## 2.7.0 - 2026-10-31
 
 - All workspace packages are version 2.7.0. The release has open

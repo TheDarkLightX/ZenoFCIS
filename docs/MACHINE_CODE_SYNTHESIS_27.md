@@ -426,8 +426,12 @@ from 0 upward, a record whose every asked length is unsat still establishes
 that no admitted program below the bound exists. The record carries
 `"rules": "exact-footprint/2"`, and replay rebuilds the constrained queries;
 a record relabelled into or out of the mode fails to replay. The solver's
-candidates are rechecked against `Pruner.judge` before the checker sees them;
-a disagreement refuses the run.
+candidates are rechecked against the three encoded rules before the checker
+sees them; a disagreement refuses the run. A candidate that loses a required
+input passes that recheck, because the lost-input rule is not encoded: the
+checker refutes it and its counterexample refines the query. (In 2.7.0 the
+recheck also applied the lost-input rule, so such a candidate stopped the run
+with an error on a problem the plain query solves.)
 
 The tests compare the constrained query, with no examples and no bound, against
 `Pruner.judge` on every selector sequence of four palettes up to length 3, run

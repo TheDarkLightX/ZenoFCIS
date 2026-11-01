@@ -44,6 +44,12 @@ JUDGE_CASES = {
          ["mov", "rdx", "rcx"], ["sub", "rdx", "rdx"]]),
 }
 
+# `mov rdi,0` erases the required input x, and every seed example is far from the constant, so a candidate that
+# loses x fits the seeds and only a counterexample refutes it.
+LOST_INPUT = constructed([["eq", X, ["const", "123456789"]]],
+                         [["mov", "rdi", 0], ["mov", "rax", "rdi"], ["cmp", "rdi", 123456789], ["sete", "rax"],
+                          ["movzx", "rax", "rax"]], inputs=("x",))
+
 
 def disagreements(problem, length):
     """Selector sequences on which the rule constraints (no examples, no bound) and `Pruner.judge` differ.
@@ -189,6 +195,37 @@ class RulesCrossCheck(unittest.TestCase):
                 realize.realize(problem, 12, QUERY_MS, deadline_ms=DEADLINE_MS, rules=True)
         finally:
             realize_rules.kept = original
+
+    def test_a_candidate_that_loses_an_input_is_refined_not_refused(self):
+        """The lost-input rule is not encoded, so the recheck must not apply it. Here `mov rdi,0; mov rax,rdi` fits
+        every seed example of `x = 123456789` but erases x; it must reach the checker and come back as a
+        counterexample, and the three-instruction program must still be found."""
+        problem = LOST_INPUT
+        pruner, _ = realize_rules.tables(session._validated(problem))
+        self.assertEqual(pruner.judge([0], 2), "lost")
+        self.assertTrue(realize_rules.kept(pruner, [0, 1]))
+        plain = realize.realize(problem, 4, QUERY_MS, deadline_ms=DEADLINE_MS)
+        ruled = realize.realize(problem, 4, QUERY_MS, deadline_ms=DEADLINE_MS, rules=True)
+        for record in (plain, ruled):
+            self.assertEqual(record["status"], "realizable", record)
+            found = record["lengths"][-1]
+            self.assertEqual(found["verification"]["status"], "equivalent")
+            self.assertEqual(primary(problem, found["verification"]["cost"]), 3)
+
+    def test_the_recheck_equals_the_judge_without_the_lost_input_rule(self):
+        """`kept` checks the whole sequence; the enumerator judges every prefix. Without the lost-input rule the two
+        must agree, because an instruction dead within a prefix stays dead in the whole sequence. The lost-input case
+        is the one palette here whose forms can erase a required input."""
+        for name, problem in {**JUDGE_CASES, "lost-input": LOST_INPUT}.items():
+            pruner, _ = realize_rules.tables(session._validated(problem))
+            for length in range(0, 4):
+                for choice in product(range(len(problem["grammar"])), repeat=length):
+                    judged = all(choice[n - 1] not in pruner.dominated
+                                 and not (n >= 2 and pruner.order[choice[n - 2]][choice[n - 1]])
+                                 and not pruner.dead(list(choice[:n]), n == length)
+                                 for n in range(1, length + 1))
+                    with self.subTest(problem=name, choice=choice):
+                        self.assertEqual(realize_rules.kept(pruner, choice), judged)
 
 
 class RulesReplay(unittest.TestCase):

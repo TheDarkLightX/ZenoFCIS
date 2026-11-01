@@ -89,5 +89,11 @@ def constrain(z, solver, selectors, slots, pruner, locations) -> int:
 
 
 def kept(pruner, choice) -> bool:
-    """Whether the enumerator keeps the complete sequence `choice` (every prefix passes `judge`)."""
-    return all(pruner.judge(list(choice[:n]), len(choice)) is None for n in range(1, len(choice) + 1))
+    """Whether the encoded rules keep the complete sequence `choice`: no dominated form, no neighbouring pair the
+    order rule swaps, and no dead instruction in the complete program. This is `judge` on every prefix without the
+    lost-input rule (an instruction dead within a prefix stays dead in the whole sequence). A candidate that loses a
+    required input is kept here; the checker refutes it and its counterexample refines the query."""
+    choice = list(choice)
+    return (not any(index in pruner.dominated for index in choice)
+            and not any(pruner.order[a][b] for a, b in zip(choice, choice[1:]))
+            and not (choice and pruner.dead(choice, True)))
