@@ -14,6 +14,7 @@ on:
       - 'integrations/zal/word_kernel.py'
       - 'integrations/zal/word_kernel2.py'
       - 'tools/machine_code_requirements.txt'
+      - 'release/formal-tools-linux-x86_64.sha256'
       - 'test-data/machine-code/**'
       - 'test-data/zal-word-kernel/**'
       - '.github/workflows/machine-code.yml'
@@ -30,12 +31,17 @@ on:
       - 'integrations/zal/word_kernel.py'
       - 'integrations/zal/word_kernel2.py'
       - 'tools/machine_code_requirements.txt'
+      - 'release/formal-tools-linux-x86_64.sha256'
       - 'test-data/machine-code/**'
       - 'test-data/zal-word-kernel/**'
       - '.github/workflows/machine-code.yml'
 
 permissions:
   contents: read
+
+env:
+  # The cvc5 release that formal-tools.yml pins; release/formal-tools-linux-x86_64.sha256 holds its digest.
+  CVC5_URL: https://github.com/cvc5/cvc5/releases/download/cvc5-1.3.3/cvc5-Linux-x86_64-static.zip
 
 jobs:
   registered-isa-kernels:
@@ -53,12 +59,25 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/machine-code-venv"
           "$RUNNER_TEMP/machine-code-venv/bin/python" -m pip install --only-binary=:all: --require-hashes -r tools/machine_code_requirements.txt
           printf '%s\n' "$RUNNER_TEMP/machine-code-venv/bin" >> "$GITHUB_PATH"
+      - name: Install the pinned cvc5 1.3.3 for the second-solver tests
+        working-directory: ${{ runner.temp }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --silent --show-error "$CVC5_URL" --output cvc5-Linux-x86_64-static.zip
+          sha256sum --check --ignore-missing "$GITHUB_WORKSPACE/release/formal-tools-linux-x86_64.sha256"
+          unzip -q cvc5-Linux-x86_64-static.zip -d cvc5
+          rm -f cvc5-Linux-x86_64-static.zip
+          cvc5/cvc5-Linux-x86_64-static/bin/cvc5 --version | grep -F "1.3.3"
       - name: Independent decoder and counterexample controls
         run: python3 -B tools/test_machine_code_verifier.py
       - name: Machine proposal, synthesis and receipt replay
         run: python3 -B tools/test_machine_code_loop.py
-      - name: Second-solver confirmation (skips unless ZENO_FCIS_CVC5 names the pinned cvc5)
+      - name: Second-solver confirmation with the pinned cvc5 1.3.3
+        env:
+          ZENO_FCIS_CVC5: ${{ runner.temp }}/cvc5/cvc5-Linux-x86_64-static/bin/cvc5
         run: |
+          test -x "$ZENO_FCIS_CVC5"
           python3 -B tools/test_machine_code_second_solver.py
           python3 -O -B tools/test_machine_code_second_solver.py
       - name: Calling-convention obligations A-01 to A-07 and the native ABI harness with planted faults
@@ -133,8 +152,11 @@ jobs:
         run: |
           python3 -B tools/test_machine_code_library_native.py
           python3 -O -B tools/test_machine_code_library_native.py
-      - name: U256 add, sub and compares as checked memory kernels, native runs and the calling-convention gate
+      - name: U256 add, sub and compares as checked memory kernels, native runs, the calling-convention gate and cvc5
+        env:
+          ZENO_FCIS_CVC5: ${{ runner.temp }}/cvc5/cvc5-Linux-x86_64-static/bin/cvc5
         run: |
+          test -x "$ZENO_FCIS_CVC5"
           python3 -B tools/test_machine_code_u256.py
           python3 -O -B tools/test_machine_code_u256.py
       - name: Every x86 memory kernel run natively on aligned, disjoint buffers against the integer reference

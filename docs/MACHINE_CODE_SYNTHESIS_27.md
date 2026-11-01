@@ -563,9 +563,34 @@ This narrows the trust placed in one solver on the positive `equivalent`
 verdict only. It does not check the instruction models, the encoding, the
 pruning rules, a `realize` unsat, the calling-convention gate or any optimality
 claim, since cvc5 receives the same formula Z3 built. On 2026-10-31 every kernel in `kernels/` (20) and
-`memory-kernels/` (6) was confirmed. `tools/test_machine_code_second_solver.py`
-runs only when `ZENO_FCIS_CVC5` names that cvc5. A planted disagreement, where
-the query loses its assertions, is reported `inconclusive`.
+`memory-kernels/` (6) was confirmed. A planted disagreement, where the query
+loses its assertions, is reported `inconclusive`.
+
+`tools/test_machine_code_second_solver.py` and the cvc5 test of
+`tools/test_machine_code_u256.py` skip, and still exit 0, when
+`ZENO_FCIS_CVC5` is unset. The machine-code workflow therefore installs cvc5
+as the formal-tools workflow does: it downloads the same 1.3.3 archive,
+checks it against `release/formal-tools-linux-x86_64.sha256` and checks the
+version line. It then names that binary in `ZENO_FCIS_CVC5` for both tests,
+which it runs under `python3 -B` and `python3 -O -B`. The
+`machine-code-synthesis` acceptance scenario runs both tests in both modes
+too. A `--keep-going` [inventory](ACCEPTANCE_TESTING.md#inventory-receipts-shards-and-resume)
+blocks that scenario on a host without the variable, but an ordinary run
+still lets the tests skip.
+
+`tools/test_atdd_registry.py` reads every workflow and shared action. It
+refuses one unless each shell line that names either test, by path or module
+name, or loads it through `unittest discover`, meets all of these:
+
+- the line is `python3 [options] SCRIPT` and nothing else;
+- the step that runs it sets `ZENO_FCIS_CVC5` to the installed binary in its
+  own `env:`, and the step's commands only read the variable;
+- that step, or an earlier step of the same job, contains the pinned
+  installation commands and sets `working-directory: ${{ runner.temp }}`.
+
+Both tests must also run that way under `-B` and under `-O -B`. The check reads
+the workflow text without a YAML parser. It does not interpret `if:`,
+`continue-on-error:` or values written to `GITHUB_ENV`.
 
 ## Artifacts and independent replay
 

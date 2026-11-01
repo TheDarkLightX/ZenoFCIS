@@ -1276,6 +1276,209 @@ def undeclared_host_tools(scenarios, needs=HOST_TOOL_NEEDS):
     return undeclared, run
 
 
+# Scripts whose cvc5 tests skip, and still exit 0, without ZENO_FCIS_CVC5. Each shell line of a workflow or action
+# that names one, by path or module name, or loads one through `unittest discover`, must be `python3 [options] SCRIPT`
+# alone. The step that runs it sets the variable to the installed binary in its own `env:`, and its commands only
+# read the variable. That step or an earlier one in the job contains the commands that install cvc5 as
+# formal-tools.yml does (its URL, the digest in release/formal-tools-linux-x86_64.sha256 and the version line) and
+# sets `working-directory: ${{ runner.temp }}`. Both scripts run that way under -B and -O -B. The text is read without a YAML parser; `if:`, `continue-on-error:` and values written to
+# GITHUB_ENV are not interpreted.
+CVC5_NEEDING = {script for script, tools in HOST_TOOL_NEEDS.items() if atdd.PINNED_CVC5.name in tools}
+CVC5_BINARY = "${{ runner.temp }}/cvc5/cvc5-Linux-x86_64-static/bin/cvc5"
+CVC5_INSTALL = (
+    "working-directory: ${{ runner.temp }}",
+    'curl --fail --location --silent --show-error "$CVC5_URL" --output cvc5-Linux-x86_64-static.zip',
+    'sha256sum --check --ignore-missing "$GITHUB_WORKSPACE/release/formal-tools-linux-x86_64.sha256"',
+    "unzip -q cvc5-Linux-x86_64-static.zip -d cvc5",
+    'cvc5/cvc5-Linux-x86_64-static/bin/cvc5 --version | grep -F "1.3.3"',
+)
+CVC5_READS = {"$ZENO_FCIS_CVC5", "${ZENO_FCIS_CVC5}"}
+CVC5_UNREAD = "not `python3 [options] SCRIPT` alone on its line, the only form this check reads"
+CVC5_UNSET = ("the step's env does not set ZENO_FCIS_CVC5 to the pinned cvc5, or its commands change that variable, "
+              "so its cvc5 tests can skip")
+CVC5_UNINSTALLED = "no step of the job up to this one contains the pinned cvc5 installation in ${{ runner.temp }}"
+CVC5_OUTSIDE = "a shell line that names a cvc5 test is outside the job steps this check reads"
+
+
+def job_steps(text):
+    """{job: [step text, ...]} of a two-space-indented workflow, split by indentation without a YAML parser."""
+    jobs, section, job, in_steps, item = {}, None, None, False, None
+    for line in map(uncommented, text.splitlines()):
+        depth = len(line) - len(line.lstrip())
+        if not line.strip():
+            continue
+        if depth == 0:
+            section, job, in_steps, item = line, None, False, None
+        elif section == "jobs:" and depth == 2:
+            job, in_steps, item = line.strip().removesuffix(":"), False, None
+            jobs[job] = []
+        elif job and depth == 4 and not line.lstrip().startswith("- "):
+            in_steps, item = line.strip() == "steps:", None
+        elif in_steps and line.lstrip().startswith("- ") and (item is None or depth <= item):
+            item = depth
+            jobs[job].append(line)
+        elif in_steps and item is not None and depth > item:
+            jobs[job][-1] += "\n" + line
+    return jobs
+
+
+def step_env(step):
+    """A step's own `env:` mapping."""
+    lines, mapping = step.splitlines(), {}
+    for index in [index for index, line in enumerate(lines) if re.fullmatch(r"\s+env:", line)][:1]:
+        depth = len(lines[index]) - len(lines[index].lstrip())
+        for line in lines[index + 1:]:
+            if len(line) - len(line.lstrip()) <= depth:
+                break
+            key, _, value = line.strip().partition(":")
+            mapping[key] = value.strip().strip("'\"")
+    return mapping
+
+
+def cvc5_scripts(tokens):
+    """The scripts in CVC5_NEEDING that one shell line names, by path or module name, or loads through
+    `python3 -m unittest discover`."""
+    named = {script for script in CVC5_NEEDING
+             if any(re.search(rf"\b{Path(script).stem}\b", token) for token in tokens)}
+    return named | {script for name, arguments in python_runs(tokens) if name == "discover"
+                    for script in discovered(atdd.ROOT, arguments) & CVC5_NEEDING}
+
+
+def changes_cvc5(step):
+    """Whether a step's commands name ZENO_FCIS_CVC5 other than to read it: an assignment, `unset`, `env -u` ..."""
+    return any("ZENO_FCIS_CVC5" in token and token not in CVC5_READS
+               for command in workflow_commands(step) for token in command)
+
+
+def cvc5_workflow_problems(text, pinned_url, digests):
+    """Why a step of a workflow would skip a script in CVC5_NEEDING or run it on another cvc5 than the pinned one."""
+    archive = pinned_url.rsplit("/", 1)[1]
+    problems = [] if re.search(rf"^[0-9a-f]{{64}}  {re.escape(archive)}$", digests, re.M) else [
+        f"no recorded digest for {archive}"]
+    if re.findall(r"^\s*CVC5_URL:\s*(\S+)\s*$", text, re.M) != [pinned_url]:
+        problems.append(f"CVC5_URL is not the one formal-tools.yml pins ({pinned_url})")
+    covered, read = set(), []
+    for job, steps in job_steps(text).items():
+        installed = False
+        for step in steps:
+            installed = installed or all(line in step for line in CVC5_INSTALL)
+            for tokens in workflow_commands(step):
+                scripts = cvc5_scripts(tokens)
+                if not scripts:
+                    continue
+                read.append(tokens)
+                line = f"{job}: {shlex.join(tokens)}"
+                if (len(scripts) > 1 or tokens[:1] != ["python3"] or tokens[-1] not in scripts
+                        or python_runs(tokens) != [(tokens[-1], [])]):
+                    problems.append(f"{line}: {CVC5_UNREAD}")
+                elif step_env(step).get("ZENO_FCIS_CVC5") != CVC5_BINARY or changes_cvc5(step):
+                    problems.append(f"{line}: {CVC5_UNSET}")
+                elif not installed:
+                    problems.append(f"{line}: {CVC5_UNINSTALLED}")
+                else:
+                    covered.add((" ".join(tokens[1:-1]), tokens[-1]))
+    if read != [tokens for tokens in workflow_commands(text) if cvc5_scripts(tokens)]:
+        problems.append(CVC5_OUTSIDE)
+    problems += [f"no step runs `python3 {options} {script}` with the pinned cvc5"
+                 for script in sorted(CVC5_NEEDING) for options in ("-B", "-O -B") if (options, script) not in covered]
+    return problems
+
+
+class PinnedCvc5WorkflowTests(unittest.TestCase):
+    """The machine-code workflow runs the second-solver and 256-bit tests on the pinned cvc5 instead of skipping."""
+
+    def setUp(self):
+        workflows = atdd.ROOT / ".github/workflows"
+        self.text = (workflows / "machine-code.yml").read_text(encoding="utf-8")
+        [self.url] = re.findall(r"^\s*CVC5_URL:\s*(\S+)\s*$",
+                                (workflows / "formal-tools.yml").read_text(encoding="utf-8"), re.M)
+        self.digests = (atdd.ROOT / "release/formal-tools-linux-x86_64.sha256").read_text(encoding="utf-8")
+
+    def test_every_workflow_runs_the_cvc5_tests_on_the_pin(self):
+        self.assertEqual(CVC5_NEEDING, {"tools/test_machine_code_second_solver.py", "tools/test_machine_code_u256.py"})
+        running, github = set(), atdd.ROOT / ".github"
+        for path in sorted([*(github / "workflows").glob("*.yml"), *(github / "actions").glob("*/action.yml")]):
+            text = path.read_text(encoding="utf-8")
+            if any(cvc5_scripts(tokens) for tokens in workflow_commands(text)):
+                running.add(path.name)
+                with self.subTest(workflow=path.name):
+                    self.assertEqual(cvc5_workflow_problems(text, self.url, self.digests), [])
+        self.assertIn("machine-code.yml", running)
+
+    def test_acceptance_runs_the_cvc5_tests_under_both_modes(self):
+        commands = set(REGISTERED_SCENARIOS["machine-code-synthesis"].commands)
+        for script in sorted(CVC5_NEEDING):
+            self.assertLessEqual({("python3", "-B", script), ("python3", "-O", "-B", script)}, commands, script)
+
+    def test_planted_workflows_are_refused(self):
+        """Without the variable (the 2.7.0 workflow), with the variable cleared, run another way, without the digest
+        check, installed elsewhere, on another release or in one mode."""
+        second, u256 = sorted(CVC5_NEEDING)
+
+        def runs(reason, scripts=(second, u256)):
+            return {f"registered-isa-kernels: python3 {options} {script}: {reason}"
+                    for script in scripts for options in ("-B", "-O -B")}
+
+        def uncovered(scripts=(second, u256), modes=("-B", "-O -B")):
+            return {f"no step runs `python3 {options} {script}` with the pinned cvc5"
+                    for script in scripts for options in modes}
+
+        def without(text, fragment):
+            return "\n".join(line for line in text.splitlines() if fragment not in line) + "\n"
+
+        def around(first, last):
+            """The workflow with shell lines placed before and after `python3 -B SECOND` in its step."""
+            run = f"          python3 -B {second}\n"
+            self.assertEqual(self.text.count(run), 1)
+            return self.text.replace(run, "".join(f"          {line}\n" for line in (*first, run.strip(), *last)))
+
+        def job(*lines):
+            """The workflow with another job whose one step runs `lines`."""
+            return self.text + "\n  other:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: |\n" + "".join(
+                f"          {line}\n" for line in lines)
+
+        def unread(owner, *tokens):
+            return {f"{owner}: {shlex.join(tokens)}: {CVC5_UNREAD}"}
+        archive = self.url.rsplit("/", 1)[1]
+        venv = "$RUNNER_TEMP/machine-code-venv/bin/python3"
+        cases = (
+            ("variable unset", without(self.text, "ZENO_FCIS_CVC5:"), self.digests, runs(CVC5_UNSET) | uncovered()),
+            ("variable unset in the script", around(["unset ZENO_FCIS_CVC5"], []), self.digests,
+             runs(CVC5_UNSET, (second,)) | uncovered((second,))),
+            ("variable emptied for one run", around([], [f"ZENO_FCIS_CVC5= python3 -B {second}"]), self.digests,
+             unread("registered-isa-kernels", "ZENO_FCIS_CVC5=", "python3", "-B", second)
+             | runs(CVC5_UNSET, (second,)) | uncovered((second,))),
+            ("variable removed by env", around([], [f"env -u ZENO_FCIS_CVC5 python3 -B {second}"]), self.digests,
+             unread("registered-isa-kernels", "env", "-u", "ZENO_FCIS_CVC5", "python3", "-B", second)
+             | runs(CVC5_UNSET, (second,)) | uncovered((second,))),
+            ("another interpreter name", around([], [f"python -B {second}"]), self.digests,
+             unread("registered-isa-kernels", "python", "-B", second)),
+            ("interpreter path in a job without cvc5", job(f'"{venv}" -B {u256}'), self.digests,
+             unread("other", venv, "-B", u256)),
+            ("module run", job("python3 -B -m unittest tools.test_machine_code_second_solver"), self.digests,
+             unread("other", "python3", "-B", "-m", "unittest", "tools.test_machine_code_second_solver")),
+            ("discovered", job("python3 -B -m unittest discover -s tools -p 'test_machine_code_*.py'"), self.digests,
+             unread("other", "python3", "-B", "-m", "unittest", "discover", "-s", "tools", "-p",
+                    "test_machine_code_*.py")),
+            ("run outside the job steps",
+             self.text + f"\nnot-jobs:\n  other:\n    steps:\n      - run: python3 -B {u256}\n", self.digests,
+             {CVC5_OUTSIDE}),
+            ("digest unchecked", without(self.text, "sha256sum --check"), self.digests,
+             runs(CVC5_UNINSTALLED) | uncovered()),
+            ("installed outside the runner's temporary directory",
+             without(self.text, "working-directory: ${{ runner.temp }}"), self.digests,
+             runs(CVC5_UNINSTALLED) | uncovered()),
+            ("other release", self.text.replace("cvc5-1.3.3/", "cvc5-1.3.2/"), self.digests,
+             {f"CVC5_URL is not the one formal-tools.yml pins ({self.url})"}),
+            ("-B only", without(self.text, f"python3 -O -B {second}"), self.digests, uncovered((second,), ("-O -B",))),
+            ("no recorded digest", self.text, without(self.digests, archive), {f"no recorded digest for {archive}"}),
+        )
+        for name, text, digests, expected in cases:
+            with self.subTest(name):
+                self.assertNotEqual((text, digests), (self.text, self.digests), "the plant changed nothing")
+                self.assertEqual(set(cvc5_workflow_problems(text, self.url, digests)), expected)
+
+
 class InventoryRunnerTests(unittest.TestCase):
     """`run --keep-going`, `--shard` and `--resume` over planted scenarios; no real scenario runs."""
 
