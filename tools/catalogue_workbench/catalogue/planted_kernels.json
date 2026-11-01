@@ -1,0 +1,463 @@
+{
+ "schema": "zeno-fcis/catalogue-planted-kernels/1",
+ "authority": "none",
+ "scope": "One deliberately wrong kernel for each checker profile and instruction set. Each problem is a frozen copy of the named library problem and each wrong program uses only instructions of that problem's grammar, so the checker must refute it on its semantics rather than refuse it. Every verifying listing checks them all; a kernel counts as checked by a check shown able to fail only when the planted kernel of its own target was refuted with a counterexample in the same call.",
+ "kernels": [
+  {
+   "label": "x86-64 register profile 1: computes x instead of x + y",
+   "target": "x86_64-sysv-register/1",
+   "copied_from": "kernels/add64-x86",
+   "code_hex": "4889f8c3",
+   "problem": {
+    "expression": [
+     "add",
+     [
+      "input",
+      "x"
+     ],
+     [
+      "input",
+      "y"
+     ]
+    ],
+    "grammar": [
+     [
+      "mov",
+      "rax",
+      "rdi"
+     ],
+     [
+      "add",
+      "rax",
+      "rsi"
+     ],
+     [
+      "lea",
+      "rax",
+      "rdi",
+      "rsi",
+      1
+     ],
+     [
+      "xor",
+      "rax",
+      "rsi"
+     ],
+     [
+      "nop"
+     ]
+    ],
+    "inputs": [
+     "x",
+     "y"
+    ],
+    "max_instructions": 3,
+    "objective": "bytes",
+    "schema": "zeno-fcis/machine-problem/1",
+    "target": "x86_64-sysv-register/1"
+   }
+  },
+  {
+   "label": "RV64I register profile 1: computes x - y instead of x + y",
+   "target": "rv64i-register/1",
+   "copied_from": "kernels/add64-rv64i",
+   "code_hex": "3305b54067800000",
+   "problem": {
+    "expression": [
+     "add",
+     [
+      "input",
+      "x"
+     ],
+     [
+      "input",
+      "y"
+     ]
+    ],
+    "grammar": [
+     [
+      "add",
+      "a0",
+      "a0",
+      "a1"
+     ],
+     [
+      "sub",
+      "a0",
+      "a0",
+      "a1"
+     ],
+     [
+      "addi",
+      "a0",
+      "a0",
+      1
+     ],
+     [
+      "nop"
+     ]
+    ],
+    "inputs": [
+     "x",
+     "y"
+    ],
+    "max_instructions": 3,
+    "objective": "bytes",
+    "schema": "zeno-fcis/machine-problem/1",
+    "target": "rv64i-register/1"
+   }
+  },
+  {
+   "label": "x86-64 register profile 2: computes the unsigned minimum instead of the maximum",
+   "target": "x86_64-sysv-register/2",
+   "copied_from": "kernels/umax-x86",
+   "code_hex": "4839f74889f0480f42c7c3",
+   "problem": {
+    "grammar": [
+     [
+      "mov",
+      "rax",
+      "rdi"
+     ],
+     [
+      "mov",
+      "rax",
+      "rsi"
+     ],
+     [
+      "cmp",
+      "rdi",
+      "rsi"
+     ],
+     [
+      "cmovb",
+      "rax",
+      "rdi"
+     ],
+     [
+      "cmovb",
+      "rax",
+      "rsi"
+     ],
+     [
+      "cmova",
+      "rax",
+      "rdi"
+     ],
+     [
+      "cmova",
+      "rax",
+      "rsi"
+     ],
+     [
+      "cmovl",
+      "rax",
+      "rsi"
+     ],
+     [
+      "cmovg",
+      "rax",
+      "rsi"
+     ],
+     [
+      "xor",
+      "rax",
+      "rax"
+     ],
+     [
+      "sub",
+      "rdi",
+      "rsi"
+     ],
+     [
+      "cmovae",
+      "rax",
+      "rdi"
+     ],
+     [
+      "setb",
+      "rax"
+     ],
+     [
+      "movzx",
+      "rax",
+      "rax"
+     ]
+    ],
+    "inputs": [
+     "x",
+     "y"
+    ],
+    "max_instructions": 8,
+    "objective": "instructions",
+    "outputs": [
+     [
+      "xor",
+      [
+       "and",
+       [
+        "xor",
+        [
+         "input",
+         "x"
+        ],
+        [
+         "input",
+         "y"
+        ]
+       ],
+       [
+        "sub",
+        [
+         "const",
+         "0"
+        ],
+        [
+         "ule",
+         [
+          "input",
+          "y"
+         ],
+         [
+          "input",
+          "x"
+         ]
+        ]
+       ]
+      ],
+      [
+       "input",
+       "y"
+      ]
+     ]
+    ],
+    "schema": "zeno-fcis/machine-problem/2",
+    "target": "x86_64-sysv-register/2"
+   }
+  },
+  {
+   "label": "RV64I register profile 2: returns x instead of x & (x - 1)",
+   "target": "rv64i-register/2",
+   "copied_from": "kernels/clear-lowest-set-bit-rv64i",
+   "code_hex": "9302f5ff67800000",
+   "problem": {
+    "grammar": [
+     [
+      "addi",
+      "t0",
+      "a0",
+      -1
+     ],
+     [
+      "and",
+      "a0",
+      "a0",
+      "t0"
+     ]
+    ],
+    "inputs": [
+     "x"
+    ],
+    "max_instructions": 2,
+    "objective": "instructions",
+    "outputs": [
+     [
+      "and",
+      [
+       "input",
+       "x"
+      ],
+      [
+       "sub",
+       [
+        "input",
+        "x"
+       ],
+       [
+        "const",
+        "1"
+       ]
+      ]
+     ]
+    ],
+    "schema": "zeno-fcis/machine-problem/2",
+    "target": "rv64i-register/2"
+   }
+  },
+  {
+   "label": "x86-64 memory profile 3: never stores the second word",
+   "target": "x86_64-sysv-memory/3",
+   "copied_from": "memory-kernels/copy2-sum-x86",
+   "code_hex": "488b07488906488b4f084801c8c3",
+   "problem": {
+    "grammar": [
+     [
+      "load",
+      "rax",
+      "rdi",
+      0
+     ],
+     [
+      "load",
+      "rcx",
+      "rdi",
+      8
+     ],
+     [
+      "store",
+      "rsi",
+      0,
+      "rax"
+     ],
+     [
+      "store",
+      "rsi",
+      8,
+      "rcx"
+     ],
+     [
+      "add",
+      "rax",
+      "rcx"
+     ]
+    ],
+    "inputs": [],
+    "max_instructions": 5,
+    "memory": {
+     "dst": [
+      [
+       "initial",
+       "src",
+       0
+      ],
+      [
+       "initial",
+       "src",
+       1
+      ]
+     ]
+    },
+    "objective": "bytes",
+    "outputs": [
+     [
+      "add",
+      [
+       "initial",
+       "src",
+       0
+      ],
+      [
+       "initial",
+       "src",
+       1
+      ]
+     ]
+    ],
+    "regions": [
+     {
+      "access": "read-only",
+      "base": "rdi",
+      "name": "src",
+      "words": 2
+     },
+     {
+      "access": "read-write",
+      "base": "rsi",
+      "name": "dst",
+      "words": 2
+     }
+    ],
+    "schema": "zeno-fcis/machine-problem/3",
+    "target": "x86_64-sysv-memory/3"
+   }
+  },
+  {
+   "label": "RV64I memory profile 3: never stores the second word",
+   "target": "rv64i-memory/3",
+   "copied_from": "memory-kernels/copy2-sum-rv64i",
+   "code_hex": "033385008332050023b055003385620067800000",
+   "problem": {
+    "grammar": [
+     [
+      "load",
+      "t0",
+      "a0",
+      0
+     ],
+     [
+      "load",
+      "t1",
+      "a0",
+      8
+     ],
+     [
+      "store",
+      "a1",
+      0,
+      "t0"
+     ],
+     [
+      "store",
+      "a1",
+      8,
+      "t1"
+     ],
+     [
+      "add",
+      "a0",
+      "t0",
+      "t1"
+     ]
+    ],
+    "inputs": [],
+    "max_instructions": 5,
+    "memory": {
+     "dst": [
+      [
+       "initial",
+       "src",
+       0
+      ],
+      [
+       "initial",
+       "src",
+       1
+      ]
+     ]
+    },
+    "objective": "bytes",
+    "outputs": [
+     [
+      "add",
+      [
+       "initial",
+       "src",
+       0
+      ],
+      [
+       "initial",
+       "src",
+       1
+      ]
+     ]
+    ],
+    "regions": [
+     {
+      "access": "read-only",
+      "base": "a0",
+      "name": "src",
+      "words": 2
+     },
+     {
+      "access": "read-write",
+      "base": "a1",
+      "name": "dst",
+      "words": 2
+     }
+    ],
+    "schema": "zeno-fcis/machine-problem/3",
+    "target": "rv64i-memory/3"
+   }
+  }
+ ]
+}

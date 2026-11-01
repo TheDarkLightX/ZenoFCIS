@@ -21,8 +21,9 @@ WORKBENCH = Path(__file__).resolve().parents[1]
 if str(WORKBENCH) not in sys.path:
     sys.path.insert(0, str(WORKBENCH))
 
-WORKBENCH_CONTROLS = ('nav-catalogue', 'example-select', 'load-example', 'zal-source', 'start-search', 'export-evidence')
-CATALOGUE_CONTROLS = ('nav-workbench', 'unified-kind', 'unified-filter', 'unified-classes', 'unified-query', 'unified-clear')
+WORKBENCH_CONTROLS = ('nav-catalogue', 'example-select', 'load-example', 'tab-questions', 'start-search', 'export-evidence')
+CATALOGUE_CONTROLS = ('nav-workbench', 'unified-kind', 'unified-grade', 'unified-filter', 'unified-classes', 'unified-query',
+                      'unified-clear')
 
 
 def keyboard_reach(page, controls):
@@ -88,6 +89,37 @@ def run(out, screenshots=None):
                 if screenshots:
                     Path(screenshots).mkdir(parents=True, exist_ok=True)
                     page.screenshot(path=str(Path(screenshots) / 'workbench.png'), full_page=True)
+                # Request views: questions, plain reading, drawing and notation state one statement.
+                expect(page.locator('#route-line')).to_contain_text('Routes', timeout=30000)
+                check('questions-render-with-answers', page.locator('#question-list fieldset').count() == 3
+                      and page.locator('#question-list input:checked').count() == 3)
+                page.focus('#tab-questions')
+                page.keyboard.press('ArrowRight')
+                check('tabs-move-with-arrow-keys', page.get_attribute('#tab-reading', 'aria-selected') == 'true'
+                      and page.is_visible('#plain-reading') and not page.is_visible('#question-list'))
+                check('plain-reading-states-conclusions', 'So it' in (page.text_content('#plain-reading') or ''),
+                      (page.text_content('#plain-reading') or '')[:160])
+                page.click('#precise-details > summary')
+                page.click('#apply-precise')
+                expect(page.locator('#precise-status')).to_contain_text('Applied', timeout=30000)
+                check('precise-english-applies', True, page.text_content('#precise-status'))
+                page.click('#tab-diagram')
+                check('diagram-draws-svg', page.locator('#reading-diagram svg .node').count() >= 3,
+                      page.locator('#reading-diagram svg .node').count())
+                page.click('#tab-notation')
+                check('notation-holds-the-exact-statement', page.is_visible('#zal-source')
+                      and page.input_value('#zal-source').startswith('Ontology '))
+                page.click('#tab-questions')
+                page.click('text=A batch of queries over a finite sequence')
+                page.click('text=The lower bound of every query')
+                expect(page.locator('#route-line')).to_contain_text('Switch to', timeout=30000)
+                check('mismatched-answers-do-not-route', 'Does not route' in (page.text_content('#route-line') or ''))
+                page.click('#route-line button')
+                expect(page.locator('#route-line')).to_contain_text('Routes to', timeout=30000)
+                check('switching-goal-keeps-the-answers', page.input_value('#example-select') == 'batch-lower-bounds'
+                      and page.is_checked('text=The lower bound of every query'), page.input_value('#example-select'))
+                if screenshots:
+                    page.screenshot(path=str(Path(screenshots) / 'workbench-questions.png'), full_page=True)
                 page.click('#nav-catalogue')
                 expect(page.locator('#view-catalogue')).to_be_visible()
                 check('catalogue-view-hides-workbench', not page.is_visible('#view-workbench'))
@@ -101,6 +133,15 @@ def run(out, screenshots=None):
                 check('established-evidence-states-its-basis',
                       bool(title) and ('rechecked now' in title or 'bound record' in title), title)
                 check('show-more-offered-when-truncated', page.is_visible('#unified-more'))
+                check('every-row-shows-its-grade', page.locator('#unified-list .entry').count()
+                      == page.locator('#unified-list .entry .grade').count())
+                check('grade-table-has-every-kind', page.locator('#grade-table tbody tr').count() == 7,
+                      page.locator('#grade-table tbody tr').count())
+                check('gap-list-renders', page.locator('#gap-list .gap-button').count() > 0)
+                page.locator('#gap-list .gap-button').first.click()
+                expect(page.locator('#unified-status')).to_contain_text('held back by', timeout=10000)
+                check('gap-filters-the-index', True, page.text_content('#unified-status'))
+                page.click('#unified-clear')
                 matrix_rows = page.locator('#unified-coverage .matrix-row').count()
                 check('coverage-matrix-has-seven-categories', matrix_rows == 7, matrix_rows)
                 cells = page.locator('#unified-coverage .cell').count()
@@ -132,6 +173,11 @@ def run(out, screenshots=None):
                 page.click('#nav-evidence')
                 expect(page.locator('#view-evidence')).to_be_visible()
                 check('evidence-view-shows-recipes', page.locator('#catalogue-list .catalogue-card').count() > 0)
+                check('defect-log-renders', page.locator('#defect-list .defect').count() > 0
+                      and 'records' in (page.text_content('#defect-status') or ''), page.text_content('#defect-status'))
+                page.select_option('#defect-filter', 'open')
+                statuses = page.locator('#defect-list .defect .status-badge').all_text_contents()
+                check('defect-filter-shows-open-records', bool(statuses) and set(statuses) == {'Open'}, statuses)
                 if screenshots:
                     page.screenshot(path=str(Path(screenshots) / 'evidence.png'), full_page=True)
                 check('no-console-or-page-errors-desktop', not errors, errors[:5])

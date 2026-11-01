@@ -11,8 +11,8 @@ from unittest import mock
 
 import zeno_fcis_catalogue as tools
 
-SIX = ["catalogue_summary", "catalogue_coverage", "catalogue_entry", "catalogue_query", "catalogue_recheck",
-       "workbench_search"]
+TOOL_NAMES = ["catalogue_summary", "catalogue_coverage", "catalogue_entry", "catalogue_query", "catalogue_recheck",
+              "catalogue_defects", "workbench_search"]
 
 
 class CatalogueToolCalls(unittest.TestCase):
@@ -21,6 +21,8 @@ class CatalogueToolCalls(unittest.TestCase):
         self.assertEqual(summary["authority"], "none")
         self.assertEqual(summary["denominator"], 75)
         self.assertIn("owner-local-91-entry-idiom-catalogue", summary["not_checked_against"])
+        self.assertTrue(summary["by_grade"])
+        self.assertEqual(summary["defects"]["status"], "valid")
         coverage = tools.catalogue_coverage()
         self.assertEqual(coverage["denominator"], len(coverage["problems"]))
 
@@ -34,6 +36,11 @@ class CatalogueToolCalls(unittest.TestCase):
         self.assertEqual(recheck["exit"], 0)
         self.assertEqual(recheck["status"], "established")
         self.assertEqual([item["state"] for item in recheck["evidence"]][:2], ["decoded-machine-checked", "abi-qualified"])
+
+    def test_defect_log_is_valid_and_summarised(self):
+        log = tools.catalogue_defects()
+        self.assertEqual((log["status"], log["problems"], log["authority"]), ("valid", [], "none"))
+        self.assertEqual(log["metrics"]["records"], len(log["records"]))
 
     def test_search_is_bounded_and_carries_no_authority(self):
         result = tools.workbench_search("membership", 4)
@@ -101,10 +108,10 @@ class CatalogueToolsRegistration(unittest.TestCase):
     def test_each_catalogue_tool_is_registered_once_read_only(self):
         recorded, _ = self.register()
         names = [name for name, _, _ in recorded]
-        self.assertEqual([handler.__name__ for handler in tools.TOOLS], SIX)
+        self.assertEqual([handler.__name__ for handler in tools.TOOLS], TOOL_NAMES)
         self.assertEqual(len(names), len(set(names)), "no tool name is registered twice")
         annotations = {name: value for name, value, _ in recorded}
-        for name in SIX:
+        for name in TOOL_NAMES:
             with self.subTest(tool=name):
                 self.assertIs(annotations[name], tools.ANNOTATIONS, "the catalogue branch, not another one")
         self.assertEqual(tools.ANNOTATIONS, {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False})
@@ -124,7 +131,7 @@ class CatalogueToolsRegistration(unittest.TestCase):
         recorded, _ = self.register(tuple(handler for handler in tools.TOOLS if handler is not tools.catalogue_entry))
         names = {name for name, _, _ in recorded}
         self.assertNotIn("catalogue_entry", names)
-        self.assertEqual(set(SIX) - names, {"catalogue_entry"})
+        self.assertEqual(set(TOOL_NAMES) - names, {"catalogue_entry"})
 
 
 class CatalogueToolsOverMCP(unittest.IsolatedAsyncioTestCase):
@@ -137,7 +144,7 @@ class CatalogueToolsOverMCP(unittest.IsolatedAsyncioTestCase):
                           "registration without it")
         async with Client(mcp) as client:
             listed = {tool.name: tool for tool in (await client.list_tools()).tools}
-            for name in SIX:
+            for name in TOOL_NAMES:
                 self.assertIn(name, listed)
                 self.assertTrue(listed[name].annotations.read_only_hint)
                 self.assertFalse(listed[name].annotations.destructive_hint)

@@ -124,12 +124,14 @@ SCENARIOS: dict[str, AcceptanceScenario] = {
           "-t", "tools/catalogue_workbench", "-p", "test_*.py"),
          ("python3", "-O", "-B", "-m", "unittest", "discover", "-s", "tools/catalogue_workbench/zal_adapter",
           "-t", "tools/catalogue_workbench", "-p", "test_*.py"),
-         # Registration of the six tools is checked against a recording stand-in for the MCP SDK. The session
+         # Registration of the seven tools is checked against a recording stand-in for the MCP SDK. The session
          # through a real MCP client skips without the pinned SDK, as integrations/mcp/test_server.py is manual.
          ("python3", "-B", "-m", "unittest", "discover", "-s", "integrations/mcp", "-p", "test_catalogue_tools.py"),
          ("python3", "-O", "-B", "-m", "unittest", "discover", "-s", "integrations/mcp", "-p", "test_catalogue_tools.py"),
-         # Reruns every recorded recipe, family and idiom check and requires the committed record to match.
+         # Reruns every recorded recipe, family, idiom and kernel check and requires the committed record to match.
          ("python3", "-B", "tools/catalogue_workbench/cli.py", "record-checks", "--verify"),
+         # The defect log must validate: every fixed defect names guarding tests, and every named test exists and runs.
+         ("python3", "-B", "tools/catalogue_workbench/cli.py", "defects"),
          ("python3", "-B", "tools/catalogue_workbench/idioms.py", "check", "--dir", "test-data/machine-code/idioms"),
          ("python3", "-B", "tools/catalogue_workbench/palettes.py", "validate", "--dir", "test-data/machine-code/palettes"),
          ("node", "--test", "tools/catalogue_workbench/web/state.test.js"),

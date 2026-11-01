@@ -1,0 +1,1020 @@
+{
+ "schema": "zeno-fcis/catalogue-defect-log/1",
+ "authority": "none",
+ "scope": "Defects and process gaps of the 2.8 catalogue workbench and its libraries, each with the cause of the defect, the reason earlier checks missed it, the containment, the process change, and the tests that guard it. A fixed defect must name at least one guarding test, and every named test must exist and be one that a test runner executes. Quality grades show the current state of each entry; this log records how defects arose and what changed so they do not recur.",
+ "records": [
+  {
+   "id": "D-001",
+   "kind": "defect",
+   "title": "The index granted evidence because a file existed",
+   "severity": "high",
+   "category": "evidence-integrity",
+   "found": "2026-10-31",
+   "found_by": "independent review of the first slice",
+   "found_in": "review",
+   "introduced_in": "45ddadc6",
+   "affects": [
+    "tools/catalogue_workbench/catalogue/__init__.py"
+   ],
+   "symptom": "After a recipe source changed, its entry still listed finite-checked and example-agreement and its syllabus problems stayed checked. A kernel file with wrong bytes was listed as decoded-machine-checked, abi-qualified and native-tested while the library check reported a counterexample.",
+   "root_cause": "The index read what each source declared about itself and presented it as evidence; nothing was rerun or bound to the bytes it described.",
+   "escape_cause": "No test changed a source and then looked at the listing; the tests read the committed tree only.",
+   "containment": "Evidence is re-established on every listing: fast checks rerun, slow checks come from a record bound to the exact bytes they read, and anything else is shown as refuted, not established or stale.",
+   "process_fix": "Every evidence item states its basis and coverage counts only established items. The acceptance scenario reruns every recorded check (record-checks --verify), and tests change sources and look at the listing.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_catalogue_index.py::SourceChanges::test_a_changed_recipe_source_turns_its_evidence_stale_and_leaves_coverage",
+    "tools/catalogue_workbench/tests/test_catalogue_index.py::SourceChanges::test_a_kernel_with_wrong_bytes_is_refuted_not_listed_as_checked",
+    "tools/catalogue_workbench/tests/test_catalogue_index.py::SourceChanges::test_a_changed_family_file_makes_its_record_stale",
+    "tools/catalogue_workbench/tests/test_catalogue_index.py::SourceChanges::test_a_missing_record_is_stale_not_presented_as_checked"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev",
+   "commit": "a55603e0"
+  },
+  {
+   "id": "D-002",
+   "kind": "defect",
+   "title": "Comparison receipts were exported after a source change",
+   "severity": "medium",
+   "category": "identity-binding",
+   "found": "2026-10-31",
+   "found_by": "independent review of the first slice",
+   "found_in": "review",
+   "introduced_in": "v3 prototype",
+   "affects": [
+    "tools/catalogue_workbench/core/refinement_search.py"
+   ],
+   "symptom": "After a ZAL or core file changed, the finite job refused export but the comparison job still exported a receipt; replay refused it later.",
+   "root_cause": "The comparison receipt path never compared the source identity at export with the identity at the start of the job, unlike the finite receipt path.",
+   "escape_cause": "No test edited a source between a comparison job and its export.",
+   "containment": "The comparison receipt refuses on any core, adapter or ZAL change, as the finite receipt does.",
+   "process_fix": "Both receipt paths are tested against real on-disk changes.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_receipt_binding.py::ReceiptBinding::test_a_zal_change_refuses_both_receipts",
+    "tools/catalogue_workbench/tests/test_receipt_binding.py::ReceiptBinding::test_a_core_change_refuses_both_receipts"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev",
+   "commit": "a55603e0"
+  },
+  {
+   "id": "D-003",
+   "kind": "defect",
+   "title": "Tool failures were reported as verdicts or as unknown jobs",
+   "severity": "medium",
+   "category": "error-contract",
+   "found": "2026-10-31",
+   "found_by": "independent review of the first slice",
+   "found_in": "review",
+   "introduced_in": "45ddadc6",
+   "affects": [
+    "tools/catalogue_workbench/server.py",
+    "tools/catalogue_workbench/cli.py",
+    "tools/catalogue_workbench/catalogue/__init__.py"
+   ],
+   "symptom": "A malformed kernel file made the catalogue routes answer \"Unknown or evicted job\"; CLI commands exited 1, the refutation code, on internal errors and timeouts; one broken library disabled every catalogue command.",
+   "root_cause": "Exception handlers written for job lookups caught every KeyError, and the CLI caught only a few exception types, so failures fell through to codes that mean something else.",
+   "escape_cause": "No test exercised a failure path; only successful runs were tested.",
+   "containment": "Only unknown jobs map to 404; catalogue and internal failures map to 500; the CLI maps every failure to its exit contract; a broken source is reported in the source status without hiding the others.",
+   "process_fix": "CLI exit codes, HTTP failure codes and isolated source failures are tested.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_catalogue_index.py::CatalogueHTTP::test_failures_are_not_reported_as_unknown_jobs",
+    "tools/catalogue_workbench/tests/test_catalogue_index.py::SourceChanges::test_one_broken_source_never_hides_the_others",
+    "tools/catalogue_workbench/tests/test_cli.py::ExitCodes::test_unknown_or_invalid_inputs_are_refused_with_65"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev",
+   "commit": "a55603e0"
+  },
+  {
+   "id": "D-004",
+   "kind": "defect",
+   "title": "A single-entry recheck ran the whole directory",
+   "severity": "medium",
+   "category": "scope",
+   "found": "2026-10-31",
+   "found_by": "independent review of the first slice",
+   "found_in": "review",
+   "introduced_in": "45ddadc6",
+   "affects": [
+    "tools/catalogue_workbench/catalogue/__init__.py"
+   ],
+   "symptom": "With one wrong kernel in the directory, rechecking a correct kernel exited 1 and showed only the correct kernel as equivalent: a false refutation whose cause was hidden.",
+   "root_cause": "The recheck called the directory-wide library check and filtered the displayed rows afterwards.",
+   "escape_cause": "Tests rechecked entries only in a clean directory.",
+   "containment": "A recheck checks exactly the requested entry, with its calling-convention obligations and native run.",
+   "process_fix": "Rechecks are tested on single entries, and the decoded check reads a private copy of the exact bytes.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_catalogue_index.py::Recheck::test_recheck_reports_exactly_the_requested_x86_kernel_with_native_execution"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev",
+   "commit": "a55603e0"
+  },
+  {
+   "id": "D-005",
+   "kind": "defect",
+   "title": "The MCP time limit left work running",
+   "severity": "medium",
+   "category": "resource-limit",
+   "found": "2026-10-31",
+   "found_by": "independent review of the first slice",
+   "found_in": "review",
+   "introduced_in": "45ddadc6",
+   "affects": [
+    "integrations/mcp/zeno_fcis_catalogue.py"
+   ],
+   "symptom": "A call that hit its time limit returned \"did not complete\" while the search it started kept running.",
+   "root_cause": "Only the CLI process was killed; its child processes were not in a group that could be killed together.",
+   "escape_cause": "No test checked for surviving processes after a timeout.",
+   "containment": "The CLI runs in its own process group, and the whole group is killed at the limit.",
+   "process_fix": "A test starts a slow recheck with a short limit and checks that no process survives.",
+   "guarded_by": [
+    "integrations/mcp/test_catalogue_tools.py::TimeLimit::test_the_time_limit_kills_the_command_and_its_work"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev",
+   "commit": "a55603e0"
+  },
+  {
+   "id": "D-006",
+   "kind": "defect",
+   "title": "Coverage labelled a refuted control or a measurement as an example",
+   "severity": "low",
+   "category": "labelling",
+   "found": "2026-10-31",
+   "found_by": "independent review of the first slice",
+   "found_in": "review",
+   "introduced_in": "45ddadc6",
+   "affects": [
+    "tools/catalogue_workbench/catalogue/__init__.py"
+   ],
+   "symptom": "A problem whose only tagged evidence was a refuted negative control or a measurement was labelled \"example only\".",
+   "root_cause": "The status rule treated any non-strong evidence as an example.",
+   "escape_cause": "Latent: no idiom carried syllabus tags yet, so no committed entry showed it.",
+   "containment": "Only an agreeing fixed example makes a problem \"example only\".",
+   "process_fix": "The status rule is tested with constructed rows for every evidence state.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_catalogue_index.py::Coverage::test_status_rule_counts_only_established_evidence"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev",
+   "commit": "a55603e0"
+  },
+  {
+   "id": "D-007",
+   "kind": "defect",
+   "title": "Kernels and recipes carried wrong ontology classes",
+   "severity": "low",
+   "category": "labelling",
+   "found": "2026-10-31",
+   "found_by": "independent review of the first slice",
+   "found_in": "review",
+   "introduced_in": "45ddadc6",
+   "affects": [
+    "tools/catalogue_workbench/catalogue/__init__.py"
+   ],
+   "symptom": "Every kernel was classed unsigned, so a query for signed kernels found nothing; recipes were classed as algorithm families, mixing fixed examples with exhaustively checked families.",
+   "root_cause": "Classes were assigned per source rather than read from each entry's specification.",
+   "escape_cause": "Queries were tested only for classes that every entry happened to have.",
+   "containment": "Kernels are classed signed or unsigned from the operations of their specification; recipes are recipe examples only.",
+   "process_fix": "Signedness and class separation are tested by query.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_catalogue_index.py::IndexEntries::test_kernel_signedness_follows_the_specification",
+    "tools/catalogue_workbench/tests/test_catalogue_index.py::Query::test_signed_kernels_are_queryable",
+    "tools/catalogue_workbench/tests/test_catalogue_index.py::IndexEntries::test_goals_operators_recipes_families_and_idioms_have_their_counts"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev",
+   "commit": "a55603e0"
+  },
+  {
+   "id": "D-008",
+   "kind": "defect",
+   "title": "Recipe checks were described as using an independent reference",
+   "severity": "low",
+   "category": "labelling",
+   "found": "2026-10-31",
+   "found_by": "independent review of the first slice",
+   "found_in": "review",
+   "introduced_in": "45ddadc6",
+   "affects": [
+    "tools/catalogue_workbench/catalogue/__init__.py"
+   ],
+   "symptom": "The meaning of finite-checked said \"independent reference\", but the 13 recipe checks compare with a reference shipped in the same pinned module, written with the implementation.",
+   "root_cause": "One wording was used for two different kinds of reference.",
+   "escape_cause": "Nothing compared the wording with how each reference was written.",
+   "containment": "The meaning now says the scope names the reference, and each recipe scope says its reference is not independent.",
+   "process_fix": "The quality grade has an independent-reference criterion, so recipes stop at level 2 and the gap is shown on every listing.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_quality.py::Listing::test_known_gaps_are_shown_not_hidden"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev",
+   "commit": "a55603e0"
+  },
+  {
+   "id": "D-009",
+   "kind": "defect",
+   "title": "The workload report was served without verifying its own digests",
+   "severity": "low",
+   "category": "identity-binding",
+   "found": "2026-10-31",
+   "found_by": "independent review of the first slice",
+   "found_in": "review",
+   "introduced_in": "v3 prototype",
+   "affects": [
+    "tools/catalogue_workbench/server.py"
+   ],
+   "symptom": "After the evaluation script and its results changed, the report was still served as current.",
+   "root_cause": "Only the core and adapter identity was compared; the report's recorded digests of its plan, results and scripts were never checked.",
+   "escape_cause": "No test changed an evaluation input.",
+   "containment": "The report is refused unless its plan, results and evaluation script digests match the files.",
+   "process_fix": "A forged results digest is tested to refuse.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_catalogue_index.py::CatalogueHTTP::test_a_stale_workload_report_is_refused"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev",
+   "commit": "a55603e0"
+  },
+  {
+   "id": "D-010",
+   "kind": "defect",
+   "title": "compare --max-depth 0 silently used the default depth",
+   "severity": "low",
+   "category": "error-contract",
+   "found": "2026-10-31",
+   "found_by": "independent review of the first slice",
+   "found_in": "review",
+   "introduced_in": "45ddadc6",
+   "affects": [
+    "tools/catalogue_workbench/cli.py"
+   ],
+   "symptom": "A depth of 0 ran with the default depth and exited 0.",
+   "root_cause": "The option was read with \"or\", which treats 0 as absent.",
+   "escape_cause": "No CLI tests existed.",
+   "containment": "A depth outside the allowed range is refused with exit 65.",
+   "process_fix": "The CLI exit contract is tested.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_cli.py::ExitCodes::test_unknown_or_invalid_inputs_are_refused_with_65"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev",
+   "commit": "a55603e0"
+  },
+  {
+   "id": "D-011",
+   "kind": "defect",
+   "title": "The ZAL adapter accepted a foreign zal_notation package",
+   "severity": "low",
+   "category": "identity-binding",
+   "found": "2026-10-31",
+   "found_by": "independent review of the first slice",
+   "found_in": "review",
+   "introduced_in": "45ddadc6",
+   "affects": [
+    "tools/catalogue_workbench/zal_adapter/__init__.py"
+   ],
+   "symptom": "A copy of zal_notation imported first was used and still labelled as the in-tree frontend.",
+   "root_cause": "The adapter reused any already-imported package and checked only that modules lay inside it.",
+   "escape_cause": "The identity test compared the loaded package with itself.",
+   "containment": "A package outside the tree is refused.",
+   "process_fix": "A test imports a foreign copy first and expects a refusal.",
+   "guarded_by": [
+    "tools/catalogue_workbench/zal_adapter/test_adapter.py::OnDiskIdentity::test_a_foreign_package_imported_first_refuses",
+    "tools/catalogue_workbench/zal_adapter/test_adapter.py::OnDiskIdentity::test_in_tree_package_is_the_one_loaded"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev",
+   "commit": "a55603e0"
+  },
+  {
+   "id": "D-012",
+   "kind": "defect",
+   "title": "The catalogue query skipped the ZAL identity check",
+   "severity": "low",
+   "category": "identity-binding",
+   "found": "2026-10-31",
+   "found_by": "independent review of the first slice",
+   "found_in": "review",
+   "introduced_in": "45ddadc6",
+   "affects": [
+    "tools/catalogue_workbench/catalogue/__init__.py"
+   ],
+   "symptom": "After a ZAL file changed, the identity check refused but the catalogue query still answered.",
+   "root_cause": "The query called the parser and classifier directly without the identity check the other paths use.",
+   "escape_cause": "No test changed ZAL before a query.",
+   "containment": "The query checks the ZAL identity before and after classifying.",
+   "process_fix": "A changed ZAL source is tested to refuse the query.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_catalogue_index.py::Query::test_a_changed_zal_source_refuses_the_query"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev",
+   "commit": "a55603e0"
+  },
+  {
+   "id": "D-013",
+   "kind": "defect",
+   "title": "An untested number-policy change came with the in-tree ZAL frontend",
+   "severity": "low",
+   "category": "behaviour-change",
+   "found": "2026-10-31",
+   "found_by": "independent review of the first slice",
+   "found_in": "review",
+   "introduced_in": "45ddadc6",
+   "affects": [
+    "tools/catalogue_workbench/zal_adapter/__init__.py",
+    "CHANGELOG.md"
+   ],
+   "symptom": "The in-tree frontend refuses some numbers the vendored copy accepted, while the changelog said routing results were unchanged.",
+   "root_cause": "Moving to the in-tree frontend changed number parsing, and the claim of unchanged results was not checked against it.",
+   "escape_cause": "No test compared the two frontends on edge-case numbers.",
+   "containment": "The difference is tested and stated in the changelog.",
+   "process_fix": "Behaviour claims in the changelog need a test or a stated scope.",
+   "guarded_by": [
+    "tools/catalogue_workbench/zal_adapter/test_adapter.py::ActualZalIntegrationTests::test_in_tree_number_policy_refuses_what_the_vendored_copy_accepted"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev",
+   "commit": "a55603e0"
+  },
+  {
+   "id": "D-014",
+   "kind": "defect",
+   "title": "nlz-equal-x86 read about 1.19 times GCC's time in uncalibrated campaigns",
+   "severity": "medium",
+   "category": "performance",
+   "found": "2026-10-31",
+   "found_by": "paired timing campaigns",
+   "found_in": "measurement",
+   "introduced_in": "45ddadc6",
+   "affects": [
+    "test-data/machine-code/kernels/nlz-equal-x86.json"
+   ],
+   "symptom": "In uncalibrated, uncommitted diagnostic timing campaigns the kernel read about 1.19 times GCC's time, though it was solver-checked equivalent under the ISA model and had passed every check; no speed ordering is claimed from those campaigns.",
+   "root_cause": "It used setbe, which reads two flags, where GCC uses setae, which reads one; the search optimises bytes and instructions only.",
+   "escape_cause": "The cost model has no latency term and nothing gates admission on speed; correctness checks cannot see this class of defect.",
+   "containment": "The entry now follows GCC's instruction choice (20 bytes, 6 instructions instead of 23 and 7; one byte longer than GCC's code, because it uses the 64-bit zero-extension), rechecked and ABI-gated; the committed campaign withholds its speed classification.",
+   "process_fix": "None yet: see D-021 for the missing speed gate.",
+   "guarded_by": [],
+   "status": "contained",
+   "fixed_in": null,
+   "commit": "a55603e0"
+  },
+  {
+   "id": "D-015",
+   "kind": "defect",
+   "title": "umax-x86 read about 1.20 times GCC's time in uncalibrated campaigns",
+   "severity": "medium",
+   "category": "performance",
+   "found": "2026-10-31",
+   "found_by": "paired timing campaigns",
+   "found_in": "measurement",
+   "introduced_in": "45ddadc6",
+   "affects": [
+    "test-data/machine-code/kernels/umax-x86.json"
+   ],
+   "symptom": "In uncalibrated, uncommitted diagnostic timing campaigns the kernel read about 1.20 times GCC's time; no speed ordering is claimed from those campaigns.",
+   "root_cause": "The admitted program minimised instruction count without regard to its dependency chain.",
+   "escape_cause": "As for D-014: no latency in the cost model and no speed gate.",
+   "containment": "Replaced by the compare-select palette's find (11 bytes, 3 instructions). Uncalibrated diagnostic campaigns read about 0.97 of GCC's time for it, and the committed campaign withholds its classification, so no speed ordering is claimed.",
+   "process_fix": "None yet: see D-021.",
+   "guarded_by": [],
+   "status": "contained",
+   "fixed_in": null,
+   "commit": "a55603e0"
+  },
+  {
+   "id": "D-016",
+   "kind": "defect",
+   "title": "A palette record made stale by a library change could not be remeasured",
+   "severity": "low",
+   "category": "tooling",
+   "found": "2026-10-31",
+   "found_by": "the author while remeasuring palettes",
+   "found_in": "development",
+   "introduced_in": "45ddadc6",
+   "affects": [
+    "tools/catalogue_workbench/palettes.py"
+   ],
+   "symptom": "measure refused a palette whose recorded outcomes named library costs that had since changed.",
+   "root_cause": "measure validated the old measured block before replacing it.",
+   "escape_cause": "Tests measured only freshly written palettes.",
+   "containment": "measure strips the old measured block before validating, then records anew.",
+   "process_fix": "Remeasuring a stale record is tested.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_palettes.py::LiveMeasurement::test_a_record_made_stale_by_a_library_change_can_be_remeasured"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev",
+   "commit": "a55603e0"
+  },
+  {
+   "id": "D-017",
+   "kind": "defect",
+   "title": "The UI could export a receipt it could not replay",
+   "severity": "low",
+   "category": "tooling",
+   "found": "2026-10-31",
+   "found_by": "independent review of the first slice",
+   "found_in": "review",
+   "introduced_in": "v3 prototype",
+   "affects": [
+    "tools/catalogue_workbench/web/app.js"
+   ],
+   "symptom": "Receipts were saved pretty-printed but the replay size limit applied before compaction, so a receipt above about 82 KiB compact would export but not replay in the UI. No current receipt is that large.",
+   "root_cause": "Export and replay measured size differently.",
+   "escape_cause": "No test exercised export and replay together.",
+   "containment": "Receipts export compact, as the CLI writes them.",
+   "process_fix": "None yet: no automated test covers the browser export and replay round trip.",
+   "guarded_by": [],
+   "status": "contained",
+   "fixed_in": null,
+   "commit": "a55603e0"
+  },
+  {
+   "id": "D-018",
+   "kind": "defect",
+   "title": "The publication-hygiene test flagged a legitimate path",
+   "severity": "low",
+   "category": "tooling",
+   "found": "2026-10-31",
+   "found_by": "the author while running the idiom tests",
+   "found_in": "development",
+   "introduced_in": "45ddadc6",
+   "affects": [
+    "tools/catalogue_workbench/tests/test_idioms.py"
+   ],
+   "symptom": "The privacy pattern matched text that was not a personal path, failing the suite.",
+   "root_cause": "The pattern was broader than the paths it meant to catch.",
+   "escape_cause": "The pattern was not tested on clean text.",
+   "containment": "The pattern now matches only home and temporary directories.",
+   "process_fix": "The hygiene test runs over every committed idiom file.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_idioms.py::ClosedSchema::test_labels_and_publication_hygiene"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev",
+   "commit": "a55603e0"
+  },
+  {
+   "id": "D-019",
+   "kind": "gap",
+   "title": "No calibrated timing host is available",
+   "severity": "medium",
+   "category": "measurement-system",
+   "found": "2026-10-31",
+   "found_by": "paired timing campaigns",
+   "found_in": "measurement",
+   "introduced_in": "environment",
+   "affects": [
+    "tools/machine_qualification/record.py"
+   ],
+   "symptom": "In all four campaigns on the shared cloud VM the null control drifted beyond 2%, so every speed classification is withheld.",
+   "root_cause": "Identical code drifts 2-5% between sessions on a shared virtual machine.",
+   "escape_cause": "Not an escape: the calibration controls caught it, as designed.",
+   "containment": "Readouts are reported as withheld observations bound to kernel bytes; no speed claim is made.",
+   "process_fix": "Run the recorder on a dedicated, quiet x86-64 machine; until then speed stays withheld.",
+   "guarded_by": [],
+   "status": "open",
+   "fixed_in": null
+  },
+  {
+   "id": "D-020",
+   "kind": "defect",
+   "title": "Planted wrong kernels gauged only one of three kernel checkers",
+   "severity": "medium",
+   "category": "measurement-system",
+   "found": "2026-10-31",
+   "found_by": "quality grading",
+   "found_in": "development",
+   "introduced_in": "fd5e6fef, before it was committed",
+   "affects": [
+    "tools/catalogue_workbench/catalogue/__init__.py",
+    "tools/catalogue_workbench/catalogue/planted_kernels.json"
+   ],
+   "symptom": "The first planted wrong kernels used profile-1 problems, so they exercised only the profile-1 checker; 72 of the 76 kernels are checked by the profile-2 and profile-3 checkers.",
+   "root_cause": "The controls were written for one problem shape and the checker was assumed to be shared.",
+   "escape_cause": "Caught before commit, while defining the can-fail criterion per target.",
+   "containment": "One planted wrong kernel per checker profile and instruction set (six), each within its problem's grammar so that the checker must refute it on semantics rather than refuse it.",
+   "process_fix": "A kernel's can-fail criterion uses the planted kernel of its own target, and a test fails when a library target has none.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_quality.py::Gauges::test_every_library_target_has_a_planted_kernel_that_is_refuted_on_semantics",
+    "tools/catalogue_workbench/tests/test_quality.py::Gauges::test_a_planted_kernel_that_survives_drops_its_target_to_checked"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev"
+  },
+  {
+   "id": "D-021",
+   "kind": "gap",
+   "title": "No speed gate: the cost model counts bytes and instructions only",
+   "severity": "medium",
+   "category": "performance",
+   "found": "2026-10-31",
+   "found_by": "paired timing campaigns",
+   "found_in": "measurement",
+   "introduced_in": "design",
+   "affects": [
+    "tools/machine_code"
+   ],
+   "symptom": "Two admitted kernels (D-014, D-015) read slower than GCC in uncalibrated diagnostic campaigns although every correctness check passed; no speed ordering is claimed from those campaigns.",
+   "root_cause": "Search and admission optimise bytes or instructions; latency and dependency chains are invisible to them.",
+   "escape_cause": "No check compares a candidate with the compiler before admission.",
+   "containment": "Timing campaigns are run over the whole library and slow entries are replaced.",
+   "process_fix": "Add a latency-aware cost or a calibrated timing gate before admission; until then, rerun the campaign after library changes.",
+   "guarded_by": [],
+   "status": "open",
+   "fixed_in": null
+  },
+  {
+   "id": "D-022",
+   "kind": "gap",
+   "title": "The membership goal's whole-plan check is never shown able to fail",
+   "severity": "low",
+   "category": "measurement-system",
+   "found": "2026-10-31",
+   "found_by": "quality grading",
+   "found_in": "grading",
+   "introduced_in": "v3 prototype",
+   "affects": [
+    "tools/catalogue_workbench/core/engine.py"
+   ],
+   "symptom": "Every candidate plan for membership either qualifies or is refused on a precondition; none is refuted on an observation, so the comparison with the reference is never seen to catch a wrong answer.",
+   "root_cause": "The membership grammar has no negative-control operator, unlike the plugin goals.",
+   "escape_cause": "Not an escape: the quality grade shows it.",
+   "containment": "The entry stays at level 2 and the gap is listed on every listing.",
+   "process_fix": "Add a negative-control operator for membership; it changes the engine identity, so receipts and the workload report must be regenerated with it.",
+   "guarded_by": [],
+   "status": "open",
+   "fixed_in": null
+  },
+  {
+   "id": "D-023",
+   "kind": "defect",
+   "title": "A stale timing observation could fail a correctness recheck",
+   "severity": "low",
+   "category": "error-contract",
+   "found": "2026-10-31",
+   "found_by": "the author while adding quality grades",
+   "found_in": "development",
+   "introduced_in": "45ddadc6",
+   "affects": [
+    "tools/catalogue_workbench/catalogue/__init__.py"
+   ],
+   "symptom": "recheck derived its status from every evidence item, so a timing campaign of older bytes would have made a correct kernel recheck as stale (exit 65). No committed kernel was affected.",
+   "root_cause": "Observations and checks were not distinguished when deriving the status.",
+   "escape_cause": "Every timed kernel happened to match its campaign, so no test met the case.",
+   "containment": "An observation (basis recorded) is reported but never decides a recheck status.",
+   "process_fix": "A test rechecks a kernel whose timing observation is stale.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_catalogue_index.py::Recheck::test_a_stale_observation_never_decides_a_recheck"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev"
+  },
+  {
+   "id": "D-024",
+   "kind": "gap",
+   "title": "Frozen prototype inputs name private research paths",
+   "severity": "medium",
+   "category": "privacy",
+   "found": "2026-10-31",
+   "found_by": "independent review of the first slice",
+   "found_in": "review",
+   "introduced_in": "v3 prototype",
+   "affects": [
+    "tools/catalogue_workbench/core/catalogue_snapshot.json",
+    "tools/catalogue_workbench/known_recipe_examples/provenance.json",
+    "tools/catalogue_workbench/catalogue/__init__.py"
+   ],
+   "symptom": "The frozen catalogue snapshot (served to the local page) and the recipe provenance record relative paths of a private research tree, and every index entry names an owner-local idiom catalogue it was not checked against.",
+   "root_cause": "The prototype recorded where its inputs came from inside a private tree, and the deduplication marker names a private artifact so that the gap stays visible.",
+   "escape_cause": "The release privacy check looks for personal paths and secrets; relative research-tree paths and artifact names pass it.",
+   "containment": "Flagged to the owner. Nothing is published: the branch is private and the page binds only to the loopback address.",
+   "process_fix": "Before any publication the owner decides whether to reword or remove these values; the publication policy requires that review.",
+   "guarded_by": [],
+   "status": "open",
+   "fixed_in": null
+  },
+  {
+   "id": "D-025",
+   "kind": "defect",
+   "title": "A plugin goal whose check qualified no plan could be graded assured",
+   "severity": "high",
+   "category": "evidence-integrity",
+   "found": "2026-10-31",
+   "found_by": "independent review of the grades, defect log and readings",
+   "found_in": "review",
+   "introduced_in": "a55603e0; graded from fd5e6fef",
+   "affects": [
+    "tools/catalogue_workbench/catalogue/__init__.py",
+    "tools/catalogue_workbench/catalogue/quality.py"
+   ],
+   "symptom": "Given an evaluation report in which no candidate plan qualified, a plugin goal's evaluation was still listed as finite-checked, the independent scan agreed because neither side had qualified a plan, and the goal was graded 4, assured, with no plan that solves it.",
+   "root_cause": "The evaluation evidence was finite-checked whenever its report was bound to the source identity, whatever the report found, and the scan compared two empty sets.",
+   "escape_cause": "Every committed report has qualified plans, and no test gave the grader a report without one.",
+   "containment": "The evaluation is finite-checked only when at least one plan qualified, and a scan with nothing to compare is not established; such a goal grades 0.",
+   "process_fix": "A test empties the qualified plans of a bound report and requires level 0. A check that counts results is tested with no results as well as with some.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_quality.py::Gauges::test_a_plugin_goal_with_no_qualified_plan_is_not_checked"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev"
+  },
+  {
+   "id": "D-026",
+   "kind": "defect",
+   "title": "Goals were graded assured on a second method that runs the same evaluator",
+   "severity": "high",
+   "category": "measurement-system",
+   "found": "2026-10-31",
+   "found_by": "independent review of the grades, defect log and readings",
+   "found_in": "review",
+   "introduced_in": "fd5e6fef",
+   "affects": [
+    "tools/catalogue_workbench/catalogue/quality.py",
+    "docs/CATALOGUE_WORKBENCH_28.md"
+   ],
+   "symptom": "Three of the four goals reached level 4 on the unpruned independent scan, but the scan executes the same plans on the same generated cases with the same evaluator; only the specifications it compares the answers with are written apart. A fault in the evaluator or the case generator would pass both.",
+   "root_cause": "The second-method criterion was taken to be met by a second comparison, without asking what code the two share.",
+   "escape_cause": "The criterion said the second method shares no code with the first, and the scan's call path was not traced to confirm it.",
+   "containment": "Goals stop at level 3. The scan now counts toward the independent reference, and the second-method criterion names what is missing: a separately written evaluator on an independently generated domain.",
+   "process_fix": "Every second-method criterion says what the second method shares with the first, and a test requires goals to stop at level 3 until one exists.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_quality.py::Rules::test_goals_stop_at_tested_because_one_evaluator_runs_every_plan"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev"
+  },
+  {
+   "id": "D-027",
+   "kind": "defect",
+   "title": "A counterexample in the larger experiment did not refute the goal",
+   "severity": "medium",
+   "category": "evidence-integrity",
+   "found": "2026-10-31",
+   "found_by": "independent review of the grades, defect log and readings",
+   "found_in": "review",
+   "introduced_in": "fd5e6fef",
+   "affects": [
+    "tools/catalogue_workbench/catalogue/__init__.py",
+    "tools/catalogue_workbench/catalogue/quality.py"
+   ],
+   "symptom": "If the frozen larger experiment recorded runs in which an intended plan disagreed with the reference (MISMATCH) or changed its input (INPUT_MUTATED), the larger-tests evidence was only not established and no grading criterion read it, so the goal could still be graded 4.",
+   "root_cause": "Every run status other than a match was treated as missing evidence, and the larger experiment was listed but not graded.",
+   "escape_cause": "The committed reports have no such runs, and no test planted one.",
+   "containment": "MISMATCH and INPUT_MUTATED runs refute the goal (level 0, recheck exit 1), and a plugin goal needs the larger experiment to agree before level 3.",
+   "process_fix": "A test plants counterexample runs in a bound report and requires level 0.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_quality.py::Gauges::test_a_counterexample_in_the_larger_experiment_refutes_the_goal",
+    "tools/catalogue_workbench/tests/test_quality.py::Rules::test_goals_stop_at_tested_because_one_evaluator_runs_every_plan"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev"
+  },
+  {
+   "id": "D-028",
+   "kind": "defect",
+   "title": "The idioms' second method checked a smaller statement, sometimes over no inputs",
+   "severity": "medium",
+   "category": "measurement-system",
+   "found": "2026-10-31",
+   "found_by": "independent review of the grades, defect log and readings",
+   "found_in": "review",
+   "introduced_in": "a55603e0 (empty small-width checks counted); fd5e6fef (used as the second method)",
+   "affects": [
+    "tools/catalogue_workbench/catalogue/__init__.py",
+    "tools/catalogue_workbench/catalogue/quality.py"
+   ],
+   "symptom": "Identities reached level 4 on the small-width check, which evaluates both sides at a small width where literals are reduced and overflow differs, so it checks a related statement rather than the 64-bit claim. For an identity whose precondition no small-width assignment satisfies, it checked nothing and was still listed as finite-checked.",
+   "root_cause": "The small-width check was chosen as the second method because it shares no code with the solver encoding, without checking that it states the same claim, and a check over no assignments was counted as holding.",
+   "escape_cause": "No test compared the statement each method checks, or gave the grader an identity with an empty small-width domain.",
+   "containment": "The second method is a 64-bit vector test: both sides of every instance evaluated with exact integers on edge and fixed pseudo-random vectors, plus, for a narrow precondition, inputs the solver proposes from the precondition alone (the concrete evaluator decides again whether each is admitted), with at least 16 admitted vectors per instance. A small-width check over no assignments is not established.",
+   "process_fix": "Tests plant a false identity, which the vector test must refute, and a precondition too narrow for a test, which must not count.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_quality.py::Gauges::test_the_vector_test_catches_a_false_identity_and_refuses_a_vacuous_one",
+    "tools/catalogue_workbench/tests/test_quality.py::Rules::test_an_identity_needs_every_negative_control_refuted_and_a_64_bit_vector_test"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev"
+  },
+  {
+   "id": "D-029",
+   "kind": "defect",
+   "title": "Precise English could name a different individual than the statement",
+   "severity": "high",
+   "category": "meaning",
+   "found": "2026-10-31",
+   "found_by": "independent review of the grades, defect log and readings",
+   "found_in": "review",
+   "introduced_in": "fd5e6fef",
+   "affects": [
+    "integrations/zal/zal_notation/ontology_readings.py"
+   ],
+   "symptom": "Through the command line's precise and plain readings, a quoted name containing {subject} or {object}, or a property named with them, produced a sentence about a different individual than the statement. The workbench refused such a statement instead, because its readings check that Precise English parses back.",
+   "root_cause": "Link sentences were built by replacing placeholders in a string that already held a name.",
+   "escape_cause": "Round-trip tests used plain names only, and the command line printed Precise English without the round-trip check the workbench applies.",
+   "containment": "A link sentence is assembled in one pass from its template's parts, and quoted names escape braces, so no name is read as a placeholder. The command line refuses Precise English that does not parse back, as the workbench does.",
+   "process_fix": "Round-trip tests include names made of the readings' own syntax, and a test plants a rendering that drifts, which the command line must refuse rather than print.",
+   "guarded_by": [
+    "integrations/zal/zal_notation/tests/test_ontology_readings.py::PreciseEnglish::test_names_that_look_like_placeholders_keep_their_meaning",
+    "integrations/zal/zal_notation/tests/test_ontology_readings.py::CommandLine::test_precise_english_that_would_not_parse_back_is_refused_not_printed"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev"
+  },
+  {
+   "id": "D-030",
+   "kind": "defect",
+   "title": "Concluded links were shown as stated facts",
+   "severity": "medium",
+   "category": "meaning",
+   "found": "2026-10-31",
+   "found_by": "independent review of the grades, defect log and readings",
+   "found_in": "review",
+   "introduced_in": "fd5e6fef",
+   "affects": [
+    "integrations/zal/zal_notation/ontology_readings.py",
+    "tools/catalogue_workbench/web/app.js"
+   ],
+   "symptom": "The plain reading listed every link of an individual among what was stated, including links concluded by a rule, and the drawing drew them as stated, so a reader could not tell a conclusion from a statement or see why it followed.",
+   "root_cause": "The readings treated class memberships as the only conclusions and assumed every link was stated.",
+   "escape_cause": "The example ontologies conclude classes but no links.",
+   "containment": "A concluded link reads \"So it ..., because ... (rule ...)\" and is drawn as a conclusion with edges from its premises; conclusions follow the facts they rest on.",
+   "process_fix": "A test reads an ontology whose rule concludes a link.",
+   "guarded_by": [
+    "integrations/zal/zal_notation/tests/test_ontology_readings.py::Views::test_a_concluded_link_reads_as_a_conclusion_with_its_rule"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev"
+  },
+  {
+   "id": "D-031",
+   "kind": "defect",
+   "title": "The defect log accepted guards that never run, and crashed on malformed records",
+   "severity": "medium",
+   "category": "tooling",
+   "found": "2026-10-31",
+   "found_by": "independent review of the grades, defect log and readings",
+   "found_in": "review",
+   "introduced_in": "fd5e6fef",
+   "affects": [
+    "tools/catalogue_workbench/catalogue/defects.py"
+   ],
+   "symptom": "A guard could name a helper method, a class, a function in a file that is not a test file, a test skipped unconditionally, a method of a class with no base class, or a JavaScript test that was commented out or inside a string, and the log still validated. A record with a non-string identifier or an impossible date raised an exception instead of being reported.",
+   "root_cause": "Guards were resolved by finding the name, not by asking whether a test runner would execute it, and fields were assumed to have the right types.",
+   "escape_cause": "The validator's tests covered missing names and well-formed records only.",
+   "containment": "A guard resolves only to a test a runner executes: a test function or method in a test file, in a class with a base class, not skipped unconditionally; for JavaScript, a test(...) call that starts a line. Every field is type-checked and dates must exist in the calendar; problems are reported, never raised.",
+   "process_fix": "Tests name each kind of non-guard and each malformed field.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_defects.py::Validation::test_guard_references_resolve_only_to_tests_that_run",
+    "tools/catalogue_workbench/tests/test_defects.py::Validation::test_malformed_records_are_reported_never_raised"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev"
+  },
+  {
+   "id": "D-032",
+   "kind": "defect",
+   "title": "A recheck that could not run natively hid a recorded native counterexample",
+   "severity": "high",
+   "category": "evidence-integrity",
+   "found": "2026-10-31",
+   "found_by": "independent review of the grades, defect log and readings",
+   "found_in": "review",
+   "introduced_in": "fd5e6fef",
+   "affects": [
+    "tools/catalogue_workbench/catalogue/__init__.py"
+   ],
+   "symptom": "On a host without a native runner, a recheck replaced the recorded native result, even a mismatch, with not established, so a kernel whose exact bytes had failed natively rechecked without its counterexample and was not reported refuted.",
+   "root_cause": "A live native result replaced the recorded one whether or not the live run happened.",
+   "escape_cause": "Rechecks were tested on an x86-64 host, where the live run always happens.",
+   "containment": "A live native result replaces the recorded one only when it ran; otherwise it is shown beside the record, whose counterexample still makes the recheck refuted (exit 1).",
+   "process_fix": "A test rechecks a kernel with a recorded native mismatch on a host made to look unsupported.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_quality.py::Gauges::test_a_recheck_that_cannot_run_natively_keeps_the_recorded_counterexample"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev"
+  },
+  {
+   "id": "D-033",
+   "kind": "defect",
+   "title": "A late answer to a composition or to Use this text overwrote the notation being typed",
+   "severity": "medium",
+   "category": "concurrency",
+   "found": "2026-10-31",
+   "found_by": "independent review of the grades, defect log and readings",
+   "found_in": "review",
+   "introduced_in": "fd5e6fef",
+   "affects": [
+    "tools/catalogue_workbench/web/app.js"
+   ],
+   "symptom": "If the person typed in the notation while a composition (from answering a question) or a Precise English application was in flight, the late response replaced the notation with an older statement and the typed text was lost.",
+   "root_cause": "Typing scheduled a new reading but did not make the responses already in flight stale; only a new request of the same kind did.",
+   "escape_cause": "The browser check waits for every response before acting, so it never typed while one was in flight.",
+   "containment": "Every edit of the notation and every change of goal makes all reading, composition and Precise English responses in flight stale.",
+   "process_fix": "Browser tests hold a response, type, release it and require the typed text to remain. They run wherever Playwright and its Chromium are installed, which includes acceptance on this host.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_browser_requests.py::LateResponses::test_a_late_composition_never_replaces_typed_notation",
+    "tools/catalogue_workbench/tests/test_browser_requests.py::LateResponses::test_a_late_precise_english_response_never_replaces_typed_notation"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev"
+  },
+  {
+   "id": "D-034",
+   "kind": "defect",
+   "title": "A late reading overwrote Precise English sentences being written",
+   "severity": "medium",
+   "category": "concurrency",
+   "found": "2026-10-31",
+   "found_by": "the author, checking every editable view for the fault of D-033",
+   "found_in": "review",
+   "introduced_in": "fd5e6fef",
+   "affects": [
+    "tools/catalogue_workbench/web/app.js"
+   ],
+   "symptom": "A reading that arrived while the person was writing in the Precise English box, or the answer to Use this text after they had typed more, replaced the box with the rendering of the statement, and their sentences were lost.",
+   "root_cause": "Every reading rewrote the Precise English box, which is both a view of the statement and an editor.",
+   "escape_cause": "As for D-033, no check typed while a response was in flight; the review reported the notation editor only.",
+   "containment": "Sentences typed in the box are kept, with a note, until the person applies them or loads a goal; after Use this text, sentences typed meanwhile are kept too.",
+   "process_fix": "When a defect is fixed in one editable view, every other editable view is checked for the same fault, and browser tests cover both views.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_browser_requests.py::LateResponses::test_a_late_reading_never_replaces_sentences_being_written",
+    "tools/catalogue_workbench/tests/test_browser_requests.py::LateResponses::test_sentences_typed_while_others_are_applied_are_kept"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev"
+  },
+  {
+   "id": "D-035",
+   "kind": "defect",
+   "title": "Valid documents were refused by the readings",
+   "severity": "medium",
+   "category": "error-contract",
+   "found": "2026-10-31",
+   "found_by": "independent review of the grades, defect log and readings",
+   "found_in": "review",
+   "introduced_in": "fd5e6fef",
+   "affects": [
+    "integrations/zal/zal_notation/ontology_readings.py"
+   ],
+   "symptom": "Two quoted names that differ only in case, which the notation accepts, were refused as sharing a phrase, and a rule whose quoted class name contains \", then\" was refused as not reading \"If ..., then ...\".",
+   "root_cause": "Quoted phrases were compared without case, like plain ones, and a rule sentence was split at its first \", then\".",
+   "escape_cause": "Example names were plain words; no test used names built from the readings' own syntax.",
+   "containment": "Quoted phrases compare exactly, and every \", then\" split is tried; the reading must still be unique.",
+   "process_fix": "Round-trip tests include such names.",
+   "guarded_by": [
+    "integrations/zal/zal_notation/tests/test_ontology_readings.py::PreciseEnglish::test_names_that_differ_only_in_case_or_contain_then_are_read"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev"
+  },
+  {
+   "id": "D-036",
+   "kind": "defect",
+   "title": "Question templates could compose answers that recovery would misread",
+   "severity": "medium",
+   "category": "meaning",
+   "found": "2026-10-31",
+   "found_by": "independent review of the grades, defect log and readings",
+   "found_in": "review",
+   "introduced_in": "fd5e6fef",
+   "affects": [
+    "integrations/zal/zal_notation/ontology_readings.py"
+   ],
+   "symptom": "A template whose options nest (one option's facts contain another's) or repeat each other, or that has an option stating nothing in a choose-any question, or two in a choose-one question, was accepted; answers composed with it were recovered as different answers.",
+   "root_cause": "Templates were checked for the documents they compose, not for whether recovery is unique.",
+   "escape_cause": "The committed templates happen to have disjoint options.",
+   "containment": "A template is refused unless no option's facts contain another's, and only a choose-one question may have one option that states nothing.",
+   "process_fix": "A test gives each refused shape of template.",
+   "guarded_by": [
+    "integrations/zal/zal_notation/tests/test_ontology_readings.py::Questions::test_templates_whose_answers_could_not_be_recovered_are_refused"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev"
+  },
+  {
+   "id": "D-037",
+   "kind": "defect",
+   "title": "A fault in the readings' own data was reported as a refused request",
+   "severity": "low",
+   "category": "error-contract",
+   "found": "2026-10-31",
+   "found_by": "independent review of the grades, defect log and readings",
+   "found_in": "review",
+   "introduced_in": "fd5e6fef",
+   "affects": [
+    "tools/catalogue_workbench/zal_readings/__init__.py"
+   ],
+   "symptom": "With the goal vocabulary or question file missing or malformed, or a programming error raising KeyError or TypeError, the reading routes answered 400, blaming the request, instead of 500.",
+   "root_cause": "Those exception types were all converted to refusals.",
+   "escape_cause": "Tests covered malformed requests, not missing data.",
+   "containment": "Missing or malformed reading data raises a separate error that the server reports as an internal failure; only ValueError and RecursionError from the request's own content are refusals.",
+   "process_fix": "A test removes the reading data and requires an internal failure.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_zal_readings.py::ReadingRoutes::test_missing_reading_data_is_an_internal_failure_not_a_refusal"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev"
+  },
+  {
+   "id": "D-038",
+   "kind": "defect",
+   "title": "Plugin goals named the wrong size for the domain they were checked on",
+   "severity": "low",
+   "category": "labelling",
+   "found": "2026-10-31",
+   "found_by": "independent review of the grades, defect log and readings",
+   "found_in": "review",
+   "introduced_in": "a55603e0",
+   "affects": [
+    "tools/catalogue_workbench/catalogue/__init__.py"
+   ],
+   "symptom": "The evaluation evidence said the plans were checked on host domains of 24 and 48 cases; those are the larger experiment's workloads, and the host domains have 800 and 5980 cases.",
+   "root_cause": "The scope read the report's top-level case count, which counts workloads, instead of the finite domain's.",
+   "escape_cause": "No test compared a stated scope with the report it came from.",
+   "containment": "The scope reads the finite domain's case count.",
+   "process_fix": "A test compares both stated sizes with the report.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_catalogue_index.py::IndexEntries::test_plugin_goal_evidence_names_the_domain_it_was_checked_on"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev"
+  },
+  {
+   "id": "D-039",
+   "kind": "defect",
+   "title": "The catalogue recheck at page start held back the readings of the request",
+   "severity": "low",
+   "category": "performance",
+   "found": "2026-10-31",
+   "found_by": "the author, while writing the browser tests for D-033",
+   "found_in": "review",
+   "introduced_in": "45ddadc6; it held back readings from fd5e6fef",
+   "affects": [
+    "tools/catalogue_workbench/web/app.js"
+   ],
+   "symptom": "The page rechecked the whole catalogue as soon as it opened, which takes about six seconds; the local server answers one request at a time, so loading a goal or reading an edit waited behind it.",
+   "root_cause": "The catalogue was loaded at start, before anyone asked for it.",
+   "escape_cause": "Checks waited for every response and measured no latency; the delay grew when the 64-bit vector test was added to every idiom listing.",
+   "containment": "The catalogue is rechecked when one of its views is first shown, and again when one is shown after a failed load.",
+   "process_fix": "A browser test requires that no catalogue request is made before a catalogue view is shown.",
+   "guarded_by": [
+    "tools/catalogue_workbench/tests/test_browser_requests.py::Startup::test_the_catalogue_is_rechecked_only_when_one_of_its_views_is_shown"
+   ],
+   "status": "fixed",
+   "fixed_in": "2.8.0-dev"
+  },
+  {
+   "kind": "gap",
+   "found": "2026-10-31",
+   "found_in": "review",
+   "guarded_by": [],
+   "fixed_in": null,
+   "id": "D-040",
+   "title": "Palette minimality statements rested on pruning tested only on small grammars",
+   "severity": "medium",
+   "category": "scope",
+   "found_by": "a review of the search reductions against the owner's rule that only an exact reduction may support a minimality claim",
+   "introduced_in": "a55603e0",
+   "affects": [
+    "test-data/machine-code/palettes/README.md",
+    "test-data/machine-code/rv64i-ports/README.md",
+    "docs/CATALOGUE_WORKBENCH_28.md"
+   ],
+   "symptom": "The palette and RV64I notes and the workbench guide said that an exhausted search means no program in the palette up to the length bound computes the function. 82 of the 112 palette measurements exhausted palettes of 10 to 16 forms with length bounds up to 8 instructions, but the footprint rules that skip candidates are tested for exactness only on grammars of at most eight forms and three instructions, on six memory kernels of at most five, and on problems of at most 20,000 sequences.",
+   "root_cause": "The rules' written exactness argument was treated as a proof for every palette size, so a search result was stated as minimality.",
+   "escape_cause": "No check ties a minimality statement to the evidence for the reductions it relied on, and kernel and palette records do not say which reductions a search used.",
+   "containment": "The statements now name their basis: the registered model, the palette and the footprint rules, with the scope of the rules' tests, and say that realize is the route to a proof.",
+   "process_fix": "Record minimality per kernel with the search that established it and grade it apart from correctness; count it as proved only when every reduction used is proved exact, or when realize, which does not use the footprint rules, confirms it.",
+   "status": "contained"
+  },
+  {
+   "kind": "gap",
+   "found": "2026-10-31",
+   "found_in": "review",
+   "guarded_by": [],
+   "fixed_in": null,
+   "id": "D-041",
+   "title": "The minmax-x86 minimality statement has no retained record",
+   "severity": "low",
+   "category": "evidence-integrity",
+   "found_by": "a review of the search reductions against the owner's rule that only an exact reduction may support a minimality claim",
+   "introduced_in": "f7ea20f5",
+   "affects": [
+    "test-data/machine-code/kernels/minmax-x86.json"
+   ],
+   "symptom": "The kernel's summary says that no shorter kernel exists in its palette (realize), but no realize record is kept, so nothing can recheck the statement.",
+   "root_cause": "Kernel records have no field for a minimality claim or the record behind it, so the claim went into free text.",
+   "escape_cause": "The library check verifies correctness at the recorded cost and reads no summary text.",
+   "containment": "The catalogue grades the kernel's correctness only; the summary's statement counts for nothing.",
+   "process_fix": "Keep the realize record with the kernel and recheck it with replay, or reword the summary.",
+   "status": "open"
+  }
+ ]
+}

@@ -17,10 +17,16 @@ python3 -B -m tools.machine_code.run search --session "$work/s" \
 
 ## Attempts (2026-10-31)
 
-Round 1 is one exact search per problem at 100,000 candidates, 128 checks, 60 s and a 2,000 ms solver limit.
-Costs are bytes including the return, then body instructions. "Grammar exhausted" with every checker verdict
-decided means that no cheaper program exists in that palette up to `max_instructions`, under the registered
-RV64I model. It says nothing about programs outside the palette. The RV64I kernels are not run natively here.
+Round 1 is one exact search per problem at 100,000 candidates, 128 checks, 60 s and a 2,000 ms solver limit. Costs
+are bytes including the return, then body instructions. "Grammar exhausted" with every checker verdict decided means
+that no cheaper program exists in that palette up to `max_instructions`, under the registered RV64I model and the
+search's footprint rules. The search skips candidates by its footprint rules. They are argued exact in
+`tools/machine_code/footprint.py` and tested only on small cases (every skip justified with Z3 on grammars of at
+most eight forms and three instructions and on the six memory kernels of at most five, and agreement with `realize`
+on problems of at most 20,000 sequences), so for palettes of this size the statement is the result of an exhaustive
+search under those rules, not a proof of minimality. `realize`, which asks the solver directly without those rules,
+is the route to a proof. It says nothing about programs outside the palette. The RV64I kernels are not run natively
+here.
 
 | Port | x86 entry | Forms | Max | Result | Proposed | Search s | Stop |
 | --- | --- | --- | --- | --- | --- | --- | --- |

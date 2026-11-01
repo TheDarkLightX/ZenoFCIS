@@ -3,15 +3,17 @@
 Each source stays authoritative for its own entries. The index stores no verdict: whenever it lists entries it
 re-establishes their evidence, and every evidence item names its basis:
 - rechecked-now: the check ran during this call (recipe fixtures and finite checks, family finite checks, kernel
-  decoded-machine checks, idiom checks, and a bounded search for each built-in goal);
+  decoded-machine checks with the planted wrong kernels, idiom checks and 64-bit vector tests, a bounded search for
+  each built-in goal, and every goal's unpruned independent scan);
 - bound-record: a recorded result whose source binding was verified during this call: the evaluation report of
   the plugin goals (bound to the current source identity and its own plan, results and script digests), and the
   check record `catalogue/check_record.json` for the slow checks (recipe finite checks, about 2 s; family finite
-  checks, about 35 s; idiom solver and small-width checks, about 55 s), bound to the SHA-256 of every file each
-  check read and, for idioms, the Z3 version. The record is made in a fresh Python process that notes the bytes of
-  every checker file it loads and refuses a file changed since, so it binds the checker bytes that actually ran. A
-  listing uses a recorded result only for files the check itself would admit (no symlinked file or parent
-  directory);
+  checks, about 35 s; idiom solver and small-width checks, about 55 s; kernel calling-convention obligations and
+  native runs), bound to the SHA-256 of every file each check read and, for idioms and kernels, the Z3 version. A
+  native run is compared by `--verify` only on an x86-64 Linux host. The record is made in a fresh Python process
+  that notes the bytes of every checker file it loads and refuses a file changed since, so it binds the checker
+  bytes that actually ran. A listing uses a recorded result only for files the check itself would admit (no
+  symlinked file or parent directory);
 - recorded: an observation that rerunning would replace rather than confirm (palette effectiveness, paired timing),
   with its date and any drift since it was recorded (checker or recorder sources, and for palettes the library
   costs). A palette must pass the palette tool's own validation and a timing summary its own controls and
@@ -22,12 +24,19 @@ re-establishes their evidence, and every evidence item names its basis:
 - declared: what an entry is, not evidence that it is correct (composition operators).
 A recheck that does not pass turns its item into `refuted`, `not-established` or `stale`, with the reason. Only
 items in a strong state with basis rechecked-now or bound-record count toward syllabus coverage, and only from
-entries none of whose rechecked-now or bound-record items is refuted, not established or stale (a negative
-control's expected refutation excepted). Checks too slow for a listing (calling-convention obligations, native
-execution, paired timing) are named as further checks. `entry` reruns one entry's checks live, including the
-plugin goals' bounded search (instead of their workload report) and a kernel's calling-convention obligations,
-and `recheck` also runs a kernel natively. `cli.py record-checks --verify` reruns every recorded check and compares it with the record;
-the acceptance scenario runs it, so a committed record that a fresh run contradicts fails acceptance.
+entries none of whose rechecked-now or bound-record items of the entry's own check (search or evaluation, finite,
+fixture, decoded, solver-64) is refuted, not established or stale, and none of whose rechecked-now or bound-record
+items of any check is refuted (a negative control's expected refutation excepted). A listing reads a kernel's
+calling-convention obligations and native run from the check record; paired timing is a further check. `entry`
+reruns one entry's checks live, including the plugin goals' bounded search (instead of their workload report) and
+a kernel's calling-convention obligations, and `recheck` also runs a kernel natively. `cli.py record-checks
+--verify` reruns every recorded check and compares it with the record; the acceptance scenario runs it, so a
+committed record that a fresh run contradicts fails acceptance.
+
+Every evidence item names the check that produced it, and an item whose check caught planted or known-wrong cases in
+the same run carries them as `controls` (mutants, planted wrong kernels, negative-control idioms, refuted plans).
+Each verified entry also carries a quality grade (`catalogue/quality.py`): a level from 0 (not established) to 4
+(assured), read off its evidence with the criteria behind it and the next unmet one.
 
 A source that cannot be read is reported in the source status, file by file where possible, and never hides the
 other sources, except that a kernel file the palette tool cannot read refuses every palette, because that tool
@@ -50,8 +59,10 @@ import copy
 from fractions import Fraction
 import hashlib
 import importlib
+import itertools
 import json
 from pathlib import Path
+import platform
 import re
 import shutil
 import subprocess
@@ -60,6 +71,8 @@ import tempfile
 
 from core import engine
 import zal_adapter
+
+from . import quality
 
 HERE = Path(__file__).resolve().parent
 WORKBENCH = HERE.parent
@@ -78,6 +91,7 @@ EVIDENCE_STATES = {
                                'inputs.',
     'abi-qualified': 'Calling-convention obligations A-01 to A-07 hold for the exact bytes.',
     'native-tested': 'Executed on this host for the stated vectors; host-scoped, not a proof.',
+    'vector-tested': 'Both sides evaluated with exact integer arithmetic on the stated vectors; a test, not a proof.',
     'measured': 'An observation at a stated budget, host or date; rerunning gives a new observation, not a proof.',
     'refuted': 'A concrete counterexample exists: a negative control, or a recheck that found one.',
     'not-established': 'The check ran and did not establish the property (unknown, inconclusive or refused); see '
@@ -90,6 +104,24 @@ BASES = {
     'bound-record': 'A recorded result whose binding to the current sources was verified during this call.',
     'recorded': 'An observation; rerunning would replace it, not confirm it.',
     'declared': 'What the entry is; not evidence that it is correct.',
+}
+CHECKS = {
+    'search': 'bounded search of whole plans, each checked case by case against the registered reference',
+    'evaluation': "a plugin goal's evaluation report: whole plans checked against the registered reference",
+    'independent-scan': 'every typed plan on every domain case, unpruned, against separately written specifications',
+    'larger-tests': "a plugin goal's frozen larger experiment against an independent reference",
+    'component': 'a typed composition component; only whole plans are checked',
+    'finite': 'exhaustive comparison with a reference over a stated finite domain',
+    'fixture': 'one fixed fixture against the expected output stored with it',
+    'decoded': 'the exact bytes decoded and checked under the registered ISA model',
+    'calling-convention': 'calling-convention obligations A-01 to A-07',
+    'native': 'native execution of the exact bytes against an integer reference',
+    'timing': 'calibrated paired timing against GCC -O2',
+    'solver-64': 'an SMT check at 64 bits',
+    'small-width': 'concrete evaluation of both sides at a small width',
+    'concrete-64': 'concrete evaluation of both sides at 64 bits on edge and pseudo-random vectors',
+    'expected-counterexample': 'a negative control, which must be refuted',
+    'effectiveness': 'palette search effectiveness on the library problems',
 }
 STRONG = {'finite-checked', 'solver-proved', 'decoded-machine-checked'}
 ESTABLISHED = {'rechecked-now', 'bound-record'}
@@ -143,20 +175,26 @@ def _entry(kind, name, title, summary, contract, evidence, classes, syllabus=(),
     if kind not in KINDS or type(name) is not str or not NAME.fullmatch(name):
         raise CatalogueError(f'invalid catalogue name for {kind}: {name!r}')
     for item in evidence:
-        if item['state'] not in EVIDENCE_STATES or item['basis'] not in BASES:
-            raise CatalogueError('unknown evidence state or basis ' + repr((item['state'], item['basis'])))
+        if item['state'] not in EVIDENCE_STATES or item['basis'] not in BASES or item['check'] not in CHECKS:
+            raise CatalogueError('unknown evidence check, state or basis ' + repr(
+                (item['check'], item['state'], item['basis'])))
     return {'schema': SCHEMA, 'id': f'{kind}:{name}', 'kind': kind, 'title': title, 'summary': summary,
             'contract': contract, 'evidence': list(evidence), 'further_checks': list(further),
             'ontology_classes': sorted(set(classes)), 'syllabus': sorted(set(syllabus)), 'sources': list(sources),
             'links': links or {},
             'dedup': dedup or {'checked_against': [], 'not_checked_against': list(NOT_CHECKED_AGAINST)},
-            'authority': 'none'}
+            'quality': None, 'authority': 'none'}
 
 
-def _evidence(state, scope, recheck=None, basis='rechecked-now', reason=None):
-    item = {'state': state, 'meaning': EVIDENCE_STATES[state], 'scope': scope, 'basis': basis, 'recheck': recheck}
+def _evidence(check, state, scope, recheck=None, basis='rechecked-now', reason=None, controls=None):
+    """One evidence item. `controls` counts the planted or known-wrong cases the same check run caught:
+    {'caught': n, 'of': m or None when there is no fixed number, 'what': description}."""
+    item = {'check': check, 'state': state, 'meaning': EVIDENCE_STATES[state], 'scope': scope, 'basis': basis,
+            'recheck': recheck}
     if reason:
         item['reason'] = str(reason)[:300]
+    if controls is not None:
+        item['controls'] = controls
     return item
 
 
@@ -200,7 +238,7 @@ def _machine_module(name):
 
 RECORD = HERE / 'check_record.json'
 RECORD_SCHEMA = 'zeno-fcis/catalogue-check-record/1'
-RECORDED_SOURCES = ('recipes', 'families', 'idioms')
+RECORDED_SOURCES = ('recipes', 'families', 'idioms', 'kernels')
 
 
 def _digests(files):
@@ -237,9 +275,44 @@ def _idiom_inputs(path):
     return _digests({'entry': path})
 
 
+def _kernel_inputs(path):
+    return _digests({'entry': path})
+
+
+def _kernel_files():
+    """Every kernel entry file the index reads, as (record key, path); symlinks are left to the listing to refuse."""
+    found = []
+    for directory in KERNEL_DIRECTORIES:
+        folder = MACHINE / directory
+        if folder.is_dir():
+            found += [(f'{directory}/{path.stem}', path) for path in sorted(folder.glob('*.json'))
+                      if not path.is_symlink()]
+    return found
+
+
+def _kernel_result(value):
+    """Calling-convention obligations and, on an x86-64 host, native execution of one kernel entry."""
+    abi = _machine_module('machine_qualification.abi')
+    native = _machine_module('machine_code.native')
+    problem, code = value['problem'], bytes.fromhex(value['code_hex'])
+    gate = abi.obligations(problem, code)
+    result = {'abi': gate['status'],
+              'abi_failed': sorted(name for name, item in gate.get('obligations', {}).items()
+                                   if item.get('status') != 'passed')}
+    if problem['target'] not in native.X86_TARGETS:
+        return dict(result, native='not-run', native_reason='needs RV64I execution', vectors=0)
+    unsupported = native.unsupported_host()
+    if unsupported:
+        return dict(result, native='not-run', native_reason=unsupported, vectors=0)
+    with tempfile.TemporaryDirectory(prefix='zeno-record-native-') as work:
+        run = native.execute(problem, code, Path(work) / 'run', value['name'])
+    return dict(result, native=run['status'], native_reason=None, vectors=run.get('vectors', 0))
+
+
 def _shared_files(source, modules=()):
-    """{label: path} of the Python files every check of one source runs: its checker and adapter, and for idioms the
-    machine-code modules the idiom tool loaded."""
+    """{label: path} of the Python files every check of one source runs: its checker and adapter, for idioms the
+    machine-code modules the idiom tool loaded, and for kernels every machine-code file and the calling-convention
+    gate (more than one kernel check loads, so a change to any of them makes the kernel records stale)."""
     if source == 'recipes':
         import known_recipe_examples as adapter
         files = {'recipe_checks.py': WORKBENCH / 'recipe_checks.py'}
@@ -248,6 +321,10 @@ def _shared_files(source, modules=()):
     if source == 'families':
         root = Path(importlib.import_module('algorithm_families').__file__).resolve().parent
         return {f'algorithm_families/{n}': root / n for n in ('__init__.py', 'registry.py', 'pins.py')}
+    if source == 'kernels':  # every checker, decoder and native-execution file, and the calling-convention gate
+        files = {'machine_code/' + path.name: path for path in sorted((TOOLS / 'machine_code').glob('*.py'))}
+        files['machine_qualification/abi.py'] = TOOLS / 'machine_qualification' / 'abi.py'
+        return files
     idioms = importlib.import_module('idioms')
     files = {'idioms.py': Path(idioms.__file__).resolve()}
     files.update({'machine_code/' + name: REPOSITORY / 'tools' / 'machine_code' / name for name in modules})
@@ -255,9 +332,10 @@ def _shared_files(source, modules=()):
 
 
 def _shared_inputs(source, modules=()):
-    """Digests of the files every check of one source reads: its checker and adapter, and for idioms Z3."""
+    """Digests of the files every check of one source reads: its checker and adapter, and for idioms and kernels
+    the Z3 version."""
     found = _digests(_shared_files(source, modules))
-    if source == 'idioms':
+    if source in ('idioms', 'kernels'):
         import z3
         found['z3'] = z3.get_version_string()
     return found
@@ -332,8 +410,9 @@ def record_checks():
 def _record_here(loaded):
     """The record of every slow check, run in this process. `loaded` maps the resolved path of every Python source
     the import system read in this process to the SHA-256 of those bytes; every checker file must be in it with the
-    digest it has on disk now, so the checkers must first be imported after it started (see record_checks)."""
-    import platform
+    digest it has on disk now, so the checkers must first be imported after it started (see record_checks). For
+    kernels, whose shared files include machine-code files no kernel check imports, a file that no module of this
+    process was imported from did not run; its bytes are bound by its digest alone, which must be unchanged."""
     import known_recipe_examples  # noqa: F401 - the adapter must load before its files are hashed
     import recipe_checks
     families = importlib.import_module('algorithm_families')
@@ -341,7 +420,7 @@ def _record_here(loaded):
     record = {'schema': RECORD_SCHEMA, 'authority': 'none', 'python': platform.python_version(),
               'scope': 'Each result was produced by a fresh run of the named check. It is current only while the '
                        'digests of the files that check read (its own inputs and its source\'s shared inputs), and '
-                       'for idioms the Z3 version, still match.',
+                       'for idioms and kernels the Z3 version, still match.',
               'recipes': {}, 'families': {}, 'idioms': {}}
     def unchanged(before, after, what):
         changed = _changed(before, after)
@@ -367,18 +446,41 @@ def _record_here(loaded):
         unchanged(inputs, _idiom_inputs(path), path.name)
         record['idioms'][path.stem] = {'inputs_sha256': inputs, 'result': {
             key: result[key] for key in ('z3_64', 'witness', 'exhaustive', 'verdict_matches_expected')}}
+    record['kernels'], record['kernel_host'] = {}, {'cpu': _cpu(), 'x86_64': platform.machine() == 'x86_64'}
+    for key, path in _kernel_files():
+        inputs = _kernel_inputs(path)
+        result = _kernel_result(json.loads(path.read_text()))
+        unchanged(inputs, _kernel_inputs(path), key)
+        record['kernels'][key] = {'inputs_sha256': inputs, 'result': result}
     modules = _idiom_modules(idioms)
     record['idiom_machine_code_modules'] = modules
     record['shared_inputs_sha256'] = {source: _shared_inputs(source, modules) for source in RECORDED_SOURCES}
+    imported = {str(Path(module.__file__).resolve()) for module in list(sys.modules.values())
+                if isinstance(getattr(module, '__file__', None), str)}
     for source in RECORDED_SOURCES:
         after = record['shared_inputs_sha256'][source]
         # Modules loaded during the checks join the idiom list; every file hashed before must still match.
         unchanged(shared[source], {label: after.get(label) for label in shared[source]}, f'the {source} checker')
         for label, path in _shared_files(source, modules).items():
-            if loaded.get(str(path.resolve())) != after[label]:
+            key = str(path.resolve())
+            if (source == 'kernels' and key not in imported and key not in loaded
+                    and after[label] not in ('symlink', 'unreadable')):
+                continue  # no kernel check imported it, so it did not run; its digest above binds its bytes
+            if loaded.get(key) != after[label]:
                 raise CatalogueError(f'{label} on disk is not the file this process loaded and ran (changed after '
                                      'loading, loaded before recording began, or symlinked); record again')
     return record
+
+
+def _cpu():
+    try:
+        for line in Path('/proc/cpuinfo').read_text().splitlines():
+            if line.startswith('model name'):
+                return line.split(':', 1)[1].strip()
+    except OSError:
+        pass
+    import platform
+    return platform.processor() or platform.machine()
 
 
 def verify_record():
@@ -389,11 +491,15 @@ def verify_record():
         return {'schema': 'zeno-fcis/catalogue-record-verification/1', 'status': 'absent', 'differences': [],
                 'authority': 'none'}
     differences = []
+    native_here = fresh['kernel_host']['x86_64'] and platform.system() == 'Linux'
     for source in RECORDED_SOURCES:
         if committed.get('shared_inputs_sha256', {}).get(source) != fresh['shared_inputs_sha256'][source]:
             differences.append({'source': source, 'id': '*', 'fields': ['shared_inputs_sha256']})
         for key in sorted(set(committed.get(source, {})) | set(fresh[source])):
             old, new = committed.get(source, {}).get(key), fresh[source].get(key)
+            if source == 'kernels' and old and new and not native_here:  # native runs are compared only on x86-64
+                old = dict(old, result={k: v for k, v in old['result'].items() if not k.startswith('native') and k != 'vectors'})
+                new = dict(new, result={k: v for k, v in new['result'].items() if not k.startswith('native') and k != 'vectors'})
             if old != new:
                 differences.append({'source': source, 'id': key,
                                     'fields': sorted(f for f in ('inputs_sha256', 'result')
@@ -437,10 +543,12 @@ def _bound(record, source, key, inputs, shared):
 
 def _report_evidence(record, domain, command):
     """Evidence for a plugin goal from its bound workload report: finite-checked only when the report itself says
-    that at least one plan qualified on the registered host domain and every qualified plan was found equivalent."""
+    that at least one plan qualified on the registered host domain and every qualified plan was found equivalent.
+    Its controls count the candidate plans the report refuted on an observation."""
     outcomes = record['finite_outcome_counts']
     qualified = len(record['qualified_candidate_ids'])
     plans = sum(outcomes.values())
+    controls = {'caught': outcomes.get('refuted', 0), 'of': None, 'what': _REFUTED_PLANS}
     scope = (f'evaluation report bound to this source identity: {qualified} of {plans} candidate plans qualified '
              f'against the registered reference on all {record["finite_domain"]["case_count"]} cases of the host '
              f'domain; {record["case_count"]} larger workload cases recorded beside it')
@@ -451,8 +559,9 @@ def _report_evidence(record, domain, command):
     elif outcomes.get('equivalent', 0) != qualified:
         reason = f'{qualified} plans are listed as qualified but {outcomes.get("equivalent", 0)} were equivalent'
     else:
-        return _evidence('finite-checked', scope, command, basis='bound-record')
-    return _evidence('not-established', scope, command, basis='bound-record', reason=reason)
+        return _evidence('evaluation', 'finite-checked', scope, command, basis='bound-record', controls=controls)
+    return _evidence('evaluation', 'not-established', scope, command, basis='bound-record', reason=reason,
+                     controls=controls)
 
 
 def _goal_entries(verify, only=None, live=False):
@@ -471,26 +580,37 @@ def _goal_entries(verify, only=None, live=False):
         if only not in (None, goal):
             continue
         search = ['python3', '-B', 'tools/catalogue_workbench/cli.py', 'search', '--goal', goal]
+        here = ['python3', '-B', 'tools/catalogue_workbench/cli.py', 'recheck', '--id', 'goal:' + goal]
         cases = domains[goal]['case_count']
+        plugin = goal in engine.PLUGIN_MODULES
+        qualified = None
         if not verify:
-            evidence = [_evidence('finite-checked', f'{cases} cases of the registered finite domain', search,
-                                  basis='declared')]
-        elif goal in engine.PLUGIN_MODULES and not live:
+            evidence = [_evidence('evaluation' if plugin else 'search', 'finite-checked',
+                                  f'{cases} cases of the registered finite domain', search, basis='declared')]
+        elif plugin and not live:
             if report is None:
-                evidence = [_evidence('stale', 'evaluation report of the plugin goals', search, basis='bound-record',
-                                      reason=report_error)]
+                evidence = [_evidence('evaluation', 'stale', 'evaluation report of the plugin goals', search,
+                                      basis='bound-record', reason=report_error)]
             else:
-                evidence = [_report_evidence(report['goals'][goal], domains[goal], search)]
+                record = report['goals'][goal]
+                evidence = [_report_evidence(record, domains[goal], search), _larger_tests(record, search)]
+                if evidence[0]['state'] == 'finite-checked':
+                    qualified = record['qualified_candidate_ids']
         else:
             result = engine.run_request({'example_id': goal, 'zal_source': examples[goal]['zal_source'],
                                          'max_candidates': 32, 'candidate_id': None})
+            refuted = sum(1 for candidate in result['candidates'] if candidate['outcome'] == 'refuted')
+            controls = {'caught': refuted, 'of': None, 'what': _REFUTED_PLANS}
             if result['outcome'] == 'equivalent':
-                evidence = [_evidence('finite-checked', f'a bounded search checked {result["counts"]["checked"]} '
-                                      f'plans against the registered reference on all {cases} cases; at least one '
-                                      'agreed on every case', search)]
+                qualified = result['qualified_candidate_ids']
+                evidence = [_evidence('search', 'finite-checked', f'a bounded search checked '
+                                      f'{result["counts"]["checked"]} plans against the registered reference on all '
+                                      f'{cases} cases; at least one agreed on every case', search, controls=controls)]
             else:
-                evidence = [_evidence('not-established', f'bounded search on {cases} cases', search,
-                                      reason='search outcome ' + result['outcome'])]
+                evidence = [_evidence('search', 'not-established', f'bounded search on {cases} cases', search,
+                                      reason='search outcome ' + result['outcome'], controls=controls)]
+        if verify:
+            evidence.append(_independent_scan(goal, qualified, here))
         rows.append(_entry(
             'goal', goal, examples[goal]['title'],
             'Registered host contract with an independent reference observation and an exhaustive finite domain; '
@@ -500,8 +620,54 @@ def _goal_entries(verify, only=None, live=False):
             ['RegisteredGoal', 'ExactIntegerArithmetic', 'PureFunction', 'Deterministic']
             + (['GraphInput'] if goal == 'graph-reachability' else ['SequenceInput']),
             GOAL_SYLLABUS.get(goal, ()),
-            links={'plans': ['>'.join(plan) for plan in engine.plans(goal)]}))
-    return rows, []
+            links={'plans': ['>'.join(plan) for plan in engine.plans(goal)], 'plugin': plugin}))
+    return rows, [], {}
+
+
+_REFUTED_PLANS = 'candidate plans refuted on an observation by the same check (precondition refusals not counted)'
+# Statuses of the larger experiment (evaluation/run_evaluation.py) that are counterexamples for an intended plan.
+COUNTEREXAMPLE_RUNS = {'MISMATCH', 'INPUT_MUTATED'}
+
+
+def _independent_scan(goal, qualified, command):
+    """The second method for a goal: every typed plan on every case against separately written specifications,
+    unpruned and without the engine's search, compared with the plans the first check qualified."""
+    import independent_oracle
+    scan = independent_oracle.full_check(goal)
+    found = sorted(scan['qualified_candidate_ids'])
+    scope = (f'all {scan["typed_plans"]} typed plans on all {scan["domain_cases"]} domain cases, unpruned, against '
+             'observation specifications written apart from the engine and its plugins')
+    if not qualified:
+        return _evidence('independent-scan', 'not-established', scope, command,
+                         reason='the first check established no qualified plan to compare with')
+    extra = sorted(set(qualified) - set(found))
+    if extra:  # a plan the first check qualified fails the independent specification
+        return _evidence('independent-scan', 'refuted', scope, command,
+                         reason='qualified by the first check but not by the scan: ' + ', '.join(extra))
+    if found != sorted(qualified):
+        return _evidence('independent-scan', 'not-established', scope, command,
+                         reason='qualified only by the scan: ' + ', '.join(sorted(set(found) - set(qualified))))
+    return _evidence('independent-scan', 'finite-checked', scope + f'; it qualifies the same {len(found)} plans',
+                     command)
+
+
+def _larger_tests(record, command):
+    """The frozen larger experiment of a plugin goal's evaluation report (bound with the report)."""
+    runs, controls = record['status_counts'], record['control_status_counts']
+    matched, inapplicable = runs.get('match', 0), runs.get('inapplicable', 0)
+    other = {status: count for status, count in runs.items() if status not in ('match', 'inapplicable')}
+    scope = (f'the frozen larger experiment of the evaluation report: {record["case_count"]} workloads, {matched} '
+             f'applicable runs of the intended plans, {inapplicable} correctly inapplicable')
+    caught = {'caught': controls.get('control_refuted', 0), 'of': sum(controls.values()),
+              'what': 'runs of negative-control plans refuted (a control may agree on some workloads)'}
+    if set(other) & COUNTEREXAMPLE_RUNS:  # an intended plan disagreed with the reference or changed its input
+        return _evidence('larger-tests', 'refuted', scope, command, basis='bound-record',
+                         reason='run statuses ' + json.dumps(runs, sort_keys=True), controls=caught)
+    if other or not matched:
+        return _evidence('larger-tests', 'not-established', scope, command, basis='bound-record',
+                         reason='run statuses ' + json.dumps(runs, sort_keys=True), controls=caught)
+    return _evidence('larger-tests', 'finite-checked', scope + '; every applicable run matched the independent '
+                     'reference', command, basis='bound-record', controls=caught)
 
 
 def _operator_entries(verify, only=None, live=False):
@@ -522,10 +688,10 @@ def _operator_entries(verify, only=None, live=False):
                 ' (a deliberate negative control)' if operator['negative_control'] else '') + '.',
             {'input_type': operator['input_type'], 'output_type': operator['output_type'],
              'requires': operator['requires'], 'ensures': operator['ensures']},
-            [_evidence('component-only', 'used inside goals: ' + ', '.join(operator['example_ids']),
+            [_evidence('component', 'component-only', 'used inside goals: ' + ', '.join(operator['example_ids']),
                        basis='declared')],
             classes, links={'goals': operator['example_ids'], 'operator_id': operator['id']}))
-    return rows, []
+    return rows, [], {}
 
 
 # -------------------------------------------------------------------------------------------------------- recipes
@@ -533,11 +699,13 @@ def _operator_entries(verify, only=None, live=False):
 def _recipe_finite(checked, scope, command, basis):
     state = {'finite-checked': 'finite-checked', 'mismatch': 'refuted',
              'source-changed': 'stale'}.get(checked['status'], 'not-established')
+    controls = ({'caught': int(checked['mutant'] == 'refuted'), 'of': 1, 'what': 'planted mutant refuted'}
+                if checked.get('mutant') else None)
     if state == 'finite-checked':
-        return _evidence(state, scope + f'; {checked["cases_checked"]} cases, mutant {checked["mutant"]}', command,
-                         basis=basis)
+        return _evidence('finite', state, scope + f'; {checked["cases_checked"]} cases, mutant {checked["mutant"]}',
+                         command, basis=basis, controls=controls)
     detail = checked['status'] + (f': {checked["counterexample"]}' if checked.get('counterexample') else '')
-    return _evidence(state, scope, command, basis=basis, reason=detail)
+    return _evidence('finite', state, scope, command, basis=basis, reason=detail, controls=controls)
 
 
 def _recipe_entries(verify, only=None, live=False):
@@ -561,8 +729,8 @@ def _recipe_entries(verify, only=None, live=False):
         evidence = []
         if not verify:
             if identifier in recipe_checks.CHECKS:
-                evidence.append(_evidence('finite-checked', finite_scope, finite, basis='declared'))
-            evidence.append(_evidence('example-agreement', 'one fixed fixture', fixture, basis='declared'))
+                evidence.append(_evidence('finite', 'finite-checked', finite_scope, finite, basis='declared'))
+            evidence.append(_evidence('fixture', 'example-agreement', 'one fixed fixture', fixture, basis='declared'))
         else:
             if identifier in recipe_checks.CHECKS and live:
                 evidence.append(_recipe_finite(recipe_checks.check(identifier), finite_scope, finite,
@@ -571,18 +739,20 @@ def _recipe_entries(verify, only=None, live=False):
                 result, reason = _bound(record, 'recipes', identifier, _recipe_inputs(identifier), shared)
                 evidence.append(_recipe_finite(result, finite_scope + '; recorded check of these exact bytes', finite,
                                                'bound-record') if result else
-                                _evidence('stale', finite_scope, finite, basis='bound-record', reason=reason))
+                                _evidence('finite', 'stale', finite_scope, finite, basis='bound-record',
+                                          reason=reason))
             ran = known_recipe_examples.run_example(identifier)
             state = {'example-agreement': 'example-agreement', 'source_changed': 'stale'}.get(ran['status'], 'refuted')
-            evidence.append(_evidence(state, 'one fixed fixture, compared with the expected output stored with it',
-                                      fixture, reason=None if state == 'example-agreement' else 'status ' + ran['status']))
+            evidence.append(_evidence('fixture', state, 'one fixed fixture, compared with the expected output stored '
+                                      'with it', fixture,
+                                      reason=None if state == 'example-agreement' else 'status ' + ran['status']))
         rows.append(_entry(
             'recipe', name, identifier, rationale.get(identifier, ''),
             {'fixture': 'fixed-1', 'scope': row['scope']},
             evidence,
             ['RecipeExample', 'PureFunction', 'Deterministic'],
             RECIPE_SYLLABUS.get(identifier, ()), links={'recipe_id': identifier}))
-    return rows, []
+    return rows, [], {}
 
 
 # ------------------------------------------------------------------------------------------------------- families
@@ -590,11 +760,13 @@ def _recipe_entries(verify, only=None, live=False):
 def _family_finite(checked, scope, command, basis):
     state = {'finite-checked': 'finite-checked', 'mismatch': 'refuted',
              'source-changed': 'stale'}.get(checked['status'], 'not-established')
+    mutants = checked.get('mutants') or {}
+    refuted = sum(1 for verdict in mutants.values() if verdict == 'refuted')
+    controls = {'caught': refuted, 'of': len(mutants), 'what': 'planted mutants refuted'} if mutants else None
     if state == 'finite-checked':
-        refuted = sum(1 for verdict in checked['mutants'].values() if verdict == 'refuted')
-        return _evidence(state, f'{scope}; {checked["cases_checked"]} cases, {refuted} of {len(checked["mutants"])} '
-                         'mutants refuted', command, basis=basis)
-    return _evidence(state, scope, command, basis=basis, reason=checked['status'])
+        return _evidence('finite', state, f'{scope}; {checked["cases_checked"]} cases, {refuted} of {len(mutants)} '
+                         'mutants refuted', command, basis=basis, controls=controls)
+    return _evidence('finite', state, scope, command, basis=basis, reason=checked['status'], controls=controls)
 
 
 def _family_entries(verify, only=None, live=False):
@@ -613,14 +785,14 @@ def _family_entries(verify, only=None, live=False):
         command = ['python3', '-B', 'tools/catalogue_workbench/algorithm_families/check.py', '--family', family['id']]
         scope = family['domain']['description'] + ' (reference: ' + family['reference']['independence'] + ')'
         if not verify:
-            evidence = [_evidence('finite-checked', scope, command, basis='declared')]
+            evidence = [_evidence('finite', 'finite-checked', scope, command, basis='declared')]
         elif live:
             evidence = [_family_finite(families.check(family['id']), scope, command, 'rechecked-now')]
         else:
             result, reason = _bound(record, 'families', family['id'], _family_inputs(families, family), shared)
             evidence = [_family_finite(result, scope + '; recorded check of these exact bytes', command,
                                        'bound-record') if result else
-                        _evidence('stale', scope, command, basis='bound-record', reason=reason)]
+                        _evidence('finite', 'stale', scope, command, basis='bound-record', reason=reason)]
         rows.append(_entry(
             'family', family['id'], family['title'], family['summary'], family['contract'], evidence,
             family['ontology_classes'], family['syllabus'], family['sources'],
@@ -628,7 +800,7 @@ def _family_entries(verify, only=None, live=False):
                    'mutants': [m['id'] for m in family['mutants']], 'case_count': family['domain']['case_count']},
             dedup={'checked_against': ['frozen recipe examples (by family scope)'],
                    'not_checked_against': list(NOT_CHECKED_AGAINST)}))
-    return rows, []
+    return rows, [], {}
 
 
 # -------------------------------------------------------------------------------------------------------- kernels
@@ -818,7 +990,7 @@ def _timing_evidence(name, code, timing, folder):
     if record is None:
         named = [line for line, _, _, _ in timing.values() if line['kernel'] == name]
         if named:  # a campaign timed other bytes under this name
-            return [_evidence('stale', 'paired timing against GCC -O2', None, basis='recorded',
+            return [_evidence('timing', 'stale', 'paired timing against GCC -O2', None, basis='recorded',
                               reason='the recorded campaign timed other bytes for this kernel')]
         return []
     line, campaign, path, provenance = record
@@ -836,13 +1008,87 @@ def _timing_evidence(name, code, timing, folder):
              f'{campaign["status"]}, {provenance}, in {path}. The recording machine, its load and call ABI only.')
     command = ['python3', '-B', '-m', 'tools.machine_qualification.record', '--library', folder, '--kernel', name,
                '--out', 'NEW_DIR']
-    return [_evidence('measured', scope, command, basis='recorded')]
+    return [_evidence('timing', 'measured', scope, command, basis='recorded')]
+
+
+PLANTED = HERE / 'planted_kernels.json'
+
+
+def _kernel_controls():
+    """{target: {'label', 'verdict'}}: the planted wrong kernel of each checker profile, checked now.
+
+    A kernel's decoded check counts as shown able to fail only when the planted kernel of its own target was
+    refuted with a counterexample in the same call; a refusal or an unknown verdict does not count."""
+    session = _machine_module('machine_code.session')
+    value = _read_json(PLANTED)
+    if value.get('schema') != 'zeno-fcis/catalogue-planted-kernels/1':
+        raise CatalogueError('unsupported planted kernel schema')
+    found = {}
+    for item in value['kernels']:
+        problem = item['problem']
+        verdict = session._checker(problem).check(problem, bytes.fromhex(item['code_hex']), timeout_ms=5000)
+        found[problem['target']] = {'label': item['label'], 'verdict': verdict['status']}
+    return found
+
+
+def _planted(controls, target):
+    planted = controls.get(target)
+    if planted is None:
+        return {'caught': 0, 'of': 0, 'what': 'planted wrong kernels: none for this checker profile'}
+    return {'caught': int(planted['verdict'] == 'counterexample'), 'of': 1,
+            'what': f'planted wrong kernel for this checker profile refuted in this call ({planted["label"]})'}
+
+
+def _kernel_recorded(record, shared, key, inputs, command, x86, live):
+    """Calling-convention and native evidence for one kernel from the check record. With `live` only the native run
+    is taken from the record: `entry` then reruns the calling-convention obligations and `recheck` the native run."""
+    result, reason = _bound(record, 'kernels', key, inputs, shared)
+    items = []
+    if result is None:
+        if not live:
+            items.append(_evidence('calling-convention', 'stale', 'calling-convention obligations A-01 to A-07',
+                                   command, basis='bound-record', reason=reason))
+        if x86:
+            items.append(_evidence('native', 'stale', 'native execution', command, basis='bound-record',
+                                   reason=reason))
+        return items
+    if not live:
+        items.append(_evidence('calling-convention', 'abi-qualified', 'obligations A-01 to A-07; recorded check of '
+                               'these exact bytes', command, basis='bound-record') if result['abi'] == 'qualified' else
+                     _evidence('calling-convention', 'not-established', 'calling-convention obligations A-01 to A-07',
+                               command, basis='bound-record',
+                               reason=f'{result["abi"]}: ' + ', '.join(result['abi_failed'])))
+    if result['native'] == 'agreed':
+        items.append(_evidence('native', 'native-tested', f'{result["vectors"]} edge and pseudo-random vectors on '
+                               f'the recording host ({record.get("kernel_host", {}).get("cpu", "unrecorded")}); '
+                               'recorded run of these exact bytes', command, basis='bound-record'))
+    elif result['native'] in ('mismatch', 'error'):
+        items.append(_evidence('native', 'refuted' if result['native'] == 'mismatch' else 'not-established',
+                               'native execution', command, basis='bound-record', reason=result['native']))
+    elif x86:
+        items.append(_evidence('native', 'not-established', 'native execution', command, basis='bound-record',
+                               reason=result.get('native_reason') or result['native']))
+    return items
+
+
+def _speed(line, campaign, path, provenance):
+    """The speed attribute of an x86 kernel, built only from a timing summary that `_timing` accepted, so its stored
+    classifications agree with its own controls and intervals. A mode keeps its classification only when both of
+    its own controls passed, and reads `withheld` otherwise."""
+    modes = {mode: line[mode]['classification'] if item['calibrated'] else 'withheld'
+             for mode, item in campaign['calibration'].items()}
+    return {'status': campaign['status'], 'modes': modes, 'campaign': path, 'provenance': provenance,
+            'scope': 'kernel time over GCC -O2 time on the recording machine, its load, compiler and call ABI only'}
 
 
 def _kernel_entries(verify, only=None, live=False):
     """Kernel entries; with `verify`, every file is rechecked now by the machine-code tool's library check."""
     library = _machine_module('machine_code.library')
     timing, refused = _timing() if verify else ({}, [])
+    record = _record() if verify else None
+    shared = _shared_inputs('kernels') if record else None
+    controls = _kernel_controls() if verify else {}
+    native = _machine_module('machine_code.native').X86_TARGETS  # the targets the native runner executes
     rows = []
     for directory in KERNEL_DIRECTORIES:
         folder = MACHINE / directory
@@ -874,10 +1120,12 @@ def _kernel_entries(verify, only=None, live=False):
                         checked.append(({'file': path.name, 'status': 'declared'}, problem, code))
                     except (ValueError, TypeError, KeyError) as error:
                         checked.append(({'file': path.name, 'status': 'refused', 'reason': str(error)}, None, None))
-            values = {}
+            values, digests = {}, {}
             for path in sorted(copy.iterdir()):
+                data = path.read_bytes()
+                digests[path.name] = _sha256(data)  # the record is matched against the bytes that were checked
                 try:
-                    values[path.name] = json.loads(path.read_text())
+                    values[path.name] = json.loads(data)
                 except ValueError:
                     values[path.name] = None
         for row, problem, code in checked:
@@ -887,22 +1135,29 @@ def _kernel_entries(verify, only=None, live=False):
                 continue
             name, target = value['name'], problem['target']
             scope = f'every input and admitted entry state, at the recorded cost {value["cost"]}'
+            planted = _planted(controls, target) if verify else None
             if row['status'] == 'declared':
-                evidence = [_evidence('decoded-machine-checked', scope, whole, basis='declared')]
+                evidence = [_evidence('decoded', 'decoded-machine-checked', scope, whole, basis='declared')]
             elif row['status'] == 'equivalent':
-                evidence = [_evidence('decoded-machine-checked', scope, whole)]
+                evidence = [_evidence('decoded', 'decoded-machine-checked', scope, whole, controls=planted)]
             elif row['status'] == 'counterexample':
-                evidence = [_evidence('refuted', 'decoded-machine check of the recorded bytes', whole,
-                                      reason=row.get('reason') or 'the checker found a counterexample')]
+                evidence = [_evidence('decoded', 'refuted', 'decoded-machine check of the recorded bytes', whole,
+                                      reason=row.get('reason') or 'the checker found a counterexample',
+                                      controls=planted)]
             else:
                 detail = (f'checked cost {row.get("checked_cost")} differs from the recorded cost'
                           if row['status'] == 'cost-differs' else f'{row["status"]}: {row.get("reason", "")}')
-                evidence = [_evidence('not-established', 'decoded-machine check of the recorded bytes', whole,
-                                      reason=detail)]
-            if verify and evidence[0]['state'] == 'decoded-machine-checked':
-                evidence += _timing_evidence(name, code, timing, relative)
-            memory = 'memory' in target
+                evidence = [_evidence('decoded', 'not-established', 'decoded-machine check of the recorded bytes',
+                                      whole, reason=detail, controls=planted)]
             here = ['python3', '-B', 'tools/catalogue_workbench/cli.py', 'recheck', '--id', 'kernel:' + name]
+            speed = None
+            if verify and evidence[0]['state'] == 'decoded-machine-checked':
+                evidence += _kernel_recorded(record, shared, f'{directory}/{Path(row["file"]).stem}',
+                                             {'entry': digests[row['file']]}, here, target in native, live)
+                evidence += _timing_evidence(name, code, timing, relative)
+                timed = timing.get(_sha256(code))
+                speed = _speed(*timed) if timed else None
+            memory = 'memory' in target
             further = [_further('calling-convention obligations A-01 to A-07' + (
                                 ' and native execution on this host' if target.startswith('x86_64') else ''),
                                 here, 'this entry only; `show` adds the obligations, `recheck` also runs it natively')]
@@ -920,11 +1175,13 @@ def _kernel_entries(verify, only=None, live=False):
                  'objective': problem.get('objective'), 'cost': value['cost'],
                  'palette_size': len(problem.get('grammar', ()))},
                 evidence, classes, KERNEL_SYLLABUS.get(name, ()),
-                links={'file': f'{relative}/{row["file"]}', 'code_hex': value['code_hex'], 'route': value['route']},
+                links={'file': f'{relative}/{row["file"]}', 'code_hex': value['code_hex'], 'route': value['route'],
+                       'speed': speed},
                 dedup={'checked_against': ['register-kernel library (exact contract, Z3) at admission'],
                        'not_checked_against': list(NOT_CHECKED_AGAINST)},
                 further=further))
-    return rows, refused
+    return rows, refused, ({'planted_wrong_kernels': {item['label']: item['verdict'] for item in controls.values()}}
+                           if verify else {})
 
 
 def _kernel_obligations(row):
@@ -933,15 +1190,15 @@ def _kernel_obligations(row):
     value = _read_json(REPOSITORY / row['links']['file'])
     command = ['python3', '-B', 'tools/catalogue_workbench/cli.py', 'recheck', '--id', row['id']]
     if value.get('code_hex') != row['links']['code_hex']:
-        return _evidence('stale', 'calling-convention obligations A-01 to A-07', command,
+        return _evidence('calling-convention', 'stale', 'calling-convention obligations A-01 to A-07', command,
                          reason='the entry file changed after its decoded-machine check')
     result = abi.obligations(value['problem'], bytes.fromhex(value['code_hex']))
     if result['status'] == 'qualified':
-        return _evidence('abi-qualified', 'obligations A-01 to A-07 of the ' + str(result.get('profile')) +
-                         ' profile', command)
+        return _evidence('calling-convention', 'abi-qualified', 'obligations A-01 to A-07 of the ' +
+                         str(result.get('profile')) + ' profile', command)
     failed = sorted(name for name, item in result.get('obligations', {}).items() if item.get('status') != 'passed')
-    return _evidence('not-established', 'calling-convention obligations A-01 to A-07', command,
-                     reason=f'{result["status"]}: ' + ', '.join(failed))
+    return _evidence('calling-convention', 'not-established', 'calling-convention obligations A-01 to A-07',
+                     command, reason=f'{result["status"]}: ' + ', '.join(failed))
 
 
 def _kernel_native(row):
@@ -952,18 +1209,18 @@ def _kernel_native(row):
     if problem['target'] not in native.X86_TARGETS:
         return None
     if value['code_hex'] != row['links']['code_hex']:
-        return _evidence('stale', 'native execution', command,
+        return _evidence('native', 'stale', 'native execution', command,
                          reason='the entry file changed after its decoded-machine check')
     unsupported = native.unsupported_host()
     if unsupported:
-        return _evidence('not-established', 'native execution', command, reason=unsupported)
+        return _evidence('native', 'not-established', 'native execution', command, reason=unsupported)
     with tempfile.TemporaryDirectory(prefix='zeno-catalogue-native-') as work:
         result = native.execute(problem, code, Path(work) / 'run', row['id'])
     if result['status'] == 'agreed':
-        return _evidence('native-tested', f'{result.get("vectors", 0)} edge and pseudo-random vectors on this '
-                         'x86-64 host', command)
+        return _evidence('native', 'native-tested', f'{result.get("vectors", 0)} edge and pseudo-random vectors on '
+                         'this x86-64 host', command)
     state = 'refuted' if result['status'] == 'mismatch' else 'not-established'
-    return _evidence(state, 'native execution', command, reason=json.dumps(result, sort_keys=True)[:300])
+    return _evidence('native', state, 'native execution', command, reason=json.dumps(result, sort_keys=True)[:300])
 
 
 # --------------------------------------------------------------------------------------------------------- idioms
@@ -977,6 +1234,7 @@ def _idiom_entries(verify, only=None, live=False):
     record = _record() if verify and not live else None
     shared = _shared_inputs('idioms', record.get('idiom_machine_code_modules', [])) if record else None
     check = ['python3', '-B', 'tools/catalogue_workbench/idioms.py', 'check', '--dir', relative]
+    controls = _idiom_controls(idioms, folder, record, shared, live) if verify else None
     rows, refused = [], []
     for path in sorted(folder.glob('*.json')):
         if only not in (None, path.stem):
@@ -988,17 +1246,22 @@ def _idiom_entries(verify, only=None, live=False):
             continue
         negative = value['kind'] == 'negative-control'
         if not verify:
-            evidence = ([_evidence('refuted', 'a 64-bit counterexample is expected', check, basis='declared')]
+            evidence = ([_evidence('expected-counterexample', 'refuted', 'a 64-bit counterexample is expected', check,
+                                   basis='declared')]
                         if negative else
-                        [_evidence('solver-proved', '64-bit words, under the stated precondition', check,
+                        [_evidence('solver-64', 'solver-proved', '64-bit words, under the stated precondition', check,
                                    basis='declared'),
-                         _evidence('finite-checked', 'every input at a small width', check, basis='declared')])
+                         _evidence('small-width', 'finite-checked', 'every input at a small width', check,
+                                   basis='declared')])
         elif live:
-            evidence = _idiom_evidence(idioms.check(value), value, check, 'rechecked-now')
+            evidence = _idiom_evidence(idioms.check(value), value, check, 'rechecked-now', controls)
         else:
             result, reason = _bound(record, 'idioms', path.stem, _idiom_inputs(path), shared)
-            evidence = (_idiom_evidence(result, value, check, 'bound-record') if result else
-                        [_evidence('stale', 'the recorded idiom check', check, basis='bound-record', reason=reason)])
+            evidence = (_idiom_evidence(result, value, check, 'bound-record', controls) if result else
+                        [_evidence('expected-counterexample' if negative else 'solver-64', 'stale',
+                                   'the recorded idiom check', check, basis='bound-record', reason=reason)])
+        if verify and not negative:
+            evidence.append(_idiom_vectors(idioms, value))
         rows.append(_entry(
             'idiom', value['name'], value['name'], value['summary'],
             {'inputs': value['inputs'], 'lhs': value['lhs'], 'rhs': value['rhs'],
@@ -1008,36 +1271,149 @@ def _idiom_entries(verify, only=None, live=False):
             value.get('sources', ()), links={'file': f'{relative}/{path.name}'},
             dedup={'checked_against': ['idiom catalogue (semantic, Z3)'],
                    'not_checked_against': list(NOT_CHECKED_AGAINST)}))
-    return rows, refused
+    return rows, refused, ({'negative_controls': controls} if controls else {})
 
 
-def _idiom_evidence(result, value, command, basis):
+# The idioms' second method: both sides of every instance evaluated at 64 bits by the idiom tool's own concrete
+# evaluator (exact integers, the machine checker's concrete semantics), written separately from the SMT encoding.
+VECTOR_EDGES = (0, 1, 2, 3, 7, 8, 15, 16, 31, 32, 63, 64, 127, 128, 255, 256, 65535, (1 << 32) - 1, 1 << 32,
+                (1 << 63) - 1, 1 << 63, (1 << 63) + 1, (1 << 64) - 2, (1 << 64) - 1)
+VECTOR_RANDOM = 96          # pseudo-random vectors per instance, besides the edge vectors
+VECTOR_MINIMUM = 16         # admitted vectors every instance needs before the test counts
+
+
+def _splitmix64(seed, count):
+    words, mask = [], (1 << 64) - 1
+    for _ in range(count):
+        seed = (seed + 0x9E3779B97F4A7C15) & mask
+        z = ((seed ^ (seed >> 30)) * 0xBF58476D1CE4E5B9) & mask
+        z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & mask
+        words.append(z ^ (z >> 31))
+    return words
+
+
+def _vectors(arity):
+    """Edge words (all pairs for two inputs, a smaller grid for three) and pseudo-random words, a third of them
+    masked to 4, 8 or 16 bits so that a narrow precondition still admits some."""
+    edges = VECTOR_EDGES if arity < 3 else VECTOR_EDGES[::3]
+    grid = list(itertools.product(edges, repeat=arity)) if arity > 1 else [(word,) for word in edges]
+    words = _splitmix64(arity, VECTOR_RANDOM * arity)
+    masks = ((1 << 64) - 1, (1 << 4) - 1, (1 << 64) - 1, (1 << 8) - 1, (1 << 64) - 1, (1 << 16) - 1)
+    return grid + [tuple(words[i + j] & masks[(i + j) % len(masks)] for j in range(arity))
+                   for i in range(0, len(words), arity)]
+
+
+def _admitted_inputs(idioms, case, names, count):
+    """Up to `count` distinct inputs that satisfy a narrow precondition, found by the solver on its encoding of the
+    precondition alone. They only propose inputs: the concrete evaluator decides again whether each is admitted,
+    and the two sides are never compared by the solver here."""
+    import z3
+    context = z3.Context()
+    variables = {name: z3.BitVec('v_' + name, 64, ctx=context) for name in names}
+    solver = z3.Solver(ctx=context)
+    solver.set(timeout=2000)
+    solver.add(idioms.verify2._ast_smt(z3, case['precondition'], variables, context) != z3.BitVecVal(0, 64, ctx=context))
+    found = []
+    while len(found) < count and solver.check() == z3.sat:
+        model = solver.model()
+        vector = tuple(model.eval(variables[name], model_completion=True).as_long() for name in names)
+        found.append(vector)
+        solver.add(z3.Or(*[variables[name] != value for name, value in zip(names, vector)]))
+    return found
+
+
+def _idiom_vectors(idioms, value):
+    """Evidence from evaluating both sides of every instance on fixed vectors at 64 bits, now."""
+    names, fixed = value['inputs'], _vectors(len(value['inputs']))
+    command = ['python3', '-B', 'tools/catalogue_workbench/cli.py', 'recheck', '--id', 'idiom:' + value['name']]
+    admitted_total, fewest, proposed = 0, None, False
+    for case in idioms.instances(value):
+        pre = None if case['precondition'] is None else idioms.compile_expression(case['precondition'], names, 64)
+        lhs, rhs = (idioms.compile_expression(case[side], names, 64) for side in ('lhs', 'rhs'))
+        vectors = fixed
+        if pre is not None and sum(1 for vector in fixed if pre(vector) != 0) < VECTOR_MINIMUM:
+            vectors = fixed + _admitted_inputs(idioms, case, names, 2 * VECTOR_MINIMUM)
+            proposed = True
+        admitted = 0
+        for vector in vectors:
+            if pre is not None and pre(vector) == 0:
+                continue
+            admitted += 1
+            if lhs(vector) != rhs(vector):
+                where = '' if case['value'] is None else f' at {value["parameters"]["name"]}={case["value"]}'
+                return _evidence('concrete-64', 'refuted', 'both sides at 64 bits on fixed vectors', command,
+                                 reason=f'the sides differ on {dict(zip(names, map(str, vector)))}{where}')
+        admitted_total += admitted
+        fewest = admitted if fewest is None else min(fewest, admitted)
+    instances = len(idioms.instances(value))
+    if fewest is None or fewest < VECTOR_MINIMUM:
+        return _evidence('concrete-64', 'not-established', 'both sides at 64 bits on fixed vectors', command,
+                         reason=f'the precondition admits only {fewest or 0} vectors for some instance; too few for '
+                                'a test')
+    source = ('edge words, fixed pseudo-random words and, for a narrow precondition, inputs the solver proposed '
+              'from the precondition alone' if proposed else 'edge words and fixed pseudo-random words')
+    return _evidence('concrete-64', 'vector-tested',
+                     f'both sides agreed at 64 bits on {admitted_total} admitted vectors across {instances} '
+                     f'instance{"s" if instances != 1 else ""} ({source}), evaluated with exact integer arithmetic by '
+                     'an evaluator written separately from the solver encoding of the claim; a test of the 64-bit '
+                     'claim, not a proof', command)
+
+
+def _idiom_controls(idioms, folder, record, shared, live):
+    """How many negative-control idioms the idiom checker refuted: live, or from their bound records.
+
+    An identity's solver check counts as shown able to fail only when every negative control was refuted."""
+    caught = total = 0
+    for path in sorted(folder.glob('*.json')):
+        try:
+            value = idioms.load(path)
+        except (ValueError, OSError):
+            continue  # refused by the listing itself
+        if value['kind'] != 'negative-control':
+            continue
+        total += 1
+        if live:
+            result = idioms.check(value)
+        else:
+            result, _ = _bound(record, 'idioms', path.stem, _idiom_inputs(path), shared)
+        if result and result.get('z3_64') == 'refuted' and result.get('verdict_matches_expected'):
+            caught += 1
+    return {'caught': caught, 'of': total,
+            'what': 'negative-control idioms refuted by the same checker' + (
+                ' in this call' if live else ', from recorded checks of their exact bytes')}
+
+
+def _idiom_evidence(result, value, command, basis, controls=None):
     """Solver and small-width evidence for one idiom from a live or recorded idiom-tool result."""
     solver, small = result.get('z3_64'), result.get('exhaustive') or {}
     suffix = '' if basis == 'rechecked-now' else '; recorded check of these exact bytes and Z3 version'
     if value['kind'] == 'negative-control':
         if solver == 'refuted' and result.get('verdict_matches_expected'):
-            return [_evidence('refuted', 'a 64-bit counterexample was found and replayed on the concrete '
-                              'semantics' + suffix, command, basis=basis)]
-        return [_evidence('not-established', 'the expected 64-bit counterexample', command, basis=basis,
-                          reason=f'z3_64 {solver}')]
+            return [_evidence('expected-counterexample', 'refuted', 'a 64-bit counterexample was found and replayed '
+                              'on the concrete semantics' + suffix, command, basis=basis)]
+        return [_evidence('expected-counterexample', 'not-established', 'the expected 64-bit counterexample', command,
+                          basis=basis, reason=f'z3_64 {solver}')]
     evidence = []
     if solver == 'holds':
-        evidence.append(_evidence('solver-proved', '64-bit words, under the stated precondition' + suffix, command,
-                                  basis=basis))
+        evidence.append(_evidence('solver-64', 'solver-proved', '64-bit words, under the stated precondition' + suffix,
+                                  command, basis=basis, controls=controls))
     else:
-        evidence.append(_evidence('refuted' if solver == 'refuted' else 'not-established',
+        evidence.append(_evidence('solver-64', 'refuted' if solver == 'refuted' else 'not-established',
                                   '64-bit words, under the stated precondition', command, basis=basis,
                                   reason=f'z3_64 {solver}' + (f', witness {result.get("witness")}'
-                                                               if result.get('witness') else '')))
-    if small.get('status') == 'holds':
-        evidence.append(_evidence('finite-checked', f'every assignment at width {small.get("width")} '
+                                                               if result.get('witness') else ''),
+                                  controls=controls))
+    if small.get('status') == 'holds' and small.get('inputs_checked'):
+        evidence.append(_evidence('small-width', 'finite-checked', f'every assignment at width {small.get("width")} '
                                   f'({small.get("inputs_checked")} assignments), comparing both sides: supporting '
                                   'evidence for a smaller related statement, not the 64-bit claim' + suffix, command,
                                   basis=basis))
+    elif small.get('status') == 'holds':
+        evidence.append(_evidence('small-width', 'not-established', 'every assignment at a small width', command,
+                                  basis=basis, reason='no assignment at this width satisfies the precondition'))
     elif small:
-        evidence.append(_evidence('not-established', 'every assignment at a small width', command, basis=basis,
-                                  reason=json.dumps(small, sort_keys=True)[:300]))
+        evidence.append(_evidence('small-width', 'not-established', 'every assignment at a small width', command,
+                                  basis=basis, reason=json.dumps(small, sort_keys=True)[:300]))
     return evidence
 
 
@@ -1153,7 +1529,8 @@ def _palette_entries(verify, only=None, live=False):
             if library_drift:
                 # The reached and below counts compare with library costs this library no longer has.
                 counts = dict.fromkeys(('reached', 'below', 'exhausted', 'measured_problems'))
-                evidence = _evidence('stale', f'{len(outcomes)} library problems at {budget}; its reached and below '
+                evidence = _evidence('effectiveness', 'stale', f'{len(outcomes)} library problems at {budget}; its '
+                                     'reached and below '
                                      'counts compare with the costs at that time and are not shown. ' + sources
                                      + ' Library costs changed since: ' + ', '.join(library_drift) + '.', command,
                                      basis='recorded', reason='library costs changed since it was measured; '
@@ -1165,7 +1542,8 @@ def _palette_entries(verify, only=None, live=False):
                           'exhausted': sum(1 for o in outcomes if o['stop_reason'] == 'grammar-exhausted'
                                            and o['status'] == 'none-within-budget'),
                           'measured_problems': len(outcomes)}
-                evidence = _evidence('measured', f'reached or beat the library cost on {counts["reached"]} of '
+                evidence = _evidence('effectiveness', 'measured', f'reached or beat the library cost on '
+                                     f'{counts["reached"]} of '
                                      f'{len(outcomes)} library problems ({counts["below"]} below it; '
                                      f'{counts["exhausted"]} exhausted with none found) at {budget}; search '
                                      'effectiveness on this library only, not speed. ' + sources
@@ -1178,7 +1556,7 @@ def _palette_entries(verify, only=None, live=False):
                 links=dict(counts, file=f'{relative}/{path.name}', checker_drift=drift, library_drift=library_drift)))
         except (CatalogueError, ValueError, KeyError, TypeError) as error:  # PaletteRefused is a ValueError
             refused.append({'file': f'{relative}/{path.name}', 'reason': f'{type(error).__name__}: {error}'[:300]})
-    return rows, refused
+    return rows, refused, {}
 
 
 # ---------------------------------------------------------------------------------------------------------- index
@@ -1202,8 +1580,10 @@ def entries(kinds=None, verify=True, only=None, live=False):
         if kinds is not None and kind not in kinds:
             continue
         try:
-            found, refused = loader(verify, only, live)
+            found, refused, controls = loader(verify, only, live)
             status[source] = {'status': 'loaded', 'refused_files': refused}
+            if controls:
+                status[source]['controls'] = controls
             rows += found
         except _Absent:
             status[source] = {'status': 'absent', 'refused_files': []}
@@ -1220,25 +1600,35 @@ def entries(kinds=None, verify=True, only=None, live=False):
         unknown = set(row['syllabus']) - known
         if unknown:
             raise CatalogueError(f'{row["id"]} names unknown syllabus ids {sorted(unknown)}')
+        if verify:
+            row['quality'] = quality.grade(row)
     return rows, status
 
 
 FAILING = {'refuted', 'not-established', 'stale'}
+# The checks that establish an entry's own claim. A secondary check (calling-convention obligations, native runs,
+# the independent scan, the larger experiment, vector and small-width tests) can be stale or not established while
+# the entry's own check passed, for example on a host without a compiler; only its refutation removes the entry.
+PRIMARY_CHECKS = {'search', 'evaluation', 'finite', 'fixture', 'decoded', 'solver-64', 'expected-counterexample'}
 
 
 def _counts_toward_coverage(row):
-    """False when any established item of the entry failed: refuted, not established or stale. A negative
-    control's expected refutation is its passing result, not a failure."""
+    """False when an established item of the entry's own check failed (refuted, not established or stale), or when
+    any established item, of any check, is refuted. A negative control's expected refutation is its passing result,
+    not a failure."""
     expected_refutation = row['kind'] == 'idiom' and (row.get('contract') or {}).get('expected') == 'refuted'
     return not any(item['state'] in FAILING and item.get('basis') in ESTABLISHED
+                   and (item['check'] in PRIMARY_CHECKS or item['state'] == 'refuted')
                    and not (expected_refutation and item['state'] == 'refuted') for item in row['evidence'])
 
 
 def coverage(rows=None):
     """Syllabus coverage from established evidence only: checked, example-only or missing.
 
-    An entry counts only when none of its established items failed, so a passing item (a small-width check, a
-    recorded finite check) never lets an entry whose own 64-bit check or fixture failed cover a problem.
+    An entry counts only when its own check did not fail and no check refuted it, so a passing item (a small-width
+    check, a recorded finite check) never lets an entry whose own 64-bit check or fixture failed cover a problem,
+    and a secondary check that is only stale or not established (a native run on a host without a compiler) never
+    removes an entry whose own check passed.
     """
     rows = entries()[0] if rows is None else rows
     value = syllabus()
@@ -1263,9 +1653,11 @@ def coverage(rows=None):
             'scope': 'A syllabus status describes this index only. "checked" means at least one tagged entry has '
                      'finite, solver or machine evidence established during this call (rechecked now, or a record '
                      'whose binding was verified now) for its own stated scope, not that the whole problem is '
-                     'solved. "example-only" means only a fixed example agreed. An entry with any refuted, '
-                     'not-established or stale item established during this call counts for nothing (a negative '
-                     'control\'s expected refutation excepted).'}
+                     'solved. "example-only" means only a fixed example agreed. An entry counts for nothing when '
+                     'an item of its own check (search or evaluation, finite, fixture, decoded, solver-64) '
+                     'established during this call is refuted, not established or stale, or when any item '
+                     'established during this call is refuted (a negative control\'s expected refutation '
+                     'excepted).'}
 
 
 def summary(rows=None, sources=None):
@@ -1282,10 +1674,26 @@ def summary(rows=None, sources=None):
                 key = f"{row['kind']}:{name}"
                 by_target[key] = by_target.get(key, 0) + 1
     cover = coverage(rows)
+    grades = quality.summarize(rows)
     return {'schema': 'zeno-fcis/catalogue-summary/1', 'authority': 'none', 'sources': sources,
             'entries': len(rows), 'by_kind': by_kind, 'by_evidence_state': by_state, 'by_basis': by_basis,
-            'by_target': by_target, 'coverage_totals': cover['totals'], 'denominator': cover['denominator'],
+            'by_target': by_target, 'by_grade': grades['by_grade'], 'quality_gaps': grades['gaps'],
+            'defects': _defect_summary(), 'coverage_totals': cover['totals'], 'denominator': cover['denominator'],
             'not_checked_against': list(NOT_CHECKED_AGAINST)}
+
+
+def _defect_summary():
+    """The defect log's status and headline metrics; an unreadable or invalid log is reported, never hidden."""
+    from . import defects
+    try:
+        result = defects.report()
+    except (defects.DefectLogError, OSError, ValueError) as error:
+        return {'status': 'refused', 'reason': f'{type(error).__name__}: {error}'[:300]}
+    if result['status'] != 'valid':
+        return {'status': 'invalid', 'problems': len(result['problems'])}
+    value = result['metrics']
+    return {'status': 'valid', 'records': value['records'], 'by_status': value['by_status'],
+            'open': value['open'], 'unguarded': value['unguarded'], 'escapes': len(value['escapes'])}
 
 
 def _ontology_source(batch, classes):
@@ -1353,13 +1761,17 @@ def _split(identifier):
 
 
 def entry(identifier):
-    """One entry with every check rerun live now; a kernel also gets its calling-convention obligations."""
+    """One entry with every check rerun live now; a kernel also gets its calling-convention obligations.
+
+    A kernel's native run is the one exception: `entry` shows the recorded run bound to these exact bytes, and
+    `recheck` runs it now."""
     kind, name = _split(identifier)
     rows, status = entries([kind], only=name, live=True)
     for row in rows:
         if row['id'] == identifier:
             if kind == 'kernel' and row['evidence'][0]['state'] == 'decoded-machine-checked':
                 row['evidence'].insert(1, _kernel_obligations(row))
+                row['quality'] = quality.grade(row)
             return row
     source = next(iter(status.values()))
     if source['status'] == 'refused' or source['refused_files']:
@@ -1376,16 +1788,19 @@ def recheck(identifier):
     evidence = list(row['evidence'])
     if row['kind'] == 'kernel' and evidence[0]['state'] == 'decoded-machine-checked':
         native = _kernel_native(row)
-        if native is not None:
+        if native is not None and native['state'] in ('native-tested', 'refuted'):  # it ran: it replaces the record
+            evidence = [item for item in evidence if item['check'] != 'native'] + [native]
+        elif native is not None:  # it could not run here: the recorded run stays, and the reason is shown beside it
             evidence.append(native)
     established = [item for item in evidence if item['basis'] in ESTABLISHED]
     if not established and not any(item['state'] in EXIT_FOR for item in evidence):
         raise CatalogueError(f'{identifier} has no evidence to recheck; ' + evidence[0]['meaning'])
     expected_refutation = row['kind'] == 'idiom' and row['contract'].get('expected') == 'refuted'
-    states = {item['state'] for item in evidence
-              if not (expected_refutation and item['state'] == 'refuted')}  # a negative control must be refuted
+    # A negative control must be refuted, and an observation (paired timing) is reported but decides nothing.
+    states = {item['state'] for item in evidence if item['basis'] != 'recorded'
+              and not (expected_refutation and item['state'] == 'refuted')}
     # A refutation is the most specific answer, then a changed source, then an open question.
     status = next((state for state in ('refuted', 'stale', 'not-established') if state in states), 'established')
     return {'schema': 'zeno-fcis/catalogue-recheck/1', 'id': identifier, 'evidence': evidence, 'status': status,
-            'exit': EXIT_FOR.get(status, 0), 'authority': 'none',
-            'scope': 'Fresh checks on this checkout and host; the index stores no verdict.'}
+            'exit': EXIT_FOR.get(status, 0), 'quality': quality.grade(dict(row, evidence=evidence)),
+            'authority': 'none', 'scope': 'Fresh checks on this checkout and host; the index stores no verdict.'}

@@ -1569,7 +1569,7 @@
       "source_identity": {
         "attestation": "source-file binding, not hostile-process attestation",
         "core_files_sha256": {
-          "../server.py": "826fa3a7a2016b6588b9eabaff02c94d5785f1618b6298c4f6118a4b0565cfb3",
+          "../server.py": "3b9eab2ec38bd9789b311f4f9f057ccb2bf9fb6ff1c6286b5284b845343dc016",
           "__init__.py": "fbb8735af1c12d349dd696a5f2fca3981a461f6aa7bd75bb3ea8de53ca047d5e",
           "catalogue_snapshot.json": "d45e6ea77a3f0903779cd89e1196a6183cacb0f6b604a6222a04c5e733e052bb",
           "engine.py": "4f4b67b50d49c91820232f9e888764d0babfda98458f7416ca868d30eeb698fc",
@@ -2375,7 +2375,7 @@
       "source_identity": {
         "attestation": "source-file binding, not hostile-process attestation",
         "core_files_sha256": {
-          "../server.py": "826fa3a7a2016b6588b9eabaff02c94d5785f1618b6298c4f6118a4b0565cfb3",
+          "../server.py": "3b9eab2ec38bd9789b311f4f9f057ccb2bf9fb6ff1c6286b5284b845343dc016",
           "__init__.py": "fbb8735af1c12d349dd696a5f2fca3981a461f6aa7bd75bb3ea8de53ca047d5e",
           "catalogue_snapshot.json": "d45e6ea77a3f0903779cd89e1196a6183cacb0f6b604a6222a04c5e733e052bb",
           "engine.py": "4f4b67b50d49c91820232f9e888764d0babfda98458f7416ca868d30eeb698fc",
@@ -2760,7 +2760,7 @@
       "authority": "none",
       "checked_candidates": 19,
       "outcome": "replayed",
-      "receipt_sha256": "5dfdd4f213203de019300a39a86629f1d54f159e4fd6a2fbcbce4d664c8f34a4",
+      "receipt_sha256": "72bf9018f767fca3729cfab922105d5e04f03221764a225a31b21ca86101b931",
       "scope": [
         "Exhaustive equivalence only for the goal-specific finite host domain listed in contract.domain.",
         "The real ZAL ontology parser/classifier/replay supplies routing evidence, not behavioral correctness.",
@@ -2773,7 +2773,7 @@
       "authority": "none",
       "checked_candidates": 5,
       "outcome": "replayed",
-      "receipt_sha256": "dfbe6a2dc8aa773100b4a6c6257419d086f423ad7d3693b504f0cf45da067792",
+      "receipt_sha256": "ba9f1572a337aa08b59e6de3f28408a04bf30f8f0e218f5e51dcf76c492d6ff5",
       "scope": [
         "Exhaustive equivalence only for the goal-specific finite host domain listed in contract.domain.",
         "The real ZAL ontology parser/classifier/replay supplies routing evidence, not behavioral correctness.",
@@ -2786,7 +2786,7 @@
   "source_identity": {
     "attestation": "source-file binding, not hostile-process attestation",
     "core_files_sha256": {
-      "../server.py": "826fa3a7a2016b6588b9eabaff02c94d5785f1618b6298c4f6118a4b0565cfb3",
+      "../server.py": "3b9eab2ec38bd9789b311f4f9f057ccb2bf9fb6ff1c6286b5284b845343dc016",
       "__init__.py": "fbb8735af1c12d349dd696a5f2fca3981a461f6aa7bd75bb3ea8de53ca047d5e",
       "catalogue_snapshot.json": "d45e6ea77a3f0903779cd89e1196a6183cacb0f6b604a6222a04c5e733e052bb",
       "engine.py": "4f4b67b50d49c91820232f9e888764d0babfda98458f7416ca868d30eeb698fc",

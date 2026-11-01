@@ -31,15 +31,60 @@
 
       <div class="workbench">
         <section id="specify" class="pane" aria-labelledby="specify-title">
-          <h2 id="specify-title">Contract</h2>
+          <h2 id="specify-title">Request</h2>
           <label for="example-select">Goal</label>
           <div class="field-row"><select id="example-select" disabled><option>Loading goals</option></select><button id="load-example" class="button" type="button" disabled>Load</button></div>
           <p id="example-description" class="note"></p>
           <p id="goal-grammar" class="note" role="status"></p>
           <details class="disclosure"><summary>Finite domain</summary><pre id="goal-domain" tabindex="0">Load a goal to see its domain.</pre></details>
-          <label for="zal-source">ZAL statement</label>
-          <textarea id="zal-source" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="source-help" disabled></textarea>
-          <p id="source-help" class="note">ZAL routes the request to a goal. It does not establish behaviour: the host reference and the finite domain decide. Editing clears the current result.</p>
+
+          <div class="say">
+            <div class="say-head">
+              <h3 id="say-title">Say what the request is</h3>
+              <p id="say-hint" class="note">Answer in plain terms; the exact ZAL statement is written for you.</p>
+            </div>
+            <div class="tabs" role="tablist" aria-labelledby="say-title">
+              <button id="tab-questions" class="tab" type="button" role="tab" aria-selected="true" aria-controls="panel-questions">Questions</button>
+              <button id="tab-reading" class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-reading" tabindex="-1">Plain reading</button>
+              <button id="tab-diagram" class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-diagram" tabindex="-1">Diagram</button>
+              <button id="tab-notation" class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-notation" tabindex="-1">Notation</button>
+            </div>
+            <div id="panel-questions" class="tab-panel" role="tabpanel" aria-labelledby="tab-questions">
+              <div id="question-list" class="questions"><p class="note">Load a goal to see its questions.</p></div>
+              <p id="question-status" class="note" role="status" aria-live="polite"></p>
+            </div>
+            <div id="panel-reading" class="tab-panel" role="tabpanel" aria-labelledby="tab-reading" hidden>
+              <div id="plain-reading" class="reading"><p class="note">Load a goal to read its statement.</p></div>
+              <details id="precise-details" class="disclosure">
+                <summary>Precise English</summary>
+                <p class="note">Each sentence is one statement of the notation, in words. Edit it and apply: a sentence that is unknown or could be read two ways is refused, never guessed.</p>
+                <label for="precise-text" class="visually-hidden">Precise English</label>
+                <textarea id="precise-text" class="precise" spellcheck="false" autocomplete="off" autocapitalize="off" disabled></textarea>
+                <div class="actions"><button id="apply-precise" class="button" type="button" disabled>Use this text</button></div>
+                <p id="precise-status" class="note" role="status" aria-live="polite"></p>
+              </details>
+              <details class="disclosure">
+                <summary>Formula</summary>
+                <pre id="formula-text" tabindex="0">No statement loaded.</pre>
+                <dl id="formula-legend" class="key-list"></dl>
+              </details>
+            </div>
+            <div id="panel-diagram" class="tab-panel" role="tabpanel" aria-labelledby="tab-diagram" hidden>
+              <p class="note">One drawing per thing the request mentions: what is stated about it, then what follows and from what. Dashed arrows are conclusions, labelled with their rule.</p>
+              <div id="reading-diagram" class="diagrams"></div>
+              <ul class="legend diagram-key" aria-label="Drawing key">
+                <li><span class="key-node key-stated" aria-hidden="true"></span>Stated</li>
+                <li><span class="key-node key-concluded" aria-hidden="true"></span>Concluded by the named rule</li>
+                <li><span class="key-node key-external" aria-hidden="true"></span>About something else; a conclusion uses it</li>
+              </ul>
+            </div>
+            <div id="panel-notation" class="tab-panel" role="tabpanel" aria-labelledby="tab-notation" hidden>
+              <label for="zal-source">Exact ZAL notation</label>
+              <textarea id="zal-source" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="source-help" disabled></textarea>
+              <p id="source-help" class="note">The other views read and write this text. ZAL routes the request to a goal; it does not establish behaviour, which the host reference and the finite domain decide. Editing clears the current result.</p>
+            </div>
+            <div id="route-line" class="route" role="status" aria-live="polite"></div>
+          </div>
           <div class="field-grid">
             <div><label for="candidate-select">Candidates</label><select id="candidate-select" disabled><option value="">All candidates in the grammar</option></select></div>
             <div><label for="candidate-budget">Budget</label><input id="candidate-budget" type="number" min="1" step="1" value="1" disabled></div>
@@ -109,6 +154,22 @@
       </div>
       <dl id="unified-summary" class="tally"></dl>
 
+      <section class="pane quality" aria-labelledby="quality-title">
+        <div class="pane-head">
+          <h2 id="quality-title">Quality grades</h2>
+          <p>Each grade is read off the entry’s own evidence. A check counts as a gauge only after it caught planted or known-wrong cases in the same run, and the top level needs a second method that executes the claim with separately written code. A grade ranks nothing and grants no authority.</p>
+        </div>
+        <div class="quality-grid">
+          <div class="quality-table-wrap"><table id="grade-table" class="grade-table"><caption class="visually-hidden">Entries by kind and quality level</caption></table></div>
+          <div class="gaps">
+            <h3 id="gaps-title">What holds entries back</h3>
+            <p class="note">The next unmet criterion of every graded entry, most frequent first. Select one to list its entries.</p>
+            <ol id="gap-list" class="gap-list" aria-labelledby="gaps-title"></ol>
+          </div>
+        </div>
+        <details class="disclosure"><summary>What each level means</summary><dl id="grade-key" class="key-list"></dl></details>
+      </section>
+
       <section class="pane coverage" aria-labelledby="coverage-title">
         <div class="pane-head">
           <h2 id="coverage-title">Syllabus coverage</h2>
@@ -125,6 +186,7 @@
 
       <div class="filter-bar">
         <div><label for="unified-kind">Kind</label><select id="unified-kind" disabled><option value="">All kinds</option></select></div>
+        <div><label for="unified-grade">Grade</label><select id="unified-grade" disabled><option value="">All grades</option></select></div>
         <div class="grow"><label for="unified-filter">Search</label><input id="unified-filter" type="search" placeholder="Name, contract or summary" disabled></div>
         <div class="grow"><label for="unified-classes">Ontology classes</label><input id="unified-classes" type="text" placeholder="MachineKernel, TargetRV64I" spellcheck="false" disabled></div>
         <div class="actions tight"><button id="unified-query" class="button" type="button" disabled>Classify</button><button id="unified-clear" class="button" type="button" disabled>Clear filters</button></div>
@@ -158,6 +220,16 @@
         <p id="catalogue-count" class="note" role="status"></p>
         <details id="recipe-example-details" class="disclosure"><summary>Latest example run</summary><p id="recipe-example-status" class="note" role="status" aria-live="polite">No example run yet.</p><pre id="recipe-example-output" tabindex="0">No result.</pre></details>
         <div id="catalogue-list" class="tile-grid"><p class="note">Loading recipes.</p></div>
+      </section>
+
+      <section class="pane" aria-labelledby="defects-title">
+        <div class="pane-head split">
+          <div><h2 id="defects-title">Defects and process gaps</h2><p>What went wrong, why the earlier checks missed it, what contained it and what changed so it does not recur. A fixed defect must name the tests that guard it, and acceptance checks that those tests exist and run.</p></div>
+          <div class="search-box"><label for="defect-filter">Show</label><select id="defect-filter" disabled><option value="">All records</option><option value="open">Open</option><option value="contained">Contained</option><option value="fixed">Fixed</option></select></div>
+        </div>
+        <dl id="defect-summary" class="tally compact"></dl>
+        <p id="defect-status" class="note" role="status" aria-live="polite">The defect log loads with the catalogue.</p>
+        <ol id="defect-list" class="defect-list"></ol>
       </section>
 
       <section class="pane" aria-labelledby="primitive-title">

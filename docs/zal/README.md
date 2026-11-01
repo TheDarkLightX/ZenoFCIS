@@ -5,7 +5,10 @@ Start with the requirement and its declared theory, then choose the reading
 that is easiest to understand. The [progression ladder](ladder/README.md)
 presents one formula as symbols, English or a question without changing its
 declared meaning. Its legend explains the symbols; shorter readings keep the
-same definitions and assumptions.
+same definitions and assumptions. Ontologies have their own levels: the
+[ontology readings](ONTOLOGY_READINGS.md) show one ontology as questions, a
+plain reading with reasons, a drawing, Precise English or symbols, and every
+writable view parses back to the same document.
 
 Ask: **Approve an order only when the supplied authorization fact is true.**
 

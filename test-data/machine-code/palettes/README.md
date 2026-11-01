@@ -31,7 +31,8 @@ first and then the other cost, as the search ranks candidates.
 - `reached-library-cost`, `below-library-cost`, `above-library-cost`: a checked kernel at that cost.
 - `none-within-budget`: no checked kernel. With `stop_reason` `grammar-exhausted`, the search enumerated the
   palette up to `max_instructions` with every checker verdict decided, so no program in this palette up to that
-  length computes the function, under the registered model. With `budget-exhausted` the question stays open.
+  length computes the function, under the registered model and the search's footprint rules (see below). With
+  `budget-exhausted` the question stays open.
 - `refused`: the tool refused the problem.
 
 `seconds` is the wall time of the search command and `proposed` the candidates it proposed.
@@ -59,17 +60,21 @@ added to the two x86 palettes of its shape.
 | `x86-carry-saturation` | 13 | 2-1 | 17 | 1 | 1 | 1 | 5 | 9 | 0 | 309 |
 | `x86-carry-chains` | 10 | 4-2 | 2 | 2 | 0 | 0 | 0 | 0 | 0 | 2 |
 
-Shape is inputs-outputs. "None, exhausted" means none in the palette up to the length bound; "None, budget"
-means the budget ran out first. No outcome had an undecided checker answer, a tool error or a timeout (those
-would read `grammar-exhausted-undecided`, `tool-error` or `process-timeout`). A family palette reached or beat
-the library cost on 22 of 50 RV64I and 19 of 62 x86 measurements. Every budget stop was on a problem whose
-library kernel has at least 8 instructions (RV64I) or 5 (x86). A reached or lower cost says nothing about
-programs outside the palette.
+Shape is inputs-outputs. "None, exhausted" means none in the palette up to the length bound; "None, budget" means
+the budget ran out first. The search skips candidates by its footprint rules. They are argued exact in
+`tools/machine_code/footprint.py` and tested only on small cases (every skip justified with Z3 on grammars of at
+most eight forms and three instructions and on the six memory kernels of at most five, and agreement with `realize`
+on problems of at most 20,000 sequences), so for palettes of this size the statement is the result of an exhaustive
+search under those rules, not a proof of minimality. `realize`, which asks the solver directly without those rules,
+is the route to a proof. No outcome had an undecided checker answer, a tool error or a timeout (those would read
+`grammar-exhausted-undecided`, `tool-error` or `process-timeout`). A family palette reached or beat the library cost
+on 22 of 50 RV64I and 19 of 62 x86 measurements. Every budget stop was on a problem whose library kernel has at
+least 8 instructions (RV64I) or 5 (x86). A reached or lower cost says nothing about programs outside the palette.
 
 Found below the library cost by the first measurement. Each kernel was checked, emitted and replayed during
-measurement, and it is the cheapest program in its palette up to the problem's length bound. All passed the
-calling-convention gate A-01 to A-07. The x86 kernels agreed natively on 512 vectors each; the RV64I kernels were
-not run natively.
+measurement, and no cheaper program in its palette up to the problem's length bound was found by a search that
+exhausted the palette under the footprint rules above. All passed the calling-convention gate A-01 to A-07. The x86
+kernels agreed natively on 512 vectors each; the RV64I kernels were not run natively.
 
 | Problem | Palette | Kernel | Cost | Library then | Library now |
 | --- | --- | --- | --- | --- | --- |

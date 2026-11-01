@@ -53,10 +53,18 @@ def catalogue_error():
 def catalogue_view():
     """The unified index: entries, counts and syllabus coverage. Read-only; no entry gains authority here."""
     import catalogue
+    from catalogue import defects, quality
     rows, sources = catalogue.entries()
+    try:
+        log = defects.report()
+    except (defects.DefectLogError, OSError, ValueError) as error:
+        log = {'status': 'refused', 'reason': f'{type(error).__name__}: {error}'[:300], 'records': []}
     return dict(schema='zeno-fcis/catalogue-view/1', authority='none', summary=catalogue.summary(rows, sources),
                 coverage=catalogue.coverage(rows), entries=rows, evidence_states=catalogue.EVIDENCE_STATES,
-                evidence_bases=catalogue.BASES)
+                evidence_bases=catalogue.BASES, evidence_checks=catalogue.CHECKS,
+                quality_levels=[{'level': level, 'name': name, 'meaning': quality.MEANINGS[level]}
+                                for level, name in enumerate(quality.LEVELS)],
+                quality_criteria=quality.CRITERIA, defects=log)
 
 def catalogue_query(body):
     exact_keys(body, {'classes', 'kind'})
@@ -65,6 +73,28 @@ def catalogue_query(body):
         return catalogue.query(body['classes'], body['kind'])
     except catalogue.CatalogueError as exc:
         raise Refusal(str(exc)) from exc
+
+def zal_reading(body, action):
+    """Readings of a goal's routing ontology, or the exact source that answers or Precise English state.
+
+    Display and authoring only: a composed source is parsed and classified again by the bound frontend when a
+    search runs, so nothing here decides a route."""
+    import zal_readings
+    fields = {'reading': ('zal_source', 16384), 'compose': ('answers', None), 'precise': ('text', 32768)}[action]
+    exact_keys(body, {'example_id', fields[0]})
+    if type(body['example_id']) is not str or len(body['example_id']) > 64:
+        raise Refusal('example_id must name a registered goal')
+    value = body[fields[0]]
+    if fields[1] is not None and (type(value) is not str or len(value.encode('utf-8')) > fields[1]):
+        raise Refusal(f'{fields[0]} must be text of at most {fields[1]} bytes')
+    if action == 'compose' and type(value) is not dict:
+        raise Refusal('answers must be an object of question ids')
+    call = {'reading': zal_readings.readings, 'compose': zal_readings.compose,
+            'precise': zal_readings.from_precise}[action]
+    try:
+        return call(body['example_id'], value)
+    except zal_readings.ReadingError as exc:
+        raise Refusal(str(exc)[:400]) from exc
 
 def run_recipe_example(body):
     exact_keys(body, {'id'})
@@ -246,6 +276,9 @@ class Handler(BaseHTTPRequestHandler):
             body=self._body()
             if self.path=='/api/recipe-example': return self._send(200,run_recipe_example(body))
             if self.path=='/api/catalogue-query': return self._send(200,catalogue_query(body))
+            if self.path=='/api/zal-reading': return self._send(200,zal_reading(body,'reading'))
+            if self.path=='/api/zal-compose': return self._send(200,zal_reading(body,'compose'))
+            if self.path=='/api/zal-precise': return self._send(200,zal_reading(body,'precise'))
             if self.path=='/api/jobs': return self._send(202,self.server.jobs.submit(body))
             if self.path=='/api/search-comparisons': return self._send(202,self.server.jobs.submit(body,kind='search-comparison'))
             match=re.fullmatch(r'/api/jobs/([a-f0-9]{32})/cancel',self.path)

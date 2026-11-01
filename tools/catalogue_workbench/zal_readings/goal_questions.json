@@ -1,0 +1,30 @@
+{
+ "schema": "zenofcis.workbench-goal-questions/1",
+ "description": "Closed questions that state a routing request. The answers add the request facts to the goal's routing ontology; every other statement stays as registered.",
+ "questions": [
+  {"id": "shape", "ask": "What does the request work on?", "choose": "one",
+   "options": [
+    {"id": "sequence-query", "label": "One query over a finite sequence",
+     "facts": [{"id": "request-shape", "kind": "type", "individual": "request", "class": "FiniteSequenceQuery"}]},
+    {"id": "sequence-batch", "label": "A batch of queries over a finite sequence",
+     "facts": [{"id": "request-shape", "kind": "type", "individual": "request", "class": "FiniteSequenceBatch"}]},
+    {"id": "graph-batch", "label": "A batch of queries over a finite graph",
+     "facts": [{"id": "request-shape", "kind": "type", "individual": "request", "class": "FiniteGraphQueryBatch"}]}]},
+  {"id": "answer", "ask": "What should it answer?", "choose": "one",
+   "options": [
+    {"id": "membership", "label": "Whether the key is present",
+     "facts": [{"id": "request-goal", "kind": "type", "individual": "request", "class": "MembershipGoal"}]},
+    {"id": "first-index", "label": "The first original position of the key",
+     "facts": [{"id": "request-goal", "kind": "type", "individual": "request", "class": "FirstOriginalIndexGoal"}]},
+    {"id": "lower-bounds", "label": "The lower bound of every query",
+     "facts": [{"id": "request-goal", "kind": "type", "individual": "request", "class": "BatchLowerBoundsGoal"}]},
+    {"id": "reachability", "label": "Reachability between the queried vertices",
+     "facts": [{"id": "request-goal", "kind": "type", "individual": "request", "class": "GraphReachabilityGoal"}]}]},
+  {"id": "integers", "ask": "Are all values exact integers?", "choose": "one",
+   "help": "Not sure is a fine answer: the route then cannot be established, and that is reported as unknown rather than guessed.",
+   "options": [
+    {"id": "yes", "label": "Yes",
+     "facts": [{"id": "integer-domain", "kind": "type", "individual": "request", "class": "ExactIntegers"}]},
+    {"id": "not-sure", "label": "No, or not sure", "facts": []}]}
+ ]
+}

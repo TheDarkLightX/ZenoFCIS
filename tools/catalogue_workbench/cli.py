@@ -67,6 +67,7 @@ def main(argv=None):
     replay = commands.add_parser('replay', help='semantically replay a finite or comparison receipt')
     replay.add_argument('--receipt', required=True)
     commands.add_parser('recipe', help='run one fixed recipe example').add_argument('--id', required=True)
+    commands.add_parser('defects', help='validate the defect log and summarise it; exit 1 when it is invalid')
     record = commands.add_parser('record-checks', help='rerun the slow checks; write a new record or verify it')
     choice = record.add_mutually_exclusive_group(required=True)
     choice.add_argument('--out', help='write a fresh check record to this new file')
@@ -127,6 +128,11 @@ def main(argv=None):
             replayer = engine.replay if schema == 'zenofcis-workbench/finite-evidence/1' else refinement_search.replay
             _print(replayer(document))
             return 0
+        if args.command == 'defects':
+            from catalogue import defects
+            result = defects.report()
+            _print(result)
+            return 0 if result['status'] == 'valid' else 1
         if args.command == 'recipe':
             import known_recipe_examples
             result = known_recipe_examples.run_example(args.id)

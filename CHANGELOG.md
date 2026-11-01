@@ -38,9 +38,45 @@ embedded in ZenoFCIS values.
   a planted slowdown with the kernels, and withholds every kernel
   classification, in its summary and in every saved per-comparison report,
   in a mode whose controls do not pass.
+- Grade every verified catalogue entry from its own evidence, from 0 (not
+  established) to 4 (assured). A check counts toward level 3 only after it
+  caught planted or known-wrong cases in the same run: one planted wrong
+  kernel per checker profile and instruction set, mutants, negative-control
+  idioms or refuted plans. Level 4 needs a second method that executes the
+  claim with separately written code: native execution for x86-64 kernels and
+  a 64-bit vector test of both sides for idioms. Goals stop at level 3: every
+  listing now runs an unpruned scan of every typed plan against separately
+  written specifications, which makes their reference independent, but it
+  runs the same evaluator. A counterexample in a plugin goal's larger
+  experiment refutes it, and a goal whose check qualified no plan is not
+  established. The summary lists the unmet criteria that hold entries back,
+  most frequent first. Kernel calling-convention obligations and native runs
+  join the bound check record. Evidence items name the check that produced
+  them, and a recorded observation such as paired timing no longer decides a
+  recheck status. Only the entry's own check, or a refutation by any check,
+  decides whether it counts toward syllabus coverage, so a native run that
+  cannot execute on a host without a compiler leaves coverage unchanged.
+- Add a defect log with root causes, escape causes, containment, process
+  changes and guarding tests; `cli.py defects` validates it, including that
+  every guard is a test a runner executes, acceptance runs it, and a seventh
+  MCP tool, `catalogue_defects`, reads it. Its 41 records include 13
+  defects found by an independent review of the grades, the log and the
+  readings, and 2 more found while fixing them; each of those 15 is fixed and
+  guarded by a test shown to fail on it.
+- Add ontology readings to ZAL (`zal_notation.ontology_readings`): Precise
+  English that parses back to the identical document, a plain reading with
+  reasons, per-individual drawings, description-logic formulas and closed
+  question templates. The workbench uses them to let a person state a
+  request by answering questions, read it plainly or as a drawing, and edit
+  it in Precise English; the bound frontend still parses and classifies
+  every statement before a search. A late response never replaces what a
+  person is typing, and the catalogue is rechecked only when it is shown.
 - Not qualified: native RV64I execution, timing beyond the host, load,
   compiler and call ABI of a recorded campaign, optimality beyond each
-  stated scope, and admission of any catalogue entry.
+  stated scope, a second method for families, recipes and goals, and
+  admission of any catalogue entry. Palette minimality statements are
+  exhaustive search results under the footprint pruning rules, which are
+  argued exact and tested only on small grammars; they are not proofs.
 
 ## 2.7.0 - 2026-10-31
 

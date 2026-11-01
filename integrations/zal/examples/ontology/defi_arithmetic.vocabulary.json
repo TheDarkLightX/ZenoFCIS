@@ -1,0 +1,22 @@
+{
+ "schema": "zal.ontology-vocabulary/1",
+ "description": "Phrases for reading and writing the DeFi arithmetic example in Precise English.",
+ "classes": {
+  "Amount": "is an amount",
+  "FullWidth": "is full width",
+  "Unsigned256": "is an unsigned 256-bit word",
+  "Signed256": "is a signed 256-bit word",
+  "NeedsWideArithmetic": "needs wide arithmetic",
+  "NeedsUnsignedArithmetic": "needs unsigned arithmetic",
+  "NeedsSignedArithmetic": "needs signed arithmetic"
+ },
+ "properties": {
+  "usesRepresentation": "{subject} is represented as {object}"
+ },
+ "individuals": {
+  "swapBalance": "the swap balance",
+  "signedPnl": "the signed profit and loss",
+  "u256": "u256",
+  "i256": "i256"
+ }
+}

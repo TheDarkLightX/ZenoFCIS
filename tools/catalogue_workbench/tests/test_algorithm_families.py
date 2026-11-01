@@ -35,7 +35,7 @@ FAST_FAMILY = 'gray-code-subsets'
 # disagreeing case instead of returning a wrong value. Every other mutant returns a wrong value.
 EXCEPTION_CONTROLS = {('quickselect', 'accepts-rank-equal-to-length'),
                       ('binary-heap-priority-queue', 'pop-on-empty-fails')}
-RETURNED_VALUE_CONTROLS = 110
+RETURNED_VALUE_CONTROLS = 141  # 110 in the first 40 families and all 31 mutants of the ten added after them
 UNSAFE_NAMES = {'__import__', 'exec', 'eval', 'compile', 'open', 'globals', 'locals', 'vars', 'input',
                 'breakpoint', 'getattr', 'setattr', 'delattr', '__builtins__'}
 

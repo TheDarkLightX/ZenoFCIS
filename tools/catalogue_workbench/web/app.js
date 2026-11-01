@@ -1,4 +1,4 @@
-import {EpochGate, TERMINAL, statusClass, checkedBudget, canExport, checkedProgress, safeFilename, goalMetadata, counterexampleExplanation, recipeExample, selectionSummary, checkedWorkloadReport, checkedComparison, comparisonModeLabel, CATALOGUE_KINDS, checkedCatalogueView, filterCatalogue, parseClassList, verdictLabel} from "./state.js";
+import {EpochGate, TERMINAL, statusClass, checkedBudget, canExport, checkedProgress, safeFilename, goalMetadata, counterexampleExplanation, recipeExample, selectionSummary, checkedWorkloadReport, checkedComparison, comparisonModeLabel, CATALOGUE_KINDS, checkedCatalogueView, filterCatalogue, parseClassList, verdictLabel, gradeOf, checkedDefectLog, checkedReading, layoutDiagramPanel, fitDiagram} from "./state.js";
 
 const $ = id => document.getElementById(id);
 const runGate = new EpochGate();
@@ -91,10 +91,236 @@ function loadExample() {
     details.append(element("summary",null,"Types, obligations and provenance"),element("pre",null,jsonText(item)));
     card.append(details); return card;
   }));
-  $("zal-source").value=example.zal_source;
+  $("zal-source").value=example.zal_source; request.preciseEdited=false;
   $("example-description").textContent=example.description || "";
   $("source-state").textContent=`Loaded ${example.title}. Not checked yet.`;
   pageError(""); updateControls();
+  refreshReading();
+}
+
+// Request views. Questions, the plain reading, the drawing and Precise English all read or write the one exact
+// statement under Notation; the server parses every statement again, and a search classifies it with the bound
+// frontend, so none of these views decides a route by itself.
+const readingGate = new EpochGate();
+const composeGate = new EpochGate();
+const TABS = ["questions","reading","diagram","notation"];
+const TAB_HINT = {
+  questions:"Answer in plain terms; the exact ZAL statement is written for you.",
+  reading:"What the statement says and what follows from it, in plain sentences.",
+  diagram:"The same reasoning drawn: what is stated, then what follows and from what.",
+  notation:"The exact statement the checker reads. The other views read and write this text.",
+};
+const request = {view:null, timer:null, inputs:null, answers:null, preciseEdited:false};
+const capitalise = text => String(text).charAt(0).toUpperCase()+String(text).slice(1);
+function selectTab(name, focus=false) {
+  for (const tab of TABS) {
+    const selected=tab===name, button=$(`tab-${tab}`);
+    button.setAttribute?.("aria-selected",String(selected));
+    button.tabIndex=selected?0:-1;
+    $(`panel-${tab}`).hidden=!selected;
+    if (selected && focus) button.focus();
+  }
+  $("say-hint").textContent=TAB_HINT[name];
+  // A hidden drawing has no width to fit, so it is laid out again once it is shown.
+  if (name==="diagram" && request.view) renderDiagrams(request.view.diagram,request.view.plain);
+}
+function tabKeys(event) {
+  const index=Math.max(0,TABS.findIndex(tab=>$(`tab-${tab}`).getAttribute?.("aria-selected")==="true"));
+  const move={ArrowRight:1, ArrowLeft:-1, Home:-index, End:TABS.length-1-index}[event.key];
+  if (move===undefined) return;
+  event.preventDefault();
+  selectTab(TABS[(index+move+TABS.length)%TABS.length],true);
+}
+function goalTitle(goal) { return state.bootstrap?.examples.find(item=>item.id===goal)?.title || goal; }
+function routeLine(route, routesTo) {
+  if (!route) { $("route-line").replaceChildren(); return; }
+  if (route.status==="routed") {
+    $("route-line").replaceChildren(element("span","status-badge positive","Routes"),
+      element("span","route-text",` to ${goalTitle(route.goal)}. The classifier derives every class this goal needs.`));
+    return;
+  }
+  const parts=[element("span","status-badge caution","Does not route"),element("span","route-text",` to ${goalTitle(route.goal)}: ${route.reason}`)];
+  for (const goal of (routesTo || []).filter(goal=>goal!==route.goal)) {
+    const button=element("button","button small",`Switch to ${goalTitle(goal)}`);
+    button.type="button"; button.addEventListener("click",()=>switchGoal(goal));
+    parts.push(button);
+  }
+  $("route-line").replaceChildren(...parts);
+}
+function renderQuestions(view) {
+  request.inputs=[];
+  if (!view) { $("question-list").replaceChildren(element("p","note","No questions for this goal.")); return; }
+  const sets=view.questions.map(question=>{
+    const set=element("fieldset","question");
+    set.append(element("legend",null,question.ask));
+    if (question.help) set.append(element("p","note",question.help));
+    const answer=view.answers?.[question.id], inputs=[];
+    for (const option of question.options) {
+      const label=element("label","choice"), input=element("input");
+      input.type=question.choose==="one"?"radio":"checkbox";
+      input.name=`question-${question.id}`; input.value=option.id;
+      input.checked=question.choose==="one" ? answer===option.id : Array.isArray(answer) && answer.includes(option.id);
+      input.addEventListener("change",composeFromAnswers);
+      label.append(input,element("span",null,option.label));
+      set.append(label); inputs.push({option:option.id,input});
+    }
+    request.inputs.push({question:question.id,choose:question.choose,inputs});
+    return set;
+  });
+  $("question-list").replaceChildren(...sets);
+  $("question-status").textContent=view.answers ? "These answers state the current statement." :
+    `The current statement says more than these questions can express (${view.unanswerable || "unknown reason"}). Choose answers to replace it, or edit it in Precise English or the notation.`;
+}
+function renderPlain(plain) {
+  const blocks=plain.individuals.map(person=>{
+    const block=element("div","reading-block");
+    const stated=person.stated.map(item=>item.phrase);
+    if (stated.length) {
+      const said=element("p","said");
+      said.append(element("strong",null,capitalise(person.phrase)),element("span",null,` ${stated.length===1?stated[0]:`${stated.slice(0,-1).join(", ")} and ${stated[stated.length-1]}`}.`));
+      block.append(said);
+    }
+    person.links.forEach((link,index)=>block.append(element("p","said",`${stated.length || index ? "It" : capitalise(person.phrase)} ${link.phrase}.`)));
+    for (const item of person.concluded) {
+      const line=element("p","follows");
+      line.append(element("span","so",stated.length || person.links.length ? "So it " : `So ${person.phrase} `),
+        element("strong",null,item.phrase),
+        element("span","because",`, because ${item.because.length===1?item.because[0]:`${item.because.slice(0,-1).join(", ")} and ${item.because[item.because.length-1]}`}`),
+        element("code","rule",item.rule));
+      line.title=`Rule ${item.rule}: ${item.rule_text}`;
+      block.append(line);
+    }
+    if (!stated.length && !person.links.length && !person.concluded.length) block.append(element("p","note",`Nothing is stated or concluded about ${person.phrase}.`));
+    return block;
+  });
+  $("plain-reading").replaceChildren(...blocks,...plain.notes.map(note=>element("p","notice error",note)),element("p","absence",plain.absence));
+}
+const SVG_NS="http://www.w3.org/2000/svg";
+function svgNode(tag, attributes={}, text) {
+  const node=document.createElementNS(SVG_NS,tag);
+  for (const [name,value] of Object.entries(attributes)) node.setAttribute(name,String(value));
+  if (text!==undefined) node.textContent=text;
+  return node;
+}
+const NODE_WORD={individual:"Thing", stated:"Stated", link:"Stated link", external:"About something else", concluded:"Concluded"};
+function renderDiagrams(diagram, plain) {
+  if (typeof document.createElementNS!=="function") return;
+  const texts=new Map(plain.individuals.map(person=>[person.individual,person.text]));
+  const available=($("reading-diagram").clientWidth || 0)-30;  // the panel's padding and border
+  const figures=diagram.panels.map((panel,index)=>{
+    const layout=layoutDiagramPanel(panel,fitDiagram(panel.columns,available)), margin=10;
+    const figure=element("figure","diagram-panel"), caption=element("figcaption",null,capitalise(panel.label));
+    caption.id=`diagram-caption-${index}`;
+    const width=layout.width+2*margin, height=layout.height+2*margin;
+    const root=svgNode("svg",{viewBox:`${-margin} ${-margin} ${width} ${height}`,width,height,role:"img",class:"diagram-svg",
+                              "aria-labelledby":`diagram-caption-${index} diagram-desc-${index}`});
+    root.append(svgNode("desc",{id:`diagram-desc-${index}`},texts.get(panel.individual) || ""));
+    const defs=svgNode("defs"), marker=svgNode("marker",{id:`diagram-arrow-${index}`,viewBox:"0 0 10 10",refX:9,refY:5,markerWidth:7,markerHeight:7,orient:"auto-start-reverse"});
+    marker.append(svgNode("path",{d:"M 0 0 L 10 5 L 0 10 z",class:"arrow-head"})); defs.append(marker); root.append(defs);
+    for (const edge of layout.edges) {
+      const path=svgNode("path",{d:edge.path,class:`edge edge-${edge.kind}`,...(edge.kind==="because"?{"marker-end":`url(#diagram-arrow-${index})`}:{})});
+      if (edge.rule) path.append(svgNode("title",{},`Rule ${edge.rule}`));
+      root.append(path);
+    }
+    for (const node of layout.nodes) {
+      const group=svgNode("g",{class:`node node-${node.kind}`,transform:`translate(${node.x} ${node.y})`});
+      group.append(svgNode("title",{},`${NODE_WORD[node.kind] || node.kind}: ${node.label}${node.rule?`, by rule ${node.rule}`:""}${node.statement?`, statement ${node.statement}`:""}`));
+      group.append(svgNode("rect",{width:node.w,height:node.h,rx:node.kind==="individual"?16:6}));
+      const text=svgNode("text",{x:12,y:24});
+      node.lines.forEach((line,line_index)=>text.append(svgNode("tspan",{x:12,dy:line_index?16:0},line)));
+      for (const line of node.ruleLines) text.append(svgNode("tspan",{x:12,dy:16,class:"rule-line"},line));
+      group.append(text); root.append(group);
+    }
+    figure.append(caption,root);
+    return figure;
+  });
+  $("reading-diagram").replaceChildren(...figures);
+}
+function renderReading(value, routesTo, {questions=true}={}) {
+  request.view=value;
+  if (questions) renderQuestions(value.questions);
+  renderPlain(value.plain);
+  // Sentences the person is writing are kept until they apply them or load a goal; a reading never replaces them.
+  if (request.preciseEdited) $("precise-status").textContent="Your sentences are kept. The statement has changed since you began; Use this text replaces it with them.";
+  else { $("precise-text").value=value.precise.text; $("precise-status").textContent=""; }
+  $("precise-text").disabled=false; $("apply-precise").disabled=false;
+  $("formula-text").textContent=value.formula?.text || "";
+  $("formula-legend").replaceChildren(...Object.entries(value.formula?.legend || {}).flatMap(([symbol,meaning])=>[element("dt","mono",symbol),element("dd",null,meaning)]));
+  renderDiagrams(value.diagram,value.plain);
+  routeLine(value.route,routesTo);
+}
+function unreadable(error) {
+  request.view=null;
+  const message=`This statement cannot be read: ${errorMessage(error)}`;
+  $("plain-reading").replaceChildren(element("p","note",message));
+  $("reading-diagram").replaceChildren(element("p","note",message));
+  $("question-status").textContent=message;
+  $("route-line").replaceChildren(element("span","status-badge caution","Unreadable"),element("span","route-text"," Fix the notation, or answer the questions to write a new statement."));
+}
+function scheduleReading() { clearTimeout(request.timer); request.timer=setTimeout(refreshReading,400); }
+async function refreshReading() {
+  if (!state.exampleId) return;
+  const epoch=readingGate.next(); composeGate.next();
+  try {
+    const value=checkedReading(await api("/api/zal-reading",{method:"POST",body:{example_id:state.exampleId,zal_source:$("zal-source").value}}));
+    if (readingGate.accepts(epoch)) renderReading(value,null);
+  } catch(error) {
+    if (readingGate.accepts(epoch)) unreadable(error);
+  }
+}
+function replaceSource(text, message) {
+  $("zal-source").value=text;
+  clearComparison(); clearRun("The statement changed. Previous results no longer apply.");
+  $("source-state").textContent=message;
+  updateControls();
+}
+function composeFromAnswers() {
+  if (!state.exampleId || !request.inputs) return;
+  const answers={};
+  for (const {question,choose,inputs} of request.inputs) {
+    const chosen=inputs.filter(item=>item.input.checked).map(item=>item.option);
+    if (choose==="one" && chosen.length!==1) { $("question-status").textContent="Answer every question to write the statement."; return; }
+    answers[question]=choose==="one" ? chosen[0] : chosen;
+  }
+  return composeAnswers(answers,{questions:false});
+}
+async function composeAnswers(answers, {questions}) {
+  const epoch=composeGate.next(); readingGate.next();
+  request.answers=answers;
+  $("question-status").textContent="Writing the statement from your answers.";
+  try {
+    const result=await api("/api/zal-compose",{method:"POST",body:{example_id:state.exampleId,answers}});
+    if (!composeGate.accepts(epoch)) return;
+    const value=checkedReading(result.readings);
+    replaceSource(result.zal_source,"Statement written from your answers; not checked.");
+    renderReading(value,result.routes_to,{questions});
+    $("question-status").textContent="The exact statement was written from these answers; it is under Notation.";
+  } catch(error) {
+    if (composeGate.accepts(epoch)) $("question-status").textContent=`The answers were refused: ${errorMessage(error)}`;
+  }
+}
+function switchGoal(goal) {
+  const answers=request.answers;
+  $("example-select").value=goal;
+  loadExample();
+  if (answers) composeAnswers(answers,{questions:true});
+}
+async function applyPrecise() {
+  if (!state.exampleId) return;
+  const epoch=readingGate.next(); composeGate.next();
+  const text=$("precise-text").value;
+  $("precise-status").textContent="Reading your sentences.";
+  try {
+    const result=await api("/api/zal-precise",{method:"POST",body:{example_id:state.exampleId,text}});
+    if (!readingGate.accepts(epoch)) return;
+    const value=checkedReading(result.readings);
+    replaceSource(result.zal_source,"Statement written from Precise English; not checked.");
+    request.preciseEdited=$("precise-text").value!==text;  // sentences typed while these were read are kept
+    renderReading(value,null);
+    if (!request.preciseEdited) $("precise-status").textContent="Applied. The exact statement under Notation says the same.";
+  } catch(error) {
+    if (readingGate.accepts(epoch)) $("precise-status").textContent=`Not applied: ${errorMessage(error)}`;
+  }
 }
 function renderProgress(progress) {
   const p=checkedProgress(progress);
@@ -360,12 +586,12 @@ function exportWorkloadReport() {
 }
 const catalogueGate = new EpochGate();
 const UNIFIED_PAGE = 30;
-const unified = {view:null, ids:null, explanations:null, limit:UNIFIED_PAGE, syllabus:""};
+const unified = {view:null, loading:false, ids:null, explanations:null, limit:UNIFIED_PAGE, syllabus:"", gap:null};
 const KIND_ORDER = ["family","kernel","idiom","palette","recipe","goal","operator"];
 const KIND_LABEL = {goal:"Goal", operator:"Operator", recipe:"Recipe", family:"Family", kernel:"Kernel", idiom:"Idiom", palette:"Palette"};
 const KIND_PLURAL = {goal:"Goals", operator:"Operators", recipe:"Recipes", family:"Families", kernel:"Kernels", idiom:"Idioms", palette:"Palettes"};
-const EVIDENCE_LABEL = {"finite-checked":"Finite check", "example-agreement":"Example agreed", "solver-proved":"Solver check", "decoded-machine-checked":"Machine check", "abi-qualified":"ABI gate", "native-tested":"Native run", "measured":"Measured", "refuted":"Refuted", "not-established":"Not established", "stale":"Stale", "component-only":"Component"};
-// Mirrors catalogue.STRONG and catalogue.ESTABLISHED: only these items can count toward syllabus coverage, and only from entries with no failed established item.
+const EVIDENCE_LABEL = {"finite-checked":"Finite check", "example-agreement":"Example agreed", "solver-proved":"Solver check", "decoded-machine-checked":"Machine check", "abi-qualified":"ABI gate", "native-tested":"Native run", "vector-tested":"Vector test", "measured":"Measured", "refuted":"Refuted", "not-established":"Not established", "stale":"Stale", "component-only":"Component"};
+// Mirrors catalogue.STRONG and catalogue.ESTABLISHED: only these items can count toward syllabus coverage, and only from entries whose own check did not fail and that no check refuted.
 const STRONG_EVIDENCE = new Set(["finite-checked","solver-proved","decoded-machine-checked"]);
 const ESTABLISHED_BASIS = new Set(["rechecked-now","bound-record"]);
 const BASIS_LABEL = {"rechecked-now":"rechecked now", "bound-record":"bound record, verified now", "recorded":"recorded observation", "declared":"declared"};
@@ -407,7 +633,7 @@ function inspectProblem(problem) {
   $("matrix-inspector").textContent=`${problem.section} ${problem.problem}. ${verdictLabel(COVERAGE_LABEL[problem.status])}; ${entries}.`;
 }
 function renderCoverage(view) {
-  $("unified-coverage-note").textContent=`${view.coverage.denominator} problems from ${view.coverage.citation} A cell is checked when a tagged entry has finite, solver or machine evidence for its own scope, established during this load: rechecked now, or a record whose binding to the current bytes was verified now. An entry with any refuted, not established or stale check from this load counts for nothing (a negative control's expected refutation excepted). That does not mean the whole problem is solved.`;
+  $("unified-coverage-note").textContent=`${view.coverage.denominator} problems from ${view.coverage.citation} A cell is checked when a tagged entry has finite, solver or machine evidence for its own scope, established during this load: rechecked now, or a record whose binding to the current bytes was verified now. An entry counts for nothing when its own check from this load is refuted, not established or stale, or when any check from this load refuted it (a negative control's expected refutation excepted); a secondary check that is only stale or not established lowers its grade instead. That does not mean the whole problem is solved.`;
   const categories=[];
   for (const problem of view.coverage.problems) if (!categories.includes(problem.category)) categories.push(problem.category);
   const rows=categories.map(category=>{
@@ -452,26 +678,138 @@ function unifiedEntry(row) {
   if (row.summary) item.append(element("p","entry-summary",row.summary));
   if (unified.explanations?.has(row.id)) item.append(element("p","note",`Classes: ${Object.entries(unified.explanations.get(row.id)).map(([name,how])=>`${name} (${how})`).join(", ")}`));
   const meta=element("div","entry-meta");
+  meta.append(gradeMark(row));
   for (const evidence of row.evidence) meta.append(evidenceChip(evidence));
   const fact=entryFact(row);
   if (fact) meta.append(element("span","entry-fact",fact));
   if (row.syllabus.length) meta.append(element("span","syllabus-ref",`Syllabus ${row.syllabus.map(id=>id.replace(/^adm2-/,"")).join(", ")}`));
   item.append(meta);
   const details=element("details","disclosure");
-  const evidence=row.evidence.map(e=>`${EVIDENCE_LABEL[e.state] || e.state} (${BASIS_LABEL[e.basis] || e.basis}): ${e.scope}${e.reason?`\n  reason: ${e.reason}`:""}${e.recheck?`\n  recheck: ${e.recheck.join(" ")}`:""}`).join("\n");
+  const evidence=row.evidence.map(e=>`${e.check ? `${e.check}, ` : ""}${EVIDENCE_LABEL[e.state] || e.state} (${BASIS_LABEL[e.basis] || e.basis}): ${e.scope}${e.controls?`\n  caught: ${e.controls.caught}${e.controls.of===null?"":` of ${e.controls.of}`} ${e.controls.what}`:""}${e.reason?`\n  reason: ${e.reason}`:""}${e.recheck?`\n  recheck: ${e.recheck.join(" ")}`:""}`).join("\n");
   const further=(row.further_checks || []).map(f=>`${f.name}: ${f.command.join(" ")}\n  ${f.scope}`).join("\n");
-  details.append(element("summary",null,"Evidence, further checks and contract"),
+  details.append(element("summary",null,"Quality, evidence, further checks and contract"));
+  if (row.quality) details.append(qualityDetail(row.quality));
+  details.append(
     element("pre",null,`${evidence}${further?`\n\nFurther checks, not run in this listing:\n${further}`:""}\n\n${jsonText({contract:row.contract,links:row.links,sources:row.sources,dedup:row.dedup,ontology_classes:row.ontology_classes})}`));
   item.append(details); return item;
 }
+// Quality grades. A grade is read off the entry's own evidence by the server; the page only displays it.
+const GRADE_LABEL = ["not established","example","checked","tested","assured"];
+const CRITERION_LABEL = {"example":"Example agrees", "checked":"Checked", "can-fail":"Shown able to fail",
+  "independent-reference":"Independent reference", "second-method":"Second method", "calling-convention":"Calling convention",
+  "larger-tests":"Larger experiment",
+  "refuted":"Refuted as a negative control must be"};
+const GRADED_KINDS = ["goal","recipe","family","kernel","idiom","operator","palette"];
+function gradeMark(row) {
+  const grade=gradeOf(row);
+  const mark=element("span",`grade ${grade.graded?`grade-${grade.level}`:"grade-none"}`);
+  if (grade.graded) {
+    const steps=element("span","grade-steps");
+    steps.setAttribute?.("aria-hidden","true");
+    for (let step=1; step<=4; step+=1) steps.append(element("span",step<=grade.level?"step on":"step"));
+    mark.append(steps,element("span",null,capitalise(grade.name)),element("span","visually-hidden",`, quality level ${grade.level} of 4`));
+  } else {
+    mark.append(element("span",null,capitalise(grade.name)));
+  }
+  return mark;
+}
+function qualityDetail(quality) {
+  const block=element("div","quality-detail");
+  const graded=quality.level!==null;
+  block.append(element("p","quality-line",graded ? `Quality: ${capitalise(quality.name)}, level ${quality.level} of 4. ${quality.meaning || ""}` : `Not graded: ${quality.detail || quality.name}`));
+  if (quality.blocked_by) block.append(element("p","notice error",`Blocked: ${quality.blocked_by}`));
+  const list=element("ul","criteria");
+  for (const item of quality.criteria) {
+    const state=item.met===true?"met":item.met===false?"unmet":"na";
+    const row=element("li",`criterion ${state}`);
+    row.append(element("span","criterion-mark",{met:"Met",unmet:"Not met",na:"Not applicable"}[state]),
+      element("span","criterion-name",CRITERION_LABEL[item.id] || item.id),element("span","criterion-detail",item.detail));
+    list.append(row);
+  }
+  if (quality.criteria.length) block.append(list);
+  if (quality.next?.action) block.append(element("p","note",`Next step: ${quality.next.action}.`));
+  if (quality.speed) block.append(element("p","note",`Speed: ${quality.speed.status.replace("-"," ")}. ${quality.speed.detail}.`));
+  return block;
+}
+function renderQuality(view) {
+  const summary=view.summary, counts={};
+  for (const row of view.entries) {
+    const grade=gradeOf(row), key=grade.graded?String(grade.level):"ungraded";
+    counts[row.kind]=counts[row.kind] || {};
+    counts[row.kind][key]=(counts[row.kind][key] || 0)+1;
+  }
+  const columns=[...[4,3,2,1,0].map(level=>({key:String(level),label:capitalise(GRADE_LABEL[level])})),{key:"ungraded",label:"Not graded"}];
+  const head=element("thead"), headRow=element("tr");
+  headRow.append(element("th",null,"Kind"),...columns.map(column=>{const cell=element("th",null,column.label);cell.scope="col";return cell;}));
+  head.append(headRow);
+  const body=element("tbody");
+  for (const kind of GRADED_KINDS.filter(kind=>counts[kind])) {
+    const row=element("tr"), name=element("th",null,KIND_PLURAL[kind]);
+    name.scope="row"; row.append(name);
+    for (const column of columns) {
+      const value=counts[kind][column.key] || 0, cell=element("td",`grade-cell level-${column.key}`);
+      if (value) {
+        const button=element("button","grade-count",String(value));
+        button.type="button";
+        button.setAttribute?.("aria-label",`${value} ${KIND_PLURAL[kind].toLowerCase()} ${column.key==="ungraded"?"not graded":`at level ${column.key}, ${GRADE_LABEL[Number(column.key)]}`}: list them`);
+        button.addEventListener("click",()=>{ $("unified-kind").value=kind; $("unified-grade").value=column.key; unified.gap=null; resetUnifiedLimit(); renderUnified(); $("unified-status").scrollIntoView?.({block:"nearest"}); });
+        cell.append(button);
+      } else {
+        cell.append(element("span","grade-zero","0"));
+      }
+      row.append(cell);
+    }
+    body.append(row);
+  }
+  $("grade-table").replaceChildren(element("caption","visually-hidden","Entries by kind and quality level"),head,body);
+  $("gap-list").replaceChildren(...(summary.quality_gaps || []).map(gap=>{
+    const item=element("li","gap"), button=element("button","gap-button");
+    button.type="button";
+    button.append(element("span","gap-count",String(gap.count)),
+      element("span","gap-what",`${KIND_PLURAL[gap.kind] || gap.kind}: ${(CRITERION_LABEL[gap.criterion] || gap.criterion).toLowerCase()}`),
+      element("span","gap-action",gap.action ? capitalise(gap.action) : ""));
+    button.addEventListener("click",()=>{ unified.gap={kind:gap.kind,criterion:gap.criterion,action:gap.action}; $("unified-kind").value=gap.kind; $("unified-grade").value=""; resetUnifiedLimit(); renderUnified(); $("unified-status").scrollIntoView?.({block:"nearest"}); });
+    item.append(button); return item;
+  }));
+  $("grade-key").replaceChildren(...(view.quality_levels || []).flatMap(level=>[element("dt",null,`${level.level}. ${capitalise(level.name)}`),element("dd",null,level.meaning)]));
+}
+const DEFECT_BADGE = {fixed:"positive", contained:"contained", open:"caution"};
+function renderDefects(log) {
+  let checked;
+  try { checked=checkedDefectLog(log); } catch(error) { $("defect-status").textContent=errorMessage(error); $("defect-list").replaceChildren(); return; }
+  const metrics=checked.metrics || {}, status=metrics.by_status || {};
+  $("defect-summary").replaceChildren(tallyItem("Records",checked.records.length),tallyItem("Fixed",status.fixed || 0),
+    tallyItem("Contained",status.contained || 0),tallyItem("Open",status.open || 0),
+    tallyItem("Found after development",(metrics.escapes || []).length),tallyItem("Without a guarding test",(metrics.unguarded || []).length));
+  const filter=$("defect-filter").value;
+  const records=checked.records.filter(record=>!filter || record.status===filter);
+  $("defect-status").textContent=`${records.length} of ${checked.records.length} records${filter?`, ${filter}`:""}. Every guarding test named here exists and runs; acceptance checks it.`;
+  $("defect-list").replaceChildren(...records.map(record=>{
+    const item=element("li","defect"), head=element("div","defect-head");
+    head.append(element("span",`status-badge ${DEFECT_BADGE[record.status] || "neutral"}`,capitalise(record.status)),
+      element("h3",null,record.title),element("span","mono entry-id",record.id));
+    const meta=element("p","defect-meta",`${capitalise(record.kind)}, ${record.severity} severity, ${record.category.replace(/-/g," ")}. Found by ${record.found_by} (${record.found_in}), ${record.found}.`);
+    const details=element("details","disclosure"), facts=element("dl","readout");
+    details.append(element("summary",null,"Cause, escape, containment and guards"));
+    for (const [label,value] of [["Symptom",record.symptom],["Root cause",record.root_cause],["Why it escaped",record.escape_cause],
+                                 ["Containment",record.containment],["Process change",record.process_fix],
+                                 ["Guarded by",record.guarded_by.length?record.guarded_by.join("\n"):"No guarding test yet"],
+                                 ["Fixed in",record.fixed_in?`${record.fixed_in}${record.commit?`, commit ${record.commit}`:""}`:null]]) {
+      if (value) facts.append(element("dt",null,label),element("dd",label==="Guarded by"?"mono":null,value));
+    }
+    details.append(facts);
+    item.append(head,meta,details); return item;
+  }));
+}
 function renderUnified() {
   if (!unified.view) return;
-  const rows=filterCatalogue(unified.view.entries,{kind:$("unified-kind").value,text:$("unified-filter").value,ids:unified.ids,syllabus:unified.syllabus})
+  const rows=filterCatalogue(unified.view.entries,{kind:$("unified-kind").value,text:$("unified-filter").value,ids:unified.ids,syllabus:unified.syllabus,grade:$("unified-grade").value,gap:unified.gap})
     .sort((left,right)=>KIND_ORDER.indexOf(left.kind)-KIND_ORDER.indexOf(right.kind));
   const shown=rows.slice(0,unified.limit);
   const filters=[];
   if (unified.ids) filters.push("matching the ZAL classification");
   if (unified.syllabus) filters.push(`tagged ${unified.syllabus.replace(/^adm2-/,"")}`);
+  if (unified.gap) filters.push(`held back by ${(CRITERION_LABEL[unified.gap.criterion] || unified.gap.criterion).toLowerCase()}`);
   $("unified-status").textContent=`${rows.length} of ${unified.view.entries.length} entries${filters.length?` ${filters.join(" and ")}`:""}${rows.length>shown.length?`; showing ${shown.length}`:""}.`;
   $("unified-list").replaceChildren(...shown.map(unifiedEntry));
   $("unified-more").hidden=rows.length<=shown.length;
@@ -487,8 +825,11 @@ async function loadUnifiedCatalogue() {
     const kinds=KIND_ORDER.filter(kind=>view.summary.by_kind[kind]);
     $("unified-kind").replaceChildren(element("option",null,"All kinds"),...kinds.map(kind=>{const option=element("option",null,`${KIND_PLURAL[kind]} (${view.summary.by_kind[kind]})`);option.value=kind;return option;}));
     $("unified-kind").firstChild.value="";
-    renderUnifiedSummary(view); renderCoverage(view); renderUnified();
-    for (const id of ["unified-kind","unified-filter","unified-classes","unified-query","unified-clear"]) $(id).disabled=false;
+    $("unified-grade").replaceChildren(element("option",null,"All grades"),...[4,3,2,1,0].map(level=>{const option=element("option",null,capitalise(GRADE_LABEL[level]));option.value=String(level);return option;}),
+      Object.assign(element("option",null,"Not graded"),{value:"ungraded"}));
+    $("unified-grade").firstChild.value="";
+    renderUnifiedSummary(view); renderQuality(view); renderCoverage(view); renderUnified(); renderDefects(view.defects);
+    for (const id of ["unified-kind","unified-grade","unified-filter","unified-classes","unified-query","unified-clear","defect-filter"]) $(id).disabled=false;
   } catch(error) {
     if (!catalogueGate.accepts(epoch)) return;
     unified.view=null;
@@ -515,8 +856,8 @@ async function queryUnifiedCatalogue() {
   }
 }
 function clearUnifiedQuery() {
-  catalogueGate.next(); unified.ids=null; unified.explanations=null; unified.syllabus="";
-  $("unified-classes").value=""; $("unified-filter").value=""; $("unified-kind").value="";
+  catalogueGate.next(); unified.ids=null; unified.explanations=null; unified.syllabus=""; unified.gap=null;
+  $("unified-classes").value=""; $("unified-filter").value=""; $("unified-kind").value=""; $("unified-grade").value="";
   resetUnifiedLimit(); if (unified.view) renderCoverage(unified.view); renderUnified();
 }
 const VIEWS=["workbench","catalogue","evidence"];
@@ -527,7 +868,15 @@ function showView(name) {
     const link=$(`nav-${item}`);
     if (item===view) link.setAttribute?.("aria-current","page"); else link.removeAttribute?.("aria-current");
   }
+  if (view!=="workbench") ensureUnifiedCatalogue();
   return view;
+}
+// The catalogue is rechecked when one of its views is first shown, not at startup: the local server answers one
+// request at a time, so a recheck of several seconds would otherwise hold back every reading of the request.
+function ensureUnifiedCatalogue() {
+  if (!state.bootstrap || unified.loading || unified.view) return;
+  unified.loading=true;
+  loadUnifiedCatalogue().finally(()=>{ unified.loading=false; });
 }
 function hashView() { return (globalThis.location?.hash || "").replace(/^#/,""); }
 async function initialize() {
@@ -547,7 +896,7 @@ async function initialize() {
     for (const id of ["example-select","load-example","zal-source","candidate-select","candidate-budget","receipt-file","catalogue-filter","load-workload"]) $(id).disabled=false;
     if (Array.isArray(data.scope)) renderScope(data.scope);
     $("connection-status").textContent="Local backend connected"; $("connection-status").className="connection connected";
-    renderCatalogue(); loadExample(); loadUnifiedCatalogue();
+    renderCatalogue(); loadExample(); showView(hashView());
   } catch(error) {
     $("connection-status").textContent="Local backend unavailable"; $("connection-status").className="connection offline";
     pageError(`Could not initialize the workbench: ${errorMessage(error)} Start the supplied local server, then reload this page.`);
@@ -555,11 +904,25 @@ async function initialize() {
 }
 $("load-example").addEventListener("click",loadExample);
 $("example-select").addEventListener("change",()=>{
+  readingGate.next(); composeGate.next();
   clearComparison();
   clearRun("Example selection changed. Load it before starting another search.");
   state.exampleId=null; $("source-state").textContent="Selection changed; press Load to replace the editor."; updateControls();
 });
-$("zal-source").addEventListener("input",()=>{clearComparison();clearRun("Source edited. Previous results no longer apply to this editor state.");$("source-state").textContent="Edited source; not checked.";});
+$("zal-source").addEventListener("input",()=>{
+  // Typing makes every reading, composition or Precise English response still in flight stale at once, so a late
+  // response can never replace what the person is writing.
+  readingGate.next(); composeGate.next();
+  clearComparison();clearRun("Source edited. Previous results no longer apply to this editor state.");$("source-state").textContent="Edited source; not checked.";scheduleReading();
+});
+for (const tab of TABS) $(`tab-${tab}`).addEventListener("click",()=>selectTab(tab));
+for (const tab of TABS) $(`tab-${tab}`).addEventListener("keydown",tabKeys);
+$("apply-precise").addEventListener("click",applyPrecise);
+$("precise-text").addEventListener("input",()=>{ request.preciseEdited=true; $("precise-status").textContent="Edited. Use this text to replace the statement with these sentences."; });
+let resizeTimer=null;
+globalThis.addEventListener?.("resize",()=>{ clearTimeout(resizeTimer); resizeTimer=setTimeout(()=>{ if (request.view && !$("panel-diagram").hidden) renderDiagrams(request.view.diagram,request.view.plain); },150); });
+$("unified-grade").addEventListener("change",()=>{unified.gap=null;resetUnifiedLimit();renderUnified();});
+$("defect-filter").addEventListener("change",()=>renderDefects(unified.view?.defects));
 $("candidate-select").addEventListener("change",()=>clearRun("Search settings changed. Run a new bounded check."));
 $("candidate-budget").addEventListener("input",()=>clearRun("Search settings changed. Run a new bounded check."));
 $("start-search").addEventListener("click",startSearch);

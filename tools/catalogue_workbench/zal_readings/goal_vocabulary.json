@@ -1,0 +1,26 @@
+{
+ "schema": "zal.ontology-vocabulary/1",
+ "description": "Phrases for the routing ontology of the four registered goals. They change how the ontology reads, not what it means.",
+ "classes": {
+  "FiniteSequenceQuery": "is a query over a finite sequence",
+  "FiniteSequenceBatch": "is a batch of queries over a finite sequence",
+  "FiniteGraphQueryBatch": "is a batch of queries over a finite graph",
+  "BatchLowerBoundsGoal": "asks for the lower bound of every query",
+  "GraphReachabilityGoal": "asks for reachability between the queried vertices",
+  "NeedsQueryOrderPreservation": "must answer in the original query order",
+  "NeedsVertexMapping": "needs a vertex mapping",
+  "ExactIntegers": "works on exact integers",
+  "MembershipGoal": "asks whether the key is present",
+  "FirstOriginalIndexGoal": "asks for the first original position of the key",
+  "NeedsSearch": "needs a search",
+  "RequiresSorted": "requires sorted input",
+  "PreservesOriginalIndex": "keeps original positions",
+  "NeedsOriginalIndex": "needs original positions"
+ },
+ "properties": {},
+ "individuals": {
+  "request": "the request",
+  "binary-search": "binary search",
+  "indexed-sort": "the indexed sort"
+ }
+}

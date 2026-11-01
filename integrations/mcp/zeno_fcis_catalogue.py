@@ -59,7 +59,8 @@ def _checked(value, schema):
 
 
 def catalogue_summary() -> dict[str, Any]:
-    """Counts by kind, evidence state, evidence basis and target, syllabus coverage totals and source status.
+    """Counts by kind, evidence state, evidence basis, target and quality grade, the unmet grade criteria most
+    frequent first, the defect log status, syllabus coverage totals and source status.
 
     Every count comes from evidence re-established during the call (rechecked now, or a record whose binding to the
     current bytes was verified now)."""
@@ -72,8 +73,8 @@ def catalogue_coverage() -> dict[str, Any]:
 
 
 def catalogue_entry(entry_id: str) -> dict[str, Any]:
-    """One index entry with every check rerun live now: contract, evidence with its basis, further checks,
-    syllabus, sources and dedup scope."""
+    """One index entry with every check rerun live now: contract, evidence with its check and basis, quality grade
+    with the criteria behind it, further checks, syllabus, sources and dedup scope."""
     if not isinstance(entry_id, str) or not ENTRY_ID.fullmatch(entry_id):
         raise CatalogueToolError("Use an exact entry id such as kernel:abs-x86 from catalogue_query.")
     return _checked(_run(["show", "--id", entry_id], accept=(0,))[0], "zeno-fcis/catalogue-entry/1")
@@ -101,6 +102,13 @@ def catalogue_recheck(entry_id: str) -> dict[str, Any]:
     return _checked(value, "zeno-fcis/catalogue-recheck/1")
 
 
+def catalogue_defects() -> dict[str, Any]:
+    """The defect log: each defect or process gap with its cause, why earlier checks missed it, its containment,
+    the process change and the tests that guard it, validated, with counts and the open and unguarded records."""
+    value, _ = _run(["defects"], timeout=120, accept=(0, 1))
+    return _checked(value, "zeno-fcis/catalogue-defects/1")
+
+
 def workbench_search(goal: str, max_candidates: int = 32) -> dict[str, Any]:
     """Bounded finite search for one registered goal, routed by the in-tree ZAL frontend and checked case by case."""
     if goal not in GOALS:
@@ -114,4 +122,4 @@ def workbench_search(goal: str, max_candidates: int = 32) -> dict[str, Any]:
 
 
 TOOLS = (catalogue_summary, catalogue_coverage, catalogue_entry, catalogue_query, catalogue_recheck,
-         workbench_search)
+         catalogue_defects, workbench_search)

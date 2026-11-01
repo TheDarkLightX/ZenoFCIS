@@ -13,6 +13,8 @@ The catalogue workbench is an experimental 2.8 tool for three related jobs:
 - **Measure machine kernels against the compiler.** A recorder times each checked x86 kernel against GCC's `-O2`
   code for the same expression under the frozen paired-ratio protocol, with controls that decide whether the host
   is calibrated enough to read the results at all.
+- **Grade quality and learn from defects.** Every verified entry carries a quality grade read off its own evidence,
+  and a defect log records what went wrong, why the earlier checks missed it and which tests now guard it.
 
 It is not a released API, a general synthesis engine, a proof system or an admission authority. Every result and
 index entry carries `authority: none`. Python 3.11 or newer with the standard library runs the workbench; the
@@ -33,6 +35,7 @@ python3 -B tools/catalogue_workbench/cli.py recheck --id kernel:abs-x86     # al
 python3 -B tools/catalogue_workbench/cli.py search --goal first-original-index --receipt-out receipt.json
 python3 -B tools/catalogue_workbench/cli.py replay --receipt receipt.json
 python3 -B tools/catalogue_workbench/cli.py record-checks --verify          # rerun every recorded slow check
+python3 -B tools/catalogue_workbench/cli.py defects                         # validate and summarise the defect log
 ```
 
 `--receipt-out` and `record-checks --out` refuse to replace an existing file. Exit codes follow the shared
@@ -42,13 +45,14 @@ for bad usage and 65 for a refused input or stale source. A tool failure is neve
 
 The web page binds only to `127.0.0.1`, requires a per-session token for every POST, checks Host and Origin, and
 serves a strict content security policy with no external scripts or fonts. It has three views: **Workbench**
-(contract, result, receipts and the search-guidance comparison), **Catalogue** (counts, the syllabus coverage
-matrix, filters and the index) and **Evidence** (the workload report, fixed recipe examples and the primitives of
-the loaded goal). Do not expose it beyond the local machine.
+(the request, read and written as questions, a plain reading, a drawing or the exact notation; the result,
+receipts and the search-guidance comparison), **Catalogue** (counts, quality grades with what holds entries back,
+the syllabus coverage matrix, filters and the index) and **Evidence** (the workload report, the defect log, fixed
+recipe examples and the primitives of the loaded goal). Do not expose it beyond the local machine.
 
 The same operations are available as read-only MCP tools in the ZenoFCIS MCP server
 (`integrations/mcp/zeno_fcis_synthesis.py`): `catalogue_summary`, `catalogue_coverage`, `catalogue_entry`,
-`catalogue_query`, `catalogue_recheck` and `workbench_search`. Each runs the CLI above in its own process group with
+`catalogue_query`, `catalogue_recheck`, `catalogue_defects` and `workbench_search`. Each runs the CLI above in its own process group with
 a time limit; at the limit the whole group is stopped, so no check keeps running after the tool has answered.
 
 ## Authority boundaries
@@ -106,6 +110,26 @@ python3 -B tools/catalogue_workbench/evaluation/summarize_findings.py
 python3 -B tools/catalogue_workbench/evaluation/publish_summary.py
 ```
 
+## Reading and stating a request
+
+A person does not need the notation to state a request. The Workbench view offers four views of the one ZAL
+statement, from `zal_notation.ontology_readings` (see [ontology readings](zal/ONTOLOGY_READINGS.md)):
+
+- **Questions.** Three closed questions: what the request works on, what it should answer, and whether all values
+  are exact integers. The answers add the request's facts to the goal's registered routing ontology and the exact
+  statement is written from them. "Not sure" is an answer: the route is then reported as not established, never
+  guessed. Answers that fit another goal say so and offer to switch.
+- **Plain reading.** What each thing the statement mentions is, what follows and why, with the rule each
+  conclusion uses. Its **Precise English** form is editable: every sentence is one statement in words, and a
+  sentence that is unknown or could be read two ways is refused.
+- **Diagram.** One drawing per thing: what is stated, then each conclusion, joined to the premises it rests on.
+- **Notation.** The exact statement the checker reads.
+
+These views only read and write the statement. A search parses and classifies it again with the bound frontend,
+and the route line under the views reports what that check says. Phrases for the goal ontology are in
+`tools/catalogue_workbench/zal_readings/goal_vocabulary.json` and the questions in `goal_questions.json`; neither is
+part of the source identity, because nothing they produce is evidence.
+
 ## HTTP routes
 
 | Route | Purpose |
@@ -119,6 +143,9 @@ python3 -B tools/catalogue_workbench/evaluation/publish_summary.py
 | `GET /api/workload-report` | The source-bound workload report, refused when stale |
 | `GET /api/catalogue` | The unified index with counts and syllabus coverage, re-established for this request |
 | `POST /api/catalogue-query` | Exactly `{classes, kind}`; ZAL-derived class filtering |
+| `POST /api/zal-reading` | Exactly `{example_id, zal_source}`; every reading of a statement, the answers it states and its route |
+| `POST /api/zal-compose` | Exactly `{example_id, answers}`; the exact statement the answers state, its readings and the goals it routes to |
+| `POST /api/zal-precise` | Exactly `{example_id, text}`; the exact statement a Precise English text states, with its readings |
 
 One worker runs jobs, at most 16 are retained, and requests are strict JSON of at most 128 KiB (ZAL source at most
 16 KiB). Replay, recipe examples and the catalogue view run in the request handler: the catalogue view takes a few
@@ -140,6 +167,7 @@ syllabus tags, sources and its deduplication scope.
 | Machine check | Exact bytes decoded and checked equivalent under the registered ISA model for all inputs |
 | ABI gate | Calling-convention obligations A-01 to A-07 hold for the exact bytes |
 | Native run | Executed on this host for the stated vectors; host-scoped, not a proof |
+| Vector test | Both sides evaluated with exact integer arithmetic on the stated vectors; a test, not a proof |
 | Measured | An observation at a stated budget, host or date; rerunning gives a new observation, not a proof |
 | Refuted | A concrete counterexample exists: a negative control, or a recheck that found one |
 | Not established | The check ran and did not establish the property (unknown, inconclusive or refused) |
@@ -149,19 +177,25 @@ syllabus tags, sources and its deduplication scope.
 Each item also names its **basis**:
 
 - **Rechecked now**: the check ran during this request. Every listing reruns the decoded-machine check of every
-  kernel (about two seconds for the whole library), every fixed recipe example and a bounded search for each
-  built-in goal.
+  kernel (about two seconds for the whole library) and the six planted wrong kernels, every fixed recipe example, a
+  bounded search for each built-in goal, for every goal an unpruned scan of all its typed plans against
+  separately written observation specifications (`independent_oracle.py`, under two seconds for all four), and the
+  64-bit vector test of every identity (about 1.5 s for all 115).
 - **Bound record, verified now**: a recorded result whose binding was verified during this request. In a listing
-  the plugin goals use the workload report, and a goal is a finite check only when the report records at least one
-  plan qualified on the registered host domain and every qualified plan found equivalent; otherwise it is not
-  established. The slow checks (recipe finite checks, about 2 s; family finite checks, about
-  35 s; idiom solver and small-width checks, about 55 s) are kept in `tools/catalogue_workbench/catalogue/
-  check_record.json`, which binds each result to the SHA-256 of every file that check read and, for idioms, to the
-  Z3 version. One changed byte, checker file or solver version makes that item stale. The record is made in a
-  fresh Python process that loads every checker module from its source file and notes the bytes it loaded, so a
-  checker file that changes on disk after that process loaded it no longer matches what ran and refuses the
-  record. A listing uses a recorded result only for files the check itself would admit: a symlinked file or source
-  directory makes the item stale, as the live check refuses it.
+  the plugin goals use the workload report, including its frozen larger experiment, and a goal is a finite check
+  only when the report records at least one plan qualified on the registered host domain and every qualified plan
+  found equivalent; otherwise it is not established. The slow checks are kept in
+  `tools/catalogue_workbench/catalogue/check_record.json`: recipe finite checks, family finite checks, idiom solver
+  and small-width checks, and each kernel's calling-convention obligations and native run. Recording them all took
+  about 145 s on the development host. The record binds each result to the SHA-256 of every file that check read
+  and, for idioms and kernels, to the Z3 version; a kernel's shared inputs are every file of
+  `tools/machine_code/` and `tools/machine_qualification/abi.py`. One changed byte, checker file or solver version
+  makes that item stale. The record is made in a fresh Python process that loads every checker module from its
+  source file and notes the bytes it loaded, so a checker file that changes on disk after that process loaded it
+  no longer matches what ran and refuses the record; a machine-code file that no kernel check imports is bound by
+  its digest alone. A native run is compared by `record-checks --verify` only on an x86-64 Linux host, and a
+  listing shows the run recorded on the recording host. A listing uses a recorded result only for files the check
+  itself would admit: a symlinked file or source directory makes the item stale, as the live check refuses it.
 - **Recorded observation**: a measurement (palette effectiveness, paired timing); it is never correctness evidence.
   A palette file must pass the palette tool's own reading and validation, including each outcome's status against
   its found and library costs, or the file is refused. When a library entry's cost has changed since the
@@ -175,12 +209,17 @@ Each item also names its **basis**:
   since, or "not recorded" for a timing summary that predates those fields.
 - **Declared**: what a component is, not evidence that it is correct.
 
+Every item names the check that produced it (`decoded`, `finite`, `solver-64`, `native` and so on), and an item
+whose check caught planted or known-wrong cases in the same run carries them as `controls`: mutants refuted,
+planted wrong kernels refuted, negative-control idioms refuted, or candidate plans refuted on an observation.
+
 `show --id ID` reruns one entry's checks live (the recorded ones included, and a plugin goal's bounded search
-instead of its workload report) and adds a kernel's calling-convention obligations; `recheck --id ID` also runs an
-x86 kernel natively. `record-checks --verify` reruns every recorded
+instead of its workload report) and adds a kernel's calling-convention obligations, showing its recorded native
+run; `recheck --id ID` also runs an x86 kernel natively. A recorded observation such as paired timing is reported
+by `recheck` but never decides its status. `record-checks --verify` reruns every recorded
 check and requires the committed record to match it exactly, input digests and results alike; the acceptance
-scenario runs it. After reviewing a change to a recipe, family or idiom, or to their checkers, write a new record
-with `record-checks --out NEW_FILE` and replace the committed one.
+scenario runs it. After reviewing a change to a recipe, family, idiom or kernel, or to their checkers, write a new
+record with `record-checks --out NEW_FILE` and replace the committed one.
 
 A source that cannot be read is reported in the source status, file by file where possible: a malformed or
 symlinked kernel file, a palette its own validator refuses and a malformed or contradictory timing summary are each
@@ -192,11 +231,15 @@ a reason that names that kernel file.
 (Springer, 2008), serve as the declared denominator. Only problem names and section numbers are used. A problem is
 *checked* when at least one tagged entry has finite, solver or machine evidence for its own stated scope that was
 rechecked now or bound to the current bytes; *example only* when only a fixed example agreed; and *missing*
-otherwise. Stale, refuted, measured and declared items never count, and an entry with any refuted, not established
-or stale item that was rechecked now or bound to a record counts for nothing, even when another of its items passed:
-an identity whose 64-bit check fails is not rescued by its small-width check, nor a recipe whose fixture fails by
-its recorded finite check. A negative control's expected refutation is its passing result. A checked cell never
-means the whole problem is solved in general.
+otherwise. Stale, refuted, measured and declared items never count. An entry counts for nothing when an item of its
+own check (the goal's search or evaluation, the finite check, the fixture, the decoded-machine check or the 64-bit
+solver check) that was rechecked now or bound to a record is refuted, not established or stale, or when any such
+item of any check is refuted, even when another of its items passed: an identity whose 64-bit check fails is not
+rescued by its small-width check, nor a recipe whose fixture fails by its recorded finite check. A secondary check
+that is only stale or not established (a kernel's calling-convention record or native run, a goal's independent
+scan or larger experiment, an idiom's vector or small-width test) does not remove an entry whose own check passed;
+it lowers the entry's grade instead. A negative control's expected refutation is its passing result. A checked cell
+never means the whole problem is solved in general.
 
 **Filtering by meaning.** `query` builds a small ontology from the entries' asserted classes and a few vocabulary
 axioms (for example, every `WeightedGraphInput` is a `GraphInput`), classifies it with the in-tree ZAL classifier,
@@ -205,12 +248,72 @@ asserted or derived. An entry that does not match lacks a derivable fact, which 
 Kernels are classed `SignedModular64` or `UnsignedModular64` by the comparisons and shifts in their specification,
 and both when it uses neither. A query reads only vocabulary and returns no evidence.
 
+### Quality grades
+
+Each verified entry carries a grade read off its own evidence by `catalogue/quality.py`, so anyone can audit it
+against what the entry shows. Only evidence rechecked now or bound to the current bytes counts, and each level
+adds criteria to the one below:
+
+| Level | Name | What it needs |
+| ---: | --- | --- |
+| 0 | Not established | Nothing current supports the claim, or a check found a counterexample |
+| 1 | Example | A fixed example agrees; nothing exhaustive or proved |
+| 2 | Checked | The claim is checked exhaustively over its finite domain, or proved by a solver, for its stated scope |
+| 3 | Tested | The same check caught planted or known-wrong cases in the same run, against a reference not written with the implementation |
+| 4 | Assured | A second method that executes the claim with separately written code agrees, and integration obligations hold |
+
+The levels follow quality engineering. A check counts as a gauge only once it has been seen to detect a defect,
+and a second method guards against an error shared by an implementation and its check. A second method must
+execute the claim itself, on the same statement, with code the first check does not use; each criterion's detail
+says what the two still share.
+
+| Kind | Shown able to fail by | Second method |
+| --- | --- | --- |
+| Goal | Candidate plans refuted on an observation (precondition refusals do not count) | None yet. The unpruned scan rechecks every answer against separately written specifications, which makes the reference independent (level 3), but it runs the same plans on the same cases with the same evaluator, so goals stop at level 3 |
+| Recipe | Its planted mutant | None yet: its reference ships in the same module, so recipes stop at level 2 |
+| Family | Every planted mutant | None yet: one exhaustive comparison, so families stop at level 3 |
+| Kernel | The planted wrong kernel of its own checker profile and instruction set, refuted with a counterexample in the same call | Native execution of the exact bytes against an integer evaluator, plus the calling-convention obligations; x86-64 only |
+| Idiom | Every negative-control idiom | A 64-bit vector test: both sides of every instance evaluated with exact integers on edge words and fixed pseudo-random words, at least 16 admitted inputs per instance |
+
+A plugin goal also needs its frozen larger experiment to agree before level 3: a run in which an intended plan
+disagrees with the reference or changes its input refutes the goal. `show` reruns a plugin goal's search instead of
+reading its workload report, so the larger experiment is not read there and the grade it shows stops at level 2. A goal whose check qualified no plan is not
+established. For an idiom with a narrow precondition, the solver proposes inputs from the precondition alone; the
+concrete evaluator decides again whether each is admitted and compares the two sides, so the solver never decides
+the comparison. The small-width check is still listed, as evidence about a smaller related statement, and a
+small-width check over no assignments is not established.
+
+Composition operators (components), palettes (measured search grammars) and negative controls (which must be
+refuted) are not graded on this ladder. Speed is a separate kernel attribute, read per timing mode: a mode is
+`withheld` until its own null control and planted slowdown both pass on the timing host. A grade ranks nothing,
+grants no authority and says nothing about usefulness. The summary lists the unmet criteria that hold entries
+back, most frequent first; the web view links each to its entries. Making a check's controls survive lowers every
+grade that relied on it, which the tests exercise.
+
+### Defect log
+
+`tools/catalogue_workbench/catalogue/defect_log.json` records each defect and process gap of the workbench and its
+libraries: its symptom, its root cause, why the earlier checks missed it, its containment, the process change and
+the tests that guard it. `cli.py defects` validates it: every field is present and well typed, closed fields take
+listed values, a fixed defect names at least one guarding test, and every named test is one a runner executes (a
+test function or method in a test file, in a class with a base class, not skipped unconditionally; for
+JavaScript, a `test(...)` call that starts a line). Malformed records are reported, never raised. The acceptance
+scenario runs it, so renaming, deleting or skipping a guarding test fails acceptance until the log is updated. The
+summary reports counts by status, category and the stage that found each record, the defects found after
+development (escapes) and the records without a guard. When a defect is fixed in one place, the same fault is
+looked for wherever the same pattern occurs, and what that search finds is logged too.
+
+The page's request handling has its own tests, `tests/test_browser_requests.py`, which drive Chromium wherever
+Playwright and its browser are installed: a response held until the person has typed must never replace what they
+typed, and the catalogue is rechecked only when one of its views is shown, so a recheck of several seconds never
+holds back the readings of a request on the one-request-at-a-time local server.
+
 ## Libraries
 
 ### Machine-code kernels
 
 The register-kernel library in `test-data/machine-code/kernels/` keeps each checked kernel with the exact problem
-and palette it was checked against. 2.7.0 held 20 entries; the 2.8 tree holds 66, 36 for x86-64 and 30 for RV64I
+and palette it was checked against. 2.7.0 held 20 entries; the 2.8 tree holds 114, 61 for x86-64 and 53 for RV64I
 (the memory and 256-bit kernels keep their own directories). The additions are:
 
 - the Hacker's Delight problems of the Brahma benchmark (Gulwani, Jha, Tiwari and Venkatesan, *Synthesis of
@@ -220,6 +323,12 @@ and palette it was checked against. 2.7.0 held 20 entries; the 2.8 tree holds 66
 - RV64I versions of earlier x86-only problems, including 128-bit subtraction, minimum and maximum, and signed
   saturating addition and subtraction (see `test-data/machine-code/rv64i-ports/README.md`; the packed 16-bit add
   and the zero-byte mask ran out of search budget and stay x86-only);
+- 48 kernels on both targets for 64-bit arithmetic and for operations that realize identities of the idiom
+  catalogue: checked add and subtract with an overflow or borrow word, minimum, clamps, absolute differences,
+  overflow-free signed averages, 128-bit comparison and negation, add and subtract with carry or borrow in and
+  out, three-way compares, conditional negation and the zero-byte test, among others. Each problem states the
+  operation's meaning; 46 are proposals, and the two signed minimums were found by exact search over the
+  compare-and-select family palettes;
 - cheaper kernels for entries made earlier in this cycle, found by the family palettes below or, for
   `nlz-equal-x86`, by following GCC's instruction choice for the same expression:
 
@@ -234,14 +343,14 @@ and palette it was checked against. 2.7.0 held 20 entries; the 2.8 tree holds 66
 | `saturating-add-sbb-x86` (new) | | 10 bytes, 3 instructions | `add`, `sbb`, `or`; the 13-byte 2.7 entry stays |
 | `nlz-equal-x86` | 23 bytes, 7 instructions | 20 bytes, 6 instructions | `setae` instead of `setbe`, as in GCC's code |
 
-**How the bytes were found.** Each entry records its route, `search` or `proposal`. Of the 46 entries added in
+**How the bytes were found.** Each entry records its route, `search` or `proposal`. Of the first 46 entries added in
 2.8, 17 are recorded as `search`: exact search over a grammar wider than the program's own instructions found them.
 The other 29 are recorded as `proposal`: the problem's grammar is exactly the program's own instructions, so search
 over it can confirm the proposed instructions but cannot find others. For 28 of them that exact search confirmed
 the proposed instructions; for 9 of those 28 the grammar lists them in a different order from the code, so the
 search chose the order. `nlz-equal-x86` takes GCC's instruction choice and was admitted through the gate below. For
-19 of the 28 the family palettes, measured against the library, reached the same cost. The whole library holds 43
-proposals and 23 search results.
+19 of the 28 the family palettes, measured against the library, reached the same cost. The whole library holds 89
+proposals and 25 search results.
 
 Every entry was admitted only after:
 
@@ -296,8 +405,9 @@ on the stated finite domain, not an independent reference or an arbitrary-size p
 deliberately false negative controls. 18 entries are parameter families expanding to 1,128 instances, so the 133
 entries stand for 1,243 instances in all. They are written in
 the machine-code problem vocabulary, so either side of an idiom can seed a kernel problem directly. Each identity
-holds under Z3 at 64 bits and agrees exhaustively at a small width, which is reported separately as evidence about
-a smaller related statement; each control is refuted with a witness replayed on the checker's concrete semantics.
+holds under Z3 at 64 bits and agrees on a 64-bit vector test whenever it is listed; the exhaustive small-width
+check is reported separately as evidence about a smaller related statement. Each control is refuted with a witness
+replayed on the checker's concrete semantics.
 No two entries compute the same function on the same domain. Sources are section citations (Hacker's Delight,
 Bit Twiddling Hacks, TAOCP 7.1.1 and 7.1.3, LLVM's range reasoning) or bounded rule discovery; no book text is
 reproduced. Run `python3 -B tools/catalogue_workbench/idioms.py check --dir test-data/machine-code/idioms` (about a
@@ -311,9 +421,16 @@ measured against every library problem of its target and shape: the problem keep
 and objective, its grammar becomes the palette, and exact search runs at a fixed budget (100,000 candidates, 128
 solver checks, 60 seconds). The first measurement found the seven cheaper kernels above; after the library adopted
 them, the affected palettes were measured again against the new library. "None within budget" with an exhausted
-grammar means no program in that palette up to the length bound computes the function; with an exhausted budget the
-question stays open. Run `python3 -B tools/catalogue_workbench/palettes.py validate --dir
-test-data/machine-code/palettes`, and `measure` to remeasure one palette into a new file.
+grammar means no program in that palette up to the length bound computes the function, under the registered model
+and the search's footprint rules; with an exhausted budget the question stays open. The search skips candidates by
+its footprint rules. They are argued exact in `tools/machine_code/footprint.py` and tested only on small cases
+(every skip justified with Z3 on grammars of at most eight forms and three instructions and on the six memory
+kernels of at most five, and agreement with `realize` on problems of at most 20,000 sequences), so for palettes of
+this size the statement is the result of an exhaustive search under those rules, not a proof of minimality.
+`realize`, which asks the solver directly without those rules, is the route to a proof. Of the 112 measurements, 82
+exhausted their palette, with 10 to 16 forms and length bounds of 2 to 8 instructions. Run `python3 -B
+tools/catalogue_workbench/palettes.py validate --dir test-data/machine-code/palettes`, and `measure` to remeasure
+one palette into a new file.
 
 ## Paired timing against GCC
 
@@ -411,10 +528,13 @@ Z3, up to swapping sides and renaming inputs. Other formats need a small adapter
 
 ## What is not established
 
-Optimality beyond each stated finite or solver scope, correctness for inputs outside a finite domain, native RV64I
-behaviour or speed, any timing beyond the host, load, compiler and call ABI of a recorded campaign, application
-speedups, and admission of anything into the factory or a released library. Classification and appearance in the
-index are never evidence of behaviour.
+A second method for families, recipes and goals (for goals, a separately written evaluator on an independently
+generated domain), a negative control for the membership goal (whose check has refused plans but never refuted one),
+a proof that the footprint rules never discard the optimum (palette minimality statements are exhaustive search
+results under those rules), optimality beyond each stated finite or solver scope, correctness for inputs outside a
+finite domain, native RV64I behaviour or speed, any timing beyond the host, load, compiler and call ABI of a
+recorded campaign, application speedups, and admission of anything into the factory or a released library.
+Classification and appearance in the index are never evidence of behaviour.
 
 ## Checks
 
@@ -428,5 +548,7 @@ python3 -B tools/test_machine_qualification_record.py
 ```
 
 The browser check drives one engine (Chromium) at desktop width in light and dark schemes and at phone width: the
-search flow, the catalogue, the coverage matrix, keyboard reach, focus visibility and horizontal overflow. It exits
+search flow, the request views (questions, tab keys, plain reading, Precise English, drawing, notation and goal
+switching), the catalogue, quality grades and their gaps, the coverage matrix, the defect log, keyboard reach, focus
+visibility and horizontal overflow. It exits
 2 and reports NOT RUN when no browser is available. It is not cross-browser or assistive-technology qualification.

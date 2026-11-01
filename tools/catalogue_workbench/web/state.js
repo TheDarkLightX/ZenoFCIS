@@ -110,11 +110,98 @@ export function checkedCatalogueView(view) {
   }
   return view;
 }
-export function filterCatalogue(entries, {kind = "", text = "", ids = null, syllabus = ""} = {}) {
+/** A quality grade as the index states it: a level 0..4 with its name, or an ungraded role. */
+export const GRADE_NAMES = ["not established", "example", "checked", "tested", "assured"];
+export function gradeOf(row) {
+  const quality = row && row.quality;
+  if (!quality || typeof quality !== "object") return {level: null, name: "not verified", graded: false};
+  if (quality.level === null) return {level: null, name: String(quality.name || "not graded"), graded: false};
+  if (!Number.isInteger(quality.level) || quality.level < 0 || quality.level > 4) throw new Error("Malformed quality grade.");
+  return {level: quality.level, name: GRADE_NAMES[quality.level], graded: true};
+}
+export function filterCatalogue(entries, {kind = "", text = "", ids = null, syllabus = "", grade = "", gap = null} = {}) {
   const query = text.trim().toLowerCase();
   return entries.filter(row => (!kind || row.kind === kind) && (!ids || ids.has(row.id)) &&
     (!syllabus || (Array.isArray(row.syllabus) && row.syllabus.includes(syllabus))) &&
+    (!grade || (grade === "ungraded" ? !gradeOf(row).graded : gradeOf(row).level === Number(grade))) &&
+    (!gap || (row.kind === gap.kind && row.quality?.next?.criterion === gap.criterion &&
+              (row.quality?.next?.action ?? null) === (gap.action ?? null))) &&
     (!query || JSON.stringify(row).toLowerCase().includes(query)));
+}
+/** The defect log as served by the catalogue view; anything else is refused rather than half shown. */
+export const DEFECT_STATUSES = ["open", "contained", "fixed"];
+export function checkedDefectLog(log) {
+  if (!log || typeof log !== "object" || !Array.isArray(log.records)) throw new Error("No defect log in this view.");
+  if (log.status !== "valid") throw new Error(`The defect log is ${log.status || "unreadable"}${log.reason ? `: ${log.reason}` : ""}.`);
+  for (const record of log.records) {
+    if (!record || typeof record.id !== "string" || !DEFECT_STATUSES.includes(record.status) ||
+        typeof record.title !== "string" || !Array.isArray(record.guarded_by)) throw new Error("A defect record is malformed.");
+  }
+  return log;
+}
+/** A reading response of /api/zal-reading, or the readings inside a compose or Precise English response. */
+export function checkedReading(value) {
+  if (!value || value.schema !== "zal.ontology-reading/1" || value.authority !== "none" || typeof value.notation !== "string" ||
+      !value.plain || !Array.isArray(value.plain.individuals) || !value.precise || typeof value.precise.text !== "string" ||
+      !value.diagram || !Array.isArray(value.diagram.panels) || !value.route || typeof value.route.status !== "string") {
+    throw new Error("Unsupported or incomplete reading; nothing is displayed.");
+  }
+  return value;
+}
+/** Break a label into lines of at most `width` characters at spaces; a longer word keeps its own line. With
+ *  `hyphens`, a word longer than a line is also broken after each of its hyphens. */
+export function wrapLabel(text, width = 22, {hyphens = false} = {}) {
+  const tokens = [];
+  for (const word of String(text).split(" ")) {
+    if (hyphens && word.length > width && word.includes("-")) {
+      word.split(/(?<=-)/).forEach((part, at) => tokens.push({text: part, space: at === 0}));
+    } else {
+      tokens.push({text: word, space: true});
+    }
+  }
+  const lines = [];
+  for (const token of tokens) {
+    const last = lines.length ? lines[lines.length - 1] : null;
+    const gap = token.space ? " " : "";
+    if (last !== null && last.length + gap.length + token.text.length <= width) lines[lines.length - 1] = last + gap + token.text;
+    else lines.push(token.text);
+  }
+  return lines.length ? lines : [""];
+}
+/** Positions for one reasoning drawing: columns left to right, nodes stacked in each column, curved edges.
+ *  `fitDiagram` picks a node width and wrap length so a drawing fits a given width at its natural text size. */
+export function fitDiagram(columns, available, {minimum = 112, maximum = 168, columnGap = 36, margin = 10} = {}) {
+  if (!(available > 0) || !(columns > 0)) return {nodeWidth: maximum, columnGap, wrap: 22};
+  const nodeWidth = Math.max(minimum, Math.min(maximum, Math.floor((available - 2 * margin - (columns - 1) * columnGap) / columns)));
+  return {nodeWidth, columnGap, wrap: Math.max(10, Math.floor((nodeWidth - 24) / 6.9))};
+}
+export function layoutDiagramPanel(panel, {nodeWidth = 168, columnGap = 36, rowGap = 12, lineHeight = 16, padding = 10, wrap = 22} = {}) {
+  const columns = new Map();
+  for (const node of panel.nodes) {
+    if (!columns.has(node.column)) columns.set(node.column, []);
+    columns.get(node.column).push(node);
+  }
+  const placed = new Map();
+  let height = 0;
+  for (const [column, nodes] of [...columns.entries()].sort((a, b) => a[0] - b[0])) {
+    let y = 0;
+    for (const node of nodes) {
+      const lines = wrapLabel(node.label, wrap);
+      // The rule line is set in a smaller monospace face, so it fits about as many characters as the label.
+      const ruleLines = node.kind === "concluded" && node.rule ? wrapLabel(`rule ${node.rule}`, wrap, {hyphens: true}) : [];
+      const h = (lines.length + ruleLines.length) * lineHeight + 2 * padding;
+      placed.set(node.id, {...node, x: column * (nodeWidth + columnGap), y, w: nodeWidth, h, lines, ruleLines});
+      y += h + rowGap;
+    }
+    height = Math.max(height, y - rowGap);
+  }
+  const width = Math.max(...[...placed.values()].map(node => node.x + node.w));
+  const edges = panel.edges.filter(edge => placed.has(edge.from) && placed.has(edge.to)).map(edge => {
+    const a = placed.get(edge.from), b = placed.get(edge.to);
+    const x1 = a.x + a.w, y1 = a.y + a.h / 2, x2 = b.x, y2 = b.y + b.h / 2, bend = (x2 - x1) / 2;
+    return {...edge, path: `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`};
+  });
+  return {width, height, nodes: [...placed.values()], edges};
 }
 export function verdictLabel(value) {
   const text = String(value ?? "").replace(/[-_]+/g, " ").trim();

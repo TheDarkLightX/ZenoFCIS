@@ -156,3 +156,62 @@ test("syllabus filter and verdict labels", async () => {
   assert.equal(verdictLabel(""), "Unknown");
   assert.equal(verdictLabel(undefined), "Unknown");
 });
+
+test("quality grades, grade and gap filters", async () => {
+  const {gradeOf, filterCatalogue} = await import("./state.js");
+  const tested = {id: "family:a", kind: "family", quality: {level: 3, name: "tested", next: {criterion: "second-method", action: "add one"}}};
+  const component = {id: "operator:b", kind: "operator", quality: {level: null, name: "component"}};
+  const unverified = {id: "kernel:c", kind: "kernel", quality: null};
+  assert.deepEqual(gradeOf(tested), {level: 3, name: "tested", graded: true});
+  assert.deepEqual(gradeOf(component), {level: null, name: "component", graded: false});
+  assert.equal(gradeOf(unverified).graded, false);
+  assert.throws(() => gradeOf({quality: {level: 7}}));
+  const rows = [tested, component, unverified];
+  assert.deepEqual(filterCatalogue(rows, {grade: "3"}).map(r => r.id), ["family:a"]);
+  assert.deepEqual(filterCatalogue(rows, {grade: "ungraded"}).map(r => r.id), ["operator:b", "kernel:c"]);
+  assert.deepEqual(filterCatalogue(rows, {gap: {kind: "family", criterion: "second-method", action: "add one"}}).map(r => r.id), ["family:a"]);
+  assert.deepEqual(filterCatalogue(rows, {gap: {kind: "family", criterion: "can-fail", action: "add one"}}), []);
+});
+
+test("defect logs and readings are validated before display", async () => {
+  const {checkedDefectLog, checkedReading} = await import("./state.js");
+  const record = {id: "D-001", status: "fixed", title: "t", guarded_by: ["x::y"]};
+  const log = {status: "valid", records: [record]};
+  assert.equal(checkedDefectLog(log), log);
+  assert.throws(() => checkedDefectLog({status: "invalid", records: []}), /invalid/);
+  assert.throws(() => checkedDefectLog({status: "valid", records: [{...record, status: "closed"}]}));
+  const reading = {schema: "zal.ontology-reading/1", authority: "none", notation: "Ontology", plain: {individuals: []},
+                   precise: {text: ""}, diagram: {panels: []}, route: {status: "routed"}};
+  assert.equal(checkedReading(reading), reading);
+  assert.throws(() => checkedReading({...reading, authority: "granted"}));
+  assert.throws(() => checkedReading({...reading, route: undefined}));
+});
+
+test("reasoning drawings flow left to right without overlapping nodes", async () => {
+  const {layoutDiagramPanel, wrapLabel} = await import("./state.js");
+  assert.deepEqual(wrapLabel("asks for the first original position of the key", 22),
+                   ["asks for the first", "original position of", "the key"]);
+  assert.deepEqual(wrapLabel("supercalifragilisticexpialidocious", 10), ["supercalifragilisticexpialidocious"]);
+  assert.deepEqual(wrapLabel("rule search-routing", 12, {hyphens: true}), ["rule search-", "routing"]);
+  assert.deepEqual(wrapLabel("rule search-routing", 12), ["rule", "search-routing"]);
+  const panel = {nodes: [{id: "n0", kind: "individual", label: "the request", column: 0},
+                         {id: "n1", kind: "stated", label: "is a query over a finite sequence", column: 1},
+                         {id: "n2", kind: "stated", label: "works on exact integers", column: 1},
+                         {id: "n3", kind: "concluded", label: "needs a search", column: 2, rule: "search-routing"}],
+                 edges: [{from: "n0", to: "n1", kind: "stated"}, {from: "n0", to: "n2", kind: "stated"},
+                         {from: "n1", to: "n3", kind: "because", rule: "search-routing"}, {from: "n9", to: "n3"}]};
+  const layout = layoutDiagramPanel(panel);
+  assert.equal(layout.edges.length, 3);  // an edge to an unknown node is dropped, never drawn loose
+  const byId = Object.fromEntries(layout.nodes.map(node => [node.id, node]));
+  assert.ok(byId.n0.x < byId.n1.x && byId.n1.x < byId.n3.x);
+  assert.ok(byId.n1.y + byId.n1.h <= byId.n2.y);
+  for (const edge of layout.edges) assert.ok(edge.path.startsWith("M "));
+  assert.deepEqual(byId.n3.ruleLines, ["rule search-routing"]);
+  const {fitDiagram} = await import("./state.js");
+  const fits = fitDiagram(3, 460), narrow = fitDiagram(3, 300), wide = fitDiagram(2, 2000), hidden = fitDiagram(3, 0);
+  assert.ok(fits.nodeWidth > 112 && 3 * fits.nodeWidth + 2 * fits.columnGap + 20 <= 460);
+  assert.equal(narrow.nodeWidth, 112);  // below the minimum the drawing keeps legible boxes and is scaled instead
+  assert.equal(wide.nodeWidth, 168);  // never wider than the natural size
+  assert.equal(hidden.nodeWidth, 168);  // a hidden container has no width; the natural size is used
+  assert.ok(layout.width >= byId.n3.x + byId.n3.w && layout.height >= byId.n2.y + byId.n2.h);
+});

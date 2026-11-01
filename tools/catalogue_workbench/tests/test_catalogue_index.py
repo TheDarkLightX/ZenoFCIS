@@ -24,7 +24,7 @@ import server
 from server import WorkbenchServer
 
 FIELDS = {'schema', 'id', 'kind', 'title', 'summary', 'contract', 'evidence', 'further_checks', 'ontology_classes',
-          'syllabus', 'sources', 'links', 'dedup', 'authority'}
+          'syllabus', 'sources', 'links', 'dedup', 'quality', 'authority'}
 
 
 class IndexEntries(unittest.TestCase):
@@ -45,9 +45,12 @@ class IndexEntries(unittest.TestCase):
                 self.assertTrue(row['id'].startswith(row['kind'] + ':'))
                 self.assertTrue(row['evidence'])
                 for item in row['evidence']:
+                    self.assertIn(item['check'], catalogue.CHECKS)
                     self.assertIn(item['state'], catalogue.EVIDENCE_STATES)
                     self.assertIn(item['basis'], catalogue.BASES)
                     self.assertEqual(item['meaning'], catalogue.EVIDENCE_STATES[item['state']])
+                    if 'controls' in item:
+                        self.assertEqual(set(item['controls']), {'caught', 'of', 'what'})
                 self.assertTrue(set(row['syllabus']) <= known)
                 self.assertIn('owner-local-91-entry-idiom-catalogue', row['dedup']['not_checked_against'])
 
@@ -56,14 +59,30 @@ class IndexEntries(unittest.TestCase):
                                              'palettes'})
         for name, status in self.sources.items():
             with self.subTest(source=name):
-                self.assertEqual(status, {'status': 'loaded', 'refused_files': []})
+                self.assertEqual({key: status[key] for key in ('status', 'refused_files')},
+                                 {'status': 'loaded', 'refused_files': []})
+        self.assertEqual(set(self.sources['kernels']['controls']['planted_wrong_kernels'].values()),
+                         {'counterexample'})
+        controls = self.sources['idioms']['controls']['negative_controls']
+        self.assertEqual(controls['caught'], controls['of'])
+        self.assertEqual(controls['of'], 18)
 
     def test_listed_evidence_is_rechecked_or_bound_never_merely_present(self):
-        bases = {(row['kind'], item['basis']) for row in self.rows for item in row['evidence']}
-        self.assertEqual({basis for kind, basis in bases if kind == 'kernel'}, {'rechecked-now'} | (
-            {'recorded'} if any(i['state'] == 'measured' for r in self.rows if r['kind'] == 'kernel'
-                                for i in r['evidence']) else set()))
-        self.assertEqual({basis for kind, basis in bases if kind in ('family', 'idiom')}, {'bound-record'})
+        bases = {(row['kind'], item['check'], item['basis']) for row in self.rows for item in row['evidence']}
+        kernel = {(check, basis) for kind, check, basis in bases if kind == 'kernel'}
+        self.assertEqual({basis for check, basis in kernel if check == 'decoded'}, {'rechecked-now'})
+        self.assertEqual({basis for check, basis in kernel if check in ('calling-convention', 'native')},
+                         {'bound-record'})
+        self.assertEqual({basis for check, basis in kernel if check == 'timing'}, {'recorded'})
+        self.assertEqual({basis for kind, check, basis in bases if kind == 'goal' and check == 'independent-scan'},
+                         {'rechecked-now'})
+        # An identity's 64-bit vector test runs during the listing; its solver and small-width checks are recorded.
+        self.assertEqual({basis for kind, check, basis in bases if kind == 'idiom' and check == 'concrete-64'},
+                         {'rechecked-now'})
+        self.assertEqual({basis for kind, check, basis in bases if kind == 'idiom' and check != 'concrete-64'},
+                         {'bound-record'})
+        bases = {(kind, basis) for kind, check, basis in bases}
+        self.assertEqual({basis for kind, basis in bases if kind == 'family'}, {'bound-record'})
         self.assertEqual({basis for kind, basis in bases if kind == 'operator'}, {'declared'})
         self.assertEqual({basis for kind, basis in bases if kind == 'palette'}, {'recorded'})
         for row in self.rows:
@@ -96,11 +115,22 @@ class IndexEntries(unittest.TestCase):
         self.assertEqual(kinds['goal'], 4)
         self.assertEqual(kinds['operator'], 28)
         self.assertEqual(kinds['recipe'], 24)
-        self.assertEqual(kinds['family'], 40)
+        self.assertEqual(kinds['family'], 50)
         self.assertEqual(kinds['idiom'], 133)
         self.assertNotIn('AlgorithmFamily', {c for r in self.rows if r['kind'] == 'recipe' for c in r['ontology_classes']})
         controls = [row for row in self.rows if 'NegativeControl' in row['ontology_classes']]
         self.assertTrue(any(row['id'] == 'operator:graph-vertex-identity-control' for row in controls))
+
+    def test_plugin_goal_evidence_names_the_domain_it_was_checked_on(self):
+        # The host domain and the larger experiment differ in size; each scope must name its own.
+        for goal, record in server.workload_report()['goals'].items():
+            entry = next(row for row in self.rows if row['id'] == 'goal:' + goal)
+            scopes = {item['check']: item['scope'] for item in entry['evidence']}
+            with self.subTest(goal=goal):
+                self.assertNotEqual(record['finite_domain']['case_count'], record['case_count'])
+                self.assertIn(f'on all {record["finite_domain"]["case_count"]} cases of the host domain',
+                              scopes['evaluation'])
+                self.assertIn(f'{record["case_count"]} workloads', scopes['larger-tests'])
 
     def test_summary_counts_agree_with_entries(self):
         value = catalogue.summary(self.rows, self.sources)
@@ -114,8 +144,8 @@ class IndexEntries(unittest.TestCase):
 
 def page_coverage_rule_gaps(app):
     """Where the workbench page's copy of the coverage rule differs from the index: its evidence sets must equal
-    catalogue.STRONG and catalogue.ESTABLISHED, and its coverage note must state that an entry with a failed check
-    counts for nothing."""
+    catalogue.STRONG and catalogue.ESTABLISHED, and its coverage note must state that an entry whose own check failed,
+    or that any check refuted, counts for nothing."""
     gaps = []
     for name, expected in (('STRONG_EVIDENCE', catalogue.STRONG), ('ESTABLISHED_BASIS', catalogue.ESTABLISHED)):
         match = re.search(rf'const {name} = new Set\(\[([^\]]*)\]\);', app)
@@ -123,24 +153,26 @@ def page_coverage_rule_gaps(app):
             gaps.append(name)
     note = re.search(r'\$\("unified-coverage-note"\)\.textContent=`([^`]*)`', app)
     if note is None or not all(phrase in note.group(1) for phrase in (
-            'any refuted, not established or stale check from this load counts for nothing',
+            'An entry counts for nothing when its own check from this load is refuted, not established or stale, or '
+            'when any check from this load refuted it',
             "a negative control's expected refutation excepted")):
         gaps.append('coverage note')
     return gaps
 
 
 class Coverage(unittest.TestCase):
-    def row(self, identifier, kind, state, syllabus, basis='rechecked-now'):
-        return {'id': identifier, 'kind': kind, 'syllabus': [syllabus], 'evidence': [{'state': state, 'basis': basis}]}
+    def row(self, identifier, kind, check, state, syllabus, basis='rechecked-now'):
+        return {'id': identifier, 'kind': kind, 'syllabus': [syllabus],
+                'evidence': [{'check': check, 'state': state, 'basis': basis}]}
 
     def test_status_rule_counts_only_established_evidence(self):
-        rows = [self.row('recipe:a', 'recipe', 'example-agreement', 'adm2-14.1'),
-                self.row('family:b', 'family', 'finite-checked', 'adm2-14.2', 'bound-record'),
-                self.row('operator:c', 'operator', 'component-only', 'adm2-14.3', 'declared'),
-                self.row('family:d', 'family', 'finite-checked', 'adm2-14.4', 'declared'),
-                self.row('family:e', 'family', 'stale', 'adm2-14.5', 'bound-record'),
-                self.row('idiom:f', 'idiom', 'refuted', 'adm2-14.6'),
-                self.row('kernel:g', 'kernel', 'measured', 'adm2-14.7', 'recorded')]
+        rows = [self.row('recipe:a', 'recipe', 'fixture', 'example-agreement', 'adm2-14.1'),
+                self.row('family:b', 'family', 'finite', 'finite-checked', 'adm2-14.2', 'bound-record'),
+                self.row('operator:c', 'operator', 'component', 'component-only', 'adm2-14.3', 'declared'),
+                self.row('family:d', 'family', 'finite', 'finite-checked', 'adm2-14.4', 'declared'),
+                self.row('family:e', 'family', 'finite', 'stale', 'adm2-14.5', 'bound-record'),
+                self.row('idiom:f', 'idiom', 'expected-counterexample', 'refuted', 'adm2-14.6'),
+                self.row('kernel:g', 'kernel', 'timing', 'measured', 'adm2-14.7', 'recorded')]
         value = catalogue.coverage(rows)
         status = {p['id']: p['status'] for p in value['problems']}
         self.assertEqual(status['adm2-14.1'], 'example-only')
@@ -153,31 +185,37 @@ class Coverage(unittest.TestCase):
         self.assertEqual(value['denominator'], 75)
         self.assertIn('not that the whole problem is solved', value['scope'])
 
+    @staticmethod
+    def mixed(identifier, kind, items, syllabus, contract=None):
+        row = {'id': identifier, 'kind': kind, 'syllabus': [syllabus],
+               'evidence': [{'check': check, 'state': state, 'basis': basis} for check, state, basis in items]}
+        if contract is not None:
+            row['contract'] = contract
+        return row
+
     def test_an_entry_with_a_failed_item_counts_for_nothing(self):
-        def mixed(identifier, kind, states, syllabus, contract=None):
-            row = {'id': identifier, 'kind': kind, 'syllabus': [syllabus],
-                   'evidence': [{'state': state, 'basis': basis} for state, basis in states]}
-            if contract is not None:
-                row['contract'] = contract
-            return row
-        rows = [mixed('idiom:a', 'idiom', [('refuted', 'bound-record'), ('finite-checked', 'bound-record')],
+        mixed = self.mixed
+        rows = [mixed('idiom:a', 'idiom', [('solver-64', 'refuted', 'bound-record'),
+                                           ('small-width', 'finite-checked', 'bound-record')],
                       'adm2-14.1', {'expected': 'holds'}),
-                mixed('recipe:b', 'recipe', [('finite-checked', 'bound-record'), ('refuted', 'rechecked-now')],
-                      'adm2-14.2'),
-                mixed('idiom:c', 'idiom', [('not-established', 'rechecked-now'), ('finite-checked', 'rechecked-now')],
+                mixed('recipe:b', 'recipe', [('finite', 'finite-checked', 'bound-record'),
+                                             ('fixture', 'refuted', 'rechecked-now')], 'adm2-14.2'),
+                mixed('idiom:c', 'idiom', [('solver-64', 'not-established', 'rechecked-now'),
+                                           ('small-width', 'finite-checked', 'rechecked-now')],
                       'adm2-14.3', {'expected': 'holds'}),
-                mixed('recipe:d', 'recipe', [('stale', 'bound-record'), ('example-agreement', 'rechecked-now')],
-                      'adm2-14.4'),
+                mixed('recipe:d', 'recipe', [('finite', 'stale', 'bound-record'),
+                                             ('fixture', 'example-agreement', 'rechecked-now')], 'adm2-14.4'),
                 # A failed entry never hides a passing one on the same problem.
-                mixed('recipe:e', 'recipe', [('finite-checked', 'bound-record'), ('refuted', 'rechecked-now')],
-                      'adm2-14.5'),
-                mixed('family:f', 'family', [('finite-checked', 'bound-record')], 'adm2-14.5'),
+                mixed('recipe:e', 'recipe', [('finite', 'finite-checked', 'bound-record'),
+                                             ('fixture', 'refuted', 'rechecked-now')], 'adm2-14.5'),
+                mixed('family:f', 'family', [('finite', 'finite-checked', 'bound-record')], 'adm2-14.5'),
                 # A negative control's expected refutation does not disqualify it.
-                mixed('idiom:g', 'idiom', [('refuted', 'bound-record'), ('finite-checked', 'bound-record')],
+                mixed('idiom:g', 'idiom', [('expected-counterexample', 'refuted', 'bound-record'),
+                                           ('small-width', 'finite-checked', 'bound-record')],
                       'adm2-14.6', {'expected': 'refuted'}),
                 # Only established items can disqualify: a stale recorded measurement does not.
-                mixed('kernel:h', 'kernel', [('decoded-machine-checked', 'rechecked-now'), ('stale', 'recorded')],
-                      'adm2-14.7')]
+                mixed('kernel:h', 'kernel', [('decoded', 'decoded-machine-checked', 'rechecked-now'),
+                                             ('timing', 'stale', 'recorded')], 'adm2-14.7')]
         status = {p['id']: p['status'] for p in catalogue.coverage(rows)['problems']}
         self.assertEqual(status['adm2-14.1'], 'missing')  # 64-bit refuted, small width held
         self.assertEqual(status['adm2-14.2'], 'missing')  # recorded finite check held, fixture refuted
@@ -186,6 +224,53 @@ class Coverage(unittest.TestCase):
         self.assertEqual(status['adm2-14.5'], 'checked')
         self.assertEqual(status['adm2-14.6'], 'checked')
         self.assertEqual(status['adm2-14.7'], 'checked')
+
+    def test_a_secondary_check_that_is_only_open_leaves_coverage(self):
+        """Review finding M3: only the entry's own check, or a refutation by any check, removes it from coverage."""
+        mixed, decoded = self.mixed, ('decoded', 'decoded-machine-checked', 'rechecked-now')
+        rows = [mixed('kernel:a', 'kernel', [decoded, ('calling-convention', 'stale', 'bound-record'),
+                                             ('native', 'stale', 'bound-record')], 'adm2-14.1'),
+                mixed('kernel:b', 'kernel', [decoded, ('native', 'not-established', 'bound-record')], 'adm2-14.2'),
+                mixed('goal:c', 'goal', [('search', 'finite-checked', 'rechecked-now'),
+                                         ('independent-scan', 'not-established', 'rechecked-now')], 'adm2-14.3'),
+                mixed('goal:d', 'goal', [('evaluation', 'finite-checked', 'bound-record'),
+                                         ('larger-tests', 'not-established', 'bound-record')], 'adm2-14.4'),
+                mixed('idiom:e', 'idiom', [('solver-64', 'solver-proved', 'bound-record'),
+                                           ('small-width', 'not-established', 'bound-record'),
+                                           ('concrete-64', 'not-established', 'rechecked-now')],
+                      'adm2-14.5', {'expected': 'holds'}),
+                # Controls: a refutation by a secondary check, and a failed own check beside a passing secondary one.
+                mixed('kernel:f', 'kernel', [decoded, ('native', 'refuted', 'bound-record')], 'adm2-14.6'),
+                mixed('goal:g', 'goal', [('search', 'finite-checked', 'rechecked-now'),
+                                         ('independent-scan', 'refuted', 'rechecked-now')], 'adm2-14.7'),
+                mixed('goal:h', 'goal', [('evaluation', 'finite-checked', 'bound-record'),
+                                         ('larger-tests', 'refuted', 'bound-record')], 'adm2-14.8'),
+                mixed('kernel:i', 'kernel', [('decoded', 'not-established', 'rechecked-now'),
+                                             ('calling-convention', 'abi-qualified', 'bound-record')], 'adm2-14.9'),
+                mixed('idiom:j', 'idiom', [('solver-64', 'solver-proved', 'bound-record'),
+                                           ('concrete-64', 'refuted', 'rechecked-now')],
+                      'adm2-14.10', {'expected': 'holds'})]
+        status = {p['id']: p['status'] for p in catalogue.coverage(rows)['problems']}
+        self.assertEqual([status[f'adm2-14.{n}'] for n in range(1, 6)], ['checked'] * 5)
+        self.assertEqual([status[f'adm2-14.{n}'] for n in range(6, 11)], ['missing'] * 5)
+
+    def test_a_stale_native_record_leaves_a_kernels_coverage(self):
+        """With no check record, a kernel's calling-convention and native items are stale, but its own decoded-machine
+        check ran during the listing, so it still covers its problem; a refuted native run removes it."""
+        with patch.object(catalogue, '_record', return_value=None):
+            rows = catalogue.entries(['kernel'], only='add128-x86')[0]
+        self.assertEqual([row['id'] for row in rows], ['kernel:add128-x86'])
+        self.assertEqual({item['check']: item['state'] for item in rows[0]['evidence']
+                          if item['check'] in ('decoded', 'calling-convention', 'native')},
+                         {'decoded': 'decoded-machine-checked', 'calling-convention': 'stale', 'native': 'stale'})
+        status = {p['id']: p['status'] for p in catalogue.coverage(rows)['problems']}
+        self.assertEqual(status['adm2-13.9'], 'checked')
+        refuted = copy.deepcopy(rows)
+        for item in refuted[0]['evidence']:
+            if item['check'] == 'native':
+                item['state'] = 'refuted'
+        status = {p['id']: p['status'] for p in catalogue.coverage(refuted)['problems']}
+        self.assertEqual(status['adm2-13.9'], 'missing')
 
     def test_an_identity_refuted_at_64_bits_does_not_cover_its_problem(self):
         value = {'kind': 'identity'}
@@ -206,7 +291,8 @@ class Coverage(unittest.TestCase):
         app = (Path(catalogue.__file__).resolve().parents[1] / 'web' / 'app.js').read_text()
         self.assertEqual(page_coverage_rule_gaps(app), [])
         # Planted: the note without the failed-entry sentence, and a page set that drifted from the index.
-        sentence = ' An entry with any refuted, not established or stale check from this load counts for nothing'
+        sentence = (' An entry counts for nothing when its own check from this load is refuted, not established or '
+                    'stale, or when any check from this load refuted it')
         self.assertIn(sentence, app)
         self.assertEqual(page_coverage_rule_gaps(app.replace(sentence, '')), ['coverage note'])
         drifted = app.replace('"rechecked-now","bound-record"]', '"rechecked-now","bound-record","recorded"]', 1)
@@ -214,7 +300,7 @@ class Coverage(unittest.TestCase):
 
     def test_unknown_syllabus_id_refuses(self):
         bad = dict(catalogue.entries(['goal'])[0][0], syllabus=['adm2-99.9'])
-        with patch.object(catalogue, '_goal_entries', return_value=([bad], [])):
+        with patch.object(catalogue, '_goal_entries', return_value=([bad], [], {})):
             with patch.object(catalogue, 'LOADERS', (('goal', 'goals', catalogue._goal_entries),)):
                 with self.assertRaisesRegex(catalogue.CatalogueError, 'unknown syllabus'):
                     catalogue.entries()
@@ -247,7 +333,7 @@ class SourceChanges(unittest.TestCase):
             (root / 'kernels' / 'add128-x86.json').write_text(json.dumps(value))
             with patch.object(catalogue, 'MACHINE', root), patch.object(catalogue, 'REPOSITORY', Path(temp)):
                 rows, status = catalogue.entries(['kernel'])
-        self.assertEqual(status['kernels'], {'status': 'loaded', 'refused_files': []})
+        self.assertEqual((status['kernels']['status'], status['kernels']['refused_files']), ('loaded', []))
         row = rows[0]
         self.assertNotEqual(row['evidence'][0]['state'], 'decoded-machine-checked')
         self.assertIn(row['evidence'][0]['state'], ('refuted', 'not-established'))
@@ -274,7 +360,13 @@ class SourceChanges(unittest.TestCase):
         with patch.object(catalogue, '_record', return_value=forged):
             rows = catalogue.entries(['idiom'])[0]
         self.assertTrue(rows)
-        self.assertEqual({item['state'] for row in rows for item in row['evidence']}, {'stale'})
+        self.assertEqual({item['state'] for row in rows for item in row['evidence'] if item['basis'] == 'bound-record'},
+                         {'stale'})
+        # The vector test still runs now, but a test of the claim never makes an identity checked by itself.
+        identities = [row for row in rows if row['contract']['expected'] != 'refuted']
+        self.assertEqual({item['state'] for row in identities for item in row['evidence']
+                          if item['basis'] == 'rechecked-now'}, {'vector-tested'})
+        self.assertTrue(all(row['quality']['level'] < 2 for row in identities))
 
     def test_a_missing_record_is_stale_not_presented_as_checked(self):
         with patch.object(catalogue, '_record', return_value=None):
@@ -371,8 +463,12 @@ class PluginGoals(unittest.TestCase):
     def test_show_reruns_a_plugin_goal_instead_of_reading_its_report(self):
         with patch.object(server, 'workload_report', side_effect=AssertionError('the report must not be read')):
             row = catalogue.entry('goal:batch-lower-bounds')
-        self.assertEqual([(i['state'], i['basis']) for i in row['evidence']], [('finite-checked', 'rechecked-now')])
+        self.assertEqual([(i['check'], i['state'], i['basis']) for i in row['evidence']],
+                         [('search', 'finite-checked', 'rechecked-now'),
+                          ('independent-scan', 'finite-checked', 'rechecked-now')])
         self.assertIn('all 800 cases', row['evidence'][0]['scope'])
+        # Without the report's larger experiment a plugin goal stays below level 3 in `show`.
+        self.assertEqual((row['quality']['level'], row['quality']['next']['criterion']), (2, 'larger-tests'))
 
 
 def listed_palette(change, write=None, remove=()):
@@ -594,7 +690,10 @@ class TimingReadouts(unittest.TestCase):
                 self.assertEqual([item['file'] for item in status['kernels']['refused_files']],
                                  ['machine-code/performance/campaign/summary.json'])
                 self.assertEqual([row['id'] for row in rows], ['kernel:abs-x86'])
-                self.assertEqual([item['state'] for item in rows[0]['evidence']], ['decoded-machine-checked'])
+                # The kernel keeps its decoded check and its recorded calling-convention and native items.
+                self.assertEqual([item['check'] for item in rows[0]['evidence']],
+                                 ['decoded', 'calling-convention', 'native'])
+                self.assertEqual(rows[0]['evidence'][0]['state'], 'decoded-machine-checked')
 
     def test_a_summary_refused_on_a_later_line_uses_none_of_its_lines(self):
         value = copy.deepcopy(self.summary)
@@ -762,11 +861,11 @@ class RecordBinding(unittest.TestCase):
     """A record binds each result to the checker bytes that produced it (review finding F1). Each test records in a
     scratch tree with no recipe or family checks and one idiom, so it takes seconds, not minutes."""
 
-    def scratch(self, temp, idioms_suffix=''):
+    def scratch(self, temp, idioms_suffix='', abi_suffix='', kernel=None):
         root = Path(temp)
         workbench = root / 'tools' / 'catalogue_workbench'
         (workbench / 'catalogue').mkdir(parents=True)
-        for name in ('__init__.py', 'syllabus_adm2.json'):
+        for name in ('__init__.py', 'quality.py', 'syllabus_adm2.json'):
             shutil.copyfile(catalogue.HERE / name, workbench / 'catalogue' / name)
         for name in ('core', 'zal_adapter', 'known_recipe_examples'):  # imported, but read by no recorded check
             (workbench / name).symlink_to(catalogue.WORKBENCH / name, target_is_directory=True)
@@ -780,9 +879,19 @@ class RecordBinding(unittest.TestCase):
         (root / 'tools' / 'machine_code').mkdir()
         for path in (catalogue.REPOSITORY / 'tools' / 'machine_code').glob('*.py'):
             shutil.copyfile(path, root / 'tools' / 'machine_code' / path.name)
+        (root / 'tools' / 'machine_qualification').mkdir()
+        for name in ('__init__.py', 'abi.py'):
+            shutil.copyfile(catalogue.TOOLS / 'machine_qualification' / name,
+                            root / 'tools' / 'machine_qualification' / name)
+        (root / 'tools' / 'machine_qualification' / 'abi.py').write_text(
+            (catalogue.TOOLS / 'machine_qualification' / 'abi.py').read_text() + abi_suffix)
         (root / 'test-data' / 'machine-code' / 'idioms').mkdir(parents=True)
         shutil.copyfile(catalogue.MACHINE / 'idioms' / 'isolate-lowest-set-bit.json',
                         root / 'test-data' / 'machine-code' / 'idioms' / 'isolate-lowest-set-bit.json')
+        if kernel:  # an RV64I kernel: its calling-convention obligations run, and no native run is attempted
+            (root / 'test-data' / 'machine-code' / 'kernels').mkdir()
+            shutil.copyfile(catalogue.MACHINE / 'kernels' / f'{kernel}.json',
+                            root / 'test-data' / 'machine-code' / 'kernels' / f'{kernel}.json')
         return workbench
 
     def record(self, workbench):
@@ -805,7 +914,28 @@ class RecordBinding(unittest.TestCase):
             self.assertEqual(record['idioms']['isolate-lowest-set-bit']['result']['z3_64'], 'holds')
             self.assertEqual(record['shared_inputs_sha256']['idioms']['idioms.py'],
                              hashlib.sha256((workbench / 'idioms.py').read_bytes()).hexdigest())
-            self.assertEqual((record['recipes'], record['families']), ({}, {}))
+            self.assertEqual((record['recipes'], record['families'], record['kernels']), ({}, {}, {}))
+
+    def test_a_kernel_is_recorded_against_the_gate_bytes_that_ran(self):
+        with tempfile.TemporaryDirectory() as temp:
+            workbench = self.scratch(temp, kernel='clear-lowest-set-bit-rv64i')
+            value = self.record(workbench)
+            self.assertIn('record', value, value)
+            record = value['record']
+            self.assertEqual(record['kernels']['kernels/clear-lowest-set-bit-rv64i']['result'],
+                             {'abi': 'qualified', 'abi_failed': [], 'native': 'not-run',
+                              'native_reason': 'needs RV64I execution', 'vectors': 0})
+            gate = workbench.parents[1] / 'tools' / 'machine_qualification' / 'abi.py'
+            self.assertEqual(record['shared_inputs_sha256']['kernels']['machine_qualification/abi.py'],
+                             hashlib.sha256(gate.read_bytes()).hexdigest())
+
+    def test_a_calling_convention_gate_edited_while_recording_refuses_the_record(self):
+        # The gate is first imported by the kernel check, after its bytes were hashed; it edits itself on import.
+        edit = ('\nPath(__file__).write_text(Path(__file__).read_text() + "\\n# edited while recording\\n")\n')
+        with tempfile.TemporaryDirectory() as temp:
+            value = self.record(self.scratch(temp, abi_suffix=edit, kernel='clear-lowest-set-bit-rv64i'))
+        self.assertIn('refused', value, value)
+        self.assertIn('machine_qualification/abi.py', value['refused'])
 
     def test_a_checker_edited_while_recording_refuses_the_record(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -863,7 +993,7 @@ class KernelProvenance(unittest.TestCase):
                          if value['route'] == 'search' and own_instruction_grammar(value))
         self.assertEqual(flagged, [])
         routes = [value['route'] for value in kernels.values()]
-        self.assertEqual((routes.count('search'), routes.count('proposal')), (23, 43))  # as the guide states
+        self.assertEqual((routes.count('search'), routes.count('proposal')), (25, 89))  # as the guide states
         for name, value in kernels.items():
             if value['route'] == 'proposal':
                 self.assertNotIn('palette search', value['summary'], name)
@@ -946,8 +1076,14 @@ class Query(unittest.TestCase):
 class Recheck(unittest.TestCase):
     def test_entry_reruns_one_kernel_live_with_its_obligations(self):
         row = catalogue.entry('kernel:clear-lowest-set-bit-rv64i')
-        self.assertEqual([(i['state'], i['basis']) for i in row['evidence']],
-                         [('decoded-machine-checked', 'rechecked-now'), ('abi-qualified', 'rechecked-now')])
+        self.assertEqual([(i['check'], i['state'], i['basis']) for i in row['evidence']],
+                         [('decoded', 'decoded-machine-checked', 'rechecked-now'),
+                          ('calling-convention', 'abi-qualified', 'rechecked-now')])
+        self.assertEqual(row['quality']['level'], 3)  # no RV64I execution here: no second method
+        row = catalogue.entry('kernel:abs-x86')  # the native run comes from the record, bound to these bytes
+        self.assertEqual([(i['check'], i['basis']) for i in row['evidence'] if i['check'] != 'timing'],
+                         [('decoded', 'rechecked-now'), ('calling-convention', 'rechecked-now'),
+                          ('native', 'bound-record')])
 
     def test_recheck_reports_exactly_the_requested_x86_kernel_with_native_execution(self):
         value = catalogue.recheck('kernel:abs-x86')
@@ -955,9 +1091,22 @@ class Recheck(unittest.TestCase):
         self.assertEqual(value['exit'], 0)
         states = [item['state'] for item in value['evidence']]
         self.assertEqual(states[:2], ['decoded-machine-checked', 'abi-qualified'])
-        native = platform.machine() in ('x86_64', 'AMD64') and sys.platform.startswith('linux')
-        self.assertEqual(states[-1], 'native-tested' if native else 'not-established')
+        here = platform.machine() in ('x86_64', 'AMD64') and sys.platform.startswith('linux')
+        native = [(item['state'], item['basis']) for item in value['evidence'] if item['check'] == 'native']
+        if here:  # the run now replaces the recorded run
+            self.assertEqual(native, [('native-tested', 'rechecked-now')])
+        else:  # it cannot run here: the recorded run stays and the reason is shown beside it
+            self.assertEqual(native[-1], ('not-established', 'rechecked-now'))
+        self.assertIn(value['quality']['level'], (3, 4))
         self.assertEqual(value['authority'], 'none')
+
+    def test_a_stale_observation_never_decides_a_recheck(self):
+        stale = [catalogue._evidence('timing', 'stale', 'paired timing against GCC -O2', None, basis='recorded',
+                                     reason='the recorded campaign timed other bytes for this kernel')]
+        with patch.object(catalogue, '_timing_evidence', return_value=stale):
+            value = catalogue.recheck('kernel:clear-lowest-set-bit-rv64i')
+        self.assertIn('stale', [item['state'] for item in value['evidence']])
+        self.assertEqual((value['status'], value['exit']), ('established', 0))
 
     def test_a_family_entry_is_checked_live(self):
         row = catalogue.entry('family:gray-code-subsets')

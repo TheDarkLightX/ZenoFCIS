@@ -5939,17 +5939,17 @@
     }
   ],
   "scope": {
-    "admitted_bytes": 22118549,
-    "admitted_files": 1515,
-    "inventory_sha256": "aead45192be7957a89e4821b8a00b6722ef89593a5f96ea56dd89adf765434f6",
-    "ranked_above_minimum": 1330,
+    "admitted_bytes": 22417071,
+    "admitted_files": 1540,
+    "inventory_sha256": "e651485170cd80c838db491f35377b8023cb2ef5a0968f22c632030d210e7ad1",
+    "ranked_above_minimum": 1355,
     "reported_hotspots": 50,
     "selection": "production crate source, host tools, GitHub workflows, and security-relevant root configuration; tests and fixtures are evidence, not runtime hotspots",
     "tier_counts": {
-      "priority-1": 76,
+      "priority-1": 77,
       "priority-2": 393,
-      "priority-3": 526,
-      "priority-4": 235,
+      "priority-3": 539,
+      "priority-4": 246,
       "priority-5": 285
     }
   }
