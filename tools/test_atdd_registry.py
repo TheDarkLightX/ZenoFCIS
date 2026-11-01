@@ -1254,8 +1254,10 @@ HOST_TOOL_NEEDS = {
     "tools/test_machine_qualification_abi.py": {GCC},
     "tools/check_probity.py": {atdd.NODE_EXACT.name},
     "tools/test_check_lean_proofs.py": {atdd.ELAN.name, *(tool.name for tool in atdd.LEAN_TOOLCHAINS)},
-    # The catalogue index and CLI tests and the MCP catalogue tests recheck an x86 kernel natively.
-    "tools/catalogue_workbench/tests": {atdd.X86_64_LINUX.name, *(tool.name for tool in atdd.GNU_X86_TOOLS)},
+    # The catalogue index and CLI tests and the MCP catalogue tests recheck an x86 kernel natively. Without the pinned
+    # cvc5 the minimality test leaves its second-solver confirmation not run, and the suite still exits 0.
+    "tools/catalogue_workbench/tests": {atdd.X86_64_LINUX.name, *(tool.name for tool in atdd.GNU_X86_TOOLS),
+                                        atdd.PINNED_CVC5.name},
     "test_catalogue_tools.py": {atdd.X86_64_LINUX.name, *(tool.name for tool in atdd.GNU_X86_TOOLS)},
     # `record-checks --verify` compares with a record bound to one Z3 version.
     "tools/catalogue_workbench/cli.py": {atdd.PYTHON_Z3_PINNED.name},
@@ -1283,7 +1285,13 @@ def undeclared_host_tools(scenarios, needs=HOST_TOOL_NEEDS):
 # formal-tools.yml does (its URL, the digest in release/formal-tools-linux-x86_64.sha256 and the version line) and
 # sets `working-directory: ${{ runner.temp }}`. Both scripts run that way under -B and -O -B. The text is read without a YAML parser; `if:`, `continue-on-error:` and values written to
 # GITHUB_ENV are not interpreted.
-CVC5_NEEDING = {script for script, tools in HOST_TOOL_NEEDS.items() if atdd.PINNED_CVC5.name in tools}
+CVC5_NEEDING = {script for script, tools in HOST_TOOL_NEEDS.items()
+                if atdd.PINNED_CVC5.name in tools and script.endswith(".py")}
+# Test directories whose cvc5 checks skip the same way. The check above reads only `python3 [options] SCRIPT` lines,
+# so no workflow may run them: a shell line that names one, or loads a test from one through `unittest discover`, is
+# refused. A line that reaches one through a changed working directory is not read.
+CVC5_NEEDING_DIRECTORIES = {directory for directory, tools in HOST_TOOL_NEEDS.items()
+                            if atdd.PINNED_CVC5.name in tools and not directory.endswith(".py")}
 CVC5_BINARY = "${{ runner.temp }}/cvc5/cvc5-Linux-x86_64-static/bin/cvc5"
 CVC5_INSTALL = (
     "working-directory: ${{ runner.temp }}",
@@ -1384,6 +1392,14 @@ def cvc5_workflow_problems(text, pinned_url, digests):
     return problems
 
 
+def cvc5_directory_runs(text):
+    """The shell lines of a workflow that name a directory in CVC5_NEEDING_DIRECTORIES or load a test from one."""
+    return [shlex.join(tokens) for tokens in workflow_commands(text)
+            if any(directory in token for directory in CVC5_NEEDING_DIRECTORIES for token in tokens)
+            or any(str(Path(script).parent) in CVC5_NEEDING_DIRECTORIES for name, arguments in python_runs(tokens)
+                   if name == "discover" for script in discovered(atdd.ROOT, arguments))]
+
+
 class PinnedCvc5WorkflowTests(unittest.TestCase):
     """The machine-code workflow runs the second-solver and 256-bit tests on the pinned cvc5 instead of skipping."""
 
@@ -1404,6 +1420,18 @@ class PinnedCvc5WorkflowTests(unittest.TestCase):
                 with self.subTest(workflow=path.name):
                     self.assertEqual(cvc5_workflow_problems(text, self.url, self.digests), [])
         self.assertIn("machine-code.yml", running)
+
+    def test_no_workflow_runs_a_cvc5_test_directory(self):
+        self.assertEqual(CVC5_NEEDING_DIRECTORIES, {"tools/catalogue_workbench/tests"})
+        github = atdd.ROOT / ".github"
+        for path in sorted([*(github / "workflows").glob("*.yml"), *(github / "actions").glob("*/action.yml")]):
+            with self.subTest(workflow=path.name):
+                self.assertEqual(cvc5_directory_runs(path.read_text(encoding="utf-8")), [])
+        planted = ("jobs:\n  catalogue:\n    steps:\n"
+                   "      - run: python3 -B -m unittest discover -s tools/catalogue_workbench/tests -t tools/catalogue_workbench\n"
+                   "      - run: cd tools/catalogue_workbench && python3 -B -m unittest discover -s tests\n"
+                   "      - run: python3 -B tools/catalogue_workbench/tests/test_minimality.py\n")
+        self.assertEqual(len(cvc5_directory_runs(planted)), 2, "the line with a changed directory is not read")
 
     def test_acceptance_runs_the_cvc5_tests_under_both_modes(self):
         commands = set(REGISTERED_SCENARIOS["machine-code-synthesis"].commands)
@@ -1674,6 +1702,14 @@ class InventoryRunnerTests(unittest.TestCase):
         skipping = ("tools/test_machine_code_second_solver.py", "tools/test_machine_code_u256.py")
         self.assertEqual(undeclared_host_tools(planted)[0],
                          {("machine-code-synthesis", script, atdd.PINNED_CVC5.name) for script in skipping})
+        # The 2.8 declaration before the fix: without cvc5 the minimality confirmation was not run and the scenario
+        # passed.
+        registered = REGISTERED_SCENARIOS["catalogue-workbench"]
+        planted = {"catalogue-workbench": atdd.AcceptanceScenario(
+            registered.title, registered.commands,
+            requires=tuple(tool for tool in registered.requires if tool is not atdd.PINNED_CVC5))}
+        self.assertEqual(undeclared_host_tools(planted)[0],
+                         {("catalogue-workbench", "tools/catalogue_workbench/tests", atdd.PINNED_CVC5.name)})
 
     def test_planted_absent_or_unpinned_cvc5_blocks_machine_code_synthesis(self):
         """Unless ZENO_FCIS_CVC5 names the cvc5 release second_solver accepts, an inventory blocks the scenario."""
@@ -1766,7 +1802,7 @@ class InventoryRunnerTests(unittest.TestCase):
             uname.write_text("#!/bin/sh\necho 'Linux x86_64'\n")
             self.assertIsNone(atdd.missing_tool(atdd.X86_64_LINUX))
         requires = REGISTERED_SCENARIOS["catalogue-workbench"].requires
-        for tool in (atdd.X86_64_LINUX, *atdd.GNU_X86_TOOLS, atdd.NODE, atdd.PYTHON_Z3_PINNED):
+        for tool in (atdd.X86_64_LINUX, *atdd.GNU_X86_TOOLS, atdd.NODE, atdd.PYTHON_Z3_PINNED, atdd.PINNED_CVC5):
             self.assertIn(tool, requires)
         self.assertNotIn(atdd.PYTHON_Z3, requires, "the generic probe would let another Z3 version fail the record")
 

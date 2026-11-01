@@ -127,6 +127,25 @@ embedded in ZenoFCIS values.
   the enumerator prunes". The recheck now applies the duplicate, order and
   dead rules, and the checker's counterexample refines the query as in plain
   mode. Plain `realize` was not affected; no record was wrong.
+- Fix `realize --replay` refusing records that `realize --out` wrote: a
+  partitioned record carries a query hash and examples for every subspace
+  and could outgrow the 64 KiB JSON input limit. A record file now has its
+  own limit of 8 MiB (8,388,608 bytes), which both options apply. `--out`
+  refuses a larger record with `RecordTooLarge` and exit 65 and writes
+  nothing; `--replay` refuses a larger file with the same reason. A problem
+  and every other JSON document that `realize` reads keep the 64 KiB limit.
+- The machine-code workflow now runs the second-solver test and the cvc5
+  test of the 256-bit tests on the pinned cvc5 1.3.3 under `python3 -B` and
+  `python3 -O -B`. It installs cvc5 as the formal-tools workflow does (the
+  same archive, the digest in `release/formal-tools-linux-x86_64.sha256` and
+  the version line). Before, it never set `ZENO_FCIS_CVC5`, so both tests
+  skipped and the workflow reported them as passed. A registry test refuses
+  a workflow that runs either test another way or without the pinned cvc5.
+- The `machine-code-synthesis` and `catalogue-workbench` acceptance
+  scenarios declare cvc5 1.3.3, named by `ZENO_FCIS_CVC5`, as a host
+  prerequisite. An inventory on a host without it blocks them instead of
+  passing them with their cvc5 checks skipped. `machine-code-synthesis` now
+  also runs the second-solver test under `python3 -O -B`.
 - Not qualified: native RV64I execution, timing beyond the host, load,
   compiler and call ABI of a recorded campaign, optimality beyond each
   stated scope, a second method for families, recipes and goals, and

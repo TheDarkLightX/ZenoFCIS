@@ -143,7 +143,9 @@ SCENARIOS: dict[str, AcceptanceScenario] = {
          ("python3", "-B", "tools/catalogue_workbench/palettes.py", "validate", "--dir", "test-data/machine-code/palettes"),
          ("node", "--test", "tools/catalogue_workbench/web/state.test.js"),
          ("node", "--check", "tools/catalogue_workbench/web/app.js")),
-        requires=(X86_64_LINUX, *GNU_X86_TOOLS, NODE, PYTHON_Z3_PINNED),
+        # The minimality test leaves its second-solver confirmation not run without ZENO_FCIS_CVC5 and still passes;
+        # PINNED_CVC5 blocks an inventory on such a host instead.
+        requires=(X86_64_LINUX, *GNU_X86_TOOLS, NODE, PYTHON_Z3_PINNED, PINNED_CVC5),
     ),
     "full-width-value-schema": AcceptanceScenario(
         "Admit nominal full-width values through explicit codec2 and Schema2 boundaries",

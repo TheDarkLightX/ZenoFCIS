@@ -343,9 +343,10 @@ and palette it was checked against. 2.7.0 held 20 entries; the 2.8 tree holds 12
   unsigned subtract, signed minimum, unsigned and signed clamp, unsigned and signed absolute difference, signed floor
   and ceiling averages, unsigned and signed 128-bit less-than, and 128-bit negation
   (`tools/test_machine_code_library_arith.py` states each meaning again);
-- 22 kernels that realize identities of the idiom catalogue below (`tools/catalogue_workbench/tests/
-  test_idiom_kernels.py`); three more idiom kernels matched arithmetic entries at the same cost, and the library
-  keeps the arithmetic entries;
+- 22 kernels that realize identities of the idiom catalogue below, among them add and subtract with carry or
+  borrow in and out, three-way compares, conditional negation and the zero-byte test
+  (`tools/catalogue_workbench/tests/test_idiom_kernels.py`); three more idiom kernels matched arithmetic entries at
+  the same cost, and the library keeps the arithmetic entries;
 - seven kernels for techniques from Sean Eron Anderson's
   [Bit Twiddling Hacks](https://graphics.stanford.edu/~seander/bithacks.html), listed
   [below](#bit-twiddling-hacks-entries);

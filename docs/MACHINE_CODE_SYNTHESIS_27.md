@@ -447,7 +447,8 @@ The tests compare the constrained query, with no examples and no bound, against
 the exhaustive cross-check above with the rules on, and plant four generator
 defects (a symmetric order table, unobserved results, an extra dominated form,
 footprints without reads), each caught. Four source edits are registered with
-the checker controls: three in the constraints and one in the recheck. Measured on padded 32-form Hacker's Delight x86 problems
+the checker controls: three in the constraints and one in the recheck.
+Measured on padded 32-form Hacker's Delight x86 problems
 at length 4 (300 s per query, shared machine; record not kept in this
 repository), the constrained query decided six lengths the unchanged query left
 undecided and matched it on the rest; it is off by default because the gain is
