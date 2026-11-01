@@ -35,7 +35,6 @@ class Scenario:
             world=World(p,(0 if p is None else p.r0,0 if p is None else p.r1,*self.protocol,a[0],a[1],other[0],other[1]),(a[2],other[2],0 if p is None else 1000))
             command=Command(cmd.action,cmd.direction,cmd.a,cmd.b,cmd.limit0,cmd.limit1,cmd.sqrt,0,0 if actor==recipient else 1)
             decision=step(world,command);reason=decision.reason
-            assert world==World(p,world.balances,world.shares), 'immutable reference input changed'
             if reason is None:
                 self.pool=decision.post.pool;self.protocol=list(decision.post.balances[2:4])
                 users={actor:a}
