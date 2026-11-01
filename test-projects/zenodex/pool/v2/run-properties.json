@@ -1,0 +1,20 @@
+{
+  "schema": "zeno-fcis/run-properties/1",
+  "properties": [
+    {
+      "kind": "predicate",
+      "name": "token_x_conservation",
+      "formula": "post.100.1801 + post.100.110 + post.100.1805 == post.100.1807"
+    },
+    {
+      "kind": "predicate",
+      "name": "token_y_conservation",
+      "formula": "post.100.1802 + post.100.111 + post.100.1806 == post.100.1808"
+    },
+    {
+      "kind": "predicate",
+      "name": "shares_match_supply",
+      "formula": "post.100.1803 + post.100.1804 == post.100.112"
+    }
+  ]
+}

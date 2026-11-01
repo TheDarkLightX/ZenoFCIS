@@ -1,0 +1,8 @@
+{
+  "schema": "zenodex-buildthrough-sources/1",
+  "scope": "synthetic funding, keyed accounts, owner Spot arithmetic; no production authority",
+  "sources": {
+    "core-apps/zenodex-spot/tools/build_contracts.py": "b14362a82489acb95e2a859aace392a358a5345ad008c9049e5143b2ddb03a39",
+    "test-projects/zenodex/build.py": "66b60a7ad949de98e9ab86b5d8ce40aa21f12cfb4aea5fdff77904ef86686749"
+  }
+}
