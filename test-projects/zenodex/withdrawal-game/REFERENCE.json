@@ -1,0 +1,21 @@
+{
+  "states": [
+    "active dust share",
+    "exited absorbing goal"
+  ],
+  "successors": {
+    "0": [
+      0
+    ],
+    "1": [
+      1
+    ]
+  },
+  "reach": [
+    1
+  ],
+  "buchi": [
+    1
+  ],
+  "scope": "withdraw existing share or wait, no required new capital/trading; idle environment; recurrence means remaining exited, not repeated payouts"
+}

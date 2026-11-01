@@ -1,0 +1,25 @@
+zeno 1;
+project 1 share_withdrawal_game;
+namespace 2 withdrawal;
+type 100 state State;
+type 101 command Command;
+type 102 context Context;
+type 105 int Next in 0..=2;
+type 107 int Bit in 0..=1;
+const table 110 mover 107 size 2 [0,0];
+const table 111 goal 107 size 2 [0,1];
+const table 800 next0 105 size 2 [1,2];
+field 210 100 unused 107;
+variant 150 101 TryWithdrawal none;
+variant 180 102 Session none;
+reason 200 zero_payout precedence 0;
+component 400 game { owns 100; reads pre.100; writes post.100; contexts context.102; budget steps 4096; }
+merge [400];
+derived table 700 reach[i] in table 110 rounds 2 { when true then goal[i] == 1 || (exists j in table 110 { next0[i] == j + 1 && reach[j] }); default false; };
+derived table 701 z1[i] in table 110 rounds 2 { when true then (exists j in table 110 { next0[i] == j + 1 && z1[j] }) || (goal[i] == 1 && (true)); default false; };
+derived table 702 z2[i] in table 110 rounds 2 { when true then (exists j in table 110 { next0[i] == j + 1 && z2[j] }) || (goal[i] == 1 && (exists j in table 110 { next0[i] == j + 1 && z1[j] })); default false; };
+law 500 state_bit on commit, genesis = post.100.210 <= 1;
+law 600 reachable_from_dust on commit = reach[0];
+law 601 reachable_from_exit on commit = reach[1];
+law 610 recurrent_from_dust on commit = z2[0];
+law 611 recurrent_from_exit on commit = z2[1];
