@@ -1,0 +1,53 @@
+name: zusd-v1
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - "agent/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-suite:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      CARGO_BUILD_JOBS: "2"
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_NET_OFFLINE: "true"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Checkout exact source
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install 1.97.1 --profile minimal
+      - name: Fetch locked crates
+        uses: ./.github/actions/fetch-locked-crates
+        env:
+          CARGO_NET_OFFLINE: "false"
+      # The source closure, schema and reference fixtures are generated; each
+      # producer's --check fails when its committed output has drifted.
+      - name: Generated sources and independent references are current
+        run: |
+          python3 -B core-apps/zusd-v1/tools/source_profile.py --check
+          python3 -B core-apps/zusd-v1/tools/schema.py --check
+          python3 -B core-apps/zusd-v1/tools/economic_reference.py --check
+          python3 -B core-apps/zusd-v1/tools/position_reference.py --check
+          python3 -B core-apps/zusd-v1/tools/reference.py --check
+          python3 -B core-apps/zusd-v1/tools/accumulator_reference.py --check
+          python3 -B core-apps/zusd-v1/tools/round6_arithmetic.py --check
+      - name: Build the no_std crate
+        run: cargo +1.97.1 build --locked --offline --manifest-path core-apps/zusd-v1/Cargo.toml
+      # The crate's test profile sets opt-level 1 and keeps overflow checks.
+      - name: Run the native suite
+        run: cargo +1.97.1 test --locked --offline --manifest-path core-apps/zusd-v1/Cargo.toml --features std

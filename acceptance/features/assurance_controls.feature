@@ -82,6 +82,14 @@ Feature: Report evidence that cannot distinguish system behavior
     And the solvency law overflows inside the declared domain
     And unresolved paths, literals beyond u64, and a leading parenthesized scalar behave as recorded
 
+  @atdd-zusd-native-suite
+  Scenario: Run the native zUSD suite with its source inventory and generated fixtures current
+    Given the native zUSD application crate with its generated source closure, schema and reference fixtures
+    When each producer checks its committed output and the crate's tests run with the std feature
+    Then the source closure equals its producer's inventory and the compiled identity equals the hash of those files
+    And the schema and reference fixtures equal what their producers generate now
+    And every native test passes with overflow checks enabled
+
   @atdd-effect-spellings
   Scenario: Reject effect spellings that bypass qualified-path rules
     Given hostile witnesses for standard I/O, grouped, glob and aliased std imports, thread-local storage, atomics, cells and hash-ordered collections
