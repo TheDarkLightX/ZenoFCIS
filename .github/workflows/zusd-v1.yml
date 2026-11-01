@@ -35,21 +35,10 @@ jobs:
         uses: ./.github/actions/fetch-locked-crates
         env:
           CARGO_NET_OFFLINE: "false"
-      # The source closure, schema and reference fixtures are generated; each
-      # producer's --check fails when its committed output has drifted.
-      - name: Generated sources and independent references are current
-        run: |
-          python3 -B core-apps/zusd-v1/tools/source_profile.py --check
-          python3 -B core-apps/zusd-v1/tools/schema.py --check
-          python3 -B core-apps/zusd-v1/tools/economic_reference.py --check
-          python3 -B core-apps/zusd-v1/tools/position_reference.py --check
-          python3 -B core-apps/zusd-v1/tools/reference.py --check
-          python3 -B core-apps/zusd-v1/tools/accumulator_reference.py --check
-          python3 -B core-apps/zusd-v1/tools/round6_arithmetic.py --check
-      - name: Build the no_std crate
-        run: cargo +1.97.1 build --locked --offline --manifest-path core-apps/zusd-v1/Cargo.toml
-      # The crate's test profile sets opt-level 1 and keeps overflow checks.
-      - name: Run the native suite
-        run: cargo +1.97.1 test --locked --offline --manifest-path core-apps/zusd-v1/Cargo.toml --features std
-      - name: Strict Clippy on every target
-        run: cargo +1.97.1 clippy --locked --offline --manifest-path core-apps/zusd-v1/Cargo.toml --all-targets --features std -- -D warnings
+      # The suite is defined once, as ATDD scenario zusd-native-suite: the
+      # seven generated-source and reference drift checks (each producer's
+      # --check fails when its committed output has drifted; three format with
+      # rustfmt), the no_std build, the native tests with the std feature and
+      # strict Clippy on every target.
+      - name: Run the native zUSD suite
+        run: python3 tools/atdd.py run --scenario zusd-native-suite

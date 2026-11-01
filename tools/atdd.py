@@ -1141,11 +1141,16 @@ SCENARIOS: dict[str, AcceptanceScenario] = {
     "zusd-native-suite": AcceptanceScenario(
         "Run the native zUSD suite with its source inventory and generated fixtures current",
         # core-apps/zusd-v1 is its own Cargo workspace, outside the root workspace's tests.
+        # .github/workflows/zusd-v1.yml runs this scenario, so this is the suite's one definition.
         (*(("python3", "-B", f"core-apps/zusd-v1/tools/{tool}.py", "--check")
            for tool in ("source_profile", "schema", "economic_reference", "position_reference",
                         "reference", "accumulator_reference", "round6_arithmetic")),
+         ("cargo", "+1.97.1", "build", "--locked", "--offline", "--manifest-path",
+          "core-apps/zusd-v1/Cargo.toml"),
          ("cargo", "+1.97.1", "test", "--locked", "--offline", "--manifest-path",
-          "core-apps/zusd-v1/Cargo.toml", "--features", "std")),
+          "core-apps/zusd-v1/Cargo.toml", "--features", "std"),
+         ("cargo", "+1.97.1", "clippy", "--locked", "--offline", "--manifest-path",
+          "core-apps/zusd-v1/Cargo.toml", "--all-targets", "--features", "std", "--", "-D", "warnings")),
     ),
     "generated-application": AcceptanceScenario(
         "Run an authored application through durable authorization",
