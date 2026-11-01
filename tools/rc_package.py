@@ -46,7 +46,7 @@ EXPECTED_PROBITY_INTEGRITY = (
     "EBUePD8+S4/kRiqh8K/B0oA=="
 )
 EXPECTED_NPM_LOCK_CANONICAL_SHA256 = (
-    "708d42af796a15055812760aa9942ed516c98ac598b871ee9f396e0bc003690e"
+    "3f6b803ef1cb295867fc619e4083511f928ee82e5d029de15d913c6209b04b5b"
 )
 FIXED_ZIP_TIME = (1980, 1, 1, 0, 0, 0)
 RUSTDOC_ARCHIVE_NOTICE = """ZenoFCIS offline rustdoc archive
@@ -1295,6 +1295,13 @@ REPOSITORY_INPUT_FILES = frozenset((
     "test-data/trace-games/escrow-safe/v2/policy.json",
     "tests/fixtures/repair-pre-lemma/project.zeno",
     "tests/fixtures/repair-pre-lemma/v2/policy.json",
+    # 2.7 test targets compile these component templates and ontology tables; each is still listed by target
+    # and SHA-256 in release/packaged-test-inputs.json.
+    "core-components/bounded-counter/policy.json.in",
+    "core-components/bounded-counter/project.zeno.in",
+    "test-data/ontology-arithmetic/order.tsv",
+    "test-data/ontology-arithmetic/ranges.tsv",
+    "test-data/ontology-arithmetic/requirements.tsv",
 ))
 CONSUMER_TARGET_ARGUMENTS = ("--workspace", "--lib", "--bins", "--examples", "--all-features")
 PACKAGED_TEST_ARGUMENTS = ("--workspace", "--all-targets", "--all-features")
