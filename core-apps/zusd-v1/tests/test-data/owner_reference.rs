@@ -1,5 +1,5 @@
 // Independently generated complete native record witnesses.
-fn owner_cases() -> Vec<(
+type OwnerReferenceCase = (
     Option<v::Vault>,
     v::System,
     fees::State,
@@ -8,7 +8,8 @@ fn owner_cases() -> Vec<(
     u128,
     OwnerCommand,
     Result<v::Outcome, Failure>,
-)> {
+);
+fn owner_cases() -> Vec<OwnerReferenceCase> {
     vec![
         (
             None,

@@ -1,11 +1,12 @@
 // Independent bounded reference rows. Regenerate with tools/position_reference.py.
-fn staking_cases() -> Vec<(
+type StakingPositionCase = (
     st::State,
     Id,
     st::Command,
     u128,
     Result<st::Outcome, Failure>,
-)> {
+);
+fn staking_cases() -> Vec<StakingPositionCase> {
     vec![
         (
             st::State {

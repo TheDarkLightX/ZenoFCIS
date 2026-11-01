@@ -7,6 +7,7 @@ pub const PATCH: u32 = 115;
 pub const MOVEMENT: u32 = 84;
 pub const QUANTITY: u32 = 28;
 pub const MAYBE_ACCOUNT: u32 = 31;
+#[allow(clippy::vec_init_then_push)]
 pub fn build(b: Bounds) -> Result<Schema, SchemaError> {
     let limits = SchemaLimits::default();
     let mut types = Vec::new();

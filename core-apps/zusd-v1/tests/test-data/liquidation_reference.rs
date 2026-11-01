@@ -1,10 +1,11 @@
 // Independently generated complete native record witnesses.
-fn liquidation_cases() -> Vec<(
+type LiquidationReferenceCase = (
     l::Book,
     l::Command,
     Option<u128>,
     Result<l::Outcome, Failure>,
-)> {
+);
+fn liquidation_cases() -> Vec<LiquidationReferenceCase> {
     vec![
         (
             l::Book {
