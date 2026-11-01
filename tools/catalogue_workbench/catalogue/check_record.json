@@ -3336,6 +3336,42 @@
     "vectors": 4160
    }
   },
+  "kernels/contains-byte-above-126-rv64i": {
+   "inputs_sha256": {
+    "entry": "4858ace4d6823665bb07eddd7c3e49e720006acbd5dc85119a2d48fcec47b5b2"
+   },
+   "result": {
+    "abi": "qualified",
+    "abi_failed": [],
+    "native": "not-run",
+    "native_reason": "needs RV64I execution",
+    "vectors": 0
+   }
+  },
+  "kernels/contains-byte-above-126-x86": {
+   "inputs_sha256": {
+    "entry": "2e38d0cbcd3ba97c42aa9f8f73c08c123826eb705859b224a59a5961447eaa92"
+   },
+   "result": {
+    "abi": "qualified",
+    "abi_failed": [],
+    "native": "agreed",
+    "native_reason": null,
+    "vectors": 4104
+   }
+  },
+  "kernels/contains-byte-from-48-to-57-x86": {
+   "inputs_sha256": {
+    "entry": "9ee1bb0a14e3f6a70e532e28e1a2d62c2805129a521dedc4be7bde6613d5b8fa"
+   },
+   "result": {
+    "abi": "qualified",
+    "abi_failed": [],
+    "native": "agreed",
+    "native_reason": null,
+    "vectors": 4104
+   }
+  },
   "kernels/contains-zero-byte-rv64i": {
    "inputs_sha256": {
     "entry": "85a3f742d9e65f70e850c1945bda999952caffc87683a1a25dcb810f8c74c87c"
@@ -3720,6 +3756,30 @@
     "vectors": 4104
    }
   },
+  "kernels/reverse-byte-bits-rv64i": {
+   "inputs_sha256": {
+    "entry": "7d49524d4cb33a18683156c96f90bc7b2207a0c057b5ca15aa289e1160e051d2"
+   },
+   "result": {
+    "abi": "qualified",
+    "abi_failed": [],
+    "native": "not-run",
+    "native_reason": "needs RV64I execution",
+    "vectors": 0
+   }
+  },
+  "kernels/reverse-byte-bits-x86": {
+   "inputs_sha256": {
+    "entry": "836570809a061031a596bcf21f6903eda71e0cc8de1ca960255ceac611b52aab"
+   },
+   "result": {
+    "abi": "qualified",
+    "abi_failed": [],
+    "native": "agreed",
+    "native_reason": null,
+    "vectors": 4104
+   }
+  },
   "kernels/saturating-add-rv64i": {
    "inputs_sha256": {
     "entry": "5e20b281f73fc022059f8285a19ce7ea6bc8c9fbdb1918c2ade510741185b50b"
@@ -3778,6 +3838,30 @@
     "native": "agreed",
     "native_reason": null,
     "vectors": 4104
+   }
+  },
+  "kernels/sign-extend-from-mask-bit-rv64i": {
+   "inputs_sha256": {
+    "entry": "a6dfe7332a9de21974d9bc2d0206b95e02642073c6a7299b19ca0566036ce854"
+   },
+   "result": {
+    "abi": "qualified",
+    "abi_failed": [],
+    "native": "not-run",
+    "native_reason": "needs RV64I execution",
+    "vectors": 0
+   }
+  },
+  "kernels/sign-extend-from-mask-bit-x86": {
+   "inputs_sha256": {
+    "entry": "926eb69376f62efa6d356b08551843a94f149c086999858c0d197b2d0aaae110"
+   },
+   "result": {
+    "abi": "qualified",
+    "abi_failed": [],
+    "native": "agreed",
+    "native_reason": null,
+    "vectors": 4160
    }
   },
   "kernels/sign-rv64i": {
@@ -4540,7 +4624,7 @@
   "idioms": {
    "idioms.py": "475e6a109a164a738002d8553c4d8e93604743de2238152ce44c8e1fe1d0033d",
    "machine_code/__init__.py": "4c482c7fb0828e2b363313b9e0976c2855bad30d1a3d52f1051f7c05567f614a",
-   "machine_code/model.py": "390a2ce5a7c0748a5dfdb6994361287ff23f4432b9fcda52dc004258eca5a52e",
+   "machine_code/model.py": "a787cfc18ca05bb5dcda2228a79c97c204f655cb5ae995aa2ffa19f97754ad73",
    "machine_code/profile2.py": "6ffaa7c26f51243fec246e9573c69bc428564bab608fae41b87174ae1cd752fb",
    "machine_code/verify.py": "0cc8973d6d3e5f2249fe1290cd6b3131ea2d976ad2211f3518050af615a6472d",
    "machine_code/verify2.py": "ec2034765aef24555e30b633eddbbb53621865ecd38374e76c105f61b9e270f0",
@@ -4552,14 +4636,14 @@
    "machine_code/contracts.py": "93a36df628a904a206472a33783823cbef7ba7fb677c3ba4efbc0dbe8c1c0caa",
    "machine_code/diagnose.py": "77eb948fe3d21c2356a2382c9d0d8ef75023009563493cf59e73b13172f17500",
    "machine_code/footprint.py": "44e30093f3ffc32d840dc11697e9b6df57aecd8606c39fc45b3e0fab7f7de511",
-   "machine_code/library.py": "8cdd53602c5cb7e786c6cc2551bd3612f879af353f25578e34a6eeca4a1427cf",
-   "machine_code/model.py": "390a2ce5a7c0748a5dfdb6994361287ff23f4432b9fcda52dc004258eca5a52e",
+   "machine_code/library.py": "05937d1cd4d7497b0a14e5b828b874a7529234c5eb68d3b4fa99ca0c2ae36ddd",
+   "machine_code/model.py": "a787cfc18ca05bb5dcda2228a79c97c204f655cb5ae995aa2ffa19f97754ad73",
    "machine_code/native.py": "4d86df9c038ba8eaef72dbe9cf93786bf062b6a79fbe1caa36d62e2eaf7010db",
    "machine_code/profile2.py": "6ffaa7c26f51243fec246e9573c69bc428564bab608fae41b87174ae1cd752fb",
    "machine_code/profile3.py": "0388d5965a616515951c7a6cac822507ac5bc883019b91d9188622507c05a001",
-   "machine_code/realize.py": "014e3b4bb139d90f5e190e385e6954367dba26a2241c633c0abbff86f54e0da3",
-   "machine_code/realize_rules.py": "47fa91dbcab244c401133c3b830afe2092c8d30de449f4c62d7427ac489a72e7",
-   "machine_code/run.py": "9145a3ed28b0e1b6d952bea9a008cafac235428fd48b100b184573ceeb57b64d",
+   "machine_code/realize.py": "564508760de014509ed6dbcb2f568cae214d356ca682b8e097a0dc77ee627073",
+   "machine_code/realize_rules.py": "64c43046657fd64d2a998ea73f7c6bc48893adc12fedac1bbaa96f05e530489a",
+   "machine_code/run.py": "040e5d207caed4cceda940de348c0a06b23e55655d896dd287c5dcbb447c7612",
    "machine_code/second_solver.py": "f21fdbe147c549cca4e34796e55427afbe0329e7cc42d244300c51a9b025f219",
    "machine_code/session.py": "589c6e4cd54999cefdc6ce4d7a433f92fd5f847f697d0abb0b6105aba0fcca54",
    "machine_code/slicing.py": "b042db443837ae816df92ff6113f3aa2814b0995dc8361b6cea9929b4a212e41",
