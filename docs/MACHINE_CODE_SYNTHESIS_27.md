@@ -1844,8 +1844,10 @@ the budget is reported `inconclusive`.
 Each budget profile is a second version of profile 1, 2 or 3. It keeps that
 profile's targets, instruction model, calling contract, admission rules,
 specification language and checker; only the limits differ. Profiles 1, 2 and
-3, their problems, sessions, receipts, artifacts and library entries keep
-their exact meaning, limits and reason codes.
+3 and their problems keep their exact meaning, limits and reason codes, and
+their checks give the same verification output. Receipts, sessions and
+artifacts also bind the checker-source identity, which changes with these
+sources as after any checker change; see **Receipts** below.
 
 | Problem schema | Extends | Targets |
 | --- | --- | --- |
@@ -1880,8 +1882,17 @@ assembly-writer experiment, it needs Z3 `equivalent` and cvc5 `unsat`.
 
 **Receipts.** A budget-profile verification adds `scope.profile`, the problem
 schema, so its receipt names the profile version; the receipt also binds the
-problem's digest as before. A profiles 1 to 3 verification has no such field,
-and its receipts are unchanged byte for byte.
+problem's digest as before. A profiles 1 to 3 verification has no such field:
+its meaning, limits, reason codes and verification output are unchanged. For
+131 library kernels and a one-bit mutant of each, the checker before the budget
+profiles and this one gave byte-identical verification objects (131
+`equivalent`, 131 refused). A receipt also binds the checker identity, the
+digests of the checker sources, and those sources changed. So a new profiles 1
+to 3 receipt differs from an earlier one in its identity field; `replay`
+refuses an artifact emitted by the earlier checker ("artifact receipt binding
+changed") and `resume` refuses its session ("session problem/checker/solver
+binding drifted"), as after any checker change. Emit again from a new session.
+Library entries store no receipt and recheck as before.
 
 **Reason codes.** Budget-profile refusals carry no numbers:
 `TimeoutOutsideSolverBudget`, `CodeBytesOutsideProfileBound`,

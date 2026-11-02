@@ -17,7 +17,12 @@ embedded in ZenoFCIS values.
   catalogue's exact enumeration keep their 16-instruction limit for every
   profile and refuse a longer request with `SearchLengthBeyondSearchLimit`.
   Budget-profile verifications name their profile in `scope.profile`; refusal
-  reasons carry no numbers. Profiles 1 to 3 and their receipts are unchanged.
+  reasons carry no numbers. Profiles 1 to 3 keep their meaning, limits,
+  reason codes and verification output; their receipts bind the changed
+  checker sources, so artifacts and sessions from the earlier checker are
+  refused by `replay` and `resume`, as after any checker change. A session
+  refuses a submission it has no room for before writing anything, and
+  `library add` refuses an entry larger than the 64 KiB file bound.
   The calling-convention gate, the native harnesses, the decoder fuzzer and
   the planted-defect controls cover the budget profiles.
 - Machine-code `replay` and `library add` now accept the per-check solver limit

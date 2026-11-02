@@ -37,7 +37,9 @@ MAX_CODE_BYTES = 256
 # each solver), and a solver that runs out of time is inconclusive, never a pass. The hard bounds below only stop
 # untrusted input from making the decoder, the problem validator or the query builder do unbounded work before any
 # solver runs; each value is set from the 2.8 limit measurements (docs/MACHINE_CODE_SYNTHESIS_27.md, "Budget
-# profiles"). Profiles 1-3, their problems and their receipts keep their exact meaning and limits.
+# profiles"). Profiles 1-3 and their problems keep their exact meaning, limits and verification output; their
+# receipts also bind the checker sources (`session.identity`), so those change with the sources, as after any
+# checker change.
 BUDGET_SCHEMAS = {SCHEMA: SCHEMA + "-budget",
                   "zeno-fcis/machine-problem/2": "zeno-fcis/machine-problem/2-budget",
                   "zeno-fcis/machine-problem/3": "zeno-fcis/machine-problem/3-budget"}
