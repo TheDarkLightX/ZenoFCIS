@@ -67,6 +67,19 @@ RV_ZBB = {"andn", "orn", "xnor", "min", "minu", "max", "maxu", "rol", "ror", "ro
           "ctz", "cpop", "rev8", "sext.b", "sext.h", "zext.h"}
 
 
+# Every form the decoder admits, by target: the coverage test requires a GNU as or pinned-binutils table row, a decoder
+# case and a conformance case for each (FORM_COVERAGE.json).
+ADMITTED = {
+    X86: tuple(sorted(P2_X86 | {"rol", "ror", "shld", "shrd", "bswap", "not", "mul", "div", "idiv", "mulx", "adcx",
+                                "adox", "popcnt", "lzcnt", "tzcnt", "movzx16", "loadx", "load32x", "load16x", "load8x",
+                                "imul32", "neg32", "not32", "bswap32", "mul32", "div32", "idiv32"}
+                      | set(X86_LOADS) | set(X86_STORES) | set(X86_ALU32) | {s + "32" for s in X86_SHIFTS})),
+    RV64: tuple(sorted(P2_RV | set(RV_R.values()) | set(RV_RW.values()) | set(RV_UNARY.values())
+                       | {"rev8", "rori", "roriw", "zext.h", "addiw", "slliw", "srliw", "sraiw"}
+                       | set(RV_LOAD.values()) | set(RV_STORE.values()))),
+}
+
+
 @dataclass(frozen=True)
 class Limits:
     body_instructions: int

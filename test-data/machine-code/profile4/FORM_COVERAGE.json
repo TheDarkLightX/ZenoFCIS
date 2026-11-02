@@ -1,0 +1,1044 @@
+{
+ "note": "decoder: GNU encoding-table groups whose rows decode to the form (each row also re-encodes to its bytes); conformance: the test comparing the form's model with an oracle (x86: this CPU; RV64: the pinned QEMU, emulator not hardware).",
+ "rv64-sysv/4": {
+  "add": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "p2-add"
+   ]
+  },
+  "addi": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "p2-addi"
+   ]
+  },
+  "addiw": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "w-addiw"
+   ]
+  },
+  "addw": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "w-addw"
+   ]
+  },
+  "and": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "p2-and"
+   ]
+  },
+  "andi": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "p2-andi"
+   ]
+  },
+  "andn": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "zbb-andn"
+   ]
+  },
+  "clz": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "zbb-clz"
+   ]
+  },
+  "cpop": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "zbb-cpop"
+   ]
+  },
+  "ctz": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "zbb-ctz"
+   ]
+  },
+  "div": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "m-div"
+   ]
+  },
+  "divu": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "m-divu"
+   ]
+  },
+  "divuw": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "m-divuw"
+   ]
+  },
+  "divw": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "m-divw"
+   ]
+  },
+  "load": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "load-ld"
+   ]
+  },
+  "load16": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "load-lhu"
+   ]
+  },
+  "load32": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "load-lwu"
+   ]
+  },
+  "load8": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "load-lbu"
+   ]
+  },
+  "max": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "zbb-max"
+   ]
+  },
+  "maxu": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "zbb-maxu"
+   ]
+  },
+  "min": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "zbb-min"
+   ]
+  },
+  "minu": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "zbb-minu"
+   ]
+  },
+  "mul": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "m-mul"
+   ]
+  },
+  "mulh": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "m-mulh"
+   ]
+  },
+  "mulhsu": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "m-mulhsu"
+   ]
+  },
+  "mulhu": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "m-mulhu"
+   ]
+  },
+  "mulw": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "m-mulw"
+   ]
+  },
+  "nop": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "p2-nop"
+   ]
+  },
+  "or": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "p2-or"
+   ]
+  },
+  "ori": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "p2-ori"
+   ]
+  },
+  "orn": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "zbb-orn"
+   ]
+  },
+  "rem": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "m-rem"
+   ]
+  },
+  "remu": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "m-remu"
+   ]
+  },
+  "remuw": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "m-remuw"
+   ]
+  },
+  "remw": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "m-remw"
+   ]
+  },
+  "rev8": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "zbb-rev8"
+   ]
+  },
+  "rol": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "zbb-rol"
+   ]
+  },
+  "rolw": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "r-rolw"
+   ]
+  },
+  "ror": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "zbb-ror"
+   ]
+  },
+  "rori": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "zbb-rori"
+   ]
+  },
+  "roriw": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "zbb-roriw"
+   ]
+  },
+  "rorw": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "r-rorw"
+   ]
+  },
+  "sext.b": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "zbb-sext.b"
+   ]
+  },
+  "sext.h": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "zbb-sext.h"
+   ]
+  },
+  "sll": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "r-sll"
+   ]
+  },
+  "slli": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "p2-slli"
+   ]
+  },
+  "slliw": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "w-slliw"
+   ]
+  },
+  "sllw": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "w-sllw"
+   ]
+  },
+  "slt": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "p2-slt"
+   ]
+  },
+  "slti": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "p2-slti"
+   ]
+  },
+  "sltiu": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "p2-sltiu"
+   ]
+  },
+  "sltu": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "p2-sltu"
+   ]
+  },
+  "sra": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "p2-sra"
+   ]
+  },
+  "srai": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "p2-srai"
+   ]
+  },
+  "sraiw": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "w-sraiw"
+   ]
+  },
+  "sraw": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "w-sraw"
+   ]
+  },
+  "srl": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "r-srl"
+   ]
+  },
+  "srli": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "p2-srli"
+   ]
+  },
+  "srliw": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "w-srliw"
+   ]
+  },
+  "srlw": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "w-srlw"
+   ]
+  },
+  "store": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "store-sd"
+   ]
+  },
+  "store16": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "store-sh"
+   ]
+  },
+  "store32": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "store-sw"
+   ]
+  },
+  "store8": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "store-sb"
+   ]
+  },
+  "sub": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "p2-sub"
+   ]
+  },
+  "subw": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "w-subw"
+   ]
+  },
+  "xnor": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "zbb-xnor"
+   ]
+  },
+  "xor": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "p2-xor"
+   ]
+  },
+  "xori": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "p2-xori"
+   ]
+  },
+  "zext.h": {
+   "conformance": "test_machine_code_profile4_rv64",
+   "decoder": [
+    "zbb-zext.h"
+   ]
+  }
+ },
+ "schema": "zeno-fcis/machine-form-coverage/1",
+ "x86_64-sysv/4": {
+  "adc": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-adc",
+    "p2-imm-adc"
+   ]
+  },
+  "adc32": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "r32-adc",
+    "r32-imm-adc"
+   ]
+  },
+  "adcx": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "adcx"
+   ]
+  },
+  "add": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-add",
+    "p2-imm-add"
+   ]
+  },
+  "add32": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "r32-add",
+    "r32-imm-add"
+   ]
+  },
+  "adox": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "adox"
+   ]
+  },
+  "and": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-and",
+    "p2-imm-and"
+   ]
+  },
+  "and32": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "r32-and",
+    "r32-imm-and"
+   ]
+  },
+  "bswap": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "bswap"
+   ]
+  },
+  "bswap32": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "r32-bswap"
+   ]
+  },
+  "cmova": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-cmov"
+   ]
+  },
+  "cmovae": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-cmov"
+   ]
+  },
+  "cmovb": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-cmov"
+   ]
+  },
+  "cmovbe": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-cmov"
+   ]
+  },
+  "cmove": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-cmov"
+   ]
+  },
+  "cmovg": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-cmov"
+   ]
+  },
+  "cmovge": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-cmov"
+   ]
+  },
+  "cmovl": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-cmov"
+   ]
+  },
+  "cmovle": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-cmov"
+   ]
+  },
+  "cmovne": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-cmov"
+   ]
+  },
+  "cmovno": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-cmov"
+   ]
+  },
+  "cmovns": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-cmov"
+   ]
+  },
+  "cmovo": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-cmov"
+   ]
+  },
+  "cmovs": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-cmov"
+   ]
+  },
+  "cmp": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-cmp",
+    "p2-imm-cmp"
+   ]
+  },
+  "cmp32": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "r32-cmp",
+    "r32-imm-cmp"
+   ]
+  },
+  "div": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "div-r64"
+   ]
+  },
+  "div32": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "div-r32"
+   ]
+  },
+  "idiv": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "idiv-r64"
+   ]
+  },
+  "idiv32": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "idiv-r32"
+   ]
+  },
+  "imm": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-movabs"
+   ]
+  },
+  "imul": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-imul"
+   ]
+  },
+  "imul32": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "r32-imul"
+   ]
+  },
+  "lea": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-lea"
+   ]
+  },
+  "load": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "load64",
+    "load64-disp"
+   ]
+  },
+  "load16": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "movzx-word-load"
+   ]
+  },
+  "load16x": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "movzx-word-load"
+   ]
+  },
+  "load32": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "load32"
+   ]
+  },
+  "load32x": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "load32"
+   ]
+  },
+  "load8": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "movzx-byte-load"
+   ]
+  },
+  "load8x": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "movzx-byte-load"
+   ]
+  },
+  "loadx": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "load64-sib"
+   ]
+  },
+  "lzcnt": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "lzcnt"
+   ]
+  },
+  "mov": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-mov",
+    "p2-mov-imm32"
+   ]
+  },
+  "mov32": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "r32-mov",
+    "r32-mov-imm"
+   ]
+  },
+  "movzx": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-movzx"
+   ]
+  },
+  "movzx16": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "movzx-r16"
+   ]
+  },
+  "mul": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "mul"
+   ]
+  },
+  "mul32": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "r32-mul"
+   ]
+  },
+  "mulx": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "mulx"
+   ]
+  },
+  "neg": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-neg"
+   ]
+  },
+  "neg32": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "r32-neg"
+   ]
+  },
+  "nop": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-nop"
+   ]
+  },
+  "not": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "not"
+   ]
+  },
+  "not32": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "r32-not"
+   ]
+  },
+  "or": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-imm-or",
+    "p2-or"
+   ]
+  },
+  "or32": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "r32-imm-or",
+    "r32-or"
+   ]
+  },
+  "popcnt": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "popcnt"
+   ]
+  },
+  "rol": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "rotate-imm8",
+    "shift-rotate-cl"
+   ]
+  },
+  "rol32": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "r32-shift-cl",
+    "r32-shift-imm8"
+   ]
+  },
+  "ror": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "rotate-imm8",
+    "shift-rotate-cl"
+   ]
+  },
+  "ror32": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "r32-shift-cl",
+    "r32-shift-imm8"
+   ]
+  },
+  "sar": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "p2-sar",
+    "shift-rotate-cl"
+   ]
+  },
+  "sar32": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "r32-shift-cl",
+    "r32-shift-imm8"
+   ]
+  },
+  "sbb": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-imm-sbb",
+    "p2-sbb"
+   ]
+  },
+  "sbb32": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "r32-imm-sbb",
+    "r32-sbb"
+   ]
+  },
+  "seta": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-set"
+   ]
+  },
+  "setae": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-set"
+   ]
+  },
+  "setb": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-set"
+   ]
+  },
+  "setbe": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-set"
+   ]
+  },
+  "sete": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-set"
+   ]
+  },
+  "setg": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-set"
+   ]
+  },
+  "setge": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-set"
+   ]
+  },
+  "setl": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-set"
+   ]
+  },
+  "setle": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-set"
+   ]
+  },
+  "setne": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-set"
+   ]
+  },
+  "setno": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-set"
+   ]
+  },
+  "setns": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-set"
+   ]
+  },
+  "seto": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-set"
+   ]
+  },
+  "sets": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-set"
+   ]
+  },
+  "shl": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "p2-shl",
+    "shift-rotate-cl"
+   ]
+  },
+  "shl32": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "r32-shift-cl",
+    "r32-shift-imm8"
+   ]
+  },
+  "shld": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "shld-cl",
+    "shld-imm8"
+   ]
+  },
+  "shr": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "p2-shr",
+    "shift-rotate-cl"
+   ]
+  },
+  "shr32": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "r32-shift-cl",
+    "r32-shift-imm8"
+   ]
+  },
+  "shrd": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "shrd-cl",
+    "shrd-imm8"
+   ]
+  },
+  "store": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "store64",
+    "store64-disp"
+   ]
+  },
+  "store16": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "store-word"
+   ]
+  },
+  "store32": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "store-dword"
+   ]
+  },
+  "store8": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "store-byte"
+   ]
+  },
+  "sub": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-imm-sub",
+    "p2-sub"
+   ]
+  },
+  "sub32": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "r32-imm-sub",
+    "r32-sub"
+   ]
+  },
+  "test": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "p2-test",
+    "test-imm64"
+   ]
+  },
+  "test32": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "r32-test",
+    "test-imm32"
+   ]
+  },
+  "tzcnt": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "tzcnt"
+   ]
+  },
+  "xor": {
+   "conformance": "test_machine_code_profile2_conformance",
+   "decoder": [
+    "p2-imm-xor",
+    "p2-xor"
+   ]
+  },
+  "xor32": {
+   "conformance": "test_machine_code_profile4_conformance",
+   "decoder": [
+    "r32-imm-xor",
+    "r32-xor"
+   ]
+  }
+ }
+}
