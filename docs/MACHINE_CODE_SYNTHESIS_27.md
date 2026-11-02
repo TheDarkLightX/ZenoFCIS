@@ -1935,8 +1935,13 @@ too high, a timeout read as equivalence and a dropped search limit; each is
 detected.
 
 **Not covered.** Session files keep their 64 KiB limit and a session its
-8 MiB; a receipt for a 1,024-instruction kernel fits, but a library entry is
-one file of at most 64 KiB, so a long kernel with a large problem may not fit.
+8 MiB. A submission is refused with "session byte budget exhausted", before its
+solver runs and before any file is written, unless the session has room for
+its proposal and code and for its receipt and ledger line at their 64 KiB
+bounds. A full session still resumes, emits and packs; open a new session to
+submit more. A session of 1,024-instruction x86 events (about 68 KB each)
+held 121 of them, fewer than its 256-event limit. A library entry is one
+file of at most 64 KiB, so a long kernel with a large problem may not fit.
 `specialize` and `slice` stay profile-2 only and refuse budget problems.
 The advisory diagnosis replays every prefix of a candidate, so its time grows
 with the square of the length. RV64I code is still not executed natively.

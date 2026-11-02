@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import tempfile
 import unittest
+from unittest import mock
 
 from machine_code import model, profile2, profile3, realize, session, targets, verify, verify2, verify3
 from machine_code.run import main
@@ -108,6 +109,45 @@ def mixed(target, count, planted=False):
 
 
 PROFILES = ((model.SCHEMA, model.TARGETS), (profile2.SCHEMA, profile2.TARGETS), (profile3.SCHEMA, profile3.TARGETS))
+# The fill control replaces session.MAX_SESSION_BYTES (8 MiB, about 120 events at the bound) with room for this many
+# of its events plus one more proposal and code; the session module reads its limit at call time. With room for four,
+# reserving the receipt and ledger line admits three events, and a room check without that reserve admits a fifth,
+# which takes the session past its limit.
+FILL_EVENTS = 4
+
+
+def longest_x86(count, leaves=1):
+    """A budget profile-1 x86 kernel of `count` MOVABS instructions, the longest admitted encoding (10 bytes).
+
+    Instruction k loads its own constant, so the palette has one entry per instruction. The specification is the
+    last constant written as a balanced sum of `leaves` distinct constants: with the defaults the problem is small;
+    with more leaves it is as large as the oversized-entry control needs.
+    """
+    program = [["imm", "rax", str(model.MASK - k)] for k in range(count)]
+    terms = [(model.MASK - 7 * k) & model.MASK for k in range(1, leaves)]
+    terms.append((model.MASK - (count - 1) - sum(terms)) & model.MASK)
+
+    def tree(values):
+        middle = len(values) // 2
+        return const(values[0]) if len(values) == 1 else ["add", tree(values[:middle]), tree(values[middle:])]
+    problem = {"schema": model.BUDGET_SCHEMAS[model.SCHEMA], "target": model.TARGETS[0], "inputs": ["x", "y"],
+               "expression": tree(terms), "grammar": program, "max_instructions": count, "objective": "bytes"}
+    return problem, targets.encode_program(model.TARGETS[0], program, model.BUDGET_LIMITS)
+
+
+def emitted(work, problem, code, timeout_ms=60_000):
+    """Open a session in `work`, submit `code` once, and emit it to `work/artifact`."""
+    work.mkdir()
+    (work / "problem.json").write_bytes(model.canonical(problem))
+    (work / "proposal.json").write_bytes(model.canonical({
+        "schema": "zeno-fcis/machine-proposal/1", "code_hex": code.hex(),
+        "provenance": {"kind": "human", "name": "budget-test", "note": "budget-profile session control"}}))
+    session.open_session(work / "problem.json", work / "session")
+    if session.submit(work / "session", work / "proposal.json", timeout_ms)["status"] != "equivalent":
+        raise AssertionError("the control kernel did not check as equivalent")
+    if session.emit(work / "session", work / "artifact", timeout_ms)["status"] != "emitted":
+        raise AssertionError("the control kernel was not emitted")
+    return work / "artifact"
 
 
 def fixture(name):
@@ -322,6 +362,40 @@ class Sessions(unittest.TestCase):
                     entry = library.entry(work / "artifact", "budget-kernel", "A 300-instruction kernel.", "proposal",
                                           10_000)
                     self.assertEqual(library._validate(entry)[1], code)
+
+    def test_a_full_session_refuses_before_writing_and_still_resumes_emits_and_packs(self):
+        # Normal: submissions of the largest events are accepted until one is refused by name before any file is
+        # written; the session stays within its limit and resume, emit, packet and replay still work. Planted
+        # (checked by hand, not registered in controls.py): without the reserve for the receipt and ledger line the
+        # session passes its limit and the next submission is refused with "session exceeds its byte limit".
+        problem, code = longest_x86(H)
+        artifact = emitted(self.root / "work", problem, code)
+        directory, proposal = self.root / "work" / "session", self.root / "work" / "proposal.json"
+        files = lambda: sorted((p.name, p.stat().st_size) for p in directory.iterdir())
+        size = lambda *names: sum((directory / name).stat().st_size for name in names)
+        event = size("0001.proposal.json", "0001.bin", "0001.receipt.json", "events.jsonl")
+        limit = (size("problem.json", "session.json") + session.MAX_LOCK_BYTES + FILL_EVENTS * event
+                 + size("0001.proposal.json", "0001.bin"))
+        accepted = 1
+        with mock.patch.object(session, "MAX_SESSION_BYTES", limit):
+            while True:
+                before = files()
+                try:
+                    status = session.submit(directory, proposal, 60_000)["status"]
+                except ValueError as error:
+                    self.assertEqual(str(error), "session byte budget exhausted")
+                    break
+                self.assertEqual(status, "equivalent")
+                accepted += 1
+                self.assertLess(accepted, session.MAX_EVENTS)
+            self.assertEqual(accepted, FILL_EVENTS - 1)
+            self.assertEqual(files(), before, "a refused submission writes no file")
+            self.assertLessEqual(sum(bytes_ for _, bytes_ in files()) + session.MAX_LOCK_BYTES, limit)
+            self.assertEqual(session.resume(directory, 60_000)["status"], "replayed")
+            self.assertEqual(session.emit(directory, self.root / "again", 60_000)["status"], "emitted")
+            self.assertEqual(len(session.packet(directory)["feedback"]), min(8, accepted))
+        self.assertEqual(session.replay_artifact(self.root / "again", 60_000)["status"], "replayed")
+        self.assertEqual(session.replay_artifact(artifact, 60_000)["status"], "replayed")
 
     def test_the_profiles_1_to_3_session_ceilings_are_unchanged(self):
         problem, program = kernel(profile2.SCHEMA, profile2.TARGETS[1], 16)

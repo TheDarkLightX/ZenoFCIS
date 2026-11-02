@@ -18,13 +18,21 @@ import sys
 import time
 
 from . import footprint, profile2, profile3
-from .model import (BOUNDED_LIMITS, MASK, MAX_BODY_INSTRUCTIONS, MAX_CODE_BYTES, canonical, digest, evaluate, family,
-                    integer, limits, read_json, require_search_length, validate_problem)
+from .model import (BOUNDED_LIMITS, MASK, MAX_BODY_INSTRUCTIONS, MAX_CODE_BYTES, MAX_JSON_BYTES, canonical, digest,
+                    evaluate, family, integer, limits, read_json, require_search_length, validate_problem)
 from .targets import assembly_source, elf_object, encode_instruction, encode_program
 
 MAX_EVENTS = 256
+# Bytes in a whole session as `_load` counts them, every file included. Chosen in 2.7 with no recorded reason. A
+# submission is refused before any file is written, and before its solver runs, unless the session has room for it
+# (`_session_room`), so a full session refuses new candidates but still resumes, emits and packs. At the budget
+# profiles' bound an event can take about 68 KB (an x86 kernel of 1,024 ten-byte instructions: proposal 20,629 B,
+# receipt 36,468 B, code 10,241 B), and a session of such events held 121 of them (measured in 2.8), not MAX_EVENTS.
 MAX_SESSION_BYTES = 8 << 20
 MAX_LEDGER_BYTES = 2 << 20
+# Bytes of the lock file at its longest: it holds the holder's decimal process ID, and `_load` counts it, so the room
+# check counts the longest ID a 64-bit platform can report, not the current holder's.
+MAX_LOCK_BYTES = len(str((1 << 64) - 1))
 # Concrete states from earlier counterexamples that search and split search keep as filters, beside the fixed seed
 # states; when there are more, the most recent are kept (`_retain`). Chosen in 2.7 with no recorded reason and not
 # measured. It bounds filtering work and changes only how many candidates reach the checker, never a verdict.
@@ -194,7 +202,7 @@ def _load(directory: Path):
     events = []; previous = "0" * 64
     expected_files = {"problem.json", "session.json", "events.jsonl", "lock"}
     for sequence, line in enumerate(raw.splitlines(), 1):
-        if len(line) > 65_536 or sequence > MAX_EVENTS:
+        if len(line) > MAX_JSON_BYTES or sequence > MAX_EVENTS:
             raise ValueError("session event count/size exceeds its limit")
         event = json.loads(line)
         if (set(event) != {"schema", "sequence", "previous", "proposal_sha256", "code_sha256", "receipt_sha256", "status", "hash"}
@@ -210,7 +218,7 @@ def _load(directory: Path):
                  "code": directory / (prefix + ".bin"),
                  "receipt": directory / (prefix + ".receipt.json")}
         for kind, path in paths.items():
-            if event.get(kind + "_sha256") != file_hash(path, bound.code_bytes if kind == "code" else 65_536):
+            if event.get(kind + "_sha256") != file_hash(path, bound.code_bytes if kind == "code" else MAX_JSON_BYTES):
                 raise ValueError("session artifact identity changed")
             expected_files.add(path.name)
         proposal = read_json(paths["proposal"])
@@ -271,29 +279,45 @@ def _proposal(value, bound=BOUNDED_LIMITS):
     return bytes.fromhex(code_hex)
 
 
+def _session_room(directory: Path, added: int) -> None:
+    """Refuse when `added` more bytes would take the session past MAX_SESSION_BYTES as `_load` counts it."""
+    held = sum(p.stat().st_size for p in directory.iterdir() if p.name != "lock")
+    if held + MAX_LOCK_BYTES + added > MAX_SESSION_BYTES:
+        raise ValueError("session byte budget exhausted")
+
+
 def _record(directory, problem, manifest, events, proposal, timeout_ms):
+    """Check one proposal and append it as an event. Every limit `_load` applies is checked before any file is
+    written, so a refusal leaves the session loadable: resume, emit and packet keep working on a full session."""
     check = _checker(problem).check
     if len(events) >= MAX_EVENTS:
         raise ValueError("session proposal budget exhausted")
     code = _proposal(proposal, limits(problem))
+    proposal_bytes = canonical(proposal) + b"\n"
+    # Before the solver runs: room for the proposal and the code, and for the receipt and the ledger line at the
+    # largest sizes `_load` reads (both are refused below if larger), so no solver time is spent on an event that
+    # could not be kept and the event, once written, always fits.
+    _session_room(directory, len(proposal_bytes) + len(code) + 2 * MAX_JSON_BYTES)
     verification = check(problem, code, timeout_ms=timeout_ms)
     receipt = {"schema": "zeno-fcis/machine-receipt/1", "authority": "none",
                "problem_sha256": manifest["problem_sha256"], "code_sha256": digest(code),
                "identity": manifest["identity"], "verification": verification,
                "assurance": ASSURANCE}
     sequence = len(events) + 1; prefix = f"{sequence:04d}"
-    proposal_bytes = canonical(proposal) + b"\n"; receipt_bytes = canonical(receipt) + b"\n"
-    _write(directory / (prefix + ".proposal.json"), proposal_bytes)
-    _write(directory / (prefix + ".bin"), code)
-    _write(directory / (prefix + ".receipt.json"), receipt_bytes)
+    receipt_bytes = canonical(receipt) + b"\n"
     event = {"schema": "zeno-fcis/machine-event/1", "sequence": sequence,
              "previous": events[-1]["hash"] if events else "0" * 64,
              "proposal_sha256": digest(proposal_bytes), "code_sha256": digest(code),
              "receipt_sha256": digest(receipt_bytes), "status": verification["status"]}
     event["hash"] = digest(canonical(event))
     line = canonical(event) + b"\n"
+    if len(proposal_bytes) > MAX_JSON_BYTES or len(receipt_bytes) > MAX_JSON_BYTES or len(line) > MAX_JSON_BYTES:
+        raise ValueError("session event file exceeds its byte limit")
     if (directory / "events.jsonl").stat().st_size + len(line) > MAX_LEDGER_BYTES:
         raise ValueError("session ledger budget exhausted")
+    _write(directory / (prefix + ".proposal.json"), proposal_bytes)
+    _write(directory / (prefix + ".bin"), code)
+    _write(directory / (prefix + ".receipt.json"), receipt_bytes)
     with (directory / "events.jsonl").open("ab") as stream:
         stream.write(line); stream.flush(); os.fsync(stream.fileno())
     events.append(event)
