@@ -16,7 +16,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from . import footprint, profile2, verify2
-from .model import canonical, digest
+from .model import V4_SCHEMA, canonical, digest
 from .targets import encode_program
 
 SCHEMA = "zeno-fcis/machine-slices/1"
@@ -48,6 +48,7 @@ def instruction_footprints(problem: dict, forms: list) -> list:
 
 def slices(problem: dict, code: bytes, timeout_ms: int = 1000) -> dict:
     """Slice every result of a kernel that checks equivalent to its problem, and check each slice."""
+    _require(not (isinstance(problem, dict) and problem.get("schema") == V4_SCHEMA), "NotAvailableForProfile4")
     _require(isinstance(problem, dict) and problem.get("schema") == profile2.SCHEMA, "SlicingSupportsProfile2Only")
     problem = profile2.validate_problem(problem)
     before = verify2.check(problem, code, timeout_ms)

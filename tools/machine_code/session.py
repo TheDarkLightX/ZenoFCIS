@@ -17,9 +17,10 @@ import re
 import sys
 import time
 
-from . import footprint, profile2, profile3
+from . import footprint, profile2, profile3, profile4
 from .model import (BOUNDED_LIMITS, MASK, MAX_BODY_INSTRUCTIONS, MAX_CODE_BYTES, MAX_JSON_BYTES, canonical, digest,
-                    evaluate, family, integer, limits, read_json, require_search_length, validate_problem)
+                    evaluate, family, integer, is_v4, limits, read_json, read_json_profiled, require_search_length,
+                    validate_problem)
 from .targets import assembly_source, elf_object, encode_instruction, encode_program
 
 MAX_EVENTS = 256
@@ -64,9 +65,32 @@ def _receipt(receipt, bound=BOUNDED_LIMITS):
         _cost(cost, bound)
 
 
+def _file_limit(problem) -> int:
+    """The JSON file bound of a problem's sessions and artifacts: MAX_JSON_BYTES except for profile 4."""
+    return limits(problem).file_bytes if isinstance(problem, dict) else MAX_JSON_BYTES
+
+
+def _session_limit(problem) -> int:
+    bound = limits(problem) if isinstance(problem, dict) else BOUNDED_LIMITS
+    return MAX_SESSION_BYTES if bound.session_bytes is None else bound.session_bytes
+
+
+def _read(path: Path, governing=None) -> dict:
+    """A session or artifact JSON file under the file bound of the problem governing it (profiles 1-3: `read_json`)."""
+    schema = governing.get("schema") if isinstance(governing, dict) else None
+    return read_json_profiled(path, lambda value: schema)
+
+
+def _read_problem(path: Path) -> dict:
+    """A problem file under its own schema's file bound (profiles 1-3: `read_json`)."""
+    return read_json_profiled(path, lambda value: value.get("schema"))
+
+
 def _validated(problem) -> dict:
-    """A profile-2 or profile-3 problem (or its budget version) names its schema; every other problem keeps the
-    profile-1 validator."""
+    """A profile-2, profile-3 or profile-4 problem (or a budget version) names its schema; every other problem keeps
+    the profile-1 validator."""
+    if is_v4(problem):
+        return profile4.validate_problem(problem)
     if isinstance(problem, dict) and problem.get("schema") in profile2.SCHEMAS:
         return profile2.validate_problem(problem)
     if isinstance(problem, dict) and problem.get("schema") in profile3.SCHEMAS:
@@ -76,6 +100,9 @@ def _validated(problem) -> dict:
 
 def _checker(problem: dict):
     """The independent checker module registered for the problem's profile; a budget profile uses its base's."""
+    if is_v4(problem):
+        from . import verify4
+        return verify4
     if family(problem) == profile2.SCHEMA:
         from . import verify2
         return verify2
@@ -141,6 +168,8 @@ def _code(path: Path, bound=BOUNDED_LIMITS) -> bytes:
 
 
 def _grammar(problem: dict):
+    if problem["grammar"] == "admitted":  # profile 4: no palette; the checker admits every admitted form
+        return []
     encoded = [encode_instruction(problem["target"], item) for item in problem["grammar"]]
     if len(set(encoded)) != len(encoded):
         raise ValueError("grammar has duplicate instruction encodings")
@@ -148,7 +177,7 @@ def _grammar(problem: dict):
 
 
 def open_session(problem_path: Path, directory: Path) -> dict:
-    problem = _validated(read_json(problem_path))
+    problem = _validated(_read_problem(problem_path))
     _grammar(problem)
     binding = identity()
     directory.mkdir(mode=0o700)
@@ -180,9 +209,9 @@ def _load(directory: Path):
         raise ValueError("session exceeds its file limit")
     if any(p.is_symlink() or not p.is_file() for p in files):
         raise ValueError("session contains a non-regular entry")
-    if sum(p.stat().st_size for p in files) > MAX_SESSION_BYTES:
+    if sum(p.stat().st_size for p in files) > _session_limit(_declared(directory)):
         raise ValueError("session exceeds its byte limit")
-    problem = _validated(read_json(directory / "problem.json"))
+    problem = _validated(_read_problem(directory / "problem.json"))
     _grammar(problem)
     bound = limits(problem)
     manifest = read_json(directory / "session.json")
@@ -218,13 +247,13 @@ def _load(directory: Path):
                  "code": directory / (prefix + ".bin"),
                  "receipt": directory / (prefix + ".receipt.json")}
         for kind, path in paths.items():
-            if event.get(kind + "_sha256") != file_hash(path, bound.code_bytes if kind == "code" else MAX_JSON_BYTES):
+            if event.get(kind + "_sha256") != file_hash(path, bound.code_bytes if kind == "code" else bound.file_bytes):
                 raise ValueError("session artifact identity changed")
             expected_files.add(path.name)
-        proposal = read_json(paths["proposal"])
+        proposal = _read(paths["proposal"], problem)
         if bytes.fromhex(proposal["code_hex"]) != _code(paths["code"], bound):
             raise ValueError("proposal and machine bytes disagree")
-        receipt = read_json(paths["receipt"])
+        receipt = _read(paths["receipt"], problem)
         _receipt(receipt, bound)
         if (receipt.get("problem_sha256") != manifest["problem_sha256"]
                 or receipt.get("code_sha256") != event["code_sha256"]
@@ -254,7 +283,7 @@ def _best(directory, problem, events):
     for event in events:
         if event["status"] == "equivalent":
             prefix = f"{event['sequence']:04d}"
-            receipt = read_json(directory / (prefix + ".receipt.json"))
+            receipt = _read(directory / (prefix + ".receipt.json"), problem)
             code = _code(directory / (prefix + ".bin"), limits(problem))
             accepted.append((_rank(problem, receipt["verification"], code), event, receipt, code))
     return min(accepted, key=lambda row: row[0]) if accepted else None
@@ -279,10 +308,10 @@ def _proposal(value, bound=BOUNDED_LIMITS):
     return bytes.fromhex(code_hex)
 
 
-def _session_room(directory: Path, added: int) -> None:
-    """Refuse when `added` more bytes would take the session past MAX_SESSION_BYTES as `_load` counts it."""
+def _session_room(directory: Path, added: int, limit: int = MAX_SESSION_BYTES) -> None:
+    """Refuse when `added` more bytes would take the session past its byte bound as `_load` counts it."""
     held = sum(p.stat().st_size for p in directory.iterdir() if p.name != "lock")
-    if held + MAX_LOCK_BYTES + added > MAX_SESSION_BYTES:
+    if held + MAX_LOCK_BYTES + added > limit:
         raise ValueError("session byte budget exhausted")
 
 
@@ -297,7 +326,7 @@ def _record(directory, problem, manifest, events, proposal, timeout_ms):
     # Before the solver runs: room for the proposal and the code, and for the receipt and the ledger line at the
     # largest sizes `_load` reads (both are refused below if larger), so no solver time is spent on an event that
     # could not be kept and the event, once written, always fits.
-    _session_room(directory, len(proposal_bytes) + len(code) + 2 * MAX_JSON_BYTES)
+    _session_room(directory, len(proposal_bytes) + len(code) + 2 * _file_limit(problem), _session_limit(problem))
     verification = check(problem, code, timeout_ms=timeout_ms)
     receipt = {"schema": "zeno-fcis/machine-receipt/1", "authority": "none",
                "problem_sha256": manifest["problem_sha256"], "code_sha256": digest(code),
@@ -311,7 +340,8 @@ def _record(directory, problem, manifest, events, proposal, timeout_ms):
              "receipt_sha256": digest(receipt_bytes), "status": verification["status"]}
     event["hash"] = digest(canonical(event))
     line = canonical(event) + b"\n"
-    if len(proposal_bytes) > MAX_JSON_BYTES or len(receipt_bytes) > MAX_JSON_BYTES or len(line) > MAX_JSON_BYTES:
+    file_bytes = _file_limit(problem)
+    if len(proposal_bytes) > file_bytes or len(receipt_bytes) > file_bytes or len(line) > MAX_JSON_BYTES:
         raise ValueError("session event file exceeds its byte limit")
     if (directory / "events.jsonl").stat().st_size + len(line) > MAX_LEDGER_BYTES:
         raise ValueError("session ledger budget exhausted")
@@ -341,14 +371,14 @@ def _solver_ms(timeout_ms, command: str, problem) -> None:
 def _declared(directory: Path):
     """The problem a session or artifact directory declares, read only to choose limits before validation."""
     try:
-        return read_json(directory / "problem.json")
+        return _read_problem(directory / "problem.json")
     except (OSError, ValueError):
         return None
 
 
 def submit(directory: Path, proposal_path: Path, timeout_ms=1000) -> dict:
     _solver_ms(timeout_ms, "candidate", _declared(directory))
-    proposal = read_json(proposal_path)
+    proposal = _read(proposal_path, _declared(directory))
     with _locked(directory):
         problem, manifest, events = _load(directory)
         _solver_ms(timeout_ms, "candidate", problem)
@@ -377,9 +407,11 @@ def packet(directory: Path) -> dict:
     problem, manifest, events = _load(directory)
     feedback = []
     for event in events[-8:]:
-        receipt = read_json(directory / f"{event['sequence']:04d}.receipt.json")
+        receipt = _read(directory / f"{event['sequence']:04d}.receipt.json", problem)
         row = {"sequence": event["sequence"], "verification": receipt["verification"]}
-        if receipt["verification"].get("status") == "counterexample":
+        if receipt["verification"].get("status") == "counterexample" and is_v4(problem):
+            row["diagnosis"] = {"available": False, "reason": "NotAvailableForProfile4"}
+        elif receipt["verification"].get("status") == "counterexample":
             try:
                 from .diagnose import diagnose
                 code = _code(directory / f"{event['sequence']:04d}.bin", limits(problem))
@@ -468,7 +500,7 @@ def _retained(directory, problem, events):
         if event["status"] != "counterexample":
             continue
         try:
-            state = _witness(problem, read_json(directory / f"{event['sequence']:04d}.receipt.json")["verification"])
+            state = _witness(problem, _read(directory / f"{event['sequence']:04d}.receipt.json", problem)["verification"])
         except (ValueError, KeyError, TypeError):
             continue
         if repr(state) not in map(repr, states):
@@ -512,6 +544,8 @@ def search(directory: Path, max_candidates=10_000, max_checks=64, deadline_ms=50
     verdicts = []; current_checks = {}
     with _locked(directory):
         problem, manifest, events = _load(directory)
+        if is_v4(problem):
+            raise ValueError("NotAvailableForProfile4")
         require_search_length(problem)
         check = _checker(problem).check
         seed_states, witnesses = _filters(directory, problem, events); seeds = len(seed_states)
@@ -660,6 +694,8 @@ def split_search(directory: Path, max_candidates=10_000, max_checks=64, deadline
     verdicts = []
     with _locked(directory):
         problem, manifest, events = _load(directory)
+        if is_v4(problem):
+            raise ValueError("NotAvailableForProfile4")
         require_search_length(problem)
         if family(problem) != profile2.SCHEMA or len(problem["outputs"]) != 2:
             return {"status": "not-applicable", "reason": "split search needs a two-result profile-2 problem",
@@ -755,7 +791,8 @@ def emit(directory: Path, output: Path, timeout_ms=1000):
         _write(output / "kernel.S", assembly_source(code))
         _json(output / "problem.json", problem)
         _json(output / "receipt.json", receipt)
-        files = {p.name: {"sha256": file_hash(p, 65_536), "bytes": p.stat().st_size} for p in sorted(output.iterdir())}
+        limit = _file_limit(problem)
+        files = {p.name: {"sha256": file_hash(p, limit), "bytes": p.stat().st_size} for p in sorted(output.iterdir())}
         result = {"schema": "zeno-fcis/machine-artifact/1", "status": "emitted", "target": problem["target"],
                   "symbol": "zeno_kernel", "files": files, "event_sha256": event["hash"],
                   "problem_sha256": manifest["problem_sha256"], "cost": replayed["verification"]["cost"],
@@ -768,6 +805,7 @@ def emit(directory: Path, output: Path, timeout_ms=1000):
 def replay_artifact(directory: Path, timeout_ms=1000):
     declared = _declared(directory) if not directory.is_symlink() and directory.is_dir() else None
     bound = limits(declared) if isinstance(declared, dict) else BOUNDED_LIMITS  # rechecked once validated below
+    limit = bound.file_bytes
     _solver_ms(timeout_ms, "replay", declared)
     if directory.is_symlink() or not directory.is_dir():
         raise ValueError("artifact must be a non-symlink directory")
@@ -789,20 +827,20 @@ def replay_artifact(directory: Path, timeout_ms=1000):
         raise ValueError("artifact file inventory changed")
     for name in expected:
         path = directory / name
-        if path.is_symlink() or not path.is_file() or path.stat().st_size > 65_536:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > limit:
             raise ValueError("invalid artifact file")
         row = manifest["files"][name]
         if not isinstance(row, dict) or set(row) != {"sha256", "bytes"}:
             raise ValueError("invalid artifact file descriptor")
-        integer(row["bytes"], 1, 65_536, "artifact file bytes")
-        if row != {"sha256": file_hash(path, 65_536), "bytes": path.stat().st_size}:
+        integer(row["bytes"], 1, limit, "artifact file bytes")
+        if row != {"sha256": file_hash(path, limit), "bytes": path.stat().st_size}:
             raise ValueError("artifact bytes changed")
-    problem = _validated(read_json(directory / "problem.json"))
+    problem = _validated(_read_problem(directory / "problem.json"))
     if limits(problem) is not bound:
         raise ValueError("artifact problem profile changed")
     check = _checker(problem).check
     code = _code(directory / "kernel.bin", bound)
-    receipt = read_json(directory / "receipt.json")
+    receipt = _read(directory / "receipt.json", problem)
     _receipt(receipt, bound)
     if (receipt.get("schema") != "zeno-fcis/machine-receipt/1" or receipt.get("authority") != "none"
             or receipt.get("problem_sha256") != digest(canonical(problem))
@@ -810,12 +848,12 @@ def replay_artifact(directory: Path, timeout_ms=1000):
             or receipt.get("verification", {}).get("status") != "equivalent"):
         raise ValueError("artifact receipt binding changed")
     with (directory / "kernel.o").open("rb") as stream:
-        object_bytes = stream.read(65_537)
+        object_bytes = stream.read(limit + 1)
     if (manifest.get("target") != problem["target"] or manifest.get("problem_sha256") != receipt["problem_sha256"]
             or object_bytes != elf_object(problem["target"], code, bound)):
         raise ValueError("artifact target/object correspondence changed")
     with (directory / "kernel.S").open("rb") as stream:
-        assembly_bytes = stream.read(65_537)
+        assembly_bytes = stream.read(limit + 1)
     if assembly_bytes != assembly_source(code):
         raise ValueError("artifact assembly source correspondence changed")
     fresh = check(problem, code, timeout_ms=timeout_ms)

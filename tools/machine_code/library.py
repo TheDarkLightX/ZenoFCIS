@@ -32,7 +32,7 @@ import re
 import tempfile
 
 from . import bench as timing, native as execution, profile3, session
-from .model import MAX_JSON_BYTES, canonical, digest, limits, read_json
+from .model import MAX_JSON_BYTES, canonical, digest, is_v4, limits, read_json, read_json_profiled
 from .targets import assembly_source, elf_object
 
 SCHEMA = "zeno-fcis/machine-kernel/1"
@@ -111,19 +111,20 @@ def dominated(entries: list) -> list:
 def entry(artifact: Path, name: str, summary: str, route: str, timeout_ms: int = 1000) -> dict:
     """A library entry from an emitted artifact that replays on this checker now.
 
-    An entry is one JSON file that `check` reads under the JSON input bound (`model.MAX_JSON_BYTES`), so an entry
-    whose file would be larger, as a long budget-profile kernel with a large problem can be, is refused here and
-    never written.
+    An entry is one JSON file that `check` reads under its problem profile's file bound (`model.MAX_JSON_BYTES`, or
+    `model.V4_MAX_FILE_BYTES` for profile 4), so an entry whose file would be larger, as a long budget-profile kernel
+    with a large problem can be, is refused here and never written.
     """
     replayed = session.replay_artifact(artifact, timeout_ms)
     if replayed["status"] != "replayed":
         raise ValueError("artifact did not replay; nothing is added")
-    value = {"schema": SCHEMA, "name": name, "summary": summary, "problem": read_json(artifact / "problem.json"),
-             "code_hex": session._code(artifact / "kernel.bin", limits(read_json(artifact / "problem.json"))).hex(),
+    problem = session._read_problem(artifact / "problem.json")
+    value = {"schema": SCHEMA, "name": name, "summary": summary, "problem": problem,
+             "code_hex": session._code(artifact / "kernel.bin", limits(problem)).hex(),
              "cost": replayed["verification"]["cost"],
              "route": route}
     _validate(value)
-    if len(canonical(value) + b"\n") > MAX_JSON_BYTES:  # the bytes `add` writes (`session._json`)
+    if len(canonical(value) + b"\n") > limits(problem).file_bytes:  # the bytes `add` writes (`session._json`)
         raise ValueError("library entry exceeds its byte limit; nothing is added")
     return value
 
@@ -151,7 +152,7 @@ def _recheck(library: Path, timeout_ms: int) -> list:
         try:
             if path.suffix != ".json" or path.is_symlink() or not path.is_file():
                 raise ValueError("library holds a non-entry file")
-            value = read_json(path)
+            value = read_json_profiled(path, lambda entry: entry["problem"]["schema"])
             problem, code = _validate(value, path.stem)
             verdict = session._checker(problem).check(problem, code, timeout_ms=timeout_ms)
             elf_object(problem["target"], code, limits(problem))
@@ -196,6 +197,8 @@ def check(library: Path, timeout_ms: int = 1000, native: bool = False) -> dict:
         for index, (row, problem, code) in enumerate(checked):
             if problem is None:
                 row["native"] = {"status": "not-run", "reason": "entry refused"}
+            elif is_v4(problem):  # x86 on this processor, RV64 under the pinned QEMU (native4.py)
+                row["native"] = execution.execute(problem, code, Path(work) / str(index), row["name"])
             elif problem["target"] not in execution.X86_TARGETS:
                 row["native"] = dict(execution.NOT_RV64I)
             elif unsupported:
@@ -235,6 +238,8 @@ def bench(library: Path, output: Path, iterations: int = 1_000_000, repeats: int
             line.update(status="not-timed", reason="did not recheck: " + row["status"])
         elif problem["target"] in profile3.TARGETS:
             line.update(status="not-run", reason=NOT_TIMED["reason"])
+        elif is_v4(problem):
+            line.update(status="not-run", reason="profile-4 kernels are not timed")
         elif problem["target"] not in timing.X86_TARGETS:
             line.update(status="not-run", reason=execution.NOT_RV64I["reason"])
         else:

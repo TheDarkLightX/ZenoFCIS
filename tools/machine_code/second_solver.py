@@ -15,7 +15,7 @@ from pathlib import Path
 import subprocess
 import threading
 
-from .model import solver_ceiling
+from .model import is_v4, solver_ceiling
 
 VERSION = "1.3.3"
 # Recording replaces the global z3.Solver class for one checker call; one lock serializes every such call, so an
@@ -61,6 +61,8 @@ def confirm(problem: dict, code: bytes, cvc5: Path, timeout_ms: int = 10_000) ->
                 "second_solver": identity}
     # One clamp for both solvers, to the problem profile's ceiling (a budget profile's is its solver budget).
     limit = min(timeout_ms, solver_ceiling(problem, "second-solver"))
+    if is_v4(problem):
+        return _confirm_v4(problem, code, cvc5, limit, identity)
     verdict, recorded = recorded_check(problem, code, limit)
     result = dict(verdict, second_solver=identity)
     if verdict.get("status") != "equivalent":
@@ -77,5 +79,31 @@ def confirm(problem: dict, code: bytes, cvc5: Path, timeout_ms: int = 10_000) ->
     identity["answer"] = reply
     identity["query_sha256"] = hashlib.sha256(text.encode()).hexdigest()
     if reply != "unsat":
+        return dict(result, status="inconclusive", reason="SecondSolverDisagrees:" + reply)
+    return result
+
+
+def _confirm_v4(problem: dict, code: bytes, cvc5: Path, limit: int, identity: dict) -> dict:
+    """Profile 4: the checker exports the exact SMT-LIB text Z3 solved; cvc5 must answer exactly unsat on it, exit 0
+    and write nothing to stderr, and the text must have the digest the verdict records. Anything else is
+    inconclusive. A vacuity witness is certified by replay inside the check, not here."""
+    from . import verify4
+    verdict, text = verify4.check(problem, code, timeout_ms=limit, export=True)
+    result = dict(verdict, second_solver=identity)
+    if verdict.get("status") != "equivalent":
+        return result
+    if text is None or hashlib.sha256(text.encode()).hexdigest() != verdict.get("query_sha256"):
+        return dict(result, status="inconclusive", reason="SecondSolverQueryDigestMismatch")
+    try:
+        answer = subprocess.run([str(cvc5), "--lang=smt2", f"--tlimit={limit}"], input=text, capture_output=True,
+                                text=True, timeout=limit / 1000 + 30)
+        lines = answer.stdout.strip().splitlines()
+        reply = lines[-1] if lines else answer.stderr.strip()[:200]
+        clean = answer.returncode == 0 and lines == ["unsat"] and not answer.stderr.strip()
+    except subprocess.TimeoutExpired:
+        reply, clean = "timeout", False
+    identity["answer"] = reply
+    identity["query_sha256"] = verdict["query_sha256"]
+    if not clean:
         return dict(result, status="inconclusive", reason="SecondSolverDisagrees:" + reply)
     return result

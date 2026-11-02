@@ -1,6 +1,6 @@
 """Closed profile-4 problem data: a typed specification DAG, preconditions, constant tables and an integer reference.
 
-Profile 4 (design: plan28/machine-code/problem-language-v4/DESIGN.md v3) states a straight-line kernel's meaning as
+Profile 4 (docs/MACHINE_CODE_SYNTHESIS_27.md, Profile 4) states a straight-line kernel's meaning as
 one DAG of typed bit-vector expressions. Every node has a width of 1 to V4_MAX_WIDTH bits; width 1 is Boolean. A
 problem names up to six word inputs and memory regions in the argument registers, fixed tables, an ordered `let` list of
 shared subterms, a precondition list `requires` (conjoined; total operators only), up to two results and the final

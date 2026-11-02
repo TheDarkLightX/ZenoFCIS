@@ -1,9 +1,10 @@
 """RV64 conformance of every profile-4 RV64 form under the pinned user-mode QEMU; emulator evidence, not hardware.
 
 The oracle is QEMU 8.2.2 (qemu-user-static 1:8.2.2+ds-0ubuntu1.18) with `-cpu rv64,zbb=true`, and the harness is
-assembled and linked by the pinned binutils 2.42 (binutils-riscv64-linux-gnu 2.42-4ubuntu2.10); both are recorded with
-their SHA-256 in plan28/machine-code/problem-language-v4/RV64_ORACLE.json. Set ZENO_FCIS_RV64_ORACLE to the unpacked
-root (its usr/bin holds qemu-riscv64-static and riscv64-linux-gnu-as/ld). Without it the test skips and claims nothing;
+assembled and linked by the pinned binutils 2.42 (binutils-riscv64-linux-gnu 2.42-4ubuntu2.10). The Ubuntu .deb SHA-256s
+are 5bb397f66063efa349f6fd5cb3b68cd96f29edd0994e4ba5115cf0859a716bf0 (QEMU) and
+91a73e7b44662a072605a1973d2b43d608d12e16d599c1422f39b949d3214930 (binutils); unpack both with dpkg-deb -x and set
+ZENO_FCIS_RV64_ORACLE to the root (its usr/bin holds qemu-riscv64-static and riscv64-linux-gnu-as/ld). Without it the test skips and claims nothing;
 with ZENO_MACHINE_REQUIRE_RV64=1 a missing oracle fails instead.
 
 Every admitted RV64 form (profile-2 forms included) is enumerated over destination and source registers, edge

@@ -21,7 +21,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from . import profile2, verify2
-from .model import MASK, MAX_BODY_INSTRUCTIONS, canonical, digest, read_json, word
+from .model import MASK, MAX_BODY_INSTRUCTIONS, V4_SCHEMA, canonical, digest, read_json, word
 from .targets import encode_program
 from .verify import Instruction
 
@@ -621,6 +621,7 @@ def _grammar(problem: dict, forms: list) -> list:
 def specialize(problem: dict, fixes, out: Path | None, code: bytes | None = None, timeout_ms: int = 1000) -> dict:
     """Specialize a problem (and optionally a checked kernel); write `out` only after every check passes."""
     from .session import _json, _write
+    _require(not (isinstance(problem, dict) and problem.get("schema") == V4_SCHEMA), "NotAvailableForProfile4")
     _require(isinstance(problem, dict) and problem.get("schema") == profile2.SCHEMA,
              "SpecializationSupportsProfile2ProblemsOnly")
     original = profile2.validate_problem(problem)

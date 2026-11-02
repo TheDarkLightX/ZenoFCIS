@@ -24,8 +24,8 @@ from __future__ import annotations
 import time
 
 from . import profile2, profile3
-from .model import (SCHEMA as SCHEMA1, SOLVER_MS_CEILINGS, canonical, digest, family, integer, limits, read_json,
-                    require_search_length)
+from .model import (SCHEMA as SCHEMA1, SOLVER_MS_CEILINGS, canonical, digest, family, integer, is_v4, limits,
+                    read_json, require_search_length)
 from .targets import encode_instruction, encode_program
 
 SCHEMA = "zeno-fcis/machine-realize/1"
@@ -512,6 +512,8 @@ def realize(problem, bound=None, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadlin
     import z3 as z
     from .session import _seeds, _validated
     problem = _validated(problem)
+    if is_v4(problem):
+        raise ValueError("NotAvailableForProfile4")
     require_search_length(problem)
     if rules:
         from . import realize_rules
@@ -631,6 +633,8 @@ def replay(problem, record, timeout_ms=10_000):
     import z3 as z
     from .session import _checker, _validated
     problem = _validated(problem)
+    if is_v4(problem):
+        raise ValueError("NotAvailableForProfile4")
     require_search_length(problem)
     if record.get("schema") != SCHEMA or record.get("problem_sha256") != digest(canonical(problem)):
         raise ValueError("realize record does not bind this problem")
@@ -717,6 +721,8 @@ def realize_session(directory, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadline_
     from .session import _best, _checker, _load, _locked, _rank
     with _locked(directory):
         problem, _, events = _load(directory)
+        if is_v4(problem):
+            raise ValueError("NotAvailableForProfile4")
         best = _best(directory, problem, events)
     if not best:
         return {"status": "inconclusive", "reason": "session has no checked candidate", "authority": "none"}

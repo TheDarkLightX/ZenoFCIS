@@ -101,7 +101,7 @@ BUDGET_SOLVER_MS_CEILINGS = dict(SOLVER_MS_CEILINGS, candidate=BUDGET_MAX_SOLVER
                                  **{"second-solver": BUDGET_MAX_SOLVER_MS})
 
 
-# Profile 4 (2.8, machine-problem language v4; plan28/machine-code/problem-language-v4/DESIGN.md): shared subterms,
+# Profile 4 (2.8, machine-problem language v4; docs/MACHINE_CODE_SYNTHESIS_27.md, Profile 4): shared subterms,
 # widths up to 1024 bits, preconditions, constant tables and a larger instruction model, in its own schema, decoder and
 # checker (profile4.py, verify4.py). Profiles 1-3 and their budget versions are untouched by it. Each limit below is a
 # fail-closed bound on untrusted input, not a promise that a kernel at the bound decides; the value and its basis are

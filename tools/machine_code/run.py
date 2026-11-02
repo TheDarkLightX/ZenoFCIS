@@ -13,6 +13,11 @@ from . import session
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    checked_bytes = commands.add_parser("check", help="check exact machine bytes against a problem once, with the "
+                                        "independent checker for its profile; writes nothing")
+    checked_bytes.add_argument("--problem", required=True, type=Path)
+    checked_bytes.add_argument("--code", required=True, type=Path)
+    checked_bytes.add_argument("--solver-ms", type=int, default=1000)
     opened = commands.add_parser("open", help="create a source/solver-bound proposal session")
     opened.add_argument("--problem", required=True, type=Path)
     opened.add_argument("--session", required=True, type=Path)
@@ -111,7 +116,13 @@ def main(argv=None):
     confirmed.add_argument("--solver-ms", type=int, default=10_000)
     args = parser.parse_args(argv)
     try:
-        if args.command == "second-solver":
+        if args.command == "check":
+            from .model import limits
+            problem = session._validated(session._read_problem(args.problem))
+            session._solver_ms(args.solver_ms, "check", problem)
+            result = session._checker(problem).check(problem, session._code(args.code, limits(problem)),
+                                                     timeout_ms=args.solver_ms)
+        elif args.command == "second-solver":
             from . import second_solver
             from .library import _validate
             from .model import read_json

@@ -165,7 +165,7 @@ def budget(iterations: int, repeats: int):
 
 def bench(artifact: Path, output: Path, iterations=1_000_000, repeats=21, timeout_ms=1000) -> dict:
     from .session import replay_artifact
-    from .model import read_json
+    from .model import is_v4, read_json_profiled
     refused = unsupported_host()
     if refused:
         return refused
@@ -176,7 +176,9 @@ def bench(artifact: Path, output: Path, iterations=1_000_000, repeats=21, timeou
     replayed = replay_artifact(artifact, timeout_ms)
     if replayed.get("status") != "replayed":
         return {"status": "inconclusive", "reason": "artifact did not replay", "detail": replayed}
-    problem = read_json(artifact / "problem.json")
+    problem = read_json_profiled(artifact / "problem.json", lambda value: value.get("schema"))
+    if is_v4(problem):
+        return {"status": "refused", "reason": "NotAvailableForProfile4"}
     if problem["target"] not in X86_TARGETS:
         return {"status": "inconclusive", "reason": "only x86-64 kernels can be executed on this host"}
     output.mkdir(mode=0o700)

@@ -249,6 +249,17 @@ SCENARIOS: dict[str, AcceptanceScenario] = {
          # workflow installs the pinned cvc5 and sets the variable for this test and the 256-bit test.
          ("python3", "-B", "tools/test_machine_code_second_solver.py"),
          ("python3", "-O", "-B", "tools/test_machine_code_second_solver.py"),
+         # Profile 4 (machine-problem language v4): validator and reference, verifier, x86 conformance on this CPU,
+         # RV64 conformance under the pinned QEMU (skips without ZENO_FCIS_RV64_ORACLE, as the RV64I test does
+         # without its tools), and every command end to end, including the profile-4 kernel library.
+         ("python3", "-B", "tools/test_machine_code_profile4.py"),
+         ("python3", "-O", "-B", "tools/test_machine_code_profile4.py"),
+         ("python3", "-B", "tools/test_machine_code_profile4_verifier.py"),
+         ("python3", "-O", "-B", "tools/test_machine_code_profile4_verifier.py"),
+         ("python3", "-B", "tools/test_machine_code_profile4_conformance.py"),
+         ("python3", "-B", "tools/test_machine_code_profile4_rv64.py"),
+         ("python3", "-B", "tools/test_machine_code_profile4_loop.py"),
+         ("python3", "-O", "-B", "tools/test_machine_code_profile4_loop.py"),
          ("python3", "-B", "-m", "tools.machine_qualification.controls", "run"),
          ("python3", "-B", "-m", "tools.machine_qualification.pruning_defects", "run")),
          requires=(*GNU_X86_TOOLS, PYTHON_Z3, PINNED_CVC5),

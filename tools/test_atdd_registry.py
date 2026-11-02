@@ -1246,6 +1246,7 @@ GCC = next(tool.name for tool in atdd.GNU_X86_TOOLS if tool.executable == "/usr/
 HOST_TOOL_NEEDS = {
     "tools/test_machine_code_native.py": {tool.name for tool in atdd.GNU_X86_TOOLS},
     "tools/test_machine_code_conformance.py": {tool.name for tool in atdd.GNU_X86_TOOLS},
+    "tools/test_machine_code_profile4_conformance.py": {tool.name for tool in atdd.GNU_X86_TOOLS},
     "tools/test_machine_code_verifier.py": {atdd.PYTHON_Z3.name},
     "tools/test_machine_code_profile2_verifier.py": {atdd.PYTHON_Z3.name},
     # These skip, and still exit 0, without the tool, so only the declaration keeps an inventory from passing them.

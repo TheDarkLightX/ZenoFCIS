@@ -23,7 +23,7 @@ import struct
 import subprocess
 
 from . import profile3
-from .model import MASK, evaluate, limits
+from .model import MASK, evaluate, is_v4, limits
 from .targets import elf_object
 
 MEMORY_X86 = profile3.TARGETS[0]
@@ -203,6 +203,9 @@ def _execute_memory(problem: dict, code: bytes, work: Path, seed: str) -> dict:
 
 def execute(problem: dict, code: bytes, work: Path, seed: str) -> dict:
     """Link the rebuilt object, run every vector, and compare each result word with the integer reference."""
+    if is_v4(problem):  # profile 4 has its own runner, which also runs RV64 under the pinned QEMU
+        from . import native4
+        return native4.execute(problem, code, work, seed)
     if problem["target"] not in X86_TARGETS:
         return dict(NOT_RV64I)
     if problem["target"] == MEMORY_X86:

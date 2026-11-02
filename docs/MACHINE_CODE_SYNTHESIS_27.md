@@ -55,6 +55,9 @@ and two results; profile-1 problems, sessions, receipts and checks are unchanged
 Each of the three has a [budget version](#budget-profiles-no-fixed-instruction-count) with
 the same instruction model and no fixed small instruction count; the limits below are
 those of profiles 1 to 3.
+[Profile 4](#profile-4-shared-subterms-tables-and-a-larger-instruction-model) is a
+separate schema with shared subterms, wide types, preconditions, tables and more
+instructions.
 
 | Target | Calling contract | Admitted computation |
 | --- | --- | --- |
@@ -1997,6 +2000,151 @@ other work running. A pass is Z3 `equivalent` and cvc5 `unsat`.
 So the solver budget, not the instruction bound, decided how long a kernel could be checked in every measured
 family, and whether a kernel decides within the budget depends on what it computes far more than on its length.
 The bounds are fail-closed limits on input size; they do not promise that a kernel at the bound will decide.
+
+## Profile 4: shared subterms, tables and a larger instruction model
+
+**Journey.** A developer needs a BLAKE2b compression kernel, a 256-bit
+`mul_div`, a two-level decision table or a byte S-box lookup. Under profiles 1
+to 3 their specifications repeat subterms past the file bound, need division,
+wide intermediates or fixed tables, or use instructions those profiles do not
+model. They write a `zeno-fcis/machine-problem/4` problem instead: named
+shared subterms, typed bit-vectors up to 1,024 bits, a precondition, fixed
+tables, and the x86-64 and RV64 forms such kernels use. The same session,
+emit, replay and library commands check it; the answer is still one solver
+verdict, now covering definedness and memory safety too.
+
+Profile 4 is a separate schema with its own validator (`profile4.py`), checker
+(`verify4.py`) and native runner (`native4.py`). Profiles 1 to 3 and their
+budget versions keep their verification semantics: for every library kernel,
+a mutant of each and their budget versions, and oversized or malformed
+problems, proposals, receipts, manifests and library entries, the old and new
+checkers gave byte-identical results; only fields that hash receipts differ,
+because receipts bind the checker sources.
+
+| Target | Calling contract |
+| --- | --- |
+| `x86_64-sysv/4` | up to six word inputs and region bases in rdi, rsi, rdx, rcx, r8, r9; results in rax, rdx; rax, rcx, rdx, rsi, rdi, r8-r11 and CF, ZF, SF, OF arbitrary at entry |
+| `rv64-sysv/4` | inputs and bases in a0-a5; results in a0, a1; t0-t2 and a0-a7 arbitrary at entry |
+
+### Problem format
+
+Every field is required, `[]` for none: `schema target features inputs regions
+tables let requires outputs memory secret grammar max_instructions objective`.
+
+- `features`: x86 `adx bmi1 bmi2 lzcnt popcnt`, RV64 `m zbb`, sorted. A form
+  that needs an undeclared feature refuses `FeatureNotDeclared`; the same
+  `lzcnt` and `tzcnt` bytes run as BSR and BSF on processors without them.
+- `regions`: a caller region `{name, base, access: read-only|read-write,
+  words}`, or a constant region `{name, base, access: "constant", layout:
+  [[table, byte_offset], ...]}` whose words are fixed by the problem.
+- `tables`: `{name, width: 8|16|32|64, entries: [decimal, ...]}`.
+- `let`: an ordered list of `[name, expression]`. In operand position a JSON
+  string names an input or an earlier let, so a cycle cannot be written
+  (`LetUsedBeforeDefinition`); a let no root reaches refuses `UnusedLet`.
+- `requires`: width-1 expressions, all of which must hold; total operators only
+  (`PartialOperatorInRequires`). A precondition no state satisfies refuses
+  `VacuousPrecondition`.
+- `outputs`: up to two width-64 results; `memory`: the final value of every
+  word of every read-write region.
+- `secret`: inputs and regions whose values must not reach an address.
+- `grammar`: a palette, or `"admitted"` for every admitted form.
+
+Expressions are typed bit-vectors of width 1 to 1,024; width 1 is Boolean.
+
+| Constructor | Meaning |
+| --- | --- |
+| `["const", w, "d"]` | the canonical decimal d < 2^w |
+| `["initial", R, k]` | word k of caller region R at entry |
+| `add sub mul and or xor not` | modulo 2^w |
+| `udiv urem sdiv srem` | partial: defined only for a nonzero divisor; signed division truncates toward zero, MIN / -1 = MIN |
+| `udiv_or urem_or sdiv_or srem_or a b z` | total: z when b = 0 |
+| `shl lshr ashr a b` | unmasked: b >= w gives 0, 0 or the sign fill |
+| `rotl rotr a b` | rotate by b mod w |
+| `zext sext W`, `extract hi lo`, `concat hi lo` | width changes |
+| `ult ule slt sle eq` | 1 or 0 |
+| `ite c a b` | c of width 1 |
+| `lookup T i` | partial: entry i of T, defined only for i < len(T) |
+
+The validator merges equal subterms into one canonical node list built from the
+ordered roots, so a subterm written once and used many times counts once,
+`dag_sha256` does not depend on let names or placement, and evaluation is
+iterative. Specification shifts are unmasked; instruction models mask their
+counts as the hardware does.
+
+### One query
+
+The check asks one question, `P AND (NOT D OR NOT S OR NOT E)`: P the
+precondition, D definedness of every partial node (strict, through `ite` too),
+S safe execution of every executed instruction (every load at a computed
+offset in bounds, `ULE(o, bytes - size)`, and aligned; every x86 division
+free of faults), E equality of every result and read-write word. Unsat is
+`equivalent`. A model is replayed concretely and reported as
+`SpecificationUndefined`, `UnsafeMemoryAccess`, `DivideFault` or
+`Full64Mismatch`; anything else is inconclusive. The query is rendered once
+as QF_BV text with only standard operators; Z3 solves that text and
+`second-solver` gives cvc5 the same bytes, whose SHA-256 is in the verdict.
+
+### Tables, regions and pointers
+
+A constant region's image packs its tables little-endian at their offsets;
+specification lookups and machine loads read that one image through separate
+code paths. Each register is an integer or a pointer into one region with a
+static or computed offset; an access through an integer refuses
+`MemoryBaseNotAPointer`. Static accesses are checked at admission; loads at a
+computed offset carry S obligations; stores at a computed offset refuse.
+
+### Instructions
+
+x86-64 adds, beyond profile 3: rol and ror by an immediate or cl; shl, shr and
+sar by cl; shld and shrd; bswap; not; mul; div and idiv; mulx [bmi2]; adcx and
+adox [adx]; popcnt, lzcnt [lzcnt], tzcnt [bmi1]; movzx from a 16-bit register;
+test with an immediate; 32-bit operand forms (the upper half is always zeroed);
+and loads and stores of 1, 2, 4 and 8 bytes with `[base + index*scale + disp]`
+addressing. RV64 adds sll and srl, the W forms, the M extension [m], Zbb [zbb]
+except its count W forms, lbu, lhu, lwu, sb, sh and sw. An immediate shift or
+rotate count must be 1 to w - 1 on x86 (`ShiftCountNotCanonical`); after a
+count in cl every flag the form may change is undefined.
+
+Evidence: `tools/test_machine_code_profile4_conformance.py` runs every new x86
+form on this processor from edge and random states against the concrete and
+SMT models, compares the encoder with GNU as, and checks that every accepted
+mutation of the GNU encoding table is canonical and assembled identically by
+GNU as. `tools/test_machine_code_profile4_rv64.py` runs every RV64 form under
+user-mode QEMU from Ubuntu's `qemu-user-static` 1:8.2.2+ds-0ubuntu1.18 (.deb
+SHA-256 5bb397f66063efa349f6fd5cb3b68cd96f29edd0994e4ba5115cf0859a716bf0)
+with a harness assembled by `binutils-riscv64-linux-gnu` 2.42-4ubuntu2.10
+(.deb SHA-256 91a73e7b44662a072605a1973d2b43d608d12e16d599c1422f39b949d3214930);
+set `ZENO_FCIS_RV64_ORACLE` to the unpacked root. That is emulator evidence,
+not hardware. `FORM_COVERAGE.json` maps every admitted form to its table row,
+decoder case and conformance test.
+
+### Secret-independent addresses
+
+With `secret` declared, a syntactic taint pass refuses a load or store whose
+base or index depends on a secret (`SecretDependentAddress`) and a division
+with a secret operand (`SecretDependentDivision`). It is over-approximate and
+claims nothing about caches beyond addresses, speculation or other timing.
+
+### Commands and limits
+
+Open, candidate, packet, resume, emit, replay, library check, add and
+`--native`, second-solver and `check --problem P --code C` take profile 4.
+Search, split search, realize, specialize, slice and bench refuse it with
+`NotAvailableForProfile4`; the advisory diagnosis is not available.
+`library check --native` runs x86 entries on this processor and RV64 entries
+under the pinned QEMU, only on states that satisfy `requires`, with tables
+loaded from their entries.
+
+Every limit is a named constant in `tools/machine_code/model.py` with its
+basis (`V4_MAX_BODY_INSTRUCTIONS`, `V4_MAX_DAG_NODES`, `V4_MAX_FILE_BYTES`,
+`V4_MAX_REGION_WORDS`, `V4_MAX_TABLE_ENTRIES`, `V4_MAX_IMAGE_BYTES`,
+`V4_MAX_WIDTH`, `V4_MAX_SOLVER_MS`). They bound untrusted input; whether a kernel
+at a bound decides depends on what it computes.
+
+**Not covered:** loops, branches, calls and the stack; stores at computed
+offsets, sign-extending loads, tables of pointers and region aliasing; SIMD,
+cqo/cdq, cmov and the bit counts at 32 bits; RV64 hardware; composition of
+proved kernels (receipts record an `interface` for it, with no authority).
 
 ## ZAL human-to-machine word-kernel connection
 

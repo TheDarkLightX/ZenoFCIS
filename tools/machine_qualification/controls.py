@@ -47,7 +47,8 @@ TIMEOUT = 900
 TEST_MODULES = ("test_machine_code_verifier.py", "test_machine_code_profile2_verifier.py",
                 "test_machine_code_library.py", "test_machine_code_conformance.py",
                 "test_machine_code_profile2_conformance.py", "test_machine_code_profile3_verifier.py",
-                "test_machine_code_realize.py", "test_machine_code_realize_rules.py", "test_machine_code_budget.py")
+                "test_machine_code_realize.py", "test_machine_code_realize_rules.py", "test_machine_code_budget.py",
+                "test_machine_code_profile4.py", "test_machine_code_profile4_verifier.py")
 # A failure that mentions any of these is a refusal of the specimen's identity, not of the defect. The session
 # refuses a changed checker with "session problem/checker/solver binding drifted".
 IDENTITY_MARKERS = ("identity", "stale", "hash refus", "binding drifted")
@@ -62,6 +63,14 @@ RULES = "test_machine_code_realize_rules.RulesEqualTheJudge."
 CONFORMANCE1 = "test_machine_code_conformance.X86ModelConformance."
 CONFORMANCE2 = "test_machine_code_profile2_conformance."
 BUDGET = "test_machine_code_budget."
+V4A = "test_machine_code_profile4_verifier.Admission."
+V4S = "test_machine_code_profile4_verifier.Semantics."
+V4M = "test_machine_code_profile4_verifier.Memory."
+V4O = "test_machine_code_profile4_verifier.Obligations."
+V4C = "test_machine_code_profile4_verifier.Contracts."
+P4S = "test_machine_code_profile4.Schema."
+P4B = "test_machine_code_profile4.Bounds."
+P4R = "test_machine_code_profile4.Reference."
 POSITIVE = (
     ("profile-1 verifier, including operand aliases, high-bit inputs and quantified scratch",
      "test_machine_code_verifier"),
@@ -70,6 +79,7 @@ POSITIVE = (
     ("every kernel in test-data/machine-code/kernels at its recorded cost", "test_machine_code_library"),
     ("profile-3 verifier, including region, base, scratch and flag quantification and every memory kernel",
      "test_machine_code_profile3_verifier"),
+    ("profile-4 verifier: decoder, admission, semantics, obligations, contracts", "test_machine_code_profile4_verifier"),
 )
 
 
@@ -487,6 +497,179 @@ DEFECTS = (
            '        raise ValueError("SearchLengthBeyondSearchLimit")\n', "",
            BUDGET + "SearchLimit.test_search_beyond_its_limit_is_refused_by_name",
            "Search, split search and realize accept a budget problem longer than the search limit."),
+    # Profile 4 (docs/MACHINE_CODE_SYNTHESIS_27.md, Profile 4). Each control states the normal
+    # result in its test; the mutated result is given in `why`.
+    Defect("v4-bounds-wrap", "verify4.py", "memory bounds",
+           '        inside = alg.ule(offset, alg.k(8 * region["words"] - size, 64))',
+           '        inside = alg.ule(alg.add(offset, alg.k(size, 64), 64), alg.k(8 * region["words"], 64))',
+           V4O + "test_wrapped_bounds_are_out_of_bounds",
+           "The bound is written o + size <= bytes, which wraps: a load at base - 8 passes and is reported equivalent."),
+    Defect("v4-narrow-load-untruncated", "verify4.py", "load width",
+           "    return shifted if size == 8 else alg.zext(alg.extract(shifted, 8 * size - 1, 0), 8 * size, 64)",
+           "    return shifted",
+           V4M + "test_table_lookups_through_both_targets",
+           "A byte load keeps the neighbouring bytes of its word: the S-box kernels become counterexamples."),
+    Defect("v4-cl-flags-left-defined", "verify4.py", "flag definedness",
+           '            return E(reads=reads, writes=(dst,), fu=("cf", "of") if base in ("rol", "ror") else all4)',
+           "            return E(reads=reads, writes=(dst,))",
+           V4A + "test_of_after_a_rotate_by_more_than_one_and_flags_after_a_cl_rotate_are_unreadable",
+           "Flags after a rotate by cl are admitted as readable; the setc kernel is no longer refused."),
+    Defect("v4-count-zero-immediate-admitted", "verify4.py", "canonical count",
+           '                _require(1 <= a[1] < width, "ShiftCountNotCanonical")',
+           '                _require(0 <= a[1] < width, "ShiftCountNotCanonical")',
+           V4A + "test_x86_immediate_counts_must_be_1_to_w_minus_1",
+           "rol r, 0 is admitted, with CF taken from the rotate where hardware keeps it; the kernel checks equivalent."),
+    Defect("v4-reused-profile2-shift-zero-admitted", "verify4.py", "canonical count",
+           "            if base in X86_SHIFTS and type(a[1]) is int:",
+           '            if base in ("rol", "ror") and type(a[1]) is int:',
+           V4A + "test_x86_immediate_counts_must_be_1_to_w_minus_1",
+           "shl r, 0 reused from profile 2 is admitted although profile 4 refuses immediate count 0."),
+    Defect("v4-of-defined-after-rotate-by-two", "verify4.py", "flag definedness",
+           '            return E(reads=reads, writes=(dst,), fd=("cf", "of") if count == 1 else ("cf",),\n'
+           '                     fu=() if count == 1 else ("of",))',
+           '            return E(reads=reads, writes=(dst,), fd=("cf", "of"),\n                     fu=())',
+           V4A + "test_of_after_a_rotate_by_more_than_one_and_flags_after_a_cl_rotate_are_unreadable",
+           "OF after rol r, 2 is admitted as defined; seto after it is no longer refused."),
+    Defect("v4-rol-rotates-right", "verify4.py", "rotate direction",
+           "    return alg.bor(alg.shl(a, c, w), alg.lshr(a, alg.sub(alg.k(w, w), c, w), w), w)",
+           "    return alg.bor(alg.lshr(a, c, w), alg.shl(a, alg.sub(alg.k(w, w), c, w), w), w)",
+           V4S + "test_rotates_shifts_and_double_shifts",
+           "The machine ROL rotates right; the specification's own rotate does not, so rol by 13 is a counterexample."),
+    Defect("v4-let-forward-reference-admitted", "profile4.py", "let order",
+           '            raise ValueError(("LetUsedBeforeDefinition:" if expr in ctx["lets"] else "UnknownName:") + expr[:32])',
+           '            return graph.node("input", (expr,), (), WORD)',
+           P4S + "test_names_cycles_and_unused_lets",
+           "A name used before its definition becomes a free input, so a let cycle is admitted."),
+    Defect("v4-table-image-entry-changed", "verify4.py", "table image",
+           "            words[at // 8] |= int(entry) << (8 * (at % 8))",
+           "            words[at // 8] |= (int(entry) ^ 1) << (8 * (at % 8))",
+           V4O + "test_checker_packing_matches_literal_words",
+           "The checker's packing flips each entry's low bit. Both solver sides read that image, so only the literal "
+           "packing test sees it; native runs use the reference packing and also miss it."),
+    Defect("v4-requires-dropped-from-failure-query", "verify4.py", "precondition",
+           "        query.add(z.And(precondition, failure))", "        query.add(failure)",
+           V4S + "test_division_obligations",
+           "The failure query ignores requires: the precondition division gets a model with y = 0, which replay shows "
+           "violates requires, so the check is inconclusive instead of equivalent."),
+    Defect("v4-requires-dropped-from-vacuity", "verify4.py", "vacuity",
+           "            vacuity.add(precondition)", "            vacuity.add(z.BoolVal(True, ctx=context))",
+           V4C + "test_requires_and_vacuity",
+           "The vacuity query ignores requires; its witness then fails replay, inconclusive instead of "
+           "VacuousPrecondition."),
+    Defect("v4-division-definedness-dropped", "verify4.py", "definedness",
+           "                defined.append((op, b != alg.k(0, w)))", "                pass",
+           V4O + "test_partial_division_without_a_precondition_refuses",
+           "A partial division with no precondition is no longer refused: RV64 DIVU and SMT bvudiv agree at zero, so "
+           "it checks equivalent."),
+    Defect("v4-dynamic-load-safety-dropped", "verify4.py", "memory safety",
+           '        st.safe.append((k, "UnsafeMemoryAccess", safe))', "        pass",
+           V4O + "test_a_dead_load_still_carries_its_obligation",
+           "Dynamic loads lose their safety obligation: an unbounded dead load checks equivalent."),
+    Defect("v4-partial-operator-in-requires-admitted", "profile4.py", "precondition totality",
+           '        _require(not any(self.nodes[i][0] in PARTIAL for i in reach), "PartialOperatorInRequires")',
+           "        pass",
+           P4S + "test_requires_is_total",
+           "A division or lookup inside requires is admitted."),
+    Defect("v4-feature-gate-removed", "verify4.py", "feature gating",
+           '        _require(need is None or need in features, "FeatureNotDeclared")', "        pass",
+           V4A + "test_feature_declarations_gate_their_forms",
+           "mulx and lzcnt are admitted without their declared features."),
+    Defect("v4-integer-base-admitted", "verify4.py", "pointer provenance",
+           '            _require(base_register in pointer, "MemoryBaseNotAPointer")\n'
+           "            region_name, static = pointer[base_register]",
+           '            region_name, static = pointer.get(base_register, (problem["regions"][0]["name"], None))',
+           V4A + "test_memory_needs_a_pointer_base_and_an_integer_index",
+           "An integer register is admitted as a base; the kernel is checked instead of refused."),
+    Defect("v4-alignment-obligation-dropped", "verify4.py", "memory alignment",
+           "    return alg.and_(inside, alg.eq(alg.band(offset, alg.k(size - 1, 64), 64), alg.k(0, 64)))",
+           "    return inside",
+           V4O + "test_misaligned_dynamic_load_is_unsafe",
+           "Misaligned dynamic loads are safe in the model: a load straddling two words checks equivalent."),
+    Defect("v4-secret-address-ignored", "verify4.py", "secret addresses",
+           '                return f"SecretDependentAddress:{k}"', "                pass",
+           V4C + "test_secret_dependent_addresses_refuse",
+           "A secret table index is admitted."),
+    Defect("v4-rotate-exported-as-ext-rotate", "verify4.py", "solver portability",
+           '                term = (a << c) | z.LShR(a, back) if op == "rotl" else z.LShR(a, c) | (a << back)',
+           '                term = z.RotateLeft(a, c) if op == "rotl" else z.RotateRight(a, c)',
+           V4C + "test_the_exported_query_is_the_solved_text",
+           "The specification's rotates use Z3's ext_rotate_left, which cvc5 1.3.3 cannot parse."),
+    Defect("v4-export-omits-equality", "verify4.py", "query export",
+           "        failure = z.Or([z.Not(d) for _, d in defined] + [z.Not(s) for _, _, s in st.safe] +\n"
+           "                       [z.Not(e) for e in equal])",
+           "        failure = z.Or([z.Not(d) for _, d in defined] + [z.Not(s) for _, _, s in st.safe] +\n"
+           "                       [z.BoolVal(False, ctx=context)])",
+           V4S + "test_rotates_shifts_and_double_shifts",
+           "The exported query drops E, so the ror-for-rol kernel checks equivalent."),
+    Defect("v4-x86-divide-fault-dropped", "verify4.py", "division fault",
+           '            st.safe.append((k, "DivideFault", safe))', "            pass",
+           V4O + "test_x86_division_fault_is_an_obligation",
+           "x86 DIV loses its no-fault obligation: a division that faults at y = 0 checks equivalent."),
+    Defect("v4-rv-div-by-zero-as-bvsdiv", "verify4.py", "RV64 division",
+           "            value = alg.ite(zero, alg.k(MASK, w), alg.sdiv(x, y, w))", "            value = alg.sdiv(x, y, w)",
+           V4S + "test_rv64_division_by_zero_follows_the_isa",
+           "RV64 DIV by zero gives bvsdiv's 1 for a negative dividend instead of -1: a counterexample."),
+    Defect("v4-32-bit-write-keeps-upper-half", "verify4.py", "32-bit operand width",
+           "    put = (lambda name, v: r.__setitem__(name, alg.zext(v, 32, 64))) if w == 32 else r.__setitem__",
+           "    put = (lambda name, v: r.__setitem__(name, alg.concat(alg.extract(r[name], 63, 32), v, 32))) "
+           "if w == 32 else r.__setitem__",
+           V4S + "test_32_bit_writes_zero_the_upper_half_even_for_a_zero_cl_count",
+           "A 32-bit write keeps the upper half: the zero-extending add is a counterexample."),
+    Defect("v4-provenance-misses-implicit-writes", "verify4.py", "pointer provenance",
+           "            if register not in new:\n                new[register] = None",
+           "            pass",
+           V4A + "test_provenance_follows_implicit_writes_and_copies",
+           "MUL's write to rdx keeps rdx's pointer tag, so a load through the clobbered base is admitted."),
+    Defect("v4-narrow-store-full-source", "verify4.py", "store width",
+           "    value = alg.zext(alg.extract(source, 8 * size - 1, 0), 8 * size, 64)", "    value = source",
+           V4S + "test_narrow_store_keeps_only_the_low_source_bits",
+           "sb stores the whole source register: 0x101 stores 0x101, a counterexample."),
+    Defect("v4-negative-layout-offset-admitted", "profile4.py", "layout bounds",
+           '_require(type(offset) is int and offset >= 0 and offset % size == 0, "LayoutOffsetInvalid")',
+           '_require(type(offset) is int and offset % size == 0, "LayoutOffsetInvalid")',
+           P4B + "test_constant_layouts_are_bounded_before_allocation",
+           "A negative layout offset is admitted."),
+    Defect("v4-image-cap-raised", "model.py", "layout bounds",
+           "V4_MAX_IMAGE_BYTES = V4_MAX_TABLE_ENTRIES * 8", "V4_MAX_IMAGE_BYTES = 1 << 62",
+           P4B + "test_constant_layouts_are_bounded_before_allocation",
+           "A table at offset 2^40 is admitted, so a 1 TiB image would be built at check time."),
+    Defect("v4-shld-count-masked-to-7-bits", "verify4.py", "double-shift count",
+           '        c = alg.band(r["rcx"], alg.k(63, 64), 64) if count == "cl" else alg.k(count, 64)',
+           '        c = alg.band(r["rcx"], alg.k(127, 64), 64) if count == "cl" else alg.k(count, 64)',
+           V4S + "test_masked_zero_double_shift_keeps_the_destination",
+           "cl = 64 is a full shift instead of a masked zero: the shld kernel is a counterexample."),
+    Defect("v4-cl-count-masked-to-5-bits", "verify4.py", "shift count",
+           '            c = alg.band(low(r["rcx"]) if w == 32 else r["rcx"], alg.k(w - 1, w), w)',
+           '            c = alg.band(low(r["rcx"]) if w == 32 else r["rcx"], alg.k(31, w), w)',
+           V4S + "test_rotates_shifts_and_double_shifts",
+           "A 64-bit rotate by cl masks its count to 5 bits: rol by cl is a counterexample at cl = 32."),
+    Defect("v4-mulx-halves-swapped", "verify4.py", "implicit operands",
+           "        r[a[1]] = alg.extract(product, 63, 0)\n        r[a[0]] = alg.extract(product, 127, 64)",
+           "        r[a[0]] = alg.extract(product, 63, 0)\n        r[a[1]] = alg.extract(product, 127, 64)",
+           V4A + "test_feature_declarations_gate_their_forms",
+           "MULX writes the low half to its first destination: the high-product kernel is a counterexample."),
+    Defect("v4-adcx-writes-of", "verify4.py", "carry flag",
+           "        f[flag] = alg.bit(total, 64)", '        f["of"] = alg.bit(total, 64)',
+           V4O + "test_adcx_carry_out_is_cf",
+           "ADCX writes its carry to OF and leaves CF: the carry-out kernel is a counterexample."),
+    Defect("v4-mulhsu-unsigned", "verify4.py", "signedness",
+           '        ex = alg.sext if op in ("mulh", "mulhsu") else alg.zext',
+           '        ex = alg.sext if op == "mulh" else alg.zext',
+           V4S + "test_rv64_division_by_zero_follows_the_isa",
+           "MULHSU treats rs1 as unsigned: the signed-by-unsigned high product is a counterexample."),
+    Defect("v4-sib-scale-ignored", "verify4.py", "address scale",
+           "        offset = alg.add(offset, alg.mul(st.r[a[2]], alg.k(a[3], 64), 64), 64)",
+           "        offset = alg.add(offset, st.r[a[2]], 64)",
+           V4M + "test_dynamic_bounds_do_not_wrap",
+           "A scaled index is added unscaled: the lane-select kernel reads misaligned and is a counterexample."),
+    Defect("v4-constant-region-writable", "verify4.py", "memory permission",
+           '                _require(region["access"] != "constant", "StoreToConstantRegion")', "                pass",
+           V4A + "test_store_permissions",
+           "A store into a constant region is not refused as such (it falls through to the read-only refusal)."),
+    Defect("v4-structural-sharing-dropped", "profile4.py", "canonical form",
+           "        if key not in self.ids:", "        if True:",
+           P4R + "test_canonical_digest_ignores_let_names_placement_and_sharing",
+           "Equal subterms are no longer merged, so a node counts once per use and inlining changes the digest."),
 )
 
 # Runs one control inside a specimen and prints one JSON line. A failure counts only when its AssertionError was
@@ -613,7 +796,7 @@ def campaign(defects: tuple[Defect, ...], modes=MODES, timeout: int = TIMEOUT, p
     """Positive controls on an unmodified specimen, then each defect's intended control on its own specimen."""
     report = {"schema": SCHEMA, "authority": "none", "python": sys.version.split()[0],
               "sources": {name: digest((ROOT / "tools/machine_code" / name).read_bytes())
-                          for name in ("verify.py", "verify2.py")},
+                          for name in ("verify.py", "verify2.py", "verify4.py", "profile4.py")},
               "positive": [], "defects": []}
     with tempfile.TemporaryDirectory(prefix="zeno-machine-controls-") as temporary:
         base = Path(temporary) / "base"

@@ -1,6 +1,6 @@
 """Independent profile-4 checker: decoder, admission, concrete and SMT machine models, obligations and one query.
 
-Design: plan28/machine-code/problem-language-v4/DESIGN.md v3. Every profile-4 form is decoded here; the profile-2
+Documented in docs/MACHINE_CODE_SYNTHESIS_27.md, Profile 4. Every profile-4 form is decoded here; the profile-2
 register forms are decoded by `verify2` on exact one-instruction slices and use its step functions, as `verify3` does.
 `verify2` and `verify3` are not changed by profile 4. No encoder or search code is imported.
 
@@ -1315,8 +1315,11 @@ def specification(z, context, dag, env, problem):
             if op in ("udiv", "urem", "sdiv", "srem"):
                 defined.append((op, b != alg.k(0, w)))
             if op in ("rotl", "rotr"):
+                # Its own rotate, independent of the machine models' rotate_left/rotate_right, so that a defect in
+                # either one shows as a mismatch: c = b mod w, then (a << c) | lshr(a, w - c), or the converse.
                 c = z.URem(b, alg.k(w, w))
-                term = (rotate_left if op == "rotl" else rotate_right)(alg, a, c, w)
+                back = alg.k(w, w) - c
+                term = (a << c) | z.LShR(a, back) if op == "rotl" else z.LShR(a, c) | (a << back)
             else:
                 term = {"add": lambda: a + b, "sub": lambda: a - b, "mul": lambda: a * b, "and": lambda: a & b,
                         "or": lambda: a | b, "xor": lambda: a ^ b, "udiv": lambda: z.UDiv(a, b),

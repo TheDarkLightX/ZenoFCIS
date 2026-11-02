@@ -58,6 +58,11 @@ X86 = {
     "LEA_PTR_INDEX": "488d0437488b00c3",  # lea rax, [rdi+rsi*1]; mov rax, qword ptr [rax]
     "TEST_IMM": "31c048f7c7ff0000000f94c0c3",  # xor eax, eax; test rdi, 255; sete al
     "CMOV": "4889f84839f7480f42c6c3",  # mov rax, rdi; cmp rdi, rsi; cmovb rax, rsi
+    "LOAD_MINUS8_SIB": "488b44fef8c3",  # mov rax, qword ptr [rsi+rdi*8-8]
+    "LOAD_END": "488b44fe08c3",  # mov rax, qword ptr [rsi+rdi*8+8]
+    "DEAD_LOAD": "488b0cfe4889f8c3",  # mov rcx, qword ptr [rsi+rdi*8]; mov rax, rdi
+    "LOAD_SIB1": "488b043ec3",  # mov rax, qword ptr [rsi+rdi*1]
+    "ADCX_CARRY": "31c04889f866480f38f6c60f92c1480fb6c1c3",  # xor eax,eax; mov rax,rdi; adcx rax,rsi; setb cl; movzx rax,cl
 }
 RV = {
     "MULHU": "3335b50267800000",  # mulhu a0, a0, a1
@@ -77,6 +82,7 @@ RV = {
     "CLZ": "1315056067800000",  # clz a0, a0
     "MULH": "3315b50267800000",  # mulh a0, a0, a1
     "MULHSU": "3325b50267800000",  # mulhsu a0, a0, a1
+    "DIVU": "3355b50267800000",  # divu a0, a0, a1
 }
 
 
@@ -364,6 +370,59 @@ class Memory(Base):
         # An RV pointer moved to base - 8 by a static step is refused statically.
         self.verdict(problem(R, [["initial", "buf", 0]], inputs=["x"], regions=[caller("buf", "a1", 4)]),
                      RV["LD_WRAP"], "refused", "DisplacementOutsideRegion")
+
+
+class Obligations(Base):
+    """Each case fails only through one obligation; the planted-defect controls drop that obligation."""
+
+    def word_chain(self, cases, default):
+        spec = default
+        for value, term in reversed(cases):
+            spec = ["ite", ["eq", "x", c(64, value)], term, spec]
+        return spec
+
+    def test_wrapped_bounds_are_out_of_bounds(self):
+        regions = [caller("buf", "rsi", 4)]
+        within = [["ule", "x", c(64, 4)]]
+        word = lambda k: ["initial", "buf", k]
+        # x = 0 reads base - 8, whose offset 2^64 - 8 passes a wrapping test (o + 8 = 0 <= 32). The specification
+        # names the word a wrapped test would let the load select, so only the bound decides.
+        minus = self.word_chain([(0, word(3)), (1, word(0)), (2, word(1)), (3, word(2))], word(3))
+        self.verdict(problem(X, [minus], inputs=["x"], regions=regions, requires=within), X86["LOAD_MINUS8_SIB"],
+                     "counterexample", "UnsafeMemoryAccess")
+        end = self.word_chain([(0, word(1)), (1, word(2)), (2, word(3))], word(0))
+        self.verdict(problem(X, [end], inputs=["x"], regions=regions, requires=within), X86["LOAD_END"],
+                     "counterexample", "UnsafeMemoryAccess")
+
+    def test_misaligned_dynamic_load_is_unsafe(self):
+        regions = [caller("buf", "rsi", 4)]
+        cases = [(k, ["lshr", ["initial", "buf", k >> 3], c(64, 8 * (k & 7))]) for k in range(24)]
+        spec = self.word_chain(cases, ["initial", "buf", 3])
+        self.verdict(problem(X, [spec], inputs=["x"], regions=regions, requires=[["ule", "x", c(64, 24)]]),
+                     X86["LOAD_SIB1"], "counterexample", "UnsafeMemoryAccess")
+
+    def test_a_dead_load_still_carries_its_obligation(self):
+        self.verdict(problem(X, ["x"], inputs=["x"], regions=[caller("buf", "rsi", 4)]), X86["DEAD_LOAD"],
+                     "counterexample", "UnsafeMemoryAccess")
+
+    def test_x86_division_fault_is_an_obligation(self):
+        self.verdict(problem(X, [["udiv_or", "x", "y", c(64, MASK)]]), X86["DIV"], "counterexample", "DivideFault")
+
+    def test_partial_division_without_a_precondition_refuses(self):
+        self.verdict(problem(R, [["udiv", "x", "y"]], features=["m"]), RV["DIVU"], "refused", "SpecificationUndefined")
+
+    def test_adcx_carry_out_is_cf(self):
+        carry = ["zext", 64, ["extract", 64, 64, ["add", ["zext", 65, "x"], ["zext", 65, "y"]]]]
+        self.verdict(problem(X, [carry], features=["adx"]), X86["ADCX_CARRY"], "equivalent")
+
+    def test_checker_packing_matches_literal_words(self):
+        tables = [{"name": "h", "width": 16, "entries": ["4660", "48879"]},          # 0x1234, 0xBEEF
+                  {"name": "b", "width": 8, "entries": ["170", "187", "204"]}]        # 0xAA, 0xBB, 0xCC
+        region = {"name": "k", "base": "rsi", "access": "constant", "layout": [["h", 2], ["b", 8]]}
+        p = profile4.validate_problem(problem(X, ["x"], inputs=["x"], regions=[region], tables=tables))
+        literal = [0x0000BEEF12340000, 0x0000000000CCBBAA]
+        self.assertEqual(v.image(p, p["regions"][0]), literal)
+        self.assertEqual(profile4.image_words(p, p["regions"][0]), literal)
 
 
 class Contracts(Base):
