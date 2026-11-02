@@ -101,9 +101,62 @@ BUDGET_SOLVER_MS_CEILINGS = dict(SOLVER_MS_CEILINGS, candidate=BUDGET_MAX_SOLVER
                                  **{"second-solver": BUDGET_MAX_SOLVER_MS})
 
 
+# Profile 4 (2.8, machine-problem language v4; plan28/machine-code/problem-language-v4/DESIGN.md): shared subterms,
+# widths up to 1024 bits, preconditions, constant tables and a larger instruction model, in its own schema, decoder and
+# checker (profile4.py, verify4.py). Profiles 1-3 and their budget versions are untouched by it. Each limit below is a
+# fail-closed bound on untrusted input, not a promise that a kernel at the bound decides; the value and its basis are
+# given with each one (the measurements are in the v4 FINAL_REPORT.md).
+V4_SCHEMA = "zeno-fcis/machine-problem/4"
+# The front-end budget the bounds below are set against: decoding, admission, problem validation, query building and
+# query export together, without any solver. 5 s is under 2% of the 300 s solver budget of one check.
+V4_FRONT_END_SECONDS = 5
+# Body instructions in one v4 kernel, the final return not counted. PROVISIONAL until the front-end ladder: the catalogue
+# needs at least 5,600 (SHA-512 compression on RV64 is estimated at about 5,600, Keccak-f[1600] at about 5,100), and
+# 8,192 is the next power of two.
+V4_MAX_BODY_INSTRUCTIONS = 8192
+# Code bytes, the return included: the body bound at the longest admitted x86 encoding (MOVABS, 10 bytes) plus the
+# longest return (RV64, 4 bytes), so the instruction bound always decides first.
+V4_MAX_CODE_BYTES = 10 * V4_MAX_BODY_INSTRUCTIONS + 4
+# Distinct nodes of the canonical specification DAG. PROVISIONAL until the front-end ladder.
+V4_MAX_DAG_NODES = 32768
+# Nesting depth of one let body or root expression; evaluation is iterative over the DAG, so only parsing recurses. The
+# budget profiles measured 530 frames for depth 256 (BUDGET_MAX_EXPRESSION_DEPTH), within Python's default limit.
+V4_MAX_EXPRESSION_DEPTH = BUDGET_MAX_EXPRESSION_DEPTH
+# The widest specification value: an 8x8-limb product (512 x 512 bits) needs 1,024 bits, so no product is split.
+V4_MAX_WIDTH = 1024
+# Words of one caller region (read-only or read-write). At least 64: Keccak has 25 lanes, and 32-element sorting
+# networks and 8-limb products need more. PROVISIONAL until the table ladder measures the dynamic-load mux.
+V4_MAX_REGION_WORDS = 4096
+# Entries of one table. PROVISIONAL until the table ladder measures the lookup mux.
+V4_MAX_TABLE_ENTRIES = 65536
+# Bytes of one constant-region image, standalone or co-packed: every entry of the largest table at the largest entry
+# size (8 bytes). Checked with exact host integers before any allocation.
+V4_MAX_IMAGE_BYTES = V4_MAX_TABLE_ENTRIES * 8
+# Bytes of any one v4 file (problem, proposal, receipt, artifact file, library entry). PROVISIONAL: the smallest power of
+# two holding the largest such file at the bounds, from the front-end ladder.
+V4_MAX_FILE_BYTES = 1 << 20
+# Bytes of a whole v4 session: room for 64 events at the file bound, rather than MAX_EVENTS of them (a stated smaller
+# count, as the budget profiles state 121).
+V4_MAX_SESSION_BYTES = 64 * 4 * V4_MAX_FILE_BYTES
+# Solver time for one check, per solver: the 2.8 budget (BUDGET_MAX_SOLVER_MS), unless a v4 ladder rung passes only
+# with more.
+V4_MAX_SOLVER_MS = BUDGET_MAX_SOLVER_MS
+# Native sampling under a precondition: at most this many solver models top up the filtered edge and random states,
+# within this many milliseconds, which keeps sampling under a minute. They change how many states run, never a verdict.
+V4_NATIVE_TOPUP = 64
+V4_NATIVE_TOPUP_MS = 10_000
+V4_SOLVER_MS_CEILINGS = dict(SOLVER_MS_CEILINGS, candidate=V4_MAX_SOLVER_MS, resume=V4_MAX_SOLVER_MS,
+                             check=V4_MAX_SOLVER_MS, replay=V4_MAX_SOLVER_MS,
+                             **{"second-solver": V4_MAX_SOLVER_MS})
+
+
 @dataclass(frozen=True)
 class ProfileLimits:
-    """The limits one problem profile checks under; `budget` profiles use refusal texts without numbers."""
+    """The limits one problem profile checks under; `budget` profiles use refusal texts without numbers.
+
+    `file_bytes` bounds every JSON file of the profile's sessions, artifacts and library entries; `session_bytes` is the
+    whole-session bound, or None for the session module's own constant (profiles 1-3 and their budget versions).
+    """
 
     budget: bool
     body_instructions: int
@@ -113,6 +166,8 @@ class ProfileLimits:
     grammar_forms: int
     solver_ms: int
     ceilings: dict
+    file_bytes: int = MAX_JSON_BYTES
+    session_bytes: int | None = None
 
 
 BOUNDED_LIMITS = ProfileLimits(False, MAX_BODY_INSTRUCTIONS, MAX_CODE_BYTES, MAX_EXPRESSION_NODES,
@@ -120,12 +175,23 @@ BOUNDED_LIMITS = ProfileLimits(False, MAX_BODY_INSTRUCTIONS, MAX_CODE_BYTES, MAX
 BUDGET_LIMITS = ProfileLimits(True, BUDGET_MAX_BODY_INSTRUCTIONS, BUDGET_MAX_CODE_BYTES, BUDGET_MAX_EXPRESSION_NODES,
                               BUDGET_MAX_EXPRESSION_DEPTH, BUDGET_MAX_GRAMMAR_FORMS, BUDGET_MAX_SOLVER_MS,
                               BUDGET_SOLVER_MS_CEILINGS)
+V4_LIMITS = ProfileLimits(True, V4_MAX_BODY_INSTRUCTIONS, V4_MAX_CODE_BYTES, V4_MAX_DAG_NODES, V4_MAX_EXPRESSION_DEPTH,
+                          V4_MAX_BODY_INSTRUCTIONS, V4_MAX_SOLVER_MS, V4_SOLVER_MS_CEILINGS, V4_MAX_FILE_BYTES,
+                          V4_MAX_SESSION_BYTES)
 
 
 def limits(problem) -> ProfileLimits:
     """The limits of a problem (or of a schema string); anything that is not a budget profile gets the smaller ones."""
     schema = problem.get("schema") if isinstance(problem, dict) else problem
+    if type(schema) is str and schema == V4_SCHEMA:
+        return V4_LIMITS
     return BUDGET_LIMITS if type(schema) is str and schema in BASE_SCHEMAS else BOUNDED_LIMITS
+
+
+def is_v4(problem) -> bool:
+    """Whether a problem (or schema string) declares profile 4."""
+    schema = problem.get("schema") if isinstance(problem, dict) else problem
+    return type(schema) is str and schema == V4_SCHEMA
 
 
 def family(problem: dict) -> str:
@@ -227,6 +293,28 @@ def read_json(path: Path, limit: int = MAX_JSON_BYTES) -> dict:
                        parse_constant=bad_constant)
     if not isinstance(value, dict):
         raise ValueError("JSON root must be an object")
+    return value
+
+
+def read_json_profiled(path: Path, governing) -> dict:
+    """`read_json`, but a file of up to V4_MAX_FILE_BYTES is accepted when the problem governing it is profile 4.
+
+    `governing(value)` names that problem's schema from the parsed file (its own `schema`, an embedded problem's, or a
+    session's already validated problem). Any other file over MAX_JSON_BYTES, malformed or not, is refused exactly as
+    `read_json` refuses it, so profiles 1-3 keep their refusals; the read is capped at V4_MAX_FILE_BYTES first.
+    """
+    refused = "JSON input must be a bounded regular non-symlink file"
+    if path.is_symlink() or not path.is_file() or path.stat().st_size <= MAX_JSON_BYTES:
+        return read_json(path)
+    if path.stat().st_size > V4_MAX_FILE_BYTES:
+        raise ValueError(refused)
+    try:
+        value = read_json(path, V4_MAX_FILE_BYTES)
+        schema = governing(value)
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        schema = None
+    if not is_v4(schema):
+        raise ValueError(refused)
     return value
 
 
