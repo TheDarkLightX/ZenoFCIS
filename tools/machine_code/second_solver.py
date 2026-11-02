@@ -15,7 +15,7 @@ from pathlib import Path
 import subprocess
 import threading
 
-from .model import SOLVER_MS_CEILINGS
+from .model import solver_ceiling
 
 VERSION = "1.3.3"
 # Recording replaces the global z3.Solver class for one checker call; one lock serializes every such call, so an
@@ -59,7 +59,8 @@ def confirm(problem: dict, code: bytes, cvc5: Path, timeout_ms: int = 10_000) ->
     if version != VERSION:
         return {"status": "inconclusive", "reason": f"SecondSolverVersion:{version or 'unreadable'}",
                 "second_solver": identity}
-    limit = min(timeout_ms, SOLVER_MS_CEILINGS["second-solver"])  # one clamp for both solvers
+    # One clamp for both solvers, to the problem profile's ceiling (a budget profile's is its solver budget).
+    limit = min(timeout_ms, solver_ceiling(problem, "second-solver"))
     verdict, recorded = recorded_check(problem, code, limit)
     result = dict(verdict, second_solver=identity)
     if verdict.get("status") != "equivalent":

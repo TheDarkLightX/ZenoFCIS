@@ -83,7 +83,7 @@ CLAIMS = ("no-program-below", "cheaper-kernel")
 DEFECTS = ("replay-failed", "recheck-failed")
 REALIZE_EXITS = {"unrealizable": 0, "realizable": 0, "inconclusive": 2, "refused": 65}
 _MODEL = palettes._machine("model")  # the machine-code tool's own limits
-MAX_LENGTH = _MODEL.MAX_BODY_INSTRUCTIONS  # the problem validator's instruction bound
+MAX_LENGTH = _MODEL.MAX_SEARCH_INSTRUCTIONS  # realize's search limit, equal to the profiles 1-3 body limit
 # The library route's candidate and emit steps (emit rechecks through resume) take at most this many milliseconds per
 # check; library add replays through replay, which allows more. One solver limit serves all three steps.
 RECHECK_MS = min(_MODEL.SOLVER_MS_CEILINGS[command] for command in ("candidate", "resume", "replay"))

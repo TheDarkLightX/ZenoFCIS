@@ -40,7 +40,7 @@ def _module(name: str):
     return import_module(_package.__name__ + "." + name)
 
 
-footprint, profile2, profile3 = _module("footprint"), _module("profile2"), _module("profile3")
+footprint, model, profile2, profile3 = _module("footprint"), _module("model"), _module("profile2"), _module("profile3")
 
 CALLER_SAVED = {"x86": frozenset({"rax", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11"}),
                 "rv64": frozenset({"t0", "t1", "t2", "t3", "t4", "t5", "t6",
@@ -64,13 +64,18 @@ def _family(problem: dict) -> str:
 
 
 def _memory(problem: dict) -> bool:
-    return problem["schema"] == profile3.SCHEMA
+    return model.family(problem) == profile3.SCHEMA
 
 
 def _checker(problem: dict):
     if _memory(problem):
         return _module("verify3")
-    return _module("verify2" if problem["schema"] == profile2.SCHEMA else "verify")
+    return _module("verify2" if model.family(problem) == profile2.SCHEMA else "verify")
+
+
+def _limits(problem: dict):
+    """The decoder limits of the problem's profile: a budget profile's kernel may be far longer than 16."""
+    return _module("verify").limits_for(problem["schema"])
 
 
 def region_layout(problem: dict) -> dict:
@@ -90,7 +95,7 @@ def _layout_ok(problem: dict, family: str) -> bool:
 
 def _decode(problem, code):
     checker = _checker(problem)
-    return checker.decode(problem["target"], code)
+    return checker.decode(problem["target"], code, _limits(problem))
 
 
 def _mismatch(z3, problem: dict, code: bytes, context):
@@ -98,7 +103,7 @@ def _mismatch(z3, problem: dict, code: bytes, context):
     checker = _checker(problem)
     target = problem["target"]
     word = lambda name: z3.BitVec(name, 64, ctx=context)
-    instructions = checker.decode(target, code)
+    instructions = checker.decode(target, code, _limits(problem))
     if _memory(problem):
         p3, v2 = _module("profile3"), _module("verify2")
         input_registers, base_registers, scratch = checker._layout(problem)
@@ -125,7 +130,7 @@ def _mismatch(z3, problem: dict, code: bytes, context):
         actual += [term for n in writable for term in m[n]]
         unchanged = [a == b for n in memory if n not in writable for a, b in zip(m[n], memory[n])]
         return z3.Or([e != a for e, a in zip(expected, actual)] + [z3.Not(c) for c in unchanged])
-    if problem["schema"] == profile2.SCHEMA:
+    if model.family(problem) == profile2.SCHEMA:
         names = problem["inputs"]
         arguments = checker.ARGUMENTS[target][:len(names)]
         inputs = {n: word("mc_input_" + n) for n in names}
@@ -164,11 +169,11 @@ def obligations(problem: dict, code: bytes, timeout_ms: int = 5000) -> dict:
     profile = (REGION_PROFILES if memory else PROFILES)[family]
     rows = {}
     # A-01: the whole callable decodes in the closed decoder and ends in the profile's exact return, within the
-    # decoder's own body limit.
+    # decoder's own body limit for the problem's profile (the budget profiles' hard bound for a budget problem).
     try:
         decoded = _decode(problem, code)
         ok = (code.endswith(RETURN[family]) and decoded[-1].op == "ret"
-              and len(decoded) - 1 <= _module("verify").MAX_BODY_INSTRUCTIONS
+              and len(decoded) - 1 <= _limits(problem).body_instructions
               and all(ins.op != "ret" for ins in decoded[:-1]))
         rows["A-01"] = {"status": "passed" if ok else "failed", "evidence": "closed decoder",
                         "body_instructions": len(decoded) - 1, "return": RETURN[family].hex()}
@@ -197,8 +202,11 @@ def obligations(problem: dict, code: bytes, timeout_ms: int = 5000) -> dict:
             rows["A-06"]["status"] = "failed"
     # A-03: every register any body instruction may write is caller-saved (flags are scratch); derived from the
     # checker's own symbolic semantics through the search footprints.
-    forms = [ins.form() for ins in decoded[:-1]]
-    prints = footprint.analyse(dict(problem, grammar=forms))[0] if forms else []
+    forms = []
+    for ins in decoded[:-1]:  # each distinct form once: a long kernel repeats forms
+        if ins.form() not in forms:
+            forms.append(ins.form())
+    prints = footprint.derived(dict(problem, grammar=forms)) if forms else []
     written = set().union(*(p.writes for p in prints if p is not None)) if prints else set()
     allowed = CALLER_SAVED[family] | FLAGS
     # Footprint bookkeeping (`admitted:`, `based:`) is not machine state; region words are named `<region>[<i>]`.
@@ -424,7 +432,7 @@ def native(problem: dict, code: bytes, work: Path, vectors: int = 512, seed: str
     arity, outputs, reference_of = reference(problem)
     expected = expected or reference_of
     work.mkdir(mode=0o700)
-    (work / "kernel.o").write_bytes(elf_object(problem["target"], prefix + code))
+    (work / "kernel.o").write_bytes(elf_object(problem["target"], prefix + code, model.limits(problem)))
     stores = "\n".join(f"    mov %rax, -{slot}(%rsp)" for slot in _SLOTS)
     loads = "\n".join(f"    mov -{slot}(%rsp), %rax\n    mov %rax, zeno_abi_out+{80 + 8 * k}(%rip)"
                       for k, slot in enumerate(_SLOTS))
@@ -492,7 +500,7 @@ def native_memory(problem: dict, code: bytes, work: Path, vectors: int = 512, se
     arguments = profile3.ARGUMENTS[problem["target"]]
     regions, outputs = problem["regions"], len(problem["outputs"])
     work.mkdir(mode=0o700)
-    (work / "kernel.o").write_bytes(elf_object(problem["target"], prefix + code))
+    (work / "kernel.o").write_bytes(elf_object(problem["target"], prefix + code, model.limits(problem)))
     stores = "\n".join(f"    mov %rax, -{slot}(%rsp)" for slot in _SLOTS)
     loads = "\n".join(f"    mov -{slot}(%rsp), %rax\n    mov %rax, zeno_abi_out+{80 + 8 * k}(%rip)"
                       for k, slot in enumerate(_SLOTS))

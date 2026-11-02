@@ -23,7 +23,7 @@ import struct
 import subprocess
 
 from . import profile3
-from .model import MASK, evaluate
+from .model import MASK, evaluate, limits
 from .targets import elf_object
 
 MEMORY_X86 = profile3.TARGETS[0]
@@ -150,13 +150,13 @@ def _execute_memory(problem: dict, code: bytes, work: Path, seed: str) -> dict:
     """Run an admitted profile-3 x86 kernel on real buffers and compare results and every region word."""
     from . import verify3
     try:
-        verify3.admit(problem, verify3.decode(problem["target"], code))
+        verify3.admit(problem, verify3.decode(problem["target"], code, verify3.limits_for(problem["schema"])))
     except ValueError as error:
         return {"status": "not-run", "reason": "memory access not admitted: " + str(error)}
     seeds, edge, pseudo = memory_states(problem, seed)
     rows = seeds + edge + pseudo
     work.mkdir(mode=0o700)
-    (work / "kernel.o").write_bytes(elf_object(problem["target"], code))
+    (work / "kernel.o").write_bytes(elf_object(problem["target"], code, limits(problem)))
     (work / "runner.c").write_text(_memory_runner(problem))
     with open(work / "vectors.bin", "wb") as stream:
         stream.write(struct.pack("<Q", len(rows)))
@@ -211,7 +211,7 @@ def execute(problem: dict, code: bytes, work: Path, seed: str) -> dict:
     edge, pseudo = vectors(arity, seed)
     rows = edge + pseudo
     work.mkdir(mode=0o700)
-    (work / "kernel.o").write_bytes(elf_object(problem["target"], code))
+    (work / "kernel.o").write_bytes(elf_object(problem["target"], code, limits(problem)))
     pair = outputs == 2
     fields = {"RESULT": "pair" if pair else "uint64_t", "PARAMETERS": ", ".join(["uint64_t"] * arity),
               "ARGUMENTS": ", ".join(f"a[{k}]" for k in range(arity)), "WORDS": "r.r0, r.r1" if pair else "r, 0",

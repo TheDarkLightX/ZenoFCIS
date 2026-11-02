@@ -70,6 +70,17 @@ class SecondSolverTests(unittest.TestCase):
             self.assertEqual((results[name]["status"], results[name]["second_solver"]["query_sha256"]),
                              ("equivalent", digest), name)
 
+    def test_a_budget_kernel_whose_cvc5_check_overruns_is_inconclusive_never_a_pass(self):
+        # A profile-3 budget kernel from the 2.8 limit-measure ladder: Z3 answers in well under a second, cvc5 needed
+        # more than 300 s. At a 2,000 ms budget the cvc5 overrun must leave it inconclusive.
+        entry = json.loads((DATA / "budget/cvc5-slow-flag-x86-memory.json").read_text())
+        problem, code = entry["problem"], bytes.fromhex(entry["code_hex"])
+        from machine_code import verify3
+        self.assertEqual(verify3.check(problem, code, 2000)["status"], "equivalent", "Z3 alone answers quickly")
+        verdict = second_solver.confirm(problem, code, Path(CVC5), 2000)
+        self.assertEqual(verdict["status"], "inconclusive", verdict)
+        self.assertTrue(verdict["reason"].startswith("SecondSolverDisagrees:"), verdict["reason"])
+
     def test_another_cvc5_version_is_refused(self):
         with tempfile.TemporaryDirectory() as folder:
             fake = Path(folder) / "cvc5"
@@ -100,11 +111,16 @@ class SolverLimit(unittest.TestCase):
         def run(argv, **options):
             given["cvc5"], given["process"] = argv, options["timeout"]
             return type("Done", (), {"stdout": "unsat\n", "stderr": ""})()
-        for asked, expected in ((ceiling + 1000, ceiling), (2000, 2000)):
-            with self.subTest(asked=asked), patch.object(second_solver, "_version", lambda cvc5: second_solver.VERSION), \
+        # A budget-profile problem is clamped to its own, larger ceiling: the budget profiles' solver budget.
+        budget = dict(problem, schema=model.BUDGET_SCHEMAS[problem["schema"]])
+        large = model.BUDGET_SOLVER_MS_CEILINGS["second-solver"]
+        for value, asked, expected in ((problem, ceiling + 1000, ceiling), (problem, 2000, 2000),
+                                       (budget, ceiling + 1000, ceiling + 1000), (budget, large + 1000, large)):
+            with self.subTest(schema=value["schema"], asked=asked), \
+                    patch.object(second_solver, "_version", lambda cvc5: second_solver.VERSION), \
                     patch.object(second_solver, "recorded_check", recorded_check), \
                     patch.object(second_solver.subprocess, "run", run):
-                verdict = second_solver.confirm(problem, code, Path("absent-cvc5"), asked)
+                verdict = second_solver.confirm(value, code, Path("absent-cvc5"), asked)
             self.assertEqual(verdict["status"], "equivalent")
             self.assertEqual((given["z3"], given["cvc5"][-1], given["process"]),
                              (expected, f"--tlimit={expected}", expected / 1000 + 30))

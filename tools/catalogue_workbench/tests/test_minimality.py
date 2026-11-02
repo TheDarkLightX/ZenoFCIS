@@ -548,7 +548,9 @@ class LengthBound(unittest.TestCase):
         problem = dict(umin["problem"], grammar=[["nop"]], max_instructions=1)
         bounded, closed = minimality._length_bound(problem, 255, "cost-closed")
         self.assertEqual((bounded["max_instructions"], closed),
-                         (palettes._machine("model").MAX_BODY_INSTRUCTIONS, False))
+                         (palettes._machine("model").MAX_SEARCH_INSTRUCTIONS, False))
+        self.assertEqual(palettes._machine("model").MAX_SEARCH_INSTRUCTIONS,
+                         palettes._machine("model").MAX_BODY_INSTRUCTIONS)
 
 
 class LibraryPlan(unittest.TestCase):

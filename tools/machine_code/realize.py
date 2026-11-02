@@ -24,7 +24,8 @@ from __future__ import annotations
 import time
 
 from . import profile2, profile3
-from .model import SOLVER_MS_CEILINGS, canonical, digest, integer, read_json
+from .model import (SCHEMA as SCHEMA1, SOLVER_MS_CEILINGS, canonical, digest, family, integer, limits, read_json,
+                    require_search_length)
 from .targets import encode_instruction, encode_program
 
 SCHEMA = "zeno-fcis/machine-realize/1"
@@ -193,11 +194,11 @@ class _Profile3:
 
 
 def _profile(z, context, problem):
-    if problem["schema"] == profile2.SCHEMA:
+    if family(problem) == profile2.SCHEMA:
         return _Profile2(z, context, problem)
-    if problem["schema"] == "zeno-fcis/machine-problem/1":
+    if family(problem) == SCHEMA1:
         return _Profile1(z, context, problem)
-    if problem["schema"] == profile3.SCHEMA:
+    if family(problem) == profile3.SCHEMA:
         return _Profile3(z, context, problem)
     raise ValueError("realize supports profiles 1, 2 and 3 only")
 
@@ -260,7 +261,7 @@ def query(z, problem, length, bound, examples, ranges=None, rules=False):
             solver.add(selector >= low, selector < high)
     total = terminal + sum((_select(z, s, [z.IntVal(sizes[i], ctx=context) for i in forms], forms)
                             for s, forms in zip(selectors, slots)), z.IntVal(0, ctx=context))
-    solver.add(total <= 256)
+    solver.add(total <= limits(problem).code_bytes)
     if problem["objective"] == "bytes" and bound is not None:
         solver.add(total < bound)
     if profile.flags:
@@ -511,11 +512,12 @@ def realize(problem, bound=None, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadlin
     import z3 as z
     from .session import _seeds, _validated
     problem = _validated(problem)
+    require_search_length(problem)
     if rules:
         from . import realize_rules
         if realize_rules.tables(problem) is None:
             raise ValueError("rules need a derivable footprint for every palette form")
-    if problem["schema"] not in (profile2.SCHEMA, profile3.SCHEMA, "zeno-fcis/machine-problem/1"):
+    if family(problem) not in (profile2.SCHEMA, profile3.SCHEMA, SCHEMA1):
         raise ValueError("realize supports profiles 1, 2 and 3 only")
     if bound is not None:
         integer(bound, 0, 1 << 16, "cost bound")
@@ -629,6 +631,7 @@ def replay(problem, record, timeout_ms=10_000):
     import z3 as z
     from .session import _checker, _validated
     problem = _validated(problem)
+    require_search_length(problem)
     if record.get("schema") != SCHEMA or record.get("problem_sha256") != digest(canonical(problem)):
         raise ValueError("realize record does not bind this problem")
     bound = record.get("bound")

@@ -18,6 +18,11 @@ Three oracles, each over every target of the three profiles:
    instructions in the profile-2 and profile-3 verifiers of the same
    architecture, and profile-2 bytes in the profile-3 verifier, because each
    profile admits every form of the one below it.
+4. Budget bound. Under the budget profiles' decoder limits, programs longer
+   than the profiles 1-3 body limit, up to and at the hard bound, round-trip
+   as in oracle 1 and survive the mutation oracle, while the profiles 1-3
+   limits still refuse them; one instruction past the hard bound, and one byte
+   past the code-byte bound, must be refused with the bound's reason.
 
 Exit 0 when no finding was recorded, 1 otherwise. The seed reproduces a run
 exactly; `--json` writes the summary with every finding and the refusal
@@ -54,6 +59,13 @@ RV2_REGS = tuple(targets.RV2)
 CONDITIONS = tuple(targets.CONDITIONS)
 MAX_BODY = model.MAX_BODY_INSTRUCTIONS  # programs are drawn through the proposal encoder
 WALL_BUDGET_S = 0.5
+BUDGET_BODY = model.BUDGET_MAX_BODY_INSTRUCTIONS
+# Decoding a budget-profile program takes time in proportion to its length. At the hard bound the slowest decoder
+# (profile-3 x86) took 0.014 s on the 2.8 measurement host; this leaves about seventy times that for a loaded host.
+BUDGET_WALL_BUDGET_S = 1.0
+# Budget-oracle programs per target: one per this many iterations, at least one. Long programs cost more to draw,
+# encode and decode, and every one still covers the profiles 1-3 refusal.
+BUDGET_SHARE = 20
 
 
 class Draw:
@@ -144,12 +156,17 @@ class Draw:
             return ["store", r.choice(RV2_REGS), disp, r.choice(RV2_REGS)]
         return self.rv_profile2()
 
-    def program(self, target):
+    def program(self, target, length=None):
         draw = {
             model.TARGETS[0]: self.x86_profile1, profile2.TARGETS[0]: self.x86_profile2, profile3.TARGETS[0]: self.x86_profile3,
             model.TARGETS[1]: self.rv_profile1, profile2.TARGETS[1]: self.rv_profile2, profile3.TARGETS[1]: self.rv_profile3,
         }[target]
-        return [draw() for _ in range(self.rng.randrange(0, MAX_BODY + 1))]
+        count = self.rng.randrange(0, MAX_BODY + 1) if length is None else length
+        return [draw() for _ in range(count)]
+
+    def budget_length(self):
+        """Past the profiles 1-3 body limit: just past it, anywhere up to the hard bound, or at the hard bound."""
+        return self.rng.choice((MAX_BODY + 1, self.rng.randrange(MAX_BODY + 1, BUDGET_BODY + 1), BUDGET_BODY))
 
     def mutate(self, code: bytes, aligned: bool) -> bytes:
         r = self.rng
@@ -188,11 +205,11 @@ def shape(instructions):
     return [(ins.op, tuple(ins.operands)) for ins in instructions]
 
 
-def decode_timed(target, code, findings, origin):
+def decode_timed(target, code, findings, origin, limits=verify.BOUNDED):
     """Decode; return (instructions, reason). Crashes and hangs are findings."""
     start = time.monotonic()
     try:
-        decoded = DECODERS[target].decode(target, code)
+        decoded = DECODERS[target].decode(target, code, limits)
         reason = None
     except ValueError as error:
         decoded, reason = None, str(error) or "ValueError"
@@ -202,9 +219,71 @@ def decode_timed(target, code, findings, origin):
                          "trace": traceback.format_exc().splitlines()[-3:]})
         return None, "crash"
     elapsed = time.monotonic() - start
-    if elapsed > WALL_BUDGET_S:
+    if elapsed > (BUDGET_WALL_BUDGET_S if limits is verify.BUDGET else WALL_BUDGET_S):
         findings.append({"oracle": "hang", "origin": origin, "target": target, "code": code.hex(), "seconds": round(elapsed, 3)})
     return decoded, reason
+
+
+def budget_oracle(target, draw, iterations, findings, counts):
+    """Oracle 4: long programs round-trip and survive mutation under the budget limits; the bounds still refuse."""
+    aligned = not targets.is_x86(target)
+    for _ in range(iterations):
+        program = draw.program(target, draw.budget_length())
+        code = targets.encode_program(target, program, model.BUDGET_LIMITS)
+        decoded, reason = decode_timed(target, code, findings, "budget-round-trip", verify.BUDGET)
+        if decoded is None:
+            if reason != "crash":
+                findings.append({"oracle": "budget", "target": target, "length": len(program), "code": code.hex(),
+                                 "problem": "encoder output refused under the budget limits", "reason": reason})
+            continue
+        again = targets.encode_program(target, forms(decoded), model.BUDGET_LIMITS)
+        if again != code:
+            findings.append({"oracle": "budget", "target": target, "code": code.hex(), "again": again.hex(),
+                             "problem": "re-encoding differs under the budget limits"})
+            continue
+        _, bounded = decode_timed(target, code, findings, "budget-bounded")
+        if bounded not in ("TooManyBodyInstructions", verify.BOUNDED.code_bytes_reason):
+            findings.append({"oracle": "budget", "target": target, "length": len(program), "code": code.hex(),
+                             "problem": "the profiles 1-3 limits accept a program past them", "reason": bounded})
+            continue
+        counts["budget_round_trip"] += 1
+        mutated = draw.mutate(code, aligned)
+        decoded, reason = decode_timed(target, mutated, findings, "budget-mutation", verify.BUDGET)
+        if decoded is None:
+            if reason != "crash":
+                counts["budget_mutation_refused"] += 1
+            continue
+        counts["budget_mutation_accepted"] += 1
+        try:
+            again = targets.encode_program(target, forms(decoded), model.BUDGET_LIMITS)
+        except ValueError as error:
+            findings.append({"oracle": "budget", "target": target, "code": mutated.hex(),
+                             "problem": "accepted bytes whose forms do not encode", "reason": str(error)})
+            continue
+        if again != mutated:
+            findings.append({"oracle": "budget", "target": target, "code": mutated.hex(),
+                             "problem": "accepted a non-canonical encoding under the budget limits"})
+    # The bounds themselves: the hard bound decodes, one more instruction or one more byte is refused by name. A no-op
+    # and a drawn instruction reach different decoder sites; a long drawn instruction may meet the byte bound first.
+    nop = bytes.fromhex("13000000") if aligned else b"\x90"
+    ret = targets.encode_program(target, [])
+    edges = [(nop * (verify.BUDGET.code_bytes // len(nop)) + ret, verify.BUDGET.code_bytes_reason)]
+    for unit in (nop, targets.encode_instruction(target, draw.program(target, 1)[0])):
+        for count in (BUDGET_BODY, BUDGET_BODY + 1):
+            code = unit * count + ret
+            edges.append((code, verify.BUDGET.code_bytes_reason if len(code) > verify.BUDGET.code_bytes
+                          else None if count == BUDGET_BODY else "TooManyBodyInstructions"))
+    for code, expected in edges:
+        decoded, reason = decode_timed(target, code, findings, "budget-bound", verify.BUDGET)
+        if expected is None and decoded is not None and len(decoded) == BUDGET_BODY + 1:
+            continue
+        if expected is not None and reason == expected:
+            counts["budget_bound_refused"] += 1
+            continue
+        if reason != "crash":
+            findings.append({"oracle": "budget", "target": target, "bytes": len(code),
+                             "problem": "the budget bound is not enforced as declared", "expected": expected,
+                             "reason": reason})
 
 
 def run(seed: int, iterations: int, selected: tuple[str, ...]):
@@ -212,7 +291,9 @@ def run(seed: int, iterations: int, selected: tuple[str, ...]):
     draw = Draw(rng)
     findings: list[dict] = []
     refusals: dict[str, dict[str, int]] = {target: {} for target in selected}
-    counts = {"round_trip": 0, "mutation_refused": 0, "mutation_accepted": 0, "cross_profile": 0, "unencodable_draws": 0}
+    counts = {"round_trip": 0, "mutation_refused": 0, "mutation_accepted": 0, "cross_profile": 0,
+              "unencodable_draws": 0, "budget_round_trip": 0, "budget_mutation_refused": 0, "budget_mutation_accepted": 0,
+              "budget_bound_refused": 0}
     for target in selected:
         aligned = not targets.is_x86(target)
         for _ in range(iterations):
@@ -288,6 +369,8 @@ def run(seed: int, iterations: int, selected: tuple[str, ...]):
                                          "low_forms": forms(base), "high_forms": forms(other)})
                         continue
                     counts["cross_profile"] += 1
+    for target in selected:
+        budget_oracle(target, draw, max(1, iterations // BUDGET_SHARE), findings, counts)
     return {"schema": "zeno-fcis/machine-code-decoder-fuzz/1", "seed": seed, "iterations": iterations,
             "targets": list(selected), "counts": counts, "refusals": refusals, "findings": findings,
             "authority": "none", "scope": "drawn programs and edits only; not a proof of the decoders"}

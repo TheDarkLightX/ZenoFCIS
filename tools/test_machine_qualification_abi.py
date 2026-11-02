@@ -7,8 +7,9 @@ from unittest.mock import patch
 
 import z3
 
-from machine_code import verify, verify2
+from machine_code import model, profile2, profile3, targets, verify, verify2
 from machine_qualification import abi
+from test_machine_code_budget import PROFILES, budget, kernel, mixed
 
 KERNELS = Path(__file__).resolve().parents[1] / "test-data/machine-code/kernels"
 MEMORY = Path(__file__).resolve().parents[1] / "test-data/machine-code/memory-kernels"
@@ -225,6 +226,56 @@ class MemoryNativeHarness(unittest.TestCase):
         result = self.run_entry("swap-words-x86", dropped)
         self.assertGreater(result["faults"]["region-words"], 0, result)
         self.assertFalse(any(v for k, v in result["faults"].items() if k != "region-words"), result)
+
+
+
+class BudgetKernels(unittest.TestCase):
+    """Gate A and the native trampoline on budget-profile kernels far longer than the profiles 1-3 limit."""
+
+    def kernels(self):
+        for base, names in PROFILES:
+            for target in names:
+                problem, program = kernel(base, target, 300)
+                yield budget(problem, 300), targets.encode_program(target, program, model.BUDGET_LIMITS)
+        for target in profile2.TARGETS:
+            problem, program = mixed(target, 400)
+            yield problem, targets.encode_program(target, program, model.BUDGET_LIMITS)
+
+    def test_large_budget_kernels_meet_a01_to_a07_and_the_x86_ones_conform_natively(self):
+        for problem, code in self.kernels():
+            with self.subTest(schema=problem["schema"], target=problem["target"],
+                              length=problem["max_instructions"]):
+                result = abi.obligations(problem, code, timeout_ms=60_000)
+                self.assertEqual(result["status"], "qualified", result["obligations"])
+                self.assertEqual(result["obligations"]["A-01"]["body_instructions"], problem["max_instructions"])
+                with tempfile.TemporaryDirectory() as folder:
+                    run = abi.native(problem, code, Path(folder) / "work", vectors=64)
+                expected = "conforms" if problem["target"].startswith("x86_64") else "not-run"
+                if run["status"] == "not-run" and abi._gcc() is None:
+                    expected = "not-run"
+                self.assertEqual(run["status"], expected, run)
+
+    def test_a_large_kernel_above_the_hard_bound_fails_a01(self):
+        problem, program = kernel(profile2.SCHEMA, profile2.TARGETS[0], model.BUDGET_MAX_BODY_INSTRUCTIONS)
+        problem = budget(problem, model.BUDGET_MAX_BODY_INSTRUCTIONS)
+        code = targets.encode_program(problem["target"], program, model.BUDGET_LIMITS)
+        over = code[:-1] + targets.encode_instruction(problem["target"], ["add", "rax", "rsi"]) + code[-1:]
+        self.assertEqual(abi.obligations(problem, code, timeout_ms=60_000)["status"], "qualified")
+        result = abi.obligations(problem, over, timeout_ms=60_000)
+        self.assertEqual((result["status"], result["obligations"]["A-01"]["reason"]),
+                         ("refused", "TooManyBodyInstructions"))
+
+    def test_a_planted_wrong_large_kernel_fails_a02_and_the_trampoline_reports_wrong_results(self):
+        declared, planted = mixed(profile2.TARGETS[0], 400, planted=True)
+        code = targets.encode_program(declared["target"], planted, model.BUDGET_LIMITS)
+        result = abi.obligations(declared, code, timeout_ms=60_000)
+        self.assertEqual((result["obligations"]["A-02"]["status"], result["obligations"]["A-02"]["verdict"]),
+                         ("failed", "counterexample"))
+        if abi._gcc() is not None:
+            with tempfile.TemporaryDirectory() as folder:
+                run = abi.native(declared, code, Path(folder) / "work", vectors=64)
+            self.assertEqual(run["status"], "violated")
+            self.assertGreater(run["faults"]["result"], 0)
 
 
 if __name__ == "__main__":

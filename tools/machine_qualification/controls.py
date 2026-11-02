@@ -1,8 +1,9 @@
 """Registered planted-defect controls for the independent machine-code checkers.
 
 Each defect is one named source edit to `tools/machine_code/verify.py`, `verify2.py`, `verify3.py`, `realize.py`
-or `realize_rules.py` (whose unsat verdicts carry checker-like weight). The edit is applied to an isolated specimen: a fresh copy of the checker package, the test modules that hold the controls, and the kernel
-library. Its checker identity is computed from the specimen's own sources, so it is consistent with the edit. The
+or `realize_rules.py` (whose unsat verdicts carry checker-like weight), or to `model.py` for the search limit.
+The edit is applied to an isolated specimen: a fresh copy of the checker package, the test modules that hold the
+controls, and the kernel library. Its checker identity is computed from the specimen's own sources, so it is consistent with the edit. The
 defect names the control that should expose it, and optionally a second control that must also expose it; only
 those controls are judged. Each run of a control records one outcome:
 
@@ -46,7 +47,7 @@ TIMEOUT = 900
 TEST_MODULES = ("test_machine_code_verifier.py", "test_machine_code_profile2_verifier.py",
                 "test_machine_code_library.py", "test_machine_code_conformance.py",
                 "test_machine_code_profile2_conformance.py", "test_machine_code_profile3_verifier.py",
-                "test_machine_code_realize.py", "test_machine_code_realize_rules.py")
+                "test_machine_code_realize.py", "test_machine_code_realize_rules.py", "test_machine_code_budget.py")
 # A failure that mentions any of these is a refusal of the specimen's identity, not of the defect. The session
 # refuses a changed checker with "session problem/checker/solver binding drifted".
 IDENTITY_MARKERS = ("identity", "stale", "hash refus", "binding drifted")
@@ -60,6 +61,7 @@ REALIZE_BUDGET = "test_machine_code_realize.RealizeBudget."
 RULES = "test_machine_code_realize_rules.RulesEqualTheJudge."
 CONFORMANCE1 = "test_machine_code_conformance.X86ModelConformance."
 CONFORMANCE2 = "test_machine_code_profile2_conformance."
+BUDGET = "test_machine_code_budget."
 POSITIVE = (
     ("profile-1 verifier, including operand aliases, high-bit inputs and quantified scratch",
      "test_machine_code_verifier"),
@@ -140,8 +142,7 @@ DEFECTS = (
            V1 + "test_solver_unknown_and_exception_are_never_equivalent",
            "An unknown solver answer is reported as equivalence."),
     Defect("v1-counterexample-without-replay", "verify.py", "counterexample replay",
-           'if e != _ast_concrete(p["expression"], values) or a != run_concrete(p["target"], code, values, initial)'
-           ' or e == a:',
+           'if e != _ast_concrete(p["expression"], values) or a != replayed or e == a:',
            'if False:',
            V1 + "test_intended_decoder_and_semantic_mutants_are_distinguished",
            "A solver model is reported as a counterexample without its concrete replay."),
@@ -462,6 +463,30 @@ DEFECTS = (
            "                while True:\n",
            REALIZE_BUDGET + "test_partitioned_search_stops_at_its_deadline",
            "Partitioned synthesis with workers submits every subspace, unbounded and after its deadline."),
+    Defect("budget-profiles-get-bounded-decoder-limits", "verify.py", "budget profile limits",
+           "    return BUDGET if schema in BUDGET_SCHEMAS else BOUNDED", "    return BOUNDED",
+           BUDGET + "SeventeenInstructions."
+           "test_a_17_instruction_kernel_is_refused_under_profiles_1_to_3_and_checked_under_their_budget_versions",
+           "A budget-profile problem is decoded under the profiles 1-3 limits, so a correct 17-instruction kernel "
+           "is refused."),
+    Defect("bounded-profiles-get-budget-decoder-limits", "verify.py", "profiles 1-3 limits",
+           "    return BUDGET if schema in BUDGET_SCHEMAS else BOUNDED", "    return BUDGET",
+           BUDGET + "SeventeenInstructions.test_a_profiles_1_to_3_check_keeps_its_exact_result",
+           "Profiles 1-3 are decoded under the budget limits, so their refusals and receipts change."),
+    Defect("budget-hard-bound-off-by-one", "verify.py", "hard bound",
+           'BUDGET = Limits(BUDGET_MAX_BODY_INSTRUCTIONS, BUDGET_MAX_CODE_BYTES, "CodeBytesOutsideProfileBound")',
+           'BUDGET = Limits(BUDGET_MAX_BODY_INSTRUCTIONS + 1, BUDGET_MAX_CODE_BYTES, "CodeBytesOutsideProfileBound")',
+           BUDGET + "HardBounds.test_a_kernel_above_the_hard_bound_is_refused_and_one_at_it_is_checked",
+           "The budget decoders admit one instruction past the hard bound."),
+    Defect("budget-overrun-read-as-equivalent", "verify2.py", "solver budget",
+           "if answer == z.unsat:", "if answer != z.sat:",
+           BUDGET + "SolverBudget.test_a_solver_budget_overrun_is_inconclusive_never_a_pass",
+           "A check that ran out of its solver budget is reported as equivalence."),
+    Defect("search-length-limit-dropped", "model.py", "search limit",
+           '    if problem["max_instructions"] > MAX_SEARCH_INSTRUCTIONS:\n'
+           '        raise ValueError("SearchLengthBeyondSearchLimit")\n', "",
+           BUDGET + "SearchLimit.test_search_beyond_its_limit_is_refused_by_name",
+           "Search, split search and realize accept a budget problem longer than the search limit."),
 )
 
 # Runs one control inside a specimen and prints one JSON line. A failure counts only when its AssertionError was

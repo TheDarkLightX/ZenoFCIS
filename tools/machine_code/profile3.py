@@ -14,10 +14,14 @@ import json
 import re
 
 from . import profile2
-from .model import (MAX_BODY_INSTRUCTIONS, MAX_EXPRESSION_DEPTH, MAX_EXPRESSION_NODES, MAX_JSON_BYTES, canonical,
-                    integer)
+from .model import (BUDGET_SCHEMAS, MAX_EXPRESSION_DEPTH, MAX_JSON_BYTES, canonical, integer, limits,
+                    require_expression_size, require_grammar_size, require_instruction_bound)
 
 SCHEMA = "zeno-fcis/machine-problem/3"
+# The budget version of profile 3: the same instruction model, regions and expressions, checked without a fixed
+# instruction count (model.py, "Budget profiles").
+BUDGET_SCHEMA = BUDGET_SCHEMAS[SCHEMA]
+SCHEMAS = (SCHEMA, BUDGET_SCHEMA)
 TARGETS = ("x86_64-sysv-memory/3", "rv64i-memory/3")
 ARGUMENTS = {TARGETS[0]: ("rdi", "rsi", "rdx", "rcx", "r8", "r9"), TARGETS[1]: ("a0", "a1", "a2", "a3", "a4", "a5")}
 RESULTS = {TARGETS[0]: ("rax", "rdx"), TARGETS[1]: ("a0", "a1")}
@@ -39,9 +43,9 @@ def registers(problem: dict) -> tuple[dict, dict]:
     return dict(zip(problem["inputs"], free)), bases
 
 
-def _lift(expr, regions: dict, depth=0):
+def _lift(expr, regions: dict, depth=0, deepest=MAX_EXPRESSION_DEPTH):
     """Replace each ["initial", REGION, INDEX] by an input reference, checking the region word exists."""
-    if depth > MAX_EXPRESSION_DEPTH or not isinstance(expr, list) or not expr:
+    if depth > deepest or not isinstance(expr, list) or not expr:
         raise ValueError("expression exceeds its depth/node/shape profile")
     if expr[0] == "initial":
         if (len(expr) != 3 or type(expr[1]) is not str or expr[1] not in regions or type(expr[2]) is not int
@@ -51,8 +55,8 @@ def _lift(expr, regions: dict, depth=0):
     if expr[0] in ("input", "const"):
         return list(expr)
     if expr[0] in profile2.SHIFTS:
-        return [expr[0], _lift(expr[1], regions, depth + 1), *expr[2:]]
-    return [expr[0], *(_lift(part, regions, depth + 1) for part in expr[1:])]
+        return [expr[0], _lift(expr[1], regions, depth + 1, deepest), *expr[2:]]
+    return [expr[0], *(_lift(part, regions, depth + 1, deepest) for part in expr[1:])]
 
 
 def _regions(problem: dict) -> dict:
@@ -77,8 +81,11 @@ def _regions(problem: dict) -> dict:
 def validate_problem(problem: dict) -> dict:
     if not isinstance(problem, dict) or set(problem) != FIELDS:
         raise ValueError("machine problem fields differ from the closed version3 schema")
-    if problem["schema"] != SCHEMA or problem["target"] not in TARGETS:
+    if problem["schema"] not in SCHEMAS or problem["target"] not in TARGETS:
         raise ValueError("unsupported machine problem schema or target")
+    bound = limits(problem)
+    if bound.budget and len(canonical(problem)) > MAX_JSON_BYTES:
+        raise ValueError("problem exceeds its encoded byte profile")
     words = _regions(problem)
     inputs = problem["inputs"]
     if (not isinstance(inputs, list) or len(set(inputs)) != len(inputs)
@@ -86,14 +93,16 @@ def validate_problem(problem: dict) -> dict:
         raise ValueError("inputs are distinct lowercase names that no region uses")
     if len(inputs) + len(words) > len(ARGUMENTS[problem["target"]]):
         raise ValueError("word inputs and region bases together take at most six argument registers")
-    integer(problem["max_instructions"], 0, MAX_BODY_INSTRUCTIONS, "max_instructions")
+    require_instruction_bound(problem)
     if problem["objective"] not in ("bytes", "instructions"):
         raise ValueError("objective must be bytes or instructions")
+    require_grammar_size(problem, "grammar holds at most32 arrays of at most5 string or integer atoms")
     grammar = problem["grammar"]
-    if not isinstance(grammar, list) or len(grammar) > 32 or any(
+    if any(
             not isinstance(item, list) or not 1 <= len(item) <= 5 or any(type(v) not in (str, int) for v in item)
             or any(isinstance(v, str) and len(v) > 32 for v in item) for item in grammar):
-        raise ValueError("grammar holds at most32 arrays of at most5 string or integer atoms")
+        raise ValueError("grammar entries are short arrays of short string or integer atoms" if bound.budget
+                         else "grammar holds at most32 arrays of at most5 string or integer atoms")
     outputs, memory = problem["outputs"], problem["memory"]
     writable = {r["name"] for r in problem["regions"] if r["access"] == "read-write"}
     if not isinstance(outputs, list) or len(outputs) > 2:
@@ -109,8 +118,8 @@ def validate_problem(problem: dict) -> dict:
             raise ValueError("memory gives one expression for every word of its region")
         expressions += memory[name]
     for expr in expressions:
-        if profile2._nodes(_lift(expr, words), names) > MAX_EXPRESSION_NODES:
-            raise ValueError("expression exceeds its depth/node/shape profile")
+        lifted = _lift(expr, words, 0, bound.expression_depth)
+        require_expression_size(lifted, profile2._nodes(lifted, names, 0, bound.expression_depth), problem)
     if len(canonical(problem)) > MAX_JSON_BYTES:
         raise ValueError("problem exceeds its encoded byte profile")
     return json.loads(canonical(problem))
@@ -121,7 +130,7 @@ def evaluate(problem: dict, expr: list, inputs: dict, initial: dict) -> int:
     words = {r["name"]: r["words"] for r in problem["regions"]}
     env = dict(inputs)
     env.update({slot(name, i): word_value for name, values in initial.items() for i, word_value in enumerate(values)})
-    return profile2.evaluate(_lift(expr, words), env)
+    return profile2.evaluate(_lift(expr, words, 0, limits(problem).expression_depth), env)
 
 
 def expected(problem: dict, inputs: dict, initial: dict) -> tuple[list, dict]:
@@ -133,7 +142,7 @@ def expected(problem: dict, inputs: dict, initial: dict) -> tuple[list, dict]:
 
 def lifted(problem: dict) -> tuple[list, dict]:
     """Outputs and memory expressions with initial words as input references, for the checker's semantics."""
-    words = {r["name"]: r["words"] for r in problem["regions"]}
-    return ([_lift(e, words) for e in problem["outputs"]],
-            {name: [_lift(e, words) for e in exprs] for name, exprs in problem["memory"].items()})
+    words, deepest = {r["name"]: r["words"] for r in problem["regions"]}, limits(problem).expression_depth
+    return ([_lift(e, words, 0, deepest) for e in problem["outputs"]],
+            {name: [_lift(e, words, 0, deepest) for e in exprs] for name, exprs in problem["memory"].items()})
 

@@ -6,6 +6,20 @@ embedded in ZenoFCIS values.
 
 ## Unreleased: 2.8.0 development
 
+- Add machine-code [budget profiles](docs/MACHINE_CODE_SYNTHESIS_27.md#budget-profiles-no-fixed-instruction-count),
+  `zeno-fcis/machine-problem/1-budget`, `2-budget` and `3-budget`: profiles 1
+  to 3 with the same targets, instruction models and checkers but no fixed
+  16-instruction limit. Checking is bounded by the solver time the caller
+  grants, at most 300,000 ms per solver, and a timeout is inconclusive, never
+  a pass. Hard bounds on untrusted input, set from the 2.8 measurements: 1,024
+  body instructions, 10,244 code bytes, 4,096 distinct subterms and depth 256
+  per expression, 1,024 palette entries. Search, split search, realize and the
+  catalogue's exact enumeration keep their 16-instruction limit for every
+  profile and refuse a longer request with `SearchLengthBeyondSearchLimit`.
+  Budget-profile verifications name their profile in `scope.profile`; refusal
+  reasons carry no numbers. Profiles 1 to 3 and their receipts are unchanged.
+  The calling-convention gate, the native harnesses, the decoder fuzzer and
+  the planted-defect controls cover the budget profiles.
 - Machine-code `replay` and `library add` now accept the per-check solver limit
   that `library check` accepts, up to 60,000 ms; before, they refused more than
   5,000 ms. The session commands keep 5,000 ms, and `second-solver` now clamps

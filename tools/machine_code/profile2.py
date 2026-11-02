@@ -10,10 +10,14 @@ from __future__ import annotations
 import json
 import re
 
-from .model import (MASK, MAX_BODY_INSTRUCTIONS, MAX_EXPRESSION_DEPTH, MAX_EXPRESSION_NODES, MAX_JSON_BYTES,
-                    canonical, integer, word)
+from .model import (BUDGET_SCHEMAS, MASK, MAX_EXPRESSION_DEPTH, MAX_JSON_BYTES, canonical, integer, limits,
+                    require_expression_size, require_grammar_size, require_instruction_bound, word)
 
 SCHEMA = "zeno-fcis/machine-problem/2"
+# The budget version of profile 2: the same instruction model and expressions, checked without a fixed instruction
+# count (model.py, "Budget profiles").
+BUDGET_SCHEMA = BUDGET_SCHEMAS[SCHEMA]
+SCHEMAS = (SCHEMA, BUDGET_SCHEMA)
 TARGETS = ("x86_64-sysv-register/2", "rv64i-register/2")
 MAX_INPUTS = 6
 MAX_OUTPUTS = 2
@@ -27,19 +31,21 @@ def validate_problem(problem: dict) -> dict:
     keys = {"schema", "target", "inputs", "outputs", "grammar", "max_instructions", "objective"}
     if not isinstance(problem, dict) or set(problem) != keys:
         raise ValueError("machine problem fields differ from the closed version2 schema")
-    if problem["schema"] != SCHEMA or problem["target"] not in TARGETS:
+    if problem["schema"] not in SCHEMAS or problem["target"] not in TARGETS:
         raise ValueError("unsupported machine problem schema or target")
+    bound = limits(problem)
+    if bound.budget and len(canonical(problem)) > MAX_JSON_BYTES:
+        raise ValueError("problem exceeds its encoded byte profile")
     inputs = problem["inputs"]
     # Zero inputs is a constant problem, for example one whose every input was fixed by specialization.
     if (not isinstance(inputs, list) or not 0 <= len(inputs) <= MAX_INPUTS or len(set(inputs)) != len(inputs)
             or any(type(name) is not str or not re.fullmatch(r"[a-z][a-z0-9_]{0,15}", name) for name in inputs)):
         raise ValueError("profile2 declares 0..6 distinct lowercase input names")
-    integer(problem["max_instructions"], 0, MAX_BODY_INSTRUCTIONS, "max_instructions")
+    require_instruction_bound(problem)
     if problem["objective"] not in ("bytes", "instructions"):
         raise ValueError("objective must be bytes or instructions")
+    require_grammar_size(problem, "grammar must contain at most32 instruction arrays")
     grammar = problem["grammar"]
-    if not isinstance(grammar, list) or len(grammar) > 32:
-        raise ValueError("grammar must contain at most32 instruction arrays")
     for instruction in grammar:
         if not isinstance(instruction, list) or not 1 <= len(instruction) <= 5:
             raise ValueError("grammar instruction must be an array of at most5 atoms")
@@ -51,16 +57,15 @@ def validate_problem(problem: dict) -> dict:
     if not isinstance(outputs, list) or not 1 <= len(outputs) <= MAX_OUTPUTS:
         raise ValueError("profile2 declares one or two output expressions")
     for output in outputs:
-        if _nodes(output, inputs) > MAX_EXPRESSION_NODES:
-            raise ValueError("expression exceeds its depth/node/shape profile")
+        require_expression_size(output, _nodes(output, inputs, 0, bound.expression_depth), problem)
     if len(canonical(problem)) > MAX_JSON_BYTES:
         raise ValueError("problem exceeds its encoded byte profile")
     return json.loads(canonical(problem))
 
 
-def _nodes(expr, inputs, depth=0) -> int:
-    """Validate one output expression and return its node count."""
-    if depth > MAX_EXPRESSION_DEPTH or not isinstance(expr, list) or not expr:
+def _nodes(expr, inputs, depth=0, deepest=MAX_EXPRESSION_DEPTH) -> int:
+    """Validate one output expression, no node deeper than `deepest`, and return its tree node count."""
+    if depth > deepest or not isinstance(expr, list) or not expr:
         raise ValueError("expression exceeds its depth/node/shape profile")
     op = expr[0]
     if op == "input" and len(expr) == 2 and type(expr[1]) is str and expr[1] in inputs:
@@ -70,9 +75,9 @@ def _nodes(expr, inputs, depth=0) -> int:
         return 1
     if op in SHIFTS and len(expr) == 3:
         integer(expr[2], 0, 63, "shift")
-        return 1 + _nodes(expr[1], inputs, depth + 1)
+        return 1 + _nodes(expr[1], inputs, depth + 1, deepest)
     if (op in UNARY and len(expr) == 2) or (op in BINARY and len(expr) == 3) or (op == "ite" and len(expr) == 4):
-        return 1 + sum(_nodes(part, inputs, depth + 1) for part in expr[1:])
+        return 1 + sum(_nodes(part, inputs, depth + 1, deepest) for part in expr[1:])
     raise ValueError("unsupported expression constructor")
 
 

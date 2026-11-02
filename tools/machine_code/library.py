@@ -31,7 +31,7 @@ import re
 import tempfile
 
 from . import bench as timing, native as execution, profile3, session
-from .model import canonical, digest, read_json
+from .model import canonical, digest, limits, read_json
 from .targets import assembly_source, elf_object
 
 SCHEMA = "zeno-fcis/machine-kernel/1"
@@ -65,10 +65,15 @@ def _validate(value: dict, name: str | None = None) -> tuple[dict, bytes]:
         raise ValueError("kernel summary must be 1..200 printable ASCII characters")
     if value["route"] not in ROUTES:
         raise ValueError("kernel route must be proposal or search")
-    session._cost(value["cost"])
-    if not isinstance(value["code_hex"], str) or not re.fullmatch(r"(?:[0-9a-f]{2}){1,256}", value["code_hex"]):
-        raise ValueError("kernel code_hex must be 1..256 lowercase hex bytes")
+    bound = limits(value["problem"])  # chosen by the declared schema; the problem is validated below
+    session._cost(value["cost"], bound)
+    if (not isinstance(value["code_hex"], str) or not 2 <= len(value["code_hex"]) <= 2 * bound.code_bytes
+            or not re.fullmatch(r"(?:[0-9a-f]{2})+", value["code_hex"])):
+        raise ValueError("kernel code_hex must be lowercase hex bytes within the profile's code-byte bound"
+                         if bound.budget else "kernel code_hex must be 1..256 lowercase hex bytes")
     problem = session._validated(value["problem"])
+    if limits(problem) is not bound:
+        raise ValueError("kernel problem profile changed during validation")
     if canonical(problem) != canonical(value["problem"]):
         raise ValueError("kernel problem is not in validated form")
     return problem, bytes.fromhex(value["code_hex"])
@@ -108,7 +113,8 @@ def entry(artifact: Path, name: str, summary: str, route: str, timeout_ms: int =
     if replayed["status"] != "replayed":
         raise ValueError("artifact did not replay; nothing is added")
     value = {"schema": SCHEMA, "name": name, "summary": summary, "problem": read_json(artifact / "problem.json"),
-             "code_hex": session._code(artifact / "kernel.bin").hex(), "cost": replayed["verification"]["cost"],
+             "code_hex": session._code(artifact / "kernel.bin", limits(read_json(artifact / "problem.json"))).hex(),
+             "cost": replayed["verification"]["cost"],
              "route": route}
     _validate(value)
     return value
@@ -140,7 +146,7 @@ def _recheck(library: Path, timeout_ms: int) -> list:
             value = read_json(path)
             problem, code = _validate(value, path.stem)
             verdict = session._checker(problem).check(problem, code, timeout_ms=timeout_ms)
-            elf_object(problem["target"], code)
+            elf_object(problem["target"], code, limits(problem))
             assembly_source(code)
             row.update(name=value["name"], target=problem["target"], code_sha256=digest(code),
                        problem_sha256=digest(canonical(problem)), cost=value["cost"], route=value["route"])
@@ -226,7 +232,7 @@ def bench(library: Path, output: Path, iterations: int = 1_000_000, repeats: int
         else:
             work = output / row["name"]
             work.mkdir(mode=0o700)
-            (work / "kernel.o").write_bytes(elf_object(problem["target"], code))
+            (work / "kernel.o").write_bytes(elf_object(problem["target"], code, limits(problem)))
             measured = timing.measure(problem, code, work / "kernel.o", work, iterations, repeats, gcc)
             line.update(status="measured", baseline_c=measured["baseline_c"],
                         ticks_per_call=measured["ticks_per_call"], ratio=measured["ratio_kernel_over_baseline"])

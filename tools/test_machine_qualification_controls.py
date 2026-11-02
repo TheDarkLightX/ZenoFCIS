@@ -45,7 +45,9 @@ class Registry(unittest.TestCase):
                             methods[f"{module[:-3]}.{node.name}.{item.name}"] = module
         for d in controls.DEFECTS:
             with self.subTest(defect=d.name):
-                self.assertIn(d.file, ("verify.py", "verify2.py", "verify3.py", "realize.py", "realize_rules.py"))
+                # model.py only for the search limit, which search, split search and realize share.
+                self.assertIn(d.file, ("verify.py", "verify2.py", "verify3.py", "realize.py", "realize_rules.py",
+                                       "model.py"))
                 source = (ROOT / "tools/machine_code" / d.file).read_text()
                 self.assertEqual(source.count(d.anchor), 1)
                 self.assertNotEqual(d.anchor, d.replacement)
@@ -55,7 +57,9 @@ class Registry(unittest.TestCase):
                     self.assertNotEqual(d.second, d.control)
         kinds = {d.kind for d in controls.DEFECTS}
         self.assertLessEqual(BRIEF_KINDS | FLAG_KINDS, kinds)
-        self.assertEqual({d.file for d in controls.DEFECTS}, {"verify.py", "verify2.py", "verify3.py", "realize.py", "realize_rules.py"})
+        self.assertEqual({d.file for d in controls.DEFECTS},
+                         {"verify.py", "verify2.py", "verify3.py", "realize.py", "realize_rules.py", "model.py"})
+        self.assertEqual({d.name for d in controls.DEFECTS if d.file == "model.py"}, {"search-length-limit-dropped"})
 
     def test_defects_once_left_to_hardware_conformance_have_a_unit_control_first(self):
         # These three edits pass the verifier suites as they were before their unit controls; conformance stays
@@ -133,17 +137,18 @@ class Specimens(unittest.TestCase):
         control = unknown.control
         cases = [
             (unknown, "detected"),
-            (defect("comment-only", "def decode(target, code):", "def decode(target, code):  # planted no-op",
-                    control), "survived"),
+            (defect("comment-only", "def decode(target, code, limits=BOUNDED):",
+                    "def decode(target, code, limits=BOUNDED):  # planted no-op", control), "survived"),
             (defect("missing-anchor", "this text is not in the checker", "x", control), "invalid-specimen"),
-            (defect("syntax-error", "def decode(target, code):", "def decode(target, code)", control),
-             "invalid-specimen"),
+            (defect("syntax-error", "def decode(target, code, limits=BOUNDED):",
+                    "def decode(target, code, limits=BOUNDED)", control), "invalid-specimen"),
             (defect("checker-side-assertion", '    """Consume an entire admitted function, including its unique exact '
                     'return."""', '    """Consume an entire admitted function."""\n'
                     '    raise AssertionError("planted checker-side assertion")',
                     controls.V1 + "test_x86_add_sub_bitwise_and_full_width_imul"), "inconclusive"),
-            (defect("unknown-control", "def decode(target, code):", "def decode(target, code):  # no-op",
-                    controls.V1 + "test_that_does_not_exist"), "invalid-specimen"),
+            (defect("unknown-control", "def decode(target, code, limits=BOUNDED):",
+                    "def decode(target, code, limits=BOUNDED):  # no-op", controls.V1 + "test_that_does_not_exist"),
+             "invalid-specimen"),
         ]
         for index, (planted, expected) in enumerate(cases):
             with self.subTest(planted=planted.name):
@@ -153,8 +158,8 @@ class Specimens(unittest.TestCase):
                     self.assertTrue(evidence.startswith("crash:"), evidence)
 
     def test_a_timeout_is_inconclusive(self):
-        planted = defect("sleeps", "def decode(target, code):",
-                         "def decode(target, code):\n    __import__('time').sleep(60)",
+        planted = defect("sleeps", "def decode(target, code, limits=BOUNDED):",
+                         "def decode(target, code, limits=BOUNDED):\n    __import__('time').sleep(60)",
                          controls.V1 + "test_x86_add_sub_bitwise_and_full_width_imul")
         outcome, evidence = self.judge(planted, timeout=5)
         self.assertEqual(outcome, "inconclusive")

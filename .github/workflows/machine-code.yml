@@ -163,6 +163,10 @@ jobs:
         run: |
           python3 -B tools/test_machine_code_profile3_native.py
           python3 -O -B tools/test_machine_code_profile3_native.py
+      - name: Budget profiles, long kernels, hard bounds, solver-budget overruns and the search limit
+        run: |
+          python3 -B tools/test_machine_code_budget.py
+          python3 -O -B tools/test_machine_code_budget.py
       - name: Every admitted profile-2 x86 form, with CF/ZF/SF/OF, against the models on this CPU
         run: python3 -B tools/test_machine_code_profile2_conformance.py
 

@@ -36,6 +36,12 @@ class CleanDecoders(unittest.TestCase):
         self.assertGreater(summary["counts"]["mutation_refused"], 0)
         self.assertGreater(summary["counts"]["mutation_accepted"], 0, "some edits must still decode, or the mutation oracle is idle")
         self.assertEqual(summary["counts"]["cross_profile"], 4 * 60 + 2 * 60, "every lower-profile program is decoded by every higher profile")
+        self.assertEqual(summary["counts"]["budget_round_trip"], 6 * (60 // fuzz.BUDGET_SHARE),
+                         "every long program round-trips under the budget limits and is refused under profiles 1-3")
+        self.assertGreaterEqual(summary["counts"]["budget_bound_refused"], 6 * 2,
+                                "each target refuses one byte and one instruction past the budget bounds")
+        counts = summary["counts"]
+        self.assertGreater(counts["budget_mutation_refused"] + counts["budget_mutation_accepted"], 0)
         for target, histogram in summary["refusals"].items():
             with self.subTest(target=target):
                 self.assertTrue(histogram, "no refusal reason was exercised")
@@ -83,10 +89,10 @@ class PlantedDefects(unittest.TestCase):
 
     def test_decoder_crash_is_a_crash_finding(self):
         # Planted: the profile-2 RV64I decoder indexes a table that lacks the entry.
-        def broken(code):
+        def broken(code, body):
             if len(code) % 4 == 0 and len(code) >= 8:
                 raise KeyError(("planted", len(code)))
-            return verify2._decode_rv64(code)
+            return verify2._decode_rv64(code, body)
 
         with patch.object(verify2, "_decode_rv64", broken):
             summary = fuzz.run(seed=2, iterations=5, selected=(RV_2,))
@@ -111,8 +117,8 @@ class PlantedDefects(unittest.TestCase):
         # Planted: the profile-1 x86 decoder reports SHR for the SHL ModRM extension.
         original = verify._decode_x86
 
-        def swapped(code):
-            result = original(code)
+        def swapped(code, body):
+            result = original(code, body)
             return [verify.Instruction("shr" if ins.op == "shl" else ins.op, ins.operands, ins.offset, ins.size)
                     for ins in result]
 
@@ -125,13 +131,40 @@ class PlantedDefects(unittest.TestCase):
     def test_slow_decode_is_a_hang_finding(self):
         original = verify.decode
 
-        def slow(target, code):
+        def slow(target, code, limits=verify.BOUNDED):
             time.sleep(fuzz.WALL_BUDGET_S + 0.05)
-            return original(target, code)
+            return original(target, code, limits)
 
         with patch.object(verify, "decode", slow):
             summary = fuzz.run(seed=8, iterations=1, selected=(RV_1,))
         self.assertTrue(findings(summary, "hang"))
+
+    def test_a_dropped_body_bound_is_a_budget_finding(self):
+        # Planted: the profile-1 decoders never refuse TooManyBodyInstructions, under any profile's limits.
+        original = verify._require
+
+        def lenient(condition, reason):
+            if reason == "TooManyBodyInstructions":
+                return
+            original(condition, reason)
+
+        with patch.object(verify, "_require", lenient):
+            # Ten long programs per target: a program over 256 bytes meets the profiles 1-3 byte limit first.
+            summary = fuzz.run(seed=12, iterations=10 * fuzz.BUDGET_SHARE, selected=(RV_1, X86_1))
+        problems = {row["problem"] for row in findings(summary, "budget")}
+        self.assertIn("the profiles 1-3 limits accept a program past them", problems)
+        self.assertIn("the budget bound is not enforced as declared", problems)
+
+    def test_a_budget_bound_off_by_one_is_a_budget_finding(self):
+        # Planted: the budget limits admit one instruction past the hard bound.
+        loose = verify.Limits(verify.BUDGET.body_instructions + 1, verify.BUDGET.code_bytes,
+                              verify.BUDGET.code_bytes_reason)
+        with patch.object(verify, "BUDGET", loose):
+            summary = fuzz.run(seed=13, iterations=fuzz.BUDGET_SHARE, selected=(RV_1, X86_2))
+        rows = findings(summary, "budget")
+        self.assertTrue(rows)
+        self.assertEqual({row["problem"] for row in rows}, {"the budget bound is not enforced as declared"})
+        self.assertEqual({row["expected"] for row in rows}, {"TooManyBodyInstructions"})
 
     def test_findings_give_exit_one(self):
         table = dict(verify2._RV_REGISTER)

@@ -242,6 +242,9 @@ SCENARIOS: dict[str, AcceptanceScenario] = {
          ("python3", "-O", "-B", "tools/test_machine_code_u256.py"),
          ("python3", "-B", "tools/test_machine_code_profile3_native.py"),
          ("python3", "-O", "-B", "tools/test_machine_code_profile3_native.py"),
+         # The budget profiles; their second-solver overrun control skips without ZENO_FCIS_CVC5, like the test below.
+         ("python3", "-B", "tools/test_machine_code_budget.py"),
+         ("python3", "-O", "-B", "tools/test_machine_code_budget.py"),
          # Skips without ZENO_FCIS_CVC5; PINNED_CVC5 blocks an inventory on such a host instead. The machine-code
          # workflow installs the pinned cvc5 and sets the variable for this test and the 256-bit test.
          ("python3", "-B", "tools/test_machine_code_second_solver.py"),

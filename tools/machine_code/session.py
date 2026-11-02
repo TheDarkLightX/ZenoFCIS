@@ -18,8 +18,8 @@ import sys
 import time
 
 from . import footprint, profile2, profile3
-from .model import (MASK, MAX_BODY_INSTRUCTIONS, SOLVER_MS_CEILINGS, canonical, digest, evaluate, integer, read_json,
-                    validate_problem)
+from .model import (BOUNDED_LIMITS, MASK, MAX_BODY_INSTRUCTIONS, MAX_CODE_BYTES, canonical, digest, evaluate, family,
+                    integer, limits, read_json, require_search_length, validate_problem)
 from .targets import assembly_source, elf_object, encode_instruction, encode_program
 
 MAX_EVENTS = 256
@@ -32,14 +32,19 @@ MAX_RETAINED_COUNTEREXAMPLES = 64
 ASSURANCE = "SMT check under the registered ISA model, not a kernel proof or deployment grant"
 
 
-def _cost(cost):
+def _cost(cost, bound=BOUNDED_LIMITS):
+    """A receipt or artifact cost within the problem profile's limits (`model.limits`)."""
     if not isinstance(cost, dict) or set(cost) != {"bytes", "instructions"}:
         raise ValueError("invalid receipt or artifact cost")
-    integer(cost["bytes"], 1, 256, "receipt bytes")
-    integer(cost["instructions"], 0, MAX_BODY_INSTRUCTIONS, "receipt instructions")
+    if not bound.budget:
+        integer(cost["bytes"], 1, MAX_CODE_BYTES, "receipt bytes")
+        integer(cost["instructions"], 0, MAX_BODY_INSTRUCTIONS, "receipt instructions")
+    elif (type(cost["bytes"]) is not int or not 1 <= cost["bytes"] <= bound.code_bytes
+          or type(cost["instructions"]) is not int or not 0 <= cost["instructions"] <= bound.body_instructions):
+        raise ValueError("receipt cost outside the profile's bounds")
 
 
-def _receipt(receipt):
+def _receipt(receipt, bound=BOUNDED_LIMITS):
     fields = {"schema", "authority", "problem_sha256", "code_sha256", "identity", "verification", "assurance"}
     if (not isinstance(receipt, dict) or set(receipt) != fields
             or receipt["schema"] != "zeno-fcis/machine-receipt/1" or receipt["authority"] != "none"
@@ -48,24 +53,25 @@ def _receipt(receipt):
         raise ValueError("unregistered receipt schema, authority or assurance")
     cost = receipt["verification"].get("cost")
     if cost is not None:
-        _cost(cost)
+        _cost(cost, bound)
 
 
 def _validated(problem) -> dict:
-    """A profile-2 problem names its schema; every other problem keeps the profile-1 validator."""
-    if isinstance(problem, dict) and problem.get("schema") == profile2.SCHEMA:
+    """A profile-2 or profile-3 problem (or its budget version) names its schema; every other problem keeps the
+    profile-1 validator."""
+    if isinstance(problem, dict) and problem.get("schema") in profile2.SCHEMAS:
         return profile2.validate_problem(problem)
-    if isinstance(problem, dict) and problem.get("schema") == profile3.SCHEMA:
+    if isinstance(problem, dict) and problem.get("schema") in profile3.SCHEMAS:
         return profile3.validate_problem(problem)
     return validate_problem(problem)
 
 
 def _checker(problem: dict):
-    """The independent checker module registered for the problem's profile."""
-    if problem["schema"] == profile2.SCHEMA:
+    """The independent checker module registered for the problem's profile; a budget profile uses its base's."""
+    if family(problem) == profile2.SCHEMA:
         from . import verify2
         return verify2
-    if problem["schema"] == profile3.SCHEMA:
+    if family(problem) == profile3.SCHEMA:
         from . import verify3
         return verify3
     from . import verify
@@ -113,12 +119,15 @@ def _json(path: Path, value: object):
     _write(path, canonical(value) + b"\n")
 
 
-def _code(path: Path) -> bytes:
-    if path.is_symlink() or not path.is_file() or not 1 <= path.stat().st_size <= 256:
-        raise ValueError("code must be a regular non-symlink file of1..256 bytes")
+def _code(path: Path, bound=BOUNDED_LIMITS) -> bytes:
+    """Kernel bytes within the problem profile's code-byte limit (`model.limits`)."""
+    limit = bound.code_bytes
+    if path.is_symlink() or not path.is_file() or not 1 <= path.stat().st_size <= limit:
+        raise ValueError("code must be a regular non-symlink file within the profile's code-byte bound" if bound.budget
+                         else "code must be a regular non-symlink file of1..256 bytes")
     with path.open("rb") as stream:
-        result = stream.read(257)
-    if not 1 <= len(result) <= 256:
+        result = stream.read(limit + 1)
+    if not 1 <= len(result) <= limit:
         raise ValueError("code grew beyond its byte limit")
     return result
 
@@ -167,6 +176,7 @@ def _load(directory: Path):
         raise ValueError("session exceeds its byte limit")
     problem = _validated(read_json(directory / "problem.json"))
     _grammar(problem)
+    bound = limits(problem)
     manifest = read_json(directory / "session.json")
     if (manifest.get("schema") != "zeno-fcis/machine-session/1"
             or manifest.get("problem_sha256") != digest(canonical(problem))
@@ -200,14 +210,14 @@ def _load(directory: Path):
                  "code": directory / (prefix + ".bin"),
                  "receipt": directory / (prefix + ".receipt.json")}
         for kind, path in paths.items():
-            if event.get(kind + "_sha256") != file_hash(path, 256 if kind == "code" else 65_536):
+            if event.get(kind + "_sha256") != file_hash(path, bound.code_bytes if kind == "code" else 65_536):
                 raise ValueError("session artifact identity changed")
             expected_files.add(path.name)
         proposal = read_json(paths["proposal"])
-        if bytes.fromhex(proposal["code_hex"]) != _code(paths["code"]):
+        if bytes.fromhex(proposal["code_hex"]) != _code(paths["code"], bound):
             raise ValueError("proposal and machine bytes disagree")
         receipt = read_json(paths["receipt"])
-        _receipt(receipt)
+        _receipt(receipt, bound)
         if (receipt.get("problem_sha256") != manifest["problem_sha256"]
                 or receipt.get("code_sha256") != event["code_sha256"]
                 or receipt.get("identity") != manifest["identity"]
@@ -237,19 +247,21 @@ def _best(directory, problem, events):
         if event["status"] == "equivalent":
             prefix = f"{event['sequence']:04d}"
             receipt = read_json(directory / (prefix + ".receipt.json"))
-            code = _code(directory / (prefix + ".bin"))
+            code = _code(directory / (prefix + ".bin"), limits(problem))
             accepted.append((_rank(problem, receipt["verification"], code), event, receipt, code))
     return min(accepted, key=lambda row: row[0]) if accepted else None
 
 
-def _proposal(value):
+def _proposal(value, bound=BOUNDED_LIMITS):
     if not isinstance(value, dict) or set(value) != {"schema", "code_hex", "provenance"}:
         raise ValueError("proposal fields differ from the closed version1 schema")
     if value["schema"] != "zeno-fcis/machine-proposal/1":
         raise ValueError("unsupported proposal schema")
     code_hex = value["code_hex"]
-    if not isinstance(code_hex, str) or not re.fullmatch(r"(?:[0-9a-f]{2}){1,256}", code_hex):
-        raise ValueError("code_hex must contain1..256 lowercase canonical byte pairs")
+    if (not isinstance(code_hex, str) or not 2 <= len(code_hex) <= 2 * bound.code_bytes
+            or not re.fullmatch(r"(?:[0-9a-f]{2})+", code_hex)):
+        raise ValueError("code_hex must hold lowercase canonical byte pairs within the profile's code-byte bound"
+                         if bound.budget else "code_hex must contain1..256 lowercase canonical byte pairs")
     origin = value["provenance"]
     if (not isinstance(origin, dict) or set(origin) != {"kind", "name", "note"}
             or origin["kind"] not in ("llm", "human", "local-search")
@@ -263,7 +275,7 @@ def _record(directory, problem, manifest, events, proposal, timeout_ms):
     check = _checker(problem).check
     if len(events) >= MAX_EVENTS:
         raise ValueError("session proposal budget exhausted")
-    code = _proposal(proposal)
+    code = _proposal(proposal, limits(problem))
     verification = check(problem, code, timeout_ms=timeout_ms)
     receipt = {"schema": "zeno-fcis/machine-receipt/1", "authority": "none",
                "problem_sha256": manifest["problem_sha256"], "code_sha256": digest(code),
@@ -289,17 +301,40 @@ def _record(directory, problem, manifest, events, proposal, timeout_ms):
             "receipt": prefix + ".receipt.json", "event_sha256": event["hash"]}
 
 
+def _solver_ms(timeout_ms, command: str, problem) -> None:
+    """Refuse a solver time above the command's ceiling for the problem's profile (`model.solver_ceiling`).
+
+    `problem` may still be unvalidated: it only chooses the ceiling, and every caller validates it before any check.
+    Profiles 1-3 keep their refusal text.
+    """
+    bound = limits(problem) if isinstance(problem, dict) else BOUNDED_LIMITS
+    if not bound.budget:
+        integer(timeout_ms, 1, bound.ceilings[command], "solver timeout")
+    elif type(timeout_ms) is not int or not 1 <= timeout_ms <= bound.ceilings[command]:
+        raise ValueError("solver timeout outside the profile's solver budget")
+
+
+def _declared(directory: Path):
+    """The problem a session or artifact directory declares, read only to choose limits before validation."""
+    try:
+        return read_json(directory / "problem.json")
+    except (OSError, ValueError):
+        return None
+
+
 def submit(directory: Path, proposal_path: Path, timeout_ms=1000) -> dict:
-    integer(timeout_ms, 1, SOLVER_MS_CEILINGS["candidate"], "solver timeout")
+    _solver_ms(timeout_ms, "candidate", _declared(directory))
     proposal = read_json(proposal_path)
     with _locked(directory):
         problem, manifest, events = _load(directory)
+        _solver_ms(timeout_ms, "candidate", problem)
         return _record(directory, problem, manifest, events, proposal, timeout_ms)
 
 
 def resume(directory: Path, timeout_ms=1000) -> dict:
-    integer(timeout_ms, 1, SOLVER_MS_CEILINGS["resume"], "solver timeout")
+    _solver_ms(timeout_ms, "resume", _declared(directory))
     problem, _, events = _load(directory)
+    _solver_ms(timeout_ms, "resume", problem)
     check = _checker(problem).check
     best = _best(directory, problem, events)
     if best is None:
@@ -323,8 +358,8 @@ def packet(directory: Path) -> dict:
         if receipt["verification"].get("status") == "counterexample":
             try:
                 from .diagnose import diagnose
-                row["diagnosis"] = diagnose(problem, _code(directory / f"{event['sequence']:04d}.bin"),
-                                            receipt["verification"])
+                code = _code(directory / f"{event['sequence']:04d}.bin", limits(problem))
+                row["diagnosis"] = diagnose(problem, code, receipt["verification"])
             except (ValueError, KeyError, TypeError, IndexError) as error:
                 row["diagnosis"] = {"available": False, "reason": type(error).__name__}
         feedback.append(row)
@@ -355,9 +390,9 @@ def _memory_seeds(problem):
 
 def _seeds(problem):
     """Fixed concrete filter states as (arguments, initial scratch, initial flags)."""
-    if problem["schema"] == profile3.SCHEMA:
+    if family(problem) == profile3.SCHEMA:
         return _memory_seeds(problem)
-    if problem["schema"] != profile2.SCHEMA:
+    if family(problem) != profile2.SCHEMA:
         return [((x, y), {}, None) for x, y in
                 ((0, 0), (1, 0), (0, 1), (MASK, 1), (MASK, MASK), (1 << 63, (1 << 63) - 1))]
     count = len(problem["inputs"])
@@ -373,7 +408,7 @@ def _seeds(problem):
 
 def _agrees(problem, code, witness):
     """Whether one concrete state gives the specified results; a statically refused candidate never agrees."""
-    if problem["schema"] == profile3.SCHEMA:
+    if family(problem) == profile3.SCHEMA:
         from .verify3 import run_concrete
         inputs, bases, initial, flags, memory = witness
         values = dict(zip(problem["inputs"], inputs))
@@ -386,7 +421,7 @@ def _agrees(problem, code, witness):
         results, expected = profile3.expected(problem, values, memory)
         return actual == results and all(final[name] == words for name, words in expected.items())
     arguments, initial, flags = witness
-    if problem["schema"] != profile2.SCHEMA:
+    if family(problem) != profile2.SCHEMA:
         from .verify import run_concrete
         return run_concrete(problem["target"], code, {"x": arguments[0], "y": arguments[1]}, initial) == evaluate(
             problem["expression"], *arguments)
@@ -431,13 +466,13 @@ def _filters(directory, problem, events):
 
 def _witness(problem, verification):
     inputs = verification["inputs"]
-    if problem["schema"] == profile3.SCHEMA:
+    if family(problem) == profile3.SCHEMA:
         return (tuple(int(inputs[name]) for name in problem["inputs"]),
                 tuple(int(verification["bases"][region["name"]]) for region in problem["regions"]),
                 {key: int(value) for key, value in verification["initial_registers"].items()},
                 verification["initial_flags"],
                 {name: tuple(int(v) for v in words) for name, words in verification["initial_regions"].items()})
-    names = problem["inputs"] if problem["schema"] == profile2.SCHEMA else ("x", "y")
+    names = problem["inputs"] if family(problem) == profile2.SCHEMA else ("x", "y")
     return (tuple(int(inputs[name]) for name in names),
             {key: int(value) for key, value in verification["initial_registers"].items()},
             verification.get("initial_flags"))
@@ -448,11 +483,12 @@ def search(directory: Path, max_candidates=10_000, max_checks=64, deadline_ms=50
     integer(max_candidates, 1, 100_000, "candidate budget")
     integer(max_checks, 1, 128, "checker budget")
     integer(deadline_ms, 1, 60_000, "deadline")
-    integer(timeout_ms, 1, SOLVER_MS_CEILINGS["search"], "solver timeout")
+    _solver_ms(timeout_ms, "search", None)  # the same ceiling for every profile
     began = time.monotonic(); proposed = 0; checks = 0; filtered = 0; pruned = 0; stopped = "grammar-exhausted"
     verdicts = []; current_checks = {}
     with _locked(directory):
         problem, manifest, events = _load(directory)
+        require_search_length(problem)
         check = _checker(problem).check
         seed_states, witnesses = _filters(directory, problem, events); seeds = len(seed_states)
         incumbent = _best(directory, problem, events)
@@ -595,12 +631,13 @@ def split_search(directory: Path, max_candidates=10_000, max_checks=64, deadline
     integer(max_candidates, 1, 100_000, "candidate budget")
     integer(max_checks, 1, 128, "checker budget")
     integer(deadline_ms, 1, 60_000, "deadline")
-    integer(timeout_ms, 1, SOLVER_MS_CEILINGS["split-search"], "solver timeout")
+    _solver_ms(timeout_ms, "split-search", None)  # the same ceiling for every profile
     began = time.monotonic(); proposed = 0; checks = 0; joins = 0; stopped = "grammar-exhausted"; found = None
     verdicts = []
     with _locked(directory):
         problem, manifest, events = _load(directory)
-        if problem["schema"] != profile2.SCHEMA or len(problem["outputs"]) != 2:
+        require_search_length(problem)
+        if family(problem) != profile2.SCHEMA or len(problem["outputs"]) != 2:
             return {"status": "not-applicable", "reason": "split search needs a two-result profile-2 problem",
                     "proposed": 0, "solver_checks": 0, "authority": "none"}
         from .verify2 import RESULTS
@@ -687,7 +724,7 @@ def emit(directory: Path, output: Path, timeout_ms=1000):
         if replayed["status"] != "replayed":
             return {"status": "inconclusive", "reason": "no freshly rechecked incumbent", "detail": replayed}
         _, event, receipt, code = _best(directory, problem, events)
-        obj = elf_object(problem["target"], code)
+        obj = elf_object(problem["target"], code, limits(problem))
         output.mkdir(mode=0o700)
         _write(output / "kernel.bin", code)
         _write(output / "kernel.o", obj)
@@ -705,7 +742,9 @@ def emit(directory: Path, output: Path, timeout_ms=1000):
 
 
 def replay_artifact(directory: Path, timeout_ms=1000):
-    integer(timeout_ms, 1, SOLVER_MS_CEILINGS["replay"], "solver timeout")
+    declared = _declared(directory) if not directory.is_symlink() and directory.is_dir() else None
+    bound = limits(declared) if isinstance(declared, dict) else BOUNDED_LIMITS  # rechecked once validated below
+    _solver_ms(timeout_ms, "replay", declared)
     if directory.is_symlink() or not directory.is_dir():
         raise ValueError("artifact must be a non-symlink directory")
     manifest = read_json(directory / "manifest.json")
@@ -717,7 +756,7 @@ def replay_artifact(directory: Path, timeout_ms=1000):
             or manifest.get("native_execution") != "not established by emission"
             or manifest.get("global_optimality") is not False or manifest.get("runtime_speedup") != "unmeasured"):
         raise ValueError("unsupported artifact manifest")
-    _cost(manifest["cost"])
+    _cost(manifest["cost"], bound)
     if not isinstance(manifest["event_sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", manifest["event_sha256"]):
         raise ValueError("invalid artifact event reference")
     expected = {"kernel.bin", "kernel.o", "kernel.S", "problem.json", "receipt.json"}
@@ -735,10 +774,12 @@ def replay_artifact(directory: Path, timeout_ms=1000):
         if row != {"sha256": file_hash(path, 65_536), "bytes": path.stat().st_size}:
             raise ValueError("artifact bytes changed")
     problem = _validated(read_json(directory / "problem.json"))
+    if limits(problem) is not bound:
+        raise ValueError("artifact problem profile changed")
     check = _checker(problem).check
-    code = _code(directory / "kernel.bin")
+    code = _code(directory / "kernel.bin", bound)
     receipt = read_json(directory / "receipt.json")
-    _receipt(receipt)
+    _receipt(receipt, bound)
     if (receipt.get("schema") != "zeno-fcis/machine-receipt/1" or receipt.get("authority") != "none"
             or receipt.get("problem_sha256") != digest(canonical(problem))
             or receipt.get("code_sha256") != digest(code) or receipt.get("identity") != identity()
@@ -747,7 +788,7 @@ def replay_artifact(directory: Path, timeout_ms=1000):
     with (directory / "kernel.o").open("rb") as stream:
         object_bytes = stream.read(65_537)
     if (manifest.get("target") != problem["target"] or manifest.get("problem_sha256") != receipt["problem_sha256"]
-            or object_bytes != elf_object(problem["target"], code)):
+            or object_bytes != elf_object(problem["target"], code, bound)):
         raise ValueError("artifact target/object correspondence changed")
     with (directory / "kernel.S").open("rb") as stream:
         assembly_bytes = stream.read(65_537)

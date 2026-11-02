@@ -52,6 +52,9 @@ Profile 1 is listed here. [Profile 2](#profile-2-flags-carries-and-comparisons)
 is registered separately and adds flags, comparisons, selects, up to six inputs
 and two results; profile-1 problems, sessions, receipts and checks are unchanged.
 [Profile 3](#profile-3-memory-regions) adds declared memory regions on x86-64 and RV64I.
+Each of the three has a [budget version](#budget-profiles-no-fixed-instruction-count) with
+the same instruction model and no fixed small instruction count; the limits below are
+those of profiles 1 to 3.
 
 | Target | Calling contract | Admitted computation |
 | --- | --- | --- |
@@ -664,7 +667,9 @@ accept 1 to 60,000 ms, as the independent checkers do; the session commands
 `candidate`, `resume`, `emit`, `search` and `split-search` accept 1 to 5,000 ms.
 Both values are set in one table, `SOLVER_MS_CEILINGS` in
 `tools/machine_code/model.py`, next to the body-instruction and expression
-limits.
+limits. On a budget-profile problem, `check`, `candidate`, `resume`, `emit`,
+`replay`, `add` and `second-solver` accept up to 300,000 ms
+(`BUDGET_SOLVER_MS_CEILINGS`); the searches keep their ceilings.
 
 <a id="dominated-entries"></a>**Dominated entries.** The `check` report also
 lists, under `dominated`, each dominated entry with the entries that dominate
@@ -824,7 +829,7 @@ design, for the profiles `linux-x86_64-sysv-u64-leaf/1` and
 
 | Obligation | Check | Evidence |
 | --- | --- | --- |
-| A-01 decoding | the whole callable decodes, ends in the exact return (`c3`, or `jalr x0, 0(ra)`), with at most 16 body instructions | closed decoder |
+| A-01 decoding | the whole callable decodes, ends in the exact return (`c3`, or `jalr x0, 0(ra)`), with at most 16 body instructions (1,024 for a budget profile) | closed decoder |
 | A-02 result | the word query is unsat | solver, relative to the generated model |
 | A-03 frame | every register a body instruction may write is caller-saved (flags are scratch) | footprints from the checker's own semantics |
 | A-04 return | the return transition gives `RIP = [S]`, `RSP = S + 8` (x86) or `pc = ra & ~1` with `ra`, `sp` unchanged (RV64) | solver over the return rule, given A-03 |
@@ -983,7 +988,7 @@ python3 -B -m tools.machine_qualification.controls run [--defect NAME]... [--out
 ```
 
 - **Defects:** each one is a single source edit to `verify.py`, `verify2.py`, `verify3.py`, `realize.py` or
-  `realize_rules.py`. Examples are a 32-bit immediate, unextended RISC-V immediates, scratch registers or entry
+  `realize_rules.py`, or to `model.py` for the search limit. Examples are a 32-bit immediate, unextended RISC-V immediates, scratch registers or entry
   flags fixed instead of quantified, a dropped symbolic instruction, five-bit shift counts, wrong CF, ZF, SF and OF
   rules, a writable x0, an unknown solver answer read as equivalence, and a counterexample reported without its
   concrete replay. The fourteen profile-3 defects include a byte displacement used as a word index, an RV64I store
@@ -1024,6 +1029,11 @@ also have a hardware or decoder conformance test as a second control:
 - `83 /2` and `81 /2` (ADC) decoded as ADD, and the RAX short form `1D` (SBB) decoded as SUB;
 - a MOV immediate zero-extended in the decoder or in the symbolic model;
 - an accepted `C7` with a nonzero ModRM reg field.
+
+Five defects cover the [budget profiles](#budget-profiles-no-fixed-instruction-count), with controls in
+`tools/test_machine_code_budget.py`: budget problems decoded under the profiles 1 to 3 limits, profiles 1 to 3
+decoded under the budget limits, a hard bound one instruction too high, a budget overrun read as equivalence, and
+the search length check dropped from `model.py`.
 
 ### Search pruning: exactness, planted defects and measurement
 
@@ -1821,6 +1831,153 @@ covers straight-line register-only kernels, where the instruction footprints
 fully describe the dependences. Slices are checked, not trusted. They are not
 claimed minimal: a slice keeps every instruction its footprints reach, even
 when the value would not change the result.
+
+## Budget profiles: no fixed instruction count
+
+**Journey.** A developer's kernel needs 22 instructions, and profile 2 refuses
+anything past 16 before a solver runs. They change the problem's schema to
+`zeno-fcis/machine-problem/2-budget`, set `max_instructions` to the length
+they need, and give the check a time budget. The same checker decides the same
+question. The one new outcome is that a kernel the solvers cannot decide within
+the budget is reported `inconclusive`.
+
+Each budget profile is a second version of profile 1, 2 or 3. It keeps that
+profile's targets, instruction model, calling contract, admission rules,
+specification language and checker; only the limits differ. Profiles 1, 2 and
+3, their problems, sessions, receipts, artifacts and library entries keep
+their exact meaning, limits and reason codes.
+
+| Problem schema | Extends | Targets |
+| --- | --- | --- |
+| `zeno-fcis/machine-problem/1-budget` | profile 1 | `x86_64-sysv-register/1`, `rv64i-register/1` |
+| `zeno-fcis/machine-problem/2-budget` | profile 2 | `x86_64-sysv-register/2`, `rv64i-register/2` |
+| `zeno-fcis/machine-problem/3-budget` | profile 3 | `x86_64-sysv-memory/3`, `rv64i-memory/3` |
+
+Every limit is a named constant in `tools/machine_code/model.py`; the decoders
+keep their own copy of the instruction and byte bounds in `verify.py`, tested
+equal.
+
+| Limit | Profiles 1 to 3 | Budget profiles | Basis |
+| --- | --- | --- | --- |
+| Body instructions (`max_instructions`) | 16 | 1,024 | a fail-closed bound on untrusted input, not a checking limit; see the measurements below |
+| Code bytes, return included | 256 | 10,244 | the instruction bound at the longest admitted encoding (x86 MOV r64, imm64, 10 bytes) plus a 4-byte return, so the instruction bound always decides first |
+| Solver time per check | 60,000 ms; session commands 5,000 ms | 300,000 ms for each solver, for `check`, `candidate`, `resume`, `emit`, `replay`, `add` and `second-solver`; the searches keep their ceilings | the longest budget measured |
+| Expression size | 64 tree nodes | 4,096 distinct subterms | a subterm written twice counts once; an all-distinct expression meets the 64 KiB problem file bound at about this size |
+| Expression depth | 16 | 256 | the validators, evaluators and query builders recurse about twice per level: depth 256 needed 530 frames, so twice the depth would pass Python's default limit of 1,000 |
+| Palette entries | 32 | 1,024 | at most one entry per body instruction |
+| Search length and palette | 16 and 32 | 16 and 32 | search, split search, `realize` and the catalogue's exact enumeration; see below |
+
+**What a pass means.** The guarantee is the one stated at the top of this
+document, for the extended profile's instruction model: the exact bytes are
+bug-free under the stated instruction model with respect to their
+specification, for every admitted input and entry state. The budget decides
+only which kernels can be decided. An `equivalent` verdict is the same unsat
+answer however long it took. A check whose solver runs out of time is
+`inconclusive`, with `SolverUnknown:timeout` from Z3 or
+`SecondSolverDisagrees:` followed by cvc5's reply from `second-solver`; it is
+never a pass. Where a pass needs both solvers, as in `second-solver` and the
+assembly-writer experiment, it needs Z3 `equivalent` and cvc5 `unsat`.
+
+**Receipts.** A budget-profile verification adds `scope.profile`, the problem
+schema, so its receipt names the profile version; the receipt also binds the
+problem's digest as before. A profiles 1 to 3 verification has no such field,
+and its receipts are unchanged byte for byte.
+
+**Reason codes.** Budget-profile refusals carry no numbers:
+`TimeoutOutsideSolverBudget`, `CodeBytesOutsideProfileBound`,
+`TooManyBodyInstructions` (shared with profiles 1 to 3),
+`SearchLengthBeyondSearchLimit`, `SearchPaletteBeyondSearchLimit`, and texts
+such as "max_instructions must be an integer within the profile's
+body-instruction bound". Profiles 1 to 3 keep `TimeoutMustBe1To60000Ms`,
+`CodeMustBe1To256Bytes` and their other texts.
+
+**The search limit.** Search, split search, `realize` and the catalogue's exact
+enumeration keep the 16-instruction, 32-entry limit for every profile, budget
+profiles included, and refuse a longer problem with
+`SearchLengthBeyondSearchLimit` (or `SearchPaletteBeyondSearchLimit`) instead
+of searching part of it. Their work grows as the palette size to the power of
+the length, and in the 2.8 assembly-writer experiment exact search settled no
+length above 10, so no measurement supports raising it. A budget problem
+within the limit searches as its base profile does.
+
+**Use.** Every session command takes a budget problem:
+
+```sh
+python3 -B -m tools.machine_code.run open --problem PROBLEM.json --session "$machine_work/session"
+python3 -B -m tools.machine_code.run candidate --session "$machine_work/session" \
+  --proposal PROPOSAL.json --solver-ms 300000
+python3 -B -m tools.machine_code.run emit --session "$machine_work/session" --out "$machine_work/artifact" \
+  --solver-ms 300000
+python3 -B -m tools.machine_code.run replay --artifact "$machine_work/artifact" --solver-ms 300000
+```
+
+From Python, the experiment harness's steps become:
+
+```python
+from tools.machine_code import model, second_solver, session, targets, verify
+problem = dict(frozen, schema=model.BUDGET_SCHEMAS[frozen["schema"]], max_instructions=len(program))
+code = targets.encode_program(problem["target"], program, model.limits(problem))
+decoded = session._checker(problem).decode(problem["target"], code, verify.limits_for(problem["schema"]))
+# Declare the decoded forms as the palette, as before, without cutting it to 32 entries.
+result = second_solver.confirm(problem, code, cvc5, timeout_ms=budget_ms)  # budget_ms <= 300,000
+passed = result["status"] == "equivalent" and result["second_solver"].get("answer") == "unsat"
+```
+
+**Coverage.** The calling-convention gate (A-01 to A-07) applies the budget
+bound in A-01 and qualifies 300- and 400-instruction kernels of every budget
+profile; the trampoline runs the x86 ones natively. The decoder fuzzer's
+budget oracle round-trips programs up to and at the bound, runs its mutation
+oracle on them, checks that profiles 1 to 3 still refuse them, and checks that
+one instruction or one byte past the bound is refused by name. The
+planted-defect controls add five budget defects: budget problems decoded under
+the old limits, old problems decoded under the budget limits, a hard bound one
+too high, a timeout read as equivalence and a dropped search limit; each is
+detected.
+
+**Not covered.** Session files keep their 64 KiB limit and a session its
+8 MiB; a receipt for a 1,024-instruction kernel fits, but a library entry is
+one file of at most 64 KiB, so a long kernel with a large problem may not fit.
+`specialize` and `slice` stay profile-2 only and refuse budget problems.
+The advisory diagnosis replays every prefix of a candidate, so its time grows
+with the square of the length. RV64I code is still not executed natively.
+
+### Measurements behind the budget limits
+
+All runs used Z3 4.15.4 and the pinned cvc5 1.3.3 on one Linux x86-64 host, at niceness 15 on 16 cores, with
+other work running. A pass is Z3 `equivalent` and cvc5 `unsat`.
+
+- **Programs the 16-instruction limit refused.** In the 2.8 assembly-writer experiment, 19 calls were refused
+  for length (18 to 26 instructions). Rechecked with the limits raised in a scratch copy of the checker, 18 passed
+  and one is a counterexample; one of the passes needed 98 s of cvc5, so it passed only with more than 60 s.
+- **Ladders up to 32 instructions** (the same scratch copy, 60 s and then 300 s per solver): every RV64I ladder
+  passed at every length; the x86 register ALU ladder timed out from 24 instructions, the x86 multiply ladders
+  from 8 (register) and 16 (memory), and the x86 memory ladder with flags needed more than 300 s of cvc5 at 32;
+  the x86 memory ALU ladder passed at 32 only with more than 60 s (Z3 84 s).
+- **Ladders past 32 instructions,** on the budget profiles as committed, with the same generator and 300,000 ms
+  per solver. Each family stopped at its first length that did not pass:
+
+| Ladder | Passed at | First length not passed | Slowest pass |
+| --- | --- | --- | --- |
+| RV64I memory, ALU | 48 to 1,024 | none tried | 1,024: Z3 0.14 s, cvc5 146 s |
+| RV64I memory, flags | 48 to 192 | 256: Z3 timeout | 128: cvc5 235 s |
+| RV64I register, flags | 48 to 192 | 256: Z3 timeout | 192: Z3 40 s, cvc5 77 s |
+| RV64I register, ALU | 48 to 128 | 192: cvc5 timeout (Z3 0.15 s) | 128: 263 s in all |
+| x86 register, flags | 48 | 64: cvc5 timeout (Z3 0.17 s) | 48: Z3 98 s, cvc5 84 s |
+| x86 memory, ALU | none | 48: Z3 timeout | none |
+
+- **Work before the solvers.** Decoding, validating and building the query took at most 0.1 s for every ladder
+  kernel, including the 1,024-instruction one; decoding a no-op-padded 4,096-instruction kernel took 0.03 s. Peak
+  memory was 245 MB for the Python process and 245 MB for cvc5.
+- **Expressions at the limits.** A depth-256 expression needed a recursion limit of 530 frames in the profile-2
+  check. An expression of 3,073 distinct subterms took 47 KB of the 64 KiB problem file; validating it and building
+  its query took 0.07 s, and the depth-256 one 0.12 s.
+- **Files.** A receipt for 1,024 ten-byte x86 instructions is 36 KB, its assembly listing 51 KB and its proposal
+  20 KB of hex, all within the 64 KiB file limits that sessions and artifacts keep. At 2,048 instructions the
+  receipt would pass that limit.
+
+So the solver budget, not the instruction bound, decided how long a kernel could be checked in every measured
+family, and whether a kernel decides within the budget depends on what it computes far more than on its length.
+The bounds are fail-closed limits on input size; they do not promise that a kernel at the bound will decide.
 
 ## ZAL human-to-machine word-kernel connection
 

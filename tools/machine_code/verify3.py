@@ -16,8 +16,8 @@ ISA, of the disjointness assumption, of native conformance or timing.
 from __future__ import annotations
 
 from . import profile3, verify2
-from .model import MAX_SOLVER_MS
-from .verify import MAX_BODY_INSTRUCTIONS, Instruction, _reg, _require
+from .verify import (BOUNDED, BUDGET, Instruction, _reg, _require, limits_for, registered, solver_limit,
+                     timeout_reason)
 
 MASK = (1 << 64) - 1
 X86, RV64 = profile3.TARGETS
@@ -75,7 +75,7 @@ def _rv_memory_form(code, at):
     return Instruction("store", (base, displacement, _reg(verify2._RREG, (word >> 20) & 31)), at, 4)
 
 
-def _register_form(target, code, at):
+def _register_form(target, code, at, limits=BOUNDED):
     """One profile-2 instruction at `at`: the shortest slice that verify2 decodes as exactly it and a return."""
     for size in range(1, min(10, len(code) - at) + 1) if target == X86 else (4,):
         try:
@@ -84,14 +84,15 @@ def _register_form(target, code, at):
             continue
         if len(decoded) == 2 and decoded[0].size == size:
             return Instruction(decoded[0].op, decoded[0].operands, at, size)
-    verify2.decode(PROFILE2[target], code[at:])  # raises the profile-2 reason for this instruction
+    verify2.decode(PROFILE2[target], code[at:], limits)  # raises the profile-2 reason for this instruction
     raise ValueError("UnsupportedOpcode")
 
 
-def decode(target, code):
+def decode(target, code, limits=BOUNDED):
     """Consume an entire admitted function, including its unique exact return."""
     _require(type(target) is str and target in PROFILE2, "UnsupportedTarget")
-    _require(type(code) is bytes and 0 < len(code) <= 256, "CodeMustBe1To256Bytes")
+    limits = registered(limits)
+    _require(type(code) is bytes and 0 < len(code) <= limits.code_bytes, limits.code_bytes_reason)
     _require(target == X86 or len(code) % 4 == 0, "UnalignedOrCompressedCode")
     result, at = [], 0
     while at < len(code):
@@ -100,10 +101,10 @@ def decode(target, code):
             result.append(Instruction("ret", (), at, len(RETURN[target])))
             return result
         memory = _memory_form(code, at) if target == X86 else _rv_memory_form(code, at)
-        ins = memory or _register_form(target, code, at)
+        ins = memory or _register_form(target, code, at, limits)
         result.append(ins)
         at += ins.size
-        _require(len(result) <= MAX_BODY_INSTRUCTIONS, "TooManyBodyInstructions")
+        _require(len(result) <= limits.body_instructions, "TooManyBodyInstructions")
     raise ValueError("MissingTerminalReturn")
 
 
@@ -177,7 +178,7 @@ def _step_concrete(target, ins, r, f, m, regions):
 def execute(problem, code, registers, flags, memory):
     """Concrete whole-state run: every admitted register, the x86 flags and every region word."""
     target = problem["target"]
-    instructions = decode(target, code)
+    instructions = decode(target, code, limits_for(problem["schema"]))
     admit(problem, instructions)
     _require(type(registers) is dict and set(registers) == set(REGISTERS[target]), "ExactRegisterStateRequired")
     _require(all(type(v) is int and 0 <= v <= MASK for v in registers.values()), "RegisterMustBeU64")
@@ -237,11 +238,13 @@ def check(problem, code, timeout_ms=1000):
     """Refute a mismatch on any result or read-write region word over every admitted entry state."""
     try:
         p = profile3.validate_problem(problem)
-        _require(type(timeout_ms) is int and 1 <= timeout_ms <= MAX_SOLVER_MS, "TimeoutMustBe1To60000Ms")
+        bounds = limits_for(p["schema"])
+        _require(type(timeout_ms) is int and 1 <= timeout_ms <= solver_limit(p), timeout_reason(p))
         _palette(p)
-        instructions = decode(p["target"], code)
+        instructions = decode(p["target"], code, bounds)
         _require(len(instructions) - 1 <= p["max_instructions"], "ProblemInstructionBound")
-        _require(all(i.form() in p["grammar"] for i in instructions[:-1]), "InstructionOutsideGrammar")
+        grammar = {tuple(form) for form in p["grammar"]}
+        _require(all(tuple(i.form()) in grammar for i in instructions[:-1]), "InstructionOutsideGrammar")
         admit(p, instructions)
     except (ValueError, TypeError, KeyError, IndexError, OverflowError, RecursionError) as error:
         return {"status": "refused", "reason": str(error) or type(error).__name__}
@@ -261,6 +264,8 @@ def check(problem, code, timeout_ms=1000):
                             "bases; read-only regions are not written by anything else during the call",
              "target": target,
              "nonclaims": "Not full ISA, aliasing, faults, other flags, native conformance, timing or global optimality."}
+    if bounds is BUDGET:
+        scope["profile"] = p["schema"]
     details = {"cost": cost, "decoded": [i.text() for i in instructions], "scope": scope}
     try:
         import z3 as z

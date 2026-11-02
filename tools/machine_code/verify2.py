@@ -14,7 +14,7 @@ proof of the hardware ISA, native conformance, timing or an unrestricted ABI.
 """
 from __future__ import annotations
 
-from .verify import MAX_BODY_INSTRUCTIONS, Instruction, _reg, _require
+from .verify import BOUNDED, BUDGET, Instruction, _reg, _require, limits_for, registered, solver_limit, timeout_reason
 
 MASK = (1 << 64) - 1
 SIGN = 1 << 63
@@ -90,7 +90,7 @@ def _palette(target, grammar):
         _require(valid, "InvalidDeclaredInstruction")
 
 
-def _decode_x86(code):
+def _decode_x86(code, body):
     result = []
     at = 0
 
@@ -115,7 +115,7 @@ def _decode_x86(code):
             return result
         if first == 0x90:
             result.append(Instruction("nop", (), begin, 1))
-            _require(len(result) <= MAX_BODY_INSTRUCTIONS, "TooManyBodyInstructions")
+            _require(len(result) <= body, "TooManyBodyInstructions")
             continue
         if first in (0x0F, 0x40, 0x41):
             # SETcc r/m8: no prefix for AL/CL/DL, exactly 0x40 for SIL/DIL, exactly 0x41 for R8B-R11B.
@@ -204,11 +204,11 @@ def _decode_x86(code):
             else:
                 raise ValueError("UnsupportedOpcode")
         result.append(Instruction(op, operands, begin, at - begin))
-        _require(len(result) <= MAX_BODY_INSTRUCTIONS, "TooManyBodyInstructions")
+        _require(len(result) <= body, "TooManyBodyInstructions")
     raise ValueError("MissingTerminalReturn")
 
 
-def _decode_rv64(code):
+def _decode_rv64(code, body):
     _require(len(code) % 4 == 0, "UnalignedOrCompressedCode")
     result = []
     for at in range(0, len(code), 4):
@@ -219,7 +219,7 @@ def _decode_rv64(code):
             return result
         if word == 0x00000013:
             result.append(Instruction("nop", (), at, 4))
-            _require(len(result) <= MAX_BODY_INSTRUCTIONS, "TooManyBodyInstructions")
+            _require(len(result) <= body, "TooManyBodyInstructions")
             continue
         opcode = word & 0x7F
         _require(opcode in (0x33, 0x13), "UnsupportedOpcode")
@@ -241,15 +241,17 @@ def _decode_rv64(code):
             _require((funct3, word >> 26) in shapes, "UnsupportedShiftEncoding")
             op, operands = shapes[(funct3, word >> 26)], (dst, a, (word >> 20) & 63)
         result.append(Instruction(op, operands, at, 4))
-        _require(len(result) <= MAX_BODY_INSTRUCTIONS, "TooManyBodyInstructions")
+        _require(len(result) <= body, "TooManyBodyInstructions")
     raise ValueError("MissingTerminalReturn")
 
 
-def decode(target, code):
+def decode(target, code, limits=BOUNDED):
     """Consume an entire admitted function, including its unique exact return."""
     _require(type(target) is str and target in REGISTERS, "UnsupportedTarget")
-    _require(type(code) is bytes and 0 < len(code) <= 256, "CodeMustBe1To256Bytes")
-    return _decode_x86(code) if target == X86 else _decode_rv64(code)
+    limits = registered(limits)
+    _require(type(code) is bytes and 0 < len(code) <= limits.code_bytes, limits.code_bytes_reason)
+    return (_decode_x86(code, limits.body_instructions) if target == X86
+            else _decode_rv64(code, limits.body_instructions))
 
 
 def flag_effects(ins):
@@ -398,12 +400,12 @@ def _rv_concrete(ins, r):
     r[a[0]] = value & MASK
 
 
-def execute(target, code, registers, flags=None):
+def execute(target, code, registers, flags=None, limits=BOUNDED):
     """Concrete whole-state step: every admitted register and, for x86, every modelled entry flag.
 
     Returns the final registers and flags; a flag an instruction left undefined is None.
     """
-    instructions = decode(target, code)
+    instructions = decode(target, code, limits)
     require_defined_flag_reads(target, instructions)
     _require(type(registers) is dict and set(registers) == set(REGISTERS[target]), "ExactRegisterStateRequired")
     for value in registers.values():
@@ -447,12 +449,12 @@ def entry_state(target, arguments, initial=None, flags=None):
     return registers, {name: flags.get(name, 0) for name in FLAGS}
 
 
-def run_concrete(target, code, arguments, initial=None, flags=None, results=1):
+def run_concrete(target, code, arguments, initial=None, flags=None, results=1, limits=BOUNDED):
     """Concrete sample; omitted scratch registers and flags default to zero ONLY for this sample."""
     _require(type(results) is int and results in (1, 2), "ResultsMustBe1Or2")
     _require(type(target) is str and target in REGISTERS, "UnsupportedTarget")
     registers, entry_flags = entry_state(target, arguments, initial, flags)
-    final, _ = execute(target, code, registers, entry_flags)
+    final, _ = execute(target, code, registers, entry_flags, limits)
     return [final[name] for name in RESULTS[target][:results]]
 
 
@@ -640,19 +642,19 @@ def machine_smt(z, target, instructions, registers, flags, context):
 def check(problem, code, timeout_ms=1000):
     """Refute a full-64 mismatch on any result, including arbitrary entry registers and flags."""
     try:
-        from .model import MAX_SOLVER_MS
         from .profile2 import validate_problem
     except ImportError:
         return {"status": "inconclusive", "reason": "ProblemValidatorUnavailable"}
     try:
         p = validate_problem(problem)
-        _require(type(timeout_ms) is int and 1 <= timeout_ms <= MAX_SOLVER_MS, "TimeoutMustBe1To60000Ms")
+        bounds = limits_for(p["schema"])
+        _require(type(timeout_ms) is int and 1 <= timeout_ms <= solver_limit(p), timeout_reason(p))
         target = p["target"]
         _palette(target, p["grammar"])
-        instructions = decode(target, code)
+        instructions = decode(target, code, bounds)
         _require(len(instructions) - 1 <= p["max_instructions"], "ProblemInstructionBound")
-        grammar = p["grammar"]
-        _require(all(i.form() in grammar for i in instructions[:-1]), "InstructionOutsideGrammar")
+        grammar = {tuple(form) for form in p["grammar"]}
+        _require(all(tuple(i.form()) in grammar for i in instructions[:-1]), "InstructionOutsideGrammar")
         require_defined_flag_reads(target, instructions)
     except (ValueError, TypeError, KeyError, IndexError, OverflowError, RecursionError) as error:
         return {"status": "refused", "reason": str(error) or type(error).__name__}
@@ -669,6 +671,8 @@ def check(problem, code, timeout_ms=1000):
              if target == X86 else "none",
              "target": target,
              "nonclaims": "Not full ISA, memory, other flags, native conformance, timing or global optimality."}
+    if bounds is BUDGET:
+        scope["profile"] = p["schema"]
     details = {"cost": cost, "decoded": [i.text() for i in instructions], "scope": scope}
     try:
         import z3 as z
@@ -700,7 +704,7 @@ def check(problem, code, timeout_ms=1000):
         e = [value(term).as_long() for term in expected]
         a = [value(term).as_long() for term in actual]
         replayed = run_concrete(target, code, [values[n] for n in names], entry,
-                                entry_flags if target == X86 else None, len(results))
+                                entry_flags if target == X86 else None, len(results), bounds)
         if e != [_ast_concrete(output, values) for output in p["outputs"]] or a != replayed or e == a:
             return {"status": "inconclusive", "reason": "CounterexampleReplayMismatch", **details}
         witness = {"inputs": {k: str(v) for k, v in values.items()},

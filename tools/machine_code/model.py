@@ -2,19 +2,22 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import hashlib
 import json
 import re
 from pathlib import Path
 
 MASK = (1 << 64) - 1
+SCHEMA = "zeno-fcis/machine-problem/1"
 TARGETS = ("x86_64-sysv-register/1", "rv64i-register/1")
 MAX_JSON_BYTES = 65_536
 
-# Proposal-side limits, shared by every problem profile, the encoder, receipt validation, specialization and the
-# tools outside this package. Each was chosen in 2.7 to bound search and query size; none was measured, and raising
-# one needs a new problem profile. The independent decoders keep their own copy of the body limit
-# (`verify.MAX_BODY_INSTRUCTIONS`) rather than taking it from here; a test checks that the two are equal.
+# Proposal-side limits of profiles 1, 2 and 3, shared by the encoder, receipt validation, specialization and the
+# tools outside this package. Each was chosen in 2.7 to bound search and query size; none was measured, and they stay
+# exactly as they are: the budget profiles below are the versions without a fixed instruction count. The independent
+# decoders keep their own copy of the body and code-byte limits (`verify.MAX_BODY_INSTRUCTIONS`,
+# `verify.MAX_CODE_BYTES`) rather than taking them from here; a test checks that the copies are equal.
 #
 # Body instructions in one kernel, the final return not counted: the most a problem's `max_instructions` may be.
 MAX_BODY_INSTRUCTIONS = 16
@@ -22,6 +25,56 @@ MAX_BODY_INSTRUCTIONS = 16
 MAX_EXPRESSION_NODES = 64
 # Nesting depth of one specification expression; the root is at depth 0.
 MAX_EXPRESSION_DEPTH = 16
+# Palette entries one problem may declare; chosen with the body limit in 2.7.
+MAX_GRAMMAR_FORMS = 32
+# Code bytes in one kernel, the return included: room for the body limit at the longest admitted x86 encoding
+# (MOV r64, imm64, 10 bytes) plus the return. Chosen in 2.7.
+MAX_CODE_BYTES = 256
+
+# Budget profiles (2.8, owner decision 2026-11-02). Each keeps the instruction model, calling contract, admission
+# rules and specification language of the profile it extends; only the limits differ. Checking has no fixed small
+# instruction count: a long kernel is bounded by the solver time the caller grants (at most BUDGET_MAX_SOLVER_MS for
+# each solver), and a solver that runs out of time is inconclusive, never a pass. The hard bounds below only stop
+# untrusted input from making the decoder, the problem validator or the query builder do unbounded work before any
+# solver runs; each value is set from the 2.8 limit measurements (docs/MACHINE_CODE_SYNTHESIS_27.md, "Budget
+# profiles"). Profiles 1-3, their problems and their receipts keep their exact meaning and limits.
+BUDGET_SCHEMAS = {SCHEMA: SCHEMA + "-budget",
+                  "zeno-fcis/machine-problem/2": "zeno-fcis/machine-problem/2-budget",
+                  "zeno-fcis/machine-problem/3": "zeno-fcis/machine-problem/3-budget"}
+BASE_SCHEMAS = {budget: base for base, budget in BUDGET_SCHEMAS.items()}
+# Body instructions a budget kernel may have: a fail-closed bound on untrusted input, not a checking limit. In the 2.8
+# measurements at 300 s per solver, the solver budget stopped every hard ladder well below it (x86 at 48 to 64
+# instructions, RV64I register ladders at 192 to 256), an RV64I memory ladder passed at this length (Z3 0.14 s, cvc5
+# 146 s), and decoding, validation and query building took at most 0.1 s per kernel. It is the largest power of two
+# at which every session, receipt and artifact file of such a kernel stays within its 64 KiB limit: a receipt for
+# 1,024 ten-byte instructions is 36 KB and its assembly listing 51 KB.
+BUDGET_MAX_BODY_INSTRUCTIONS = 1024
+# Code bytes a budget kernel may have, the return included: the instruction bound at the longest admitted encoding
+# (x86 MOV r64, imm64, 10 bytes) plus the longest return (RV64I, 4 bytes), so the instruction bound always decides.
+BUDGET_MAX_CODE_BYTES = 10 * BUDGET_MAX_BODY_INSTRUCTIONS + 4
+# Distinct subterms in one specification expression: a subterm written more than once counts once, and the problem
+# file bound (MAX_JSON_BYTES) still bounds the written tree. Measured in 2.8: an expression whose subterms are all
+# distinct meets the file bound at about this size (3,073 distinct subterms took 47 KB), and validating it and
+# building its query took 0.13 s at most.
+BUDGET_MAX_EXPRESSION_NODES = 4096
+# Nesting depth of one specification expression. The validators, evaluators and query builders recurse about twice
+# per level: a depth-256 expression needed a recursion limit of 530 frames in the profile-2 check (measured in 2.8),
+# so twice this depth would pass Python's default limit of 1,000 frames.
+BUDGET_MAX_EXPRESSION_DEPTH = 256
+# Palette entries: a palette never needs more than one entry per body instruction.
+BUDGET_MAX_GRAMMAR_FORMS = BUDGET_MAX_BODY_INSTRUCTIONS
+# Solver time for one check, per solver: the longest budget measured. In the 2.8 measurements, kernels that were
+# inconclusive or untried at 60,000 ms passed within it, needing up to 98 s of Z3 or 235 s of cvc5; longer runs were
+# not measured.
+BUDGET_MAX_SOLVER_MS = 300_000
+
+# Search, split search, realize and the catalogue's exact enumeration keep the profiles 1-3 body limit for every
+# profile, budget profiles included, and refuse a longer request with SearchLengthBeyondSearchLimit. Their work grows
+# as the palette size to the power of the length, and in the 2.8 measurements exact search settled no length above
+# 10, so no data supports raising it.
+MAX_SEARCH_INSTRUCTIONS = MAX_BODY_INSTRUCTIONS
+# Palette entries those searches accept; a larger budget-profile palette is refused with SearchPaletteBeyondSearchLimit.
+MAX_SEARCH_GRAMMAR_FORMS = MAX_GRAMMAR_FORMS
 
 # Solver time for one SMT check, in milliseconds. MAX_SOLVER_MS is the most any command allows: the independent
 # checkers refuse a longer timeout with the reason code TimeoutMustBe1To60000Ms, which keeps the number in its name.
@@ -39,6 +92,90 @@ SOLVER_MS_CEILINGS = {
     "check": MAX_SOLVER_MS, "replay": MAX_SOLVER_MS, "realize": MAX_SOLVER_MS, "realize --split-ms": MAX_SOLVER_MS,
     "second-solver": MAX_SOLVER_MS,
 }
+# The same commands on a budget-profile problem. A candidate, its recheck and its replay may take the whole budget;
+# the searches keep their profiles 1-3 ceilings, because they never go past MAX_SEARCH_INSTRUCTIONS.
+BUDGET_SOLVER_MS_CEILINGS = dict(SOLVER_MS_CEILINGS, candidate=BUDGET_MAX_SOLVER_MS, resume=BUDGET_MAX_SOLVER_MS,
+                                 check=BUDGET_MAX_SOLVER_MS, replay=BUDGET_MAX_SOLVER_MS,
+                                 **{"second-solver": BUDGET_MAX_SOLVER_MS})
+
+
+@dataclass(frozen=True)
+class ProfileLimits:
+    """The limits one problem profile checks under; `budget` profiles use refusal texts without numbers."""
+
+    budget: bool
+    body_instructions: int
+    code_bytes: int
+    expression_nodes: int
+    expression_depth: int
+    grammar_forms: int
+    solver_ms: int
+    ceilings: dict
+
+
+BOUNDED_LIMITS = ProfileLimits(False, MAX_BODY_INSTRUCTIONS, MAX_CODE_BYTES, MAX_EXPRESSION_NODES,
+                               MAX_EXPRESSION_DEPTH, MAX_GRAMMAR_FORMS, MAX_SOLVER_MS, SOLVER_MS_CEILINGS)
+BUDGET_LIMITS = ProfileLimits(True, BUDGET_MAX_BODY_INSTRUCTIONS, BUDGET_MAX_CODE_BYTES, BUDGET_MAX_EXPRESSION_NODES,
+                              BUDGET_MAX_EXPRESSION_DEPTH, BUDGET_MAX_GRAMMAR_FORMS, BUDGET_MAX_SOLVER_MS,
+                              BUDGET_SOLVER_MS_CEILINGS)
+
+
+def limits(problem) -> ProfileLimits:
+    """The limits of a problem (or of a schema string); anything that is not a budget profile gets the smaller ones."""
+    schema = problem.get("schema") if isinstance(problem, dict) else problem
+    return BUDGET_LIMITS if type(schema) is str and schema in BASE_SCHEMAS else BOUNDED_LIMITS
+
+
+def family(problem: dict) -> str:
+    """The profile 1, 2 or 3 schema whose instruction model and specification language a problem uses."""
+    return BASE_SCHEMAS.get(problem["schema"], problem["schema"])
+
+
+def solver_ceiling(problem, command: str) -> int:
+    return limits(problem).ceilings[command]
+
+
+def require_instruction_bound(problem: dict) -> None:
+    """`max_instructions` within the profile's body limit; budget profiles refuse without a number in the text."""
+    bound = limits(problem)
+    if not bound.budget:
+        integer(problem["max_instructions"], 0, MAX_BODY_INSTRUCTIONS, "max_instructions")
+    elif (type(problem["max_instructions"]) is not int
+          or not 0 <= problem["max_instructions"] <= bound.body_instructions):
+        raise ValueError("max_instructions must be an integer within the profile's body-instruction bound")
+
+
+def require_grammar_size(problem: dict, bounded_text: str) -> None:
+    """A palette within the profile's entry limit; `bounded_text` is the profiles 1-3 refusal, kept verbatim."""
+    bound = limits(problem)
+    if not isinstance(problem["grammar"], list) or len(problem["grammar"]) > bound.grammar_forms:
+        raise ValueError("grammar exceeds the profile's palette bound" if bound.budget else bounded_text)
+
+
+def distinct_nodes(expr) -> int:
+    """Distinct subterms of a shape-checked expression, each repeated subterm counted once (hash-consing)."""
+    ids = {}
+
+    def visit(node):
+        key = tuple(("subterm", visit(part)) if isinstance(part, list) else part for part in node)
+        return ids.setdefault(key, len(ids))
+    visit(expr)
+    return len(ids)
+
+
+def require_expression_size(expr, tree_nodes: int, problem: dict) -> None:
+    """Profiles 1-3 count every tree node; budget profiles count distinct subterms."""
+    bound = limits(problem)
+    if (distinct_nodes(expr) if bound.budget else tree_nodes) > bound.expression_nodes:
+        raise ValueError("expression exceeds its depth/node/shape profile")
+
+
+def require_search_length(problem: dict) -> None:
+    """Search, split search and realize stay within the search limits for every profile, budget ones included."""
+    if problem["max_instructions"] > MAX_SEARCH_INSTRUCTIONS:
+        raise ValueError("SearchLengthBeyondSearchLimit")
+    if len(problem["grammar"]) > MAX_SEARCH_GRAMMAR_FORMS:
+        raise ValueError("SearchPaletteBeyondSearchLimit")
 
 
 def canonical(value: object) -> bytes:
@@ -95,16 +232,18 @@ def validate_problem(problem: dict) -> dict:
     keys = {"schema", "target", "inputs", "expression", "grammar", "max_instructions", "objective"}
     if not isinstance(problem, dict) or set(problem) != keys:
         raise ValueError("machine problem fields differ from the closed version1 schema")
-    if problem["schema"] != "zeno-fcis/machine-problem/1" or problem["target"] not in TARGETS:
+    if problem["schema"] not in (SCHEMA, BUDGET_SCHEMAS[SCHEMA]) or problem["target"] not in TARGETS:
         raise ValueError("unsupported machine problem schema or target")
+    bound = limits(problem)
+    if bound.budget and len(canonical(problem)) > MAX_JSON_BYTES:
+        raise ValueError("problem exceeds its encoded byte profile")
     if problem["inputs"] != ["x", "y"]:
         raise ValueError("profile1 declares exactly the complete unsigned64 x,y input pair")
-    integer(problem["max_instructions"], 0, MAX_BODY_INSTRUCTIONS, "max_instructions")
+    require_instruction_bound(problem)
     if problem["objective"] not in ("bytes", "instructions"):
         raise ValueError("objective must be bytes or instructions")
+    require_grammar_size(problem, "grammar must contain at most32 instruction arrays")
     grammar = problem["grammar"]
-    if not isinstance(grammar, list) or len(grammar) > 32:
-        raise ValueError("grammar must contain at most32 instruction arrays")
     for instruction in grammar:
         if not isinstance(instruction, list) or not 1 <= len(instruction) <= 5:
             raise ValueError("grammar instruction must be an array of at most5 atoms")
@@ -116,7 +255,8 @@ def validate_problem(problem: dict) -> dict:
     def visit(expr, depth=0):
         nonlocal nodes
         nodes += 1
-        if nodes > MAX_EXPRESSION_NODES or depth > MAX_EXPRESSION_DEPTH or not isinstance(expr, list) or not expr:
+        if ((not bound.budget and nodes > MAX_EXPRESSION_NODES) or depth > bound.expression_depth
+                or not isinstance(expr, list) or not expr):
             raise ValueError("expression exceeds its depth/node/shape profile")
         op = expr[0]
         if op == "input" and len(expr) == 2 and expr[1] in ("x", "y"):
@@ -133,6 +273,7 @@ def validate_problem(problem: dict) -> dict:
             visit(expr[1], depth + 1); visit(expr[2], depth + 1); return
         raise ValueError("unsupported expression constructor")
     visit(problem["expression"])
+    require_expression_size(problem["expression"], nodes, problem)
     if len(canonical(problem)) > MAX_JSON_BYTES:
         raise ValueError("problem exceeds its encoded byte profile")
     return json.loads(canonical(problem))

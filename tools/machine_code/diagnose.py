@@ -26,9 +26,9 @@ from __future__ import annotations
 import random
 
 from . import profile2, profile3, verify2
-from .model import evaluate
+from .model import evaluate, family
 from .targets import encode_instruction
-from .verify import X86, decode, run_concrete
+from .verify import X86, decode, limits_for, run_concrete
 
 REGISTERS = {X86: ("rax", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11"),
              "rv64i-register/1": ("a0", "a1", "t0", "t1")}
@@ -61,21 +61,23 @@ def _subterms(node, out):
     return out
 
 
-def _read(target, prefix: bytes, register: str, inputs, initial) -> int:
+def _read(target, prefix: bytes, register: str, inputs, initial, limits) -> int:
     if target == X86:
         move = b"" if register == "rax" else encode_instruction(target, ["mov", "rax", register])
-        return run_concrete(target, prefix + move + b"\xc3", inputs, initial)
+        return run_concrete(target, prefix + move + b"\xc3", inputs, initial, limits)
     move = b"" if register == "a0" else encode_instruction(target, ["addi", "a0", register, 0])
-    return run_concrete(target, prefix + move + bytes.fromhex("67800000"), inputs, initial)
+    return run_concrete(target, prefix + move + bytes.fromhex("67800000"), inputs, initial, limits)
 
 
 def _generic_failure(problem, code, scratch_names):
     """A deterministic pseudo-random input on which the candidate also disagrees with the expression, if any."""
     rng = random.Random(0x5EED)
+    limits = limits_for(problem["schema"])
     for _ in range(64):
         inputs = {"x": rng.getrandbits(64), "y": rng.getrandbits(64)}
         initial = {name: rng.getrandbits(64) for name in scratch_names}
-        if run_concrete(problem["target"], code, inputs, initial) != evaluate(problem["expression"], inputs["x"], inputs["y"]):
+        if (run_concrete(problem["target"], code, inputs, initial, limits)
+                != evaluate(problem["expression"], inputs["x"], inputs["y"])):
             return inputs, initial
     return None
 
@@ -89,9 +91,9 @@ def diagnose(problem: dict, code: bytes, verification: dict) -> dict:
     """
     if verification.get("status") != "counterexample":
         return {"available": False, "reason": "only counterexamples are diagnosed"}
-    if problem.get("schema") == profile2.SCHEMA:
+    if family(problem) == profile2.SCHEMA:
         return _diagnose_profile2(problem, code, verification)
-    if problem.get("schema") == profile3.SCHEMA:
+    if family(problem) == profile3.SCHEMA:
         return _diagnose_profile3(problem, code, verification)
     inputs = {k: int(v) for k, v in verification["inputs"].items()}
     initial = {k: int(v) for k, v in verification["initial_registers"].items()}
@@ -104,12 +106,12 @@ def diagnose(problem: dict, code: bytes, verification: dict) -> dict:
 
 
 def _one(problem: dict, code: bytes, inputs: dict, initial: dict) -> dict:
-    target = problem["target"]
-    instructions = decode(target, code)
+    target, limits = problem["target"], limits_for(problem["schema"])
+    instructions = decode(target, code, limits)
     states = []
     for index in range(len(instructions)):  # index 0 is the entry state; index k is after body instruction k
         prefix = code[:instructions[index - 1].offset + instructions[index - 1].size] if index else b""
-        states.append({r: _read(target, prefix, r, inputs, initial) for r in REGISTERS[target]})
+        states.append({r: _read(target, prefix, r, inputs, initial, limits) for r in REGISTERS[target]})
     trace = [{"after": k, "instruction": instructions[k - 1].text(),
               "registers": {r: str(v) for r, v in states[k].items()}} for k in range(1, len(states))]
     subterms, missing = [], None
@@ -138,7 +140,8 @@ def _diagnose_profile2(problem: dict, code: bytes, verification: dict) -> dict:
         scratch = {name: rng.getrandbits(64) for name in initial}
         entry = {name: rng.getrandbits(1) for name in verify2.FLAGS} if target == verify2.X86 else None
         env = dict(zip(names, values))
-        if (verify2.run_concrete(target, code, values, scratch, entry, len(problem["outputs"]))
+        if (verify2.run_concrete(target, code, values, scratch, entry, len(problem["outputs"]),
+                                 limits_for(problem["schema"]))
                 != [profile2.evaluate(output, env) for output in problem["outputs"]]):
             generic_report = _one_profile2(problem, code, values, scratch, entry)
             break
@@ -150,12 +153,13 @@ def _diagnose_profile2(problem: dict, code: bytes, verification: dict) -> dict:
 def _one_profile2(problem: dict, code: bytes, arguments: list, initial: dict, flags) -> dict:
     target, names = problem["target"], problem["inputs"]
     x86 = target == verify2.X86
-    instructions = verify2.decode(target, code)
+    limits = limits_for(problem["schema"])
+    instructions = verify2.decode(target, code, limits)
     terminal = code[instructions[-1].offset:]
     registers, entry_flags = verify2.entry_state(target, arguments, initial, flags)
     states = [(registers, entry_flags)]
     for ins in instructions[:-1]:
-        states.append(verify2.execute(target, code[:ins.offset + ins.size] + terminal, registers, entry_flags))
+        states.append(verify2.execute(target, code[:ins.offset + ins.size] + terminal, registers, entry_flags, limits))
     shown = lambda state: {"registers": {r: str(state[0][r]) for r in verify2.REGISTERS[target]},
                            **({"flags": dict(state[1])} if x86 else {})}
     trace = [{"after": k, "instruction": instructions[k - 1].text(), **shown(states[k])}
@@ -215,7 +219,7 @@ def _one_profile3(problem: dict, code: bytes, inputs: dict, bases: dict, initial
     registers.update({input_registers[n]: v for n, v in inputs.items()})
     registers.update({base_registers[n]: v for n, v in bases.items()})
     entry_flags = {name: (flags or {}).get(name, 0) for name in verify3.FLAGS} if x86 else None
-    instructions = verify3.decode(target, code)
+    instructions = verify3.decode(target, code, limits_for(problem["schema"]))
     terminal = code[instructions[-1].offset:]
     states = [(registers, entry_flags, {name: list(words) for name, words in memory.items()})]
     for ins in instructions[:-1]:

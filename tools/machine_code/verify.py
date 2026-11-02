@@ -16,11 +16,44 @@ _XREG = {0: "rax", 1: "rcx", 2: "rdx", 6: "rsi", 7: "rdi",
 _RREG = {0: "zero", 5: "t0", 6: "t1", 10: "a0", 11: "a1"}
 _SCRATCH = {X86: ("rax", "rcx", "rdx", "r8", "r9", "r10", "r11"),
             RV64: ("t0", "t1")}
-# Body instructions in one admitted kernel, the final return not counted; verify2 and verify3 import it. Chosen in 2.7
-# to bound search and query size; not measured; raising it needs a new problem profile. The proposal side keeps its
-# own copy (`model.MAX_BODY_INSTRUCTIONS`); the decoders do not take this limit from it, and a test checks that the
-# two are equal. The refusal reason TooManyBodyInstructions names no number.
+# Decoder limits; verify2 and verify3 import them. The proposal side keeps its own copies (model.py); the decoders do
+# not take these limits from it, and a test checks that the copies are equal. The refusal reason
+# TooManyBodyInstructions names no number.
+#
+# Profiles 1-3: body instructions in one admitted kernel, the final return not counted, and code bytes, the return
+# included. Chosen in 2.7 to bound search and query size; not measured; unchanged.
 MAX_BODY_INSTRUCTIONS = 16
+MAX_CODE_BYTES = 256
+# Budget profiles (model.py, "Budget profiles", which gives the measured basis): fail-closed bounds on untrusted
+# input, not checking limits; the caller's solver budget decides how long a kernel can be checked.
+BUDGET_MAX_BODY_INSTRUCTIONS = 1024
+BUDGET_MAX_CODE_BYTES = 10 * BUDGET_MAX_BODY_INSTRUCTIONS + 4
+BUDGET_SCHEMAS = ("zeno-fcis/machine-problem/1-budget", "zeno-fcis/machine-problem/2-budget",
+                  "zeno-fcis/machine-problem/3-budget")
+
+
+@dataclass(frozen=True)
+class Limits:
+    """The decoder limits of one problem profile and the reason a too-long code is refused with."""
+
+    body_instructions: int
+    code_bytes: int
+    code_bytes_reason: str
+
+
+BOUNDED = Limits(MAX_BODY_INSTRUCTIONS, MAX_CODE_BYTES, "CodeMustBe1To256Bytes")
+BUDGET = Limits(BUDGET_MAX_BODY_INSTRUCTIONS, BUDGET_MAX_CODE_BYTES, "CodeBytesOutsideProfileBound")
+
+
+def limits_for(schema):
+    """The decoder limits of a problem schema; anything that is not a budget profile gets the smaller ones."""
+    return BUDGET if schema in BUDGET_SCHEMAS else BOUNDED
+
+
+def registered(limits):
+    """Refuse decoder limits other than the two registered ones; the limits come from the checker, never the input."""
+    _require(limits is BOUNDED or limits is BUDGET, "UnregisteredDecoderLimits")
+    return limits
 
 
 def _require(condition, reason):
@@ -86,7 +119,7 @@ def _palette(target, grammar):
         _require(valid, "InvalidDeclaredInstruction")
 
 
-def _decode_x86(code):
+def _decode_x86(code, body):
     result = []
     at = 0
 
@@ -106,7 +139,7 @@ def _decode_x86(code):
             return result
         if first == 0x90:
             result.append(Instruction("nop", (), begin, 1))
-            _require(len(result) <= MAX_BODY_INSTRUCTIONS, "TooManyBodyInstructions")
+            _require(len(result) <= body, "TooManyBodyInstructions")
             continue
         _require(0x48 <= first <= 0x4F, "UnsupportedPrefixOrOpcode")
         rex_r, rex_x, rex_b = (first >> 2) & 1, (first >> 1) & 1, first & 1
@@ -153,11 +186,11 @@ def _decode_x86(code):
         else:
             raise ValueError("UnsupportedOpcode")
         result.append(Instruction(op, operands, begin, at - begin))
-        _require(len(result) <= MAX_BODY_INSTRUCTIONS, "TooManyBodyInstructions")
+        _require(len(result) <= body, "TooManyBodyInstructions")
     raise ValueError("MissingTerminalReturn")
 
 
-def _decode_rv64(code):
+def _decode_rv64(code, body):
     _require(len(code) % 4 == 0, "UnalignedOrCompressedCode")
     result = []
     for at in range(0, len(code), 4):
@@ -168,7 +201,7 @@ def _decode_rv64(code):
             return result
         if word == 0x00000013:
             result.append(Instruction("nop", (), at, 4))
-            _require(len(result) <= MAX_BODY_INSTRUCTIONS, "TooManyBodyInstructions")
+            _require(len(result) <= body, "TooManyBodyInstructions")
             continue
         opcode = word & 0x7F
         _require(opcode in (0x33, 0x13), "UnsupportedOpcode")
@@ -194,15 +227,17 @@ def _decode_rv64(code):
         else:
             raise ValueError("UnsupportedImmediateInstruction")
         result.append(Instruction(op, operands, at, 4))
-        _require(len(result) <= MAX_BODY_INSTRUCTIONS, "TooManyBodyInstructions")
+        _require(len(result) <= body, "TooManyBodyInstructions")
     raise ValueError("MissingTerminalReturn")
 
 
-def decode(target, code):
+def decode(target, code, limits=BOUNDED):
     """Consume an entire admitted function, including its unique exact return."""
     _require(type(target) is str and target in _SCRATCH, "UnsupportedTarget")
-    _require(type(code) is bytes and 0 < len(code) <= 256, "CodeMustBe1To256Bytes")
-    return _decode_x86(code) if target == X86 else _decode_rv64(code)
+    limits = registered(limits)
+    _require(type(code) is bytes and 0 < len(code) <= limits.code_bytes, limits.code_bytes_reason)
+    return (_decode_x86(code, limits.body_instructions) if target == X86
+            else _decode_rv64(code, limits.body_instructions))
 
 
 def _arguments(target, inputs, initial):
@@ -221,9 +256,9 @@ def _arguments(target, inputs, initial):
     return registers
 
 
-def run_concrete(target, code, inputs, initial=None):
+def run_concrete(target, code, inputs, initial=None, limits=BOUNDED):
     """Concrete sample; omitted scratch defaults to zero ONLY for this sample."""
-    instructions = decode(target, code)
+    instructions = decode(target, code, limits)
     r = _arguments(target, inputs, initial)
     for ins in instructions[:-1]:
         op, a = ins.op, ins.operands
@@ -345,26 +380,40 @@ def _machine_smt(z, target, instructions, inputs, scratch):
     return r["rax" if target == X86 else "a0"]
 
 
+def solver_limit(problem):
+    """The most solver time one check of a validated problem may be given, in milliseconds."""
+    from .model import limits
+    return limits(problem).solver_ms
+
+
+def timeout_reason(problem):
+    """Profiles 1-3 keep their reason code; the budget profiles' code names no number."""
+    return "TimeoutOutsideSolverBudget" if problem["schema"] in BUDGET_SCHEMAS else "TimeoutMustBe1To60000Ms"
+
+
 def check(problem, code, timeout_ms=1000):
     """Refute a full-64 mismatch, including arbitrary entry scratch state."""
     try:
-        from .model import MAX_SOLVER_MS, validate_problem
+        from .model import validate_problem
     except ImportError:
         return {"status": "inconclusive", "reason": "ProblemValidatorUnavailable"}
     try:
         p = validate_problem(problem)
-        _require(type(timeout_ms) is int and 1 <= timeout_ms <= MAX_SOLVER_MS, "TimeoutMustBe1To60000Ms")
+        bounds = limits_for(p["schema"])
+        _require(type(timeout_ms) is int and 1 <= timeout_ms <= solver_limit(p), timeout_reason(p))
         _palette(p["target"], p["grammar"])
-        instructions = decode(p["target"], code)
+        instructions = decode(p["target"], code, bounds)
         _require(len(instructions) - 1 <= p["max_instructions"], "ProblemInstructionBound")
-        grammar = p["grammar"]
-        _require(all(i.form() in grammar for i in instructions[:-1]), "InstructionOutsideGrammar")
+        grammar = {tuple(form) for form in p["grammar"]}
+        _require(all(tuple(i.form()) in grammar for i in instructions[:-1]), "InstructionOutsideGrammar")
     except (ValueError, TypeError, KeyError, IndexError, OverflowError, RecursionError) as error:
         return {"status": "refused", "reason": str(error) or type(error).__name__}
     cost = {"bytes": len(code), "instructions": len(instructions) - 1}
     scope = {"word_bits": 64, "inputs": "all 2^128 unsigned x,y pairs",
              "initial_registers": "all 64-bit assignments to " + ",".join(_SCRATCH[p["target"]]),
              "target": p["target"], "nonclaims": "Not full ISA, native conformance, timing or global optimality."}
+    if bounds is BUDGET:
+        scope["profile"] = p["schema"]
     details = {"cost": cost, "decoded": [i.text() for i in instructions], "scope": scope}
     try:
         import z3 as z
@@ -390,7 +439,8 @@ def check(problem, code, timeout_ms=1000):
         initial = {n: model.eval(v, model_completion=True).as_long() for n, v in scratch.items()}
         e = model.eval(expected, model_completion=True).as_long()
         a = model.eval(actual, model_completion=True).as_long()
-        if e != _ast_concrete(p["expression"], values) or a != run_concrete(p["target"], code, values, initial) or e == a:
+        replayed = run_concrete(p["target"], code, values, initial, bounds)
+        if e != _ast_concrete(p["expression"], values) or a != replayed or e == a:
             return {"status": "inconclusive", "reason": "CounterexampleReplayMismatch", **details}
         return {"status": "counterexample", "reason": "Full64Mismatch", "inputs": {k: str(v) for k, v in values.items()},
                 "initial_registers": {k: str(v) for k, v in initial.items()}, "expected": str(e), "actual": str(a), **details}

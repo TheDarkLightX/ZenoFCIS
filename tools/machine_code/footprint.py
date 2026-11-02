@@ -43,6 +43,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from . import profile2
+from .model import family
 from .targets import encode_instruction, encode_program
 
 SCHEME = "exact-footprint/2"
@@ -150,7 +151,7 @@ def _required(z, context, problem: dict) -> frozenset:
     An input is required when two input vectors that differ only in it give different results; an unknown answer
     counts as not required, which only prunes less.
     """
-    if problem["schema"] == profile2.SCHEMA:
+    if family(problem) == profile2.SCHEMA:
         from . import verify2
         names = problem["inputs"]
         registers = verify2.ARGUMENTS[problem["target"]][:len(names)]
@@ -174,6 +175,29 @@ def _required(z, context, problem: dict) -> frozenset:
     return frozenset(required)
 
 
+def _derive(z, context, problem: dict):
+    """(footprints, final states, declared flag reads, encodings), one per grammar form; None where underivable."""
+    if family(problem) == "zeno-fcis/machine-problem/3":
+        derive = lambda z, context, target, form: _profile3(z, context, problem, form)
+    else:
+        derive = _profile2 if family(problem) == profile2.SCHEMA else _profile1
+    prints, values, declared, encoded = [], [], [], []
+    for form in problem["grammar"]:
+        try:
+            footprint, final, reads = derive(z, context, problem["target"], form)
+            code = encode_instruction(problem["target"], form)
+        except (ValueError, KeyError, TypeError, IndexError):
+            footprint = final = reads = code = None
+        prints.append(footprint); values.append(final); declared.append(reads); encoded.append(code)
+    return prints, values, declared, encoded
+
+
+def derived(problem: dict) -> list:
+    """One Footprint per grammar form, None where it cannot be derived, without the dominance and input queries."""
+    import z3 as z
+    return _derive(z, z.Context(), problem)[0]
+
+
 def analyse(problem: dict):
     """(footprints, dominated grammar indices, required input locations) for one problem.
 
@@ -183,18 +207,7 @@ def analyse(problem: dict):
     size = len(problem["grammar"])
     import z3 as z
     context = z.Context()
-    if problem["schema"] == "zeno-fcis/machine-problem/3":
-        derive = lambda z, context, target, form: _profile3(z, context, problem, form)
-    else:
-        derive = _profile2 if problem["schema"] == profile2.SCHEMA else _profile1
-    prints, values, declared, encoded = [], [], [], []
-    for form in problem["grammar"]:
-        try:
-            footprint, final, reads = derive(z, context, problem["target"], form)
-            code = encode_instruction(problem["target"], form)
-        except (ValueError, KeyError, TypeError, IndexError):
-            footprint = final = reads = code = None
-        prints.append(footprint); values.append(final); declared.append(reads); encoded.append(code)
+    prints, values, declared, encoded = _derive(z, context, problem)
     dominated = set()
     for b in range(size):
         for a in range(size):
@@ -270,13 +283,13 @@ def footprints(problem: dict) -> list:
 
 def observed(problem: dict) -> frozenset:
     """Registers, and for profile 3 read-write region words, the checker compares at the end."""
-    if problem["schema"] == "zeno-fcis/machine-problem/3":
+    if family(problem) == "zeno-fcis/machine-problem/3":
         from . import verify3
         words = {_word(r["name"], i) for r in problem["regions"] if r["access"] == "read-write"
                  for i in range(r["words"])}
         accesses = {_admitted(form) for form in problem["grammar"] if form[0] in verify3.MEMORY}
         return frozenset({*verify3.RESULTS[problem["target"]][:len(problem["outputs"])], *words, *accesses})
-    if problem["schema"] == profile2.SCHEMA:
+    if family(problem) == profile2.SCHEMA:
         from . import verify2
         return frozenset(verify2.RESULTS[problem["target"]][:len(problem["outputs"])])
     from . import verify
