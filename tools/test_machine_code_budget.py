@@ -14,7 +14,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from machine_code import model, profile2, profile3, realize, session, targets, verify, verify2, verify3
+from machine_code import library, model, profile2, profile3, realize, session, targets, verify, verify2, verify3
 from machine_code.run import main
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -114,6 +114,9 @@ PROFILES = ((model.SCHEMA, model.TARGETS), (profile2.SCHEMA, profile2.TARGETS), 
 # reserving the receipt and ledger line admits three events, and a room check without that reserve admits a fifth,
 # which takes the session past its limit.
 FILL_EVENTS = 4
+# Leaves in the specification of the oversized library control: with its 1,024-entry palette the problem file is
+# about 48 KB, within the 64 KiB JSON bound, and the library entry, which adds the code as hex, is past it.
+OVERSIZED_LEAVES = 256
 
 
 def longest_x86(count, leaves=1):
@@ -358,7 +361,6 @@ class Sessions(unittest.TestCase):
                     self.assertEqual(session.emit(directory, work / "artifact", ceiling)["status"], "emitted")
                     replayed = session.replay_artifact(work / "artifact", model.BUDGET_SOLVER_MS_CEILINGS["replay"])
                     self.assertEqual(replayed["verification"]["cost"], {"bytes": len(code), "instructions": 300})
-                    from machine_code import library
                     entry = library.entry(work / "artifact", "budget-kernel", "A 300-instruction kernel.", "proposal",
                                           10_000)
                     self.assertEqual(library._validate(entry)[1], code)
@@ -396,6 +398,25 @@ class Sessions(unittest.TestCase):
             self.assertEqual(len(session.packet(directory)["feedback"]), min(8, accepted))
         self.assertEqual(session.replay_artifact(self.root / "again", 60_000)["status"], "replayed")
         self.assertEqual(session.replay_artifact(artifact, 60_000)["status"], "replayed")
+
+    def test_library_add_refuses_an_entry_its_own_check_could_not_read(self):
+        # Normal: a budget kernel within the 64 KiB entry bound is added and the library checks. Planted (checked by
+        # hand, not registered in controls.py): without the size refusal, add writes the oversized entry and every
+        # later library check refuses it.
+        directory = self.root / "library"
+        directory.mkdir()
+        problem, code = longest_x86(300)
+        added = library.add(emitted(self.root / "small", problem, code), directory, "budget-movabs", "Small entry.",
+                            "proposal", 60_000)
+        self.assertEqual(added["status"], "added")
+        problem, code = longest_x86(H, OVERSIZED_LEAVES)
+        self.assertLessEqual(len(model.canonical(problem)) + 1, model.MAX_JSON_BYTES)
+        artifact = emitted(self.root / "large", problem, code)
+        with self.assertRaisesRegex(ValueError, "^library entry exceeds its byte limit; nothing is added$"):
+            library.add(artifact, directory, "budget-oversized", "Oversized entry.", "proposal", 60_000)
+        self.assertEqual([p.name for p in directory.iterdir()], ["budget-movabs.json"])
+        report = library.check(directory, 60_000)
+        self.assertEqual((report["status"], [row["status"] for row in report["kernels"]]), ("checked", ["equivalent"]))
 
     def test_the_profiles_1_to_3_session_ceilings_are_unchanged(self):
         problem, program = kernel(profile2.SCHEMA, profile2.TARGETS[1], 16)

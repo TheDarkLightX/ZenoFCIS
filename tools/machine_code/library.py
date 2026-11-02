@@ -6,9 +6,10 @@ current independent checker for its profile and rebuilds the ELF object and asse
 A receipt would bind the checker identity (source, Python and Z3 hashes), so it could not survive a later
 checker edit or another host; a fresh recheck can.
 
-`add` imports only an emitted artifact that replays here, and never overwrites an entry. The library check
-establishes the registered ISA-model equivalence for each entry on this checker; it is not native execution,
-timing, a kernel proof or a deployment grant.
+`add` imports only an emitted artifact that replays here, never overwrites an entry, and refuses an entry whose
+file would exceed the JSON input bound that `check` reads under (a long budget-profile kernel with a large problem
+can). The library check establishes the registered ISA-model equivalence for each entry on this checker; it is
+not native execution, timing, a kernel proof or a deployment grant.
 
 `check` also reports dominated entries, without changing its status. Two entries share a contract when the
 specification fields of their problems are syntactically equal: every field except the search settings `grammar`,
@@ -31,7 +32,7 @@ import re
 import tempfile
 
 from . import bench as timing, native as execution, profile3, session
-from .model import canonical, digest, limits, read_json
+from .model import MAX_JSON_BYTES, canonical, digest, limits, read_json
 from .targets import assembly_source, elf_object
 
 SCHEMA = "zeno-fcis/machine-kernel/1"
@@ -108,7 +109,12 @@ def dominated(entries: list) -> list:
 
 
 def entry(artifact: Path, name: str, summary: str, route: str, timeout_ms: int = 1000) -> dict:
-    """A library entry from an emitted artifact that replays on this checker now."""
+    """A library entry from an emitted artifact that replays on this checker now.
+
+    An entry is one JSON file that `check` reads under the JSON input bound (`model.MAX_JSON_BYTES`), so an entry
+    whose file would be larger, as a long budget-profile kernel with a large problem can be, is refused here and
+    never written.
+    """
     replayed = session.replay_artifact(artifact, timeout_ms)
     if replayed["status"] != "replayed":
         raise ValueError("artifact did not replay; nothing is added")
@@ -117,6 +123,8 @@ def entry(artifact: Path, name: str, summary: str, route: str, timeout_ms: int =
              "cost": replayed["verification"]["cost"],
              "route": route}
     _validate(value)
+    if len(canonical(value) + b"\n") > MAX_JSON_BYTES:  # the bytes `add` writes (`session._json`)
+        raise ValueError("library entry exceeds its byte limit; nothing is added")
     return value
 
 
