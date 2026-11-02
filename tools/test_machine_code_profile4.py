@@ -6,7 +6,6 @@ isqrt let-DAG checked exhaustively on 16-bit inputs, and the co-packed layered t
 """
 from pathlib import Path
 import copy
-import json
 import math
 import random
 import sys
@@ -198,6 +197,27 @@ class Bounds(unittest.TestCase):
                           regions=[{"name": "k", "base": "rsi", "access": "constant", "layout": [["t", 0], ["u", 1]]}])
         refused(self, overlap, "TableSpansOverlap")
 
+    def test_specification_selection_at_limit_minus_one_limit_and_plus_one(self):
+        """Lookups select through their table's image: a 4,096-word table and a 1-word table make any exact sum (the
+        1-word table is always looked up at least once, since an unused table refuses)."""
+        wide = {"name": "w", "width": 64, "entries": ["1"] * 4096}
+        narrow = {"name": "n", "width": 64, "entries": ["1"]}
+        bound = model.V4_MAX_SELECT_WORDS
+
+        def spec(total):
+            many, few = divmod(total - 1, 4096)
+            few += 1
+            terms = [["lookup", "w", ["extract", 11, 0, ["add", "x", c(64, k)]]] for k in range(many)]
+            terms += [["lookup", "n", ["extract", 0, 0, ["and", ["add", "x", c(64, k)], c(64, 0)]]] for k in range(few)]
+            lets, running = [], "x"
+            for k, term in enumerate(terms):  # a let per step keeps every expression shallow
+                lets += [[f"l{k:x}", term], [f"s{k:x}", ["xor", running, f"l{k:x}"]]]
+                running = f"s{k:x}"
+            return problem([running], inputs=("x",), lets=lets, tables=[wide, narrow])
+        p4.validate_problem(spec(bound - 1))
+        p4.validate_problem(spec(bound))
+        refused(self, spec(bound + 1), "SelectionBoundExceeded")
+
     def test_dag_nodes_at_limit_minus_one_limit_and_plus_one(self):
         for nodes, ok in ((model.V4_MAX_DAG_NODES - 1, True), (model.V4_MAX_DAG_NODES, True),
                           (model.V4_MAX_DAG_NODES + 1, False)):
@@ -219,18 +239,22 @@ class Bounds(unittest.TestCase):
 
     def test_problem_file_bound_at_limit_minus_one_limit_and_plus_one(self):
         def sized(target):
-            """A valid problem whose canonical encoding is exactly `target` bytes, padded through a 64-bit table."""
-            def build(count, digits):
-                entries = ["1" * 20] * count + ["1" * digits]
-                return problem([["lookup", "t", ["extract", 0, 0, "x"]]], inputs=("x",),
-                               tables=[{"name": "t", "width": 64, "entries": entries}])
-            count = (target - len(model.canonical(build(0, 1)))) // 23
-            for extra in range(-2, 3):
-                for digits in range(1, 21):
-                    candidate = build(count + extra, digits)
-                    if len(model.canonical(candidate)) == target:
-                        return candidate
-            raise AssertionError("no padding reaches the target size")
+            """A valid problem whose canonical encoding is exactly `target` bytes: a let chain xors 1,024-bit constants
+            of ones into the input, and the last two constants' digit counts (1 to 309; 309 ones are below 2^1024)
+            take up the remainder, since the size grows by one byte per digit."""
+            def build(count, last, before):
+                digits = [300] * count + [before, last]
+                lets = [[f"s{k:05x}", ["xor", f"s{k - 1:05x}" if k else ["zext", 1024, "x"],
+                                       ["const", 1024, "1" * d]]] for k, d in enumerate(digits)]
+                return problem([["extract", 63, 0, lets[-1][0]]], inputs=("x",), lets=lets)
+            step = len(model.canonical(build(1, 1, 1))) - len(model.canonical(build(0, 1, 1)))
+            count = (target - len(model.canonical(build(0, 1, 1)))) // step
+            need = target - len(model.canonical(build(count, 1, 1)))  # bytes for the two tuning constants, past 1 each
+            last = min(need, 308)
+            self.assertLessEqual(need - last, 308)
+            candidate = build(count, 1 + last, 1 + need - last)
+            self.assertEqual(len(model.canonical(candidate)), target)
+            return candidate
         bound = model.V4_MAX_FILE_BYTES
         p4.validate_problem(sized(bound - 1))
         p4.validate_problem(sized(bound))

@@ -110,14 +110,16 @@ V4_SCHEMA = "zeno-fcis/machine-problem/4"
 # The front-end budget the bounds below are set against: decoding, admission, problem validation, query building and
 # query export together, without any solver. 5 s is under 2% of the 300 s solver budget of one check.
 V4_FRONT_END_SECONDS = 5
-# Body instructions in one v4 kernel, the final return not counted. PROVISIONAL until the front-end ladder: the catalogue
-# needs at least 5,600 (SHA-512 compression on RV64 is estimated at about 5,600, Keccak-f[1600] at about 5,100), and
-# 8,192 is the next power of two.
+# Body instructions in one v4 kernel, the final return not counted. The catalogue needs at least 5,600 (SHA-512
+# compression on RV64 is estimated at about 5,600, Keccak-f[1600] at about 5,100), and 8,192 is the next power of two.
+# Measured (front-end ladder, five families, both targets): at most 2.0 s at 8,192, and 4.4 s at 16,384 (x86 division;
+# 5.7 s in an earlier run under more load), at the edge of the budget.
 V4_MAX_BODY_INSTRUCTIONS = 8192
 # Code bytes, the return included: the body bound at the longest admitted x86 encoding (MOVABS, 10 bytes) plus the
 # longest return (RV64, 4 bytes), so the instruction bound always decides first.
 V4_MAX_CODE_BYTES = 10 * V4_MAX_BODY_INSTRUCTIONS + 4
-# Distinct nodes of the canonical specification DAG. PROVISIONAL until the front-end ladder.
+# Distinct nodes of the canonical specification DAG. Measured on one let chain as deep as the bound: 1.3 s at 32,768
+# nodes (2.6 s at 65,536, whose file passes V4_MAX_FILE_BYTES); the families' DAGs at the body bound have at most 8,203.
 V4_MAX_DAG_NODES = 32768
 # Nesting depth of one let body or root expression; evaluation is iterative over the DAG, so only parsing recurses. The
 # budget profiles measured 530 frames for depth 256 (BUDGET_MAX_EXPRESSION_DEPTH), within Python's default limit.
@@ -125,15 +127,23 @@ V4_MAX_EXPRESSION_DEPTH = BUDGET_MAX_EXPRESSION_DEPTH
 # The widest specification value: an 8x8-limb product (512 x 512 bits) needs 1,024 bits, so no product is split.
 V4_MAX_WIDTH = 1024
 # Words of one caller region (read-only or read-write). At least 64: Keccak has 25 lanes, and 32-element sorting
-# networks and 8-limb products need more. PROVISIONAL until the table ladder measures the dynamic-load mux.
+# networks and 8-limb products need more. 4,096 words (32 KiB): one load at a computed offset selects through all of
+# them in 0.36 s (16,384 words: 1.5 s); V4_MAX_SELECT_WORDS bounds how many such loads one kernel makes.
 V4_MAX_REGION_WORDS = 4096
-# Entries of one table. PROVISIONAL until the table ladder measures the lookup mux.
+# Words that the selection muxes of one side read through, summed: each specification lookup selects through its table's
+# image, and each machine load at a computed offset through its region's words, so front-end work grows with this sum,
+# not with the instruction or node count alone. Checked separately for the specification (validation) and the kernel
+# (admission). Measured: 2.4 s with both sides at 32,704 words (511 lookups of a 64-word image, x86), 5.6 s at twice
+# that; RV64 1.4 s at 21,824 and 3.2 s at 43,648.
+V4_MAX_SELECT_WORDS = 1 << 15
+# Entries of one table: every 16-bit index, so a 64 KiB byte table is admitted (0.53 s for one lookup through it).
 V4_MAX_TABLE_ENTRIES = 65536
-# Bytes of one constant-region image, standalone or co-packed: every entry of the largest table at the largest entry
-# size (8 bytes). Checked with exact host integers before any allocation.
-V4_MAX_IMAGE_BYTES = V4_MAX_TABLE_ENTRIES * 8
-# Bytes of any one v4 file (problem, proposal, receipt, artifact file, library entry). PROVISIONAL: the smallest power of
-# two holding the largest such file at the bounds, from the front-end ladder.
+# Bytes of one constant-region image, standalone or co-packed: the selection bound in bytes, so every admitted image can
+# be selected through at least once. Checked with exact host integers before any allocation.
+V4_MAX_IMAGE_BYTES = 8 * V4_MAX_SELECT_WORDS
+# Bytes of any one v4 file (problem, proposal, receipt, artifact file, library entry): the smallest power of two holding
+# the largest file of the front-end ladder at the bounds (a 32,768-node let chain, 974,515 bytes; the families at the
+# body bound stay under 240,000 bytes). Wider constants or longer names can pass it, and are then refused by name.
 V4_MAX_FILE_BYTES = 1 << 20
 # Bytes of a whole v4 session: room for 64 events at the file bound, rather than MAX_EVENTS of them (a stated smaller
 # count, as the budget profiles state 121).

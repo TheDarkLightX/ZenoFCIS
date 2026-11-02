@@ -22,8 +22,8 @@ from __future__ import annotations
 import json
 import re
 
-from .model import (V4_MAX_BODY_INSTRUCTIONS, V4_MAX_DAG_NODES, V4_MAX_EXPRESSION_DEPTH,
-                    V4_MAX_FILE_BYTES, V4_MAX_IMAGE_BYTES, V4_MAX_REGION_WORDS, V4_MAX_TABLE_ENTRIES, V4_MAX_WIDTH,
+from .model import (V4_MAX_BODY_INSTRUCTIONS, V4_MAX_DAG_NODES, V4_MAX_EXPRESSION_DEPTH, V4_MAX_FILE_BYTES,
+                    V4_MAX_IMAGE_BYTES, V4_MAX_REGION_WORDS, V4_MAX_SELECT_WORDS, V4_MAX_TABLE_ENTRIES, V4_MAX_WIDTH,
                     V4_SCHEMA, canonical, digest)
 
 SCHEMA = V4_SCHEMA
@@ -345,7 +345,6 @@ def _truncated(a, b):
 
 
 def _apply(op, params, args, widths, width, entries):
-    mask = (1 << width) - 1
     if op == "not":
         return ~args[0]
     if op == "zext":
@@ -417,7 +416,8 @@ def validate_problem(problem: dict) -> dict:
     names = list(inputs) + [r["name"] for r in problem["regions"]] + [t["name"] for t in problem["tables"]] + \
         [item[0] for item in lets]
     _require(all(type(n) is str and NAME.fullmatch(n) for n in names), "names are short lowercase identifiers")
-    duplicate = next((n for k, n in enumerate(names) if n in names[:k]), None)
+    seen = set()  # the first name that repeats an earlier one, in one pass (a rescan per name took 14 s at 32,768 lets)
+    duplicate = next((n for n in names if n in seen or seen.add(n)), None)
     _require(duplicate is None, "DuplicateName:" + str(duplicate))
     for field in ("requires", "outputs"):
         _require(isinstance(problem[field], list), field + " must be a list")
@@ -446,9 +446,20 @@ def validate_problem(problem: dict) -> dict:
     _require(problem["objective"] in ("bytes", "instructions"), "objective must be bytes or instructions")
     dag = Dag(problem)
     looked_up = {params[0] for op, params, _ in dag.nodes if op == "lookup"}
+    _require(selection_words(problem, dag) <= V4_MAX_SELECT_WORDS, "SelectionBoundExceeded")
     unused = [t for t in tables if t not in looked_up and t not in placed]
     _require(not unused, "UnusedTable:" + (unused[0] if unused else ""))
     return json.loads(canonical(problem))
+
+
+def selection_words(problem: dict, dag: Dag) -> int:
+    """Words the specification's lookup muxes select through, summed: each lookup node selects through its table's home
+    image (its constant region's, or its own)."""
+    tables = {t["name"]: t for t in problem["tables"]}
+    home = {name: image_bytes(problem, r) // 8 for r in problem["regions"] if r["access"] == "constant"
+            for name, _ in r["layout"]}
+    own = lambda t: -(-(tables[t]["width"] // 8 * len(tables[t]["entries"])) // 8)
+    return sum(home.get(params[0]) or own(params[0]) for op, params, _ in dag.nodes if op == "lookup")
 
 
 def compile_problem(problem: dict) -> Dag:

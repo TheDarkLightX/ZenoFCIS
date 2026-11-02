@@ -2086,9 +2086,14 @@ as QF_BV text with only standard operators; Z3 solves that text and
 
 ### Tables, regions and pointers
 
-A constant region's image packs its tables little-endian at their offsets;
-specification lookups and machine loads read that one image through separate
-code paths. Each register is an integer or a pointer into one region with a
+A constant region's image packs its tables little-endian at their offsets.
+Specification lookups and machine loads compute their byte positions and
+extract their bytes through separate code, but share the packing (`image`) and
+the balanced `ite` selection tree over the image words (`mux`), so a defect in
+either shared part can hide on both sides at once. Each is therefore tested on
+its own: the packing against the table literals, the tree against direct
+indexing, and loads through it against this processor. Each register is an
+integer or a pointer into one region with a
 static or computed offset; an access through an integer refuses
 `MemoryBaseNotAPointer`. Static accesses are checked at admission; loads at a
 computed offset carry S obligations; stores at a computed offset refuse.
@@ -2136,10 +2141,25 @@ under the pinned QEMU, only on states that satisfy `requires`, with tables
 loaded from their entries.
 
 Every limit is a named constant in `tools/machine_code/model.py` with its
-basis (`V4_MAX_BODY_INSTRUCTIONS`, `V4_MAX_DAG_NODES`, `V4_MAX_FILE_BYTES`,
-`V4_MAX_REGION_WORDS`, `V4_MAX_TABLE_ENTRIES`, `V4_MAX_IMAGE_BYTES`,
-`V4_MAX_WIDTH`, `V4_MAX_SOLVER_MS`). They bound untrusted input; whether a kernel
-at a bound decides depends on what it computes.
+basis. They bound untrusted input and the work done before any solver runs
+(decoding, admission, validation, building and rendering the query), which
+was measured on this machine (Ryzen Threadripper 1950X, Z3 4.15.4, one core)
+with the solver given 1 ms, against a budget of 5 s (`V4_FRONT_END_SECONDS`).
+Each bound keeps a problem at that bound alone within the budget; problems at
+several bounds at once can take longer. Whether a kernel at a bound decides
+within the solver budget depends on what it computes.
+
+| Limit | Value | Basis |
+| --- | --- | --- |
+| `V4_MAX_BODY_INSTRUCTIONS` | 8,192 | the catalogue needs about 5,600 (SHA-512 compression on RV64); five instruction families take at most 2.0 s at 8,192 and 4.4 s at 16,384, the edge of the budget |
+| `V4_MAX_DAG_NODES` | 32,768 | a let chain as deep as the bound takes 1.3 s; at the body bound the families' DAGs have at most 8,203 nodes |
+| `V4_MAX_SELECT_WORDS` | 32,768 per side | words that lookups (specification) or loads at computed offsets (kernel) select through, summed; 2.4 s with both sides at 32,704 words, 5.6 s at twice that |
+| `V4_MAX_REGION_WORDS` | 4,096 | 32 KiB caller regions; one load at a computed offset through all of them takes 0.36 s |
+| `V4_MAX_TABLE_ENTRIES` | 65,536 | every 16-bit index; one lookup into a 64 KiB byte table takes 0.53 s |
+| `V4_MAX_IMAGE_BYTES` | 262,144 | the selection bound in bytes, so every admitted image can be selected through |
+| `V4_MAX_WIDTH` | 1,024 bits | a 512 x 512-bit product needs no split |
+| `V4_MAX_FILE_BYTES` | 1 MiB | the largest ladder file at the bounds (a 32,768-node let chain, 974,515 bytes) |
+| `V4_MAX_SOLVER_MS` | 300,000 per solver | the 2.8 budget profiles' solver bound |
 
 **Not covered:** loops, branches, calls and the stack; stores at computed
 offsets, sign-extending loads, tables of pointers and region aliasing; SIMD,

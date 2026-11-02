@@ -154,6 +154,21 @@ class Limits(Base):
             with self.assertRaisesRegex(ValueError, reason):
                 v.decode(X, b"\x90" * (size - 1) + b"\xc3")
 
+    def test_machine_selection_at_limit_minus_one_limit_and_plus_one(self):
+        """Loads at a computed offset select through their region's words: a 4,096-word and a 1-word region."""
+        bound = model.V4_MAX_SELECT_WORDS
+        regions = [caller("big", "rsi", 4096), caller("one", "rdx", 1)]
+        p = profile4.validate_problem(problem(X, ["x"], inputs=["x"], regions=regions))
+
+        def admitted(total):
+            many, few = divmod(total, 4096)
+            loads = ["488b0cfe"] * many + ["488b0cfa"] * few  # mov rcx,[rsi+rdi*8]; mov rcx,[rdx+rdi*8]
+            return v.admit(p, v.decode(X, code("".join(loads) + "c3")))
+        admitted(bound - 1)
+        admitted(bound)
+        with self.assertRaisesRegex(ValueError, "SelectionBoundExceeded"):
+            admitted(bound + 1)
+
     def test_only_the_registered_decoder_limits_are_accepted(self):
         with self.assertRaisesRegex(ValueError, "UnregisteredDecoderLimits"):
             v.decode(X, b"\xc3", v.Limits(1 << 20, 1 << 24))
@@ -348,6 +363,19 @@ class Semantics(Base):
 
 
 class Memory(Base):
+    def test_the_selection_tree_picks_each_word_by_its_low_index_bits(self):
+        # Specification lookups and machine loads share this tree (verify4.mux); here it meets direct indexing. Past
+        # the list it reads only the low index bits (padding 0, then aliases), which the obligations rule out.
+        import z3
+        alg = v.Symbolic(z3, z3.Context())
+        for size in (1, 2, 3, 5, 8, 64):
+            words = [alg.k(1000 + j, 64) for j in range(size)]
+            span = 1 << (size - 1).bit_length()
+            for index in range(2 * span + 1):
+                selected = z3.simplify(v.mux(alg, words, alg.k(index, 64))).as_long()
+                low = index % span
+                self.assertEqual(selected, 1000 + low if low < size else 0, (size, index))
+
     def test_table_lookups_through_both_targets(self):
         self.verdict(problem(X, SBOX_SPEC, inputs=["x"], **X86_SBOX), X86["LOAD_SIB8"], "equivalent")
         self.verdict(problem(R, SBOX_SPEC, inputs=["x"], **RV_SBOX), RV["LBU_TABLE"], "equivalent")
@@ -453,7 +481,8 @@ class Contracts(Base):
         self.assertEqual(verdict["status"], "equivalent")
         import hashlib
         self.assertEqual(hashlib.sha256(text.encode()).hexdigest(), verdict["query_sha256"])
-        self.assertTrue(text.startswith("(set-logic QF_BV)"))
+        self.assertIn("(set-logic QF_BV)", text)
+        self.assertTrue(text.rstrip().endswith("(check-sat)"))
         self.assertNotIn("ext_rotate", text)
 
     def test_solver_unknown_is_never_equivalent(self):

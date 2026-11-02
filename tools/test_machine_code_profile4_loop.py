@@ -19,7 +19,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from machine_code import library, model, profile4, second_solver, session, verify4
+from machine_code import library, model, profile4, second_solver, verify4
 
 ROOT = Path(__file__).resolve().parents[1]
 KERNELS = ROOT / "test-data" / "machine-code" / "profile4-kernels"

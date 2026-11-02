@@ -22,6 +22,7 @@ from dataclasses import dataclass
 import hashlib
 
 from . import profile4, verify2
+from .model import V4_MAX_SELECT_WORDS
 from .verify import Instruction, _reg, _require
 
 MASK = (1 << 64) - 1
@@ -599,6 +600,7 @@ def admit(problem, instructions):
     pointer = {r["base"]: (r["name"], 0) for r in problem["regions"]}  # register -> (region, static offset or None)
     defined = set(FLAGS)
     accesses = {}
+    selected = 0  # words the dynamic loads select through (model.V4_MAX_SELECT_WORDS)
     for k, ins in enumerate(instructions[:-1]):
         op, a = ins.op, ins.operands
         if palette is not None:
@@ -640,6 +642,9 @@ def admit(problem, instructions):
                 accesses[k] = Access(region_name, offset, size, store)
             else:
                 accesses[k] = Access(region_name, None, size, store)
+                selected += (profile4.image_bytes(problem, region) // 8 if region["access"] == "constant"
+                             else region["words"])
+                _require(selected <= V4_MAX_SELECT_WORDS, "SelectionBoundExceeded")
         # provenance of every written register
         new = {}
         if target == X86 and op == "mov" and type(a[1]) is str:
@@ -806,6 +811,12 @@ class Symbolic:
     def sext(self, a, w_from, w_to): return a if w_to == w_from else self.z.SignExt(w_to - w_from, a)
     def concat(self, hi, lo, w_lo): return self.z.Concat(hi, lo)
     def ite(self, c, a, b): return self.z.If(c, a, b)
+
+    def select(self, c, a, b):
+        """If(c, a, b) for bit-vectors through the C API (z3.If's coercions cost about four times as much); Z3 itself
+        refuses operands of different sorts."""
+        return self.z.BitVecRef(self.z.Z3_mk_ite(self.c.ref(), c.as_ast(), a.as_ast(), b.as_ast()), self.c)
+
     def eq(self, a, b): return a == b
     def ult(self, a, b): return self.z.ULT(a, b)
     def ule(self, a, b): return self.z.ULE(a, b)
@@ -834,8 +845,9 @@ def rotate_right(alg, a, c, w):
 
 
 def mux(alg, words, index, width=64):
-    """The word at `index` (a 64-bit value) of a list: a balanced ite tree on the index bits. Out-of-range leaves are 0;
-    every caller pairs the selection with an obligation that rules them out."""
+    """The word at `index` (a 64-bit value) of a list: a balanced ite tree on the low ceil(log2(len)) index bits, so an
+    index past the list selects a padding 0 below the next power of two and aliases above it; every caller pairs the
+    selection with an obligation that rules such indices out."""
     if not alg.smt:
         return words[index] if index < len(words) else 0
     layer, bit = list(words), 0
@@ -843,7 +855,7 @@ def mux(alg, words, index, width=64):
         if len(layer) % 2:
             layer.append(alg.k(0, width))
         select = alg.bit(index, bit)
-        layer = [alg.ite(select, layer[j + 1], layer[j]) for j in range(0, len(layer), 2)]
+        layer = [alg.select(select, layer[j + 1], layer[j]) for j in range(0, len(layer), 2)]
         bit += 1
     return layer[0]
 
@@ -888,7 +900,7 @@ def _in_bounds(alg, problem, region, offset, size):
 
 
 def _memory_step(alg, problem, k, ins, st, access):
-    op, a = ins.op, ins.operands
+    a = ins.operands
     region = {r["name"]: r for r in problem["regions"]}[access.region]
     words = st.m[access.region]
     if access.store:
@@ -1266,6 +1278,7 @@ def specification(z, context, dag, env, problem):
     """Z3 terms of every canonical node, and D: the list of (op, defined) for every partial node."""
     alg = Symbolic(z, context)
     home = _table_home(problem)
+    constants = {}  # table -> its home image as Z3 words, built once
     terms, defined = [], []
     for at, (op, params, children) in enumerate(dag.nodes):
         w = dag.widths[at]
@@ -1303,7 +1316,9 @@ def specification(z, context, dag, env, problem):
             words, offset = home[params[0]]
             index64 = alg.zext(index, iw, 64) if iw < 64 else z.Extract(63, 0, index)
             position = alg.k(offset, 64) + index64 * alg.k(table["width"] // 8, 64)
-            word = mux(alg, [alg.k(v, 64) for v in words], z.LShR(position, alg.k(3, 64)))
+            if params[0] not in constants:
+                constants[params[0]] = [alg.k(v, 64) for v in words]
+            word = mux(alg, constants[params[0]], z.LShR(position, alg.k(3, 64)))
             shifted = z.LShR(word, (position & alg.k(7, 64)) << alg.k(3, 64))
             term = z.Extract(table["width"] - 1, 0, shifted)
         elif op in profile4.TOTAL_DIVISION:
@@ -1440,7 +1455,7 @@ def _check(problem, code, timeout_ms, keep):
         failure = z.Or([z.Not(d) for _, d in defined] + [z.Not(s) for _, _, s in st.safe] +
                        [z.Not(e) for e in equal])
         if p["requires"]:
-            vacuity = z.Solver(ctx=context)
+            vacuity = z.SolverFor("QF_BV", ctx=context)
             vacuity.set(timeout=timeout_ms)
             vacuity.add(precondition)
             answer = vacuity.check()
@@ -1453,13 +1468,16 @@ def _check(problem, code, timeout_ms, keep):
             env_c = profile4.environment(p, witness["inputs"], witness["regions"])
             if not dag.satisfies(env_c):
                 return {"status": "inconclusive", "reason": "VacuityWitnessReplayMismatch", **details}
-        query = z.Solver(ctx=context)
-        query.add(z.And(precondition, failure))
-        text = "(set-logic QF_BV)\n" + query.to_smt2()
+        # Rendered by Z3's benchmark printer, which shares subterms with let and needs no solver: asserting a large
+        # formula into Z3's default incremental solver preprocesses it eagerly (measured: 10 s for a 4,080-instruction
+        # kernel), while the QF_BV tactic solver below only stores it.
+        formula = z.And(precondition, failure)
+        text = z.Z3_benchmark_to_smtlib_string(context.ref(), "", "QF_BV", "unknown", "", 0, (z.Ast * 0)(),
+                                               formula.as_ast())
         details["query_sha256"] = hashlib.sha256(text.encode()).hexdigest()
         keep(text)
         solved = z.Context()
-        solver = z.Solver(ctx=solved)
+        solver = z.SolverFor("QF_BV", ctx=solved)
         solver.set(timeout=timeout_ms)
         solver.add(z.parse_smt2_string(text, ctx=solved))
         answer = solver.check()

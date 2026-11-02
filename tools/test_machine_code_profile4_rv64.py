@@ -14,7 +14,6 @@ edge and pseudo-random states of every admitted register and a 16-word buffer; e
 compared with the concrete model on every state and the SMT model on the first. Planted model defects must be detected.
 """
 
-import itertools
 import os
 from pathlib import Path
 import random
