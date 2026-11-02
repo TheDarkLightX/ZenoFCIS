@@ -142,6 +142,23 @@ class Pure(unittest.TestCase):
             with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
                 w.parse(text, "english")
 
+    def test_expression_limits_are_the_machine_code_tool_limits(self):
+        def tree(nodes):
+            if nodes <= 2:
+                return "x" if nodes == 1 else "(not x)"
+            return f"(add {tree((nodes - 1) // 2)} {tree(nodes - 1 - (nodes - 1) // 2)})"
+
+        def chain(depth):
+            return "x" if depth == 0 else f"(not {chain(depth - 1)})"
+        for build, limit in ((tree, w.mm.MAX_EXPRESSION_NODES), (chain, w.mm.MAX_EXPRESSION_DEPTH)):
+            with self.subTest(shape=build.__name__):
+                w.parse(UMIN.replace("(ite (ule x y) x y)", build(limit)))
+                with self.assertRaisesRegex(ValueError, "^result/1: expression node/depth limit$"):
+                    w.parse(UMIN.replace("(ite (ule x y) x y)", build(limit + 1)))
+        caps = w.question(w.parse(UMIN), revision(UMIN), "What are the limits?")["answer"]["profile_caps"]
+        self.assertEqual((caps["expression_nodes_per_result"], caps["expression_depth"]),
+                         (w.mm.MAX_EXPRESSION_NODES, w.mm.MAX_EXPRESSION_DEPTH))
+
     def test_profile_line_and_declarations_must_agree(self):
         # A profile-1 line keeps the profile-1 parser and its existing refusals.
         with self.assertRaisesRegex(ValueError, "unsupported word operation"):

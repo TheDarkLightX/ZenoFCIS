@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import z3
 
-from machine_code import verify2
+from machine_code import verify, verify2
 from machine_qualification import abi
 
 KERNELS = Path(__file__).resolve().parents[1] / "test-data/machine-code/kernels"
@@ -33,6 +33,19 @@ class Obligations(unittest.TestCase):
         problem, code = entry("add64-x86.json")
         result = abi.obligations(problem, code[:-1] + bytes.fromhex("c20800"))  # ret 8
         self.assertEqual((result["status"], result["obligations"]["A-01"]["status"]), ("refused", "failed"))
+
+    def test_a01_holds_the_decoder_body_limit(self):
+        # The decoder refuses a longer body first, so its result is padded here with no-ops after decoding.
+        problem, code = entry("umin-x86.json")
+        decode, limit = abi._decode, verify.MAX_BODY_INSTRUCTIONS
+        for body, status in ((limit, "passed"), (limit + 1, "failed")):
+            def padded(problem, code):
+                decoded = decode(problem, code)
+                nop = type(decoded[0])("nop", (), 0, 1)
+                return decoded[:-1] + [nop] * (body - len(decoded) + 1) + decoded[-1:]
+            with self.subTest(body=body), patch.object(abi, "_decode", padded):
+                rows = abi.obligations(problem, code)["obligations"]
+            self.assertEqual((rows["A-01"]["status"], rows["A-01"]["body_instructions"]), (status, body))
 
     def test_a_premise_narrowing_the_inputs_fails_a06(self):
         # Planted: the checker's query gains the premise x = 0, so an unsat answer would cover only part of the domain.

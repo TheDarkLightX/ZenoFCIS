@@ -38,8 +38,6 @@ KERNELS = ROOT / "test-data" / "machine-code" / "kernels"
 SCHEMA = "zeno-fcis/machine-palette/1"
 MAX_FORMS = 32
 BUDGET = {"max_candidates": 100_000, "max_checks": 128, "deadline_ms": 60_000, "solver_ms": 2000}
-BUDGET_RANGES = {"max_candidates": (1, 100_000), "max_checks": (1, 128), "deadline_ms": (1, 60_000),
-                 "solver_ms": (1, 5000)}
 PROFILE1 = ("x86_64-sysv-register/1", "rv64i-register/1")
 PROFILE2 = ("x86_64-sysv-register/2", "rv64i-register/2")
 STATUSES = ("reached-library-cost", "below-library-cost", "above-library-cost", "none-within-budget", "refused")
@@ -104,6 +102,12 @@ def _machine(name: str):
     return importlib.import_module(f"{_PACKAGE}.{name}")
 
 
+_MODEL = _machine("model")  # the machine-code tool's own limits
+# A measurement runs the tool's `search`, so its solver budget has that command's ceiling.
+BUDGET_RANGES = {"max_candidates": (1, 100_000), "max_checks": (1, 128), "deadline_ms": (1, 60_000),
+                 "solver_ms": (1, _MODEL.SOLVER_MS_CEILINGS["search"])}
+
+
 def _probe_problem(target: str, inputs: int, outputs: int, forms: list) -> dict:
     """The smallest problem of the palette's shape that declares `forms` as its grammar."""
     if target in PROFILE1:
@@ -155,8 +159,8 @@ def compare(found: dict, library_cost: dict, objective: str) -> str:
 def _cost(value, where: str) -> dict:
     _require(type(value) is dict and set(value) == {"bytes", "instructions"}, f"{where}: cost fields differ")
     _require(type(value["bytes"]) is int and 1 <= value["bytes"] <= 256, f"{where}: bytes outside 1..256")
-    _require(type(value["instructions"]) is int and 0 <= value["instructions"] <= 16,
-             f"{where}: instructions outside 0..16")
+    _require(type(value["instructions"]) is int and 0 <= value["instructions"] <= _MODEL.MAX_BODY_INSTRUCTIONS,
+             f"{where}: instructions outside 0..{_MODEL.MAX_BODY_INSTRUCTIONS}")
     return value
 
 

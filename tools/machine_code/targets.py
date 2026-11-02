@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import struct
 
-from .model import TARGETS, integer, word
+from .model import MAX_BODY_INSTRUCTIONS, TARGETS, integer, word
 from .profile2 import TARGETS as TARGETS2
 from .profile3 import TARGETS as TARGETS3
 
@@ -190,8 +190,8 @@ def encode_instruction(target: str, insn: list) -> bytes:
 
 
 def encode_program(target: str, instructions: list) -> bytes:
-    if not isinstance(instructions, list) or len(instructions) > 16:
-        raise ValueError("program exceeds16 body instructions")
+    if not isinstance(instructions, list) or len(instructions) > MAX_BODY_INSTRUCTIONS:
+        raise ValueError(f"program exceeds{MAX_BODY_INSTRUCTIONS} body instructions")
     code = b"".join(encode_instruction(target, instruction) for instruction in instructions)
     return code + (b"\xc3" if is_x86(target) else bytes.fromhex("67800000"))
 

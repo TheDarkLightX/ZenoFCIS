@@ -15,6 +15,8 @@ from pathlib import Path
 import subprocess
 import threading
 
+from .model import SOLVER_MS_CEILINGS
+
 VERSION = "1.3.3"
 # Recording replaces the global z3.Solver class for one checker call; one lock serializes every such call, so an
 # overlapping call can neither record another call's query nor restore a stale class.
@@ -57,7 +59,8 @@ def confirm(problem: dict, code: bytes, cvc5: Path, timeout_ms: int = 10_000) ->
     if version != VERSION:
         return {"status": "inconclusive", "reason": f"SecondSolverVersion:{version or 'unreadable'}",
                 "second_solver": identity}
-    verdict, recorded = recorded_check(problem, code, min(timeout_ms, 60_000))
+    limit = min(timeout_ms, SOLVER_MS_CEILINGS["second-solver"])  # one clamp for both solvers
+    verdict, recorded = recorded_check(problem, code, limit)
     result = dict(verdict, second_solver=identity)
     if verdict.get("status") != "equivalent":
         return result
@@ -65,8 +68,8 @@ def confirm(problem: dict, code: bytes, cvc5: Path, timeout_ms: int = 10_000) ->
         return dict(result, status="inconclusive", reason=f"SecondSolverQueryCount:{len(recorded)}")
     text = "(set-logic ALL)\n" + recorded[0].to_smt2()
     try:
-        answer = subprocess.run([str(cvc5), "--lang=smt2", f"--tlimit={timeout_ms}"], input=text,
-                                capture_output=True, text=True, timeout=timeout_ms / 1000 + 30)
+        answer = subprocess.run([str(cvc5), "--lang=smt2", f"--tlimit={limit}"], input=text,
+                                capture_output=True, text=True, timeout=limit / 1000 + 30)
         reply = answer.stdout.strip().splitlines()[-1] if answer.stdout.strip() else answer.stderr.strip()[:200]
     except subprocess.TimeoutExpired:
         reply = "timeout"

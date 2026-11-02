@@ -14,7 +14,7 @@ proof of the hardware ISA, native conformance, timing or an unrestricted ABI.
 """
 from __future__ import annotations
 
-from .verify import Instruction, _reg, _require
+from .verify import MAX_BODY_INSTRUCTIONS, Instruction, _reg, _require
 
 MASK = (1 << 64) - 1
 SIGN = 1 << 63
@@ -115,7 +115,7 @@ def _decode_x86(code):
             return result
         if first == 0x90:
             result.append(Instruction("nop", (), begin, 1))
-            _require(len(result) <= 16, "TooManyBodyInstructions")
+            _require(len(result) <= MAX_BODY_INSTRUCTIONS, "TooManyBodyInstructions")
             continue
         if first in (0x0F, 0x40, 0x41):
             # SETcc r/m8: no prefix for AL/CL/DL, exactly 0x40 for SIL/DIL, exactly 0x41 for R8B-R11B.
@@ -204,7 +204,7 @@ def _decode_x86(code):
             else:
                 raise ValueError("UnsupportedOpcode")
         result.append(Instruction(op, operands, begin, at - begin))
-        _require(len(result) <= 16, "TooManyBodyInstructions")
+        _require(len(result) <= MAX_BODY_INSTRUCTIONS, "TooManyBodyInstructions")
     raise ValueError("MissingTerminalReturn")
 
 
@@ -219,7 +219,7 @@ def _decode_rv64(code):
             return result
         if word == 0x00000013:
             result.append(Instruction("nop", (), at, 4))
-            _require(len(result) <= 16, "TooManyBodyInstructions")
+            _require(len(result) <= MAX_BODY_INSTRUCTIONS, "TooManyBodyInstructions")
             continue
         opcode = word & 0x7F
         _require(opcode in (0x33, 0x13), "UnsupportedOpcode")
@@ -241,7 +241,7 @@ def _decode_rv64(code):
             _require((funct3, word >> 26) in shapes, "UnsupportedShiftEncoding")
             op, operands = shapes[(funct3, word >> 26)], (dst, a, (word >> 20) & 63)
         result.append(Instruction(op, operands, at, 4))
-        _require(len(result) <= 16, "TooManyBodyInstructions")
+        _require(len(result) <= MAX_BODY_INSTRUCTIONS, "TooManyBodyInstructions")
     raise ValueError("MissingTerminalReturn")
 
 
@@ -640,12 +640,13 @@ def machine_smt(z, target, instructions, registers, flags, context):
 def check(problem, code, timeout_ms=1000):
     """Refute a full-64 mismatch on any result, including arbitrary entry registers and flags."""
     try:
+        from .model import MAX_SOLVER_MS
         from .profile2 import validate_problem
     except ImportError:
         return {"status": "inconclusive", "reason": "ProblemValidatorUnavailable"}
     try:
         p = validate_problem(problem)
-        _require(type(timeout_ms) is int and 1 <= timeout_ms <= 60000, "TimeoutMustBe1To60000Ms")
+        _require(type(timeout_ms) is int and 1 <= timeout_ms <= MAX_SOLVER_MS, "TimeoutMustBe1To60000Ms")
         target = p["target"]
         _palette(target, p["grammar"])
         instructions = decode(target, code)

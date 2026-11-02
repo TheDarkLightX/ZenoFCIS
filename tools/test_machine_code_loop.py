@@ -314,5 +314,129 @@ class MachineLoopTests(unittest.TestCase):
         self.assertEqual(json.loads(output.getvalue())["status"], "no-checked-candidate")
 
 
+SOLVER_TIMEOUT = r"solver timeout must be an integer in \[1,{}\]"
+
+
+def _tree(nodes, leaf):
+    """An expression of exactly `nodes` nodes and depth about log2(nodes)."""
+    if nodes == 1:
+        return leaf
+    if nodes == 2:
+        return ["not", leaf]
+    left = (nodes - 1) // 2
+    return ["add", _tree(left, leaf), _tree(nodes - 1 - left, leaf)]
+
+
+def _chain(depth, leaf):
+    """An expression whose deepest node is at `depth` (the root is at depth 0)."""
+    return leaf if depth == 0 else ["not", _chain(depth - 1, leaf)]
+
+
+def _entry(relative):
+    return json.loads((ROOT / "test-data/machine-code" / relative).read_text())
+
+
+class LimitTables(unittest.TestCase):
+    """Each limit named in model.py and verify.py is the one every site enforces, at the limit and one past it."""
+
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix="zeno-machine-limits-")
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.problem_path = ROOT / "test-data/machine-code/add64-x86.json"
+        self.problem = model.read_json(self.problem_path)
+        self.profiles = (self.problem, _entry("kernels/umin-x86.json")["problem"],
+                         _entry("memory-kernels/load-add-store-x86.json")["problem"])
+
+    def test_the_checker_and_proposal_body_limits_are_equal(self):
+        from machine_code import verify
+        self.assertEqual(verify.MAX_BODY_INSTRUCTIONS, model.MAX_BODY_INSTRUCTIONS)
+
+    def test_one_body_instruction_past_the_limit_is_refused_by_every_decoder_and_validator(self):
+        from machine_code import profile2, profile3, verify, verify2, verify3
+        limit = model.MAX_BODY_INSTRUCTIONS
+        for checker, names in ((verify, model.TARGETS), (verify2, profile2.TARGETS), (verify3, profile3.TARGETS)):
+            for target in names:
+                # A no-op and an ordinary instruction reach different decoder sites.
+                forms = [["nop"], ["mov", "rax", "rdi"] if target.startswith("x86") else ["addi", "a0", "a0", 1]]
+                for form in forms:
+                    with self.subTest(target=target, form=form):
+                        one, ret = targets.encode_instruction(target, form), targets.encode_program(target, [])
+                        self.assertEqual(targets.encode_program(target, [form] * limit), one * limit + ret)
+                        self.assertEqual(len(checker.decode(target, one * limit + ret)), limit + 1)
+                        with self.assertRaisesRegex(ValueError, "^TooManyBodyInstructions$"):
+                            checker.decode(target, one * (limit + 1) + ret)
+                        with self.assertRaisesRegex(ValueError, "body instructions"):
+                            targets.encode_program(target, [form] * (limit + 1))
+        session._cost({"bytes": 1, "instructions": limit})
+        with self.assertRaisesRegex(ValueError, "receipt instructions"):
+            session._cost({"bytes": 1, "instructions": limit + 1})
+        for problem in self.profiles:
+            with self.subTest(schema=problem["schema"]):
+                session._validated(dict(problem, max_instructions=limit))
+                with self.assertRaisesRegex(ValueError, "max_instructions"):
+                    session._validated(dict(problem, max_instructions=limit + 1))
+
+    def test_expression_node_and_depth_limits_hold_in_every_profile(self):
+        x = ["input", "x"]
+        place = (lambda p, e: dict(p, expression=e), lambda p, e: dict(p, outputs=[e]),
+                 lambda p, e: dict(p, memory={"p": [e]}))
+        for problem, put in zip(self.profiles, place):
+            for build, limit in ((_tree, model.MAX_EXPRESSION_NODES), (_chain, model.MAX_EXPRESSION_DEPTH)):
+                with self.subTest(schema=problem["schema"], shape=build.__name__):
+                    session._validated(put(problem, build(limit, x)))
+                    with self.assertRaisesRegex(ValueError, "depth/node/shape"):
+                        session._validated(put(problem, build(limit + 1, x)))
+
+    def ceiling(self, call, ceiling, reason=SOLVER_TIMEOUT):
+        """`call(ceiling)` is accepted and `call(ceiling + 1)` is refused for its time limit."""
+        with self.assertRaisesRegex(ValueError, reason.format(ceiling)):
+            call(ceiling + 1)
+        return call(ceiling)
+
+    def test_every_command_keeps_its_solver_ceiling_from_the_table(self):
+        from machine_code import library, realize, verify, verify2, verify3
+        table = model.SOLVER_MS_CEILINGS
+        self.assertEqual(max(table.values()), model.MAX_SOLVER_MS)
+        directory, artifact = self.root / "session", self.root / "artifact"
+        session.open_session(self.problem_path, directory)
+        proposal = self.root / "proposal.json"
+        proposal.write_bytes(model.canonical({"schema": "zeno-fcis/machine-proposal/1", "code_hex": "488d0437c3",
+                             "provenance": {"kind": "human", "name": "limits-test", "note": "lea rax, [rdi+rsi]"}}))
+        self.assertEqual(self.ceiling(lambda ms: session.submit(directory, proposal, ms)["status"],
+                                      table["candidate"]), "equivalent")
+        self.assertEqual(self.ceiling(lambda ms: session.resume(directory, ms)["status"], table["resume"]), "replayed")
+        # emit rechecks through resume, so it has resume's ceiling.
+        self.assertEqual(self.ceiling(lambda ms: session.emit(directory, artifact, ms)["status"], table["resume"]),
+                         "emitted")
+        probes = {
+            "search": (lambda ms: session.search(directory, max_candidates=1, timeout_ms=ms), "checked-candidate"),
+            "split-search": (lambda ms: session.split_search(directory, max_candidates=1, timeout_ms=ms),
+                             "not-applicable"),
+            "replay": (lambda ms: session.replay_artifact(artifact, ms), "replayed"),
+            "realize": (lambda ms: realize.realize(self.problem, 0, timeout_ms=ms), "unrealizable"),
+            "realize --split-ms": (lambda ms: realize.realize(self.problem, 0, split_ms=ms), "unrealizable"),
+        }
+        reasons = {"realize --split-ms": r"split probe must be an integer in \[1,{}\]"}
+        for command, (probe, status) in probes.items():
+            with self.subTest(command=command):
+                self.assertEqual(self.ceiling(probe, table[command], reasons.get(command, SOLVER_TIMEOUT))["status"],
+                                 status)
+        # library add replays through replay, so it has replay's ceiling.
+        added = self.ceiling(lambda ms: library.entry(artifact, "add64-x86", "Limits test.", "proposal", ms),
+                             table["replay"])
+        self.assertEqual(added["cost"], {"bytes": 5, "instructions": 1})
+        kernels = ((verify, self.problem, bytes.fromhex("488d0437c3")),
+                   (verify2, *library._validate(_entry("kernels/umin-x86.json"))),
+                   (verify3, *library._validate(_entry("memory-kernels/load-add-store-x86.json"))))
+        for checker, problem, code in kernels:
+            with self.subTest(checker=checker.__name__):
+                self.assertEqual(checker.check(problem, code, table["check"])["status"], "equivalent")
+                self.assertEqual(checker.check(problem, code, table["check"] + 1),
+                                 {"status": "refused", "reason": "TimeoutMustBe1To60000Ms"})
+        self.assertEqual(set(probes) | {"candidate", "resume", "check", "second-solver"}, set(table),
+                         "every command in the table has a probe here or in test_machine_code_second_solver.py")
+
+
 if __name__ == "__main__":
     unittest.main()

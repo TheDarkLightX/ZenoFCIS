@@ -16,7 +16,8 @@ ISA, of the disjointness assumption, of native conformance or timing.
 from __future__ import annotations
 
 from . import profile3, verify2
-from .verify import Instruction, _reg, _require
+from .model import MAX_SOLVER_MS
+from .verify import MAX_BODY_INSTRUCTIONS, Instruction, _reg, _require
 
 MASK = (1 << 64) - 1
 X86, RV64 = profile3.TARGETS
@@ -102,7 +103,7 @@ def decode(target, code):
         ins = memory or _register_form(target, code, at)
         result.append(ins)
         at += ins.size
-        _require(len(result) <= 16, "TooManyBodyInstructions")
+        _require(len(result) <= MAX_BODY_INSTRUCTIONS, "TooManyBodyInstructions")
     raise ValueError("MissingTerminalReturn")
 
 
@@ -236,7 +237,7 @@ def check(problem, code, timeout_ms=1000):
     """Refute a mismatch on any result or read-write region word over every admitted entry state."""
     try:
         p = profile3.validate_problem(problem)
-        _require(type(timeout_ms) is int and 1 <= timeout_ms <= 60000, "TimeoutMustBe1To60000Ms")
+        _require(type(timeout_ms) is int and 1 <= timeout_ms <= MAX_SOLVER_MS, "TimeoutMustBe1To60000Ms")
         _palette(p)
         instructions = decode(p["target"], code)
         _require(len(instructions) - 1 <= p["max_instructions"], "ProblemInstructionBound")

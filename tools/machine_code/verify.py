@@ -16,6 +16,11 @@ _XREG = {0: "rax", 1: "rcx", 2: "rdx", 6: "rsi", 7: "rdi",
 _RREG = {0: "zero", 5: "t0", 6: "t1", 10: "a0", 11: "a1"}
 _SCRATCH = {X86: ("rax", "rcx", "rdx", "r8", "r9", "r10", "r11"),
             RV64: ("t0", "t1")}
+# Body instructions in one admitted kernel, the final return not counted; verify2 and verify3 import it. Chosen in 2.7
+# to bound search and query size; not measured; raising it needs a new problem profile. The proposal side keeps its
+# own copy (`model.MAX_BODY_INSTRUCTIONS`); the decoders do not take this limit from it, and a test checks that the
+# two are equal. The refusal reason TooManyBodyInstructions names no number.
+MAX_BODY_INSTRUCTIONS = 16
 
 
 def _require(condition, reason):
@@ -101,7 +106,7 @@ def _decode_x86(code):
             return result
         if first == 0x90:
             result.append(Instruction("nop", (), begin, 1))
-            _require(len(result) <= 16, "TooManyBodyInstructions")
+            _require(len(result) <= MAX_BODY_INSTRUCTIONS, "TooManyBodyInstructions")
             continue
         _require(0x48 <= first <= 0x4F, "UnsupportedPrefixOrOpcode")
         rex_r, rex_x, rex_b = (first >> 2) & 1, (first >> 1) & 1, first & 1
@@ -148,7 +153,7 @@ def _decode_x86(code):
         else:
             raise ValueError("UnsupportedOpcode")
         result.append(Instruction(op, operands, begin, at - begin))
-        _require(len(result) <= 16, "TooManyBodyInstructions")
+        _require(len(result) <= MAX_BODY_INSTRUCTIONS, "TooManyBodyInstructions")
     raise ValueError("MissingTerminalReturn")
 
 
@@ -163,7 +168,7 @@ def _decode_rv64(code):
             return result
         if word == 0x00000013:
             result.append(Instruction("nop", (), at, 4))
-            _require(len(result) <= 16, "TooManyBodyInstructions")
+            _require(len(result) <= MAX_BODY_INSTRUCTIONS, "TooManyBodyInstructions")
             continue
         opcode = word & 0x7F
         _require(opcode in (0x33, 0x13), "UnsupportedOpcode")
@@ -189,7 +194,7 @@ def _decode_rv64(code):
         else:
             raise ValueError("UnsupportedImmediateInstruction")
         result.append(Instruction(op, operands, at, 4))
-        _require(len(result) <= 16, "TooManyBodyInstructions")
+        _require(len(result) <= MAX_BODY_INSTRUCTIONS, "TooManyBodyInstructions")
     raise ValueError("MissingTerminalReturn")
 
 
@@ -343,12 +348,12 @@ def _machine_smt(z, target, instructions, inputs, scratch):
 def check(problem, code, timeout_ms=1000):
     """Refute a full-64 mismatch, including arbitrary entry scratch state."""
     try:
-        from .model import validate_problem
+        from .model import MAX_SOLVER_MS, validate_problem
     except ImportError:
         return {"status": "inconclusive", "reason": "ProblemValidatorUnavailable"}
     try:
         p = validate_problem(problem)
-        _require(type(timeout_ms) is int and 1 <= timeout_ms <= 60000, "TimeoutMustBe1To60000Ms")
+        _require(type(timeout_ms) is int and 1 <= timeout_ms <= MAX_SOLVER_MS, "TimeoutMustBe1To60000Ms")
         _palette(p["target"], p["grammar"])
         instructions = decode(p["target"], code)
         _require(len(instructions) - 1 <= p["max_instructions"], "ProblemInstructionBound")

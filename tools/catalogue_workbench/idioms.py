@@ -104,8 +104,8 @@ def _syllabus_ids() -> frozenset:
 
 def _expression(node, inputs, placeholders, used, depth=0) -> None:
     """Check one expression of the closed vocabulary; record used inputs and placeholders in `used`."""
-    _require(depth <= 16 and type(node) is list and len(node) >= 2 and type(node[0]) is str,
-             "expression must be a nonempty array of depth at most 16")
+    _require(depth <= model.MAX_EXPRESSION_DEPTH and type(node) is list and len(node) >= 2 and type(node[0]) is str,
+             f"expression must be a nonempty array of depth at most {model.MAX_EXPRESSION_DEPTH}")
     op = node[0]
     if op == "input":
         _require(len(node) == 2 and type(node[1]) is str and node[1] in inputs, "input must name a declared input")

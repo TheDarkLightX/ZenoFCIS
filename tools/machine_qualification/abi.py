@@ -163,10 +163,12 @@ def obligations(problem: dict, code: bytes, timeout_ms: int = 5000) -> dict:
     memory = _memory(problem)
     profile = (REGION_PROFILES if memory else PROFILES)[family]
     rows = {}
-    # A-01: the whole callable decodes in the closed decoder and ends in the profile's exact return.
+    # A-01: the whole callable decodes in the closed decoder and ends in the profile's exact return, within the
+    # decoder's own body limit.
     try:
         decoded = _decode(problem, code)
-        ok = (code.endswith(RETURN[family]) and decoded[-1].op == "ret" and len(decoded) - 1 <= 16
+        ok = (code.endswith(RETURN[family]) and decoded[-1].op == "ret"
+              and len(decoded) - 1 <= _module("verify").MAX_BODY_INSTRUCTIONS
               and all(ins.op != "ret" for ins in decoded[:-1]))
         rows["A-01"] = {"status": "passed" if ok else "failed", "evidence": "closed decoder",
                         "body_instructions": len(decoded) - 1, "return": RETURN[family].hex()}

@@ -52,7 +52,7 @@ X86_REGS = tuple(targets.X86)
 RV1_REGS = tuple(targets.RV)
 RV2_REGS = tuple(targets.RV2)
 CONDITIONS = tuple(targets.CONDITIONS)
-MAX_BODY = 16
+MAX_BODY = model.MAX_BODY_INSTRUCTIONS  # programs are drawn through the proposal encoder
 WALL_BUDGET_S = 0.5
 
 

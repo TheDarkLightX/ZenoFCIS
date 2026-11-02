@@ -201,6 +201,20 @@ class Specialization(unittest.TestCase):
         forms = [i.form() for i in verify2.decode(problem["target"], bytes.fromhex(result["code_hex"]))[:-1]]
         self.assertEqual([form[0] for form in forms], ["add", "sltu"])
 
+    def test_a_rewrite_past_the_body_limit_is_refused_with_its_own_reason(self):
+        problem, code = kernel("add128-x86")
+        fixed = specialize.parse_fixes(problem, ["a_hi=0"])
+        limit = model.MAX_BODY_INSTRUCTIONS
+        for count in (limit, limit + 1):
+            with self.subTest(count=count), mock.patch.object(specialize, "_zero_idioms",
+                                                              lambda target, forms: [["nop"]] * count):
+                if count > limit:
+                    with self.assertRaisesRegex(ValueError, "^SpecializedKernelExceeds16Instructions$"):
+                        specialize.specialize_kernel(problem, code, fixed, len(problem["outputs"]))
+                else:
+                    rewrite = specialize.specialize_kernel(problem, code, fixed, len(problem["outputs"]))
+                    self.assertEqual(len(rewrite["forms"]), limit)
+
     def test_problem_identities_simplify_exactly(self):
         x = ["input", "x"]
         cases = [(["add", x, ["const", "0"]], x), (["mul", ["const", "1"], x], x), (["and", x, ["const", "0"]], ["const", "0"]),

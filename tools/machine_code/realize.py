@@ -24,7 +24,7 @@ from __future__ import annotations
 import time
 
 from . import profile2, profile3
-from .model import canonical, digest, integer, read_json
+from .model import SOLVER_MS_CEILINGS, canonical, digest, integer, read_json
 from .targets import encode_instruction, encode_program
 
 SCHEMA = "zeno-fcis/machine-realize/1"
@@ -519,13 +519,13 @@ def realize(problem, bound=None, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadlin
         raise ValueError("realize supports profiles 1, 2 and 3 only")
     if bound is not None:
         integer(bound, 0, 1 << 16, "cost bound")
-    integer(timeout_ms, 1, 60_000, "solver timeout")
+    integer(timeout_ms, 1, SOLVER_MS_CEILINGS["realize"], "solver timeout")
     integer(max_rounds, 1, 1024, "round budget")
     integer(deadline_ms, 1, 3_600_000, "deadline")
     integer(groups, 1, 32, "groups per slot")
     integer(workers, 1, 4, "worker processes")
     if split_ms is not None:
-        integer(split_ms, 1, 60_000, "split probe")
+        integer(split_ms, 1, SOLVER_MS_CEILINGS["realize --split-ms"], "split probe")
     partitioned = groups > 1 or split_ms is not None
     began, deadline = time.monotonic(), time.time() + deadline_ms / 1000
     asked, excluded, empty = _lengths(problem, bound)

@@ -14,7 +14,8 @@ import json
 import re
 
 from . import profile2
-from .model import MAX_JSON_BYTES, canonical, integer
+from .model import (MAX_BODY_INSTRUCTIONS, MAX_EXPRESSION_DEPTH, MAX_EXPRESSION_NODES, MAX_JSON_BYTES, canonical,
+                    integer)
 
 SCHEMA = "zeno-fcis/machine-problem/3"
 TARGETS = ("x86_64-sysv-memory/3", "rv64i-memory/3")
@@ -40,7 +41,7 @@ def registers(problem: dict) -> tuple[dict, dict]:
 
 def _lift(expr, regions: dict, depth=0):
     """Replace each ["initial", REGION, INDEX] by an input reference, checking the region word exists."""
-    if depth > 16 or not isinstance(expr, list) or not expr:
+    if depth > MAX_EXPRESSION_DEPTH or not isinstance(expr, list) or not expr:
         raise ValueError("expression exceeds its depth/node/shape profile")
     if expr[0] == "initial":
         if (len(expr) != 3 or type(expr[1]) is not str or expr[1] not in regions or type(expr[2]) is not int
@@ -85,7 +86,7 @@ def validate_problem(problem: dict) -> dict:
         raise ValueError("inputs are distinct lowercase names that no region uses")
     if len(inputs) + len(words) > len(ARGUMENTS[problem["target"]]):
         raise ValueError("word inputs and region bases together take at most six argument registers")
-    integer(problem["max_instructions"], 0, 16, "max_instructions")
+    integer(problem["max_instructions"], 0, MAX_BODY_INSTRUCTIONS, "max_instructions")
     if problem["objective"] not in ("bytes", "instructions"):
         raise ValueError("objective must be bytes or instructions")
     grammar = problem["grammar"]
@@ -108,7 +109,7 @@ def validate_problem(problem: dict) -> dict:
             raise ValueError("memory gives one expression for every word of its region")
         expressions += memory[name]
     for expr in expressions:
-        if profile2._nodes(_lift(expr, words), names) > 64:
+        if profile2._nodes(_lift(expr, words), names) > MAX_EXPRESSION_NODES:
             raise ValueError("expression exceeds its depth/node/shape profile")
     if len(canonical(problem)) > MAX_JSON_BYTES:
         raise ValueError("problem exceeds its encoded byte profile")

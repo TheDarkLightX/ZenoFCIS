@@ -18,12 +18,17 @@ import sys
 import time
 
 from . import footprint, profile2, profile3
-from .model import MASK, canonical, digest, evaluate, integer, read_json, validate_problem
+from .model import (MASK, MAX_BODY_INSTRUCTIONS, SOLVER_MS_CEILINGS, canonical, digest, evaluate, integer, read_json,
+                    validate_problem)
 from .targets import assembly_source, elf_object, encode_instruction, encode_program
 
 MAX_EVENTS = 256
 MAX_SESSION_BYTES = 8 << 20
 MAX_LEDGER_BYTES = 2 << 20
+# Concrete states from earlier counterexamples that search and split search keep as filters, beside the fixed seed
+# states; when there are more, the most recent are kept (`_retain`). Chosen in 2.7 with no recorded reason and not
+# measured. It bounds filtering work and changes only how many candidates reach the checker, never a verdict.
+MAX_RETAINED_COUNTEREXAMPLES = 64
 ASSURANCE = "SMT check under the registered ISA model, not a kernel proof or deployment grant"
 
 
@@ -31,7 +36,7 @@ def _cost(cost):
     if not isinstance(cost, dict) or set(cost) != {"bytes", "instructions"}:
         raise ValueError("invalid receipt or artifact cost")
     integer(cost["bytes"], 1, 256, "receipt bytes")
-    integer(cost["instructions"], 0, 16, "receipt instructions")
+    integer(cost["instructions"], 0, MAX_BODY_INSTRUCTIONS, "receipt instructions")
 
 
 def _receipt(receipt):
@@ -285,7 +290,7 @@ def _record(directory, problem, manifest, events, proposal, timeout_ms):
 
 
 def submit(directory: Path, proposal_path: Path, timeout_ms=1000) -> dict:
-    integer(timeout_ms, 1, 5000, "solver timeout")
+    integer(timeout_ms, 1, SOLVER_MS_CEILINGS["candidate"], "solver timeout")
     proposal = read_json(proposal_path)
     with _locked(directory):
         problem, manifest, events = _load(directory)
@@ -293,7 +298,7 @@ def submit(directory: Path, proposal_path: Path, timeout_ms=1000) -> dict:
 
 
 def resume(directory: Path, timeout_ms=1000) -> dict:
-    integer(timeout_ms, 1, 5000, "solver timeout")
+    integer(timeout_ms, 1, SOLVER_MS_CEILINGS["resume"], "solver timeout")
     problem, _, events = _load(directory)
     check = _checker(problem).check
     best = _best(directory, problem, events)
@@ -412,10 +417,16 @@ def _retained(directory, problem, events):
     return states
 
 
+def _retain(witnesses, seeds):
+    """The first `seeds` filter states, then at most MAX_RETAINED_COUNTEREXAMPLES of the rest, the most recent kept."""
+    rest = witnesses[seeds:]
+    return witnesses[:seeds] + rest[max(0, len(rest) - MAX_RETAINED_COUNTEREXAMPLES):]
+
+
 def _filters(directory, problem, events):
-    """Seed states plus at most 64 states retained from earlier counterexamples, the most recent kept."""
+    """Seed states plus the states retained from earlier counterexamples (`_retain`)."""
     seeds = _seeds(problem)
-    return seeds, seeds + _retained(directory, problem, events)[-64:]
+    return seeds, _retain(seeds + _retained(directory, problem, events), len(seeds))
 
 
 def _witness(problem, verification):
@@ -437,7 +448,7 @@ def search(directory: Path, max_candidates=10_000, max_checks=64, deadline_ms=50
     integer(max_candidates, 1, 100_000, "candidate budget")
     integer(max_checks, 1, 128, "checker budget")
     integer(deadline_ms, 1, 60_000, "deadline")
-    integer(timeout_ms, 1, 5000, "solver timeout")
+    integer(timeout_ms, 1, SOLVER_MS_CEILINGS["search"], "solver timeout")
     began = time.monotonic(); proposed = 0; checks = 0; filtered = 0; pruned = 0; stopped = "grammar-exhausted"
     verdicts = []; current_checks = {}
     with _locked(directory):
@@ -507,8 +518,7 @@ def search(directory: Path, max_candidates=10_000, max_checks=64, deadline_ms=50
                 verdicts.append({"sequence": result["sequence"], "status": result["status"]})
                 verification = result["verification"]
                 if result["status"] == "counterexample":
-                    witnesses.append(_witness(problem, verification))
-                    witnesses = witnesses[:seeds] + witnesses[seeds - 64:] if len(witnesses) > 64 else witnesses
+                    witnesses = _retain(witnesses + [_witness(problem, verification)], seeds)
             if stopped != "grammar-exhausted":
                 break
         best = _best(directory, problem, events)
@@ -585,7 +595,7 @@ def split_search(directory: Path, max_candidates=10_000, max_checks=64, deadline
     integer(max_candidates, 1, 100_000, "candidate budget")
     integer(max_checks, 1, 128, "checker budget")
     integer(deadline_ms, 1, 60_000, "deadline")
-    integer(timeout_ms, 1, 5000, "solver timeout")
+    integer(timeout_ms, 1, SOLVER_MS_CEILINGS["split-search"], "solver timeout")
     began = time.monotonic(); proposed = 0; checks = 0; joins = 0; stopped = "grammar-exhausted"; found = None
     verdicts = []
     with _locked(directory):
@@ -653,7 +663,8 @@ def split_search(directory: Path, max_candidates=10_000, max_checks=64, deadline
                     if result["status"] == "equivalent":
                         found = result; break
                     if result["status"] == "counterexample":
-                        witnesses.append(_witness(problem, result["verification"]))
+                        witnesses = _retain(witnesses + [_witness(problem, result["verification"])],
+                                            len(seed_states))
                         for j in (0, 1):
                             parts[j][:] = [c for c in parts[j] if all(_agrees_on(problem, code_of(c), w, (j,))
                                                                       for w in witnesses[-1:])]
@@ -694,7 +705,7 @@ def emit(directory: Path, output: Path, timeout_ms=1000):
 
 
 def replay_artifact(directory: Path, timeout_ms=1000):
-    integer(timeout_ms, 1, 5000, "solver timeout")
+    integer(timeout_ms, 1, SOLVER_MS_CEILINGS["replay"], "solver timeout")
     if directory.is_symlink() or not directory.is_dir():
         raise ValueError("artifact must be a non-symlink directory")
     manifest = read_json(directory / "manifest.json")

@@ -82,14 +82,19 @@ RESULTS = ("no-program-below", "cheaper-kernel", "unknown", "unreplayed", "repla
 CLAIMS = ("no-program-below", "cheaper-kernel")
 DEFECTS = ("replay-failed", "recheck-failed")
 REALIZE_EXITS = {"unrealizable": 0, "realizable": 0, "inconclusive": 2, "refused": 65}
-MAX_LENGTH = 16  # the problem validator's instruction bound
-REPLAY_READ_LIMIT = 65_536  # the realize command reads --problem and --replay files of at most this many bytes
-RECHECK_MS = 5000  # the session and artifact commands accept at most 5 s per check
+_MODEL = palettes._machine("model")  # the machine-code tool's own limits
+MAX_LENGTH = _MODEL.MAX_BODY_INSTRUCTIONS  # the problem validator's instruction bound
+# The library route's candidate and emit steps (emit rechecks through resume) take at most this many milliseconds per
+# check; library add replays through replay, which allows more. One solver limit serves all three steps.
+RECHECK_MS = min(_MODEL.SOLVER_MS_CEILINGS[command] for command in ("candidate", "resume", "replay"))
 PROCESS_MARGIN_S = 120  # query building and process start-up beyond realize's own deadline
 MIN_START_S = 1.0  # a query is started only with at least this much of the global budget left
-LIMITS = {"jobs": (1, 64), "deadline_ms": (1, 3_600_000), "solver_ms": (1, 60_000), "workers": (1, 4),
-          "groups": (1, 32), "split_ms": (1, 60_000), "max_rounds": (1, 1024), "budget_s": (1, 604_800),
-          "replay_solver_ms": (1, 60_000), "memory_gib": (1, 256)}
+# solver_ms and split_ms go to realize; replay_solver_ms to realize --replay and library check, whose rechecks the
+# independent checkers bound.
+_CEILINGS = _MODEL.SOLVER_MS_CEILINGS
+LIMITS = {"jobs": (1, 64), "deadline_ms": (1, 3_600_000), "solver_ms": (1, _CEILINGS["realize"]), "workers": (1, 4),
+          "groups": (1, 32), "split_ms": (1, _CEILINGS["realize --split-ms"]), "max_rounds": (1, 1024),
+          "budget_s": (1, 604_800), "replay_solver_ms": (1, _CEILINGS["check"]), "memory_gib": (1, 256)}
 SCOPE = ("Each row asks whether a program whose cost on the kernel's objective is below the library kernel's "
          "recorded cost exists in one palette, within the query's instruction bound, under the registered ISA model. "
          "A 'no program below' statement rests on a realize record whose every asked length is unsat and which "
@@ -360,9 +365,10 @@ def replay(problem_path: Path, record_path: Path, solver_ms: int, memory_gib: in
     """`realize --replay` on one record, with the verdict and the tool's answer; written to `destination` if given."""
     problem_path, record_path = Path(problem_path).resolve(), Path(record_path).resolve()  # the child runs in ROOT
     size = record_path.stat().st_size if record_path.is_file() else 0
-    if size > REPLAY_READ_LIMIT:
+    limit = palettes._machine("realize").MAX_RECORD_BYTES  # what `realize --replay` reads
+    if size > limit:
         result = {"status": None, "exit": None, "verdict": "too-large", "seconds": 0.0,
-                  "reason": f"the record is {size} bytes; the realize command reads at most {REPLAY_READ_LIMIT}"}
+                  "reason": f"the record is {size} bytes; the realize command reads at most {limit}"}
     else:
         timeout = _replay_queries(record_path) * (solver_ms / 1000 + 5) + PROCESS_MARGIN_S
         status, parsed, seconds, err = _process(

@@ -659,6 +659,13 @@ on each failing entry. An empty library, a stray file, a misnamed entry or an
 unknown field fails. `add` imports only an emitted artifact that replays here,
 and never replaces an existing entry (exit 65).
 
+`--solver-ms` bounds each solver check. `check`, `add`, `replay` and `realize`
+accept 1 to 60,000 ms, as the independent checkers do; the session commands
+`candidate`, `resume`, `emit`, `search` and `split-search` accept 1 to 5,000 ms.
+Both values are set in one table, `SOLVER_MS_CEILINGS` in
+`tools/machine_code/model.py`, next to the body-instruction and expression
+limits.
+
 <a id="dominated-entries"></a>**Dominated entries.** The `check` report also
 lists, under `dominated`, each dominated entry with the entries that dominate
 it, and states the rule in `dominance_scope`.

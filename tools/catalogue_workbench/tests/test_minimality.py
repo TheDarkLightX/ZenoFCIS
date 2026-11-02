@@ -288,10 +288,22 @@ class KnownAnswers(unittest.TestCase):
         source = self.out / "queries" / UMIN / SELECT
         with tempfile.TemporaryDirectory() as folder:
             padded = Path(folder) / "large.json"
-            padded.write_bytes((source / "realize.json").read_bytes() + b" " * minimality.REPLAY_READ_LIMIT)
+            padded.write_bytes((source / "realize.json").read_bytes()
+                               + b" " * palettes._machine("realize").MAX_RECORD_BYTES)
             answer = minimality.replay(source / "problem.json", padded, QUERY_MS)
         self.assertEqual(answer["verdict"], "too-large")
         self.assertEqual(minimality.result_of(dict(self.rows[(UMIN, SELECT)], replay=answer)), "unreplayed")
+
+    def test_a_record_over_64_kib_that_realize_reads_is_replayed(self):
+        """A partitioned record can outgrow 64 KiB; the driver replays any record `realize --replay` reads."""
+        source = self.out / "queries" / UMIN / SELECT
+        with tempfile.TemporaryDirectory() as folder:
+            padded = Path(folder) / "partitioned-size.json"
+            padded.write_bytes((source / "realize.json").read_bytes() + b" " * (100 << 10))
+            size = padded.stat().st_size
+            answer = minimality.replay(source / "problem.json", padded, QUERY_MS)
+        self.assertGreater(size, 65_536)
+        self.assertEqual(answer["verdict"], "replayed", answer)
 
     def test_a_candidate_not_below_the_bound_fails_the_library_route(self):
         """Planted: a forged realize candidate that is the library kernel itself, 11 bytes against a bound of 11."""
@@ -527,6 +539,16 @@ class Arguments(unittest.TestCase):
         self.assertEqual((rows[minimality.KERNEL_GRAMMAR]["max_instructions"],
                           rows[minimality.KERNEL_GRAMMAR]["length_bound_limits_claim"]), (9, False))
         self.assertEqual((rows[SELECT]["max_instructions"], rows[SELECT]["length_bound_limits_claim"]), (3, False))
+
+
+class LengthBound(unittest.TestCase):
+    def test_cost_closed_lengths_stop_at_the_problem_validator_bound(self):
+        """With one-byte forms and a bound the cost never reaches, the lengths stop at the body limit, open."""
+        umin = palettes.read_json(minimality.KERNELS / f"{UMIN}.json")
+        problem = dict(umin["problem"], grammar=[["nop"]], max_instructions=1)
+        bounded, closed = minimality._length_bound(problem, 255, "cost-closed")
+        self.assertEqual((bounded["max_instructions"], closed),
+                         (palettes._machine("model").MAX_BODY_INSTRUCTIONS, False))
 
 
 class LibraryPlan(unittest.TestCase):

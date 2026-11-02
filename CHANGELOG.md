@@ -6,6 +6,15 @@ embedded in ZenoFCIS values.
 
 ## Unreleased: 2.8.0 development
 
+- Machine-code `replay` and `library add` now accept the per-check solver limit
+  that `library check` accepts, up to 60,000 ms; before, they refused more than
+  5,000 ms. The session commands keep 5,000 ms, and `second-solver` now clamps
+  the cvc5 time limit as it clamps Z3's. The body-instruction, expression and
+  solver limits are each defined once, in `tools/machine_code/model.py` (the
+  decoders keep their own body limit, tested equal), with no value changed.
+  Search and split search now keep the seed states plus the 64 most recent
+  counterexample states, as the session filter does; this changes only how
+  many candidates reach the checker.
 - Add the experimental [catalogue workbench](docs/CATALOGUE_WORKBENCH_28.md)
   (`tools/catalogue_workbench/`): ZAL-routed bounded composition search for
   four registered finite goals, independent whole-domain checking, pruning

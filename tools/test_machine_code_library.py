@@ -118,6 +118,21 @@ class KernelLibrary(unittest.TestCase):
                                "--route", value["route"]]), 65)
         self.assertEqual((directory / "add128-x86.json").read_bytes(), (KERNELS / "add128-x86.json").read_bytes())
 
+    def test_add_and_replay_accept_the_solver_limit_library_check_accepts(self):
+        artifact, value = self.emitted("umin-x86")
+        directory = self.root / "library"
+        directory.mkdir()
+        args = ["--artifact", str(artifact), "--dir", str(directory), "--name", value["name"], "--summary",
+                value["summary"], "--route", value["route"]]
+        limit = model.SOLVER_MS_CEILINGS["check"]
+        self.assertEqual(main(["replay", "--artifact", str(artifact), "--solver-ms", str(limit + 1)]), 65)
+        self.assertEqual(main(["library", "add", *args, "--solver-ms", str(limit + 1)]), 65)
+        self.assertEqual(list(directory.iterdir()), [])
+        self.assertEqual(main(["replay", "--artifact", str(artifact), "--solver-ms", str(limit)]), 0)
+        self.assertEqual(main(["library", "add", *args, "--solver-ms", "20000"]), 0)
+        self.assertEqual(main(["library", "check", "--dir", str(directory), "--solver-ms", "20000"]), 0)
+        self.assertEqual((directory / "umin-x86.json").read_bytes(), (KERNELS / "umin-x86.json").read_bytes())
+
     def test_add_refuses_an_artifact_that_does_not_replay(self):
         artifact, value = self.emitted("sub128-x86")
         code = bytearray((artifact / "kernel.bin").read_bytes())

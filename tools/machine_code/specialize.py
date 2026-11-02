@@ -21,7 +21,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from . import profile2, verify2
-from .model import MASK, canonical, digest, read_json, word
+from .model import MASK, MAX_BODY_INSTRUCTIONS, canonical, digest, read_json, word
 from .targets import encode_program
 from .verify import Instruction
 
@@ -602,7 +602,7 @@ def specialize_kernel(problem: dict, code: bytes, fixed: dict, results: int) -> 
         live = (live - set(writes)) | set(reads)
         live_flags = (live_flags - set(defined) - set(undefined)) | set(flag_reads)
     final = _zero_idioms(target, final[::-1])
-    _require(len(final) <= 16, "SpecializedKernelExceeds16Instructions")
+    _require(len(final) <= MAX_BODY_INSTRUCTIONS, "SpecializedKernelExceeds16Instructions")  # reason code unchanged
     return {"forms": final, "code": encode_program(target, final), "original_instructions": len(body),
             "folded": sum(1 for step in steps if not step["kept"])}
 

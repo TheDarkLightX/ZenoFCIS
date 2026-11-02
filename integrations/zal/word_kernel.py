@@ -26,7 +26,9 @@ import json_numbers
 
 PROFILE = "zal/word-kernel/1"
 LIMIT_NAMES = ("max_candidates", "max_checks", "deadline_ms", "timeout_ms")
-LIMIT_BOUNDS = (100000, 128, 60000, 5000)
+# The declared solver limit serves candidate, search, emit (through resume) and replay, so it takes the least of their
+# ceilings in tools/machine_code/model.py.
+LIMIT_BOUNDS = (100000, 128, 60000, min(mm.SOLVER_MS_CEILINGS[c] for c in ("candidate", "search", "resume", "replay")))
 BIN = {"plus": "add", "minus": "sub", "times": "mul"}
 ASSURANCE = "Source-bound ZAL lowering to the existing modular-word checker; no deployment authority"
 OBSERVATION = "Returned u64 word under the declared ISA/register model only; no cost, timing, complete ABI, whole-machine or temporal equivalence"
@@ -140,7 +142,7 @@ class Expression:
 
     def node(self, path="expression", depth=0):
         self.nodes += 1
-        need(self.nodes <= 64 and depth <= 16, "expression node/depth limit")
+        need(self.nodes <= mm.MAX_EXPRESSION_NODES and depth <= mm.MAX_EXPRESSION_DEPTH, "expression node/depth limit")
         token, start, end = self.take()
         if token in ("x", "y"):
             value = ("input", token)
@@ -352,7 +354,8 @@ def explain(document, revision, topic):
                   if target == mv.X86 else "Body loads/stores are refused. Final JALR return assumes a valid ra/link and execution environment; PC/return, instruction fetch, traps and timing are not established by this word-result model.")
     elif topic == "limits":
         answer = {"declared_loop_limits": lowered["binding"]["loop_limits"], "max_body_instructions": document.kernel.max_body,
-                  "profile_caps": {"expression_nodes": 64, "expression_depth": 16, "palette_entries": 32, "code_bytes": 256},
+                  "profile_caps": {"expression_nodes": mm.MAX_EXPRESSION_NODES, "expression_depth": mm.MAX_EXPRESSION_DEPTH,
+                                   "palette_entries": 32, "code_bytes": 256},
                   "note": "Limits apply to each search invocation; candidate/emit/replay use the declared solver timeout. The existing session event/byte ceilings also apply. Repeated invocations do not share a total CPU budget. Search exhaustion is inconclusive, not unrealizability, global optimality or an owner decision."}
     elif topic == "checking":
         answer = "A proposer supplies bytes only. The unchanged independent decoder and SMT checker compare the returned u64 word for every x,y word and every entry scratch assignment under the registered model. Unknown/refused/counterexample and recorded session events remain visible, even when the incumbent is unchanged; a deadline never becomes success or a no-op. Emit rechecks and replay checks the exact source-derived problem again; no deployment grant follows."

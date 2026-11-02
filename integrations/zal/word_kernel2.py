@@ -94,7 +94,7 @@ class Expression:
     def node(self, path=None, depth=0):
         path = path or self.root
         self.nodes += 1
-        need(self.nodes <= 64 and depth <= 16, "expression node/depth limit")
+        need(self.nodes <= mm.MAX_EXPRESSION_NODES and depth <= mm.MAX_EXPRESSION_DEPTH, "expression node/depth limit")
         token, start, end = self.take()
         if token.isdecimal():
             mm.word(token)
@@ -327,8 +327,9 @@ def explain(kernel, lowered, topic):
                 "PC/return, instruction fetch, traps and timing are not established by this word-result model.")
     if topic == "limits":
         return {"declared_loop_limits": lowered["binding"]["loop_limits"], "max_body_instructions": kernel.max_body,
-                "profile_caps": {"inputs": mp.MAX_INPUTS, "results": mp.MAX_OUTPUTS, "expression_nodes_per_result": 64,
-                                 "expression_depth": 16, "palette_entries": 32, "code_bytes": 256},
+                "profile_caps": {"inputs": mp.MAX_INPUTS, "results": mp.MAX_OUTPUTS,
+                                 "expression_nodes_per_result": mm.MAX_EXPRESSION_NODES,
+                                 "expression_depth": mm.MAX_EXPRESSION_DEPTH, "palette_entries": 32, "code_bytes": 256},
                 "note": "Limits apply to each search invocation; candidate/emit/replay use the declared solver "
                         "timeout. Search exhaustion is inconclusive, not unrealizability, global optimality or an "
                         "owner decision."}

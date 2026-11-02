@@ -149,6 +149,26 @@ class Profile2LoopTests(unittest.TestCase):
         again = session.search(self.directory, max_checks=1, deadline_ms=20000)
         self.assertEqual(again["solver_checks"], 0)
 
+    def test_one_retention_rule_keeps_every_seed_and_the_most_recent_counterexamples(self):
+        seeds, states = [f"seed{k}" for k in range(8)], [f"state{k}" for k in range(70)]
+        cap = session.MAX_RETAINED_COUNTEREXAMPLES
+        self.assertEqual(session._retain(seeds + states, len(seeds)), seeds + states[-cap:])
+        self.assertEqual(session._retain(seeds + states[:3], len(seeds)), seeds + states[:3])
+        # The filter, search and split search all apply it: with no state retained, the counterexample found by
+        # split search filters nothing in its own run's count or in a later search, which checks the join again.
+        x, y = ["input", "x"], ["input", "y"]
+        self.opened(problem={"schema": profile2.SCHEMA, "target": X86, "inputs": ["x", "y"],
+                             "outputs": [["eq", x, ["const", "2"]], y],
+                             "grammar": [["xor", "rax", "rax"], ["mov", "rdx", "rsi"]],
+                             "max_instructions": 2, "objective": "instructions"})
+        with patch.object(session, "MAX_RETAINED_COUNTEREXAMPLES", 0):
+            split = session.split_search(self.directory, max_checks=1, deadline_ms=20000)
+            self.assertEqual((split["checker_verdicts"][0]["status"], split["retained_counterexamples"]),
+                             ("counterexample", 0))
+            searched = session.search(self.directory, max_checks=1, deadline_ms=20000)
+            self.assertEqual((searched["solver_checks"], searched["retained_counterexamples"]), (1, 0), searched)
+            self.assertEqual(searched["checker_verdicts"][0]["status"], "counterexample")
+
     def test_split_search_refuses_one_result_problems_and_unsafe_joins(self):
         self.opened("umin-x86.json")
         self.assertEqual(session.split_search(self.directory)["status"], "not-applicable")

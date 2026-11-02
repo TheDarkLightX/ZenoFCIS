@@ -51,6 +51,21 @@ def fixture_check(problem, code, timeout_ms):
             "expected": "2", "actual": "0", "scope": "PURE FIXTURE ONLY"}
 
 
+def zal_tree(nodes):
+    """A symbolic expression over x of exactly `nodes` nodes and depth about log2(nodes)."""
+    if nodes == 1:
+        return "x"
+    if nodes == 2:
+        return "(not x)"
+    left = (nodes - 1) // 2
+    return f"(add {zal_tree(left)} {zal_tree(nodes - 1 - left)})"
+
+
+def zal_chain(depth):
+    """A symbolic expression over x whose deepest node is at `depth` (the root is at depth 0)."""
+    return "x" if depth == 0 else f"(not {zal_chain(depth - 1)})"
+
+
 class Pure(unittest.TestCase):
     def setUp(self):
         self.doc = w.parse(SOURCE)
@@ -172,6 +187,22 @@ class Pure(unittest.TestCase):
         expr = "x"
         for _ in range(6): expr = "(add " + expr + " " + expr + ")"
         with self.assertRaises(ValueError): w.parse(SOURCE.replace("(add x y)", expr))
+        # The parser keeps the machine-code tool's own limits, refusing one past them before lowering does.
+        for build, limit in ((zal_tree, w.mm.MAX_EXPRESSION_NODES), (zal_chain, w.mm.MAX_EXPRESSION_DEPTH)):
+            with self.subTest(shape=build.__name__):
+                w.parse(SOURCE.replace("(add x y)", build(limit)))
+                with self.assertRaisesRegex(ValueError, "^expression node/depth limit$"):
+                    w.parse(SOURCE.replace("(add x y)", build(limit + 1)))
+        caps = w.explain(self.doc, self.rev, "limits")["answer"]["profile_caps"]
+        self.assertEqual((caps["expression_nodes"], caps["expression_depth"]),
+                         (w.mm.MAX_EXPRESSION_NODES, w.mm.MAX_EXPRESSION_DEPTH))
+
+    def test_the_declared_solver_limit_is_the_least_ceiling_of_the_commands_it_serves(self):
+        bound = min(w.mm.SOLVER_MS_CEILINGS[c] for c in ("candidate", "search", "resume", "replay"))
+        self.assertEqual(w.LIMIT_BOUNDS[3], bound)
+        w.parse(SOURCE.replace("solver-ms=200", f"solver-ms={bound}"))
+        with self.assertRaisesRegex(ValueError, "timeout_ms"):
+            w.parse(SOURCE.replace("solver-ms=200", f"solver-ms={bound + 1}"))
 
     def test_revision_changes_with_meaning_abi_palette_limits_name(self):
         for before, after in (("(add x y)", "(sub x y)"), ("add64", "other"), ("checks=16", "checks=15"),

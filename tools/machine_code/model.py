@@ -11,6 +11,35 @@ MASK = (1 << 64) - 1
 TARGETS = ("x86_64-sysv-register/1", "rv64i-register/1")
 MAX_JSON_BYTES = 65_536
 
+# Proposal-side limits, shared by every problem profile, the encoder, receipt validation, specialization and the
+# tools outside this package. Each was chosen in 2.7 to bound search and query size; none was measured, and raising
+# one needs a new problem profile. The independent decoders keep their own copy of the body limit
+# (`verify.MAX_BODY_INSTRUCTIONS`) rather than taking it from here; a test checks that the two are equal.
+#
+# Body instructions in one kernel, the final return not counted: the most a problem's `max_instructions` may be.
+MAX_BODY_INSTRUCTIONS = 16
+# Nodes in one specification expression (in profiles 2 and 3, in each result or memory word expression).
+MAX_EXPRESSION_NODES = 64
+# Nesting depth of one specification expression; the root is at depth 0.
+MAX_EXPRESSION_DEPTH = 16
+
+# Solver time for one SMT check, in milliseconds. MAX_SOLVER_MS is the most any command allows: the independent
+# checkers refuse a longer timeout with the reason code TimeoutMustBe1To60000Ms, which keeps the number in its name.
+# The session commands allow SESSION_SOLVER_MS. Both were chosen in 2.7; no reason was recorded for either value and
+# neither was measured.
+MAX_SOLVER_MS = 60_000
+SESSION_SOLVER_MS = 5000
+# The ceiling on `--solver-ms` (the `timeout_ms` argument) of each command that validates its own. `check` is the
+# three independent checkers; library check, contract check, specialize and slice hand their timeout to them. emit
+# rechecks through resume and library add replays through replay, so each has that command's ceiling. second-solver
+# clamps the Z3 and cvc5 limits to its ceiling instead of refusing.
+SOLVER_MS_CEILINGS = {
+    "candidate": SESSION_SOLVER_MS, "resume": SESSION_SOLVER_MS, "search": SESSION_SOLVER_MS,
+    "split-search": SESSION_SOLVER_MS,
+    "check": MAX_SOLVER_MS, "replay": MAX_SOLVER_MS, "realize": MAX_SOLVER_MS, "realize --split-ms": MAX_SOLVER_MS,
+    "second-solver": MAX_SOLVER_MS,
+}
+
 
 def canonical(value: object) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True,
@@ -70,7 +99,7 @@ def validate_problem(problem: dict) -> dict:
         raise ValueError("unsupported machine problem schema or target")
     if problem["inputs"] != ["x", "y"]:
         raise ValueError("profile1 declares exactly the complete unsigned64 x,y input pair")
-    integer(problem["max_instructions"], 0, 16, "max_instructions")
+    integer(problem["max_instructions"], 0, MAX_BODY_INSTRUCTIONS, "max_instructions")
     if problem["objective"] not in ("bytes", "instructions"):
         raise ValueError("objective must be bytes or instructions")
     grammar = problem["grammar"]
@@ -87,7 +116,7 @@ def validate_problem(problem: dict) -> dict:
     def visit(expr, depth=0):
         nonlocal nodes
         nodes += 1
-        if nodes > 64 or depth > 16 or not isinstance(expr, list) or not expr:
+        if nodes > MAX_EXPRESSION_NODES or depth > MAX_EXPRESSION_DEPTH or not isinstance(expr, list) or not expr:
             raise ValueError("expression exceeds its depth/node/shape profile")
         op = expr[0]
         if op == "input" and len(expr) == 2 and expr[1] in ("x", "y"):

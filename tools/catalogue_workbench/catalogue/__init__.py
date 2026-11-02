@@ -1023,13 +1023,14 @@ def _kernel_controls():
     A kernel's decoded check counts as shown able to fail only when the planted kernel of its own target was
     refuted with a counterexample in the same call; a refusal or an unknown verdict does not count."""
     session = _machine_module('machine_code.session')
+    limit = _machine_module('machine_code.model').SESSION_SOLVER_MS  # the most a session command allows one check
     value = _read_json(PLANTED)
     if value.get('schema') != 'zeno-fcis/catalogue-planted-kernels/1':
         raise CatalogueError('unsupported planted kernel schema')
     found = {}
     for item in value['kernels']:
         problem = item['problem']
-        verdict = session._checker(problem).check(problem, bytes.fromhex(item['code_hex']), timeout_ms=5000)
+        verdict = session._checker(problem).check(problem, bytes.fromhex(item['code_hex']), timeout_ms=limit)
         found[problem['target']] = {'label': item['label'], 'verdict': verdict['status']}
     return found
 

@@ -137,6 +137,19 @@ class Refusals(unittest.TestCase):
         self.refused(with_outcomes(outcome(problem="umin-rv64i", library_cost=umin["cost"], found_cost=umin["cost"])),
                      "shape")
 
+    def test_cost_and_budget_limits_are_the_machine_code_tool_limits(self):
+        model = palettes._machine("model")
+        limit = model.MAX_BODY_INSTRUCTIONS
+        self.assertEqual(palettes._cost({"bytes": 4, "instructions": limit}, "cost")["instructions"], limit)
+        with self.assertRaisesRegex(palettes.PaletteRefused, f"instructions outside 0..{limit}"):
+            palettes._cost({"bytes": 4, "instructions": limit + 1}, "cost")
+        # A measurement runs the tool's search, so a budget may not ask for more solver time than search allows.
+        ceiling = model.SOLVER_MS_CEILINGS["search"]
+        self.assertEqual(palettes.BUDGET_RANGES["solver_ms"], (1, ceiling))
+        palettes.validate(small(measured=dict(small()["measured"], budget=dict(palettes.BUDGET, solver_ms=ceiling))))
+        self.refused(small(measured=dict(small()["measured"], budget=dict(palettes.BUDGET, solver_ms=ceiling + 1))),
+                     "solver_ms")
+
     def test_inconsistent_outcomes_are_refused(self):
         cost = palettes.library()[SMALL_PROBLEM]["cost"]
         cheaper = {"bytes": cost["bytes"] - 4, "instructions": cost["instructions"] - 1}

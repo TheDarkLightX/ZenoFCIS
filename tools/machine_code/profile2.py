@@ -10,7 +10,8 @@ from __future__ import annotations
 import json
 import re
 
-from .model import MASK, MAX_JSON_BYTES, canonical, integer, word
+from .model import (MASK, MAX_BODY_INSTRUCTIONS, MAX_EXPRESSION_DEPTH, MAX_EXPRESSION_NODES, MAX_JSON_BYTES,
+                    canonical, integer, word)
 
 SCHEMA = "zeno-fcis/machine-problem/2"
 TARGETS = ("x86_64-sysv-register/2", "rv64i-register/2")
@@ -33,7 +34,7 @@ def validate_problem(problem: dict) -> dict:
     if (not isinstance(inputs, list) or not 0 <= len(inputs) <= MAX_INPUTS or len(set(inputs)) != len(inputs)
             or any(type(name) is not str or not re.fullmatch(r"[a-z][a-z0-9_]{0,15}", name) for name in inputs)):
         raise ValueError("profile2 declares 0..6 distinct lowercase input names")
-    integer(problem["max_instructions"], 0, 16, "max_instructions")
+    integer(problem["max_instructions"], 0, MAX_BODY_INSTRUCTIONS, "max_instructions")
     if problem["objective"] not in ("bytes", "instructions"):
         raise ValueError("objective must be bytes or instructions")
     grammar = problem["grammar"]
@@ -50,7 +51,7 @@ def validate_problem(problem: dict) -> dict:
     if not isinstance(outputs, list) or not 1 <= len(outputs) <= MAX_OUTPUTS:
         raise ValueError("profile2 declares one or two output expressions")
     for output in outputs:
-        if _nodes(output, inputs) > 64:
+        if _nodes(output, inputs) > MAX_EXPRESSION_NODES:
             raise ValueError("expression exceeds its depth/node/shape profile")
     if len(canonical(problem)) > MAX_JSON_BYTES:
         raise ValueError("problem exceeds its encoded byte profile")
@@ -59,7 +60,7 @@ def validate_problem(problem: dict) -> dict:
 
 def _nodes(expr, inputs, depth=0) -> int:
     """Validate one output expression and return its node count."""
-    if depth > 16 or not isinstance(expr, list) or not expr:
+    if depth > MAX_EXPRESSION_DEPTH or not isinstance(expr, list) or not expr:
         raise ValueError("expression exceeds its depth/node/shape profile")
     op = expr[0]
     if op == "input" and len(expr) == 2 and type(expr[1]) is str and expr[1] in inputs:

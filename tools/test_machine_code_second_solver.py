@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from machine_code import second_solver, verify2
+from machine_code import model, second_solver, verify2
 from machine_code.targets import encode_program
 
 DATA = Path(__file__).resolve().parents[1] / "test-data/machine-code"
@@ -77,6 +77,37 @@ class SecondSolverTests(unittest.TestCase):
             fake.chmod(0o755)
             verdict = second_solver.confirm(*self.kernel("umin-x86.json"), fake)
         self.assertEqual((verdict["status"], verdict["reason"]), ("inconclusive", "SecondSolverVersion:1.1.2"))
+
+
+
+class SolverLimit(unittest.TestCase):
+    """Runs without cvc5: the solver calls are stand-ins that record the limit each solver is given."""
+
+    def test_both_solvers_are_clamped_to_the_second_solver_ceiling(self):
+        ceiling = model.SOLVER_MS_CEILINGS["second-solver"]
+        entry = json.loads((DATA / "kernels" / "umin-x86.json").read_text())
+        problem, code = entry["problem"], bytes.fromhex(entry["code_hex"])
+        given = {}
+
+        class Recorded:
+            def to_smt2(self):
+                return "(check-sat)\n"
+
+        def recorded_check(problem, code, timeout_ms):
+            given["z3"] = timeout_ms
+            return {"status": "equivalent"}, [Recorded()]
+
+        def run(argv, **options):
+            given["cvc5"], given["process"] = argv, options["timeout"]
+            return type("Done", (), {"stdout": "unsat\n", "stderr": ""})()
+        for asked, expected in ((ceiling + 1000, ceiling), (2000, 2000)):
+            with self.subTest(asked=asked), patch.object(second_solver, "_version", lambda cvc5: second_solver.VERSION), \
+                    patch.object(second_solver, "recorded_check", recorded_check), \
+                    patch.object(second_solver.subprocess, "run", run):
+                verdict = second_solver.confirm(problem, code, Path("absent-cvc5"), asked)
+            self.assertEqual(verdict["status"], "equivalent")
+            self.assertEqual((given["z3"], given["cvc5"][-1], given["process"]),
+                             (expected, f"--tlimit={expected}", expected / 1000 + 30))
 
 
 if __name__ == "__main__":
