@@ -246,7 +246,8 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
 
 def replay_proof(problem: dict, proof: dict, timeout_ms: int = 10_000, deadline_ms: int | None = None) -> dict:
     """Re-establish a portfolio proof: its program rechecks equivalent at its cost, and
-    - realize: every record replays (one that skipped lengths as partial) and they show nothing cheaper (`_covered`);
+    - realize: every record replays (one that skipped lengths as partial; each query gets at least the record's own
+      `solver_ms`) and they show nothing cheaper (`_covered`); a query that runs out of time makes it inconclusive;
     - search: a new session holding the program, searched again within `deadline_ms`, is complete at the same cost
       (without `deadline_ms` the result is inconclusive)."""
     problem = session._validated(problem)
@@ -263,13 +264,19 @@ def replay_proof(problem: dict, proof: dict, timeout_ms: int = 10_000, deadline_
         records = proof.get("records")
         if not isinstance(records, list):  # empty only where nothing is cheaper anyway: zero instructions
             return {"status": "failed", "failures": failures + ["no realize records"], "authority": "none"}
+        unsettled = []
         for k, record in enumerate(records):
-            replayed = realize.replay(problem, record, timeout_ms, partial=True)
-            if replayed["status"] != "replayed":
+            # Each record's queries get at least the solver time they had when they were answered.
+            given = max(timeout_ms, record.get("solver_ms", 0) if isinstance(record, dict) else 0)
+            replayed = realize.replay(problem, record, given, partial=True)
+            if replayed["status"] == "inconclusive":
+                unsettled.append(k)
+            elif replayed["status"] != "replayed":
                 failures.append(f"record {k} does not replay: {replayed['failures'][:3]}")
         if not _covered(problem, records, cost):
             failures.append("the records do not cover every cheaper length")
-        return {"status": "failed" if failures else "replayed", "failures": failures, "authority": "none"}
+        status = "failed" if failures else "inconclusive" if unsettled else "replayed"
+        return {"status": status, "failures": failures, "inconclusive_records": unsettled, "authority": "none"}
     if kind != "search":
         return {"status": "failed", "failures": failures + [f"unknown proof kind {kind!r}"], "authority": "none"}
     if deadline_ms is None:

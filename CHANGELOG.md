@@ -9,7 +9,8 @@ embedded in ZenoFCIS values.
 - The machine-code portfolio's race is search, stochastic search and `realize`: split search, which contributed
   nothing in a held-out study of 14 fresh problems (42 runs), left it, and the `split-search` command remains.
   `realize` asks a length whose query ran out of solver time again with twice the time, skipping settled lengths,
-  until the deadline.
+  until the deadline. A `realize` record keeps the solver time its queries had (`solver_ms`); replay gives each
+  query at least that, and a query that runs out of time makes the replay `inconclusive` instead of `failed`.
 - The machine-code portfolio has one schedule and a replayable proof. The methods race, one process each, and are
   never stopped and restarted; `--schedule`, the time-slice schedule, the closing `realize` stage and `--workers`
   are removed, and so is restarting search below a better program (a search that reaches a program's length has

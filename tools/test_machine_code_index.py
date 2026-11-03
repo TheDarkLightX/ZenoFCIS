@@ -94,6 +94,31 @@ class SkippedLengths(unittest.TestCase):
         self.assertEqual(realize.replay(problem, relabelled, 10_000, partial=True)["status"], "failed")
 
 
+class ReplayTime(unittest.TestCase):
+    def test_a_query_that_runs_out_of_time_is_inconclusive_not_failed(self):
+        import z3
+        problem = adder_problem()
+        record = realize.realize(problem, 3, 10_000, deadline_ms=60_000, rules=True)
+        self.assertEqual((record["status"], record["solver_ms"]), ("unrealizable", 10_000))
+        with patch.object(z3.Solver, "check", lambda self, *args: z3.unknown):
+            self.assertEqual(realize.replay(problem, record, 10_000)["status"], "inconclusive")
+        self.assertEqual(realize.replay(problem, record, 10_000)["status"], "replayed")
+
+    def test_a_proof_with_an_unsettled_record_is_inconclusive(self):
+        problem = adder_problem()
+        first = realize.realize(problem, None, 10_000, deadline_ms=60_000, rules=True)
+        found = next(e for e in first["lengths"] if e["status"] == "realizable")
+        proof = {"kind": "realize", "best": {"code_hex": found["code_hex"], "cost": found["verification"]["cost"]},
+                 "records": [first]}
+        given = []
+        unsettled = lambda problem, record, timeout_ms, partial=False: (given.append(timeout_ms) or
+                                                                         {"status": "inconclusive", "failures": []})
+        with patch.object(realize, "replay", unsettled):
+            self.assertEqual(portfolio.replay_proof(problem, dict(proof, records=[dict(first, solver_ms=40_000)]),
+                                                    10_000)["status"], "inconclusive")
+        self.assertEqual(given, [40_000])  # the record's own solver time, not less
+
+
 class Portfolio(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="zeno-portfolio-test-")

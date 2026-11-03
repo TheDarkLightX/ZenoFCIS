@@ -1940,8 +1940,9 @@ or one record without skipped lengths that is unrealizable below its byte count 
 a search that exhausted the palette up to the length bound with no inconclusive check (its `complete` flag), ending
 at the best program's cost. `python3 -B -m tools.machine_code.run portfolio-replay --problem P.json --proof FILE
 [--solver-ms N] [--deadline-ms N]` re-establishes either. It rechecks the program, replays every record (a record that
-skipped lengths replays as `partial`, for the lengths it asked) and checks their coverage, or searches again, which
-needs `--deadline-ms`. For the instruction objective, nothing cheaper means no program with fewer instructions; ties
+skipped lengths replays as `partial`, for the lengths it asked, and each record's queries get at least the solver time
+recorded with it as `solver_ms`) and checks their coverage, or searches again, which needs `--deadline-ms`. A query
+that runs out of solver time makes the replay `inconclusive`, never `failed`. For the instruction objective, nothing cheaper means no program with fewer instructions; ties
 in bytes are not decided. `events` lists each improvement of the best program with its time, cost and the method
 that proposed it; `best_from` names that method for the final program.
 

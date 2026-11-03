@@ -582,7 +582,8 @@ def realize(problem, bound=None, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadlin
     record = {"schema": SCHEMA, "status": status, "problem_sha256": digest(canonical(problem)),
               "objective": problem["objective"], "bound": bound, "lengths": lengths,
               "excluded_by_cost": excluded, "excluded_by_empty_palette": empty, "z3_version": z.get_version_string(),
-              "elapsed_seconds": time.monotonic() - began, "global_optimality": False, "authority": "none"}
+              "elapsed_seconds": time.monotonic() - began, "solver_ms": timeout_ms, "global_optimality": False,
+              "authority": "none"}
     if skip:
         record["skipped_lengths"] = skip
         if status == "unrealizable":
@@ -650,7 +651,9 @@ def replay(problem, record, timeout_ms=10_000, partial=False):
     must appear once, in order, with the record's status following from its entries; a realizable record may end at
     its realizable length. Each unrealizable entry must carry the exact statement and either one query or subspaces
     that exactly cover the palette space; each query is rebuilt from its examples, must have the recorded hash and
-    must stay unsat. A realizable entry's bytes must recheck equivalent, at that length and below the bound."""
+    must stay unsat. A realizable entry's bytes must recheck equivalent, at that length and below the bound. A query
+    that runs out of `timeout_ms` makes the replay inconclusive; the record's `solver_ms` says how long its queries
+    were given."""
     import z3 as z
     from .session import _checker, _validated
     problem = _validated(problem)
@@ -738,8 +741,10 @@ def replay(problem, record, timeout_ms=10_000, partial=False):
             answer = solver.check()
             replayed.append({"length": length, "ranges": ranges, "coverage": covered,
                              "query_hash_matches": same, "answer": str(answer)})
-    ok = not failures and all(r["coverage"] and r["query_hash_matches"] and r["answer"] == "unsat" for r in replayed)
-    return {"schema": SCHEMA, "status": "replayed" if ok else "failed", "claim": record.get("status"),
+    # A query that runs out of solver time settles nothing either way: inconclusive, not a failed claim.
+    wrong = failures or any(not (r["coverage"] and r["query_hash_matches"]) or r["answer"] == "sat" for r in replayed)
+    status = "failed" if wrong else "replayed" if all(r["answer"] == "unsat" for r in replayed) else "inconclusive"
+    return {"schema": SCHEMA, "status": status, "claim": record.get("status"),
             "failures": failures, "replayed": replayed, "z3_version": z.get_version_string(), "authority": "none"}
 
 
