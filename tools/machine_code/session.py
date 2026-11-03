@@ -474,12 +474,16 @@ def _agrees(problem, code, witness):
         return actual == results and all(final[name] == words for name, words in expected.items())
     arguments, initial, flags = witness
     if family(problem) != profile2.SCHEMA:
-        from .verify import run_concrete
-        return run_concrete(problem["target"], code, {"x": arguments[0], "y": arguments[1]}, initial) == evaluate(
+        from .verify import limits_for, run_concrete
+        return run_concrete(problem["target"], code, {"x": arguments[0], "y": arguments[1]}, initial,
+                            limits_for(problem["schema"])) == evaluate(
             problem["expression"], *arguments)
+    from .verify import limits_for
     from .verify2 import run_concrete
     try:
-        actual = run_concrete(problem["target"], code, list(arguments), initial, flags, len(problem["outputs"]))
+        # The problem's own decoder limits: a budget program longer than the profiles 1-3 bound is not refused here.
+        actual = run_concrete(problem["target"], code, list(arguments), initial, flags, len(problem["outputs"]),
+                              limits_for(problem["schema"]))
     except ValueError:
         return False
     env = dict(zip(problem["inputs"], arguments))
@@ -542,6 +546,7 @@ def search(directory: Path, max_candidates=10_000, max_checks=64, deadline_ms=50
     if retained is not None and (type(retained) is not int or retained < 0):
         raise ValueError("retained counterexamples must be a non-negative integer")
     began = time.monotonic(); proposed = 0; checks = 0; filtered = 0; pruned = 0; stopped = "grammar-exhausted"
+    unresolved = 0
     verdicts = []; current_checks = {}
     with _locked(directory):
         problem, manifest, events = _load(directory)
@@ -610,6 +615,7 @@ def search(directory: Path, max_candidates=10_000, max_checks=64, deadline_ms=50
                     rank = _rank(problem, result["verification"], code)
                     bound = rank if bound is None else min(bound, rank)
                 verdicts.append({"sequence": result["sequence"], "status": result["status"]})
+                unresolved += result["status"] == "inconclusive"
                 verification = result["verification"]
                 if result["status"] == "counterexample":
                     witnesses = _retain(witnesses + [_witness(problem, verification)], seeds)
@@ -638,6 +644,9 @@ def search(directory: Path, max_candidates=10_000, max_checks=64, deadline_ms=50
                 "lost_pruned": skipped.get("lost", 0), "bound_skipped": skipped.get("bound", 0),
                 "solver_checks": checks,
                 "checker_verdicts": verdicts, "retained_counterexamples": len(witnesses) - seeds,
+                # Complete: every program the enumeration kept up to the length bound was refuted, refused or
+                # checked, so nothing cheaper than the incumbent exists; an inconclusive check leaves it open.
+                "unresolved_checks": unresolved, "complete": stopped == "grammar-exhausted" and unresolved == 0,
                 "incumbent": best[1]["sequence"] if best else None,
                 "cost": best[2]["verification"]["cost"] if best else None,
                 "elapsed_seconds": time.monotonic() - began, "global_optimality": False,
@@ -647,9 +656,12 @@ def search(directory: Path, max_candidates=10_000, max_checks=64, deadline_ms=50
 def _agrees_on(problem, code, witness, positions):
     """Whether one concrete state gives the specified profile-2 results at `positions`."""
     arguments, initial, flags = witness
+    from .verify import limits_for
     from .verify2 import run_concrete
     try:
-        actual = run_concrete(problem["target"], code, list(arguments), initial, flags, len(problem["outputs"]))
+        # The problem's own decoder limits: a budget program longer than the profiles 1-3 bound is not refused here.
+        actual = run_concrete(problem["target"], code, list(arguments), initial, flags, len(problem["outputs"]),
+                              limits_for(problem["schema"]))
     except ValueError:
         return False
     env = dict(zip(problem["inputs"], arguments))

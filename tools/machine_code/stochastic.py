@@ -2,12 +2,13 @@
 
 A Markov chain over programs drawn from the session's palette. A move replaces, inserts, deletes or swaps
 instructions. The cost of a program is the Hamming distance between its results and the specified results on the
-session's concrete states (the seed states and every counterexample so far), computed with the checker's own concrete
-semantics (`verify2.run_concrete`), plus the program's length once that distance is zero, so that correct programs
-then shrink. A worse program is accepted with probability exp(-beta * increase) (Metropolis).
+session's concrete states (its seed states and up to `session.RETAINED_COUNTEREXAMPLES` retained counterexamples),
+computed with the checker's own concrete semantics under the problem's limits (`verify2.run_concrete`), plus the
+program's length once that distance is zero, so that correct programs then shrink. A worse program is accepted with probability exp(-beta * increase) (Metropolis).
 
-Every program with distance zero goes to the session as a candidate, so the independent checker decides it; a
-counterexample becomes a new concrete state. The chain is a proposer: it claims neither equivalence nor minimality.
+Unique programs with distance zero go to the session as candidates until one checks, then only strictly shorter
+ones, so the independent checker decides each; a counterexample becomes a new concrete state. Instruction count is
+the only cost it lowers. The chain is a proposer: it claims neither equivalence nor minimality.
 """
 from __future__ import annotations
 
@@ -38,7 +39,14 @@ def _states(directory: Path, problem: dict):
     return witnesses, expected
 
 
+def _energy(distance, length, max_length):
+    """One energy for every program, the starting one included: the distance, plus the length once the distance is
+    zero (so correct programs shrink) or the length bound before (so any correct program beats any incorrect one)."""
+    return distance + (length if distance == 0 else max_length)
+
+
 def _distance(problem, forms, witnesses, expected):
+    from .verify import limits_for
     from .verify2 import run_concrete
     try:
         code = encode_program(problem["target"], forms, session.limits(problem))
@@ -47,7 +55,8 @@ def _distance(problem, forms, witnesses, expected):
     total = 0
     for (arguments, initial, flags), want in zip(witnesses, expected):
         try:
-            got = run_concrete(problem["target"], code, list(arguments), initial, flags, len(problem["outputs"]))
+            got = run_concrete(problem["target"], code, list(arguments), initial, flags, len(problem["outputs"]),
+                               limits_for(problem["schema"]))
         except ValueError:
             return REFUSED_PER_STATE * len(witnesses), code
         total += sum(bin(g ^ w).count("1") for g, w in zip(got, want))
@@ -93,13 +102,14 @@ def stochastic(directory: Path, deadline_ms: int, timeout_ms: int = 1000, seed: 
     if len(current) > max_length or not all(type(i) is int and 0 <= i < len(palette) for i in current):
         raise ValueError("start must be palette indices within the length bound")
     steps, submitted, verdicts = 0, set(), []
-    current_cost = _distance(problem, [palette[i] for i in current], witnesses, expected)[0]
+    current_cost = _energy(_distance(problem, [palette[i] for i in current], witnesses, expected)[0], len(current),
+                           max_length)
     best_length = None
     while (time.monotonic() - began) * 1000 < deadline_ms:
         steps += 1
         proposal = _move(rng, current, len(palette), max_length)
         distance, code = _distance(problem, [palette[i] for i in proposal], witnesses, expected)
-        cost = distance + (len(proposal) if distance == 0 else max_length)
+        cost = _energy(distance, len(proposal), max_length)
         if cost <= current_cost or rng.random() < math.exp(-beta * (cost - current_cost)):
             current, current_cost = proposal, cost
         if distance == 0 and code is not None and code not in submitted and (best_length is None or
@@ -116,7 +126,8 @@ def stochastic(directory: Path, deadline_ms: int, timeout_ms: int = 1000, seed: 
                 best_length = len(proposal)
             else:  # a counterexample joins the concrete states
                 witnesses, expected = _states(directory, problem)
-                current_cost = _distance(problem, [palette[i] for i in current], witnesses, expected)[0] + max_length
+                current_cost = _energy(_distance(problem, [palette[i] for i in current], witnesses, expected)[0],
+                                       len(current), max_length)
     return {"status": "checked-candidate" if best_length is not None else "no-checked-candidate",
             "best_length": best_length, "steps": steps, "checker_verdicts": verdicts, "program": current,
             "states": len(witnesses), "seconds": round(time.monotonic() - began, 2), "authority": "none"}

@@ -5,11 +5,12 @@ from contextlib import redirect_stdout
 import io
 import itertools
 import json
+from unittest.mock import patch
 from pathlib import Path
 import tempfile
 import unittest
 
-from machine_code import index, model, portfolio, profile2, realize, session, stochastic
+from machine_code import index, model, portfolio, profile2, realize, session, stochastic, targets, verify2
 from machine_code.run import main
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -136,6 +137,71 @@ class Stochastic(unittest.TestCase):
     def test_profile_1_is_not_applicable(self):
         problem = json.loads((ROOT / "test-data" / "machine-code" / "add64-x86.json").read_text())
         self.assertEqual(stochastic.stochastic(self.opened(problem, "p1"), 1000)["status"], "not-applicable")
+
+
+# The independent review's two false-minimality cases (2026-11-03), as regressions.
+IDENTITY = {"schema": model.BUDGET_SCHEMAS[profile2.SCHEMA], "target": profile2.TARGETS[1], "inputs": ["x"],
+            "outputs": [["input", "x"]], "grammar": [["addi", "a0", "a0", 0]], "max_instructions": 1,
+            "objective": "instructions"}
+EMPTY = targets.encode_program(IDENTITY["target"], [])
+CHECK = verify2.check
+
+
+def unsettled(problem, code, timeout_ms=1000):
+    """The real checker, except that the empty program, which is equivalent, comes back inconclusive."""
+    result = CHECK(problem, code, timeout_ms)
+    return dict(result, status="inconclusive", reason="InjectedSolverUnknown") if code == EMPTY else result
+
+
+def unsettled_method(*args, **kwargs):
+    with patch.object(verify2, "check", unsettled):
+        portfolio._method(*args, **kwargs)
+
+
+class ReviewRegressions(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix="zeno-review-regressions-")
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+
+    def opened(self, problem, name, incumbent):
+        (self.root / f"{name}.json").write_bytes(model.canonical(problem))
+        session.open_session(self.root / f"{name}.json", self.root / name)
+        verdict = portfolio._submit(self.root / name, incumbent.hex(), "test/1", "incumbent", 10_000)
+        self.assertEqual(verdict["status"], "equivalent")
+        return self.root / name
+
+    def test_a_budget_program_longer_than_16_is_not_filtered_out(self):
+        problem = {"schema": model.BUDGET_SCHEMAS[profile2.SCHEMA], "target": profile2.TARGETS[1], "inputs": ["x"],
+                   "outputs": [["add", X, ["const", "17"]]], "grammar": [["addi", "a0", "a0", 1], ["nop"]],
+                   "max_instructions": 18, "objective": "instructions"}
+        padded = targets.encode_program(problem["target"], [problem["grammar"][0]] * 17 + [["nop"]],
+                                        model.limits(problem))
+        result = session.search(self.opened(problem, "search", padded), 1_000_000, 10_000, 60_000, 10_000)
+        self.assertEqual((result["cost"]["instructions"], result["complete"]), (17, True), result)
+        result = portfolio.portfolio(self.opened(problem, "slices", padded), 60_000, 10_000, schedule="slices")
+        self.assertEqual(result["best_cost"]["instructions"], 17, result)
+
+    def test_an_inconclusive_cheaper_check_blocks_every_minimality_claim(self):
+        padded = targets.encode_program(IDENTITY["target"], IDENTITY["grammar"])
+        with patch.object(verify2, "check", unsettled):
+            result = session.search(self.opened(IDENTITY, "search", padded), 10_000, 1000, 5000, 1000)
+        self.assertEqual((result["unresolved_checks"], result["complete"]), (1, False), result)
+        for schedule in ("slices", "parallel"):
+            with self.subTest(schedule=schedule), patch.object(verify2, "check", unsettled), \
+                    patch.object(portfolio, "_method", unsettled_method):
+                result = portfolio.portfolio(self.opened(IDENTITY, schedule, padded), 10_000, 1000, schedule=schedule)
+                self.assertFalse(result["nothing_cheaper"], result)
+
+    def test_a_realize_record_with_skipped_lengths_is_partial(self):
+        record = realize.realize(IDENTITY, None, 10_000, deadline_ms=60_000, rules=True, skip=[0])
+        self.assertNotEqual(record["status"], "unrealizable")
+        self.assertIn(record["status"], ("partial", "realizable"))
+
+    def test_an_index_hit_outside_the_query_palette_says_so(self):
+        problem = dict(library_problem("abs-x86"), grammar=[], max_instructions=0)
+        found = index.lookup(problem, [KERNELS], 10_000)
+        self.assertEqual([(h["name"], h["in_palette"]) for h in found["hits"]], [("abs-x86", False)])
 
 class CommandLine(unittest.TestCase):
     def setUp(self):

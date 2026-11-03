@@ -5,8 +5,9 @@ within the session's palette is submitted as a candidate. Then the methods run, 
 
 - parallel (the default when the machine has a processor for each method): split search, search, stochastic search
   and realize run at once, each in its own process on its own copy of the session, until the deadline or until one of
-  them shows that nothing cheaper exists. Every checked program any of them finds is submitted to this session, so
-  the wall-clock time follows the fastest method, not the sum. With time left and no proof, realize then asks below
+  them shows that nothing cheaper exists. Every checked program any of them finds is submitted to this session. The
+  methods race; startup, contention, copying and restarts add overhead, and the deadline is soft around
+  preparation and checking. With time left and no proof, realize then asks below
   the best candidate, skipping the lengths already settled.
 - slices: in each round each method gets the same time slice on this session, and the slice doubles every round.
   It needs one processor, and restarts search and realize every round.
@@ -16,14 +17,18 @@ within the session's palette is submitted as a candidate. Then the methods run, 
   candidate.
 - Stochastic search: a Metropolis chain over palette programs scored on the session's concrete states
   (`stochastic.py`), with a different seed each round, resuming from where the previous round's chain stopped;
-  it submits each program that agrees on every state.
+  it submits programs that agree on every state until one checks, then only strictly shorter ones.
 - Realize: from scratch while nothing is checked, then below the best checked candidate. A cheaper program it finds is
   submitted. Nothing cheaper exists when realize answers unrealizable below the best candidate's cost, or, for the
   instruction objective, when it found the best candidate's length after showing every shorter length unrealizable.
-  Search also settles it when it exhausts the palette up to the length bound: its exact pruning skips only programs
-  that are never equivalent or have a kept equivalent of no greater cost.
+  Search also settles it when it exhausts the palette up to the length bound with no inconclusive check (its
+  `complete` flag): its exact pruning skips only programs that are never equivalent or have a kept equivalent of no
+  greater cost. For the instruction objective, nothing cheaper means no program with fewer instructions; ties in
+  bytes are not decided.
 
-All methods share the session's checked candidates and counterexamples. Only the independent checker decides
+Checked programs flow from each method's session to this one, and a restarted search receives the best program as
+its incumbent; otherwise the methods keep their own states and do not exchange counterexamples. Only the
+independent checker decides
 equivalence, and only realize or an exhausted search decides that no cheaper program exists; the portfolio claims
 nothing itself.
 """
@@ -63,6 +68,16 @@ def _best_cost(directory: Path):
         best = session._best(directory, problem, events)
     return None if not best else best[2]["verification"]["cost"]
 
+
+def _best_source(directory: Path):
+    """The provenance name of the session's best checked program: which method proposed it."""
+    with session._locked(directory):
+        problem, _, events = session._load(directory)
+        best = session._best(directory, problem, events)
+    if not best:
+        return None
+    proposal = directory / f"{best[1]['sequence']:04d}.proposal.json"
+    return json.loads(proposal.read_text())["provenance"]["name"]
 
 def _realize(directory: Path, problem: dict, ms: int, timeout_ms: int, workers: int, settled: set):
     """One realize run within `ms`: (nothing cheaper proved, status). Submits any cheaper program it finds. For the
@@ -120,7 +135,8 @@ def _method(name: str, problem: dict, deadline_ms: int, timeout_ms: int, scratch
             result = (session.split_search(directory, budget, budget, deadline_ms, timeout_ms) if name == "split-search"
                       else session.search(directory, budget, budget, deadline_ms, timeout_ms) if name == "search"
                       else stochastic.stochastic(directory, deadline_ms, timeout_ms, seed=0))
-            summary = {"status": result["status"], "stop_reason": result.get("stop_reason")}
+            summary = {"status": result["status"], "stop_reason": result.get("stop_reason"),
+                       "complete": result.get("complete", False)}
             with session._locked(directory):
                 own, _, events = session._load(directory)
                 best = session._best(directory, own, events)
@@ -194,7 +210,7 @@ def _parallel(directory: Path, problem: dict, deadline_ms: int, timeout_ms: int,
                 best = _best_cost(directory)
                 if best is None:
                     continue
-                if name == "search" and summary.get("stop_reason") == "grammar-exhausted" and summary.get("cost") == best:
+                if name == "search" and summary.get("complete") and summary.get("cost") == best:
                     proved, proof = True, "search exhausted the palette up to the length bound"
                 elif least is not None and problem["objective"] == "instructions" and best["instructions"] == least:
                     proved, proof = True, "realize: every shorter length unrealizable"
@@ -243,8 +259,8 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
                            "seconds": round(time.monotonic() - t0, 2)})
         best = _best_cost(directory)
         return {"status": "checked-candidate" if best else "no-checked-candidate", "best_cost": best,
-                "nothing_cheaper": proved, "proof": proof, "schedule": schedule, "stages": stages,
-                "seconds": round(time.monotonic() - began, 2),
+                "nothing_cheaper": proved, "proof": proof, "best_from": _best_source(directory), "schedule": schedule,
+                "stages": stages, "seconds": round(time.monotonic() - began, 2),
                 "scope": "best_cost is the session's best checked candidate; nothing_cheaper holds within the "
                          "palette and length bound, by the method named in proof", "authority": "none"}
     budget = sys.maxsize  # the deadline bounds the searches, not a candidate or check count
@@ -261,7 +277,7 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
             elif name == "search":
                 result = session.search(directory, budget, budget, ms, timeout_ms)
                 done[name] = result["status"]
-                if result.get("stop_reason") == "grammar-exhausted" and _best_cost(directory) is not None:
+                if result.get("complete") and _best_cost(directory) is not None:
                     proved, proof = True, "search exhausted the palette up to the length bound"
             elif name == "stochastic":
                 result = stochastic.stochastic(directory, ms, timeout_ms, seed=len(rounds), start=chain)
@@ -276,7 +292,8 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
     stages.append({"stage": "rounds", "rounds": rounds})
     best = _best_cost(directory)
     return {"status": "checked-candidate" if best else "no-checked-candidate", "best_cost": best,
-            "nothing_cheaper": proved, "proof": proof, "schedule": schedule, "stages": stages, "seconds": round(time.monotonic() - began, 2),
+            "nothing_cheaper": proved, "proof": proof, "best_from": _best_source(directory), "schedule": schedule,
+            "stages": stages, "seconds": round(time.monotonic() - began, 2),
             "scope": "best_cost is the session's best checked candidate; nothing_cheaper holds within the palette "
                      "and length bound, by the method named in proof",
             "authority": "none"}

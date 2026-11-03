@@ -1922,15 +1922,22 @@ against the query's own palette and length, so that they can seed a search. Memo
 submits the in-palette hits to the session, then runs split search, search, stochastic search (a Metropolis chain
 over palette programs scored on the session's concrete states, after STOKE) and `realize`. With `--schedule
 parallel`, the default when the machine has a processor for each, every method runs at once in its own process and
-session copy, and the programs they check are copied into the session, where the checker decides each again; with
+session copy; the programs they check are copied into the session, where the checker decides each again, and a
+restarted search receives the best program as its incumbent; the methods do not otherwise exchange state. With
 `--schedule slices` they take turns in one process with a time slice that starts at one second and doubles. Either
-stops at the deadline or when nothing cheaper than the best checked candidate is shown. `nothing_cheaper` comes only from `realize` (unrealizable below the best cost, or, for the instruction
-objective, every shorter length unrealizable across rounds; `realize` skips lengths earlier rounds settled, and a
-record with skipped lengths does not replay as covering them) or from a search that exhausted the palette up to the
-length bound; `proof` names which. On 17 problems at 60 s each (four synthesis blocks and 13 library problems),
-search alone found 13 and showed 13 minimal, the portfolio found the same 13 with time-slicing overhead, and the
-portfolio with the index on rewritten specifications also answered the two 10-instruction library problems no search
-method solved in 60 s, by retrieving their checked kernels.
+ends around the deadline (preparation and checking can overrun it, so give unattended runs an outer limit) or when
+nothing cheaper than the best checked candidate is shown. `nothing_cheaper` comes only from `realize` (unrealizable
+below the best cost, or, for the instruction objective, every shorter length unrealizable across rounds; `realize`
+skips lengths earlier rounds settled, reports such a record as `partial`, and it does not replay as covering them)
+or from a search whose `complete` flag is set: it exhausted the palette up to the length bound and no check was
+inconclusive. `proof` names which, and `best_from` names the method that proposed the best program. For the
+instruction objective, nothing cheaper means no program with fewer instructions; ties in bytes are not decided.
+On 17 problems at 60 s each (four synthesis blocks and 13 library problems), search alone returned a checked program
+and an exhaustion marker for 13, the portfolio found the same 13 with time-slicing overhead, and the portfolio with
+the index on rewritten specifications also answered the two 10-instruction library problems no search method solved
+in 60 s, by retrieving their checked kernels. That run predates two fixes: search did not yet report unresolved
+checks, and its concrete filter applied the profiles 1-3 instruction limit to budget problems, which could filter out
+a valid program longer than 16 instructions (the problems measured had at most 10).
 
 <a id="caller-adjustable-costs"></a>**Caller-adjustable costs.** The solver time of a check
 (`--solver-ms`), the deadline of a search or `realize` run (`--deadline-ms`),
@@ -1938,9 +1945,10 @@ and its round, group, worker, candidate, checker and retained-counterexample
 counts are costs the caller chooses. Each takes any positive integer (retained
 counterexamples any non-negative one); none has a chosen upper bound. `realize
 --workers` may not exceed the processors the process may use, a fact of the
-machine. A larger value only lets the command spend more time or memory, and a
-solver or search that runs out reports inconclusive for what it did not settle,
-never a pass. A run left unattended, or one that takes work from others, needs
+machine. A larger value only lets the command spend more time or memory. A
+checker timeout is inconclusive, never a pass; a search that stops early returns
+its checked incumbent without claiming that nothing cheaper exists, and claims
+that only when its `complete` flag is set. A run left unattended, or one that takes work from others, needs
 memory, process and time limits from outside the checker (a cgroup scope, for
 example); a run killed by them reports nothing, never a verdict. The
 2.7 ceilings on these values and the search limits of 16 instructions and 32
@@ -1951,8 +1959,8 @@ Measured on 2026-11-03 to show what palette size and program length cost
 (RV64 profile-2 budget problems; each palette is every `and`, `or` and `xor`
 form whose destination is a result register or one of k temporaries and whose
 two sources are any registers in play, plus `xori -1` where the specification
-negates; `realize` with the exact pruning rules, 60,000 ms per query, four
-workers and a 1,200 s deadline; `search` with exact pruning, 60,000 ms per
+negates; `realize` with the exact pruning rules, 60,000 ms per query, workers=4
+requested (these unpartitioned runs used one process) and a 1,200 s deadline; `search` with exact pruning, 60,000 ms per
 check and a 120 s deadline):
 
 | Block (shortest) | Palette forms | `realize` | `search` |
@@ -1962,12 +1970,12 @@ check and a 120 s deadline):
 | Full adder (5) | 18 / 54 / 120 / 225 | proved in 9.9 / 77 s; at 120 found in 136 s with one shorter length undecided; at 225 undecided after 736 s | proved at 18 in 51 s; not finished at 54, 120 or 225 in 120 s |
 | Comparator step (not found) | 44 / 105 / 204 / 350 | undecided at 44 after 353 s | not finished at any size in 120 s |
 
-Palette size alone did not stop either method on three-instruction blocks: at
-150 to 255 forms both found the shortest program and proved nothing shorter
-exists. Program length is the steep cost: a five-instruction block settles
+Palette size alone did not stop three-instruction blocks: both methods settled
+the half adder at 150 forms, and `realize` settled select at 255 forms in 155.5 s,
+while search did not finish there in 120 s. Program length is the steep cost: a five-instruction block settles
 only up to about 54 forms, and the comparator step, two results from four
-inputs, is not settled even at 44. The searches therefore take any palette and length, and the caller's
-deadline decides how much work is done.
+inputs, is not settled even at 44. The searches therefore take any palette and length their profile admits, and
+the caller's deadline, applied loosely around preparation and checking, decides how much work is done.
 
 **Use.** Every session command takes a budget problem:
 

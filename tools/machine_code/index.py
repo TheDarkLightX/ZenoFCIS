@@ -7,7 +7,8 @@ candidate goes to the independent checker against the query's own specification,
 makes it a hit. The checker admits only palette instructions, so a candidate is checked twice when needed:
 
 - with the kernel's own palette (and at least its length), which decides whether the query's specification equals
-  the kernel's: a hit gives a checked kernel and its cost for that specification;
+  the kernel's: a hit gives a checked kernel and its cost for that specification, under the kernel's palette and
+  length, not necessarily the query's;
 - with the query's own palette and length, which decides whether the kernel is directly a candidate of the query
   (`in_palette`), usable as a search incumbent.
 
@@ -31,7 +32,7 @@ EDGE_WORDS = (0, 1, 2, 3, 7, 63, 64, (1 << 63) - 1, 1 << 63, (1 << 63) + 1, MASK
 # The other inputs while one input takes an edge word: an arbitrary word with mixed bits.
 MIDDLE_WORD = 0x0123456789ABCDEF
 # Pseudo-random vectors beyond the edges. The count only changes how many candidates reach the checker, never a
-# verdict; evaluating a specification on all probes takes well under a millisecond.
+# verdict; the cost of evaluating a specification on every probe grows with the specification's size.
 RANDOM_VECTORS = 64
 RANDOM_SEED = 0x9E3779B97F4A7C15
 

@@ -20,6 +20,14 @@ embedded in ZenoFCIS values.
   `SearchPaletteBeyondSearchLimit` no longer occur. `search --retained` sets
   the retained counterexamples. The measurements behind the defaults are in
   [Caller-adjustable costs](docs/MACHINE_CODE_SYNTHESIS_27.md#caller-adjustable-costs).
+- Machine-code search reports `unresolved_checks` and `complete` (exhausted with no inconclusive check), and the
+  portfolio takes minimality from search only when `complete` is set; before, an inconclusive check could still
+  end in a minimality claim. The concrete filters of search and split search, and the stochastic scorer, now use
+  the problem's own decoder limits, so a budget program longer than 16 instructions is no longer filtered out
+  (it could make an exhausted search claim minimality wrongly). A `realize` record with skipped lengths reports
+  `partial`, and the rules statement keeps its cost bound in the conclusion over shorter lengths, so earlier
+  `realize` records with that statement no longer replay. The portfolio result names `best_from`. Found by an
+  independent review.
 - Machine-code `index` looks a problem up among checked library kernels by behaviour (a hit is the checker's
   verdict for the problem's specification), and `portfolio` runs the index, split search, search and
   `realize` on one session with a doubling time slice, claiming nothing cheaper only from `realize` or an

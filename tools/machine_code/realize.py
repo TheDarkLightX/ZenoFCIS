@@ -9,7 +9,8 @@ state. It is solved by counterexample-guided refinement:
 - a satisfying assignment is decoded to bytes and decided by the independent checker; a counterexample becomes a new
   example and the query is asked again;
 - unsat on a finite example set means no selector assignment meets even those states, so no admitted program of
-  length k with cost below the bound exists under the stated model and palette;
+  length k with cost below the bound exists under the stated model and palette (with `rules`, no program the exact
+  rules keep; only every shorter length unsat as well excludes every cheaper admitted program);
 - budget exhaustion, a solver `unknown` or an inconclusive check is inconclusive, never unrealizable.
 
 Exactness of an unsat rests on the encoding ranging over exactly the enumerator's candidate space: the same forms,
@@ -32,7 +33,8 @@ from .targets import encode_instruction, encode_program
 SCHEMA = "zeno-fcis/machine-realize/1"
 RULES_STATEMENT = ("no program of length {length} with {objective} cost below {bound} that the exact-footprint/2 "
                    "duplicate, order and dead rules keep exists under the stated model and palette; with every "
-                   "shorter length also unsat, no admitted program of length at most {length} exists")
+                   "shorter length also unsat, no admitted program of length at most {length} with {objective} cost "
+                   "below {bound} exists")
 STATEMENT = ("no admitted program of length {length} with {objective} cost below {bound} exists "
              "under the stated model and palette")
 MAX_ROUNDS = 64
@@ -509,7 +511,8 @@ def realize(problem, bound=None, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadlin
     With `rules`, every query is restricted to the candidates the enumerator's exact duplicate, order and dead rules
     keep (`realize_rules`). An unsat length then states that no kept program of that length exists; because the
     lengths are asked from 0 upward, a record whose every asked length is unsat still says that no admitted program
-    below the bound exists."""
+    below the bound exists, unless lengths were skipped: a record with `skip` covers only the lengths it asked and
+    reports `partial` instead of `unrealizable`."""
     import z3 as z
     from .session import _seeds, _validated
     problem = _validated(problem)
@@ -582,6 +585,9 @@ def realize(problem, bound=None, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadlin
               "elapsed_seconds": time.monotonic() - began, "global_optimality": False, "authority": "none"}
     if skip:
         record["skipped_lengths"] = skip
+        if status == "unrealizable":
+            # Only the asked lengths are unrealizable; the skipped ones rest on other records.
+            record["status"] = "partial"
     if partitioned:
         record["partition"] = {"groups_per_slot": len(palette_groups), "palette_groups": [list(g) for g in palette_groups],
                                "workers": workers, "split_ms": split_ms}
