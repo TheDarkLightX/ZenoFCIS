@@ -9,7 +9,8 @@ embedded in ZenoFCIS values.
 - Machine-code costs are caller-adjustable, with no ceilings: the solver time
   of a check, the deadline of a search or `realize` run, and its round, group,
   worker, candidate, checker and retained-counterexample counts take any
-  positive integer (retained counterexamples any non-negative one), and a solver
+  positive integer (retained counterexamples any non-negative one; `realize
+  --workers` at most the processors the process may use), and a solver
   or search that runs out reports inconclusive, never a pass. The 2.7 ceilings
   (60,000 ms per check, 5,000 ms per session check, 300,000 ms on budget
   profiles) and the search limits of 16 instructions and 32 palette entries were
@@ -19,6 +20,10 @@ embedded in ZenoFCIS values.
   `SearchPaletteBeyondSearchLimit` no longer occur. `search --retained` sets
   the retained counterexamples. The measurements behind the defaults are in
   [Caller-adjustable costs](docs/MACHINE_CODE_SYNTHESIS_27.md#caller-adjustable-costs).
+- A profile-4 verification's recorded `interface.clobbers` lists every admitted
+  register except the declared results; before, it left out both result
+  registers even when a kernel declared one result or none (found by an
+  independent review). The interface is still a record, not a composition rule.
 - Add machine-code [budget profiles](docs/MACHINE_CODE_SYNTHESIS_27.md#budget-profiles-no-fixed-instruction-count),
   `zeno-fcis/machine-problem/1-budget`, `2-budget` and `3-budget`: profiles 1
   to 3 with the same targets, instruction models and checkers but no fixed

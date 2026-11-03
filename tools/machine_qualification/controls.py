@@ -68,6 +68,7 @@ V4S = "test_machine_code_profile4_verifier.Semantics."
 V4M = "test_machine_code_profile4_verifier.Memory."
 V4O = "test_machine_code_profile4_verifier.Obligations."
 V4C = "test_machine_code_profile4_verifier.Contracts."
+V4I = "test_machine_code_profile4_verifier.Interface."
 P4S = "test_machine_code_profile4.Schema."
 P4B = "test_machine_code_profile4.Bounds."
 P4R = "test_machine_code_profile4.Reference."
@@ -499,6 +500,11 @@ DEFECTS = (
            "The profile-2 checker admits a zero solver time, so the check runs instead of refusing it."),
     # Profile 4 (docs/MACHINE_CODE_SYNTHESIS_27.md, Profile 4). Each control states the normal
     # result in its test; the mutated result is given in `why`.
+    Defect("v4-interface-omits-result-clobbers", "verify4.py", "interface",
+           'if n not in profile4.RESULTS[target][:len(problem["outputs"])]] +',
+           'if n not in profile4.RESULTS[target]] +',
+           V4I + "test_a_one_result_x86_multiply_lists_rdx",
+           "The interface leaves out both result registers, so a one-result kernel's write to rdx is not listed."),
     Defect("v4-bounds-wrap", "verify4.py", "memory bounds",
            '        inside = alg.ule(offset, alg.k(8 * region["words"] - size, 64))',
            '        inside = alg.ule(alg.add(offset, alg.k(size, 64), 64), alg.k(8 * region["words"], 64))',

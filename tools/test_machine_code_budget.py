@@ -8,6 +8,7 @@ problems are in test_machine_code_second_solver.py, which runs on the pinned cvc
 from contextlib import redirect_stdout
 import io
 import json
+import os
 from pathlib import Path
 import re
 import tempfile
@@ -311,6 +312,9 @@ class SearchLimit(unittest.TestCase):
                      lambda: realize.realize(longer, 0, timeout_ms=100, deadline_ms=200)):
             self.assertIn(call()["status"], ("no-checked-candidate", "checked-candidate", "not-applicable",
                                              "realizable", "unrealizable", "inconclusive"))
+        available = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
+        with self.assertRaisesRegex(ValueError, "^worker processes exceed the processors this process may use$"):
+            realize.realize(longer, 0, timeout_ms=100, deadline_ms=200, workers=available + 1)
         palette = [["addi", "a0", "a0", k] for k in range(model.MAX_GRAMMAR_FORMS + 1)]
         wide = dict(budget(problem, 2), grammar=palette)
         self.assertIn(session.search(self.opened(wide, "wide"), **quick)["status"],

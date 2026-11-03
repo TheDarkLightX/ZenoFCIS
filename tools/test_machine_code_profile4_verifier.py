@@ -276,6 +276,30 @@ class Admission(Base):
             self.verdict(problem(X, spec, inputs=["x"], regions=[caller("buf", "rsi", 4)]), X86[text], "refused", reason)
 
 
+class Interface(Base):
+    """The recorded interface lists every admitted register except the declared results as clobbered."""
+
+    def clobbers(self, p, text):
+        return self.verdict(p, text, "equivalent")["scope"]["interface"]["clobbers"]
+
+    def test_a_one_result_x86_multiply_lists_rdx(self):
+        hi = [["extract", 127, 64, wide_mul("x", "y")]]
+        clobbers = self.clobbers(problem(X, hi), X86["MULHI"])
+        self.assertIn("rdx", clobbers)
+        self.assertNotIn("rax", clobbers)
+
+    def test_a_memory_only_kernel_lists_both_result_registers(self):
+        p = problem(X, [], inputs=["x"], regions=[caller("buf", "rsi", 1, "read-write")], memory={"buf": ["x"]})
+        clobbers = self.clobbers(p, X86["STORE_RO"])
+        self.assertTrue({"rax", "rdx"} <= set(clobbers), clobbers)
+
+    def test_a_one_result_rv64_kernel_lists_a1(self):
+        hi = [["extract", 127, 64, wide_mul("x", "y")]]
+        clobbers = self.clobbers(problem(R, hi, features=["m"]), RV["MULHU"])
+        self.assertIn("a1", clobbers)
+        self.assertNotIn("a0", clobbers)
+
+
 class Semantics(Base):
     def test_plain_sums_and_differences_equal_verify2s_low_half_of_the_total(self):
         """Profile-2 add, adc, sub and sbb, register and immediate, run through verify4 (plain word results) and through

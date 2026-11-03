@@ -1409,7 +1409,10 @@ def _scope(problem, dag, instructions):
                            "are present",
             "interface": {"requires": len(problem["requires"]), "dag_sha256": dag.sha256(),
                           "footprint": {r["name"]: r["access"] for r in problem["regions"]},
-                          "clobbers": [n for n in REGISTERS[target] if n not in profile4.RESULTS[target]] +
+                          # Every admitted register except the declared results may be written (a conservative
+                          # may-write set): a one-result x86 kernel can change rdx, a memory-only one rax and rdx.
+                          "clobbers": [n for n in REGISTERS[target]
+                                       if n not in profile4.RESULTS[target][:len(problem["outputs"])]] +
                                       (list(FLAGS) if target == X86 else []),
                           "features": list(problem["features"]), "authority": "record only; not a composition rule"},
             "nonclaims": "Not full ISA, aliasing, faults beyond division, other flags, native conformance, timing, "

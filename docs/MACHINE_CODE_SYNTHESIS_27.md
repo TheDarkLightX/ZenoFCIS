@@ -1912,9 +1912,13 @@ that replace it are in [Caller-adjustable costs](#caller-adjustable-costs).
 (`--solver-ms`), the deadline of a search or `realize` run (`--deadline-ms`),
 and its round, group, worker, candidate, checker and retained-counterexample
 counts are costs the caller chooses. Each takes any positive integer (retained
-counterexamples any non-negative one); none has an upper bound. A larger value
-only lets the command spend more time or memory, and a solver or search that
-runs out reports inconclusive for what it did not settle, never a pass. The
+counterexamples any non-negative one); none has a chosen upper bound. `realize
+--workers` may not exceed the processors the process may use, a fact of the
+machine. A larger value only lets the command spend more time or memory, and a
+solver or search that runs out reports inconclusive for what it did not settle,
+never a pass. A run left unattended, or one that takes work from others, needs
+memory, process and time limits from outside the checker (a cgroup scope, for
+example); a run killed by them reports nothing, never a verdict. The
 2.7 ceilings on these values and the search limits of 16 instructions and 32
 palette entries were never measured, so they were removed (2.8). The
 command-line defaults are unchanged starting points.

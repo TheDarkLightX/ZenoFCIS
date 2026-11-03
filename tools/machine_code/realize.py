@@ -21,6 +21,7 @@ Nothing here is a claim of global optimality.
 
 from __future__ import annotations
 
+import os
 import time
 
 from . import profile2, profile3
@@ -527,6 +528,9 @@ def realize(problem, bound=None, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadlin
     positive(deadline_ms, "deadline")
     positive(groups, "groups per slot")
     positive(workers, "worker processes")
+    available = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
+    if workers > available:  # the processors this process may use: a fact of the machine, not a chosen limit
+        raise ValueError("worker processes exceed the processors this process may use")
     if split_ms is not None:
         positive(split_ms, "split probe")
     partitioned = groups > 1 or split_ms is not None
