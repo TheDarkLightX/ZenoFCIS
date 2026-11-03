@@ -1,14 +1,16 @@
 """Portfolio: run the synthesis methods on one session, each building on what the others found.
 
 First the index: the specification is looked up among checked library kernels (`index.lookup`), and every hit usable
-within the session's palette is submitted as a candidate. Then rounds: in each round split search, search and realize
-each get the same time slice, and the slice doubles every round, until realize proves that nothing cheaper than the
+within the session's palette is submitted as a candidate. Then rounds: in each round split search, search, stochastic
+search and realize each get the same time slice, and the slice doubles every round, until realize proves that nothing cheaper than the
 best checked candidate exists or the deadline passes. Doubling needs no tuned shares: whichever method solves the
 problem first, the portfolio spends at most about twice the number of methods times that method's time.
 
 - Split search: per-result decomposition and joins (two-result problems).
 - Search: length-ordered enumeration with exact pruning; it skips every length that cannot beat the best checked
   candidate.
+- Stochastic search: a Metropolis chain over palette programs scored on the session's concrete states
+  (`stochastic.py`), with a different seed each round; it submits each program that agrees on every state.
 - Realize: from scratch while nothing is checked, then below the best checked candidate. A cheaper program it finds is
   submitted. Nothing cheaper exists when realize answers unrealizable below the best candidate's cost, or, for the
   instruction objective, when it found the best candidate's length after showing every shorter length unrealizable.
@@ -27,7 +29,7 @@ import sys
 import tempfile
 import time
 
-from . import index, realize, session
+from . import index, realize, session, stochastic
 from .model import positive
 
 # The first round's slice per method; each round doubles it. One second resolves the cheapest problems in round one.
@@ -101,7 +103,7 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
     proved, proof, rounds, slice_ms, settled = False, None, [], FIRST_SLICE_MS, set()
     while not proved and left_ms() > 1:
         done = {}
-        for name in ("split-search", "search", "realize"):
+        for name in ("split-search", "search", "stochastic", "realize"):
             if proved or left_ms() <= 1:
                 break
             ms, t0 = min(slice_ms, left_ms()), time.monotonic()
@@ -113,6 +115,9 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
                 done[name] = result["status"]
                 if result.get("stop_reason") == "grammar-exhausted" and _best_cost(directory) is not None:
                     proved, proof = True, "search exhausted the palette up to the length bound"
+            elif name == "stochastic":
+                result = stochastic.stochastic(directory, ms, timeout_ms, seed=len(rounds))
+                done[name] = result["status"]
             else:
                 proved, done[name] = _realize(directory, problem, ms, timeout_ms, workers, settled)
                 proof = "realize: no program cheaper than the best candidate" if proved else proof

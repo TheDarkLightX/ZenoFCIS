@@ -1,0 +1,117 @@
+"""Stochastic search (after STOKE, Schkufza, Sharma and Aiken, ASPLOS 2013) for profile-2 register problems.
+
+A Markov chain over programs drawn from the session's palette. A move replaces, inserts, deletes or swaps
+instructions. The cost of a program is the Hamming distance between its results and the specified results on the
+session's concrete states (the seed states and every counterexample so far), computed with the checker's own concrete
+semantics (`verify2.run_concrete`), plus the program's length once that distance is zero, so that correct programs
+then shrink. A worse program is accepted with probability exp(-beta * increase) (Metropolis).
+
+Every program with distance zero goes to the session as a candidate, so the independent checker decides it; a
+counterexample becomes a new concrete state. The chain is a proposer: it claims neither equivalence nor minimality.
+"""
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+import random
+import tempfile
+import time
+
+from . import profile2, session
+from .model import family, positive
+from .targets import encode_program
+
+# Inverse temperature: an increase of one differing result bit is accepted with probability exp(-1) (STOKE's beta).
+BETA = 1.0
+# Distance charged to a program the concrete semantics refuses (for example one that reads an undefined flag): above
+# any reachable Hamming distance of two 64-bit results on one state.
+REFUSED_PER_STATE = 2 * 64 + 1
+
+
+def _states(directory: Path, problem: dict):
+    with session._locked(directory):
+        _, _, events = session._load(directory)
+        _, witnesses = session._filters(directory, problem, events)
+    expected = [[profile2.evaluate(output, dict(zip(problem["inputs"], arguments))) for output in problem["outputs"]]
+                for arguments, _, _ in witnesses]
+    return witnesses, expected
+
+
+def _distance(problem, forms, witnesses, expected):
+    from .verify2 import run_concrete
+    try:
+        code = encode_program(problem["target"], forms, session.limits(problem))
+    except ValueError:
+        return REFUSED_PER_STATE * len(witnesses), None
+    total = 0
+    for (arguments, initial, flags), want in zip(witnesses, expected):
+        try:
+            got = run_concrete(problem["target"], code, list(arguments), initial, flags, len(problem["outputs"]))
+        except ValueError:
+            return REFUSED_PER_STATE * len(witnesses), code
+        total += sum(bin(g ^ w).count("1") for g, w in zip(got, want))
+    return total, code
+
+
+def _move(rng, program, palette_size, max_length):
+    program = list(program)
+    kinds = ["replace", "swap"] if program else []
+    if len(program) < max_length:
+        kinds.append("insert")
+    if program:
+        kinds.append("delete")
+    kind = rng.choice(kinds)
+    if kind == "replace":
+        program[rng.randrange(len(program))] = rng.randrange(palette_size)
+    elif kind == "swap" and len(program) > 1:
+        i, j = rng.sample(range(len(program)), 2)
+        program[i], program[j] = program[j], program[i]
+    elif kind == "insert":
+        program.insert(rng.randrange(len(program) + 1), rng.randrange(palette_size))
+    elif kind == "delete":
+        del program[rng.randrange(len(program))]
+    return program
+
+
+def stochastic(directory: Path, deadline_ms: int, timeout_ms: int = 1000, seed: int = 0, beta: float = BETA) -> dict:
+    """Run the chain on the session at `directory` until `deadline_ms`; returns what it proposed and how it ended."""
+    positive(deadline_ms, "deadline")
+    positive(timeout_ms, "solver timeout")
+    with session._locked(directory):
+        problem, _, _ = session._load(directory)
+    if family(problem) != profile2.SCHEMA:
+        return {"status": "not-applicable", "reason": "stochastic search covers profile-2 register problems",
+                "authority": "none"}
+    palette, max_length = problem["grammar"], problem["max_instructions"]
+    rng = random.Random(seed)
+    witnesses, expected = _states(directory, problem)
+    began = time.monotonic()
+    current, steps, submitted, verdicts = [], 0, set(), []
+    current_cost = _distance(problem, [palette[i] for i in current], witnesses, expected)[0]
+    best_length = None
+    while (time.monotonic() - began) * 1000 < deadline_ms:
+        steps += 1
+        proposal = _move(rng, current, len(palette), max_length)
+        distance, code = _distance(problem, [palette[i] for i in proposal], witnesses, expected)
+        cost = distance + (len(proposal) if distance == 0 else max_length)
+        if cost <= current_cost or rng.random() < math.exp(-beta * (cost - current_cost)):
+            current, current_cost = proposal, cost
+        if distance == 0 and code is not None and code not in submitted and (best_length is None or
+                                                                              len(proposal) < best_length):
+            submitted.add(code)
+            with tempfile.TemporaryDirectory(prefix="zeno-stochastic-") as scratch:
+                path = Path(scratch) / "proposal.json"
+                path.write_text(json.dumps({"schema": "zeno-fcis/machine-proposal/1", "code_hex": code.hex(),
+                                            "provenance": {"kind": "local-search", "name": "stochastic/1",
+                                                           "note": f"Metropolis chain, seed {seed}"}}))
+                result = session.submit(directory, path, timeout_ms)
+            verdicts.append({"step": steps, "length": len(proposal), "status": result["status"]})
+            if result["status"] == "equivalent":
+                best_length = len(proposal)
+            else:  # a counterexample joins the concrete states
+                witnesses, expected = _states(directory, problem)
+                current_cost = _distance(problem, [palette[i] for i in current], witnesses, expected)[0] + max_length
+    return {"status": "checked-candidate" if best_length is not None else "no-checked-candidate",
+            "best_length": best_length, "steps": steps, "checker_verdicts": verdicts,
+            "states": len(witnesses), "seconds": round(time.monotonic() - began, 2), "authority": "none"}

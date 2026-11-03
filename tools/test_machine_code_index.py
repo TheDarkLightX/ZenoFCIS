@@ -9,7 +9,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from machine_code import index, model, portfolio, profile2, realize, session
+from machine_code import index, model, portfolio, profile2, realize, session, stochastic
 from machine_code.run import main
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -112,6 +112,26 @@ class Portfolio(unittest.TestCase):
         self.assertEqual(result["best_cost"], json.loads((KERNELS / "abs-x86.json").read_text())["cost"])
 
 
+
+class Stochastic(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix="zeno-stochastic-test-")
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+
+    def opened(self, problem, name="session"):
+        (self.root / f"{name}.json").write_bytes(model.canonical(problem))
+        session.open_session(self.root / f"{name}.json", self.root / name)
+        return self.root / name
+
+    def test_the_chain_finds_the_half_adder_and_the_checker_decides_it(self):
+        result = stochastic.stochastic(self.opened(adder_problem()), 20_000, 10_000, seed=1)
+        self.assertEqual((result["status"], result["best_length"]), ("checked-candidate", 3), result)
+        self.assertTrue(all(v["status"] in ("equivalent", "counterexample") for v in result["checker_verdicts"]))
+
+    def test_profile_1_is_not_applicable(self):
+        problem = json.loads((ROOT / "test-data" / "machine-code" / "add64-x86.json").read_text())
+        self.assertEqual(stochastic.stochastic(self.opened(problem, "p1"), 1000)["status"], "not-applicable")
 
 class CommandLine(unittest.TestCase):
     def setUp(self):
