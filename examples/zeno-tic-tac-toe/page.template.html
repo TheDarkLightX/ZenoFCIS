@@ -1,0 +1,282 @@
+<title>Zeno Tic Tac Toe</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: the challenge and board first; the game record beside it; the evidence below, one claim per block. */
+:root {
+  --bg: #edf0f4; --panel: #ffffff; --ink: #141c27; --muted: #566274; --line: #ccd4df;
+  --x: #2449c0; --o: #0b7560; --win: #0b7560; --loss: #b3261e;
+  --display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", sans-serif;
+  --body: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e131a; --panel: #161d27; --ink: #e1e6ee; --muted: #96a2b3; --line: #2a3443;
+  --x: #8fa7ff; --o: #4bc5a5; --win: #4bc5a5; --loss: #ff8a80; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0e131a; --panel: #161d27; --ink: #e1e6ee; --muted: #96a2b3; --line: #2a3443;
+  --x: #8fa7ff; --o: #4bc5a5; --win: #4bc5a5; --loss: #ff8a80; color-scheme: dark }
+body { background: var(--bg); color: var(--ink); font: 16px/1.5 var(--body); }
+.wrap { max-width: 1040px; margin: 0 auto; padding-block: 28px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 32px; }
+.eyebrow { font: 600 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0; }
+h1 { font: 800 clamp(34px, 6vw, 54px)/1.02 var(--display); letter-spacing: -0.02em; margin: 6px 0 0; text-wrap: balance; }
+h2 { font: 600 21px/1.2 var(--display); margin: 0; text-wrap: balance; }
+h3 { font: 600 16px/1.3 var(--display); margin: 0 0 6px; }
+.lede { font-size: 19px; max-width: 60ch; margin: 10px 0 0; }
+.lede b { font-weight: 600; }
+.game { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 28px; align-items: start; }
+@media (max-width: 760px) { .game { grid-template-columns: minmax(0, 1fr); } }
+.board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; aspect-ratio: 1; max-width: 100%;
+  background: var(--line); padding: 8px; border-radius: 14px; }
+.cell { position: relative; border: 0; border-radius: 8px; background: var(--panel); color: var(--ink);
+  font: 800 clamp(44px, 12vw, 72px)/1 var(--display); cursor: pointer; display: grid; place-items: center; }
+.cell:disabled { cursor: default; }
+.cell:not(:disabled):hover { box-shadow: inset 0 0 0 2px var(--line); }
+.cell:focus-visible, button:focus-visible { outline: 3px solid var(--x); outline-offset: 2px; }
+.cell.X { color: var(--x); } .cell.O { color: var(--o); }
+.cell.line { box-shadow: inset 0 0 0 3px currentColor; }
+.cell .idx { position: absolute; top: 6px; left: 8px; font: 400 11px var(--mono); color: var(--muted); }
+.cell.last { animation: drop .22s ease-out; }
+@keyframes drop { from { transform: scale(.9); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .cell.last { animation: none; } }
+.controls { display: grid; gap: 12px; margin-top: 16px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.btn { font: 600 15px var(--body); padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--ink); cursor: pointer; }
+.btn[aria-pressed="true"] { border-color: var(--x); box-shadow: inset 0 0 0 1px var(--x); }
+.status { font: 600 20px/1.3 var(--display); min-height: 1.3em; }
+.status.win { color: var(--win); } .status.loss { color: var(--loss); }
+.side { display: grid; gap: 16px; min-width: 0; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-width: 0; }
+.tally { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 10px; }
+.tally b { display: block; font: 600 26px var(--display); font-variant-numeric: tabular-nums; }
+.tally span { color: var(--muted); font-size: 14px; }
+.record { font: 400 14px/1.6 var(--mono); word-break: break-word; margin: 8px 0 0; min-height: 1.6em; }
+.muted { color: var(--muted); font-size: 15px; margin: 6px 0 0; }
+.claims { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 14px; }
+.claim { border-top: 3px solid var(--x); padding-top: 10px; }
+.claim p { margin: 0; color: var(--muted); font-size: 15px; }
+.num { font-variant-numeric: tabular-nums; }
+.tablewrap { overflow-x: auto; margin-top: 16px; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 14px; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+td:last-child { text-align: right; white-space: nowrap; font-family: var(--mono); font-size: 13px; }
+th { font: 600 12px var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.assumed { max-width: 75ch; color: var(--muted); font-size: 15px; display: grid; gap: 8px; margin-top: 10px; }
+.assumed p { margin: 0; }
+</style>
+
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Made with ZenoFCIS</p>
+    <h1>Zeno Tic Tac Toe</h1>
+    <p class="lede"><b>Beat it if you can.</b> It provably cannot lose. The proof checks every possible game
+      against the exact code running in this page.</p>
+  </header>
+
+  <section class="game" aria-label="Game">
+    <div>
+      <div class="board" id="board" role="grid" aria-label="Tic-tac-toe board"></div>
+      <div class="controls">
+        <div class="status" id="status" aria-live="polite"></div>
+        <div class="row">
+          <button class="btn" id="play-x" aria-pressed="true">Play X, move first</button>
+          <button class="btn" id="play-o" aria-pressed="false">Play O</button>
+          <button class="btn" id="newgame">New game</button>
+        </div>
+      </div>
+    </div>
+    <div class="side">
+      <div class="card">
+        <h2>Your games</h2>
+        <div class="tally">
+          <div><b id="t-win">0</b><span>you won</span></div>
+          <div><b id="t-draw">0</b><span>draws</span></div>
+          <div><b id="t-loss">0</b><span>it won</span></div>
+        </div>
+        <p class="muted">Kept in this browser only.</p>
+      </div>
+      <div class="card">
+        <h2>Game record</h2>
+        <p class="record" id="record"></p>
+        <p class="muted">Cells are numbered 0 to 8, row by row. If you ever win, this record proves it: replaying it
+          through the same function reproduces the game.</p>
+        <div class="row" style="margin-top:10px"><button class="btn" id="copy">Copy record</button>
+          <span class="muted" id="copied" style="margin:0" aria-live="polite"></span></div>
+      </div>
+      <div class="card">
+        <h2>Speed in this browser</h2>
+        <p class="record" id="speed">Measuring…</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Why it provably cannot lose">
+    <h2>Why it provably cannot lose</h2>
+    <div class="claims">
+      <div class="claim"><h3>Every move is optimal</h3>
+        <p>In each of the <span class="num">/*POSITIONS*/</span> positions it can face, as X or as O, its move keeps
+          the best result still available against perfect play. So whatever you do, the game ends in a draw or a win
+          for it.</p></div>
+      <div class="claim"><h3>Checked on this exact code</h3>
+        <p>All <span class="num">/*CASES*/</span> possible game steps were run through this WebAssembly module:
+          every reachable board, either side, every click including illegal ones. Each result matched an
+          independent reference implementation of the rules and the trained network. A second, interpreted run of
+          the same bytes agreed on every one. The game is finite, so checking every case is a complete
+          mathematical proof.</p></div>
+      <div class="claim"><h3>How it decides</h3>
+        <p><span class="num">/*TABLES*/</span> two-input lookup tables in four layers, trained on examples of optimal
+          moves and compiled by ZenoFCIS into one straight-line function of <span class="num">/*OPS*/</span> AND, OR,
+          XOR and NOT operations. It decides the move and applies the rules, with no search at play time.</p></div>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Check</th><th>Result</th></tr></thead>
+        <tbody>
+          <tr><td>Game steps checked against the reference (WebAssembly in Node.js)</td><td>/*CASES*/ of /*CASES*/</td></tr>
+          <tr><td>Same steps, module bytes interpreted instead of compiled</td><td>/*CASES*/ of /*CASES*/</td></tr>
+          <tr><td>Positions where its move is not optimal</td><td>0 of /*POSITIONS*/</td></tr>
+          <tr><td>Worst result from the empty board, any opponent, it plays X</td><td>draw</td></tr>
+          <tr><td>Worst result from the empty board, any opponent, it plays O</td><td>draw</td></tr>
+          <tr><td>Moves the rule guard had to replace</td><td>/*GUARD*/ of /*POSITIONS*/</td></tr>
+          <tr><td>Module size</td><td>/*KB*/ KB</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" aria-label="What the check assumes">
+    <h2>What the check assumes</h2>
+    <div class="assumed">
+      <p>The proof trusts its own checking code: a reference implementation of the rules and the network, and the
+        game analysis, both published with the example.</p>
+      <p>Your browser runs WebAssembly as the standard defines it. If it refuses to compile the module, this page
+        interprets the same bytes instead, with the interpreter that passed the second check.</p>
+      <p>The code that draws the board and passes on your clicks is ordinary JavaScript and is not part of the check.
+        It only displays what the checked function returns, and the game record lets anyone replay a game.</p>
+      <p>Tic-tac-toe is a solved game: with perfect play on both sides it is a draw, so a draw is the best anyone can
+        get against this player. It is small enough to check every position, which is why it shows the method well:
+        the same compiler and checks build larger components in ZenoFCIS. They are part of its machine-code tools,
+        development version 2.8.</p>
+      <p>The rule guard keeps a legal move unless it misses an immediate win or a needed block. With this network every
+        replacement is also an optimal move: 257 times a quicker win, and 45 times a block in a position where every
+        move already loses, which this player never reaches in its own games.</p>
+    </div>
+  </section>
+</div>
+
+<script>
+/*INTERPRETER*/
+const MODULE_B64 = "/*WASM*/";
+const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const X_ADDR = 0, S_ADDR = 1024;
+let eng = null, engineKind = "WebAssembly";
+let state = { humanX: true, x: 0, o: 0, over: false, record: [], last: -1, result: "" };
+
+function bytesOf(b64) { const s = atob(b64), out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i); return out; }
+
+async function engine() {
+  if (eng) return eng;
+  const bytes = bytesOf(MODULE_B64);
+  try { eng = (await WebAssembly.instantiate(bytes)).instance.exports; }
+  catch (e) { engineKind = "interpreted (this browser did not compile WebAssembly)"; eng = interpretModule(bytes); }
+  return eng;
+}
+
+// One call of the checked step function, lane 0 only. h: cell or -1 for no move.
+async function step(h) {
+  const e = await engine(), w = new BigUint64Array(e.memory.buffer);
+  for (let c = 0; c < 9; c++) { w[c] = BigInt((state.x >> c) & 1); w[9 + c] = BigInt((state.o >> c) & 1);
+    w[18 + c] = BigInt(h === c ? 1 : 0); }
+  w[27] = state.humanX ? 0n : 1n;
+  e.run(X_ADDR, S_ADDR);
+  const bit = k => Number(w[S_ADDR / 8 + k] & 1n);
+  let x = 0, o = 0, move = -1;
+  for (let c = 0; c < 9; c++) { x |= bit(c) << c; o |= bit(9 + c) << c; if (bit(18 + c)) move = c; }
+  return { x, o, move, rejected: bit(36), xLine: bit(37), oLine: bit(38), draw: bit(39) };
+}
+
+async function advance(h) {
+  const r = await step(h);
+  if (r.rejected) return;
+  const placed = h >= 0;
+  if (placed) state.record.push((state.humanX ? "X" : "O") + h);
+  if (r.move >= 0) state.record.push((state.humanX ? "O" : "X") + r.move);
+  state.x = r.x; state.o = r.o; state.last = r.move >= 0 ? r.move : h;
+  const humanLine = state.humanX ? r.xLine : r.oLine, machineLine = state.humanX ? r.oLine : r.xLine;
+  if (humanLine || machineLine || r.draw) {
+    state.over = true; state.result = humanLine ? "win" : machineLine ? "loss" : "draw"; tally(state.result);
+  }
+  render();
+}
+
+function tally(result) { try { const t = JSON.parse(localStorage.getItem("zeno-ttt-tally") || "{}");
+  t[result] = (t[result] || 0) + 1; localStorage.setItem("zeno-ttt-tally", JSON.stringify(t)); } catch (e) {} }
+
+function readTally() { try { return JSON.parse(localStorage.getItem("zeno-ttt-tally") || "{}"); } catch (e) { return {}; } }
+
+function winningCells() { for (const line of LINES) { for (const m of [state.x, state.o])
+  if (line.every(c => (m >> c) & 1)) return line; } return []; }
+
+function render() {
+  const board = document.getElementById("board"); board.textContent = "";
+  const line = state.over ? winningCells() : [];
+  for (let c = 0; c < 9; c++) {
+    const v = (state.x >> c) & 1 ? "X" : (state.o >> c) & 1 ? "O" : "";
+    const b = document.createElement("button");
+    b.className = "cell" + (v ? " " + v : "") + (line.includes(c) ? " line" : "") + (c === state.last ? " last" : "");
+    b.disabled = state.over || !!v;
+    b.setAttribute("aria-label", `cell ${c}, ${v || "empty"}`);
+    b.innerHTML = `<span class="idx">${c}</span>${v}`;
+    b.addEventListener("click", () => { if (!state.over) advance(c); });
+    board.appendChild(b);
+  }
+  const s = document.getElementById("status");
+  s.className = "status" + (state.result === "win" ? " win" : state.result === "loss" ? " loss" : "");
+  s.textContent = !state.over ? `Your move: you are ${state.humanX ? "X" : "O"}.` :
+    state.result === "win" ? "You won. Copy the record: the proof says this cannot happen, so it shows a fault in an assumption below." :
+    state.result === "loss" ? "It won. Try again." : "Draw. The best result possible against it.";
+  document.getElementById("record").textContent = state.record.join(" ") || "No moves yet.";
+  const t = readTally();
+  document.getElementById("t-win").textContent = t.win || 0;
+  document.getElementById("t-draw").textContent = t.draw || 0;
+  document.getElementById("t-loss").textContent = t.loss || 0;
+  document.getElementById("play-x").setAttribute("aria-pressed", String(state.humanX));
+  document.getElementById("play-o").setAttribute("aria-pressed", String(!state.humanX));
+}
+
+function newGame(humanX) {
+  state = { humanX, x: 0, o: 0, over: false, record: [], last: -1, result: "" };
+  render();
+  if (!humanX) advance(-1);
+}
+
+async function measure() {
+  const e = await engine(), reps = engineKind === "WebAssembly" ? 5000 : 3;
+  const t0 = performance.now(); for (let i = 0; i < reps; i++) e.run(X_ADDR, S_ADDR);
+  const us = (performance.now() - t0) * 1000 / reps;
+  document.getElementById("speed").textContent =
+    `${us < 100 ? us.toFixed(1) : us.toFixed(0)} µs per call, 64 game steps per call. Engine: ${engineKind}.`;
+}
+
+function start(saved) {
+  document.getElementById("play-x").addEventListener("click", () => newGame(true));
+  document.getElementById("play-o").addEventListener("click", () => newGame(false));
+  document.getElementById("newgame").addEventListener("click", () => newGame(state.humanX));
+  document.getElementById("copy").addEventListener("click", async () => {
+    const text = "Zeno Tic Tac Toe: " + (state.record.join(" ") || "no moves");
+    const note = document.getElementById("copied");
+    try { await navigator.clipboard.writeText(text); note.textContent = "Copied."; }
+    catch (e) { const r = document.createRange(); r.selectNodeContents(document.getElementById("record"));
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); note.textContent = "Selected: copy it with your keyboard."; }
+  });
+  window.claude?.hot?.snapshot?.(() => ({ state }));
+  if (saved && saved.state) { state = saved.state; render(); } else newGame(true);
+  setTimeout(measure, 500);
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+</script>
