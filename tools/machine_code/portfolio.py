@@ -6,14 +6,15 @@
    the deadline or a proof. With fewer processors than methods the operating system shares them; no method is
    stopped and started again. Each worker reports on one queue, as it happens: every program its session checked as
    equivalent, every realize record, and its final summary. The portfolio submits each reported program to this
-   session, whose checker decides it again. Nothing passes between the workers, but they share the machine and stop
-   together at a proof, so a method's record inside the race is not a measured standalone run (`stop_at_proof=False`
-   keeps them running to the deadline).
+   session, whose checker decides it again. One number passes the other way: the session's best cost, which realize
+   reads to ask only what could beat it. The workers share the machine and stop together at a proof, so a method's
+   record inside the race is not a measured standalone run (`stop_at_proof=False` keeps them running to the deadline).
 
-Realize asks the lengths from zero upward. A length whose query ran out of solver time is asked again with
-SOLVER_GROWTH times the solver time, skipping the settled lengths, until a program is found with every shorter length
-settled, or the deadline. For the byte objective it then asks below its program's byte count, again retrying with
-more time while inconclusive.
+Realize, for the instruction objective, asks one length at a time from zero upward, only below the best program found
+so far by any method or by itself; a length whose query ran out of solver time is asked again in the next round with
+SOLVER_GROWTH times the solver time. For the byte objective it asks below the best byte count (with no program yet, it
+first looks for one), again retrying with more time while inconclusive. Either way it stops when nothing it could
+still ask is open, or at the deadline. Which lengths it asks never changes what a proof needs.
 
 Only two things decide that nothing cheaper exists within the palette and length bound, and either is kept as the
 result's `proof`, which `replay_proof` re-establishes:
@@ -71,41 +72,63 @@ def _best(directory: Path):
     return best[2]["verification"]["cost"], best[3].hex(), proposal["provenance"]["name"]
 
 
-def _realize(problem: dict, deadline_ms: int, timeout_ms: int, directory: Path, report) -> dict:
-    """Realize as the module docstring says; `report(kind, payload)` sends each record as it is made."""
-    began, solver_ms, settled = time.monotonic(), timeout_ms, set()
+def _realize(problem: dict, deadline_ms: int, timeout_ms: int, directory: Path, report, best) -> dict:
+    """Realize as the module docstring says. `report(kind, payload)` sends each record as it is made; `best.value` is
+    the race's best cost under the problem's objective, or -1 before any program."""
+    began, solver_ms, settled, record, own = time.monotonic(), timeout_ms, set(), None, None
     left = lambda: deadline_ms - int((time.monotonic() - began) * 1000)
-    record, found = None, None
-    while left() > 0:
-        record = realize.realize(problem, None, solver_ms, deadline_ms=left(), rules=True, skip=sorted(settled))
+
+    def below():
+        """The cost to beat: the race's best or realize's own program, whichever is lower; None before either."""
+        known = [c for c in (None if best.value < 0 else best.value, own) if c is not None]
+        return min(known) if known else None
+
+    def ask(bound, skip):
+        nonlocal record, own
+        record = realize.realize(problem, bound, solver_ms, deadline_ms=left(), rules=True, skip=skip)
         report("record", record)
-        settled.update(e["length"] for e in record["lengths"] if e["status"] == "unrealizable")
-        found = next((e for e in record["lengths"] if e["status"] == "realizable"), None) or found
+        found = next((e for e in record["lengths"] if e["status"] == "realizable"), None)
         if found:
             _submit(directory, found["code_hex"], "realize/1", "a program realize found", solver_ms)
-        if found and set(range(found["length"])) <= settled:
-            break
-        if not any(e["status"] == "inconclusive" for e in record["lengths"]):
-            break
-        solver_ms *= SOLVER_GROWTH
-    if found and problem["objective"] == "bytes":  # a shorter program may have fewer bytes
-        solver_ms = timeout_ms
+            cost = found["verification"]["cost"][problem["objective"]]
+            own = cost if own is None else min(own, cost)
+        return record
+
+    if problem["objective"] == "instructions":
+        lengths = realize._lengths(problem, None)[0]
         while left() > 0:
-            record = realize.realize_session(directory, timeout_ms=solver_ms, deadline_ms=left(), rules=True)
-            if "lengths" not in record:
+            open_lengths = False
+            for k in lengths:
+                limit = below()
+                if left() <= 0 or (limit is not None and k >= limit):
+                    break
+                if k in settled:
+                    continue
+                entry = ask(k + 1, [j for j in lengths if j < k])["lengths"]  # asks length k alone
+                status = entry[0]["status"] if entry else "inconclusive"
+                if status == "unrealizable":
+                    settled.add(k)
+                elif status == "realizable":
+                    break
+                else:
+                    open_lengths = True
+            limit = below()
+            if not open_lengths or (limit is not None and set(range(limit)) <= settled):
                 break
-            report("record", record)
-            below = next((e for e in record["lengths"] if e["status"] == "realizable"), None)
-            if below:
-                _submit(directory, below["code_hex"], "realize/1", "a program realize found below its own", solver_ms)
-            elif record["status"] != "inconclusive":
+            solver_ms *= SOLVER_GROWTH
+    else:
+        while left() > 0:
+            limit = below()
+            status = ask(limit, ())["status"]
+            if status == "unrealizable":
                 break
-            if not below:
+            if status == "inconclusive":
                 solver_ms *= SOLVER_GROWTH
     return {"status": record["status"] if record else "inconclusive", "solver_ms": solver_ms}
 
 
-def _method(name: str, problem: dict, deadline_ms: int, timeout_ms: int, scratch: str, events, seed: int) -> None:
+def _method(name: str, problem: dict, deadline_ms: int, timeout_ms: int, scratch: str, events, seed: int,
+            best) -> None:
     """One method in its own process and session. Puts (kind, method, payload, monotonic time) on `events`:
     ("program", name, (code hex, cost)) when its session checks a program as equivalent, ("record", name, record) for
     each realize record, then ("done", name, summary) once."""
@@ -120,7 +143,7 @@ def _method(name: str, problem: dict, deadline_ms: int, timeout_ms: int, scratch
         (Path(scratch) / f"{name}.json").write_bytes(canonical(problem))
         session.open_session(Path(scratch) / f"{name}.json", directory)
         if name == "realize":
-            report("done", _realize(problem, deadline_ms, timeout_ms, directory, report))
+            report("done", _realize(problem, deadline_ms, timeout_ms, directory, report, best))
             return
         budget = sys.maxsize  # the deadline bounds the searches, not a candidate or check count
         result = (session.search(directory, budget, budget, deadline_ms, timeout_ms) if name == "search"
@@ -157,11 +180,15 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
     with session._locked(directory):
         problem, _, _ = session._load(directory)
 
+    context = multiprocessing.get_context("spawn")
+    shared = context.Value("q", -1)  # the session's best cost under the objective, for realize; -1 before any
+
     def best_now(seconds, method):
         """This session's best; an improvement is recorded with the time and method that caused it."""
         cost, code_hex, source = _best(directory)
         if cost is not None and (not improvements or improvements[-1]["cost"] != cost):
             improvements.append({"seconds": seconds, "cost": cost, "from": source, "method": method})
+            shared.value = cost[problem["objective"]]
         return cost, code_hex
 
     if directories:
@@ -198,12 +225,11 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
         if proof is not None:
             proof_seconds = seconds
 
-    context = multiprocessing.get_context("spawn")
     events = context.Queue()
     end = time.monotonic() + left_ms() / 1000
     with tempfile.TemporaryDirectory(prefix="zeno-portfolio-") as scratch:
         processes = [context.Process(target=_method, args=(name, problem, left_ms(), timeout_ms, scratch, events,
-                                                           seed), daemon=True) for name in METHODS]
+                                                           seed, shared), daemon=True) for name in METHODS]
         for process in processes:
             process.start()
         try:

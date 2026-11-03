@@ -253,20 +253,24 @@ class Portfolio(unittest.TestCase):
         self.assertTrue(result["found"] and {f["method"] for f in result["found"]} <= set(portfolio.METHODS), result)
         self.assertEqual(min(f["cost"]["instructions"] for f in result["found"]), 3)
 
-    def test_realize_asks_an_inconclusive_length_again_with_twice_the_solver_time(self):
+    def test_realize_asks_only_below_the_best_and_retries_with_twice_the_time(self):
         calls, sent = [], []
 
+        class Best:
+            value = 3  # another method already found a 3-instruction program
+
         def fake(problem, bound, timeout_ms, deadline_ms=None, rules=False, skip=()):
-            calls.append((timeout_ms, list(skip)))
-            lengths = [{"length": 0, "status": "unrealizable"},
-                       {"length": 1, "status": "inconclusive" if len(calls) == 1 else "unrealizable"}]
-            return {"schema": realize.SCHEMA, "status": "inconclusive" if len(calls) == 1 else "unrealizable",
-                    "lengths": lengths if len(calls) == 1 else lengths[1:]}
+            length = bound - 1  # one length per call: lengths below it are skipped
+            calls.append((length, timeout_ms))
+            open_once = length == 1 and timeout_ms == 1000
+            status = "inconclusive" if open_once else "unrealizable"
+            return {"schema": realize.SCHEMA, "status": status, "lengths": [{"length": length, "status": status}]}
         with patch.object(realize, "realize", fake):
             summary = portfolio._realize(adder_problem(), 60_000, 1000, self.root,
-                                         lambda kind, payload: sent.append(kind))
-        self.assertEqual(calls, [(1000, []), (2000, [0])])
-        self.assertEqual((summary["status"], len(sent)), ("unrealizable", 2))
+                                         lambda kind, payload: sent.append(kind), Best)
+        # Lengths 0 to 2 only (3 is beaten already), and length 1 again with twice the time.
+        self.assertEqual(calls, [(0, 1000), (1, 1000), (2, 1000), (1, 2000)])
+        self.assertEqual((summary["solver_ms"], sent), (2000, ["record"] * 4))
 
     def test_the_byte_objective_gets_a_proof_from_realize_below_its_own_program(self):
         problem = adder_problem("bytes")
