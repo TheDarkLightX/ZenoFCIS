@@ -95,14 +95,18 @@ class Portfolio(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
 
-    def opened(self, problem):
-        (self.root / "problem.json").write_bytes(model.canonical(problem))
-        session.open_session(self.root / "problem.json", self.root / "session")
-        return self.root / "session"
+    def opened(self, problem, name="session"):
+        (self.root / f"{name}.json").write_bytes(model.canonical(problem))
+        session.open_session(self.root / f"{name}.json", self.root / name)
+        return self.root / name
 
-    def test_the_half_adder_is_found_and_nothing_shorter_exists(self):
-        result = portfolio.portfolio(self.opened(adder_problem()), 120_000, 10_000)
-        self.assertEqual((result["best_cost"]["instructions"], result["nothing_cheaper"]), (3, True), result)
+    def test_the_half_adder_is_found_and_nothing_shorter_exists_in_both_schedules(self):
+        for schedule in ("parallel", "slices"):
+            with self.subTest(schedule=schedule):
+                directory = self.opened(adder_problem(), schedule)
+                result = portfolio.portfolio(directory, 120_000, 10_000, schedule=schedule)
+                self.assertEqual((result["schedule"], result["best_cost"]["instructions"], result["nothing_cheaper"]),
+                                 (schedule, 3, True), result)
 
     def test_the_index_answers_a_library_specification(self):
         problem = library_problem("abs-x86")

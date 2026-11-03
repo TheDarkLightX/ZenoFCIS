@@ -74,8 +74,10 @@ def _move(rng, program, palette_size, max_length):
     return program
 
 
-def stochastic(directory: Path, deadline_ms: int, timeout_ms: int = 1000, seed: int = 0, beta: float = BETA) -> dict:
-    """Run the chain on the session at `directory` until `deadline_ms`; returns what it proposed and how it ended."""
+def stochastic(directory: Path, deadline_ms: int, timeout_ms: int = 1000, seed: int = 0, beta: float = BETA,
+               start=None) -> dict:
+    """Run the chain on the session at `directory` until `deadline_ms`, from the program `start` (palette indices)
+    or from the empty program; returns what it proposed and the program it stopped at, to resume from."""
     positive(deadline_ms, "deadline")
     positive(timeout_ms, "solver timeout")
     with session._locked(directory):
@@ -87,7 +89,10 @@ def stochastic(directory: Path, deadline_ms: int, timeout_ms: int = 1000, seed: 
     rng = random.Random(seed)
     witnesses, expected = _states(directory, problem)
     began = time.monotonic()
-    current, steps, submitted, verdicts = [], 0, set(), []
+    current = list(start or [])
+    if len(current) > max_length or not all(type(i) is int and 0 <= i < len(palette) for i in current):
+        raise ValueError("start must be palette indices within the length bound")
+    steps, submitted, verdicts = 0, set(), []
     current_cost = _distance(problem, [palette[i] for i in current], witnesses, expected)[0]
     best_length = None
     while (time.monotonic() - began) * 1000 < deadline_ms:
@@ -113,5 +118,5 @@ def stochastic(directory: Path, deadline_ms: int, timeout_ms: int = 1000, seed: 
                 witnesses, expected = _states(directory, problem)
                 current_cost = _distance(problem, [palette[i] for i in current], witnesses, expected)[0] + max_length
     return {"status": "checked-candidate" if best_length is not None else "no-checked-candidate",
-            "best_length": best_length, "steps": steps, "checker_verdicts": verdicts,
+            "best_length": best_length, "steps": steps, "checker_verdicts": verdicts, "program": current,
             "states": len(witnesses), "seconds": round(time.monotonic() - began, 2), "authority": "none"}

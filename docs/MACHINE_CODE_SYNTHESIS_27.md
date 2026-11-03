@@ -1919,9 +1919,12 @@ against the query's own palette and length, so that they can seed a search. Memo
 `not-indexed`.
 
 `python3 -B -m tools.machine_code.run portfolio --session DIR --deadline-ms N [--solver-ms N] [--dir LIBRARY ...]`
-submits the in-palette hits to the session, then runs rounds of split search, search and `realize` with a time slice
-that starts at one second and doubles, until the deadline or until nothing cheaper than the best checked candidate
-is shown. `nothing_cheaper` comes only from `realize` (unrealizable below the best cost, or, for the instruction
+submits the in-palette hits to the session, then runs split search, search, stochastic search (a Metropolis chain
+over palette programs scored on the session's concrete states, after STOKE) and `realize`. With `--schedule
+parallel`, the default when the machine has a processor for each, every method runs at once in its own process and
+session copy, and the programs they check are copied into the session, where the checker decides each again; with
+`--schedule slices` they take turns in one process with a time slice that starts at one second and doubles. Either
+stops at the deadline or when nothing cheaper than the best checked candidate is shown. `nothing_cheaper` comes only from `realize` (unrealizable below the best cost, or, for the instruction
 objective, every shorter length unrealizable across rounds; `realize` skips lengths earlier rounds settled, and a
 record with skipped lengths does not replay as covering them) or from a search that exhausted the palette up to the
 length bound; `proof` names which. On 17 problems at 60 s each (four synthesis blocks and 13 library problems),

@@ -95,6 +95,9 @@ def main(argv=None):
     portfolio.add_argument("--solver-ms", type=int, default=1000)
     portfolio.add_argument("--dir", action="append", type=Path, default=[], help="a kernel library (repeatable)")
     portfolio.add_argument("--workers", type=int, default=1, help="processes deciding realize subspaces")
+    portfolio.add_argument("--schedule", choices=("parallel", "slices"),
+                           help="parallel: one process per method (the default with a processor for each); "
+                                "slices: doubling time slices in one process")
     contract = commands.add_parser("contract", help="lower an arithmetic contract to profile 2, or check bytes against it")
     contract_actions = contract.add_subparsers(dest="action", required=True)
     lowered = contract_actions.add_parser("lower", help="print the lowering record; refuse with a named missing bridge")
@@ -210,7 +213,8 @@ def main(argv=None):
             result = index.lookup(read_json(args.problem), args.dir, args.solver_ms)
         elif args.command == "portfolio":
             from . import portfolio as runner
-            result = runner.portfolio(args.session, args.deadline_ms, args.solver_ms, args.dir, args.workers)
+            result = runner.portfolio(args.session, args.deadline_ms, args.solver_ms, args.dir, args.workers,
+                                      args.schedule)
         elif args.command == "open":
             result = session.open_session(args.problem, args.session)
         elif args.command == "packet":
