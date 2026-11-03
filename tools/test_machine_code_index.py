@@ -78,9 +78,11 @@ def adder_problem(objective="instructions"):
 
 
 class SkippedLengths(unittest.TestCase):
-    def test_skipping_needs_the_instruction_objective(self):
-        with self.assertRaisesRegex(ValueError, "skipped lengths need the instruction objective"):
-            realize.realize(adder_problem("bytes"), None, 10_000, deadline_ms=60_000, skip=[0])
+    def test_skipping_needs_the_instruction_objective_or_no_bound(self):
+        with self.assertRaisesRegex(ValueError, "skipped lengths need the instruction objective or no bound"):
+            realize.realize(adder_problem("bytes"), 100, 10_000, deadline_ms=60_000, skip=[0])
+        record = realize.realize(adder_problem("bytes"), None, 10_000, deadline_ms=60_000, rules=True, skip=[0])
+        self.assertEqual(record["skipped_lengths"], [0])
 
     def test_a_record_with_skipped_lengths_does_not_replay_as_covered(self):
         problem = adder_problem()
@@ -112,11 +114,122 @@ class ReplayTime(unittest.TestCase):
                  "records": [first]}
         given = []
         unsettled = lambda problem, record, timeout_ms, partial=False: (given.append(timeout_ms) or
-                                                                         {"status": "inconclusive", "failures": []})
+                                                                         {"status": "inconclusive", "failures": [],
+                                                                          "unsettled": ["out of time"]})
         with patch.object(realize, "replay", unsettled):
             self.assertEqual(portfolio.replay_proof(problem, dict(proof, records=[dict(first, solver_ms=40_000)]),
                                                     10_000)["status"], "inconclusive")
         self.assertEqual(given, [40_000])  # the record's own solver time, not less
+
+
+def exhaustive_minimum(problem):
+    """The cheapest equivalent palette program by trying every one with the checker: independent of pruning,
+    realize and search."""
+    from machine_code.model import limits
+    best = None
+    for length in range(problem["max_instructions"] + 1):
+        for choice in itertools.product(problem["grammar"], repeat=length):
+            code = targets.encode_program(problem["target"], list(choice), limits(problem))
+            verdict = session._checker(problem).check(problem, code, 10_000)
+            if verdict["status"] == "equivalent":
+                cost = verdict["cost"]
+                key = (cost[problem["objective"]], cost["bytes"])
+                best = cost if best is None or key < (best[problem["objective"]], best["bytes"]) else best
+            assert verdict["status"] in ("equivalent", "counterexample", "refused"), verdict
+        if best is not None and problem["objective"] == "instructions":
+            return best
+    return best
+
+
+TINY_RV = {"schema": profile2.SCHEMA, "target": profile2.TARGETS[1], "inputs": ["x", "y"],
+           "outputs": [["xor", ["not", X], ["input", "y"]]],
+           "grammar": [["xor", "a0", "a0", "a1"], ["xori", "a0", "a0", -1], ["and", "a0", "a0", "a1"],
+                       ["or", "a0", "a0", "a1"], ["xori", "a1", "a1", -1]],
+           "max_instructions": 3, "objective": "instructions"}
+
+
+class ReplayMatrix(unittest.TestCase):
+    """Every portfolio proof matches exhaustive enumeration, and replay separates failed from inconclusive."""
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix="zeno-replay-matrix-")
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+
+    def proved(self, problem, name):
+        (self.root / f"{name}.json").write_bytes(model.canonical(problem))
+        session.open_session(self.root / f"{name}.json", self.root / name)
+        result = portfolio.portfolio(self.root / name, 120_000, 10_000)
+        self.assertTrue(result["nothing_cheaper"], result)
+        return result
+
+    def test_proofs_match_exhaustive_enumeration_across_profiles_and_objectives(self):
+        rv_bytes = dict(TINY_RV, objective="bytes")
+        x86_bytes = {
+            "schema": profile2.SCHEMA, "target": X86, "inputs": ["x", "y"], "outputs": [["and", X, ["input", "y"]]],
+            "grammar": [["mov", "rax", "rdi"], ["and", "rax", "rsi"], ["xor", "rax", "rax"], ["sub", "rax", "rax"],
+                        ["or", "rax", "rsi"], ["mov", "rdx", "rsi"]], "max_instructions": 3, "objective": "bytes"}
+        profile1 = json.loads((ROOT / "test-data" / "machine-code" / "add64-x86.json").read_text())
+        memory = json.loads((ROOT / "test-data" / "machine-code" / "memory-kernels" / "load-add-store-x86.json")
+                            .read_text())["problem"]
+        for name, problem in (("rv", TINY_RV), ("rv-bytes", rv_bytes), ("x86-bytes", x86_bytes),
+                              ("profile1", profile1), ("profile3", memory)):
+            with self.subTest(problem=name):
+                result = self.proved(problem, name)
+                self.assertEqual(result["best_cost"], exhaustive_minimum(problem))
+                self.assertEqual(portfolio.replay_proof(problem, result["proof"], 10_000, 120_000)["status"],
+                                 "replayed")
+
+    def test_replay_outcomes(self):
+        import z3 as z
+        result = self.proved(TINY_RV, "outcomes")
+        proof = result["proof"]
+        replay = lambda p, problem=TINY_RV: portfolio.replay_proof(problem, p, 10_000, 120_000)
+        # A program recheck that runs out of time settles nothing.
+        real = verify2.check
+        unknown = lambda problem, code, timeout_ms=1000: dict(real(problem, code, timeout_ms), status="inconclusive")
+        with patch.object(verify2, "check", unknown):
+            self.assertEqual(replay(proof)["status"], "inconclusive")
+        # An established failure wins over anything unsettled: a wrong cost, even without a search deadline.
+        wrong = dict(proof, best=dict(proof["best"], cost={"bytes": 0, "instructions": 0}))
+        self.assertEqual(portfolio.replay_proof(TINY_RV, dict(wrong, kind="search"), 10_000)["status"], "failed")
+        self.assertEqual(replay(wrong)["status"], "failed")
+        # Malformed proofs and records, and another problem, fail without an exception.
+        self.assertEqual(replay({"kind": "realize"})["status"], "failed")
+        self.assertEqual(replay(dict(proof, kind="realize", records=[{"lengths": "x"}]))["status"], "failed")
+        other = dict(TINY_RV, outputs=[["xor", X, ["input", "y"]]])
+        self.assertEqual(replay(proof, other)["status"], "failed")
+        # A fabricated unrealizable claim for a length that has a program: its query is satisfiable.
+        records = realize.realize(TINY_RV, None, 10_000, deadline_ms=60_000, rules=True)
+        realizable = next(e for e in records["lengths"] if e["status"] == "realizable")
+        k = realizable["length"]
+        examples = [realize._example(e) for e in records["lengths"][0]["examples"]] if records["lengths"][0].get(
+            "examples") else []
+        solver, _, _ = realize.query(z, TINY_RV, k, None, examples, None, True)
+        fake_entry = {"length": k, "status": "unrealizable", "rounds": 1, "examples": records["lengths"][0].get(
+            "examples", []), "query_sha256": realize._query_hash(solver),
+            "statement": realize.RULES_STATEMENT.format(length=k, objective="instructions", bound="infinity")}
+        fake = dict(records, lengths=records["lengths"][:k] + [fake_entry], status="unrealizable")
+        fabricated = realize.replay(TINY_RV, fake, 10_000)
+        self.assertEqual(fabricated["status"], "failed", fabricated)
+        self.assertTrue(any("satisfiable" in f for f in fabricated["failures"]), fabricated)
+        # Overlapping records (the same lengths twice) still cover.
+        if proof["kind"] == "realize":
+            self.assertEqual(replay(dict(proof, records=proof["records"] * 2))["status"], "replayed")
+
+    def test_the_race_reports_every_checked_program_with_its_time(self):
+        reported = []
+        (self.root / "hook.json").write_bytes(model.canonical(TINY_RV))
+        session.open_session(self.root / "hook.json", self.root / "hook")
+        with patch.object(session, "CHECKED", lambda code, verification: reported.append(verification["status"])):
+            portfolio._submit(self.root / "hook", targets.encode_program(TINY_RV["target"], []).hex(), "t/1", "x",
+                              10_000)
+        self.assertEqual(reported, ["counterexample"])
+        result = self.proved(adder_problem(), "log")
+        self.assertTrue(result["found"] and all(f["here"] == "equivalent" for f in result["found"]), result["found"])
+        times = [f["seconds"] for f in result["found"]]
+        self.assertTrue(all(0 <= t <= result["seconds"] for t in times))
+        self.assertEqual(result["events"][-1]["cost"], result["best_cost"])
+        self.assertTrue(result["realize_records"] or result["proof"]["kind"] == "search")
 
 
 class Portfolio(unittest.TestCase):
@@ -143,9 +256,6 @@ class Portfolio(unittest.TestCase):
     def test_realize_asks_an_inconclusive_length_again_with_twice_the_solver_time(self):
         calls, sent = [], []
 
-        class Sink:
-            put = sent.append
-
         def fake(problem, bound, timeout_ms, deadline_ms=None, rules=False, skip=()):
             calls.append((timeout_ms, list(skip)))
             lengths = [{"length": 0, "status": "unrealizable"},
@@ -153,7 +263,8 @@ class Portfolio(unittest.TestCase):
             return {"schema": realize.SCHEMA, "status": "inconclusive" if len(calls) == 1 else "unrealizable",
                     "lengths": lengths if len(calls) == 1 else lengths[1:]}
         with patch.object(realize, "realize", fake):
-            summary = portfolio._realize(adder_problem(), 60_000, 1000, self.root, Sink)
+            summary = portfolio._realize(adder_problem(), 60_000, 1000, self.root,
+                                         lambda kind, payload: sent.append(kind))
         self.assertEqual(calls, [(1000, []), (2000, [0])])
         self.assertEqual((summary["status"], len(sent)), ("unrealizable", 2))
 
@@ -276,6 +387,20 @@ class ReviewRegressions(unittest.TestCase):
         hit = found["hits"][0]
         self.assertEqual((hit["specification_verdict"]["status"], hit["query_verdict"]["status"],
                           hit["query_verdict"]["max_instructions"]), ("equivalent", "refused", 0))
+
+    def test_an_unresolved_query_check_is_not_called_out_of_scope(self):
+        variant = dict(library_problem("abs-x86"),
+                       outputs=[["ite", ["sle", ["const", "0"], X], X, ["sub", ["const", "0"], X]]])
+        calls, real = [], verify2.check
+
+        def second_unknown(problem, code, timeout_ms=1000):
+            calls.append(1)
+            result = real(problem, code, timeout_ms)
+            return dict(result, status="inconclusive") if len(calls) == 2 else result
+        with patch.object(verify2, "check", second_unknown):
+            found = index.lookup(variant, [KERNELS], 10_000)
+        self.assertEqual((found["status"], found["hits"][0]["query_verdict"]["status"]),
+                         ("query-unresolved", "inconclusive"))
 
     def test_a_failing_concrete_evaluator_refutes_nothing(self):
         # Every concrete run fails: the filter must leave the candidates to the checker, not drop them.

@@ -261,11 +261,20 @@ class DominanceScreen(unittest.TestCase):
     def test_the_screen_keeps_the_dominated_set(self):
         for problem in self.palettes():
             with self.subTest(target=problem["target"]):
-                screened = footprint.analyse(problem)[1]
+                # The uncached analysis, so that each setting is really computed.
+                screened = footprint._analyse(problem)[1]
                 with patch.object(footprint, "FINGERPRINT_SAMPLES", 0):
-                    unscreened = footprint.analyse(problem)[1]
+                    unscreened = footprint._analyse(problem)[1]
                 self.assertEqual(screened, unscreened)
         self.assertTrue(footprint.analyse(self.palettes()[0])[1], "the RV64 palette has commuted duplicates")
+
+    def test_the_last_analysis_is_kept_and_returned_as_a_new_list(self):
+        problem = self.palettes()[0]
+        first = footprint.analyse(problem)
+        first[0].append("changed by a caller")
+        again = footprint.analyse(problem)
+        self.assertEqual(again[0], footprint._analyse(problem)[0])
+        self.assertEqual(again[1:], first[1:])
 
 if __name__ == "__main__":
     unittest.main()

@@ -6,34 +6,41 @@ embedded in ZenoFCIS values.
 
 ## Unreleased: 2.8.0 development
 
-- The machine-code portfolio's race is search, stochastic search and `realize`: split search, which contributed
-  nothing in a held-out study of 14 fresh problems (42 runs), left it, and the `split-search` command remains.
-  `realize` asks a length whose query ran out of solver time again with twice the time, skipping settled lengths,
-  until the deadline. A `realize` record keeps the solver time its queries had (`solver_ms`); replay gives each
-  query at least that, and a query that runs out of time makes the replay `inconclusive` instead of `failed`.
+- The machine-code portfolio's race is search, stochastic search and `realize`. Split search left it: in a held-out
+  study of 14 problems (42 runs) it was never the only finder of a best program nor the source of a proof before the
+  race ended (full removal comparisons were not run); the `split-search` command remains. `realize` asks a length
+  whose query ran out of solver time again with twice the time, skipping settled lengths, for both objectives. Each
+  worker reports every program its session checked, every `realize` record and its summary on one queue, as it
+  happens; the file polling is gone, `found` carries the worker's check time and the session's verdict, and
+  `realize_records` keeps every record. A `realize` record keeps the solver time its queries had (`solver_ms`).
+  Replay has one rule for every outcome: `failed` when something established contradicts the claim, otherwise
+  `inconclusive` when a check, query or search ran out of time, otherwise `replayed`; a record or proof that does
+  not bind the problem, or is malformed, fails instead of raising. `realize` accepts skipped lengths without a bound
+  for either objective. `index` reports `query-unresolved` when the check against the query itself was inconclusive,
+  and lists candidates whose specification check was inconclusive as unresolved, not refuted.
 - The machine-code portfolio has one schedule and a replayable proof. The methods race, one process each, and are
   never stopped and restarted; `--schedule`, the time-slice schedule, the closing `realize` stage and `--workers`
   are removed, and so is restarting search below a better program (a search that reaches a program's length has
-  already exhausted every shorter one). The methods exchange nothing during the race, and `found` lists every
-  checked program each one produced with its time, so one run shows what any subset of them would find. A
+  already exhausted every shorter one). The methods exchange nothing during the race. A
   `nothing_cheaper` result now carries its `proof`: the `realize` records that together cover every cheaper length,
   or a complete search. `portfolio --proof-out FILE` writes it and `portfolio-replay` re-establishes it; `realize`
   replay takes a record with skipped lengths as one part of such a proof (`partial`). The result lists each
-  improvement of the best program (`events`), and `--seed` sets the stochastic chain's seed.
+  improvement of the session's best (`events`), and `--seed` sets the stochastic chain's seed.
 - The concrete filters of search, split search and `realize` refute a candidate only for what the checker would
   also reject: a static refusal by the checker's own admission, or different results. A failure of the concrete
   evaluator refutes nothing and leaves the candidate to the checker; before, it filtered the candidate out, which
   could make an exhausted search claim minimality wrongly. Found by an independent review.
-- `index` names what it found: `in-palette`, `specification-only` (a checked kernel for the specification outside
-  the query's palette or length) or `no-hit`, with both checker verdicts and the palette and length each was given
+- `index` names what it found: `in-palette`, `specification-only` (a checked kernel for the specification whose
+  bytes the query's checker refuses) or `no-hit`, with both checker verdicts and the palette and length each was given
   on every hit; before, both kinds were `hit`. Palette preparation is kept for the last problem in a process, so
   search, split search's streams and `realize`'s rules prepare once.
 - Machine-code costs are caller-adjustable, with no ceilings: the solver time
   of a check, the deadline of a search or `realize` run, and its round, group,
   worker, candidate, checker and retained-counterexample counts take any
   positive integer (retained counterexamples any non-negative one; `realize
-  --workers` at most the processors the process may use), and a solver
-  or search that runs out reports inconclusive, never a pass. The 2.7 ceilings
+  --workers` at most the processors the process may use). A checker timeout
+  is inconclusive, never a pass; a stopped search can return a checked
+  incumbent without claiming minimality. The 2.7 ceilings
   (60,000 ms per check, 5,000 ms per session check, 300,000 ms on budget
   profiles) and the search limits of 16 instructions and 32 palette entries were
   never measured and are removed; every checker refuses a non-positive time

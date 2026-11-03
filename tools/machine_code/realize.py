@@ -539,12 +539,14 @@ def realize(problem, bound=None, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadlin
     partitioned = groups > 1 or split_ms is not None
     began, deadline = time.monotonic(), time.time() + deadline_ms / 1000
     asked, excluded, empty = _lengths(problem, bound)
-    # `skip`: lengths the caller already holds unrealizable records for, for this same problem. Only for the
-    # instruction objective, where no program of length k exists whatever the bound; they are not asked again, and
-    # the record lists them, so it alone no longer covers them.
+    # `skip`: lengths the caller already holds unrealizable records for, for this same problem. Only where a length's
+    # query does not depend on the bound: the instruction objective, or no bound at all; they are not asked again,
+    # and the record lists them, so it alone no longer covers them.
     skip = sorted(set(skip))
-    if skip and (problem["objective"] != "instructions" or not all(type(k) is int and k in asked for k in skip)):
-        raise ValueError("skipped lengths need the instruction objective and must be lengths this run would ask")
+    if skip and ((problem["objective"] != "instructions" and bound is not None)
+                 or not all(type(k) is int and k in asked for k in skip)):
+        raise ValueError("skipped lengths need the instruction objective or no bound, and must be lengths this run "
+                         "would ask")
     asked = [length for length in asked if length not in skip]
     palette = len(problem["grammar"])
     palette_groups = _groups(palette, min(groups, palette)) if palette else []
@@ -659,12 +661,18 @@ def replay(problem, record, timeout_ms=10_000, partial=False):
     problem = _validated(problem)
     if is_v4(problem):
         raise ValueError("NotAvailableForProfile4")
-    if record.get("schema") != SCHEMA or record.get("problem_sha256") != digest(canonical(problem)):
-        raise ValueError("realize record does not bind this problem")
+    refused = lambda reason: {"schema": SCHEMA, "status": "failed", "claim": None, "failures": [reason],
+                              "unsettled": [], "replayed": [], "authority": "none"}
+    if not isinstance(record, dict) or record.get("schema") != SCHEMA \
+            or record.get("problem_sha256") != digest(canonical(problem)):
+        return refused("the record does not bind this problem")
     bound = record.get("bound")
-    if bound is not None:
-        integer(bound, 0, 1 << 16, "record cost bound")
-    failures, replayed = [], []
+    try:
+        if bound is not None:
+            integer(bound, 0, 1 << 16, "record cost bound")
+    except ValueError as error:
+        return refused(str(error))
+    failures, unsettled, replayed = [], [], []
     if record.get("objective") != problem["objective"]:
         failures.append("objective differs from the problem's")
     skipped = record.get("skipped_lengths") or []
@@ -704,11 +712,17 @@ def replay(problem, record, timeout_ms=10_000, partial=False):
         if type(length) is not int or length not in asked:
             continue
         if entry.get("status") == "realizable":
-            code = bytes.fromhex(entry.get("code_hex", ""))
+            try:
+                code = bytes.fromhex(entry.get("code_hex", ""))
+            except (TypeError, ValueError):
+                failures.append(f"length {length}: entry is malformed")
+                continue
             verification = _checker(problem).check(problem, code, timeout_ms=timeout_ms)
             cost = verification.get("cost", {})
             primary = cost.get("bytes") if problem["objective"] == "bytes" else cost.get("instructions")
-            if (verification["status"] != "equivalent" or cost.get("instructions") != length
+            if verification["status"] == "inconclusive":
+                unsettled.append(f"length {length}: the recorded bytes' recheck was inconclusive")
+            elif (verification["status"] != "equivalent" or cost.get("instructions") != length
                     or (bound is not None and not primary < bound)):
                 failures.append(f"length {length}: recorded bytes do not recheck below the bound")
             continue
@@ -741,11 +755,22 @@ def replay(problem, record, timeout_ms=10_000, partial=False):
             answer = solver.check()
             replayed.append({"length": length, "ranges": ranges, "coverage": covered,
                              "query_hash_matches": same, "answer": str(answer)})
-    # A query that runs out of solver time settles nothing either way: inconclusive, not a failed claim.
-    wrong = failures or any(not (r["coverage"] and r["query_hash_matches"]) or r["answer"] == "sat" for r in replayed)
-    status = "failed" if wrong else "replayed" if all(r["answer"] == "unsat" for r in replayed) else "inconclusive"
-    return {"schema": SCHEMA, "status": status, "claim": record.get("status"),
-            "failures": failures, "replayed": replayed, "z3_version": z.get_version_string(), "authority": "none"}
+    for r in replayed:
+        where = f"length {r['length']}" + ("" if r["ranges"] is None else f" subspace {r['ranges']}")
+        if not r["query_hash_matches"]:
+            failures.append(f"{where}: rebuilt query differs from the recorded one")
+        if r["answer"] == "sat":
+            failures.append(f"{where}: the query is satisfiable, so the length is not unrealizable")
+        elif r["answer"] != "unsat":  # out of solver time: settles nothing either way
+            unsettled.append(f"{where}: the query was not decided in {timeout_ms} ms")
+    return {"schema": SCHEMA, "status": outcome(failures, unsettled), "claim": record.get("status"),
+            "failures": failures, "unsettled": unsettled, "replayed": replayed, "z3_version": z.get_version_string(),
+            "authority": "none"}
+
+
+def outcome(failures, unsettled) -> str:
+    """The one rule for replay outcomes: an established failure wins, then anything unsettled, else replayed."""
+    return "failed" if failures else "inconclusive" if unsettled else "replayed"
 
 
 def realize_session(directory, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadline_ms=60_000, groups=1, workers=1,

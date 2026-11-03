@@ -13,8 +13,10 @@ makes it a hit. The checker admits only palette instructions, so a candidate is 
   (`in_palette`), usable as a search incumbent.
 
 The lookup's status says which kind it found: `in-palette`, `specification-only` (a checked kernel for the
-specification that lies outside the query's palette or length) or `no-hit`. Each hit carries both verdicts and
-the palette and length each was given.
+specification whose bytes the query's own checker refuses: outside its palette or length), `query-unresolved` (the
+check against the query itself was inconclusive for every hit) or `no-hit`. Each hit carries both verdicts and the
+palette and length each was given; a candidate whose specification check was inconclusive is listed as unresolved,
+not refuted.
 
 Indexed: profiles 1 and 2 and their budget versions (register kernels). Memory kernels and profile 4 are not indexed.
 """
@@ -98,14 +100,15 @@ def lookup(problem: dict, directories, timeout_ms: int = 1000) -> dict:
     """Hits for `problem` among the kernels in `directories`; every hit is a checker verdict.
 
     Status `in-palette` when some hit is equivalent under the query's own palette and length; `specification-only`
-    when every hit computes the query's specification but only under its kernel's palette or length; `no-hit`."""
+    when no hit is, and the query's checker refuses some hit's bytes (outside its palette or length);
+    `query-unresolved` when every hit's check against the query itself was inconclusive; `no-hit`."""
     problem = session._validated(problem)
     wanted = key(problem)
     if wanted is None:
         return {"status": "not-indexed", "reason": "only profile-1 and profile-2 register problems are indexed",
                 "hits": [], "authority": "none"}
     candidates = [(path, entry) for path, entry in entries(directories) if key(entry["problem"]) == wanted]
-    hits, refuted = [], []
+    hits, refuted, unresolved = [], [], []
     for path, entry in candidates:
         code = bytes.fromhex(entry["code_hex"])
         length = entry["cost"]["instructions"]
@@ -113,7 +116,8 @@ def lookup(problem: dict, directories, timeout_ms: int = 1000) -> dict:
                        max_instructions=max(problem["max_instructions"], length))
         verdict = session._checker(widened).check(widened, code, timeout_ms)
         if verdict["status"] != "equivalent":
-            refuted.append({"name": entry["name"], "status": verdict["status"], "reason": verdict.get("reason")})
+            (unresolved if verdict["status"] == "inconclusive" else refuted).append(
+                {"name": entry["name"], "status": verdict["status"], "reason": verdict.get("reason")})
             continue
         direct = session._checker(problem).check(problem, code, timeout_ms)
         hits.append({"name": entry["name"], "path": str(path), "code_hex": entry["code_hex"], "cost": verdict["cost"],
@@ -124,9 +128,11 @@ def lookup(problem: dict, directories, timeout_ms: int = 1000) -> dict:
                      "query_verdict": {"status": direct["status"], "reason": direct.get("reason"),
                                        "palette": "the query's", "max_instructions": problem["max_instructions"]}})
     hits.sort(key=lambda hit: (not hit["in_palette"], hit["cost"][problem["objective"]], hit["name"]))
-    status = "no-hit" if not hits else "in-palette" if hits[0]["in_palette"] else "specification-only"
+    query = {hit["query_verdict"]["status"] for hit in hits}
+    status = ("no-hit" if not hits else "in-palette" if "equivalent" in query
+              else "query-unresolved" if query == {"inconclusive"} else "specification-only")
     return {"status": status, "candidates": len(candidates), "hits": hits,
-            "refuted_candidates": refuted, "probes": len(probes(wanted[2])),
+            "refuted_candidates": refuted, "unresolved_candidates": unresolved, "probes": len(probes(wanted[2])),
             "scope": "every hit computes the query's specification (checker, under the kernel's palette and length); "
                      "only an in_palette hit is a candidate of the query itself",
             "authority": "none"}

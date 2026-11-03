@@ -39,6 +39,9 @@ MAX_LOCK_BYTES = len(str((1 << 64) - 1))
 # argument, adjustable by the caller (a caller-adjustable cost, model.py): it bounds filtering work and changes only
 # how many candidates reach the checker, never a verdict. It is the 2.7 value; no measurement favours another.
 RETAINED_COUNTEREXAMPLES = 64
+# Called with (code, verification) after every check this process records; set only by the portfolio in its worker
+# processes, so that each checked program is reported when it is checked.
+CHECKED = None
 ASSURANCE = "SMT check under the registered ISA model, not a kernel proof or deployment grant"
 
 
@@ -352,6 +355,8 @@ def _record(directory, problem, manifest, events, proposal, timeout_ms):
     with (directory / "events.jsonl").open("ab") as stream:
         stream.write(line); stream.flush(); os.fsync(stream.fileno())
     events.append(event)
+    if CHECKED is not None:
+        CHECKED(code, verification)
     return {"status": verification["status"], "sequence": sequence, "verification": verification,
             "receipt": prefix + ".receipt.json", "event_sha256": event["hash"]}
 

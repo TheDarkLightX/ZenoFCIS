@@ -287,8 +287,8 @@ class RealizeReplay(unittest.TestCase):
         result = realize.replay(problem, tampered, QUERY_MS)
         self.assertEqual(result["status"], "failed")
         self.assertFalse(result["replayed"][-1]["query_hash_matches"])
-        with self.assertRaises(ValueError):
-            realize.replay(read_json(DATA / "add64-x86.json"), record)
+        other = realize.replay(read_json(DATA / "add64-x86.json"), record)
+        self.assertEqual((other["status"], other["failures"]), ("failed", ["the record does not bind this problem"]))
 
     def test_cli_realize_writes_a_record_and_replays_it(self):
         with tempfile.TemporaryDirectory() as directory:
