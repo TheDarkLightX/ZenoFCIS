@@ -112,6 +112,14 @@ class Portfolio(unittest.TestCase):
         self.assertEqual(result["events"][-1]["cost"], result["best_cost"])
         self.assertIn(result["proof"]["kind"], ("realize", "search"))
         self.assertIn(portfolio.replay_proof(problem, result["proof"], 10_000, 120_000)["status"], ("replayed",))
+        self.assertTrue(result["found"] and {f["method"] for f in result["found"]} <= set(portfolio.METHODS), result)
+        self.assertEqual(min(f["cost"]["instructions"] for f in result["found"]), 3)
+
+    def test_the_byte_objective_gets_a_proof_from_realize_below_its_own_program(self):
+        problem = adder_problem("bytes")
+        result = portfolio.portfolio(self.opened(problem), 120_000, 10_000)
+        self.assertEqual((result["best_cost"]["bytes"], result["nothing_cheaper"]), (16, True), result)
+        self.assertEqual(portfolio.replay_proof(problem, result["proof"], 10_000, 120_000)["status"], "replayed")
 
     def test_a_realize_proof_needs_every_cheaper_length(self):
         problem = adder_problem()

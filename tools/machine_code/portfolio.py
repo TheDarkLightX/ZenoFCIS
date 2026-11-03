@@ -6,15 +6,19 @@
    session, until the deadline or a proof. With fewer processors than methods the operating system shares them; no
    method is stopped and started again. Every POLL_SECONDS the portfolio submits to this session each program a
    method's session has checked, and this session's checker decides it again. Only checked programs flow, and only
-   to this session: the methods keep their own states and counterexamples. The methods race with startup, contention
-   and copying overhead, and the deadline is soft around preparation and checking.
-3. Close: with time left and no proof, realize asks below the best checked program, skipping the lengths that realize
-   already showed unrealizable for this problem (instruction objective).
+   to this session: the methods keep their own states and counterexamples, so what any subset of them finds by a
+   given time is the best of its members' findings (`found` lists every checked program each method produced, with
+   its time). The methods race with startup, contention and copying overhead, and the deadline is soft around
+   preparation and checking.
+
+Realize asks the lengths from zero upward and stops at the first realizable one, so its record already shows that
+nothing shorter exists (instruction objective). For the byte objective it then asks below its own program's byte
+count in its own session.
 
 Only two things decide that nothing cheaper exists within the palette and length bound, and either is kept as the
 result's `proof`, which `replay_proof` re-establishes:
-- realize records: their unrealizable lengths together cover every length below the best program's instruction count
-  (instruction objective), or one record without skipped lengths is unrealizable below the best program's byte count
+- realize records: their unrealizable lengths cover every length below the best program's instruction count
+  (instruction objective), or a record without skipped lengths is unrealizable below the best program's byte count
   (byte objective). Replay re-runs every query.
 - a complete search: it exhausted the palette up to the length bound with no inconclusive check, at the best program's
   cost. Replay runs the search again.
@@ -63,17 +67,29 @@ def _best(directory: Path):
 
 
 def _method(name: str, problem: dict, deadline_ms: int, timeout_ms: int, scratch: str, results, seed: int) -> None:
-    """One method in its own process and session: puts (name, summary, realize record or None)."""
+    """One method in its own process and session: puts (name, realize record) for each realize record as it is made,
+    then (name, summary) once."""
+    began = time.monotonic()
     try:
         directory = Path(scratch) / name
         (Path(scratch) / f"{name}.json").write_bytes(canonical(problem))
         session.open_session(Path(scratch) / f"{name}.json", directory)
         if name == "realize":
             record = realize.realize(problem, None, timeout_ms, deadline_ms=deadline_ms, rules=True)
+            results.put((name, record))
             found = next((e for e in record["lengths"] if e["status"] == "realizable"), None)
             if found:
                 _submit(directory, found["code_hex"], "realize/1", "a program realize found", timeout_ms)
-            results.put((name, {"status": record["status"]}, record))
+            left = deadline_ms - int((time.monotonic() - began) * 1000)
+            if found and problem["objective"] == "bytes" and left > 0:  # a shorter program may have fewer bytes
+                record = realize.realize_session(directory, timeout_ms=timeout_ms, deadline_ms=left, rules=True)
+                if "lengths" in record:
+                    results.put((name, record))
+                    below = next((e for e in record["lengths"] if e["status"] == "realizable"), None)
+                    if below:
+                        _submit(directory, below["code_hex"], "realize/1", "a program realize found below its own",
+                                timeout_ms)
+            results.put((name, {"status": record["status"]}))
             return
         budget = sys.maxsize  # the deadline bounds the searches, not a candidate or check count
         result = (session.split_search(directory, budget, budget, deadline_ms, timeout_ms) if name == "split-search"
@@ -81,14 +97,15 @@ def _method(name: str, problem: dict, deadline_ms: int, timeout_ms: int, scratch
                   else stochastic.stochastic(directory, deadline_ms, timeout_ms, seed=seed))
         cost, _, _ = _best(directory)
         results.put((name, {"status": result["status"], "stop_reason": result.get("stop_reason"),
-                            "complete": result.get("complete", False), "cost": cost}, None))
+                            "complete": result.get("complete", False), "cost": cost}))
     except Exception as error:  # a method failing is an outcome, never a verdict
-        results.put((name, {"status": "error", "reason": f"{type(error).__name__}: {error}"[:300]}, None))
+        results.put((name, {"status": "error", "reason": f"{type(error).__name__}: {error}"[:300]}))
 
 
-def _harvest(scratch: str, seen: set, directory: Path, timeout_ms: int) -> None:
-    """Submit to this session every program a method's own session checked as equivalent and not yet copied. The
-    files are only proposals here: this session's checker decides each again."""
+def _harvest(scratch: str, seen: set, directory: Path, timeout_ms: int) -> list:
+    """Submit to this session every program a method's own session checked as equivalent and not yet copied, and return
+    them as (method, cost). The files are only proposals here: this session's checker decides each again."""
+    found = []
     for receipt in sorted(Path(scratch).glob("*/*.receipt.json")):
         if receipt in seen:
             continue
@@ -99,8 +116,11 @@ def _harvest(scratch: str, seen: set, directory: Path, timeout_ms: int) -> None:
             continue
         seen.add(receipt)
         if status == "equivalent":
-            _submit(directory, code.hex(), f"portfolio-{receipt.parent.name}/1", f"found by {receipt.parent.name}",
-                    timeout_ms)
+            verdict = _submit(directory, code.hex(), f"portfolio-{receipt.parent.name}/1",
+                              f"found by {receipt.parent.name}", timeout_ms)
+            if verdict["status"] == "equivalent":
+                found.append((receipt.parent.name, verdict["verification"]["cost"]))
+    return found
 
 
 def _covered(problem: dict, records: list, cost: dict) -> bool:
@@ -112,10 +132,9 @@ def _covered(problem: dict, records: list, cost: dict) -> bool:
                for r in records)
 
 
-def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directories=(), workers: int = 1,
-              seed: int = 0) -> dict:
-    """Run the stages on the session at `directory` within `deadline_ms`; `directories` are kernel libraries,
-    `workers` the processes realize may use in the close stage, `seed` the stochastic chain's seed."""
+def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directories=(), seed: int = 0) -> dict:
+    """Run the index and the race on the session at `directory` within `deadline_ms`; `directories` are kernel
+    libraries, `seed` the stochastic chain's seed."""
     positive(deadline_ms, "deadline")
     positive(timeout_ms, "solver timeout")
     began = time.monotonic()
@@ -145,67 +164,54 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
     context = multiprocessing.get_context("spawn")
     results = context.Queue()
     end = time.monotonic() + left_ms() / 1000
-    outcomes, records, proof = {}, [], None
+    outcomes, records, proof, found = {}, [], None, []
     with tempfile.TemporaryDirectory(prefix="zeno-portfolio-") as scratch:
         processes = [context.Process(target=_method, args=(name, problem, left_ms(), timeout_ms, scratch, results,
                                                            seed), daemon=True) for name in METHODS]
         for process in processes:
             process.start()
         seen = set()
+
+        def collect():
+            at = round(time.monotonic() - began, 2)
+            found.extend({"seconds": at, "method": method, "cost": cost}
+                         for method, cost in _harvest(scratch, seen, directory, timeout_ms))
+            note("race")
+
         try:
             while len(outcomes) < len(METHODS) and proof is None and time.monotonic() < end:
                 try:
-                    name, summary, record = results.get(timeout=min(POLL_SECONDS, max(0.01, end - time.monotonic())))
+                    name, message = results.get(timeout=min(POLL_SECONDS, max(0.01, end - time.monotonic())))
                 except queue.Empty:
                     name = None
-                _harvest(scratch, seen, directory, timeout_ms)
-                note("race")
+                collect()
                 if name is None:
                     continue
-                summary["seconds"] = round(time.monotonic() - began, 2)
-                outcomes[name] = summary
-                if record is not None:
-                    records.append(record)
+                if "schema" in message:          # a realize record, as soon as it is made
+                    records.append(message)
+                else:
+                    outcomes[name] = dict(message, seconds=round(time.monotonic() - began, 2))
                 cost, code_hex, _ = _best(directory)
                 if cost is None:
                     continue
-                if name == "search" and summary.get("complete") and summary.get("cost") == cost:
-                    proof = {"kind": "search", "best": {"code_hex": code_hex, "cost": cost}, "summary": summary}
+                if name == "search" and message.get("complete") and message.get("cost") == cost:
+                    proof = {"kind": "search", "best": {"code_hex": code_hex, "cost": cost}, "summary": message}
                 elif _covered(problem, records, cost):
                     proof = {"kind": "realize", "best": {"code_hex": code_hex, "cost": cost}, "records": records}
-            _harvest(scratch, seen, directory, timeout_ms)
-            note("race")
+            collect()
+            cost, code_hex, _ = _best(directory)
+            if proof is None and cost is not None and _covered(problem, records, cost):
+                proof = {"kind": "realize", "best": {"code_hex": code_hex, "cost": cost}, "records": records}
         finally:
             for process in processes:
                 if process.is_alive():
                     process.terminate()
                 process.join()
     stages.append({"stage": "race", "outcomes": outcomes})
-
-    # Close: realize below the best program, skipping lengths already shown unrealizable.
-    cost, code_hex, _ = _best(directory)
-    if proof is None and cost is not None and time.monotonic() - began < deadline_ms / 1000:
-        t0 = time.monotonic()
-        settled = sorted({e["length"] for r in records for e in r.get("lengths", []) if e["status"] == "unrealizable"}
-                         ) if problem["objective"] == "instructions" else []
-        try:
-            record = realize.realize_session(directory, timeout_ms=timeout_ms, deadline_ms=left_ms(), workers=workers,
-                                             rules=True, skip=settled)
-        except ValueError as refused:  # for example a palette form without a derivable footprint
-            record = {"status": f"refused: {refused}"}
-        found = next((e for e in record.get("lengths", []) if e["status"] == "realizable"), None)
-        if found:
-            _submit(directory, found["code_hex"], "realize/1", "a program realize found below the best", timeout_ms)
-            note("close")
-        if "lengths" in record:
-            records.append(record)
-        cost, code_hex, _ = _best(directory)
-        if _covered(problem, records, cost):
-            proof = {"kind": "realize", "best": {"code_hex": code_hex, "cost": cost}, "records": records}
-        stages.append({"stage": "close", "status": record.get("status"), "seconds": round(time.monotonic() - t0, 2)})
     _, _, source = _best(directory)
     return {"status": "checked-candidate" if cost else "no-checked-candidate", "best_cost": cost,
             "best_from": source, "nothing_cheaper": proof is not None, "proof": proof, "events": events,
+            "found": found, "proof_seconds": round(time.monotonic() - began, 2) if proof else None,
             "stages": stages, "seconds": round(time.monotonic() - began, 2),
             "scope": "best_cost is the session's best checked candidate; nothing_cheaper holds within the palette and "
                      "length bound, by the proof kept in `proof` (replay with replay_proof)",

@@ -7,8 +7,10 @@ embedded in ZenoFCIS values.
 ## Unreleased: 2.8.0 development
 
 - The machine-code portfolio has one schedule and a replayable proof. The methods race, one process each, and are
-  never stopped and restarted; `--schedule` and the time-slice schedule are removed, and so is restarting search
-  below a better program (a search that reaches a program's length has already exhausted every shorter one). A
+  never stopped and restarted; `--schedule`, the time-slice schedule, the closing `realize` stage and `--workers`
+  are removed, and so is restarting search below a better program (a search that reaches a program's length has
+  already exhausted every shorter one). The methods exchange nothing during the race, and `found` lists every
+  checked program each one produced with its time, so one run shows what any subset of them would find. A
   `nothing_cheaper` result now carries its `proof`: the `realize` records that together cover every cheaper length,
   or a complete search. `portfolio --proof-out FILE` writes it and `portfolio-replay` re-establishes it; `realize`
   replay takes a record with skipped lengths as one part of such a proof (`partial`). The result lists each

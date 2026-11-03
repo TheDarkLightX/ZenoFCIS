@@ -94,7 +94,6 @@ def main(argv=None):
     portfolio.add_argument("--deadline-ms", required=True, type=int)
     portfolio.add_argument("--solver-ms", type=int, default=1000)
     portfolio.add_argument("--dir", action="append", type=Path, default=[], help="a kernel library (repeatable)")
-    portfolio.add_argument("--workers", type=int, default=1, help="processes deciding realize subspaces")
     portfolio.add_argument("--seed", type=int, default=0, help="the stochastic chain's seed")
     portfolio.add_argument("--proof-out", type=Path, help="also write the proof, when there is one; never overwrites")
     proofs = commands.add_parser("portfolio-replay", help="re-establish a portfolio proof against its problem")
@@ -217,8 +216,7 @@ def main(argv=None):
             result = index.lookup(read_json(args.problem), args.dir, args.solver_ms)
         elif args.command == "portfolio":
             from . import portfolio as runner
-            result = runner.portfolio(args.session, args.deadline_ms, args.solver_ms, args.dir, args.workers,
-                                      args.seed)
+            result = runner.portfolio(args.session, args.deadline_ms, args.solver_ms, args.dir, args.seed)
             if args.proof_out is not None and result["proof"] is not None:
                 from .model import canonical
                 session._write(args.proof_out, canonical(result["proof"]) + b"\n")

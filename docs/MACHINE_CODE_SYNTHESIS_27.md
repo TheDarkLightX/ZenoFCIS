@@ -1920,14 +1920,16 @@ candidate of the query?). Each hit carries both verdicts and the palette and len
 otherwise; memory problems and profile 4 report `not-indexed`.
 
 `python3 -B -m tools.machine_code.run portfolio --session DIR --deadline-ms N [--solver-ms N] [--dir LIBRARY ...]
-[--workers N] [--seed N] [--proof-out FILE]` submits the in-palette hits to the session, then races split search,
+[--seed N] [--proof-out FILE]` submits the in-palette hits to the session, then races split search,
 search, stochastic search (a Metropolis chain over palette programs scored on the session's concrete states, after
 STOKE; `--seed` is its seed) and `realize`, one process each on its own session copy. With fewer processors than
 methods the operating system shares them; no method is stopped and started again. Every second the programs the
 methods have checked are submitted to the session, where the checker decides each again; nothing else passes between
-the methods. With time left and no proof, `realize` then asks below the best program, skipping the lengths it
-already showed unrealizable. The run ends around the deadline (preparation and checking can overrun it, so give
-unattended runs an outer limit) or at a proof.
+the methods, so what any subset of them finds by a given time is the best of its members' findings (`found` lists
+every checked program each method produced, with its time). `realize` asks the lengths from zero upward and stops at
+the first realizable one; for the byte objective it then asks below its own program's byte count. The run ends
+around the deadline (preparation and checking can overrun it, so give unattended runs an outer limit) or at a
+proof.
 
 `nothing_cheaper` holds only with a `proof`, of one of two kinds. A `realize` proof is the realize records whose
 unrealizable lengths together cover every length below the best program's instruction count (instruction objective),
