@@ -2,8 +2,8 @@
 
 1. Index: the specification is looked up among checked library kernels (`index.lookup`); every hit inside the
    session's palette and length is submitted as a candidate.
-2. Race: split search, search, stochastic search and realize run at once, one process each on its own copy of the
-   session, until the deadline or a proof. With fewer processors than methods the operating system shares them; no
+2. Race: search, stochastic search and realize run at once, one process each on its own copy of the session, until
+   the deadline or a proof. With fewer processors than methods the operating system shares them; no
    method is stopped and started again. Every POLL_SECONDS the portfolio submits to this session each program a
    method's session has checked, and this session's checker decides it again. Only checked programs flow, and only
    to this session: the methods keep their own states and counterexamples, so what any subset of them finds by a
@@ -12,8 +12,10 @@
    preparation and checking.
 
 Realize asks the lengths from zero upward and stops at the first realizable one, so its record already shows that
-nothing shorter exists (instruction objective). For the byte objective it then asks below its own program's byte
-count in its own session.
+nothing shorter exists (instruction objective). A length whose query ran out of solver time is asked again with
+twice the time, skipping the settled lengths, until the deadline. For the byte objective realize then asks below its
+own program's byte count in its own session. A proof may combine realize's unrealizable lengths with a program
+another method found.
 
 Only two things decide that nothing cheaper exists within the palette and length bound, and either is kept as the
 result's `proof`, which `replay_proof` re-establishes:
@@ -41,7 +43,12 @@ import time
 from . import index, realize, session, stochastic
 from .model import canonical, positive
 
-METHODS = ("split-search", "search", "stochastic", "realize")
+# Split search left the default race after a held-out study in which it never contributed (HELDOUT-RESULTS, 2.8);
+# the `split-search` command remains.
+METHODS = ("search", "stochastic", "realize")
+# Each retry of an inconclusive realize length doubles the solver time, so all attempts together take less than twice
+# the last one; the deadline ends the retries.
+SOLVER_GROWTH = 2
 # How often the race copies programs the methods have checked into this session: short against searches that take
 # seconds to minutes, and each copy is checked again here.
 POLL_SECONDS = 1.0
@@ -66,34 +73,53 @@ def _best(directory: Path):
     return best[2]["verification"]["cost"], best[3].hex(), proposal["provenance"]["name"]
 
 
+def _realize(problem: dict, deadline_ms: int, timeout_ms: int, directory: Path, results) -> dict:
+    """Realize from zero upward. For the instruction objective, a length whose query ended inconclusive is asked again
+    with SOLVER_GROWTH times the solver time, skipping the lengths already settled, while the deadline lasts. For the
+    byte objective, after a program is found, below its byte count in this session. Each record is put as it is made,
+    after any program it found is submitted here."""
+    began, solver_ms, settled, record = time.monotonic(), timeout_ms, set(), None
+
+    def ask(make):
+        nonlocal record
+        record = make()
+        found = next((e for e in record.get("lengths", []) if e["status"] == "realizable"), None)
+        if found:
+            _submit(directory, found["code_hex"], "realize/1", "a program realize found", solver_ms)
+        if "lengths" in record:
+            results.put(("realize", record))
+            settled.update(e["length"] for e in record["lengths"] if e["status"] == "unrealizable")
+        return found
+
+    while True:
+        left = deadline_ms - int((time.monotonic() - began) * 1000)
+        if left <= 0:
+            break
+        skip = sorted(settled) if problem["objective"] == "instructions" else []
+        found = ask(lambda: realize.realize(problem, None, solver_ms, deadline_ms=left, rules=True, skip=skip))
+        left = deadline_ms - int((time.monotonic() - began) * 1000)
+        if problem["objective"] == "bytes":
+            if found and left > 0:  # a shorter program may have fewer bytes
+                ask(lambda: realize.realize_session(directory, timeout_ms=solver_ms, deadline_ms=left, rules=True))
+            break
+        if not any(e["status"] == "inconclusive" for e in record["lengths"]):
+            break
+        solver_ms *= SOLVER_GROWTH
+    return {"status": record["status"] if record else "inconclusive", "solver_ms": solver_ms}
+
+
 def _method(name: str, problem: dict, deadline_ms: int, timeout_ms: int, scratch: str, results, seed: int) -> None:
     """One method in its own process and session: puts (name, realize record) for each realize record as it is made,
     then (name, summary) once."""
-    began = time.monotonic()
     try:
         directory = Path(scratch) / name
         (Path(scratch) / f"{name}.json").write_bytes(canonical(problem))
         session.open_session(Path(scratch) / f"{name}.json", directory)
         if name == "realize":
-            record = realize.realize(problem, None, timeout_ms, deadline_ms=deadline_ms, rules=True)
-            results.put((name, record))
-            found = next((e for e in record["lengths"] if e["status"] == "realizable"), None)
-            if found:
-                _submit(directory, found["code_hex"], "realize/1", "a program realize found", timeout_ms)
-            left = deadline_ms - int((time.monotonic() - began) * 1000)
-            if found and problem["objective"] == "bytes" and left > 0:  # a shorter program may have fewer bytes
-                record = realize.realize_session(directory, timeout_ms=timeout_ms, deadline_ms=left, rules=True)
-                if "lengths" in record:
-                    results.put((name, record))
-                    below = next((e for e in record["lengths"] if e["status"] == "realizable"), None)
-                    if below:
-                        _submit(directory, below["code_hex"], "realize/1", "a program realize found below its own",
-                                timeout_ms)
-            results.put((name, {"status": record["status"]}))
+            results.put((name, _realize(problem, deadline_ms, timeout_ms, directory, results)))
             return
         budget = sys.maxsize  # the deadline bounds the searches, not a candidate or check count
-        result = (session.split_search(directory, budget, budget, deadline_ms, timeout_ms) if name == "split-search"
-                  else session.search(directory, budget, budget, deadline_ms, timeout_ms) if name == "search"
+        result = (session.search(directory, budget, budget, deadline_ms, timeout_ms) if name == "search"
                   else stochastic.stochastic(directory, deadline_ms, timeout_ms, seed=seed))
         cost, _, _ = _best(directory)
         results.put((name, {"status": result["status"], "stop_reason": result.get("stop_reason"),

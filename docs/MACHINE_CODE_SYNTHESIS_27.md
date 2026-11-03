@@ -1920,14 +1920,17 @@ candidate of the query?). Each hit carries both verdicts and the palette and len
 otherwise; memory problems and profile 4 report `not-indexed`.
 
 `python3 -B -m tools.machine_code.run portfolio --session DIR --deadline-ms N [--solver-ms N] [--dir LIBRARY ...]
-[--seed N] [--proof-out FILE]` submits the in-palette hits to the session, then races split search,
-search, stochastic search (a Metropolis chain over palette programs scored on the session's concrete states, after
-STOKE; `--seed` is its seed) and `realize`, one process each on its own session copy. With fewer processors than
+[--seed N] [--proof-out FILE]` submits the in-palette hits to the session, then races search,
+stochastic search (a Metropolis chain over palette programs scored on the session's concrete states, after STOKE;
+`--seed` is its seed) and `realize`, one process each on its own session copy. (Split search, which never contributed
+in the held-out study below, is no longer in the race; the `split-search` command remains.) With fewer processors than
 methods the operating system shares them; no method is stopped and started again. Every second the programs the
 methods have checked are submitted to the session, where the checker decides each again; nothing else passes between
 the methods, so what any subset of them finds by a given time is the best of its members' findings (`found` lists
 every checked program each method produced, with its time). `realize` asks the lengths from zero upward and stops at
-the first realizable one; for the byte objective it then asks below its own program's byte count. The run ends
+the first realizable one; a length whose query ran out of solver time is asked again with twice the time, skipping the
+settled lengths, until the deadline; for the byte objective it then asks below its own program's byte count. A proof
+may combine `realize`'s unrealizable lengths with a program another method found. The run ends
 around the deadline (preparation and checking can overrun it, so give unattended runs an outer limit) or at a
 proof.
 
@@ -1948,6 +1951,22 @@ and an exhaustion marker for 13, and an earlier portfolio found the same 13, plu
 predate fixes that matter for their minimality claims: search did not yet report unresolved checks, and its concrete
 filter applied the profiles 1-3 instruction limit to budget problems and treated a concrete evaluator failure as a
 refutation.
+
+A held-out study (2026-11-03) used 14 problems written for it: 8 logic functions over `and`, `or`, `xor` and
+`xori -1` (36 to 66 forms) and 6 arithmetic ones that also have `add`, `sub`, `sltu`, `addi ±1` and `srli 1` (32 to
+72 forms). They are RV64 register problems of at most 8 instructions, none a library function or a development
+block. Each ran 3 seeds at 180 s with the earlier four-method race.
+- Proofs: 13 problems were proved minimal in every seed, from search (12) and `realize` (1), mostly within 3 s. All
+  39 proofs replayed.
+- The full subtractor's 5-instruction program was found only by stochastic search, and not proved minimal.
+- Each method alone matched its own record inside the race, on all 12 checked pairs. So what a subset of methods finds
+  can be read from one race.
+- Stochastic search alone reached every best program about as fast as the race, so for finding programs the race
+  added nothing here. It added proofs: on one problem, `realize`'s unrealizable lengths combined with another method's
+  program to prove minimality 1.3 times sooner than any method alone.
+- Split search contributed nothing.
+
+The study is small: register problems only, up to 72 forms and 5 instructions.
 
 <a id="caller-adjustable-costs"></a>**Caller-adjustable costs.** The solver time of a check
 (`--solver-ms`), the deadline of a search or `realize` run (`--deadline-ms`),

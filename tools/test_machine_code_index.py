@@ -115,6 +115,23 @@ class Portfolio(unittest.TestCase):
         self.assertTrue(result["found"] and {f["method"] for f in result["found"]} <= set(portfolio.METHODS), result)
         self.assertEqual(min(f["cost"]["instructions"] for f in result["found"]), 3)
 
+    def test_realize_asks_an_inconclusive_length_again_with_twice_the_solver_time(self):
+        calls, sent = [], []
+
+        class Sink:
+            put = sent.append
+
+        def fake(problem, bound, timeout_ms, deadline_ms=None, rules=False, skip=()):
+            calls.append((timeout_ms, list(skip)))
+            lengths = [{"length": 0, "status": "unrealizable"},
+                       {"length": 1, "status": "inconclusive" if len(calls) == 1 else "unrealizable"}]
+            return {"schema": realize.SCHEMA, "status": "inconclusive" if len(calls) == 1 else "unrealizable",
+                    "lengths": lengths if len(calls) == 1 else lengths[1:]}
+        with patch.object(realize, "realize", fake):
+            summary = portfolio._realize(adder_problem(), 60_000, 1000, self.root, Sink)
+        self.assertEqual(calls, [(1000, []), (2000, [0])])
+        self.assertEqual((summary["status"], len(sent)), ("unrealizable", 2))
+
     def test_the_byte_objective_gets_a_proof_from_realize_below_its_own_program(self):
         problem = adder_problem("bytes")
         result = portfolio.portfolio(self.opened(problem), 120_000, 10_000)
