@@ -95,12 +95,17 @@ def _realize(directory: Path, problem: dict, ms: int, timeout_ms: int, workers: 
     return record.get("status") == "unrealizable" and best is not None and not skip, record.get("status")
 
 
-def _method(name: str, problem: dict, deadline_ms: int, timeout_ms: int, scratch: str, results) -> None:
-    """One method in its own process and session: puts (name, summary, best code hex, unrealizable lengths, least)."""
+def _method(name: str, problem: dict, deadline_ms: int, timeout_ms: int, scratch: str, results,
+            incumbent_hex: str | None = None, run: int = 0) -> None:
+    """One method in its own process and session: puts (name, summary, best code hex, unrealizable lengths, least).
+    `incumbent_hex` seeds the session with a checked program, so that search only asks what could beat it."""
     try:
-        directory = Path(scratch) / name
-        (Path(scratch) / f"{name}.json").write_bytes(canonical(problem))
-        session.open_session(Path(scratch) / f"{name}.json", directory)
+        label = f"{name}-{run}"
+        directory = Path(scratch) / label
+        (Path(scratch) / f"{label}.json").write_bytes(canonical(problem))
+        session.open_session(Path(scratch) / f"{label}.json", directory)
+        if incumbent_hex:
+            _submit(directory, incumbent_hex, "portfolio-incumbent/1", "best program so far", timeout_ms)
         unrealizable, least, code_hex = [], None, None
         if name == "realize":
             record = realize.realize(problem, None, timeout_ms, deadline_ms=deadline_ms, rules=True)
@@ -154,6 +159,7 @@ def _parallel(directory: Path, problem: dict, deadline_ms: int, timeout_ms: int,
                                                                      results), daemon=True) for name in METHODS}
         for process in processes.values():
             process.start()
+        search_bound, restarts = None, 0
         try:
             while len(outcomes) < len(processes) and not proved and time.monotonic() < end:
                 try:
@@ -161,6 +167,21 @@ def _parallel(directory: Path, problem: dict, deadline_ms: int, timeout_ms: int,
                 except queue.Empty:
                     item = None
                 _harvest(scratch, seen, directory, timeout_ms)
+                best_now = _best_cost(directory)
+                if best_now is not None and best_now != search_bound and "search" not in outcomes:
+                    # A better program than search started with: restart search below it, so that it only has to
+                    # exhaust the cheaper programs.
+                    search_bound, restarts = best_now, restarts + 1
+                    processes["search"].terminate()
+                    processes["search"].join()
+                    with session._locked(directory):
+                        own, _, events = session._load(directory)
+                        incumbent = session._best(directory, own, events)
+                    left = max(1, int((end - time.monotonic()) * 1000))
+                    processes["search"] = context.Process(
+                        target=_method, args=("search", problem, left, timeout_ms, scratch, results,
+                                              incumbent[3].hex(), restarts), daemon=True)
+                    processes["search"].start()
                 if item is None:
                     continue
                 name, summary, code_hex, unrealizable, least = item
