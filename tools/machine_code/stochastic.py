@@ -46,20 +46,28 @@ def _energy(distance, length, max_length):
 
 
 def _distance(problem, forms, witnesses, expected):
+    """(Hamming distance on every state, code), decoding the program once (`verify2.run_decoded` steps it per state
+    exactly as `run_concrete` would)."""
     from .verify import limits_for
-    from .verify2 import run_concrete
+    from .verify2 import RESULTS, decode, entry_state, require_defined_flag_reads, run_decoded
+    target, results = problem["target"], len(problem["outputs"])
     try:
-        code = encode_program(problem["target"], forms, session.limits(problem))
+        code = encode_program(target, forms, session.limits(problem))
     except ValueError:
         return REFUSED_PER_STATE * len(witnesses), None
+    try:
+        instructions = decode(target, code, limits_for(problem["schema"]))
+        require_defined_flag_reads(target, instructions)
+    except ValueError:
+        return REFUSED_PER_STATE * len(witnesses), code
     total = 0
     for (arguments, initial, flags), want in zip(witnesses, expected):
         try:
-            got = run_concrete(problem["target"], code, list(arguments), initial, flags, len(problem["outputs"]),
-                               limits_for(problem["schema"]))
+            registers, entry_flags = entry_state(target, list(arguments), initial, flags)
+            final, _ = run_decoded(target, instructions, registers, entry_flags)
         except ValueError:
             return REFUSED_PER_STATE * len(witnesses), code
-        total += sum(bin(g ^ w).count("1") for g, w in zip(got, want))
+        total += sum(bin(final[name] ^ w).count("1") for name, w in zip(RESULTS[target][:results], want))
     return total, code
 
 

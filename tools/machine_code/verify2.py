@@ -407,6 +407,12 @@ def execute(target, code, registers, flags=None, limits=BOUNDED):
     """
     instructions = decode(target, code, limits)
     require_defined_flag_reads(target, instructions)
+    return run_decoded(target, instructions, registers, flags)
+
+
+def run_decoded(target, instructions, registers, flags=None):
+    """`execute` after decoding: the same state checks and steps, for instructions `decode` returned and
+    `require_defined_flag_reads` accepted (a proposer scoring one program on many states decodes it once)."""
     _require(type(registers) is dict and set(registers) == set(REGISTERS[target]), "ExactRegisterStateRequired")
     for value in registers.values():
         _require(type(value) is int and 0 <= value <= MASK, "RegisterMustBeU64")
