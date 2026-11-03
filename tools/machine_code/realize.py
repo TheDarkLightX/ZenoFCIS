@@ -24,8 +24,8 @@ from __future__ import annotations
 import time
 
 from . import profile2, profile3
-from .model import (SCHEMA as SCHEMA1, SOLVER_MS_CEILINGS, canonical, digest, family, integer, is_v4, limits,
-                    read_json, require_search_length)
+from .model import (SCHEMA as SCHEMA1, canonical, digest, family, integer, is_v4, limits,
+                    positive, read_json)
 from .targets import encode_instruction, encode_program
 
 SCHEMA = "zeno-fcis/machine-realize/1"
@@ -514,7 +514,6 @@ def realize(problem, bound=None, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadlin
     problem = _validated(problem)
     if is_v4(problem):
         raise ValueError("NotAvailableForProfile4")
-    require_search_length(problem)
     if rules:
         from . import realize_rules
         if realize_rules.tables(problem) is None:
@@ -523,13 +522,13 @@ def realize(problem, bound=None, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadlin
         raise ValueError("realize supports profiles 1, 2 and 3 only")
     if bound is not None:
         integer(bound, 0, 1 << 16, "cost bound")
-    integer(timeout_ms, 1, SOLVER_MS_CEILINGS["realize"], "solver timeout")
-    integer(max_rounds, 1, 1024, "round budget")
-    integer(deadline_ms, 1, 3_600_000, "deadline")
-    integer(groups, 1, 32, "groups per slot")
-    integer(workers, 1, 4, "worker processes")
+    positive(timeout_ms, "solver timeout")
+    positive(max_rounds, "round budget")
+    positive(deadline_ms, "deadline")
+    positive(groups, "groups per slot")
+    positive(workers, "worker processes")
     if split_ms is not None:
-        integer(split_ms, 1, SOLVER_MS_CEILINGS["realize --split-ms"], "split probe")
+        positive(split_ms, "split probe")
     partitioned = groups > 1 or split_ms is not None
     began, deadline = time.monotonic(), time.time() + deadline_ms / 1000
     asked, excluded, empty = _lengths(problem, bound)
@@ -635,7 +634,6 @@ def replay(problem, record, timeout_ms=10_000):
     problem = _validated(problem)
     if is_v4(problem):
         raise ValueError("NotAvailableForProfile4")
-    require_search_length(problem)
     if record.get("schema") != SCHEMA or record.get("problem_sha256") != digest(canonical(problem)):
         raise ValueError("realize record does not bind this problem")
     bound = record.get("bound")

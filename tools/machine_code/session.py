@@ -19,7 +19,7 @@ import time
 
 from . import footprint, profile2, profile3, profile4
 from .model import (BOUNDED_LIMITS, MASK, MAX_BODY_INSTRUCTIONS, MAX_CODE_BYTES, MAX_JSON_BYTES, canonical, digest,
-                    evaluate, family, integer, is_v4, limits, read_json, read_json_profiled, require_search_length,
+                    evaluate, family, integer, is_v4, limits, positive, read_json, read_json_profiled,
                     validate_problem)
 from .targets import assembly_source, elf_object, encode_instruction, encode_program
 
@@ -35,9 +35,10 @@ MAX_LEDGER_BYTES = 2 << 20
 # check counts the longest ID a 64-bit platform can report, not the current holder's.
 MAX_LOCK_BYTES = len(str((1 << 64) - 1))
 # Concrete states from earlier counterexamples that search and split search keep as filters, beside the fixed seed
-# states; when there are more, the most recent are kept (`_retain`). Chosen in 2.7 with no recorded reason and not
-# measured. It bounds filtering work and changes only how many candidates reach the checker, never a verdict.
-MAX_RETAINED_COUNTEREXAMPLES = 64
+# states; when there are more, the most recent are kept (`_retain`). This is the default of search's `retained`
+# argument, adjustable by the caller (a caller-adjustable cost, model.py): it bounds filtering work and changes only
+# how many candidates reach the checker, never a verdict. It is the 2.7 value; no measurement favours another.
+RETAINED_COUNTEREXAMPLES = 64
 ASSURANCE = "SMT check under the registered ISA model, not a kernel proof or deployment grant"
 
 
@@ -356,16 +357,11 @@ def _record(directory, problem, manifest, events, proposal, timeout_ms):
 
 
 def _solver_ms(timeout_ms, command: str, problem) -> None:
-    """Refuse a solver time above the command's ceiling for the problem's profile (`model.solver_ceiling`).
+    """Refuse a solver time below 1 ms; any positive time is the caller's choice (a caller-adjustable cost).
 
-    `problem` may still be unvalidated: it only chooses the ceiling, and every caller validates it before any check.
-    Profiles 1-3 keep their refusal text.
+    `command` and `problem` are kept for the callers' signatures; no profile has a ceiling.
     """
-    bound = limits(problem) if isinstance(problem, dict) else BOUNDED_LIMITS
-    if not bound.budget:
-        integer(timeout_ms, 1, bound.ceilings[command], "solver timeout")
-    elif type(timeout_ms) is not int or not 1 <= timeout_ms <= bound.ceilings[command]:
-        raise ValueError("solver timeout outside the profile's solver budget")
+    positive(timeout_ms, "solver timeout")
 
 
 def _declared(directory: Path):
@@ -508,16 +504,18 @@ def _retained(directory, problem, events):
     return states
 
 
-def _retain(witnesses, seeds):
-    """The first `seeds` filter states, then at most MAX_RETAINED_COUNTEREXAMPLES of the rest, the most recent kept."""
+def _retain(witnesses, seeds, retained=None):
+    """The first `seeds` filter states, then at most `retained` (default RETAINED_COUNTEREXAMPLES) of the rest, the most
+    recent kept."""
+    retained = RETAINED_COUNTEREXAMPLES if retained is None else retained
     rest = witnesses[seeds:]
-    return witnesses[:seeds] + rest[max(0, len(rest) - MAX_RETAINED_COUNTEREXAMPLES):]
+    return witnesses[:seeds] + rest[max(0, len(rest) - retained):]
 
 
-def _filters(directory, problem, events):
+def _filters(directory, problem, events, retained=None):
     """Seed states plus the states retained from earlier counterexamples (`_retain`)."""
     seeds = _seeds(problem)
-    return seeds, _retain(seeds + _retained(directory, problem, events), len(seeds))
+    return seeds, _retain(seeds + _retained(directory, problem, events), len(seeds), retained)
 
 
 def _witness(problem, verification):
@@ -534,21 +532,23 @@ def _witness(problem, verification):
             verification.get("initial_flags"))
 
 
-def search(directory: Path, max_candidates=10_000, max_checks=64, deadline_ms=5000, timeout_ms=500, prune=True):
+def search(directory: Path, max_candidates=10_000, max_checks=64, deadline_ms=5000, timeout_ms=500, prune=True,
+           retained=None):
     """Length-ordered enumeration; `prune` skips only candidates footprint.py shows are never needed."""
-    integer(max_candidates, 1, 100_000, "candidate budget")
-    integer(max_checks, 1, 128, "checker budget")
-    integer(deadline_ms, 1, 60_000, "deadline")
-    _solver_ms(timeout_ms, "search", None)  # the same ceiling for every profile
+    positive(max_candidates, "candidate budget")
+    positive(max_checks, "checker budget")
+    positive(deadline_ms, "deadline")
+    _solver_ms(timeout_ms, "search", None)
+    if retained is not None and (type(retained) is not int or retained < 0):
+        raise ValueError("retained counterexamples must be a non-negative integer")
     began = time.monotonic(); proposed = 0; checks = 0; filtered = 0; pruned = 0; stopped = "grammar-exhausted"
     verdicts = []; current_checks = {}
     with _locked(directory):
         problem, manifest, events = _load(directory)
         if is_v4(problem):
             raise ValueError("NotAvailableForProfile4")
-        require_search_length(problem)
         check = _checker(problem).check
-        seed_states, witnesses = _filters(directory, problem, events); seeds = len(seed_states)
+        seed_states, witnesses = _filters(directory, problem, events, retained); seeds = len(seed_states)
         incumbent = _best(directory, problem, events)
         bound = None
         if incumbent:
@@ -686,17 +686,16 @@ def split_search(directory: Path, max_candidates=10_000, max_checks=64, deadline
     counterexample joins the filter states. A joined kernel need not be optimal, but recorded as the incumbent it
     bounds a later `search`, which then skips every length that cannot beat it.
     """
-    integer(max_candidates, 1, 100_000, "candidate budget")
-    integer(max_checks, 1, 128, "checker budget")
-    integer(deadline_ms, 1, 60_000, "deadline")
-    _solver_ms(timeout_ms, "split-search", None)  # the same ceiling for every profile
+    positive(max_candidates, "candidate budget")
+    positive(max_checks, "checker budget")
+    positive(deadline_ms, "deadline")
+    _solver_ms(timeout_ms, "split-search", None)
     began = time.monotonic(); proposed = 0; checks = 0; joins = 0; stopped = "grammar-exhausted"; found = None
     verdicts = []
     with _locked(directory):
         problem, manifest, events = _load(directory)
         if is_v4(problem):
             raise ValueError("NotAvailableForProfile4")
-        require_search_length(problem)
         if family(problem) != profile2.SCHEMA or len(problem["outputs"]) != 2:
             return {"status": "not-applicable", "reason": "split search needs a two-result profile-2 problem",
                     "proposed": 0, "solver_checks": 0, "authority": "none"}

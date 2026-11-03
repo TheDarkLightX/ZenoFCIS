@@ -1434,10 +1434,9 @@ def check(problem, code, timeout_ms=1000, export=False):
 
 
 def _check(problem, code, timeout_ms, keep):
-    from .model import limits
     try:
         p = profile4.validate_problem(problem)
-        _require(type(timeout_ms) is int and 1 <= timeout_ms <= limits(p).solver_ms, "TimeoutOutsideSolverBudget")
+        _require(type(timeout_ms) is int and timeout_ms >= 1, "TimeoutMustBePositive")
         instructions = decode(p["target"], code)
         _require(len(instructions) - 1 <= p["max_instructions"], "ProblemInstructionBound")
         accesses = admit(p, instructions)

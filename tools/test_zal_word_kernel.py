@@ -170,7 +170,7 @@ class Pure(unittest.TestCase):
                  ("(add x y)", "(load x)"), ("(add x y)", "(add x 18446744073709551616)"),
                  ("(add x y)", "(shl x 64)"), ("(add x y)", "(add x 01)"),
                  ("(add x y)", "(add x y) x"), ("(add x y)", "("),
-                 ("checks=16", "checks=129"), ("max-body 3", "max-body 17"), ("kernel add64", "kernel x;\neffect memory"),
+                 ("checks=16", "checks=0"), ("max-body 3", "max-body 17"), ("kernel add64", "kernel x;\neffect memory"),
                  ('["xor","rax","rsi"]', '["mov","rax","rsp"]'), ('["xor","rax","rsi"]', '["nop",true]'),
                  ('["xor","rax","rsi"]', '["lea","rax","rdi","rsi",1.0]'),
                  ('["xor","rax","rsi"]', '["add","rax","rsi"]')]
@@ -197,12 +197,11 @@ class Pure(unittest.TestCase):
         self.assertEqual((caps["expression_nodes"], caps["expression_depth"]),
                          (w.mm.MAX_EXPRESSION_NODES, w.mm.MAX_EXPRESSION_DEPTH))
 
-    def test_the_declared_solver_limit_is_the_least_ceiling_of_the_commands_it_serves(self):
-        bound = min(w.mm.SOLVER_MS_CEILINGS[c] for c in ("candidate", "search", "resume", "replay"))
-        self.assertEqual(w.LIMIT_BOUNDS[3], bound)
-        w.parse(SOURCE.replace("solver-ms=200", f"solver-ms={bound}"))
-        with self.assertRaisesRegex(ValueError, "timeout_ms"):
-            w.parse(SOURCE.replace("solver-ms=200", f"solver-ms={bound + 1}"))
+    def test_the_declared_limits_have_no_ceiling(self):
+        # One hour of solver time and a million candidates: above every removed ceiling.
+        w.parse(SOURCE.replace("solver-ms=200", "solver-ms=3600000"))
+        w.parse(SOURCE.replace("checks=16", "checks=1000000"))
+        self.assertFalse(hasattr(w, "LIMIT_BOUNDS"))
 
     def test_revision_changes_with_meaning_abi_palette_limits_name(self):
         for before, after in (("(add x y)", "(sub x y)"), ("add64", "other"), ("checks=16", "checks=15"),

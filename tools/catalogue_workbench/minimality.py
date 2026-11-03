@@ -83,18 +83,12 @@ CLAIMS = ("no-program-below", "cheaper-kernel")
 DEFECTS = ("replay-failed", "recheck-failed")
 REALIZE_EXITS = {"unrealizable": 0, "realizable": 0, "inconclusive": 2, "refused": 65}
 _MODEL = palettes._machine("model")  # the machine-code tool's own limits
-MAX_LENGTH = _MODEL.MAX_SEARCH_INSTRUCTIONS  # realize's search limit, equal to the profiles 1-3 body limit
-# The library route's candidate and emit steps (emit rechecks through resume) take at most this many milliseconds per
-# check; library add replays through replay, which allows more. One solver limit serves all three steps.
-RECHECK_MS = min(_MODEL.SOLVER_MS_CEILINGS[command] for command in ("candidate", "resume", "replay"))
 PROCESS_MARGIN_S = 120  # query building and process start-up beyond realize's own deadline
 MIN_START_S = 1.0  # a query is started only with at least this much of the global budget left
-# solver_ms and split_ms go to realize; replay_solver_ms to realize --replay and library check, whose rechecks the
-# independent checkers bound.
-_CEILINGS = _MODEL.SOLVER_MS_CEILINGS
-LIMITS = {"jobs": (1, 64), "deadline_ms": (1, 3_600_000), "solver_ms": (1, _CEILINGS["realize"]), "workers": (1, 4),
-          "groups": (1, 32), "split_ms": (1, _CEILINGS["realize --split-ms"]), "max_rounds": (1, 1024),
-          "budget_s": (1, 604_800), "replay_solver_ms": (1, _CEILINGS["check"]), "memory_gib": (1, 256)}
+# Run settings: each is a caller-adjustable cost (machine_code/model.py), any positive integer. solver_ms and split_ms
+# go to realize; replay_solver_ms to realize --replay, the library route's checks and library check.
+LIMITS = ("jobs", "deadline_ms", "solver_ms", "workers", "groups", "split_ms", "max_rounds", "budget_s",
+          "replay_solver_ms", "memory_gib")
 SCOPE = ("Each row asks whether a program whose cost on the kernel's objective is below the library kernel's "
          "recorded cost exists in one palette, within the query's instruction bound, under the registered ISA model. "
          "A 'no program below' statement rests on a realize record whose every asked length is unsat and which "
@@ -186,13 +180,14 @@ def cost_closed(problem: dict, bound: int) -> bool:
 
 def _length_bound(problem: dict, bound: int, mode: str) -> tuple:
     """(problem, closed). `library` keeps the library's instruction bound; `cost-closed` raises it, up to the
-    validator's 16, to the least bound past which the cost bound excludes every length."""
+    problem profile's body bound, to the least bound past which the cost bound excludes every length."""
+    top = _MODEL.limits(problem).body_instructions
     if mode == "cost-closed":
-        for length in range(problem["max_instructions"], MAX_LENGTH + 1):
+        for length in range(problem["max_instructions"], top + 1):
             candidate = dict(problem, max_instructions=length)
             if cost_closed(candidate, bound):
                 return candidate, True
-        problem = dict(problem, max_instructions=max(problem["max_instructions"], MAX_LENGTH))
+        problem = dict(problem, max_instructions=max(problem["max_instructions"], top))
     return problem, cost_closed(problem, bound)
 
 
@@ -237,11 +232,11 @@ def settings(args) -> dict:
     values = {key: getattr(args, key) for key in LIMITS}
     if values["replay_solver_ms"] is None:
         values["replay_solver_ms"] = values["solver_ms"]
-    for key, (low, high) in LIMITS.items():
+    for key in LIMITS:
         value = values[key]
         if value is None and key == "split_ms":
             continue
-        _require(type(value) is int and low <= value <= high, f"--{key.replace('_', '-')} must be {low}..{high}")
+        _require(type(value) is int and value >= 1, f"--{key.replace('_', '-')} must be a positive integer")
     partitioned = values["groups"] > 1 or values["split_ms"] is not None
     processes = values["jobs"] * (values["workers"] if partitioned else 1)
     available = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
@@ -403,7 +398,7 @@ def recheck(query: Query, candidate: dict, folder: Path, values: dict) -> dict:
     problem_path = folder.parent / "problem.json"
     session, artifact, library = folder / "session", folder / "artifact", folder / "library"
     library.mkdir()
-    ms, memory = min(values["replay_solver_ms"], RECHECK_MS), values["memory_gib"]
+    ms, memory = values["replay_solver_ms"], values["memory_gib"]
     route = _route(query.problem, candidate["forms"])
     summary = f"Below {query.kernel} ({query.bound} {query.objective}) by realize over {query.palette}."[:200]
     _write(folder / "proposal.json", {"schema": "zeno-fcis/machine-proposal/1", "code_hex": candidate["code_hex"],
@@ -724,9 +719,8 @@ def verify(run_dir: Path, out_file: Path, solver_ms: int = None, memory_gib: int
     solver_ms = recorded["replay_solver_ms"] if solver_ms is None else solver_ms
     memory_gib = recorded["memory_gib"] if memory_gib is None else memory_gib
     for key, value in (("replay_solver_ms", solver_ms), ("memory_gib", memory_gib)):
-        low, high = LIMITS[key]
         name = "--solver-ms" if key == "replay_solver_ms" else "--memory-gib"
-        _require(type(value) is int and low <= value <= high, f"{name} must be {low}..{high}")
+        _require(type(value) is int and value >= 1, f"{name} must be a positive integer")
     rules = recorded["rules"] is True
     planned = {(q.kernel, q.palette): q for q in plan(kernels, palette_dir, lengths=recorded["lengths"])}
     rows = []

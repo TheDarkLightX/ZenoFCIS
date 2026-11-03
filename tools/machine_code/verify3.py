@@ -16,8 +16,7 @@ ISA, of the disjointness assumption, of native conformance or timing.
 from __future__ import annotations
 
 from . import profile3, verify2
-from .verify import (BOUNDED, BUDGET, Instruction, _reg, _require, limits_for, registered, solver_limit,
-                     timeout_reason)
+from .verify import BOUNDED, BUDGET, Instruction, _reg, _require, limits_for, registered
 
 MASK = (1 << 64) - 1
 X86, RV64 = profile3.TARGETS
@@ -239,7 +238,7 @@ def check(problem, code, timeout_ms=1000):
     try:
         p = profile3.validate_problem(problem)
         bounds = limits_for(p["schema"])
-        _require(type(timeout_ms) is int and 1 <= timeout_ms <= solver_limit(p), timeout_reason(p))
+        _require(type(timeout_ms) is int and timeout_ms >= 1, "TimeoutMustBePositive")
         _palette(p)
         instructions = decode(p["target"], code, bounds)
         _require(len(instructions) - 1 <= p["max_instructions"], "ProblemInstructionBound")

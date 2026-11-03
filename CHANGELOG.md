@@ -6,16 +6,27 @@ embedded in ZenoFCIS values.
 
 ## Unreleased: 2.8.0 development
 
+- Machine-code costs are caller-adjustable, with no ceilings: the solver time
+  of a check, the deadline of a search or `realize` run, and its round, group,
+  worker, candidate, checker and retained-counterexample counts take any
+  positive integer (retained counterexamples any non-negative one), and a solver
+  or search that runs out reports inconclusive, never a pass. The 2.7 ceilings
+  (60,000 ms per check, 5,000 ms per session check, 300,000 ms on budget
+  profiles) and the search limits of 16 instructions and 32 palette entries were
+  never measured and are removed; every checker refuses a non-positive time
+  with `TimeoutMustBePositive`, which replaces `TimeoutMustBe1To60000Ms` and
+  `TimeoutOutsideSolverBudget`, and `SearchLengthBeyondSearchLimit` and
+  `SearchPaletteBeyondSearchLimit` no longer occur. `search --retained` sets
+  the retained counterexamples. The measurements behind the defaults are in
+  [Caller-adjustable costs](docs/MACHINE_CODE_SYNTHESIS_27.md#caller-adjustable-costs).
 - Add machine-code [budget profiles](docs/MACHINE_CODE_SYNTHESIS_27.md#budget-profiles-no-fixed-instruction-count),
   `zeno-fcis/machine-problem/1-budget`, `2-budget` and `3-budget`: profiles 1
   to 3 with the same targets, instruction models and checkers but no fixed
   16-instruction limit. Checking is bounded by the solver time the caller
-  grants, at most 300,000 ms per solver, and a timeout is inconclusive, never
+  grants, and a timeout is inconclusive, never
   a pass. Hard bounds on untrusted input, set from the 2.8 measurements: 1,024
   body instructions, 10,244 code bytes, 4,096 distinct subterms and depth 256
-  per expression, 1,024 palette entries. Search, split search, realize and the
-  catalogue's exact enumeration keep their 16-instruction limit for every
-  profile and refuse a longer request with `SearchLengthBeyondSearchLimit`.
+  per expression, 1,024 palette entries.
   Budget-profile verifications name their profile in `scope.profile`; refusal
   reasons carry no numbers. Profiles 1 to 3 keep their meaning, limits,
   reason codes and verification output; their receipts bind the changed
@@ -25,14 +36,13 @@ embedded in ZenoFCIS values.
   `library add` refuses an entry larger than the 64 KiB file bound.
   The calling-convention gate, the native harnesses, the decoder fuzzer and
   the planted-defect controls cover the budget profiles.
-- Machine-code `replay` and `library add` now accept the per-check solver limit
-  that `library check` accepts, up to 60,000 ms; before, they refused more than
-  5,000 ms. The session commands keep 5,000 ms, and `second-solver` now clamps
-  the cvc5 time limit as it clamps Z3's. The body-instruction, expression and
-  solver limits are each defined once, in `tools/machine_code/model.py` (the
+- Machine-code `replay` and `library add` accept the same solver time as
+  `library check` (now any positive time; see the first entry), and
+  `second-solver` gives cvc5 the same time as Z3. The body-instruction and
+  expression limits are each defined once, in `tools/machine_code/model.py` (the
   decoders keep their own body limit, tested equal), with no value changed.
   Search and split search now keep the seed states plus the 64 most recent
-  counterexample states, as the session filter does; this changes only how
+  counterexample states by default, as the session filter does; this changes only how
   many candidates reach the checker.
 - Add the experimental [catalogue workbench](docs/CATALOGUE_WORKBENCH_28.md)
   (`tools/catalogue_workbench/`): ZAL-routed bounded composition search for

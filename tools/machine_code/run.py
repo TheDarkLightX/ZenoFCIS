@@ -37,6 +37,8 @@ def main(argv=None):
         if command == "search":
             sub.add_argument("--no-prune", action="store_true",
                              help="enumerate every sequence (the exact footprint pruning is on by default)")
+            sub.add_argument("--retained", type=int, default=session.RETAINED_COUNTEREXAMPLES,
+                             help="counterexample states kept as filters beside the seed states")
     bench = commands.add_parser("bench", help="paired timing of a replayed x86 artifact against gcc -O2 for the same expression")
     bench.add_argument("--artifact", required=True, type=Path)
     bench.add_argument("--out", required=True, type=Path)
@@ -76,7 +78,7 @@ def main(argv=None):
     realized.add_argument("--deadline-ms", type=int, default=60_000)
     realized.add_argument("--groups", type=int, default=1,
                           help="split each slot's palette into this many groups and decide every subspace alone")
-    realized.add_argument("--workers", type=int, default=1, help="processes deciding subspaces (at most 4)")
+    realized.add_argument("--workers", type=int, default=1, help="processes deciding subspaces")
     realized.add_argument("--rules", action="store_true",
                           help="restrict every query to the candidates the exact duplicate, order and dead rules keep")
     realized.add_argument("--split-ms", type=int,
@@ -198,7 +200,8 @@ def main(argv=None):
             result = session.submit(args.session, args.proposal, args.solver_ms)
         elif args.command == "search":
             result = session.search(args.session, args.max_candidates, args.max_checks,
-                                    args.deadline_ms, args.solver_ms, prune=not args.no_prune)
+                                    args.deadline_ms, args.solver_ms, prune=not args.no_prune,
+                                    retained=args.retained)
         elif args.command == "split-search":
             result = session.split_search(args.session, args.max_candidates, args.max_checks,
                                           args.deadline_ms, args.solver_ms)

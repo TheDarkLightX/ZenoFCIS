@@ -468,7 +468,7 @@ the normal form here is the footprint rules above.
 `--groups G` splits the palette into G contiguous groups of forms. Each slot
 picks one group, so a length k has G^k subspaces. Together they cover every
 candidate exactly once. Each subspace has its own query: its slots range only
-over their group's forms. `--workers W` (at most 4) decides the subspaces in W
+over their group's forms. `--workers W` decides the subspaces in W
 processes, each with its own Z3 context, and all work shares one deadline.
 Subspaces are generated only as they are needed, at most 2W jobs are
 outstanding, and none starts after the deadline. A length with subspaces left
@@ -665,14 +665,10 @@ on each failing entry. An empty library, a stray file, a misnamed entry or an
 unknown field fails. `add` imports only an emitted artifact that replays here,
 and never replaces an existing entry (exit 65).
 
-`--solver-ms` bounds each solver check. `check`, `add`, `replay` and `realize`
-accept 1 to 60,000 ms, as the independent checkers do; the session commands
-`candidate`, `resume`, `emit`, `search` and `split-search` accept 1 to 5,000 ms.
-Both values are set in one table, `SOLVER_MS_CEILINGS` in
-`tools/machine_code/model.py`, next to the body-instruction and expression
-limits. On a budget-profile problem, `check`, `candidate`, `resume`, `emit`,
-`replay`, `add` and `second-solver` accept up to 300,000 ms
-(`BUDGET_SOLVER_MS_CEILINGS`); the searches keep their ceilings.
+`--solver-ms` sets each solver check's time: any positive number of
+milliseconds, for every command and profile. There is no ceiling; a check that
+runs out of time is inconclusive, never a pass. See
+[Caller-adjustable costs](#caller-adjustable-costs).
 
 <a id="dominated-entries"></a>**Dominated entries.** The `check` report also
 lists, under `dominated`, each dominated entry with the entries that dominate
@@ -991,7 +987,7 @@ python3 -B -m tools.machine_qualification.controls run [--defect NAME]... [--out
 ```
 
 - **Defects:** each one is a single source edit to `verify.py`, `verify2.py`, `verify3.py`, `realize.py` or
-  `realize_rules.py`, or to `model.py` for the search limit. Examples are a 32-bit immediate, unextended RISC-V immediates, scratch registers or entry
+  `realize_rules.py`, or to `model.py`. Examples are a 32-bit immediate, unextended RISC-V immediates, scratch registers or entry
   flags fixed instead of quantified, a dropped symbolic instruction, five-bit shift counts, wrong CF, ZF, SF and OF
   rules, a writable x0, an unknown solver answer read as equivalence, and a counterexample reported without its
   concrete replay. The fourteen profile-3 defects include a byte displacement used as a word index, an RV64I store
@@ -1866,7 +1862,7 @@ equal.
 | --- | --- | --- | --- |
 | Body instructions (`max_instructions`) | 16 | 1,024 | a fail-closed bound on untrusted input, not a checking limit; see the measurements below |
 | Code bytes, return included | 256 | 10,244 | the instruction bound at the longest admitted encoding (x86 MOV r64, imm64, 10 bytes) plus a 4-byte return, so the instruction bound always decides first |
-| Solver time per check | 60,000 ms; session commands 5,000 ms | 300,000 ms for each solver, for `check`, `candidate`, `resume`, `emit`, `replay`, `add` and `second-solver`; the searches keep their ceilings | the longest budget measured |
+| Solver time per check | any positive time | any positive time | a caller-adjustable cost; a check that runs out is inconclusive (see [Caller-adjustable costs](#caller-adjustable-costs)) |
 | Expression size | 64 tree nodes | 4,096 distinct subterms | a subterm written twice counts once; an all-distinct expression meets the 64 KiB problem file bound at about this size |
 | Expression depth | 16 | 256 | the validators, evaluators and query builders recurse about twice per level: depth 256 needed 530 frames, so twice the depth would pass Python's default limit of 1,000 |
 | Palette entries | 32 | 1,024 | at most one entry per body instruction |
@@ -1898,21 +1894,52 @@ binding drifted"), as after any checker change. Emit again from a new session.
 Library entries store no receipt and recheck as before.
 
 **Reason codes.** Budget-profile refusals carry no numbers:
-`TimeoutOutsideSolverBudget`, `CodeBytesOutsideProfileBound`,
-`TooManyBodyInstructions` (shared with profiles 1 to 3),
-`SearchLengthBeyondSearchLimit`, `SearchPaletteBeyondSearchLimit`, and texts
-such as "max_instructions must be an integer within the profile's
-body-instruction bound". Profiles 1 to 3 keep `TimeoutMustBe1To60000Ms`,
-`CodeMustBe1To256Bytes` and their other texts.
+`CodeBytesOutsideProfileBound`, `TooManyBodyInstructions` (shared with profiles
+1 to 3), and texts such as "max_instructions must be an integer within the
+profile's body-instruction bound". Every profile refuses a solver time below
+1 ms with `TimeoutMustBePositive`. Profiles 1 to 3 keep `CodeMustBe1To256Bytes`
+and their other texts.
 
-**The search limit.** Search, split search, `realize` and the catalogue's exact
-enumeration keep the 16-instruction, 32-entry limit for every profile, budget
-profiles included, and refuse a longer problem with
-`SearchLengthBeyondSearchLimit` (or `SearchPaletteBeyondSearchLimit`) instead
-of searching part of it. Their work grows as the palette size to the power of
-the length, and in the 2.8 assembly-writer experiment exact search settled no
-length above 10, so no measurement supports raising it. A budget problem
-within the limit searches as its base profile does.
+**No search limit.** Search, split search, `realize` and the catalogue's exact
+enumeration take any problem their profile admits: a budget problem longer
+than 16 instructions or with more than 32 palette entries is searched, not
+refused. The caller's deadline and budgets bound the work, and a run that
+runs out reports what it settled and inconclusive for the rest. The earlier
+16-instruction, 32-entry search limit was never measured; the measurements
+that replace it are in [Caller-adjustable costs](#caller-adjustable-costs).
+
+<a id="caller-adjustable-costs"></a>**Caller-adjustable costs.** The solver time of a check
+(`--solver-ms`), the deadline of a search or `realize` run (`--deadline-ms`),
+and its round, group, worker, candidate, checker and retained-counterexample
+counts are costs the caller chooses. Each takes any positive integer (retained
+counterexamples any non-negative one); none has an upper bound. A larger value
+only lets the command spend more time or memory, and a solver or search that
+runs out reports inconclusive for what it did not settle, never a pass. The
+2.7 ceilings on these values and the search limits of 16 instructions and 32
+palette entries were never measured, so they were removed (2.8). The
+command-line defaults are unchanged starting points.
+
+Measured on 2026-11-03 to show what palette size and program length cost
+(RV64 profile-2 budget problems; each palette is every `and`, `or` and `xor`
+form whose destination is a result register or one of k temporaries and whose
+two sources are any registers in play, plus `xori -1` where the specification
+negates; `realize` with the exact pruning rules, 60,000 ms per query, four
+workers and a 1,200 s deadline; `search` with exact pruning, 60,000 ms per
+check and a 120 s deadline):
+
+| Block (shortest) | Palette forms | `realize` | `search` |
+| --- | --- | --- | --- |
+| Half adder (3) | 6 / 27 / 72 / 150 | found and proved minimal in 0.5 / 3.5 / 19 / 48 s | found and proved by exhaustion in 0.3 / 2.4 / 13 / 55 s |
+| Select (3) | 24 / 66 / 140 / 255 | found and proved in 3.3 / 16 / 46 / 156 s | found and proved in 1.2 / 9.0 / 43 s; not finished at 255 in 120 s |
+| Full adder (5) | 18 / 54 / 120 / 225 | proved in 9.9 / 77 s; at 120 found in 136 s with one shorter length undecided; at 225 undecided after 736 s | proved at 18 in 51 s; not finished at 54, 120 or 225 in 120 s |
+| Comparator step (not found) | 44 / 105 / 204 / 350 | undecided at 44 after 353 s | not finished at any size in 120 s |
+
+Palette size alone did not stop either method on three-instruction blocks: at
+150 to 255 forms both found the shortest program and proved nothing shorter
+exists. Program length is the steep cost: a five-instruction block settles
+only up to about 54 forms, and the comparator step, two results from four
+inputs, is not settled even at 44. The searches therefore take any palette and length, and the caller's
+deadline decides how much work is done.
 
 **Use.** Every session command takes a budget problem:
 
@@ -1945,8 +1972,8 @@ oracle on them, checks that profiles 1 to 3 still refuse them, and checks that
 one instruction or one byte past the bound is refused by name. The
 planted-defect controls add five budget defects: budget problems decoded under
 the old limits, old problems decoded under the budget limits, a hard bound one
-too high, a timeout read as equivalence and a dropped search limit; each is
-detected.
+too high, a timeout read as equivalence and a zero solver time admitted; each
+is detected.
 
 **Not covered.** Session files keep their 64 KiB limit and a session its
 8 MiB. A submission is refused with "session byte budget exhausted", before its
@@ -2166,7 +2193,6 @@ within the solver budget depends on what it computes.
 | `V4_MAX_IMAGE_BYTES` | 262,144 | the selection bound in bytes, so every admitted image can be selected through |
 | `V4_MAX_WIDTH` | 1,024 bits | a 512 x 512-bit product needs no split |
 | `V4_MAX_FILE_BYTES` | 1 MiB | the largest ladder file at the bounds (a 32,768-node let chain, 974,515 bytes) |
-| `V4_MAX_SOLVER_MS` | 300,000 per solver | the 2.8 budget profiles' solver bound |
 
 **Not covered:** loops, branches, calls and the stack; stores at computed
 offsets, sign-extending loads, tables of pointers and region aliasing; SIMD,

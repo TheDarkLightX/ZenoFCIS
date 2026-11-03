@@ -14,7 +14,7 @@ proof of the hardware ISA, native conformance, timing or an unrestricted ABI.
 """
 from __future__ import annotations
 
-from .verify import BOUNDED, BUDGET, Instruction, _reg, _require, limits_for, registered, solver_limit, timeout_reason
+from .verify import BOUNDED, BUDGET, Instruction, _reg, _require, limits_for, registered
 
 MASK = (1 << 64) - 1
 SIGN = 1 << 63
@@ -648,7 +648,7 @@ def check(problem, code, timeout_ms=1000):
     try:
         p = validate_problem(problem)
         bounds = limits_for(p["schema"])
-        _require(type(timeout_ms) is int and 1 <= timeout_ms <= solver_limit(p), timeout_reason(p))
+        _require(type(timeout_ms) is int and timeout_ms >= 1, "TimeoutMustBePositive")
         target = p["target"]
         _palette(target, p["grammar"])
         instructions = decode(target, code, bounds)

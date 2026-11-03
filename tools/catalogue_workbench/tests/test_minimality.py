@@ -430,10 +430,11 @@ class Arguments(unittest.TestCase):
 
     def test_out_of_range_settings_are_refused_before_anything_is_written(self):
         available = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count()
-        cases = [("--jobs", 0), ("--jobs", 65), ("--workers", 5), ("--workers", 0), ("--deadline-ms", 0),
-                 ("--deadline-ms", 3_600_001), ("--solver-ms", 0), ("--solver-ms", 60_001), ("--groups", 0),
-                 ("--groups", 33), ("--split-ms", 0), ("--budget-s", 0), ("--max-rounds", 0),
-                 ("--replay-solver-ms", 0), ("--memory-gib", 0), ("--cvc5", self.root / "missing-cvc5")]
+        # Every setting is a caller-adjustable cost with no upper bound (machine_code/model.py): zero is refused, and
+        # so is a run needing more processes than this machine has CPUs available.
+        cases = [("--jobs", 0), ("--workers", 0), ("--deadline-ms", 0), ("--solver-ms", 0), ("--groups", 0),
+                 ("--split-ms", 0), ("--budget-s", 0), ("--max-rounds", 0), ("--replay-solver-ms", 0),
+                 ("--memory-gib", 0), ("--cvc5", self.root / "missing-cvc5")]
         cases.append(("--jobs", min(64, available + 1), "--workers", 4, "--groups", 2))
         for case in cases:
             with self.subTest(case=case):
@@ -489,7 +490,7 @@ class Arguments(unittest.TestCase):
         status, printed = self.run_args("--budget-s", 1, "--memory-gib", 5, "--replay-solver-ms", 7000)
         self.assertEqual((status, printed["claims"]), (2, 0))
         report = self.root / "verify.json"
-        for case in (("--memory-gib", 0), ("--memory-gib", 257), ("--solver-ms", 0), ("--solver-ms", 60_001)):
+        for case in (("--memory-gib", 0), ("--solver-ms", 0)):
             with self.subTest(case=case):
                 status, printed = call("verify", "--run", self.out, "--out", report, "--kernels-dir", self.kernels,
                                        "--palettes-dir", self.family, *case)
@@ -548,9 +549,7 @@ class LengthBound(unittest.TestCase):
         problem = dict(umin["problem"], grammar=[["nop"]], max_instructions=1)
         bounded, closed = minimality._length_bound(problem, 255, "cost-closed")
         self.assertEqual((bounded["max_instructions"], closed),
-                         (palettes._machine("model").MAX_SEARCH_INSTRUCTIONS, False))
-        self.assertEqual(palettes._machine("model").MAX_SEARCH_INSTRUCTIONS,
-                         palettes._machine("model").MAX_BODY_INSTRUCTIONS)
+                         (palettes._machine("model").limits(problem).body_instructions, False))
 
 
 class LibraryPlan(unittest.TestCase):

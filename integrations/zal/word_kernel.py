@@ -26,9 +26,7 @@ import json_numbers
 
 PROFILE = "zal/word-kernel/1"
 LIMIT_NAMES = ("max_candidates", "max_checks", "deadline_ms", "timeout_ms")
-# The declared solver limit serves candidate, search, emit (through resume) and replay, so it takes the least of their
-# ceilings in tools/machine_code/model.py.
-LIMIT_BOUNDS = (100000, 128, 60000, min(mm.SOLVER_MS_CEILINGS[c] for c in ("candidate", "search", "resume", "replay")))
+# Each declared limit is a caller-adjustable cost (tools/machine_code/model.py): any positive integer.
 BIN = {"plus": "add", "minus": "sub", "times": "mul"}
 ASSURANCE = "Source-bound ZAL lowering to the existing modular-word checker; no deployment authority"
 OBSERVATION = "Returned u64 word under the declared ISA/register model only; no cost, timing, complete ABI, whole-machine or temporal equivalence"
@@ -213,7 +211,7 @@ def parse(source, syntax="symbolic"):
             lines.append((raw.strip(), offset + len(raw) - len(raw.lstrip())))
         offset += len(raw)
     if lines and lines[0][0] == w2.PROFILE_LINE[syntax]:
-        kernel, spans = w2.parse(lines, syntax, LIMIT_NAMES, LIMIT_BOUNDS)
+        kernel, spans = w2.parse(lines, syntax, LIMIT_NAMES)
         return Document(kernel, source, syntax, spans)
     need(len(lines) == 9, "word profile requires exactly nine declarations; unsupported requirements refuse")
     symbolic = syntax == "symbolic"
@@ -235,8 +233,7 @@ def parse(source, syntax="symbolic"):
         raise ValueError("palette floats/nonfinite numbers refused")
     palette = json.loads(matches[5][1], parse_float=bad, parse_constant=bad,
                          parse_int=json_numbers.integer_hook(json_numbers.raising(ValueError)))
-    limits = tuple(mm.integer(int(v), 1, bound, name) for v, bound, name in
-                   zip(matches[8].groups(), LIMIT_BOUNDS, LIMIT_NAMES))
+    limits = tuple(mm.positive(int(v), name) for v, name in zip(matches[8].groups(), LIMIT_NAMES))
     kernel = Kernel(matches[1][1], matches[2][1], expression, freeze(palette),
                     int(matches[6][1]), matches[7][1], limits)
     problem(kernel)

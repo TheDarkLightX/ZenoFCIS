@@ -15,7 +15,7 @@ from pathlib import Path
 import subprocess
 import threading
 
-from .model import is_v4, solver_ceiling
+from .model import is_v4
 
 VERSION = "1.3.3"
 # Options for the profile-4 confirmation: cvc5's aggressive extended rewriter as one preprocessing pass, a mode cvc5
@@ -64,8 +64,8 @@ def confirm(problem: dict, code: bytes, cvc5: Path, timeout_ms: int = 10_000) ->
     if version != VERSION:
         return {"status": "inconclusive", "reason": f"SecondSolverVersion:{version or 'unreadable'}",
                 "second_solver": identity}
-    # One clamp for both solvers, to the problem profile's ceiling (a budget profile's is its solver budget).
-    limit = min(timeout_ms, solver_ceiling(problem, "second-solver"))
+    # Both solvers get the caller's time; the checkers refuse a time below 1 ms.
+    limit = timeout_ms
     if is_v4(problem):
         return _confirm_v4(problem, code, cvc5, limit, identity)
     verdict, recorded = recorded_check(problem, code, limit)

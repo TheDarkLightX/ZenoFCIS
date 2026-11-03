@@ -380,17 +380,6 @@ def _machine_smt(z, target, instructions, inputs, scratch):
     return r["rax" if target == X86 else "a0"]
 
 
-def solver_limit(problem):
-    """The most solver time one check of a validated problem may be given, in milliseconds."""
-    from .model import limits
-    return limits(problem).solver_ms
-
-
-def timeout_reason(problem):
-    """Profiles 1-3 keep their reason code; the budget profiles' code names no number."""
-    return "TimeoutOutsideSolverBudget" if problem["schema"] in BUDGET_SCHEMAS else "TimeoutMustBe1To60000Ms"
-
-
 def check(problem, code, timeout_ms=1000):
     """Refute a full-64 mismatch, including arbitrary entry scratch state."""
     try:
@@ -400,7 +389,7 @@ def check(problem, code, timeout_ms=1000):
     try:
         p = validate_problem(problem)
         bounds = limits_for(p["schema"])
-        _require(type(timeout_ms) is int and 1 <= timeout_ms <= solver_limit(p), timeout_reason(p))
+        _require(type(timeout_ms) is int and timeout_ms >= 1, "TimeoutMustBePositive")
         _palette(p["target"], p["grammar"])
         instructions = decode(p["target"], code, bounds)
         _require(len(instructions) - 1 <= p["max_instructions"], "ProblemInstructionBound")

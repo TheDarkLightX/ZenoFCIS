@@ -182,7 +182,7 @@ def _declared(label, check):
         raise ValueError(f"{label}: {error}") from None
 
 
-def parse(lines, syntax, limit_names, limit_bounds):
+def parse(lines, syntax, limit_names):
     """Return (Kernel2, declaration and expression spans) from stripped (text, offset) lines."""
     symbolic = syntax == "symbolic"
     need(lines and lines[0][0] == PROFILE_LINE[syntax], "profile: not a profile-2 source")
@@ -236,8 +236,8 @@ def parse(lines, syntax, limit_names, limit_bounds):
         raise ValueError("palette floats/nonfinite numbers refused")
     palette = _declared("palette", lambda: json.loads(matches[3 + results][1], parse_float=bad, parse_constant=bad,
                                                       parse_int=json_numbers.integer_hook(json_numbers.raising(ValueError))))
-    limits = _declared("limits", lambda: tuple(mm.integer(int(v), 1, bound, name) for v, bound, name in
-                                               zip(matches[-1].groups(), limit_bounds, limit_names)))
+    limits = _declared("limits", lambda: tuple(mm.positive(int(v), name) for v, name in
+                                               zip(matches[-1].groups(), limit_names)))
     kernel = Kernel2(matches[0][1], target, inputs, tuple(outputs), freeze(palette),
                      int(matches[4 + results][1]), matches[5 + results][1], limits)
     problem(kernel)

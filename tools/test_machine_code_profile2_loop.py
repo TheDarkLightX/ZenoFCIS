@@ -151,7 +151,7 @@ class Profile2LoopTests(unittest.TestCase):
 
     def test_one_retention_rule_keeps_every_seed_and_the_most_recent_counterexamples(self):
         seeds, states = [f"seed{k}" for k in range(8)], [f"state{k}" for k in range(70)]
-        cap = session.MAX_RETAINED_COUNTEREXAMPLES
+        cap = session.RETAINED_COUNTEREXAMPLES
         self.assertEqual(session._retain(seeds + states, len(seeds)), seeds + states[-cap:])
         self.assertEqual(session._retain(seeds + states[:3], len(seeds)), seeds + states[:3])
         # The filter, search and split search all apply it: with no state retained, the counterexample found by
@@ -161,7 +161,7 @@ class Profile2LoopTests(unittest.TestCase):
                              "outputs": [["eq", x, ["const", "2"]], y],
                              "grammar": [["xor", "rax", "rax"], ["mov", "rdx", "rsi"]],
                              "max_instructions": 2, "objective": "instructions"})
-        with patch.object(session, "MAX_RETAINED_COUNTEREXAMPLES", 0):
+        with patch.object(session, "RETAINED_COUNTEREXAMPLES", 0):
             split = session.split_search(self.directory, max_checks=1, deadline_ms=20000)
             self.assertEqual((split["checker_verdicts"][0]["status"], split["retained_counterexamples"]),
                              ("counterexample", 0))

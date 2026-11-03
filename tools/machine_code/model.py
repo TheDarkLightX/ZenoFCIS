@@ -33,8 +33,8 @@ MAX_CODE_BYTES = 256
 
 # Budget profiles (2.8, owner decision 2026-11-02). Each keeps the instruction model, calling contract, admission
 # rules and specification language of the profile it extends; only the limits differ. Checking has no fixed small
-# instruction count: a long kernel is bounded by the solver time the caller grants (at most BUDGET_MAX_SOLVER_MS for
-# each solver), and a solver that runs out of time is inconclusive, never a pass. The hard bounds below only stop
+# instruction count: a long kernel is bounded by the solver time the caller grants (any positive
+# amount, per solver), and a solver that runs out of time is inconclusive, never a pass. The hard bounds below only stop
 # untrusted input from making the decoder, the problem validator or the query builder do unbounded work before any
 # solver runs; each value is set from the 2.8 limit measurements (docs/MACHINE_CODE_SYNTHESIS_27.md, "Budget
 # profiles"). Profiles 1-3 and their problems keep their exact meaning, limits and verification output; their
@@ -65,41 +65,14 @@ BUDGET_MAX_EXPRESSION_NODES = 4096
 BUDGET_MAX_EXPRESSION_DEPTH = 256
 # Palette entries: a palette never needs more than one entry per body instruction.
 BUDGET_MAX_GRAMMAR_FORMS = BUDGET_MAX_BODY_INSTRUCTIONS
-# Solver time for one check, per solver: the longest budget measured. In the 2.8 measurements, kernels that were
-# inconclusive or untried at 60,000 ms passed within it, needing up to 98 s of Z3 or 235 s of cvc5; longer runs were
-# not measured.
-BUDGET_MAX_SOLVER_MS = 300_000
-
-# Search, split search, realize and the catalogue's exact enumeration keep the profiles 1-3 body limit for every
-# profile, budget profiles included, and refuse a longer request with SearchLengthBeyondSearchLimit. Their work grows
-# as the palette size to the power of the length, and in the 2.8 measurements exact search settled no length above
-# 10, so no data supports raising it.
-MAX_SEARCH_INSTRUCTIONS = MAX_BODY_INSTRUCTIONS
-# Palette entries those searches accept; a larger budget-profile palette is refused with SearchPaletteBeyondSearchLimit.
-MAX_SEARCH_GRAMMAR_FORMS = MAX_GRAMMAR_FORMS
-
-# Solver time for one SMT check, in milliseconds. MAX_SOLVER_MS is the most any command allows: the independent
-# checkers refuse a longer timeout with the reason code TimeoutMustBe1To60000Ms, which keeps the number in its name.
-# The session commands allow SESSION_SOLVER_MS. Both were chosen in 2.7; no reason was recorded for either value and
-# neither was measured.
-MAX_SOLVER_MS = 60_000
-SESSION_SOLVER_MS = 5000
-# The ceiling on `--solver-ms` (the `timeout_ms` argument) of each command that validates its own. `check` is the
-# three independent checkers; library check, contract check, specialize and slice hand their timeout to them. emit
-# rechecks through resume and library add replays through replay, so each has that command's ceiling. second-solver
-# clamps the Z3 and cvc5 limits to its ceiling instead of refusing.
-SOLVER_MS_CEILINGS = {
-    "candidate": SESSION_SOLVER_MS, "resume": SESSION_SOLVER_MS, "search": SESSION_SOLVER_MS,
-    "split-search": SESSION_SOLVER_MS,
-    "check": MAX_SOLVER_MS, "replay": MAX_SOLVER_MS, "realize": MAX_SOLVER_MS, "realize --split-ms": MAX_SOLVER_MS,
-    "second-solver": MAX_SOLVER_MS,
-}
-# The same commands on a budget-profile problem. A candidate, its recheck and its replay may take the whole budget;
-# the searches keep their profiles 1-3 ceilings, because they never go past MAX_SEARCH_INSTRUCTIONS.
-BUDGET_SOLVER_MS_CEILINGS = dict(SOLVER_MS_CEILINGS, candidate=BUDGET_MAX_SOLVER_MS, resume=BUDGET_MAX_SOLVER_MS,
-                                 check=BUDGET_MAX_SOLVER_MS, replay=BUDGET_MAX_SOLVER_MS,
-                                 **{"second-solver": BUDGET_MAX_SOLVER_MS})
-
+# Caller-adjustable costs (owner decision, 2026-11-03). The solver time of one check, the deadline of a search or
+# realize run, and its round, group, worker, candidate and checker counts are costs the caller chooses: each must be
+# an integer of at least 1 (`positive`), with no upper bound. A larger value only lets a command spend more time or
+# memory, and a solver or search that runs out of it reports inconclusive, never a pass. The 2.7 ceilings on these
+# costs (60 s per check, 5 s per session check) and the search limits of 16 instructions and 32 palette forms were
+# never measured and are removed; docs/MACHINE_CODE_SYNTHESIS_27.md ("Caller-adjustable costs") gives the measurements
+# behind the command-line defaults. Profiles 1-3 still bound their own problems (MAX_BODY_INSTRUCTIONS,
+# MAX_GRAMMAR_FORMS), which their receipts depend on; the budget profiles are their versions without those bounds.
 
 # Profile 4 (2.8, machine-problem language v4; docs/MACHINE_CODE_SYNTHESIS_27.md, Profile 4): shared subterms,
 # widths up to 1024 bits, preconditions, constant tables and a larger instruction model, in its own schema, decoder and
@@ -148,16 +121,11 @@ V4_MAX_FILE_BYTES = 1 << 20
 # Bytes of a whole v4 session: room for 64 events at the file bound, rather than MAX_EVENTS of them (a stated smaller
 # count, as the budget profiles state 121).
 V4_MAX_SESSION_BYTES = 64 * 4 * V4_MAX_FILE_BYTES
-# Solver time for one check, per solver: the 2.8 budget (BUDGET_MAX_SOLVER_MS), unless a v4 ladder rung passes only
-# with more.
-V4_MAX_SOLVER_MS = BUDGET_MAX_SOLVER_MS
 # Native sampling under a precondition: at most this many solver models top up the filtered edge and random states,
 # within this many milliseconds, which keeps sampling under a minute. They change how many states run, never a verdict.
 V4_NATIVE_TOPUP = 64
 V4_NATIVE_TOPUP_MS = 10_000
-V4_SOLVER_MS_CEILINGS = dict(SOLVER_MS_CEILINGS, candidate=V4_MAX_SOLVER_MS, resume=V4_MAX_SOLVER_MS,
-                             check=V4_MAX_SOLVER_MS, replay=V4_MAX_SOLVER_MS,
-                             **{"second-solver": V4_MAX_SOLVER_MS})
+
 
 
 @dataclass(frozen=True)
@@ -174,19 +142,16 @@ class ProfileLimits:
     expression_nodes: int
     expression_depth: int
     grammar_forms: int
-    solver_ms: int
-    ceilings: dict
     file_bytes: int = MAX_JSON_BYTES
     session_bytes: int | None = None
 
 
 BOUNDED_LIMITS = ProfileLimits(False, MAX_BODY_INSTRUCTIONS, MAX_CODE_BYTES, MAX_EXPRESSION_NODES,
-                               MAX_EXPRESSION_DEPTH, MAX_GRAMMAR_FORMS, MAX_SOLVER_MS, SOLVER_MS_CEILINGS)
+                               MAX_EXPRESSION_DEPTH, MAX_GRAMMAR_FORMS)
 BUDGET_LIMITS = ProfileLimits(True, BUDGET_MAX_BODY_INSTRUCTIONS, BUDGET_MAX_CODE_BYTES, BUDGET_MAX_EXPRESSION_NODES,
-                              BUDGET_MAX_EXPRESSION_DEPTH, BUDGET_MAX_GRAMMAR_FORMS, BUDGET_MAX_SOLVER_MS,
-                              BUDGET_SOLVER_MS_CEILINGS)
+                              BUDGET_MAX_EXPRESSION_DEPTH, BUDGET_MAX_GRAMMAR_FORMS)
 V4_LIMITS = ProfileLimits(True, V4_MAX_BODY_INSTRUCTIONS, V4_MAX_CODE_BYTES, V4_MAX_DAG_NODES, V4_MAX_EXPRESSION_DEPTH,
-                          V4_MAX_BODY_INSTRUCTIONS, V4_MAX_SOLVER_MS, V4_SOLVER_MS_CEILINGS, V4_MAX_FILE_BYTES,
+                          V4_MAX_BODY_INSTRUCTIONS, V4_MAX_FILE_BYTES,
                           V4_MAX_SESSION_BYTES)
 
 
@@ -209,8 +174,11 @@ def family(problem: dict) -> str:
     return BASE_SCHEMAS.get(problem["schema"], problem["schema"])
 
 
-def solver_ceiling(problem, command: str) -> int:
-    return limits(problem).ceilings[command]
+def positive(value: object, name: str) -> int:
+    """A caller-adjustable cost: an integer of at least 1, with no upper bound (see "Caller-adjustable costs")."""
+    if type(value) is not int or value < 1:
+        raise ValueError(f"{name} must be a positive integer")
+    return value
 
 
 def require_instruction_bound(problem: dict) -> None:
@@ -246,14 +214,6 @@ def require_expression_size(expr, tree_nodes: int, problem: dict) -> None:
     bound = limits(problem)
     if (distinct_nodes(expr) if bound.budget else tree_nodes) > bound.expression_nodes:
         raise ValueError("expression exceeds its depth/node/shape profile")
-
-
-def require_search_length(problem: dict) -> None:
-    """Search, split search and realize stay within the search limits for every profile, budget ones included."""
-    if problem["max_instructions"] > MAX_SEARCH_INSTRUCTIONS:
-        raise ValueError("SearchLengthBeyondSearchLimit")
-    if len(problem["grammar"]) > MAX_SEARCH_GRAMMAR_FORMS:
-        raise ValueError("SearchPaletteBeyondSearchLimit")
 
 
 def canonical(value: object) -> bytes:

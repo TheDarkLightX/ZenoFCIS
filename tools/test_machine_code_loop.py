@@ -314,7 +314,9 @@ class MachineLoopTests(unittest.TestCase):
         self.assertEqual(json.loads(output.getvalue())["status"], "no-checked-candidate")
 
 
-SOLVER_TIMEOUT = r"solver timeout must be an integer in \[1,{}\]"
+SOLVER_TIMEOUT = r"^solver timeout must be a positive integer$"
+# One hour: above every removed solver ceiling (5 s, 60 s, 300 s). Solver time has no ceiling (model.positive).
+ABOVE_OLD_CEILINGS = 3_600_000
 
 
 def _tree(nodes, leaf):
@@ -388,27 +390,22 @@ class LimitTables(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "depth/node/shape"):
                         session._validated(put(problem, build(limit + 1, x)))
 
-    def ceiling(self, call, ceiling, reason=SOLVER_TIMEOUT):
-        """`call(ceiling)` is accepted and `call(ceiling + 1)` is refused for its time limit."""
-        with self.assertRaisesRegex(ValueError, reason.format(ceiling)):
-            call(ceiling + 1)
-        return call(ceiling)
+    def unbounded(self, call, reason=SOLVER_TIMEOUT):
+        """`call(0)` is refused for its time limit and `call(ABOVE_OLD_CEILINGS)` is accepted: no ceiling."""
+        with self.assertRaisesRegex(ValueError, reason):
+            call(0)
+        return call(ABOVE_OLD_CEILINGS)
 
-    def test_every_command_keeps_its_solver_ceiling_from_the_table(self):
+    def test_every_command_takes_any_positive_solver_time(self):
         from machine_code import library, realize, verify, verify2, verify3
-        table = model.SOLVER_MS_CEILINGS
-        self.assertEqual(max(table.values()), model.MAX_SOLVER_MS)
         directory, artifact = self.root / "session", self.root / "artifact"
         session.open_session(self.problem_path, directory)
         proposal = self.root / "proposal.json"
         proposal.write_bytes(model.canonical({"schema": "zeno-fcis/machine-proposal/1", "code_hex": "488d0437c3",
                              "provenance": {"kind": "human", "name": "limits-test", "note": "lea rax, [rdi+rsi]"}}))
-        self.assertEqual(self.ceiling(lambda ms: session.submit(directory, proposal, ms)["status"],
-                                      table["candidate"]), "equivalent")
-        self.assertEqual(self.ceiling(lambda ms: session.resume(directory, ms)["status"], table["resume"]), "replayed")
-        # emit rechecks through resume, so it has resume's ceiling.
-        self.assertEqual(self.ceiling(lambda ms: session.emit(directory, artifact, ms)["status"], table["resume"]),
-                         "emitted")
+        self.assertEqual(self.unbounded(lambda ms: session.submit(directory, proposal, ms)["status"]), "equivalent")
+        self.assertEqual(self.unbounded(lambda ms: session.resume(directory, ms)["status"]), "replayed")
+        self.assertEqual(self.unbounded(lambda ms: session.emit(directory, artifact, ms)["status"]), "emitted")
         probes = {
             "search": (lambda ms: session.search(directory, max_candidates=1, timeout_ms=ms), "checked-candidate"),
             "split-search": (lambda ms: session.split_search(directory, max_candidates=1, timeout_ms=ms),
@@ -417,25 +414,20 @@ class LimitTables(unittest.TestCase):
             "realize": (lambda ms: realize.realize(self.problem, 0, timeout_ms=ms), "unrealizable"),
             "realize --split-ms": (lambda ms: realize.realize(self.problem, 0, split_ms=ms), "unrealizable"),
         }
-        reasons = {"realize --split-ms": r"split probe must be an integer in \[1,{}\]"}
+        reasons = {"realize --split-ms": r"^split probe must be a positive integer$"}
         for command, (probe, status) in probes.items():
             with self.subTest(command=command):
-                self.assertEqual(self.ceiling(probe, table[command], reasons.get(command, SOLVER_TIMEOUT))["status"],
-                                 status)
-        # library add replays through replay, so it has replay's ceiling.
-        added = self.ceiling(lambda ms: library.entry(artifact, "add64-x86", "Limits test.", "proposal", ms),
-                             table["replay"])
+                self.assertEqual(self.unbounded(probe, reasons.get(command, SOLVER_TIMEOUT))["status"], status)
+        added = self.unbounded(lambda ms: library.entry(artifact, "add64-x86", "Limits test.", "proposal", ms))
         self.assertEqual(added["cost"], {"bytes": 5, "instructions": 1})
         kernels = ((verify, self.problem, bytes.fromhex("488d0437c3")),
                    (verify2, *library._validate(_entry("kernels/umin-x86.json"))),
                    (verify3, *library._validate(_entry("memory-kernels/load-add-store-x86.json"))))
         for checker, problem, code in kernels:
             with self.subTest(checker=checker.__name__):
-                self.assertEqual(checker.check(problem, code, table["check"])["status"], "equivalent")
-                self.assertEqual(checker.check(problem, code, table["check"] + 1),
-                                 {"status": "refused", "reason": "TimeoutMustBe1To60000Ms"})
-        self.assertEqual(set(probes) | {"candidate", "resume", "check", "second-solver"}, set(table),
-                         "every command in the table has a probe here or in test_machine_code_second_solver.py")
+                self.assertEqual(checker.check(problem, code, ABOVE_OLD_CEILINGS)["status"], "equivalent")
+                self.assertEqual(checker.check(problem, code, 0),
+                                 {"status": "refused", "reason": "TimeoutMustBePositive"})
 
 
 if __name__ == "__main__":

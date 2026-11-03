@@ -124,9 +124,9 @@ class KernelLibrary(unittest.TestCase):
         directory.mkdir()
         args = ["--artifact", str(artifact), "--dir", str(directory), "--name", value["name"], "--summary",
                 value["summary"], "--route", value["route"]]
-        limit = model.SOLVER_MS_CEILINGS["check"]
-        self.assertEqual(main(["replay", "--artifact", str(artifact), "--solver-ms", str(limit + 1)]), 65)
-        self.assertEqual(main(["library", "add", *args, "--solver-ms", str(limit + 1)]), 65)
+        limit = 3_600_000  # one hour: above every removed solver ceiling; zero is the refused value
+        self.assertEqual(main(["replay", "--artifact", str(artifact), "--solver-ms", "0"]), 65)
+        self.assertEqual(main(["library", "add", *args, "--solver-ms", "0"]), 65)
         self.assertEqual(list(directory.iterdir()), [])
         self.assertEqual(main(["replay", "--artifact", str(artifact), "--solver-ms", str(limit)]), 0)
         self.assertEqual(main(["library", "add", *args, "--solver-ms", "20000"]), 0)

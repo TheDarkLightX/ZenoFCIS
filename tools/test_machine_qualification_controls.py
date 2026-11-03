@@ -62,7 +62,7 @@ class Registry(unittest.TestCase):
                          {"verify.py", "verify2.py", "verify3.py", "realize.py", "realize_rules.py", "model.py",
                           "verify4.py", "profile4.py"})
         self.assertEqual({d.name for d in controls.DEFECTS if d.file == "model.py"},
-                         {"search-length-limit-dropped", "v4-image-cap-raised"})
+                         {"v4-image-cap-raised"})
 
     def test_defects_once_left_to_hardware_conformance_have_a_unit_control_first(self):
         # These three edits pass the verifier suites as they were before their unit controls; conformance stays

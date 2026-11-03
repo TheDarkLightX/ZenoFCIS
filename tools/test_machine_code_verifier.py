@@ -210,8 +210,10 @@ class VerifierTests(unittest.TestCase):
                          {**p, "expression": ["shl", ["input", "x"], 64]}]:
             result = v.check(mutation, code(RET_R))
             self.assertEqual(result["status"], "refused"); self.assertTrue(result["reason"])
-        for timeout in [0, -1, True, 60001, "1000"]:
+        for timeout in [0, -1, True, "1000"]:
             self.assertEqual(v.check(p, code(RET_R), timeout)["status"], "refused")
+        # Solver time has no ceiling: an hour, above the removed 60,000 ms, is accepted.
+        self.assertNotEqual(v.check(p, code(RET_R), 3_600_000)["status"], "refused")
 
     def test_concrete_rejects_implicit_identity_overrides_and_nonwords(self):
         for values, initial in [({"x": True, "y": 0}, None), ({"x": -1, "y": 0}, None),

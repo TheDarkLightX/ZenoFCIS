@@ -1015,6 +1015,10 @@ def _timing_evidence(name, code, timing, folder):
 
 
 PLANTED = HERE / 'planted_kernels.json'
+# Solver time for each planted wrong kernel's check: about 80 times the slowest refutation measured on 2026-11-03
+# (63 ms of six targets, five runs each), so a loaded machine still finishes. A check that runs out of time is
+# inconclusive and the control does not count as caught.
+PLANTED_CHECK_MS = 5000
 
 
 def _kernel_controls():
@@ -1023,14 +1027,13 @@ def _kernel_controls():
     A kernel's decoded check counts as shown able to fail only when the planted kernel of its own target was
     refuted with a counterexample in the same call; a refusal or an unknown verdict does not count."""
     session = _machine_module('machine_code.session')
-    limit = _machine_module('machine_code.model').SESSION_SOLVER_MS  # the most a session command allows one check
     value = _read_json(PLANTED)
     if value.get('schema') != 'zeno-fcis/catalogue-planted-kernels/1':
         raise CatalogueError('unsupported planted kernel schema')
     found = {}
     for item in value['kernels']:
         problem = item['problem']
-        verdict = session._checker(problem).check(problem, bytes.fromhex(item['code_hex']), timeout_ms=limit)
+        verdict = session._checker(problem).check(problem, bytes.fromhex(item['code_hex']), timeout_ms=PLANTED_CHECK_MS)
         found[problem['target']] = {'label': item['label'], 'verdict': verdict['status']}
     return found
 

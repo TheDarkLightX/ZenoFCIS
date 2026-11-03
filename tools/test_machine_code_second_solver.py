@@ -10,6 +10,8 @@ from machine_code import model, second_solver, verify2
 from machine_code.targets import encode_program
 
 DATA = Path(__file__).resolve().parents[1] / "test-data/machine-code"
+# One hour: above every removed solver ceiling (5 s, 60 s, 300 s). Solver time has no ceiling (model.positive).
+ABOVE_OLD_CEILINGS = 3_600_000
 CVC5 = os.environ.get("ZENO_FCIS_CVC5")
 
 
@@ -94,8 +96,7 @@ class SecondSolverTests(unittest.TestCase):
 class SolverLimit(unittest.TestCase):
     """Runs without cvc5: the solver calls are stand-ins that record the limit each solver is given."""
 
-    def test_both_solvers_are_clamped_to_the_second_solver_ceiling(self):
-        ceiling = model.SOLVER_MS_CEILINGS["second-solver"]
+    def test_both_solvers_get_the_callers_time(self):
         entry = json.loads((DATA / "kernels" / "umin-x86.json").read_text())
         problem, code = entry["problem"], bytes.fromhex(entry["code_hex"])
         given = {}
@@ -111,11 +112,10 @@ class SolverLimit(unittest.TestCase):
         def run(argv, **options):
             given["cvc5"], given["process"] = argv, options["timeout"]
             return type("Done", (), {"stdout": "unsat\n", "stderr": ""})()
-        # A budget-profile problem is clamped to its own, larger ceiling: the budget profiles' solver budget.
+        # No profile clamps it: the time asked is the time both solvers get.
         budget = dict(problem, schema=model.BUDGET_SCHEMAS[problem["schema"]])
-        large = model.BUDGET_SOLVER_MS_CEILINGS["second-solver"]
-        for value, asked, expected in ((problem, ceiling + 1000, ceiling), (problem, 2000, 2000),
-                                       (budget, ceiling + 1000, ceiling + 1000), (budget, large + 1000, large)):
+        for value, asked, expected in ((problem, 2000, 2000), (problem, ABOVE_OLD_CEILINGS, ABOVE_OLD_CEILINGS),
+                                       (budget, ABOVE_OLD_CEILINGS, ABOVE_OLD_CEILINGS)):
             with self.subTest(schema=value["schema"], asked=asked), \
                     patch.object(second_solver, "_version", lambda cvc5: second_solver.VERSION), \
                     patch.object(second_solver, "recorded_check", recorded_check), \

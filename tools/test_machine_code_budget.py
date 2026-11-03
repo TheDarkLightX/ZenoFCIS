@@ -21,6 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 BUDGET = ROOT / "test-data/machine-code/budget"
 H = model.BUDGET_MAX_BODY_INSTRUCTIONS
 X, Y = ["input", "x"], ["input", "y"]
+# One hour: above every removed solver ceiling (5 s, 60 s, 300 s). Solver time has no ceiling (model.positive).
+ABOVE_OLD_CEILINGS = 3_600_000
 DIGIT = re.compile(r"[0-9]")
 
 
@@ -170,7 +172,6 @@ class Tables(unittest.TestCase):
                          (model.BUDGET_MAX_BODY_INSTRUCTIONS, model.BUDGET_MAX_CODE_BYTES))
         self.assertEqual((verify.BUDGET.body_instructions, verify.BUDGET.code_bytes),
                          (model.BUDGET_LIMITS.body_instructions, model.BUDGET_LIMITS.code_bytes))
-        self.assertEqual(model.MAX_SEARCH_INSTRUCTIONS, model.MAX_BODY_INSTRUCTIONS)
         for schema in model.BUDGET_SCHEMAS.values():
             self.assertIs(verify.limits_for(schema), verify.BUDGET)
             self.assertIs(model.limits(schema), model.BUDGET_LIMITS)
@@ -278,17 +279,16 @@ class SolverBudget(unittest.TestCase):
         self.assertEqual(result["status"], "inconclusive", result)
         self.assertTrue(result["reason"].startswith("SolverUnknown:"), result["reason"])
 
-    def test_the_budget_ceiling_is_enforced_with_a_reason_without_a_number(self):
+    def test_any_positive_solver_time_is_accepted_and_zero_is_refused(self):
+        # Planted (controls): the positivity check is dropped, so a zero time runs instead of refusing.
         for base, names in PROFILES:
             problem, program = kernel(base, names[0], 17)
             problem, code = budget(problem, 17), targets.encode_program(names[0], program, model.BUDGET_LIMITS)
             checker = session._checker(problem)
             with self.subTest(base=base):
-                self.assertEqual(checker.check(problem, code, model.BUDGET_MAX_SOLVER_MS)["status"], "equivalent")
-                self.assertEqual(checker.check(problem, code, model.BUDGET_MAX_SOLVER_MS + 1),
-                                 {"status": "refused", "reason": "TimeoutOutsideSolverBudget"})
+                self.assertEqual(checker.check(problem, code, ABOVE_OLD_CEILINGS)["status"], "equivalent")
                 self.assertEqual(checker.check(problem, code, 0),
-                                 {"status": "refused", "reason": "TimeoutOutsideSolverBudget"})
+                                 {"status": "refused", "reason": "TimeoutMustBePositive"})
 
 class SearchLimit(unittest.TestCase):
     def setUp(self):
@@ -302,23 +302,19 @@ class SearchLimit(unittest.TestCase):
         session.open_session(path, self.root / name)
         return self.root / name
 
-    def test_search_beyond_its_limit_is_refused_by_name(self):
-        # Planted (controls): the search length check is dropped, so the searches run instead of refusing.
+    def test_search_and_realize_have_no_length_or_palette_cap(self):
         problem, _ = kernel(profile2.SCHEMA, profile2.TARGETS[1], 17)
-        longer = budget(problem, model.MAX_SEARCH_INSTRUCTIONS + 1)
+        longer = budget(problem, model.MAX_BODY_INSTRUCTIONS + 1)
         directory = self.opened(longer)
         quick = {"max_candidates": 4, "max_checks": 1, "deadline_ms": 200, "timeout_ms": 100}
         for call in (lambda: session.search(directory, **quick), lambda: session.split_search(directory, **quick),
                      lambda: realize.realize(longer, 0, timeout_ms=100, deadline_ms=200)):
-            with self.assertRaisesRegex(ValueError, "^SearchLengthBeyondSearchLimit$"):
-                call()
-        with redirect_stdout(io.StringIO()) as out:
-            self.assertEqual(main(["search", "--session", str(directory), "--deadline-ms", "200"]), 65)
-        self.assertEqual(json.loads(out.getvalue())["reason"], "SearchLengthBeyondSearchLimit")
-        palette = [["addi", "a0", "a0", k] for k in range(model.MAX_SEARCH_GRAMMAR_FORMS + 1)]
+            self.assertIn(call()["status"], ("no-checked-candidate", "checked-candidate", "not-applicable",
+                                             "realizable", "unrealizable", "inconclusive"))
+        palette = [["addi", "a0", "a0", k] for k in range(model.MAX_GRAMMAR_FORMS + 1)]
         wide = dict(budget(problem, 2), grammar=palette)
-        with self.assertRaisesRegex(ValueError, "^SearchPaletteBeyondSearchLimit$"):
-            session.search(self.opened(wide, "wide"), **quick)
+        self.assertIn(session.search(self.opened(wide, "wide"), **quick)["status"],
+                      ("no-checked-candidate", "checked-candidate"))
 
     def test_search_within_its_limit_works_on_a_budget_problem(self):
         problem = {"schema": profile2.BUDGET_SCHEMA, "target": profile2.TARGETS[1], "inputs": ["x", "y"],
@@ -351,15 +347,15 @@ class Sessions(unittest.TestCase):
                         "provenance": {"kind": "human", "name": "budget-test", "note": "300-instruction kernel"}}))
                     directory = work / "session"
                     session.open_session(work / "problem.json", directory)
-                    ceiling = model.BUDGET_SOLVER_MS_CEILINGS["candidate"]
-                    with self.assertRaisesRegex(ValueError, "^solver timeout outside the profile's solver budget$"):
-                        session.submit(directory, work / "proposal.json", ceiling + 1)
+                    ceiling = ABOVE_OLD_CEILINGS
+                    with self.assertRaisesRegex(ValueError, "^solver timeout must be a positive integer$"):
+                        session.submit(directory, work / "proposal.json", 0)
                     submitted = session.submit(directory, work / "proposal.json", ceiling)
                     self.assertEqual(submitted["status"], "equivalent")
                     self.assertEqual(submitted["verification"]["scope"]["profile"], problem["schema"])
                     self.assertEqual(session.resume(directory, ceiling)["status"], "replayed")
                     self.assertEqual(session.emit(directory, work / "artifact", ceiling)["status"], "emitted")
-                    replayed = session.replay_artifact(work / "artifact", model.BUDGET_SOLVER_MS_CEILINGS["replay"])
+                    replayed = session.replay_artifact(work / "artifact", ABOVE_OLD_CEILINGS)
                     self.assertEqual(replayed["verification"]["cost"], {"bytes": len(code), "instructions": 300})
                     entry = library.entry(work / "artifact", "budget-kernel", "A 300-instruction kernel.", "proposal",
                                           10_000)
@@ -418,7 +414,7 @@ class Sessions(unittest.TestCase):
         report = library.check(directory, 60_000)
         self.assertEqual((report["status"], [row["status"] for row in report["kernels"]]), ("checked", ["equivalent"]))
 
-    def test_the_profiles_1_to_3_session_ceilings_are_unchanged(self):
+    def test_profiles_1_to_3_sessions_take_any_positive_solver_time(self):
         problem, program = kernel(profile2.SCHEMA, profile2.TARGETS[1], 16)
         (self.root / "problem.json").write_bytes(model.canonical(problem))
         session.open_session(self.root / "problem.json", self.root / "session")
@@ -426,8 +422,10 @@ class Sessions(unittest.TestCase):
             "schema": "zeno-fcis/machine-proposal/1",
             "code_hex": targets.encode_program(problem["target"], program).hex(),
             "provenance": {"kind": "human", "name": "budget-test", "note": "16-instruction kernel"}}))
-        with self.assertRaisesRegex(ValueError, r"^solver timeout must be an integer in \[1,5000\]$"):
-            session.submit(self.root / "session", self.root / "proposal.json", model.SESSION_SOLVER_MS + 1)
+        with self.assertRaisesRegex(ValueError, "^solver timeout must be a positive integer$"):
+            session.submit(self.root / "session", self.root / "proposal.json", 0)
+        self.assertEqual(session.submit(self.root / "session", self.root / "proposal.json",
+                                        ABOVE_OLD_CEILINGS)["status"], "equivalent")
 
 
 class Reasons(unittest.TestCase):
@@ -435,7 +433,7 @@ class Reasons(unittest.TestCase):
         problem, program = kernel(profile3.SCHEMA, profile3.TARGETS[0], 17)
         problem = budget(problem, 17)
         code = targets.encode_program(problem["target"], program, model.BUDGET_LIMITS)
-        reasons = [verify3.check(problem, code, model.BUDGET_MAX_SOLVER_MS + 1)["reason"],
+        reasons = [verify3.check(problem, code, 0)["reason"],
                    verify.BUDGET.code_bytes_reason, "TooManyBodyInstructions"]
         probes = [
             lambda: session._validated(dict(problem, max_instructions=H + 1)),
@@ -446,8 +444,7 @@ class Reasons(unittest.TestCase):
             lambda: session._proposal({"schema": "zeno-fcis/machine-proposal/1",
                                        "code_hex": "90" * (model.BUDGET_MAX_CODE_BYTES + 1),
                                        "provenance": {"kind": "human", "name": "n", "note": ""}}, model.BUDGET_LIMITS),
-            lambda: session._solver_ms(model.BUDGET_MAX_SOLVER_MS + 1, "candidate", problem),
-            lambda: model.require_search_length(problem),
+            lambda: session._solver_ms(0, "candidate", problem),
         ]
         for probe in probes:
             with self.assertRaises(ValueError) as caught:

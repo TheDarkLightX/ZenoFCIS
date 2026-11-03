@@ -492,11 +492,11 @@ DEFECTS = (
            "if answer == z.unsat:", "if answer != z.sat:",
            BUDGET + "SolverBudget.test_a_solver_budget_overrun_is_inconclusive_never_a_pass",
            "A check that ran out of its solver budget is reported as equivalence."),
-    Defect("search-length-limit-dropped", "model.py", "search limit",
-           '    if problem["max_instructions"] > MAX_SEARCH_INSTRUCTIONS:\n'
-           '        raise ValueError("SearchLengthBeyondSearchLimit")\n', "",
-           BUDGET + "SearchLimit.test_search_beyond_its_limit_is_refused_by_name",
-           "Search, split search and realize accept a budget problem longer than the search limit."),
+    Defect("zero-solver-time-admitted", "verify2.py", "solver time",
+           '_require(type(timeout_ms) is int and timeout_ms >= 1, "TimeoutMustBePositive")',
+           '_require(type(timeout_ms) is int, "TimeoutMustBePositive")',
+           BUDGET + "SolverBudget.test_any_positive_solver_time_is_accepted_and_zero_is_refused",
+           "The profile-2 checker admits a zero solver time, so the check runs instead of refusing it."),
     # Profile 4 (docs/MACHINE_CODE_SYNTHESIS_27.md, Profile 4). Each control states the normal
     # result in its test; the mutated result is given in `why`.
     Defect("v4-bounds-wrap", "verify4.py", "memory bounds",

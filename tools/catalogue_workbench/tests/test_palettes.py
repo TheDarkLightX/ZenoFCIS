@@ -120,7 +120,7 @@ class Refusals(unittest.TestCase):
         self.refused(entry)
         palettes.validate(entry, draft=True)
         entry = small()
-        entry["measured"]["budget"]["max_candidates"] = 100_001
+        entry["measured"]["budget"]["max_candidates"] = 0  # budgets are positive; there is no upper bound
         self.refused(entry)
         entry = small()
         entry["measured"]["checker_sources_sha256"] = {"verify2.py": "XYZ"}
@@ -143,11 +143,9 @@ class Refusals(unittest.TestCase):
         self.assertEqual(palettes._cost({"bytes": 4, "instructions": limit}, "cost")["instructions"], limit)
         with self.assertRaisesRegex(palettes.PaletteRefused, f"instructions outside 0..{limit}"):
             palettes._cost({"bytes": 4, "instructions": limit + 1}, "cost")
-        # A measurement runs the tool's search, so a budget may not ask for more solver time than search allows.
-        ceiling = model.SOLVER_MS_CEILINGS["search"]
-        self.assertEqual(palettes.BUDGET_RANGES["solver_ms"], (1, ceiling))
-        palettes.validate(small(measured=dict(small()["measured"], budget=dict(palettes.BUDGET, solver_ms=ceiling))))
-        self.refused(small(measured=dict(small()["measured"], budget=dict(palettes.BUDGET, solver_ms=ceiling + 1))),
+        # A measurement's budget is caller-adjustable: any positive solver time, one hour included; zero is refused.
+        palettes.validate(small(measured=dict(small()["measured"], budget=dict(palettes.BUDGET, solver_ms=3_600_000))))
+        self.refused(small(measured=dict(small()["measured"], budget=dict(palettes.BUDGET, solver_ms=0))),
                      "solver_ms")
 
     def test_inconsistent_outcomes_are_refused(self):

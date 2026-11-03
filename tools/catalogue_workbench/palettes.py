@@ -103,9 +103,8 @@ def _machine(name: str):
 
 
 _MODEL = _machine("model")  # the machine-code tool's own limits
-# A measurement runs the tool's `search`, so its solver budget has that command's ceiling.
-BUDGET_RANGES = {"max_candidates": (1, 100_000), "max_checks": (1, 128), "deadline_ms": (1, 60_000),
-                 "solver_ms": (1, _MODEL.SOLVER_MS_CEILINGS["search"])}
+# A measurement runs the tool's `search`; each budget field is a caller-adjustable cost (machine_code/model.py).
+BUDGET_FIELDS = ("max_candidates", "max_checks", "deadline_ms", "solver_ms")
 
 
 def _probe_problem(target: str, inputs: int, outputs: int, forms: list) -> dict:
@@ -214,9 +213,9 @@ def _measured(entry: dict, kernels: Path):
     measured = entry["measured"]
     _require(type(measured) is dict and set(measured) == MEASURED_KEYS, "measured fields differ from the closed schema")
     budget = measured["budget"]
-    _require(type(budget) is dict and set(budget) == set(BUDGET_RANGES), "budget fields differ from the closed schema")
-    for key, (low, high) in BUDGET_RANGES.items():
-        _require(type(budget[key]) is int and low <= budget[key] <= high, f"budget {key} outside {low}..{high}")
+    _require(type(budget) is dict and set(budget) == set(BUDGET_FIELDS), "budget fields differ from the closed schema")
+    for key in BUDGET_FIELDS:
+        _require(type(budget[key]) is int and budget[key] >= 1, f"budget {key} must be a positive integer")
     date = measured["date"]
     _require(type(date) is str and DATE.fullmatch(date) is not None, "date must be YYYY-MM-DD")
     try:
@@ -329,7 +328,7 @@ def effectiveness(entry: dict, problems=None, budget: dict = BUDGET, kernels: Pa
         problems = shaped
     for name in problems:
         _require(name in shaped, f"{name} is not a library problem of the palette's target and shape")
-    _require(set(budget) == set(BUDGET_RANGES), "budget fields differ")
+    _require(set(budget) == set(BUDGET_FIELDS), "budget fields differ")
     outcomes = []
     with tempfile.TemporaryDirectory(prefix="palette-measure-") as scratch:
         for name in problems:
