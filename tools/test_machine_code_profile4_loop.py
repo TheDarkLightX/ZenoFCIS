@@ -175,6 +175,7 @@ class SecondSolver(unittest.TestCase):
         result = second_solver.confirm(problem, code, Path(CVC5), TIMEOUT)
         self.assertEqual(result["status"], "equivalent")
         self.assertEqual(result["second_solver"]["answer"], "unsat")
+        self.assertEqual(result["second_solver"]["options"], list(second_solver.V4_OPTIONS))
         original = verify4.check
 
         def tampered(*args, **kwargs):

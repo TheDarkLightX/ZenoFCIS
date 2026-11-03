@@ -2082,7 +2082,14 @@ free of faults), E equality of every result and read-write word. Unsat is
 `SpecificationUndefined`, `UnsafeMemoryAccess`, `DivideFault` or
 `Full64Mismatch`; anything else is inconclusive. The query is rendered once
 as QF_BV text with only standard operators; Z3 solves that text and
-`second-solver` gives cvc5 the same bytes, whose SHA-256 is in the verdict.
+`second-solver` gives cvc5 the same bytes, whose SHA-256 is in the verdict,
+with cvc5's aggressive extended rewriter as a preprocessing pass
+(`--ext-rew-prep=agg`, recorded in the verdict); without it cvc5 ran out of
+time on 120-instruction add-xor-rotate chains that it then decides at once.
+Where the specification computes what the kernel computes in the same order,
+both sides are built as one term: sums and differences are plain word
+operations, and constant rotate amounts and static load and store shifts are
+numerals.
 
 ### Tables, regions and pointers
 

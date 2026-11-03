@@ -10,7 +10,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from machine_code import model, profile4, verify4 as v
+from machine_code import model, profile4, verify2, verify4 as v
 
 X, R = profile4.X86, profile4.RV64
 MASK = (1 << 64) - 1
@@ -277,6 +277,26 @@ class Admission(Base):
 
 
 class Semantics(Base):
+    def test_plain_sums_and_differences_equal_verify2s_low_half_of_the_total(self):
+        """Profile-2 add, adc, sub and sbb, register and immediate, run through verify4 (plain word results) and through
+        verify2 (the low half of a 65-bit total): Z3 proves the two results equal for every state, and the flags are
+        verify2's own terms."""
+        import z3
+        context = z3.Context()
+        alg = v.Symbolic(z3, context)
+        stub = {"target": X, "regions": [], "tables": []}
+        for text in ("4801c8", "4811c8", "4829c8", "4819c8", "4883c0ff", "4883d805", "4883d0f9", "482d00000080"):
+            with self.subTest(code=text):
+                ins = v.decode(X, code(text + "c3"))
+                registers = {name: z3.BitVec(name, 64, ctx=context) for name in v.REGISTERS[X]}
+                flags = {name: z3.Bool(name, ctx=context) for name in v.FLAGS}
+                final = v.run(alg, stub, ins, {}, registers, flags, {}, {})
+                r2, f2 = dict(registers), dict(flags)
+                verify2._x86_smt(z3, ins[0], r2, f2, context)
+                solver = z3.Solver(ctx=context)
+                solver.add(z3.Or(final.r["rax"] != r2["rax"], *[final.f[k] != f2[k] for k in v.FLAGS]))
+                self.assertEqual(solver.check(), z3.unsat)
+
     def test_rotates_shifts_and_double_shifts(self):
         self.verdict(problem(X, [["rotl", "x", c(64, 13)]], inputs=["x"]), X86["ROL13"], "equivalent")
         self.verdict(problem(X, [["rotl", "x", c(64, 13)]], inputs=["x"]), X86["ROR13"], "counterexample",
@@ -349,6 +369,38 @@ class Semantics(Base):
                      "equivalent")
         self.verdict(problem(R, [["rotr", "x", c(64, 7)]], inputs=["x"], features=["zbb"]), RV["RORI7"],
                      "equivalent")
+
+    def test_static_narrow_loads_and_stores_at_each_byte_offset(self):
+        """Static offsets give numeral shifts and masks (verify4.narrow_load, narrow_store); each access must still take
+        or replace exactly its own bytes, in word 0 and in word 1."""
+        loads = {(1, 0): ("480fb606c3", "03c5050067800000"), (1, 1): ("480fb64601c3", "03c5150067800000"),
+                 (1, 5): ("480fb64605c3", "03c5550067800000"), (1, 7): ("480fb64607c3", "03c5750067800000"),
+                 (1, 9): ("480fb64609c3", "03c5950067800000"), (2, 2): ("480fb74602c3", "03d5250067800000"),
+                 (2, 6): ("480fb74606c3", "03d5650067800000"), (2, 10): ("480fb7460ac3", "03d5a50067800000"),
+                 (4, 0): ("8b06c3", "03e5050067800000"), (4, 4): ("8b4604c3", "03e5450067800000"),
+                 (4, 12): ("8b460cc3", "03e5c50067800000")}  # movzx rax, byte/word ptr [rsi+d]; mov eax, [rsi+d]
+        stores = {(1, 0): ("408837c3", "2300b50067800000"), (1, 3): ("40887703c3", "a301b50067800000"),
+                  (1, 7): ("40887707c3", "a303b50067800000"), (1, 9): ("40887709c3", "a304b50067800000"),
+                  (2, 2): ("66897702c3", "2311b50067800000"), (2, 6): ("66897706c3", "2313b50067800000"),
+                  (2, 10): ("6689770ac3", "2315b50067800000"), (4, 4): ("897704c3", "2322b50067800000"),
+                  (4, 8): ("897708c3", "2324b50067800000")}  # mov [rdi+d], sil/si/esi; sb/sh/sw a1, d(a0)
+        for (size, d), texts in loads.items():
+            lo = 8 * (d % 8)
+            spec = ["zext", 64, ["extract", lo + 8 * size - 1, lo, ["initial", "buf", d // 8]]]
+            for target, base, text in ((X, "rsi", texts[0]), (R, "a1", texts[1])):
+                with self.subTest(load=(size, d), target=target):
+                    self.verdict(problem(target, [spec], inputs=[], regions=[caller("buf", base, 2)]), text,
+                                 "equivalent")
+        for (size, d), texts in stores.items():
+            mask = ((1 << 8 * size) - 1) << 8 * (d % 8)
+            stored = ["or", ["and", ["initial", "out", d // 8], c(64, ~mask)],
+                      ["shl", ["zext", 64, ["extract", 8 * size - 1, 0, "x"]], c(64, 8 * (d % 8))]]
+            words = [stored, ["initial", "out", 1]] if d < 8 else [["initial", "out", 0], stored]
+            for target, base, text in ((X, "rdi", texts[0]), (R, "a0", texts[1])):
+                with self.subTest(store=(size, d), target=target):
+                    p = problem(target, [], inputs=["x"], regions=[caller("out", base, 2, "read-write")],
+                                memory={"out": words})
+                    self.verdict(p, text, "equivalent")
 
     def test_narrow_store_keeps_only_the_low_source_bits(self):
         out = caller("out", "a0", 1, "read-write")

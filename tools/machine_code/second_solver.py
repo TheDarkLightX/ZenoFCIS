@@ -18,6 +18,11 @@ import threading
 from .model import is_v4, solver_ceiling
 
 VERSION = "1.3.3"
+# Options for the profile-4 confirmation: cvc5's aggressive extended rewriter as one preprocessing pass, a mode cvc5
+# documents (`--ext-rew-prep=help`, for experts). It brings both sides of add, xor and rotate chains to one term, as
+# Z3's simplifier does. Without it cvc5 1.3.3 ran out of 60 s on the 120-instruction BLAKE2b-style and 127-instruction
+# table-lookup ladder kernels; with it, it answered unsat in 0.02 s and 21 s. A confirmation still needs exactly unsat.
+V4_OPTIONS = ("--ext-rew-prep=agg",)
 # Recording replaces the global z3.Solver class for one checker call; one lock serializes every such call, so an
 # overlapping call can neither record another call's query nor restore a stale class.
 _HOOK = threading.Lock()
@@ -94,9 +99,10 @@ def _confirm_v4(problem: dict, code: bytes, cvc5: Path, limit: int, identity: di
         return result
     if text is None or hashlib.sha256(text.encode()).hexdigest() != verdict.get("query_sha256"):
         return dict(result, status="inconclusive", reason="SecondSolverQueryDigestMismatch")
+    identity["options"] = list(V4_OPTIONS)
     try:
-        answer = subprocess.run([str(cvc5), "--lang=smt2", f"--tlimit={limit}"], input=text, capture_output=True,
-                                text=True, timeout=limit / 1000 + 30)
+        answer = subprocess.run([str(cvc5), "--lang=smt2", *V4_OPTIONS, f"--tlimit={limit}"], input=text,
+                                capture_output=True, text=True, timeout=limit / 1000 + 30)
         lines = answer.stdout.strip().splitlines()
         reply = lines[-1] if lines else answer.stderr.strip()[:200]
         clean = answer.returncode == 0 and lines == ["unsat"] and not answer.stderr.strip()

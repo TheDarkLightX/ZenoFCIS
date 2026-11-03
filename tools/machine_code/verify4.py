@@ -743,6 +743,7 @@ class Concrete:
     smt = False
 
     def k(self, value, width): return value & _mask(width)
+    def numeral(self, a): return a
     def add(self, a, b, w): return (a + b) & _mask(w)
     def sub(self, a, b, w): return (a - b) & _mask(w)
     def mul(self, a, b, w): return (a * b) & _mask(w)
@@ -796,6 +797,7 @@ class Symbolic:
         self.z, self.c = z, context
 
     def k(self, value, width): return self.z.BitVecVal(value & _mask(width), width, ctx=self.c)
+    def numeral(self, a): return a.as_long() if self.z.is_bv_value(a) else None
     def add(self, a, b, w): return a + b
     def sub(self, a, b, w): return a - b
     def mul(self, a, b, w): return a * b
@@ -835,13 +837,20 @@ class Symbolic:
     def srem(self, a, b, w): return self.z.SRem(a, b)
 
 
+def _complement(alg, c, w):
+    """w - c, as a numeral when c is one (an immediate count), so that the term is the one the specification's rotate
+    builds for a constant amount: Z3 then shares the two, and the second solver needs no constant folding."""
+    n = alg.numeral(c)
+    return alg.k(w - n, w) if n is not None else alg.sub(alg.k(w, w), c, w)
+
+
 def rotate_left(alg, a, c, w):
     """a rotated left by c, 0 <= c < w, from ordinary shifts: (a << c) | lshr(a, w - c); a shift by w gives 0."""
-    return alg.bor(alg.shl(a, c, w), alg.lshr(a, alg.sub(alg.k(w, w), c, w), w), w)
+    return alg.bor(alg.shl(a, c, w), alg.lshr(a, _complement(alg, c, w), w), w)
 
 
 def rotate_right(alg, a, c, w):
-    return alg.bor(alg.lshr(a, c, w), alg.shl(a, alg.sub(alg.k(w, w), c, w), w), w)
+    return alg.bor(alg.lshr(a, c, w), alg.shl(a, _complement(alg, c, w), w), w)
 
 
 def mux(alg, words, index, width=64):
@@ -871,20 +880,25 @@ class State:
 
 
 def narrow_load(alg, word, offset, size):
-    """zero_extend_64(extract(8*size-1, 0, lshr(word, 8*(offset & 7))))."""
-    shift = alg.shl(alg.band(offset, alg.k(7, 64), 64), alg.k(3, 64), 64)
-    shifted = alg.lshr(word, shift, 64)
+    """zero_extend_64(extract(8*size-1, 0, lshr(word, 8*(offset & 7)))); for a numeral offset the shift is a numeral,
+    and none at all for a whole word, so a static whole-word load is the word's own term."""
+    n = alg.numeral(offset)
+    if n is not None:
+        shifted = word if n & 7 == 0 else alg.lshr(word, alg.k(8 * (n & 7), 64), 64)
+    else:
+        shifted = alg.lshr(word, alg.shl(alg.band(offset, alg.k(7, 64), 64), alg.k(3, 64), 64), 64)
     return shifted if size == 8 else alg.zext(alg.extract(shifted, 8 * size - 1, 0), 8 * size, 64)
 
 
 def narrow_store(alg, word, offset, size, source):
-    """v = zext64(low 8*size bits of source); mask = ((1 << 8*size) - 1) << shift; (word & ~mask) | (v << shift)."""
+    """v = zext64(low 8*size bits of source); mask = ((1 << 8*size) - 1) << shift; (word & ~mask) | (v << shift). The
+    offset is static, so ~mask and the shift are numerals (and a zero shift is left out)."""
     if size == 8:
         return source
-    shift = alg.k(8 * (offset & 7), 64)
+    shift = 8 * (offset & 7)
     value = alg.zext(alg.extract(source, 8 * size - 1, 0), 8 * size, 64)
-    mask = alg.shl(alg.k(_mask(8 * size), 64), shift, 64)
-    return alg.bor(alg.band(word, alg.bnot(mask, 64), 64), alg.shl(value, shift, 64), 64)
+    keep = alg.k(~(_mask(8 * size) << shift), 64)
+    return alg.bor(alg.band(word, keep, 64), value if shift == 0 else alg.shl(value, alg.k(shift, 64), 64), 64)
 
 
 def _in_bounds(alg, problem, region, offset, size):
@@ -923,16 +937,25 @@ def _memory_step(alg, problem, k, ins, st, access):
     st.r[a[0]] = narrow_load(alg, word, offset, access.size)
 
 
+def word_result(alg, base, left, right, carry, w):
+    """The w-bit result of add, adc, sub or sbb as a plain sum or difference (carry is a flag value or None).
+
+    It equals the low w bits of the (w + 1)-bit total, but matches the specification's bvadd and bvsub term for term:
+    Z3 normalizes either form to one term, cvc5 does not."""
+    value = alg.add(left, right, w) if base in ("add", "adc") else alg.sub(left, right, w)
+    if carry is None:
+        return value
+    return (alg.add if base in ("add", "adc") else alg.sub)(value, alg.word(carry, w), w)
+
+
 def _x86_alu(alg, base, left, right, carry, w):
     """(result, cf, of) of add/adc/sub/sbb/cmp at width w; carry is a flag value or None."""
     one = alg.word(carry, w + 1) if carry is not None else alg.k(0, w + 1)
+    result = word_result(alg, base, left, right, carry, w)
     if base in ("add", "adc"):
         total = alg.add(alg.add(alg.zext(left, w, w + 1), alg.zext(right, w, w + 1), w + 1), one, w + 1)
-        result = alg.extract(total, w - 1, 0)
         of = alg.bit(alg.band(alg.bxor(left, result, w), alg.bxor(right, result, w), w), w - 1)
         return result, alg.bit(total, w), of
-    borrow = alg.extract(one, w - 1, 0)
-    result = alg.sub(alg.sub(left, right, w), borrow, w)
     cf = alg.ult(alg.zext(left, w, w + 1), alg.add(alg.zext(right, w, w + 1), one, w + 1))
     of = alg.bit(alg.band(alg.bxor(left, right, w), alg.bxor(left, result, w), w), w - 1)
     return result, cf, of
@@ -953,7 +976,15 @@ def _x86_step(alg, problem, k, ins, st, access):
         return _memory_step(alg, problem, k, ins, st, access)
     if profile2_form(ins):
         if alg.smt:
+            # verify2 forms the result of add, adc, sub and sbb as the low half of a 65-bit total; the same value is
+            # put back as a plain sum or difference (word_result), and verify2's flags are kept.
+            plain = None
+            if op in ("add", "adc", "sub", "sbb") and (op in ("add", "sub") or f["cf"] is not None):
+                right = r[a[1]] if type(a[1]) is str else alg.k(a[1], 64)
+                plain = word_result(alg, op, r[a[0]], right, f["cf"] if op in ("adc", "sbb") else None, 64)
             verify2._x86_smt(alg.z, ins, r, f, alg.c)
+            if plain is not None:
+                r[a[0]] = plain
         else:
             verify2._x86_concrete(ins, r, f)
         return
@@ -1331,9 +1362,13 @@ def specification(z, context, dag, env, problem):
                 defined.append((op, b != alg.k(0, w)))
             if op in ("rotl", "rotr"):
                 # Its own rotate, independent of the machine models' rotate_left/rotate_right, so that a defect in
-                # either one shows as a mismatch: c = b mod w, then (a << c) | lshr(a, w - c), or the converse.
-                c = z.URem(b, alg.k(w, w))
-                back = alg.k(w, w) - c
+                # either one shows as a mismatch: c = b mod w, then (a << c) | lshr(a, w - c), or the converse. A
+                # constant amount gives numerals for c and w - c.
+                if z.is_bv_value(b):
+                    c, back = alg.k(b.as_long() % w, w), alg.k(w - b.as_long() % w, w)
+                else:
+                    c = z.URem(b, alg.k(w, w))
+                    back = alg.k(w, w) - c
                 term = (a << c) | z.LShR(a, back) if op == "rotl" else z.LShR(a, c) | (a << back)
             else:
                 term = {"add": lambda: a + b, "sub": lambda: a - b, "mul": lambda: a * b, "and": lambda: a & b,
