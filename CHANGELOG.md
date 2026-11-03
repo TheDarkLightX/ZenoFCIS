@@ -6,6 +6,21 @@ embedded in ZenoFCIS values.
 
 ## Unreleased: 2.8.0 development
 
+- The machine-code portfolio has one schedule and a replayable proof. The methods race, one process each, and are
+  never stopped and restarted; `--schedule` and the time-slice schedule are removed, and so is restarting search
+  below a better program (a search that reaches a program's length has already exhausted every shorter one). A
+  `nothing_cheaper` result now carries its `proof`: the `realize` records that together cover every cheaper length,
+  or a complete search. `portfolio --proof-out FILE` writes it and `portfolio-replay` re-establishes it; `realize`
+  replay takes a record with skipped lengths as one part of such a proof (`partial`). The result lists each
+  improvement of the best program (`events`), and `--seed` sets the stochastic chain's seed.
+- The concrete filters of search, split search and `realize` refute a candidate only for what the checker would
+  also reject: a static refusal by the checker's own admission, or different results. A failure of the concrete
+  evaluator refutes nothing and leaves the candidate to the checker; before, it filtered the candidate out, which
+  could make an exhausted search claim minimality wrongly. Found by an independent review.
+- `index` names what it found: `in-palette`, `specification-only` (a checked kernel for the specification outside
+  the query's palette or length) or `no-hit`, with both checker verdicts and the palette and length each was given
+  on every hit; before, both kinds were `hit`. Palette preparation is kept for the last problem in a process, so
+  search, split search's streams and `realize`'s rules prepare once.
 - Machine-code costs are caller-adjustable, with no ceilings: the solver time
   of a check, the deadline of a search or `realize` run, and its round, group,
   worker, candidate, checker and retained-counterexample counts take any
@@ -29,9 +44,8 @@ embedded in ZenoFCIS values.
   `realize` records with that statement no longer replay. The portfolio result names `best_from`. Found by an
   independent review.
 - Machine-code `index` looks a problem up among checked library kernels by behaviour (a hit is the checker's
-  verdict for the problem's specification), and `portfolio` runs the index, split search, search and
-  `realize` on one session with a doubling time slice, claiming nothing cheaper only from `realize` or an
-  exhausted search. `realize` can skip lengths already settled for the same problem; such a record does not
+  verdict for the problem's specification), and `portfolio` runs the index and the synthesis methods on one
+  session, claiming nothing cheaper only from `realize` or an exhausted search. `realize` can skip lengths already settled for the same problem; such a record does not
   replay as covering them. See [Component index and portfolio](docs/MACHINE_CODE_SYNTHESIS_27.md#component-index-and-portfolio).
 - A profile-4 verification's recorded `interface.clobbers` lists every admitted
   register except the declared results; before, it left out both result

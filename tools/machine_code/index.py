@@ -12,6 +12,10 @@ makes it a hit. The checker admits only palette instructions, so a candidate is 
 - with the query's own palette and length, which decides whether the kernel is directly a candidate of the query
   (`in_palette`), usable as a search incumbent.
 
+The lookup's status says which kind it found: `in-palette`, `specification-only` (a checked kernel for the
+specification that lies outside the query's palette or length) or `no-hit`. Each hit carries both verdicts and
+the palette and length each was given.
+
 Indexed: profiles 1 and 2 and their budget versions (register kernels). Memory kernels and profile 4 are not indexed.
 """
 from __future__ import annotations
@@ -91,7 +95,10 @@ def entries(directories) -> list:
 
 
 def lookup(problem: dict, directories, timeout_ms: int = 1000) -> dict:
-    """Hits for `problem` among the kernels in `directories`; every hit is a checker verdict."""
+    """Hits for `problem` among the kernels in `directories`; every hit is a checker verdict.
+
+    Status `in-palette` when some hit is equivalent under the query's own palette and length; `specification-only`
+    when every hit computes the query's specification but only under its kernel's palette or length; `no-hit`."""
     problem = session._validated(problem)
     wanted = key(problem)
     if wanted is None:
@@ -109,12 +116,19 @@ def lookup(problem: dict, directories, timeout_ms: int = 1000) -> dict:
             refuted.append({"name": entry["name"], "status": verdict["status"], "reason": verdict.get("reason")})
             continue
         direct = session._checker(problem).check(problem, code, timeout_ms)
-        hits.append({"name": entry["name"], "path": str(path), "code_hex": entry["code_hex"],
-                     "cost": verdict["cost"], "in_palette": direct["status"] == "equivalent"})
-    hits.sort(key=lambda hit: (hit["cost"][problem["objective"]], hit["name"]))
-    return {"status": "hit" if hits else "no-hit", "candidates": len(candidates), "hits": hits,
+        hits.append({"name": entry["name"], "path": str(path), "code_hex": entry["code_hex"], "cost": verdict["cost"],
+                     "in_palette": direct["status"] == "equivalent",
+                     # Both verdicts, each with the problem it was given.
+                     "specification_verdict": {"status": verdict["status"], "palette": "the kernel's",
+                                               "max_instructions": widened["max_instructions"]},
+                     "query_verdict": {"status": direct["status"], "reason": direct.get("reason"),
+                                       "palette": "the query's", "max_instructions": problem["max_instructions"]}})
+    hits.sort(key=lambda hit: (not hit["in_palette"], hit["cost"][problem["objective"]], hit["name"]))
+    status = "no-hit" if not hits else "in-palette" if hits[0]["in_palette"] else "specification-only"
+    return {"status": status, "candidates": len(candidates), "hits": hits,
             "refuted_candidates": refuted, "probes": len(probes(wanted[2])),
-            "scope": "a hit is the independent checker's equivalent verdict for the query's specification",
+            "scope": "every hit computes the query's specification (checker, under the kernel's palette and length); "
+                     "only an in_palette hit is a candidate of the query itself",
             "authority": "none"}
 
 

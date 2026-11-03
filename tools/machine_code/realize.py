@@ -640,8 +640,11 @@ def read_record(path):
     return read_json(path, MAX_RECORD_BYTES)
 
 
-def replay(problem, record, timeout_ms=10_000):
+def replay(problem, record, timeout_ms=10_000, partial=False):
     """Re-establish a record's whole claim, not only its queries.
+
+    A record that skipped lengths covers only the lengths it asked; it replays only with `partial`, and then claims
+    `partial` instead of `unrealizable` (a caller combining records must cover the skipped lengths itself).
 
     The eligible and excluded lengths are recomputed from the problem, objective and bound. Every eligible length
     must appear once, in order, with the record's status following from its entries; a realizable record may end at
@@ -661,9 +664,14 @@ def replay(problem, record, timeout_ms=10_000):
     failures, replayed = [], []
     if record.get("objective") != problem["objective"]:
         failures.append("objective differs from the problem's")
-    if record.get("skipped_lengths"):
+    skipped = record.get("skipped_lengths") or []
+    if skipped and not partial:
         failures.append("the record skips lengths, so it alone does not cover them")
     asked, excluded, empty = _lengths(problem, bound)
+    if not isinstance(skipped, list) or not all(type(k) is int and k in asked for k in skipped):
+        failures.append("skipped lengths are not lengths this record would ask")
+        skipped = []
+    asked = [length for length in asked if length not in skipped]
     if record.get("excluded_by_cost") != excluded:
         failures.append("cost-excluded lengths differ from the bound's")
     if record.get("excluded_by_empty_palette", []) != empty:
@@ -681,7 +689,8 @@ def replay(problem, record, timeout_ms=10_000):
         failures.append("an entry follows a realizable length")
     if _derived_status(statuses) != "realizable" and len(entries) != len(asked):
         failures.append("not every eligible length is present")
-    if record.get("status") != _derived_status(statuses):
+    derived = _derived_status(statuses)
+    if record.get("status") != ("partial" if skipped and derived == "unrealizable" else derived):
         failures.append("record status does not follow from its entries")
     partitioned = "partition" in record
     rules = "rules" in record

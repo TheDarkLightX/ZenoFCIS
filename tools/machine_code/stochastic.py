@@ -3,8 +3,10 @@
 A Markov chain over programs drawn from the session's palette. A move replaces, inserts, deletes or swaps
 instructions. The cost of a program is the Hamming distance between its results and the specified results on the
 session's concrete states (its seed states and up to `session.RETAINED_COUNTEREXAMPLES` retained counterexamples),
-computed with the checker's own concrete semantics under the problem's limits (`verify2.run_concrete`), plus the
-program's length once that distance is zero, so that correct programs then shrink. A worse program is accepted with probability exp(-beta * increase) (Metropolis).
+computed with the checker's own concrete semantics under the problem's limits (each program decoded once with
+`verify2.decode`, then run on every state with `verify2.run_decoded`), plus the program's length once that
+distance is zero, so that correct programs then shrink. A worse program is accepted with probability
+exp(-beta * increase) (Metropolis).
 
 Unique programs with distance zero go to the session as candidates until one checks, then only strictly shorter
 ones, so the independent checker decides each; a counterexample becomes a new concrete state. Instruction count is

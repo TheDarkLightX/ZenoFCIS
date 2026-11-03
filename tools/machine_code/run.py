@@ -88,16 +88,20 @@ def main(argv=None):
     indexed.add_argument("--problem", required=True, type=Path)
     indexed.add_argument("--dir", required=True, action="append", type=Path, help="a kernel library (repeatable)")
     indexed.add_argument("--solver-ms", type=int, default=1000)
-    portfolio = commands.add_parser("portfolio", help="run the index, split search, search and realize on one "
-                                    "session with a doubling time slice")
+    portfolio = commands.add_parser("portfolio", help="run the index, then split search, search, stochastic search "
+                                    "and realize at once on one session; keeps a replayable proof when one exists")
     portfolio.add_argument("--session", required=True, type=Path)
     portfolio.add_argument("--deadline-ms", required=True, type=int)
     portfolio.add_argument("--solver-ms", type=int, default=1000)
     portfolio.add_argument("--dir", action="append", type=Path, default=[], help="a kernel library (repeatable)")
     portfolio.add_argument("--workers", type=int, default=1, help="processes deciding realize subspaces")
-    portfolio.add_argument("--schedule", choices=("parallel", "slices"),
-                           help="parallel: one process per method (the default with a processor for each); "
-                                "slices: doubling time slices in one process")
+    portfolio.add_argument("--seed", type=int, default=0, help="the stochastic chain's seed")
+    portfolio.add_argument("--proof-out", type=Path, help="also write the proof, when there is one; never overwrites")
+    proofs = commands.add_parser("portfolio-replay", help="re-establish a portfolio proof against its problem")
+    proofs.add_argument("--problem", required=True, type=Path)
+    proofs.add_argument("--proof", required=True, type=Path)
+    proofs.add_argument("--solver-ms", type=int, default=10_000)
+    proofs.add_argument("--deadline-ms", type=int, help="needed to replay a search proof, which searches again")
     contract = commands.add_parser("contract", help="lower an arithmetic contract to profile 2, or check bytes against it")
     contract_actions = contract.add_subparsers(dest="action", required=True)
     lowered = contract_actions.add_parser("lower", help="print the lowering record; refuse with a named missing bridge")
@@ -214,7 +218,15 @@ def main(argv=None):
         elif args.command == "portfolio":
             from . import portfolio as runner
             result = runner.portfolio(args.session, args.deadline_ms, args.solver_ms, args.dir, args.workers,
-                                      args.schedule)
+                                      args.seed)
+            if args.proof_out is not None and result["proof"] is not None:
+                from .model import canonical
+                session._write(args.proof_out, canonical(result["proof"]) + b"\n")
+        elif args.command == "portfolio-replay":
+            from . import portfolio as runner
+            from .model import read_json
+            result = runner.replay_proof(read_json(args.problem), read_json(args.proof), args.solver_ms,
+                                         args.deadline_ms)
         elif args.command == "open":
             result = session.open_session(args.problem, args.session)
         elif args.command == "packet":

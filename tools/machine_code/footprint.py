@@ -41,9 +41,10 @@ that cannot be derived is never pruned against.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
 
 from . import profile2
-from .model import family
+from .model import canonical, family
 from .targets import encode_instruction, encode_program
 
 SCHEME = "exact-footprint/2"
@@ -253,12 +254,25 @@ def derived(problem: dict) -> list:
     return _derive(z, z.Context(), problem)[0]
 
 
+_LAST_ANALYSIS = {}  # canonical problem digest -> analysis; one entry: a process works on one problem at a time
+
+
 def analyse(problem: dict):
     """(footprints, dominated grammar indices, required input locations) for one problem.
 
     An entry is dominated when another entry has the same final state for every entry state, the same declared
-    flag reads, and a shorter or byte-smaller encoding.
+    flag reads, and a shorter or byte-smaller encoding. The result depends only on the problem, so the last one is
+    kept: search, split search's streams and realize's rules in one process prepare once.
     """
+    key = hashlib.sha256(canonical(problem)).hexdigest()
+    if key not in _LAST_ANALYSIS:
+        _LAST_ANALYSIS.clear()
+        _LAST_ANALYSIS[key] = _analyse(problem)
+    prints, dominated, required = _LAST_ANALYSIS[key]
+    return list(prints), dominated, required
+
+
+def _analyse(problem: dict):
     size = len(problem["grammar"])
     import z3 as z
     context = z.Context()

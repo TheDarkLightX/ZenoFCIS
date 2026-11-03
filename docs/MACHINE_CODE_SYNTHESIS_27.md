@@ -1913,31 +1913,39 @@ that replace it are in [Caller-adjustable costs](#caller-adjustable-costs).
 profile-1 or profile-2 problem up among checked library kernels. Each kernel is keyed by target, input and result
 counts and its specification's values on fixed probe vectors (every edge word in every input position, every input
 equal to each edge word, and 64 fixed pseudo-random vectors). A different key rules a kernel out; an equal key only
-nominates it, and the independent checker decides it against the query's specification, with the kernel's own
-palette. A hit (`status: "hit"`) is that `equivalent` verdict; `in_palette` says whether the same bytes also check
-against the query's own palette and length, so that they can seed a search. Memory problems and profile 4 report
-`not-indexed`.
+nominates it. The independent checker then decides it twice: against the query's specification with the kernel's
+own palette and length (does the kernel compute what the query asks?), and against the query exactly (is it a
+candidate of the query?). Each hit carries both verdicts and the palette and length each was given. The status is
+`in-palette` when some hit passes the second check, `specification-only` when hits pass only the first, `no-hit`
+otherwise; memory problems and profile 4 report `not-indexed`.
 
-`python3 -B -m tools.machine_code.run portfolio --session DIR --deadline-ms N [--solver-ms N] [--dir LIBRARY ...]`
-submits the in-palette hits to the session, then runs split search, search, stochastic search (a Metropolis chain
-over palette programs scored on the session's concrete states, after STOKE) and `realize`. With `--schedule
-parallel`, the default when the machine has a processor for each, every method runs at once in its own process and
-session copy; the programs they check are copied into the session, where the checker decides each again, and a
-restarted search receives the best program as its incumbent; the methods do not otherwise exchange state. With
-`--schedule slices` they take turns in one process with a time slice that starts at one second and doubles. Either
-ends around the deadline (preparation and checking can overrun it, so give unattended runs an outer limit) or when
-nothing cheaper than the best checked candidate is shown. `nothing_cheaper` comes only from `realize` (unrealizable
-below the best cost, or, for the instruction objective, every shorter length unrealizable across rounds; `realize`
-skips lengths earlier rounds settled, reports such a record as `partial`, and it does not replay as covering them)
-or from a search whose `complete` flag is set: it exhausted the palette up to the length bound and no check was
-inconclusive. `proof` names which, and `best_from` names the method that proposed the best program. For the
-instruction objective, nothing cheaper means no program with fewer instructions; ties in bytes are not decided.
+`python3 -B -m tools.machine_code.run portfolio --session DIR --deadline-ms N [--solver-ms N] [--dir LIBRARY ...]
+[--workers N] [--seed N] [--proof-out FILE]` submits the in-palette hits to the session, then races split search,
+search, stochastic search (a Metropolis chain over palette programs scored on the session's concrete states, after
+STOKE; `--seed` is its seed) and `realize`, one process each on its own session copy. With fewer processors than
+methods the operating system shares them; no method is stopped and started again. Every second the programs the
+methods have checked are submitted to the session, where the checker decides each again; nothing else passes between
+the methods. With time left and no proof, `realize` then asks below the best program, skipping the lengths it
+already showed unrealizable. The run ends around the deadline (preparation and checking can overrun it, so give
+unattended runs an outer limit) or at a proof.
+
+`nothing_cheaper` holds only with a `proof`, of one of two kinds. A `realize` proof is the realize records whose
+unrealizable lengths together cover every length below the best program's instruction count (instruction objective),
+or one record without skipped lengths that is unrealizable below its byte count (byte objective). A `search` proof is
+a search that exhausted the palette up to the length bound with no inconclusive check (its `complete` flag), ending
+at the best program's cost. `python3 -B -m tools.machine_code.run portfolio-replay --problem P.json --proof FILE
+[--solver-ms N] [--deadline-ms N]` re-establishes either. It rechecks the program, replays every record (a record that
+skipped lengths replays as `partial`, for the lengths it asked) and checks their coverage, or searches again, which
+needs `--deadline-ms`. For the instruction objective, nothing cheaper means no program with fewer instructions; ties
+in bytes are not decided. `events` lists each improvement of the best program with its time, cost and the method
+that proposed it; `best_from` names that method for the final program.
+
 On 17 problems at 60 s each (four synthesis blocks and 13 library problems), search alone returned a checked program
-and an exhaustion marker for 13, the portfolio found the same 13 with time-slicing overhead, and the portfolio with
-the index on rewritten specifications also answered the two 10-instruction library problems no search method solved
-in 60 s, by retrieving their checked kernels. That run predates two fixes: search did not yet report unresolved
-checks, and its concrete filter applied the profiles 1-3 instruction limit to budget problems, which could filter out
-a valid program longer than 16 instructions (the problems measured had at most 10).
+and an exhaustion marker for 13, and an earlier portfolio found the same 13, plus, with the index, the two
+10-instruction library problems no search method solved in 60 s, by retrieving their checked kernels. Those runs
+predate fixes that matter for their minimality claims: search did not yet report unresolved checks, and its concrete
+filter applied the profiles 1-3 instruction limit to budget problems and treated a concrete evaluator failure as a
+refutation.
 
 <a id="caller-adjustable-costs"></a>**Caller-adjustable costs.** The solver time of a check
 (`--solver-ms`), the deadline of a search or `realize` run (`--deadline-ms`),
@@ -1968,13 +1976,15 @@ check and a 120 s deadline):
 | Half adder (3) | 6 / 27 / 72 / 150 | found and proved minimal in 0.5 / 3.5 / 19 / 48 s | found and proved by exhaustion in 0.3 / 2.4 / 13 / 55 s |
 | Select (3) | 24 / 66 / 140 / 255 | found and proved in 3.3 / 16 / 46 / 156 s | found and proved in 1.2 / 9.0 / 43 s; not finished at 255 in 120 s |
 | Full adder (5) | 18 / 54 / 120 / 225 | proved in 9.9 / 77 s; at 120 found in 136 s with one shorter length undecided; at 225 undecided after 736 s | proved at 18 in 51 s; not finished at 54, 120 or 225 in 120 s |
-| Comparator step (not found) | 44 / 105 / 204 / 350 | undecided at 44 after 353 s | not finished at any size in 120 s |
+| Comparator step (5 found later) | 44 / 105 / 204 / 350 | undecided at 44 after 353 s | not finished at any size in 120 s |
 
 Palette size alone did not stop three-instruction blocks: both methods settled
 the half adder at 150 forms, and `realize` settled select at 255 forms in 155.5 s,
 while search did not finish there in 120 s. Program length is the steep cost: a five-instruction block settles
 only up to about 54 forms, and the comparator step, two results from four
-inputs, is not settled even at 44. The searches therefore take any palette and length their profile admits, and
+inputs, is not settled even at 44. At 105 forms the portfolio's stochastic chain later found a checked
+five-instruction comparator step in 600 s; `realize` showed lengths 0 to 3 unrealizable and left length 4
+undecided. The searches therefore take any palette and length their profile admits, and
 the caller's deadline, applied loosely around preparation and checking, decides how much work is done.
 
 **Use.** Every session command takes a budget problem:

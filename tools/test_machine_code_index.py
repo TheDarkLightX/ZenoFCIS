@@ -39,7 +39,7 @@ class Index(unittest.TestCase):
         variant = dict(library_problem("abs-x86"),
                        outputs=[["ite", ["sle", ["const", "0"], X], X, ["sub", ["const", "0"], X]]])
         found = index.lookup(variant, [KERNELS], 10_000)
-        self.assertEqual(found["status"], "hit")
+        self.assertEqual(found["status"], "in-palette")
         self.assertEqual([(h["name"], h["in_palette"]) for h in found["hits"]], [("abs-x86", True)])
 
     def test_a_different_function_has_no_candidate(self):
@@ -88,6 +88,10 @@ class SkippedLengths(unittest.TestCase):
         self.assertEqual((record["skipped_lengths"], record["status"]), ([0, 1], "realizable"))
         replayed = realize.replay(problem, record, 10_000)
         self.assertIn("the record skips lengths, so it alone does not cover them", replayed["failures"])
+        # As one part of a combined proof it replays what it asked, and no more.
+        self.assertEqual(realize.replay(problem, record, 10_000, partial=True)["status"], "replayed")
+        relabelled = dict(record, skipped_lengths=[0])
+        self.assertEqual(realize.replay(problem, relabelled, 10_000, partial=True)["status"], "failed")
 
 
 class Portfolio(unittest.TestCase):
@@ -101,13 +105,31 @@ class Portfolio(unittest.TestCase):
         session.open_session(self.root / f"{name}.json", self.root / name)
         return self.root / name
 
-    def test_the_half_adder_is_found_and_nothing_shorter_exists_in_both_schedules(self):
-        for schedule in ("parallel", "slices"):
-            with self.subTest(schedule=schedule):
-                directory = self.opened(adder_problem(), schedule)
-                result = portfolio.portfolio(directory, 120_000, 10_000, schedule=schedule)
-                self.assertEqual((result["schedule"], result["best_cost"]["instructions"], result["nothing_cheaper"]),
-                                 (schedule, 3, True), result)
+    def test_the_half_adder_is_found_with_a_proof_that_replays(self):
+        problem = adder_problem()
+        result = portfolio.portfolio(self.opened(problem), 120_000, 10_000)
+        self.assertEqual((result["best_cost"]["instructions"], result["nothing_cheaper"]), (3, True), result)
+        self.assertEqual(result["events"][-1]["cost"], result["best_cost"])
+        self.assertIn(result["proof"]["kind"], ("realize", "search"))
+        self.assertIn(portfolio.replay_proof(problem, result["proof"], 10_000, 120_000)["status"], ("replayed",))
+
+    def test_a_realize_proof_needs_every_cheaper_length(self):
+        problem = adder_problem()
+        first = realize.realize(problem, None, 10_000, deadline_ms=60_000, rules=True)
+        found = next(e for e in first["lengths"] if e["status"] == "realizable")
+        best = {"code_hex": found["code_hex"], "cost": found["verification"]["cost"]}
+        proof = {"kind": "realize", "best": best, "records": [first]}
+        self.assertEqual(portfolio.replay_proof(problem, proof, 10_000)["status"], "replayed")
+        # Lengths 0 to 2 split over two records, the second skipping what the first settled: covered only together.
+        zero = realize.realize(problem, 1, 10_000, deadline_ms=60_000, rules=True)
+        rest = realize.realize(problem, 3, 10_000, deadline_ms=60_000, rules=True, skip=[0])
+        self.assertEqual((zero["status"], rest["status"]), ("unrealizable", "partial"))
+        self.assertEqual(portfolio.replay_proof(problem, dict(proof, records=[rest]), 10_000)["status"], "failed")
+        self.assertEqual(portfolio.replay_proof(problem, dict(proof, records=[zero, rest]), 10_000)["status"],
+                         "replayed")
+        # A search proof replays only by searching again.
+        self.assertEqual(portfolio.replay_proof(problem, {"kind": "search", "best": best}, 10_000)["status"],
+                         "inconclusive")
 
     def test_the_index_answers_a_library_specification(self):
         problem = library_problem("abs-x86")
@@ -179,7 +201,7 @@ class ReviewRegressions(unittest.TestCase):
                                         model.limits(problem))
         result = session.search(self.opened(problem, "search", padded), 1_000_000, 10_000, 60_000, 10_000)
         self.assertEqual((result["cost"]["instructions"], result["complete"]), (17, True), result)
-        result = portfolio.portfolio(self.opened(problem, "slices", padded), 60_000, 10_000, schedule="slices")
+        result = portfolio.portfolio(self.opened(problem, "portfolio", padded), 60_000, 10_000)
         self.assertEqual(result["best_cost"]["instructions"], 17, result)
 
     def test_an_inconclusive_cheaper_check_blocks_every_minimality_claim(self):
@@ -187,11 +209,9 @@ class ReviewRegressions(unittest.TestCase):
         with patch.object(verify2, "check", unsettled):
             result = session.search(self.opened(IDENTITY, "search", padded), 10_000, 1000, 5000, 1000)
         self.assertEqual((result["unresolved_checks"], result["complete"]), (1, False), result)
-        for schedule in ("slices", "parallel"):
-            with self.subTest(schedule=schedule), patch.object(verify2, "check", unsettled), \
-                    patch.object(portfolio, "_method", unsettled_method):
-                result = portfolio.portfolio(self.opened(IDENTITY, schedule, padded), 10_000, 1000, schedule=schedule)
-                self.assertFalse(result["nothing_cheaper"], result)
+        with patch.object(verify2, "check", unsettled), patch.object(portfolio, "_method", unsettled_method):
+            result = portfolio.portfolio(self.opened(IDENTITY, "portfolio", padded), 10_000, 1000)
+        self.assertFalse(result["nothing_cheaper"], result)
 
     def test_a_realize_record_with_skipped_lengths_is_partial(self):
         record = realize.realize(IDENTITY, None, 10_000, deadline_ms=60_000, rules=True, skip=[0])
@@ -201,7 +221,21 @@ class ReviewRegressions(unittest.TestCase):
     def test_an_index_hit_outside_the_query_palette_says_so(self):
         problem = dict(library_problem("abs-x86"), grammar=[], max_instructions=0)
         found = index.lookup(problem, [KERNELS], 10_000)
+        self.assertEqual(found["status"], "specification-only")
         self.assertEqual([(h["name"], h["in_palette"]) for h in found["hits"]], [("abs-x86", False)])
+        hit = found["hits"][0]
+        self.assertEqual((hit["specification_verdict"]["status"], hit["query_verdict"]["status"],
+                          hit["query_verdict"]["max_instructions"]), ("equivalent", "refused", 0))
+
+    def test_a_failing_concrete_evaluator_refutes_nothing(self):
+        # Every concrete run fails: the filter must leave the candidates to the checker, not drop them.
+        def broken(*args, **kwargs):
+            raise ValueError("InternalConcreteOpcode")
+        (self.root / "p.json").write_bytes(model.canonical(IDENTITY))
+        session.open_session(self.root / "p.json", self.root / "p")
+        with patch.object(verify2, "run_decoded", broken):
+            result = session.search(self.root / "p", 10_000, 1000, 30_000, 10_000)
+        self.assertEqual((result["cost"]["instructions"], result["complete"]), (0, True), result)
 
 class CommandLine(unittest.TestCase):
     def setUp(self):
@@ -220,12 +254,15 @@ class CommandLine(unittest.TestCase):
         (self.root / "variant.json").write_text(json.dumps(variant))
         code, result = self.run_main(["index", "--problem", str(self.root / "variant.json"), "--dir", str(KERNELS),
                                       "--solver-ms", "10000"])
-        self.assertEqual((code, result["status"], [h["name"] for h in result["hits"]]), (0, "hit", ["abs-x86"]))
+        self.assertEqual((code, result["status"], [h["name"] for h in result["hits"]]), (0, "in-palette", ["abs-x86"]))
         (self.root / "adder.json").write_bytes(model.canonical(adder_problem()))
         session.open_session(self.root / "adder.json", self.root / "session")
         code, result = self.run_main(["portfolio", "--session", str(self.root / "session"), "--deadline-ms", "120000",
-                                      "--solver-ms", "10000"])
+                                      "--solver-ms", "10000", "--proof-out", str(self.root / "proof.json")])
         self.assertEqual((code, result["best_cost"]["instructions"], result["nothing_cheaper"]), (0, 3, True))
+        code, result = self.run_main(["portfolio-replay", "--problem", str(self.root / "adder.json"), "--proof",
+                                      str(self.root / "proof.json"), "--deadline-ms", "120000"])
+        self.assertEqual((code, result["status"]), (0, "replayed"), result)
         code, result = self.run_main(["portfolio", "--session", str(self.root / "session"), "--deadline-ms", "0"])
         self.assertEqual((code, result["status"]), (65, "refused"))
 

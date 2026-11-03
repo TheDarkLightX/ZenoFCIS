@@ -458,35 +458,63 @@ def _seeds(problem):
     return seeds + [(tuple(rows[1][:count]), scratch, dict.fromkeys(FLAGS, 1) if x86 else None)]
 
 
+def _profile2_results(problem, code, witness):
+    """The profile-2 results of one concrete state: None when the checker's own static admission refuses the code
+    (decoding under the problem's limits, undefined flag reads), "unknown" when the concrete evaluator fails."""
+    from .verify import limits_for
+    from .verify2 import RESULTS, decode, entry_state, require_defined_flag_reads, run_decoded
+    arguments, initial, flags = witness
+    try:
+        instructions = decode(problem["target"], code, limits_for(problem["schema"]))
+        require_defined_flag_reads(problem["target"], instructions)
+    except ValueError:
+        return None
+    try:
+        registers, entry_flags = entry_state(problem["target"], list(arguments), initial, flags)
+        final, _ = run_decoded(problem["target"], instructions, registers, entry_flags)
+    except ValueError:
+        return "unknown"
+    return [final[name] for name in RESULTS[problem["target"]][:len(problem["outputs"])]]
+
+
 def _agrees(problem, code, witness):
-    """Whether one concrete state gives the specified results; a statically refused candidate never agrees."""
+    """Whether one concrete state can leave the candidate standing. It refutes only what the checker would also reject:
+    a static refusal by the checker's own admission, or computed results that differ. A failure of the concrete
+    evaluator refutes nothing; the candidate goes on to the checker."""
     if family(problem) == profile3.SCHEMA:
-        from .verify3 import run_concrete
+        from .verify import limits_for
+        from .verify3 import admit, decode, run_concrete
         inputs, bases, initial, flags, memory = witness
+        try:
+            admit(problem, decode(problem["target"], code, limits_for(problem["schema"])))
+        except ValueError:
+            return False
         values = dict(zip(problem["inputs"], inputs))
         regions = [region["name"] for region in problem["regions"]]
         try:
             actual, final = run_concrete(problem, code, values, dict(zip(regions, bases)),
                                          {name: list(words) for name, words in memory.items()}, initial, flags)
         except ValueError:
-            return False
+            return True
         results, expected = profile3.expected(problem, values, memory)
         return actual == results and all(final[name] == words for name, words in expected.items())
-    arguments, initial, flags = witness
     if family(problem) != profile2.SCHEMA:
-        from .verify import limits_for, run_concrete
-        return run_concrete(problem["target"], code, {"x": arguments[0], "y": arguments[1]}, initial,
-                            limits_for(problem["schema"])) == evaluate(
-            problem["expression"], *arguments)
-    from .verify import limits_for
-    from .verify2 import run_concrete
-    try:
-        # The problem's own decoder limits: a budget program longer than the profiles 1-3 bound is not refused here.
-        actual = run_concrete(problem["target"], code, list(arguments), initial, flags, len(problem["outputs"]),
-                              limits_for(problem["schema"]))
-    except ValueError:
-        return False
-    env = dict(zip(problem["inputs"], arguments))
+        from .verify import decode, limits_for, run_concrete
+        arguments, initial, _ = witness
+        try:
+            decode(problem["target"], code, limits_for(problem["schema"]))
+        except ValueError:
+            return False
+        try:
+            actual = run_concrete(problem["target"], code, {"x": arguments[0], "y": arguments[1]}, initial,
+                                  limits_for(problem["schema"]))
+        except ValueError:
+            return True
+        return actual == evaluate(problem["expression"], *arguments)
+    actual = _profile2_results(problem, code, witness)
+    if actual is None or actual == "unknown":
+        return actual is not None
+    env = dict(zip(problem["inputs"], witness[0]))
     return actual == [profile2.evaluate(output, env) for output in problem["outputs"]]
 
 
@@ -654,17 +682,11 @@ def search(directory: Path, max_candidates=10_000, max_checks=64, deadline_ms=50
 
 
 def _agrees_on(problem, code, witness, positions):
-    """Whether one concrete state gives the specified profile-2 results at `positions`."""
-    arguments, initial, flags = witness
-    from .verify import limits_for
-    from .verify2 import run_concrete
-    try:
-        # The problem's own decoder limits: a budget program longer than the profiles 1-3 bound is not refused here.
-        actual = run_concrete(problem["target"], code, list(arguments), initial, flags, len(problem["outputs"]),
-                              limits_for(problem["schema"]))
-    except ValueError:
-        return False
-    env = dict(zip(problem["inputs"], arguments))
+    """Whether one concrete state can leave the candidate standing at `positions` (as `_agrees`, profile 2)."""
+    actual = _profile2_results(problem, code, witness)
+    if actual is None or actual == "unknown":
+        return actual is not None
+    env = dict(zip(problem["inputs"], witness[0]))
     return all(actual[k] == profile2.evaluate(problem["outputs"][k], env) for k in positions)
 
 
