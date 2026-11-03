@@ -497,7 +497,7 @@ def _partitioned(problem, length, bound, examples, initial, timeout_ms, split_ms
 
 
 def realize(problem, bound=None, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadline_ms=60_000, seeds=None,
-            groups=1, workers=1, split_ms=None, rules=False):
+            groups=1, workers=1, split_ms=None, rules=False, skip=()):
     """One record: for every length whose cost can be below `bound` (None = no bound), unrealizable, realizable or
     inconclusive. A realizable length carries checked bytes; the first one found stops the run.
 
@@ -536,6 +536,13 @@ def realize(problem, bound=None, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadlin
     partitioned = groups > 1 or split_ms is not None
     began, deadline = time.monotonic(), time.time() + deadline_ms / 1000
     asked, excluded, empty = _lengths(problem, bound)
+    # `skip`: lengths the caller already holds unrealizable records for, for this same problem. Only for the
+    # instruction objective, where no program of length k exists whatever the bound; they are not asked again, and
+    # the record lists them, so it alone no longer covers them.
+    skip = sorted(set(skip))
+    if skip and (problem["objective"] != "instructions" or not all(type(k) is int and k in asked for k in skip)):
+        raise ValueError("skipped lengths need the instruction objective and must be lengths this run would ask")
+    asked = [length for length in asked if length not in skip]
     palette = len(problem["grammar"])
     palette_groups = _groups(palette, min(groups, palette)) if palette else []
     pool = None
@@ -573,6 +580,8 @@ def realize(problem, bound=None, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadlin
               "objective": problem["objective"], "bound": bound, "lengths": lengths,
               "excluded_by_cost": excluded, "excluded_by_empty_palette": empty, "z3_version": z.get_version_string(),
               "elapsed_seconds": time.monotonic() - began, "global_optimality": False, "authority": "none"}
+    if skip:
+        record["skipped_lengths"] = skip
     if partitioned:
         record["partition"] = {"groups_per_slot": len(palette_groups), "palette_groups": [list(g) for g in palette_groups],
                                "workers": workers, "split_ms": split_ms}
@@ -646,6 +655,8 @@ def replay(problem, record, timeout_ms=10_000):
     failures, replayed = [], []
     if record.get("objective") != problem["objective"]:
         failures.append("objective differs from the problem's")
+    if record.get("skipped_lengths"):
+        failures.append("the record skips lengths, so it alone does not cover them")
     asked, excluded, empty = _lengths(problem, bound)
     if record.get("excluded_by_cost") != excluded:
         failures.append("cost-excluded lengths differ from the bound's")
@@ -718,7 +729,7 @@ def replay(problem, record, timeout_ms=10_000):
 
 
 def realize_session(directory, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadline_ms=60_000, groups=1, workers=1,
-                    split_ms=None, rules=False):
+                    split_ms=None, rules=False, skip=()):
     """Ask below the session's best checked candidate, after rechecking it now."""
     from .session import _best, _checker, _load, _locked, _rank
     with _locked(directory):
@@ -734,6 +745,6 @@ def realize_session(directory, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadline_
         return {"status": "inconclusive", "reason": "session incumbent did not recheck", "authority": "none"}
     bound = _rank(problem, fresh, code)[0]
     record = realize(problem, bound, timeout_ms, max_rounds, deadline_ms, groups=groups, workers=workers,
-                     split_ms=split_ms, rules=rules)
+                     split_ms=split_ms, rules=rules, skip=[k for k in skip if k in _lengths(problem, bound)[0]])
     record["incumbent"] = {"code_hex": code.hex(), "cost": fresh["cost"], "recheck": "equivalent"}
     return record

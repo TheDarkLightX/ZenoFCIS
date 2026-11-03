@@ -1,0 +1,113 @@
+"""Component index, realize's skipped lengths and the portfolio: hits are checker verdicts, a signature collision is
+refuted, skipped lengths never pass as covered, and the portfolio's minimality comes from realize or exhausted search."""
+
+import itertools
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from machine_code import index, model, portfolio, profile2, realize, session
+
+ROOT = Path(__file__).resolve().parents[1]
+KERNELS = ROOT / "test-data" / "machine-code" / "kernels"
+X86 = profile2.TARGETS[0]
+X = ["input", "x"]
+
+
+def library_problem(name):
+    return json.loads((KERNELS / f"{name}.json").read_text())["problem"]
+
+
+class Index(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix="zeno-index-")
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+
+    def test_the_probes_are_fixed_and_try_every_edge_word_in_every_position(self):
+        self.assertEqual(index.probes(2), index.probes(2))
+        for word in index.EDGE_WORDS:
+            self.assertIn((word, index.MIDDLE_WORD), index.probes(2))
+            self.assertIn((index.MIDDLE_WORD, word), index.probes(2))
+
+    def test_a_rewritten_specification_finds_the_library_kernel(self):
+        variant = dict(library_problem("abs-x86"),
+                       outputs=[["ite", ["sle", ["const", "0"], X], X, ["sub", ["const", "0"], X]]])
+        found = index.lookup(variant, [KERNELS], 10_000)
+        self.assertEqual(found["status"], "hit")
+        self.assertEqual([(h["name"], h["in_palette"]) for h in found["hits"]], [("abs-x86", True)])
+
+    def test_a_different_function_has_no_candidate(self):
+        other = dict(library_problem("abs-x86"), outputs=[["xor", X, ["const", "12345"]]])
+        found = index.lookup(other, [KERNELS], 10_000)
+        self.assertEqual((found["status"], found["candidates"]), ("no-hit", 0))
+
+    def test_a_signature_collision_is_refuted_by_the_checker(self):
+        # The identity and "x, except 0 at one word no probe uses" agree on every probe; only the checker separates them.
+        library = self.root / "library"
+        library.mkdir()
+        identity = {"schema": profile2.SCHEMA, "target": X86, "inputs": ["x"], "outputs": [X],
+                    "grammar": [["mov", "rax", "rdi"]], "max_instructions": 1, "objective": "bytes"}
+        (library / "identity-x86.json").write_text(json.dumps({
+            "schema": index.KERNEL_SCHEMA, "name": "identity-x86", "summary": "x", "route": "proposal",
+            "problem": identity, "code_hex": "4889f8c3", "cost": {"bytes": 4, "instructions": 1}}))
+        word = 0x1F2E3D4C5B6A7988
+        self.assertNotIn(word, {w for vector in index.probes(1) for w in vector})
+        almost = dict(identity, outputs=[["ite", ["eq", X, ["const", str(word)]], ["const", "0"], X]])
+        found = index.lookup(almost, [library], 10_000)
+        self.assertEqual((found["status"], found["candidates"], found["hits"]), ("no-hit", 1, []))
+        self.assertEqual(found["refuted_candidates"][0]["status"], "counterexample")
+
+    def test_memory_problems_are_not_indexed(self):
+        problem = json.loads(next((ROOT / "test-data" / "machine-code" / "memory-kernels").glob("*.json")).read_text())
+        self.assertEqual(index.lookup(problem["problem"], [KERNELS])["status"], "not-indexed")
+
+
+def adder_problem(objective="instructions"):
+    a, b = ["input", "a"], ["input", "b"]
+    regs = ["a0", "a1", "t0"]
+    palette = [[op, d, x, y] for op in ("and", "or", "xor") for d in regs for x, y in itertools.combinations(regs, 2)]
+    return {"schema": model.BUDGET_SCHEMAS[profile2.SCHEMA], "target": profile2.TARGETS[1], "inputs": ["a", "b"],
+            "outputs": [["xor", a, b], ["and", a, b]], "grammar": palette, "max_instructions": 4,
+            "objective": objective}
+
+
+class SkippedLengths(unittest.TestCase):
+    def test_skipping_needs_the_instruction_objective(self):
+        with self.assertRaisesRegex(ValueError, "skipped lengths need the instruction objective"):
+            realize.realize(adder_problem("bytes"), None, 10_000, deadline_ms=60_000, skip=[0])
+
+    def test_a_record_with_skipped_lengths_does_not_replay_as_covered(self):
+        problem = adder_problem()
+        record = realize.realize(problem, None, 10_000, deadline_ms=60_000, rules=True, skip=[0, 1])
+        self.assertEqual((record["skipped_lengths"], record["status"]), ([0, 1], "realizable"))
+        replayed = realize.replay(problem, record, 10_000)
+        self.assertIn("the record skips lengths, so it alone does not cover them", replayed["failures"])
+
+
+class Portfolio(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix="zeno-portfolio-test-")
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+
+    def opened(self, problem):
+        (self.root / "problem.json").write_bytes(model.canonical(problem))
+        session.open_session(self.root / "problem.json", self.root / "session")
+        return self.root / "session"
+
+    def test_the_half_adder_is_found_and_nothing_shorter_exists(self):
+        result = portfolio.portfolio(self.opened(adder_problem()), 120_000, 10_000)
+        self.assertEqual((result["best_cost"]["instructions"], result["nothing_cheaper"]), (3, True), result)
+
+    def test_the_index_answers_a_library_specification(self):
+        problem = library_problem("abs-x86")
+        result = portfolio.portfolio(self.opened(problem), 30_000, 10_000, [KERNELS])
+        stage = result["stages"][0]
+        self.assertEqual((stage["stage"], stage["submitted"]), ("index", ["abs-x86"]))
+        self.assertEqual(result["best_cost"], json.loads((KERNELS / "abs-x86.json").read_text())["cost"])
+
+
+if __name__ == "__main__":
+    unittest.main()
