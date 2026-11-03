@@ -1908,6 +1908,27 @@ runs out reports what it settled and inconclusive for the rest. The earlier
 16-instruction, 32-entry search limit was never measured; the measurements
 that replace it are in [Caller-adjustable costs](#caller-adjustable-costs).
 
+<a id="component-index-and-portfolio"></a>**Component index and portfolio.**
+`python3 -B -m tools.machine_code.run index --problem P.json --dir LIBRARY [--dir ...] [--solver-ms N]` looks a
+profile-1 or profile-2 problem up among checked library kernels. Each kernel is keyed by target, input and result
+counts and its specification's values on fixed probe vectors (every edge word in every input position, every input
+equal to each edge word, and 64 fixed pseudo-random vectors). A different key rules a kernel out; an equal key only
+nominates it, and the independent checker decides it against the query's specification, with the kernel's own
+palette. A hit (`status: "hit"`) is that `equivalent` verdict; `in_palette` says whether the same bytes also check
+against the query's own palette and length, so that they can seed a search. Memory problems and profile 4 report
+`not-indexed`.
+
+`python3 -B -m tools.machine_code.run portfolio --session DIR --deadline-ms N [--solver-ms N] [--dir LIBRARY ...]`
+submits the in-palette hits to the session, then runs rounds of split search, search and `realize` with a time slice
+that starts at one second and doubles, until the deadline or until nothing cheaper than the best checked candidate
+is shown. `nothing_cheaper` comes only from `realize` (unrealizable below the best cost, or, for the instruction
+objective, every shorter length unrealizable across rounds; `realize` skips lengths earlier rounds settled, and a
+record with skipped lengths does not replay as covering them) or from a search that exhausted the palette up to the
+length bound; `proof` names which. On 17 problems at 60 s each (four synthesis blocks and 13 library problems),
+search alone found 13 and showed 13 minimal, the portfolio found the same 13 with time-slicing overhead, and the
+portfolio with the index on rewritten specifications also answered the two 10-instruction library problems no search
+method solved in 60 s, by retrieving their checked kernels.
+
 <a id="caller-adjustable-costs"></a>**Caller-adjustable costs.** The solver time of a check
 (`--solver-ms`), the deadline of a search or `realize` run (`--deadline-ms`),
 and its round, group, worker, candidate, checker and retained-counterexample

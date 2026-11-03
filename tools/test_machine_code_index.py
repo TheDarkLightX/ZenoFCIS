@@ -1,6 +1,8 @@
 """Component index, realize's skipped lengths and the portfolio: hits are checker verdicts, a signature collision is
 refuted, skipped lengths never pass as covered, and the portfolio's minimality comes from realize or exhausted search."""
 
+from contextlib import redirect_stdout
+import io
 import itertools
 import json
 from pathlib import Path
@@ -8,6 +10,7 @@ import tempfile
 import unittest
 
 from machine_code import index, model, portfolio, profile2, realize, session
+from machine_code.run import main
 
 ROOT = Path(__file__).resolve().parents[1]
 KERNELS = ROOT / "test-data" / "machine-code" / "kernels"
@@ -108,6 +111,33 @@ class Portfolio(unittest.TestCase):
         self.assertEqual((stage["stage"], stage["submitted"]), ("index", ["abs-x86"]))
         self.assertEqual(result["best_cost"], json.loads((KERNELS / "abs-x86.json").read_text())["cost"])
 
+
+
+class CommandLine(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix="zeno-index-cli-")
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+
+    def run_main(self, argv):
+        with redirect_stdout(io.StringIO()) as out:
+            code = main(argv)
+        return code, json.loads(out.getvalue())
+
+    def test_index_and_portfolio_commands(self):
+        variant = dict(library_problem("abs-x86"),
+                       outputs=[["ite", ["sle", ["const", "0"], X], X, ["sub", ["const", "0"], X]]])
+        (self.root / "variant.json").write_text(json.dumps(variant))
+        code, result = self.run_main(["index", "--problem", str(self.root / "variant.json"), "--dir", str(KERNELS),
+                                      "--solver-ms", "10000"])
+        self.assertEqual((code, result["status"], [h["name"] for h in result["hits"]]), (0, "hit", ["abs-x86"]))
+        (self.root / "adder.json").write_bytes(model.canonical(adder_problem()))
+        session.open_session(self.root / "adder.json", self.root / "session")
+        code, result = self.run_main(["portfolio", "--session", str(self.root / "session"), "--deadline-ms", "120000",
+                                      "--solver-ms", "10000"])
+        self.assertEqual((code, result["best_cost"]["instructions"], result["nothing_cheaper"]), (0, 3, True))
+        code, result = self.run_main(["portfolio", "--session", str(self.root / "session"), "--deadline-ms", "0"])
+        self.assertEqual((code, result["status"]), (65, "refused"))
 
 if __name__ == "__main__":
     unittest.main()

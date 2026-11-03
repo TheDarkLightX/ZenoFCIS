@@ -20,6 +20,11 @@ embedded in ZenoFCIS values.
   `SearchPaletteBeyondSearchLimit` no longer occur. `search --retained` sets
   the retained counterexamples. The measurements behind the defaults are in
   [Caller-adjustable costs](docs/MACHINE_CODE_SYNTHESIS_27.md#caller-adjustable-costs).
+- Machine-code `index` looks a problem up among checked library kernels by behaviour (a hit is the checker's
+  verdict for the problem's specification), and `portfolio` runs the index, split search, search and
+  `realize` on one session with a doubling time slice, claiming nothing cheaper only from `realize` or an
+  exhausted search. `realize` can skip lengths already settled for the same problem; such a record does not
+  replay as covering them. See [Component index and portfolio](docs/MACHINE_CODE_SYNTHESIS_27.md#component-index-and-portfolio).
 - A profile-4 verification's recorded `interface.clobbers` lists every admitted
   register except the declared results; before, it left out both result
   registers even when a kernel declared one result or none (found by an

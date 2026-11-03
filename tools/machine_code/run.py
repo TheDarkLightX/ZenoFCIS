@@ -83,6 +83,18 @@ def main(argv=None):
                           help="restrict every query to the candidates the exact duplicate, order and dead rules keep")
     realized.add_argument("--split-ms", type=int,
                           help="halve any subspace whose query does not answer within this many milliseconds")
+    indexed = commands.add_parser("index", help="look a problem up among checked library kernels; every hit is a "
+                                  "checker verdict for the problem's specification")
+    indexed.add_argument("--problem", required=True, type=Path)
+    indexed.add_argument("--dir", required=True, action="append", type=Path, help="a kernel library (repeatable)")
+    indexed.add_argument("--solver-ms", type=int, default=1000)
+    portfolio = commands.add_parser("portfolio", help="run the index, split search, search and realize on one "
+                                    "session with a doubling time slice")
+    portfolio.add_argument("--session", required=True, type=Path)
+    portfolio.add_argument("--deadline-ms", required=True, type=int)
+    portfolio.add_argument("--solver-ms", type=int, default=1000)
+    portfolio.add_argument("--dir", action="append", type=Path, default=[], help="a kernel library (repeatable)")
+    portfolio.add_argument("--workers", type=int, default=1, help="processes deciding realize subspaces")
     contract = commands.add_parser("contract", help="lower an arithmetic contract to profile 2, or check bytes against it")
     contract_actions = contract.add_subparsers(dest="action", required=True)
     lowered = contract_actions.add_parser("lower", help="print the lowering record; refuse with a named missing bridge")
@@ -192,6 +204,13 @@ def main(argv=None):
                                          split_ms=args.split_ms, rules=args.rules)
             if args.out is not None:
                 realize.write_record(args.out, result)
+        elif args.command == "index":
+            from . import index
+            from .model import read_json
+            result = index.lookup(read_json(args.problem), args.dir, args.solver_ms)
+        elif args.command == "portfolio":
+            from . import portfolio as runner
+            result = runner.portfolio(args.session, args.deadline_ms, args.solver_ms, args.dir, args.workers)
         elif args.command == "open":
             result = session.open_session(args.problem, args.session)
         elif args.command == "packet":
