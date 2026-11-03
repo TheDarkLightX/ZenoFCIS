@@ -6,6 +6,10 @@ embedded in ZenoFCIS values.
 
 ## Unreleased: 2.8.0 development
 
+- In the machine-code race, `realize` reads the session's best cost and asks only what could beat it: for the
+  instruction objective one length at a time below the best program any method has found, for the byte objective
+  below the best byte count. On the full subtractor this gave a replayed minimality proof in 74 s, against 402 s
+  before and 464 s for `realize` alone.
 - The machine-code portfolio's race is search, stochastic search and `realize`. Split search left it: in a held-out
   study of 14 problems (42 runs) it was never the only finder of a best program nor the source of a proof before the
   race ended (full removal comparisons were not run); the `split-search` command remains. `realize` asks a length

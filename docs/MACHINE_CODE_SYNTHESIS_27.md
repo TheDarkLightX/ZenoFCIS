@@ -1927,12 +1927,14 @@ held-out study in which it was never the only finder of a best program nor the s
 ended; full removal comparisons were not run, and the `split-search` command remains.) With fewer processors than
 methods the operating system shares them; no method is stopped and started again. Each worker reports on one queue
 as it happens: every program its session checked as equivalent, every `realize` record, and its final summary. The
-session checks each reported program again; nothing else passes between the methods. The methods still share the
-machine and stop together at a proof, so a method's record inside the race approximates, but is not, a standalone
-run. `realize` asks the lengths from zero upward; a length whose query ran out of solver time is asked again with
-twice the time, skipping the settled lengths, until a program is found with every shorter length settled or the
-deadline passes; for the byte objective it then asks below its own program's byte count, again retrying with more
-time. The doubling bounds the solver time allowed per query (query construction and checking are extra). A proof
+session checks each reported program again. One number passes the other way: the session's best cost, which
+`realize` reads so as to ask only what could beat it. The methods also share the machine and stop together at a
+proof, so a method's record inside the race approximates, but is not, a standalone run. For the instruction
+objective `realize` asks one length at a time from zero upward, only below the best program any method (or itself)
+has found; a length whose query ran out of solver time is asked again in the next round with twice the time. For the
+byte objective it asks below the best byte count, first looking for a program of its own when there is none, again
+retrying with more time. The doubling bounds the solver time allowed per query (query construction and checking are
+extra). Which lengths `realize` asks never changes what a proof needs. A proof
 may combine `realize`'s unrealizable lengths with a program another method found. The run ends around the deadline
 (preparation and checking can overrun it, so give unattended runs an outer limit) or at a proof.
 
