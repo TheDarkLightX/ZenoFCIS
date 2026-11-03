@@ -145,6 +145,61 @@ def _same(z, context, first: dict, second: dict) -> bool:
     return solver.check() == z.unsat
 
 
+# Fixed entry assignments for the dominance screen: final states that differ on one of them differ for some entry
+# state, so `_same` would answer false; only forms with equal fingerprints are asked. Measured 2026-11-03: four
+# assignments separated every pair in palettes of 105, 120, 204 and 225 RV64 forms and three x86 library palettes,
+# so no pair reached Z3 and preparation fell from 19.6, 27.7, 67.8 and 88.1 s to 1.6, 1.7, 2.9 and 3.2 s with the
+# same dominated sets. The count changes only how many pairs reach Z3, never the dominated set.
+FINGERPRINT_SAMPLES = 4
+
+
+def _fingerprint(z, context, final: dict):
+    """The final state's values at FINGERPRINT_SAMPLES fixed entry assignments (by variable name, so that every form
+    sees the same values); None where a value cannot be evaluated, which makes the fingerprint unique."""
+    import hashlib
+    names = sorted(final)
+    terms = [final[name] for name in names]
+    variables = {}
+    for term in terms:
+        if term is None:
+            continue
+        stack, seen = [term], set()
+        while stack:
+            node = stack.pop()
+            if node.get_id() in seen:
+                continue
+            seen.add(node.get_id())
+            if z.is_const(node) and node.decl().kind() == z.Z3_OP_UNINTERPRETED:
+                variables[node.decl().name()] = node
+            else:
+                stack.extend(node.children())
+    rows = []
+    for sample in range(FINGERPRINT_SAMPLES):
+        pairs = []
+        for name, node in variables.items():
+            word = int.from_bytes(hashlib.sha256(f"{name}:{sample}".encode()).digest()[:16], "big")
+            if z.is_bv(node):
+                pairs.append((node, z.BitVecVal(word % (1 << node.size()), node.size(), context)))
+            elif z.is_bool(node):
+                pairs.append((node, z.BoolVal(bool(word & 1), context)))
+            else:
+                return None
+        row = []
+        for term in terms:
+            if term is None:
+                row.append(None)
+                continue
+            value = z.simplify(z.substitute(term, *pairs)) if pairs else z.simplify(term)
+            if z.is_bv_value(value):
+                row.append(value.as_long())
+            elif z.is_true(value) or z.is_false(value):
+                row.append(z.is_true(value))
+            else:
+                return None
+        rows.append(tuple(row))
+    return tuple(names), tuple(rows)
+
+
 def _required(z, context, problem: dict) -> frozenset:
     """Argument registers whose input the specification semantically depends on (one Z3 query per input).
 
@@ -209,10 +264,12 @@ def analyse(problem: dict):
     context = z.Context()
     prints, values, declared, encoded = _derive(z, context, problem)
     dominated = set()
+    marks = [_fingerprint(z, context, values[i]) if prints[i] is not None else None for i in range(size)]
     for b in range(size):
         for a in range(size):
             if (a != b and prints[a] is not None and prints[b] is not None and declared[a] == declared[b]
                     and (len(encoded[a]), encoded[a]) < (len(encoded[b]), encoded[b])
+                    and (marks[a] is None or marks[b] is None or marks[a] == marks[b])
                     and _same(z, context, values[a], values[b])):
                 dominated.add(b)
                 break

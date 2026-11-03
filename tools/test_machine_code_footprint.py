@@ -240,5 +240,32 @@ class FootprintTests(unittest.TestCase):
         self.assertGreater(refuted, 50)
 
 
+
+class DominanceScreen(unittest.TestCase):
+    """The fingerprint screen only skips Z3 for pairs that differ on a fixed entry assignment, so the dominated set is
+    the one the unscreened pairwise queries give (FINGERPRINT_SAMPLES = 0 makes every fingerprint equal)."""
+
+    def palettes(self):
+        x, y = ["input", "x"], ["input", "y"]
+        rv = {"schema": profile2.SCHEMA, "target": profile2.TARGETS[1], "inputs": ["x", "y"], "outputs": [["and", x, y]],
+              "grammar": [["and", "a0", "a0", "a1"], ["and", "a0", "a1", "a0"], ["or", "a0", "a0", "a1"],
+                          ["or", "a0", "a1", "a0"], ["xor", "a0", "a0", "a1"], ["addi", "a0", "a0", 0],
+                          ["or", "a0", "a0", "zero"]],
+              "max_instructions": 3, "objective": "bytes"}
+        x86 = {"schema": profile2.SCHEMA, "target": profile2.TARGETS[0], "inputs": ["x", "y"], "outputs": [["and", x, y]],
+               "grammar": [["mov", "rax", "rdi"], ["and", "rax", "rsi"], ["xor", "rax", "rax"], ["sub", "rax", "rax"],
+                           ["or", "rax", "rsi"], ["mov", "rdx", "rsi"]],
+               "max_instructions": 3, "objective": "bytes"}
+        return rv, x86
+
+    def test_the_screen_keeps_the_dominated_set(self):
+        for problem in self.palettes():
+            with self.subTest(target=problem["target"]):
+                screened = footprint.analyse(problem)[1]
+                with patch.object(footprint, "FINGERPRINT_SAMPLES", 0):
+                    unscreened = footprint.analyse(problem)[1]
+                self.assertEqual(screened, unscreened)
+        self.assertTrue(footprint.analyse(self.palettes()[0])[1], "the RV64 palette has commuted duplicates")
+
 if __name__ == "__main__":
     unittest.main()
