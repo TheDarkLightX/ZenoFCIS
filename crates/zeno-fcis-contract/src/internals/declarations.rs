@@ -51,7 +51,12 @@ pub struct Field {
 pub struct Variant {
     pub id: u16,
     pub name: String,
+    /// A checked one-value signed payload erased from the scalar wire form.
+    /// The owner's canonical schema name commits to this exact inverse map.
+    pub singleton_payload: Option<(u32, i128)>,
 }
+
+mod payload;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Channel {
@@ -138,8 +143,9 @@ pub struct Notes {
 
 impl Declarations {
     /// Parses and elaborates `project.zeno`, then gives every type exactly one
-    /// form: fields, payload-free variants, a declared `int` range, or a leaf
-    /// binding from the rules file.
+    /// form: fields, scalar variants, a declared `int` range, or a leaf
+    /// binding from the rules file. A variant's one-value signed payload may
+    /// be lowered to its tag after checking its complete domain.
     pub fn read(source: &str, bindings: &BTreeMap<u32, Leaf>) -> Result<Self, ContractError> {
         let invalid = |reason: String| ContractError::new("project.zeno", reason);
         let parsed = parse_project(source, SourceLimits::default())
@@ -168,6 +174,12 @@ impl Declarations {
         for declared in project.types() {
             let id = declared.id().get();
             let place = || format!("project.zeno type {id}");
+            if declared.name().as_str().contains("_SingletonPayloads_") {
+                return Err(ContractError::new(
+                    place(),
+                    "PayloadLoweringReservedName: _SingletonPayloads_ is reserved for checked lowering",
+                ));
+            }
             let fields = project
                 .fields()
                 .iter()
@@ -185,15 +197,13 @@ impl Declarations {
                 .iter()
                 .filter(|variant| variant.owner() == declared.id())
                 .map(|variant| {
-                    if variant.payload_type().is_some() {
-                        return Err(ContractError::new(
-                            place(),
-                            "variants with payloads have no contract form",
-                        ));
-                    }
                     Ok(Variant {
                         id: small_id(variant.id().get(), &place)?,
                         name: variant.name().as_str().to_owned(),
+                        singleton_payload: variant
+                            .payload_type()
+                            .map(|id| payload::singleton(&project, bindings, id.get()))
+                            .transpose()?,
                     })
                 })
                 .collect::<Result<Vec<_>, ContractError>>()?;
@@ -264,6 +274,7 @@ impl Declarations {
                 },
             );
         }
+        payload::bind_names(&mut types);
         if types.values().any(|t| t.quantity.is_some()) {
             use zeno_fcis_codec::CommitmentHasher;
             for declared in types.values_mut() {

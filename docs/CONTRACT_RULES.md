@@ -88,6 +88,25 @@ a binding.
 A binding for an undeclared type is refused, and so is a binding that
 changes a declared range; restating it is allowed.
 
+Payload variants currently have one checked contract lowering: a signed integer
+payload whose complete domain is one value. For example,
+`type 109 int IncrementPayload in 1..=1;` and
+`variant 150 107 Inc 109;` lower to the existing canonical tag for variant 150.
+The inverse restores the sole signed value, 1. The generated
+`SINGLETON_PAYLOADS` table records owner, variant, payload type and value; the
+owner's canonical schema name commits to the versioned complete mapping,
+including payload-free alternatives. The `_SingletonPayloads_` name marker is
+reserved, so a payload-free declaration cannot forge that binding. Attaching or removing a payload changes
+the schema binding. Rules, review and bounded program search use the tag, and
+generated applications take the variant's name as before. A payload-bearing
+wire value is refused: the lowered tag is the only admitted encoding.
+
+This profile does not admit multiple payload values, Boolean, unsigned or
+compound payloads. They refuse with `PayloadDomainUnsupported` before generation
+writes anything. A general data-carrying command profile remains F27-27.
+`tools/check_singleton_payload_app.py` exercises review, checked program search,
+receipt replay and a compiled generated app for this restricted lowering.
+
 ## Variables
 
 A variable names an expression, so that rules read like the plain-language

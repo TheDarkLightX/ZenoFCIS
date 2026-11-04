@@ -1116,6 +1116,9 @@ SCENARIOS: dict[str, AcceptanceScenario] = {
     "generated-application": AcceptanceScenario(
         "Run an authored application through durable authorization",
         (("python3", "tools/check_generated_purity.py"),
+         ("cargo", "+1.97.1", "test", "-p", "zeno-fcis-contract", "--lib", "--locked", "declarations::payload::tests"),
+         ("cargo", "+1.97.1", "test", "-p", "zeno-fcis-cli", "--bin", "zeno-fcis", "--locked", "singleton_payload_lowering"),
+         ("python3", "tools/check_singleton_payload_app.py"),
          ("python3", "tools/test_generated_application.py"),
          ("python3", "tools/check_generated_application.py")),
     ),

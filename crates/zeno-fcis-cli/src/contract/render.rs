@@ -327,6 +327,36 @@ pub(super) fn source(
             .replace("{schema}", options.schema)
             .replace("{policy}", options.policy),
     );
+    let payloads: Vec<_> = declarations
+        .types
+        .iter()
+        .flat_map(|(owner, declared)| {
+            let variants = match &declared.form {
+                Form::Sum(v) => v.as_slice(),
+                _ => &[],
+            };
+            variants.iter().filter_map(move |variant| {
+                variant.singleton_payload.map(|(payload, value)| {
+                    Syntax::tuple(vec![
+                        Syntax::literal(owner),
+                        Syntax::literal(variant.id),
+                        Syntax::literal(payload),
+                        Syntax::literal(value),
+                    ])
+                })
+            })
+        })
+        .collect();
+    if !payloads.is_empty() {
+        item(
+            &mut text,
+            Some(
+                "Checked singleton-payload inverse: owner, variant, payload type, unique signed value. The schema name commits to this mapping.",
+            ),
+            "pub const SINGLETON_PAYLOADS: &[(u32, u16, u32, i128)] =",
+            &Syntax::slice(payloads),
+        )?;
+    }
     item(
         &mut text,
         Some("Complete original named schema description."),
