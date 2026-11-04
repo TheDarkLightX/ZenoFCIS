@@ -21,7 +21,7 @@ from __future__ import annotations
 import hashlib
 import time
 
-from . import profile2, realize, session, verify2
+from . import footprint, profile2, realize, session, verify2
 from .model import canonical, digest, family, is_v4, limits, positive
 from .targets import encode_instruction, encode_program
 
@@ -43,7 +43,13 @@ def qualifies(problem: dict):
 
 def _setup(problem):
     target = problem["target"]
-    names = verify2.REGISTERS[target]
+    # The state is the registers some palette form writes (from the checker-derived footprints; all registers when a
+    # footprint cannot be derived). Every other register keeps its entry value in every state, so leaving it out of
+    # the state merges nothing that differs.
+    prints = footprint.derived(problem)
+    written = set().union(*(fp.writes for fp in prints)) if all(fp is not None for fp in prints) else None
+    outputs = set(verify2.RESULTS[target][:len(problem["outputs"])])
+    names = tuple(n for n in verify2.REGISTERS[target] if written is None or n in written or n in outputs)
     forms = [verify2.decode(target, encode_program(target, [form], limits(problem))) for form in problem["grammar"]]
     if problem["objective"] == "bytes":
         costs = [len(encode_instruction(target, form)) for form in problem["grammar"]]
@@ -55,14 +61,26 @@ def _setup(problem):
     return target, names, forms, costs, terminal, results, flags
 
 
+def _step(target, instruction, registers, flags):
+    """One instruction on a whole register file: the step `verify2.run_decoded` applies to each instruction, without
+    its per-call input checks (the states here are made from checked entry states)."""
+    r = dict(registers)
+    if target == verify2.X86:
+        verify2._x86_concrete(instruction, r, dict(flags))
+    else:
+        r["zero"] = 0
+        verify2._rv_concrete(instruction, r)
+    return r
+
+
 def explore(problem: dict, witnesses: list, bound: int, max_states: int, deadline: float) -> dict:
     """Exhaust the states of `witnesses` (session witness tuples) below `bound`. Status `exhausted` (no state gives the
     specified results), `goal` (with the palette choices of a program that does), `capped` or `deadline`."""
     target, names, forms, costs, terminal, results, flags = _setup(problem)
-    rows = []
-    expected = []
+    rows, expected, bases = [], [], []
     for arguments, initial, _ in witnesses:
         registers, _ = verify2.entry_state(target, list(arguments), initial, flags)
+        bases.append(registers)
         rows.append(tuple(registers[n] for n in names))
         env = dict(zip(problem["inputs"], arguments))
         expected.append(tuple(profile2.evaluate(output, env) for output in problem["outputs"]))
@@ -86,12 +104,12 @@ def explore(problem: dict, witnesses: list, bound: int, max_states: int, deadlin
         for state, cost in frontier.items():
             if time.time() > deadline:
                 return {"status": "deadline", "layers": layers}
-            files = [dict(zip(names, row)) for row in state]
+            files = [dict(base, **dict(zip(names, row))) for base, row in zip(bases, state)]
             for index, (instructions, charge) in enumerate(zip(forms, costs)):
                 if cost + charge >= bound:
                     continue
-                successor = tuple(tuple(verify2.run_decoded(target, instructions, registers, flags)[0][n]
-                                        for n in names) for registers in files)
+                successor = tuple(tuple(_step(target, instructions[0], registers, flags)[n] for n in names)
+                                  for registers in files)
                 if successor not in following or cost + charge < following[successor]:
                     following[successor] = cost + charge
                     back[successor] = (state, index)
