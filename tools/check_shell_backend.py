@@ -75,9 +75,11 @@ def main():
     ingress=['cargo','+1.97.1','test','--locked','--offline','-j','4','-p','zeno-fcis-ingress','--test','journey']
     run('ingress-recovery',ingress+['lost_reply_reopen_original_packet'],marker='1 passed')
     run('ingress-durable',ingress+['durable_journey_and_changed_key'],marker='1 passed')
+    run('exclusive-external-refusal',ingress+['exclusive_recovery_does_not_adopt_external_changes'],marker='1 passed')
     run('independent-protocol',['cargo','+1.97.1','test','--locked','--offline','-j','4','-p','zeno-fcis-shell','--lib','effects::','--','--skip','simulation_laws'],marker='effects::tests::port_registry ... ok')
     controls=[('foreign-publication',ROOT/'crates/zeno-fcis-authority/src/shell_backend.rs','if authority.identity() != data.identity.as_slice() {','if false && authority.identity() != data.identity.as_slice() {','foreign publication reached commit'),
-        ('missing-pending',ROOT/'crates/zeno-fcis-shell-sqlite/src/effects/production.rs','pending.iter().map(delivery).collect()','pending.iter().skip(1).map(delivery).collect()','backend pending observations differ from model')]
+        ('missing-pending',ROOT/'crates/zeno-fcis-shell-sqlite/src/effects/production.rs','pending.iter().map(delivery).collect()','pending.iter().skip(1).map(delivery).collect()','backend pending observations differ from model'),
+        ('exclusive-reopen',ROOT/'crates/zeno-fcis-shell-sqlite/src/effects/production.rs','if self.exclusive.is_none() {\n            shell.audit()?;', 'if true {\n            shell.audit()?;','backend reopen refused')]
     for name,path,before,after,marker in controls:
         original=path.read_bytes();text=original.decode();assert text.count(before)==1,name
         try:

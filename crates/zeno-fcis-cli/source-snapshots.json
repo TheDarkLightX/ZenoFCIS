@@ -57,8 +57,11 @@
     "zeno-fcis-spec/src/tables.rs"
   ],
   "repository_sources": [
+    "test-data/shell-factory/sqlite.json",
     "tools/app_factory.py",
+    "tools/check_shell_backend.py",
     "tools/runtime_assembler.py",
+    "tools/shell_factory.py",
     "tools/zenoui.py"
   ]
 }

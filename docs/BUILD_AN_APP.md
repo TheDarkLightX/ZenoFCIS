@@ -573,3 +573,20 @@ Terminal clock phases use the standard finite-state abstraction of times beyond
 the last relevant bound; see Baier and Katoen,
 [*Principles of Model Checking*](https://mitpress.mit.edu/9780262026499/principles-of-model-checking/).
 The configured terminal phase still needs checked recovery rules.
+
+## Select a qualified shell from ZAL effects
+
+Scalar applications can include `shell.json` and `effects.zal` beside their
+contract files. The [qualified SQLite example](../examples/shell-factory/sqlite-host/README.md)
+provides both files and the generation command. The normal app factory checks
+the complete effect signature and the source-bound conformance catalog before
+emitting `src/generated_shell.rs` and `shell-manifest.json`; the server and its
+journeys open storage through that wiring. The compiled wiring rechecks the
+terminal and registry identities before opening storage.
+
+The initial selection supports SQLite, exclusive opening, caller-supplied
+transport and time, and no optional layers. Collection shell selections,
+unknown terminals, changed footprints, missing evidence and stale source
+bindings refuse. [Backend qualification](SHELL_BACKENDS.md) describes what the
+checks establish and which host and lifecycle obligations remain. A manifest
+is provenance, not publication authority or proof of external delivery.

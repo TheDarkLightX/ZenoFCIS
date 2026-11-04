@@ -467,8 +467,13 @@ impl<'a, 'p, T: Transport, C: Time> Production<'a, 'p, T, C> {
     }
 
     fn reopen(&mut self) -> Result<Snapshot, Error> {
+        // open_bound fully replays history. Keep ordinary reopen's checkpoint,
+        // but under exclusive ownership do not write it through a new
+        // connection: our retained monitor would see that as an external write.
         let mut shell = self.open_bound()?;
-        shell.audit()?;
+        if self.exclusive.is_none() {
+            shell.audit()?;
+        }
         let head = snapshot(&shell.snapshot()?);
         if self.external_change() {
             self.invalidated = true;

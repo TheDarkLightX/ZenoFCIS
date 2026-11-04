@@ -48,3 +48,11 @@ version row before CAS and atomically persist the complete observation set,
 classify ambiguous connection loss as Unknown, then pass this same observation
 routine and real-engine concurrency, crash, corruption, restart, upgrade,
 owner/factory and deployment checks. A fake terminal cannot discharge them.
+
+The common observation routine runs with both ordinary and exclusive opens.
+Exclusive recovery keeps the prior connection's external-change monitor while
+opening and replaying history through a new connection. It does not perform a
+second checkpoint-writing audit: that write would be observed as external by
+the retained monitor. Conformance plants this redundant audit and requires the
+reopen check to fail, while a separate test still refuses actual external
+writes across recovery.

@@ -208,10 +208,11 @@ fn exercise(
         );
         observe(terminal, store, &model);
     }
-    assert!(matches!(
-        call(terminal, Operation::Reopen(store)),
-        Response::Reopen(Outcome::Ok(_))
-    ));
+    let reopened = call(terminal, Operation::Reopen(store));
+    assert!(
+        matches!(reopened, Response::Reopen(Outcome::Ok(_))),
+        "backend reopen refused: {reopened:?}"
+    );
     observe(terminal, store, &model);
 }
 
@@ -238,53 +239,53 @@ fn sqlite_satisfies_common_backend_observations() {
         let catalogs = [catalog];
         let lineage = ok(Lineage::bind(&catalogs, &[]));
         let authority = &lineage.authorities()[0];
-        let files = sim::database::Files::new();
-        drop(sim::create(&files, authority));
-        let inputs = [
-            fixture::input(authority, key(1), [0, 0], 120),
-            fixture::input(authority, key(2), [1, 0], 121),
-        ];
-        let data: Vec<_> = inputs
-            .iter()
-            .map(|input| {
-                let state = model::state(fixture::schema_hash(), input.before);
-                publication_data(&fixture::publication(
-                    authority,
-                    &state,
-                    &input.command,
-                    &input.context,
-                ))
-            })
-            .collect();
-        let mut bad = data[0].clone();
-        bad.subject.push(0);
-        assert!(matches!(
-            bind_publication(authority, &bad),
-            Err(Unbound::Subject)
-        ));
-        // Change the command while keeping the original pre-state. A changed
-        // pre-state is caught earlier while auditing the retained commit.
-        let conflicting = publication_data(&fixture::publication(
-            authority,
-            &data[0].prestate,
-            &inputs[1].command,
-            &inputs[1].context,
-        ));
-        let mut terminal = ok(Production::<_, NoTime>::open(
-            &files.store,
-            &lineage,
-            1,
-            NoSend,
-            None,
-        ));
-        let store = terminal.store();
-        exercise(
-            &mut terminal,
-            store,
-            model::Model::new(fixture::model_genesis(authority)),
-            &inputs,
-            &data,
-            &conflicting,
-        );
+        for exclusive in [false, true] {
+            let files = sim::database::Files::new();
+            drop(sim::create(&files, authority));
+            let inputs = [
+                fixture::input(authority, key(1), [0, 0], 120),
+                fixture::input(authority, key(2), [1, 0], 121),
+            ];
+            let data: Vec<_> = inputs
+                .iter()
+                .map(|input| {
+                    let state = model::state(fixture::schema_hash(), input.before);
+                    publication_data(&fixture::publication(
+                        authority,
+                        &state,
+                        &input.command,
+                        &input.context,
+                    ))
+                })
+                .collect();
+            let mut bad = data[0].clone();
+            bad.subject.push(0);
+            assert!(matches!(
+                bind_publication(authority, &bad),
+                Err(Unbound::Subject)
+            ));
+            // Change the command while keeping the original pre-state. A changed
+            // pre-state is caught earlier while auditing the retained commit.
+            let conflicting = publication_data(&fixture::publication(
+                authority,
+                &data[0].prestate,
+                &inputs[1].command,
+                &inputs[1].context,
+            ));
+            let mut terminal = ok(if exclusive {
+                Production::<_, NoTime>::open_exclusive(&files.store, &lineage, 1, NoSend, None)
+            } else {
+                Production::<_, NoTime>::open(&files.store, &lineage, 1, NoSend, None)
+            });
+            let store = terminal.store();
+            exercise(
+                &mut terminal,
+                store,
+                model::Model::new(fixture::model_genesis(authority)),
+                &inputs,
+                &data,
+                &conflicting,
+            );
+        }
     });
 }

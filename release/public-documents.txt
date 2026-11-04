@@ -526,3 +526,4 @@ test-data/machine-code/performance/2026-10-31-shared-cloud-vm/summary.md
 docs/zal/ONTOLOGY_READINGS.md
 examples/zal-apps/refund/README.md
 docs/SHELL_BACKENDS.md
+examples/shell-factory/sqlite-host/README.md

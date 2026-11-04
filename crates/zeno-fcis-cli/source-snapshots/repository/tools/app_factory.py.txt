@@ -171,6 +171,9 @@ def main():
     if not (contract / "ui.json").is_file():
         raise ValueError("UiMissingMetadata:ui.json")
     outside_source(out)
+    if (contract / "shell.json").is_file():
+        from shell_factory import select
+        select(contract / "shell.json")
     scratch = temporary_parent(args.scratch)
     scratch.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="app-build-", dir=scratch) as temporary:
@@ -244,6 +247,24 @@ def build(args, contract, out, policy, reviewed, work):
             if field["source"] == "context" and field.get("clock"):
                 step["clock"] = sample["input"][i]
         (out / "app-checks/journey.json").write_text(json.dumps({"steps":[step],"deliveries":None}))
+    if (contract / "shell.json").is_file():
+        from shell_factory import emit
+        selection = emit(contract / "shell.json", out)
+        library.write_text(library.read_text() + '\n/// Source-bound shell wiring.\n#[cfg(feature = "app")]\npub mod generated_shell;\n')
+        for relative, open_module, expected in [("src/app.rs", "crate", 1), ("tests/app_journey.rs", "application", 7)]:
+            path = out / relative
+            text = path.read_text()
+            if text.count("Production::open_exclusive(") != expected:
+                raise ValueError("ShellFactory: generated open sites changed")
+            text = text.replace("Production::open_exclusive(", open_module + "::generated_shell::open(")
+            if relative == "src/app.rs":
+                text = text.replace("production::{Production, Time, Transport}", "production::{Time, Transport}")
+            path.write_text(text)
+        shutil.copyfile(ROOT / "crates/zeno-fcis-cli/app-template/shell_journey.rs", out / "tests/shell_journey.rs")
+        retained = out / "provenance/shell"
+        retained.mkdir(parents=True)
+        shutil.copyfile(contract / "shell.json", retained / "shell.json")
+        shutil.copyfile(contract / selection["selection"]["effects"], retained / "effects.zal")
     # Reconcile only the copied lock, admitting no external identity outside it.
     admitted = (ROOT / "Cargo.lock").read_text()
     (out / "Cargo.lock").write_text(admitted)

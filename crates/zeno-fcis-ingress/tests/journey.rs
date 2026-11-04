@@ -1328,8 +1328,18 @@ fn exclusive_recovery_does_not_adopt_external_changes() {
         let operation = Operation::Reopen(production.store());
         let binding = Binding::of(port::OpId::first(1), &operation);
         production.crash(&binding);
-        let connection = ok(rusqlite::Connection::open(&files.store));
-        ok(connection.execute("UPDATE v2_state SET state=state", []));
+        // Commit a real external transition. SQLite may elide a no-op UPDATE,
+        // so assigning state=state does not exercise its change counter.
+        let mut external = ok(V2SqliteShell::open(&files.store, authority));
+        let state = model::state(fixture::schema_hash(), [0, 0]);
+        let command = fixture::command(120);
+        let context = fixture::context();
+        let receipt = ok(external.commit(
+            key(91),
+            fixture::publication(authority, &state, &command, &context),
+        ));
+        assert_eq!(receipt.version(), 1);
+        drop(external);
         assert!(
             matches!(
                 production.handle(&binding, &operation),
