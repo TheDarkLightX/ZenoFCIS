@@ -1,0 +1,151 @@
+{
+ "authority": "none",
+ "companion_palette_minimal_entries": 1,
+ "direct_profile4_realize": {
+  "authority": "none",
+  "reason": "NotAvailableForProfile4",
+  "status": "refused"
+ },
+ "direct_profile4_state_search": {
+  "authority": "none",
+  "reason": "the state quotient needs a profile-2 register problem",
+  "schema": "zeno-fcis/machine-statesearch/1",
+  "status": "not-applicable"
+ },
+ "files_sha256": {
+  "popcount-x86-problem.json": "2db328cc977125441fe4c1e262aada70de42276b31b6e2c71efb808336efa41b",
+  "popcount-x86-realize.json": "3d203c34d56c99432d51a0eb2cd36dd72c60c35bdafe087014672f802c4e66df",
+  "popcount-zero.bin": "ae3f4619b0413d70d3004b9131c3752153074e45725be13b9a148978895e359e",
+  "rotl13-rv64-problem.json": "0753e638fa6e6f0a2ad9b7cacd22eb5b7d601863c4674d071ddc15baebbe51c2",
+  "rotl13-rv64-realize-inconclusive.json": "f8cd93d2aec3a3cb2166f93ef8b0376147973351cd0f205198d8acb3a83035f0",
+  "rotl13-rv64-states.json": "21a3f0337e3d1d7b4f2b8223b7b0128628feb1de69b897a8c9e1073722b5d622"
+ },
+ "objective": "body instructions",
+ "original_palette_minimal_entries": 1,
+ "proved_entries": 2,
+ "rows": [
+  {
+   "entry": "popcount-u64-x86",
+   "lower_bound_problem": "compiler-minimality/popcount-x86-problem.json",
+   "method": "existing realize for the equivalent word-expression zero-length lower bound, replayed; original profile-4 RET independently returns Full64Mismatch; original one-instruction artifact replayed",
+   "minimum": 1,
+   "palette_origin": "Unchanged compiler-kernels/popcount-u64-x86.json. Below one body instruction there is only RET, independent of the instruction palette.",
+   "proof": "compiler-minimality/popcount-x86-realize.json",
+   "scope": "original profile-4 admitted palette with POPCNT",
+   "zero_program_verdict": {
+    "actual": [
+     "18446744073709551615"
+    ],
+    "actual_regions": {},
+    "authority": "none",
+    "bases": {},
+    "cost": {
+     "bytes": 1,
+     "instructions": 0
+    },
+    "decoded": [
+     "ret"
+    ],
+    "expected": [
+     "0"
+    ],
+    "expected_regions": {},
+    "initial_flags": {
+     "cf": 0,
+     "of": 0,
+     "sf": 0,
+     "zf": 0
+    },
+    "initial_regions": {},
+    "initial_registers": {
+     "r10": "0",
+     "r11": "0",
+     "r8": "0",
+     "r9": "0",
+     "rax": "18446744073709551615",
+     "rcx": "0",
+     "rdx": "0",
+     "rsi": "0"
+    },
+    "inputs": {
+     "x": "0"
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "23dc2bbb4f735891ad614b1f476506dcc7126796c9eea8f2c9a89c083a81e563",
+    "reason": "Full64Mismatch",
+    "scope": {
+     "assumptions": "regions are pairwise disjoint, disjoint from the stack, 8-byte aligned at their bases and do not wrap the address space; read-only and constant regions are not written by anything else during the call; constant regions hold their declared image; the declared CPU features are present",
+     "dag_nodes": 192,
+     "dag_sha256": "7a5a56674503c82e219249be16935f5175c892ac7df5c41e98a3939ac1caae9b",
+     "features": [
+      "popcnt"
+     ],
+     "inputs": "x=rdi",
+     "interface": {
+      "authority": "record only; not a composition rule",
+      "clobbers": [
+       "rcx",
+       "rdx",
+       "rsi",
+       "rdi",
+       "r8",
+       "r9",
+       "r10",
+       "r11",
+       "cf",
+       "zf",
+       "sf",
+       "of"
+      ],
+      "dag_sha256": "7a5a56674503c82e219249be16935f5175c892ac7df5c41e98a3939ac1caae9b",
+      "features": [
+       "popcnt"
+      ],
+      "footprint": {},
+      "requires": 0
+     },
+     "nonclaims": "Not full ISA, aliasing, faults beyond division, other flags, native conformance, timing, caches or global optimality.",
+     "obligations": [
+      "equivalence of every result and read-write word",
+      "specification definedness",
+      "every dynamic access in bounds and aligned",
+      "no x86 divide fault"
+     ],
+     "profile": "zeno-fcis/machine-problem/4",
+     "quantified": "every state satisfying requires: every input, base pointer value, caller-region word, other admitted register (rax,rcx,rdx,rsi,r8,r9,r10,r11) and CF,ZF,SF,OF",
+     "regions": "none",
+     "requires_count": 0,
+     "requires_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+     "results": "rax",
+     "tables_sha256": {},
+     "target": "x86_64-sysv/4",
+     "word_bits": 64
+    },
+    "status": "counterexample",
+    "z3_version": "4.15.4"
+   }
+  },
+  {
+   "elapsed_seconds": 2.73,
+   "entry": "rotl13-u64-rv64",
+   "forms": 512,
+   "layers": [
+    1,
+    255,
+    40084,
+    0
+   ],
+   "lower_bound_problem": "compiler-minimality/rotl13-rv64-problem.json",
+   "method": "existing state search and independent replay; unchanged compiler bytes also checked against the companion problem",
+   "minimum": 3,
+   "palette_origin": "Operation kinds and registers from unmodified rv-gcc-O2 rotate copy; close over all source/destination placements on a0 and a5 and every legal nonzero 64-bit immediate shift count 1..63. OR uses every placement.",
+   "proof": "compiler-minimality/rotl13-rv64-states.json",
+   "realize_attempt": "inconclusive at 30000 ms per query; retained separately",
+   "scope": "companion profile-2 palette only; not the full original profile-4 admitted palette"
+  }
+ ],
+ "schema": "compiler-kernel-minimality/1",
+ "unproved_entries": 48
+}
