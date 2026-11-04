@@ -1,4 +1,4 @@
-"""Every fuzz harness is registered, built by the workflow and states its oracle.
+"""Every fuzz harness is registered, built and run by CI and states its oracle.
 
 The harnesses compile only under the pinned nightly with cargo-fuzz, which
 the fuzz-build workflow installs; this test keeps the three registrations
@@ -7,6 +7,7 @@ the fuzz-build workflow installs; this test keeps the three registrations
 from pathlib import Path
 import re
 import unittest
+import run_decoder_fuzz
 
 ROOT = Path(__file__).resolve().parents[1]
 FUZZ = ROOT / "fuzz"
@@ -40,6 +41,14 @@ class FuzzTargets(unittest.TestCase):
     def test_workflow_builds_every_harness(self):
         built = set(re.findall(r"cargo \+nightly-\d{4}-\d{2}-\d{2} fuzz build ([a-z0-9_]+)", WORKFLOW.read_text()))
         self.assertEqual(built, set(sources()))
+
+    def test_workflow_runs_every_harness_and_retains_failures(self):
+        self.assertEqual(set(run_decoder_fuzz.TARGETS), set(sources()))
+        workflow = WORKFLOW.read_text()
+        self.assertIn("python3 -B tools/run_decoder_fuzz.py", workflow)
+        self.assertIn("if: always()", workflow)
+        self.assertIn("if-no-files-found: error", workflow)
+        self.assertIn("path: ${{ runner.temp }}/decoder-fuzz", workflow)
 
     def test_every_harness_states_its_oracle_and_uses_no_unwrap_on_input(self):
         for name, path in sorted(sources().items()):

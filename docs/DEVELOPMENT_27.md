@@ -121,6 +121,43 @@ The retained historical validation is not a pass on this checkout. A whole
 ATDD or source-workflow pass without these native prerequisites leaves their
 full-2.7 qualification open; registry reasons are not exemptions from it.
 
+For decoder fuzzing, build with cargo-fuzz 0.13.2 and nightly-2026-07-21,
+then run the six binaries serially. Supply a fresh evidence directory:
+
+```sh
+CARGO_BUILD_JOBS=4 cargo +nightly-2026-07-21 fuzz build --target-dir "$CARGO_TARGET_DIR/fuzz"
+python3 -B tools/run_decoder_fuzz.py --target-dir "$CARGO_TARGET_DIR/fuzz" \
+  --out "$WORK/decoder-fuzz" --seconds 30 --wall-seconds 90 \
+  --max-len 8192 --rss-mb 1024 --input-timeout 5 --seed 1
+```
+
+On shared hosts both commands need the host's heavy-work lock. Use
+`CARGO_NET_OFFLINE=true` for a cached offline build. The CI workflow builds
+and runs these same targets and uploads the corpora, artifacts, logs, binary
+hashes, lock and source difference even on failure. Every budget is explicit:
+30 seconds gives each target the same short CI mutation window; 90 seconds
+allows startup and termination; 8192 bytes selects the sampled input sizes;
+1024 MiB bounds each process's resident memory; 5 seconds bounds one input.
+Adjust these caller policies for longer campaigns. They do not redefine a
+decoder's limits. A seed or retained regression larger than `--max-len` is
+refused rather than silently skipped. Seed 1 records the random generator's
+starting point; a timed fuzz run is not deterministic coverage.
+
+A crash, timeout, resource failure, missing completion line, zero executed
+inputs or failure artifact fails qualification. Keep its evidence and copy
+every reproducible failing input into `fuzz/regressions/TARGET/` in the fix;
+the runner replays that directory before mutation on every later run. The
+optional `--disable-leak-detection` explicitly omits leak checks on sandbox
+hosts that prohibit LeakSanitizer's thread inspection; it records this in each
+result and keeps AddressSanitizer enabled. CI leaves leak checking enabled.
+An unsuccessful LeakSanitizer run remains failed evidence. The
+Schema2 seeds include incorrect schema pins, not a structurally admitted
+record for its fixed schema. Worker-frame fuzzing checks wire encoders and
+configuration admission, not live dispatch or a SQLite owner. Parser fuzzing
+is crash detection; the other harnesses compare their stated oracles. A
+bounded run without a finding proves neither decoder correctness nor coverage
+of all valid encodings.
+
 ## Handoff and final qualification
 
 Choose one gap ID and state its exact source, inputs, expected behavior and

@@ -13,7 +13,14 @@ permissions:
 jobs:
   harnesses:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    # The six builds took 19 minutes on main (2026-11-02); the runs add at most 6 x 90 s of wall bound.
+    timeout-minutes: 35
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target-fuzz
+      CARGO_BUILD_JOBS: 4
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_PROFILE_RELEASE_DEBUG: 0
     steps:
       - name: Checkout exact source
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
@@ -27,12 +34,34 @@ jobs:
 
       - name: Build parser and candidate harnesses
         run: |
-          cargo +nightly-2026-07-21 fuzz build codec_roundtrip
-          cargo +nightly-2026-07-21 fuzz build candidate_bundle
-          cargo +nightly-2026-07-21 fuzz build zeno_parser
+          cargo +nightly-2026-07-21 fuzz build codec_roundtrip --target-dir "$CARGO_TARGET_DIR"
+          cargo +nightly-2026-07-21 fuzz build candidate_bundle --target-dir "$CARGO_TARGET_DIR"
+          cargo +nightly-2026-07-21 fuzz build zeno_parser --target-dir "$CARGO_TARGET_DIR"
 
       - name: Build codec2, schema2 and worker channel harnesses
         run: |
-          cargo +nightly-2026-07-21 fuzz build codec2_envelope
-          cargo +nightly-2026-07-21 fuzz build schema2_envelope
-          cargo +nightly-2026-07-21 fuzz build worker_channel_frames
+          cargo +nightly-2026-07-21 fuzz build codec2_envelope --target-dir "$CARGO_TARGET_DIR"
+          cargo +nightly-2026-07-21 fuzz build schema2_envelope --target-dir "$CARGO_TARGET_DIR"
+          cargo +nightly-2026-07-21 fuzz build worker_channel_frames --target-dir "$CARGO_TARGET_DIR"
+
+      - name: Check registration and planted runner failures
+        run: |
+          python3 -B tools/test_fuzz_targets_registered.py
+          python3 -B tools/test_run_decoder_fuzz.py
+
+      - name: Run all six harnesses for a bounded time
+        # Thirty seconds per target gives a three-minute mutation budget within
+        # this job. These are adjustable sampling/resource policies, not format
+        # limits or coverage claims. The runner never builds or downloads.
+        run: |
+          python3 -B tools/run_decoder_fuzz.py --target-dir "$CARGO_TARGET_DIR" \
+            --out "$RUNNER_TEMP/decoder-fuzz" --seconds 30 --wall-seconds 90 \
+            --max-len 8192 --rss-mb 1024 --input-timeout 5 --seed 1
+
+      - name: Retain corpora, failures, logs and source provenance
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: decoder-fuzz-${{ github.sha }}
+          path: ${{ runner.temp }}/decoder-fuzz
+          if-no-files-found: error
