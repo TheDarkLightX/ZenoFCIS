@@ -7,7 +7,10 @@ embedded in ZenoFCIS values.
 ## Unreleased: 2.8.0 development
 
 - Machine-code `statesearch` checks a retained successor against the examples as soon as it is generated and sends
-  a matching program to the checker immediately. Exhausted searches keep their layer counts and digests.
+  a matching program to the checker immediately. Exhausted sample searches keep their layer counts and digests.
+  Eligible RV64 `or`/`andi`/`slli`/`srli` palettes can use a bit-origin quotient with a transport distance bound.
+  Its versioned domain field selects replay that derives the transfers and distances again from the problem;
+  records without the field retain the sample search. Candidates still require the independent checker.
 - Machine-code `statesearch` proves that nothing cheaper exists by exhausting machine states on examples instead
   of instruction strings (profile-2 palettes that read no flag), and races as a fourth method; its exhausted record
   at the best cost is a `state` proof that `portfolio-replay` re-establishes by exploring again. It settled the x86

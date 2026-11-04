@@ -17,18 +17,25 @@ is inconclusive. A frontier over the state limit, or the deadline, is inconclusi
 Applies to profile-2 register problems whose palette never reads a flag: flags then never reach a register, so a
 state is the register file alone. The record replays by exploring again with its examples and comparing every
 layer's size and one cumulative digest of the frontier sequence (`replay`), after `validate` has checked every field
-it reads.
+it reads. Eligible RV64 OR/mask/shift problems instead use `_BitOrigins`: an exact quotient of entry-bit OR-supports
+with an admissible transport bound and shortest-depth dominance. Its domain marker selects reconstruction from the
+problem, including eligibility, basis transfers and distances. Records without the marker keep the example quotient.
 """
 from __future__ import annotations
 
 import hashlib
 import time
+from collections import deque
 
 from . import footprint, profile2, realize, session, verify2
 from .model import canonical, digest, family, is_v4, limits, positive
 from .targets import encode_instruction, encode_program
 
 SCHEMA = "zeno-fcis/machine-statesearch/1"
+ORIGIN_DOMAIN = "rv64-bit-origins/1"
+# Each register needs one 64-bit plane per required origin, plus contamination. Eight limits the state-key width
+# and per-edge work to nine planes; this is a resource/eligibility limit, not an assumption about all RV64 programs.
+ORIGIN_LIMIT = 8
 MASK = (1 << 64) - 1
 MIXED = 0x9E3779B97F4A7C15  # the golden-ratio word the session's pseudo-random seed uses
 # States per layer at which a search stops inconclusive unless the caller gives another limit. The largest layer of a
@@ -80,12 +87,147 @@ def _step(target, instruction, registers, flags):
     return r
 
 
-def explore(problem: dict, witnesses: list, bound: int, max_states: int, deadline: float) -> dict:
-    """Exhaust the states of `witnesses` (session witness tuples) below `bound`, by the monotonic `deadline`. Status
+def _origin_goal(problem):
+    """A proved bit map, or None: use the checker's specification terms and exact simplification, never samples.
+    Expressions whose bits do not simplify to zero or an input bit conservatively use the ordinary search."""
+    if is_v4(problem) or family(problem) != profile2.SCHEMA or problem["target"] != verify2.RV64 \
+            or any(f[0] not in ("or", "andi", "slli", "srli") for f in problem["grammar"]):
+        return None
+    import z3 as z
+    context = z.Context()
+    inputs = {name: z.BitVec(name, 64, ctx=context) for name in problem["inputs"]}
+    atoms = {z.Extract(bit, bit, inputs[name]): (register, bit)
+             for name, register in zip(problem["inputs"], verify2.ARGUMENTS[verify2.RV64]) for bit in range(64)}
+    zero, required, goal = z.BitVecVal(0, 1, ctx=context), set(), []
+    for output in problem["outputs"]:
+        expression = verify2._ast_smt(z, output, inputs, context)
+        row = []
+        for bit in range(64):
+            value = z.simplify(z.Extract(bit, bit, expression))
+            if value.eq(zero):
+                row.append(None)
+            elif value in atoms:
+                row.append(atoms[value])
+                required.add(atoms[value])
+            else:
+                return None
+        goal.append(tuple(row))
+    return tuple(goal) if len(required) <= ORIGIN_LIMIT else None
+
+
+def _origin_transfers(names, forms):
+    """Group the checker's basis-state transfers as (source register, displacement, destination mask).
+    The whitelist preserves OR-unions of entry bits and maps zero to zero. In particular, the checker decodes and
+    sign-extends ANDI; there is no separate immediate or opcode transfer model here."""
+    transfers = []
+    for instructions in forms:
+        instruction, groups = instructions[0], {}
+        destination = names.index(instruction.operands[0])
+        for source, name in enumerate(names):
+            for bit in range(64):
+                registers = dict.fromkeys((*names, "zero"), 0)
+                registers[name] = 1 << bit
+                verify2._rv_concrete(instruction, registers)
+                value = registers[names[destination]]
+                while value:
+                    end = (value & -value).bit_length() - 1
+                    key = (source, end - bit)
+                    groups[key] = groups.get(key, 0) | (1 << end)
+                    value &= value - 1
+        transfers.append((destination, tuple((source, shift, mask)
+                                            for (source, shift), mask in sorted(groups.items()))))
+    return transfers
+
+
+def _transport_graph(transfers, registers):
+    """Incoming edges of the relaxed one-instruction bit transport graph; destructive interference is forgotten."""
+    incoming = [set() for _ in range(64 * registers)]
+    for destination, terms in transfers:
+        for source, shift, mask in terms:
+            for bit in range(64):
+                if mask & (1 << bit):
+                    incoming[64 * destination + bit].add(64 * source + bit - shift)
+    return incoming
+
+
+class _BitOrigins:
+    """An exact quotient of OR-supports: zero, one required atom, or contamination. A contaminated bit cannot become
+    a required singleton through this palette, though a mask can delete it. All 64 positions, including required
+    zero outputs, are retained. The object and its mutable construction scratch belong to one exploration only."""
+    def __init__(self, problem, goal, forms, costs, bound):
+        origins = sorted({atom for row in goal for atom in row if atom is not None})
+        outputs = verify2.RESULTS[verify2.RV64][:len(goal)]
+        used = set(outputs) | {name for name, _ in origins}
+        used.update(a for instructions in forms for a in instructions[0].operands if type(a) is str)
+        names = tuple(n for n in verify2.REGISTERS[verify2.RV64] if n in used)
+        self.initial = []
+        for name in names:
+            planes = tuple(1 << bit if source == name else 0 for source, bit in origins)
+            self.initial.append(planes + (MASK ^ sum(planes),))  # scratch and unwanted input bits are contaminated
+        self.initial = tuple(self.initial)
+        self.expected = tuple(tuple(sum(1 << bit for bit, atom in enumerate(row) if atom == origin)
+                                    for origin in origins) + (0,) for row in goal)
+        self.results = tuple(names.index(n) for n in outputs)
+        self.transfers = _origin_transfers(names, forms)
+        incoming = _transport_graph(self.transfers, len(names))
+        self.bound, self.depth, self.charge = bound, problem["max_instructions"], min(costs, default=1)
+        # A finite shortest path is simple, so distances saturate by the number of graph vertices. Unreachable
+        # positions remain infinite even when the problem's instruction budget is larger than the graph.
+        self.routes = [[] for _ in range(min(self.depth, len(incoming)) + 1)]
+        for result, row in zip(self.results, goal):
+            for bit, atom in enumerate(row):
+                if atom is None:
+                    continue
+                end = 64 * result + bit
+                distances, queue = [float("inf")] * len(incoming), deque([end])
+                distances[end] = 0
+                while queue:
+                    end = queue.popleft()
+                    for start in incoming[end]:
+                        if distances[start] > distances[end] + 1:
+                            distances[start] = distances[end] + 1
+                            queue.append(start)
+                for left, routes in enumerate(self.routes):
+                    masks = tuple(sum(1 << b for b in range(64) if distances[64 * r + b] <= left)
+                                  for r in range(len(names)))
+                    routes.append((origins.index(atom), masks))
+
+    def step(self, state, choice):
+        destination, terms = self.transfers[choice]
+        planes = [0] * len(state[destination])
+        for source, shift, mask in terms:
+            for origin, bits in enumerate(state[source]):
+                planes[origin] |= ((bits << shift) if shift >= 0 else (bits >> -shift)) & mask
+        occupied, bad = 0, planes[-1]
+        for bits in planes[:-1]:
+            bad |= occupied & bits  # an OR of distinct origins is contaminated; identical origins remain identical
+            occupied |= bits
+        after = tuple(bits & ~bad for bits in planes[:-1]) + (bad,)
+        return state[:destination] + (after,) + state[destination + 1:]
+
+    def possible(self, state, cost, depth):
+        # D is the maximum, over every required output occurrence, of its nearest current singleton's distance.
+        # D <= left is precisely cost + cheapest_charge*D < bound and depth + D <= the length bound. Taking a
+        # maximum permits one instruction to move many bits. Required zeros are checked by the goal, not this bound.
+        left = min(self.depth - depth, (self.bound - 1 - cost) // self.charge)
+        return left >= 0 and all(any(row[origin] & mask for row, mask in zip(state, masks))
+                                 for origin, masks in self.routes[min(left, len(self.routes) - 1)])
+
+
+def explore(problem: dict, witnesses: list, bound: int, max_states: int, deadline: float,
+            domain: str | None = None) -> dict:
+    """Exhaust the states of `witnesses` (session witness tuples), or the explicitly selected bit-origin domain,
+    below `bound`, by the monotonic `deadline`. Status
     `exhausted` (no state gives the specified results), `goal` (with the palette choices of a program that does),
     `capped` (with `capped_at`, the size the unfinished layer had reached) or `deadline`. `layers` holds the sizes of
     the completed layers only."""
     target, names, forms, costs, terminal, results, flags = _setup(problem)
+    origins = None
+    if domain is not None:
+        goal = _origin_goal(problem)
+        if domain != ORIGIN_DOMAIN or goal is None:
+            raise ValueError("ineligible bit-origin domain")
+        origins = _BitOrigins(problem, goal, forms, costs, bound)
     rows, expected, bases = [], [], []
     for arguments, initial, _ in witnesses:
         registers, _ = verify2.entry_state(target, list(arguments), initial, flags)
@@ -95,7 +237,14 @@ def explore(problem: dict, witnesses: list, bound: int, max_states: int, deadlin
         expected.append(tuple(profile2.evaluate(output, env) for output in problem["outputs"]))
     expected = tuple(expected)
     reached = lambda state: tuple(tuple(row[i] for i in results) for row in state) == expected
+    if origins:
+        rows = origins.initial
+        reached = lambda state: tuple(state[i] for i in origins.results) == origins.expected
     frontier = {tuple(rows): terminal} if terminal < bound else {}
+    if origins and not origins.possible(tuple(rows), terminal, 0):
+        frontier = {}
+    # RV64 whitelist forms have uniform charges. A first visit has least depth and cost, and dominates later ones.
+    seen = set(frontier) if origins else None
     parents, layers, hasher = [], [], hashlib.sha256()
     for depth in range(problem["max_instructions"] + 1):
         layers.append(len(frontier))
@@ -113,12 +262,18 @@ def explore(problem: dict, witnesses: list, bound: int, max_states: int, deadlin
         for state, cost in frontier.items():
             if time.monotonic() > deadline:
                 return {"status": "deadline", "layers": layers}
-            files = [dict(base, **dict(zip(names, row))) for base, row in zip(bases, state)]
+            files = [] if origins else [dict(base, **dict(zip(names, row))) for base, row in zip(bases, state)]
             for index, (instructions, charge) in enumerate(zip(forms, costs)):
                 if cost + charge >= bound:
                     continue
-                stepped = [_step(target, instructions[0], registers, flags) for registers in files]
-                successor = tuple(tuple(after[n] for n in names) for after in stepped)
+                if origins:
+                    successor = origins.step(state, index)
+                    if successor in seen or not origins.possible(successor, cost + charge, depth + 1):
+                        continue
+                    seen.add(successor)
+                else:
+                    stepped = [_step(target, instructions[0], registers, flags) for registers in files]
+                    successor = tuple(tuple(after[n] for n in names) for after in stepped)
                 if successor not in following or cost + charge < following[successor]:
                     following[successor] = cost + charge
                     back[successor] = (state, index)
@@ -156,9 +311,12 @@ def search(problem: dict, bound: int, timeout_ms: int, deadline_ms: int, max_sta
     rounds = 0
     record = {"schema": SCHEMA, "problem_sha256": digest(canonical(problem)), "objective": problem["objective"],
               "bound": bound, "max_states": max_states, "authority": "none"}
+    domain = ORIGIN_DOMAIN if _origin_goal(problem) is not None else None
+    if domain:
+        record["domain"] = domain
     while True:
         rounds += 1
-        found = explore(problem, witnesses, bound, max_states, deadline)
+        found = explore(problem, witnesses, bound, max_states, deadline, domain)
         if found["status"] != "goal":
             break
         program = [problem["grammar"][i] for i in found["choices"]]
@@ -170,9 +328,11 @@ def search(problem: dict, bound: int, timeout_ms: int, deadline_ms: int, max_sta
         verdict = session._checker(problem).check(problem, code, timeout_ms=max(1, min(timeout_ms, left)))
         if verdict["status"] == "equivalent":
             return dict(record, status="realizable", code_hex=code.hex(), verification=verdict, rounds=rounds,
-                        elapsed_seconds=round(time.monotonic() - began, 2))
-        if verdict["status"] != "counterexample":
+                        layers=found["layers"], elapsed_seconds=round(time.monotonic() - began, 2))
+        if verdict["status"] != "counterexample" or domain:
             found = {"status": "inconclusive", "layers": found["layers"], "reason": verdict.get("reason")}
+            if domain and verdict["status"] == "counterexample":
+                found["reason"] = "the bit-origin candidate disagrees with the checker"
             break
         witnesses.append(session._witness(problem, verdict))
     status = "unrealizable" if found["status"] == "exhausted" else "inconclusive"
@@ -182,8 +342,8 @@ def search(problem: dict, bound: int, timeout_ms: int, deadline_ms: int, max_sta
     if status == "unrealizable":
         record["digest"] = found["digest"]
         record["statement"] = (f"no palette program of at most {problem['max_instructions']} instructions with "
-                               f"{problem['objective']} cost below {bound} gives the specified results on the "
-                               f"recorded examples, so none meets the specification")
+                               f"{problem['objective']} cost below {bound} gives the specified results in the "
+                               f"{'bit-origin quotient' if domain else 'recorded examples'}, so none meets the specification")
     else:
         record["reason"] = found.get("reason") or found["status"]
     return record
@@ -197,6 +357,9 @@ def validate(problem: dict, record) -> list:
         return ["the record is not an unrealizable state-search record"]
     if record.get("problem_sha256") != digest(canonical(problem)) or record.get("objective") != problem["objective"]:
         return ["the record does not bind this problem"]
+    if "domain" in record and (type(record["domain"]) is not str or record["domain"] != ORIGIN_DOMAIN
+                               or _origin_goal(problem) is None):
+        return ["the record's domain is unknown or ineligible for this problem"]
     bound, examples, layers = record.get("bound"), record.get("examples"), record.get("layers")
     if not (type(bound) is int and bound >= 1) or not isinstance(layers, list) or not layers \
             or not all(type(n) is int and n >= 0 for n in layers) or type(record.get("digest")) is not str \
@@ -227,7 +390,7 @@ def replay(problem: dict, record, deadline_ms: int, max_states: int | None = Non
     layers = record["layers"]
     limit = max(layers) if max_states is None else max_states
     again = explore(problem, [realize._example(e) for e in record["examples"]], record["bound"], max(1, limit),
-                    time.monotonic() + deadline_ms / 1000)
+                    time.monotonic() + deadline_ms / 1000, record.get("domain"))
     if again["status"] == "goal":
         failures.append("a state reaches the specified results: a program meets the recorded examples")
     elif again["layers"] != layers[:len(again["layers"])]:
