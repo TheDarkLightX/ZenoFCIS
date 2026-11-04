@@ -1964,23 +1964,27 @@ profile 4 report `not-indexed`.
 `python3 -B -m tools.machine_code.run portfolio --session DIR --deadline-ms N [--solver-ms N] [--dir LIBRARY ...]
 [--seed N] [--proof-out FILE]` submits the in-palette hits to the session, then races search,
 stochastic search (a Metropolis chain over palette programs scored on the session's concrete states, after STOKE;
-`--seed` is its seed), `realize` and the state search (below), one process each on its own session copy. (Split search left the race after a
+`--seed` is its seed), `realize` and the state search (below), each a separate process (`python -m machine_code.race_worker`) in its own
+session and process group, on its own session copy. (Split search left the race after a
 held-out study in which it was never the only finder of a best program nor the source of a proof before the race
 ended; full removal comparisons were not run, and the `split-search` command remains.) With fewer processors than
 methods the operating system shares them; no method is stopped and started again. Each worker reports on its own pipe, as
 length-prefixed JSON frames that the race reads without ever blocking: each program once its session has recorded a
-check of it as equivalent, each `realize` or state-search record, and a final summary. A report is handled only when all of it has
+check of it as equivalent, each `realize` or state-search record, and a final summary; anything else a worker prints
+goes to a log, never into the pipe. A report is handled only when all of it has
 arrived, and a worker's exit shows as the end of its pipe; a worker that exits part-way through a report is listed in
 `interrupted`.
 The session checks each distinct program again when it was first reported before the deadline; a repeated program
-reuses that verdict, a later one is recorded unchecked, and a refusal by the session is recorded. Two words pass the other way, in shared memory without a lock: the
+reuses that verdict, a later one is recorded unchecked, and a refusal by the session is recorded. Two values pass the other way, in files only the race writes, replaced atomically: the
 session's best cost, seeded from the session's incumbent before the workers start, which `realize` and the state
 search read each time they choose their next question (a question already running is not cancelled), and the stop
-flag. Only the race writes them, so a worker that dies while reading one leaves nothing held for the race to wait on,
-and a stale or torn read changes only what a worker asks next, never what a proof needs. The methods also share the machine and stop together at a
+flag. No lock is shared, and a stale read changes only what a worker asks next, never what a proof needs. A checked
+program cheaper than an assembled proof allows withdraws the proof (`contradicted`; never expected). The methods also share the machine and stop together at a
 proof, so a method's record inside the race approximates, but is not, a standalone run. At a proof or the deadline
 the workers are asked to stop at their next check and given one check's solver time to report and exit. A worker still
-running then is terminated, and killed if it outlives one more check's time (the race's `terminated` list). Any worker that did not report done, whether it died,
+running then gets SIGTERM to its process group, and SIGKILL if it outlives one more check's time (the race's
+`terminated` list); every group then gets SIGKILL, so nothing a worker started outlives the race, and only then are
+the workers reaped, so a group id is never reused before it is signalled. Any worker that did not report done, whether it died,
 was terminated, was interrupted or never got there, is named in `truncated`, and `reports` is then `truncated`
 instead of `complete`; its last reports may be lost, but waiting for them never blocks the race. For the instruction
 objective `realize` asks one length at a time from zero upward, only below the best cost known when it picks the
@@ -1991,12 +1995,11 @@ extra). Which lengths `realize` asks never changes what a proof needs. A proof
 may combine `realize`'s unrealizable lengths with a program another method found. The run ends around the deadline
 or at a proof. The race never waits on a partial report or on anything a worker holds, and it checks reported programs
 only before its deadline; a later report is recorded in `found` as unchecked. Past the deadline it finishes the check
-in progress, reads the reports already sent, stops the workers (a worker not reaped 5 s after it was killed is listed
-in `unreaped`) and reads its own session; stopping and closing run even if handling a report fails. Python still
-tracks an `unreaped` worker and would join it without a timeout at exit, so the command line exits without that
-join, and a library caller should do the same or be supervised. Local file I/O, starting the worker processes and
-the solver's own
-internals are trusted to return, so give unattended runs an outer limit.
+in progress, reads the reports already sent, stops the workers (a worker that has not exited 5 s after SIGKILL, which only a
+process in uninterruptible kernel I/O does, is listed in `unreaped`) and reads its own session; stopping and closing
+run even if handling a report fails. A worker subprocess is never joined at interpreter exit. Local file I/O,
+starting the worker processes and the solver's own internals are trusted to return, so give unattended runs an outer
+limit.
 
 `nothing_cheaper` holds only with a `proof`, of one of three kinds. A `state` proof is an exhausted state quotient
 (`python3 -B -m tools.machine_code.run statesearch --problem P.json --below COST [--deadline-ms N] [--max-states N]

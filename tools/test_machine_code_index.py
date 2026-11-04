@@ -463,14 +463,14 @@ class NestedShapes(unittest.TestCase):
     def test_a_worker_that_dies_or_lingers_is_accounted_for(self):
         (self.root / "p.json").write_bytes(model.canonical(adder_problem()))
         session.open_session(self.root / "p.json", self.root / "s")
-        with patch.object(portfolio, "METHODS", ("search",)), patch.object(portfolio, "_method", dying_worker):
+        with patch.object(portfolio, "METHODS", ("search",)), patch.object(portfolio, "WORKER", "test_machine_code_index:dying_worker"):
             result = portfolio.portfolio(self.root / "s", 60_000, 2_000)
         race = result["stages"][-1]
         self.assertEqual((result["reports"], race["truncated"], race["outcomes"]), ("truncated", ["search"], {}))
         self.assertLess(result["seconds"], 30)  # a dead worker is noticed, not waited for until the deadline
         (self.root / "q.json").write_bytes(model.canonical(adder_problem()))
         session.open_session(self.root / "q.json", self.root / "t")
-        with patch.object(portfolio, "METHODS", ("search",)), patch.object(portfolio, "_method", lingering_worker):
+        with patch.object(portfolio, "METHODS", ("search",)), patch.object(portfolio, "WORKER", "test_machine_code_index:lingering_worker"):
             result = portfolio.portfolio(self.root / "t", 60_000, 2_000)
         race = result["stages"][-1]
         self.assertEqual((result["reports"], race["truncated"], race["terminated"]), ("complete", [], ["search"]))
@@ -478,7 +478,7 @@ class NestedShapes(unittest.TestCase):
     def test_an_interrupted_report_ends_the_race_in_bounded_time(self):
         (self.root / "p.json").write_bytes(model.canonical(adder_problem()))
         session.open_session(self.root / "p.json", self.root / "s")
-        with patch.object(portfolio, "METHODS", ("search",)), patch.object(portfolio, "_method", interrupted_worker):
+        with patch.object(portfolio, "METHODS", ("search",)), patch.object(portfolio, "WORKER", "test_machine_code_index:interrupted_worker"):
             result = portfolio.portfolio(self.root / "s", 1_000, 100)
         race = result["stages"][-1]
         self.assertEqual((result["reports"], race["truncated"], race["interrupted"]), ("truncated", ["search"], ["search"]))
@@ -501,7 +501,7 @@ class SixthReview(unittest.TestCase):
     def test_a_worker_that_dies_holding_a_lock_does_not_stall_the_race(self):
         import threading
         directory, results = self.session_for(dict(IDENTITY, schema=profile2.SCHEMA)), []
-        with patch.object(portfolio, "METHODS", ("realize",)), patch.object(portfolio, "_method", lock_holding_worker):
+        with patch.object(portfolio, "METHODS", ("realize",)), patch.object(portfolio, "WORKER", "test_machine_code_index:lock_holding_worker"):
             race = threading.Thread(target=lambda: results.append(portfolio.portfolio(directory, 1_000, 100)),
                                     daemon=True)
             race.start()
@@ -517,7 +517,7 @@ class SixthReview(unittest.TestCase):
                    "objective": "instructions"}
         directory = self.session_for(problem)
         with patch.object(portfolio, "METHODS", ("search", "realize")), \
-                patch.object(portfolio, "_method", reordered_worker):
+                patch.object(portfolio, "WORKER", "test_machine_code_index:reordered_worker"):
             result = portfolio.portfolio(directory, 30_000, 10_000)
         self.assertEqual((result["nothing_cheaper"], result["proof"]["kind"]), (True, "realize"))
         (found,) = result["found"]
@@ -570,31 +570,31 @@ def program_worker(name, problem, deadline_ms, timeout_ms, scratch, channel, see
                                        clock.monotonic()])
 
 
-STUBBORN_CLI = """
-import multiprocessing, os, signal, sys, time
-sys.path.insert(0, sys.argv[1])
-from machine_code import portfolio, run
+def orphaning_worker(name, problem, deadline_ms, timeout_ms, scratch, channel, seed, best, stop):
+    """A race worker that starts a child of its own, reports done and exits normally, leaving the child running."""
+    import os
+    import time as clock
+    child = os.fork()
+    if child == 0:
+        clock.sleep(600)
+        os._exit(0)
+    Path(os.environ["ZENO_TEST_PIDS"]).write_text(str(child))
+    portfolio._send(channel.fileno(), ["done", name, {"status": "checked-candidate"}, clock.monotonic()])
+    os._exit(0)
 
-def stubborn(ready):  # releases the command's output pipes, so only the command itself holds them
+
+def stubborn_group_worker(name, problem, deadline_ms, timeout_ms, scratch, channel, seed, best, stop):
+    """A race worker that ignores SIGTERM and starts a child of its own that ignores it too, then never reports."""
+    import os
+    import signal
+    import time as clock
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
-    quiet = os.open(os.devnull, os.O_WRONLY)
-    os.dup2(quiet, 1)
-    os.dup2(quiet, 2)
-    ready.set()
-    time.sleep(600)
-
-def raced(*args, **kwargs):  # a race that returns while a worker it could not reap is still alive
-    context = multiprocessing.get_context("fork")
-    ready = context.Event()
-    child = context.Process(target=stubborn, args=(ready,), daemon=True)
-    child.start()
-    ready.wait(10)  # SIGTERM is ignored from here on
-    print(f"child={child.pid}", file=sys.stderr, flush=True)
-    return {"status": "no-checked-candidate", "proof": None, "stages": [{"stage": "race", "unreaped": ["search"]}]}
-
-portfolio.portfolio = raced
-run.exit_with(run.main(["portfolio", "--session", "unused", "--deadline-ms", "1000"]))
-"""
+    child = os.fork()
+    if child == 0:
+        clock.sleep(600)
+        os._exit(0)
+    Path(os.environ["ZENO_TEST_PIDS"]).write_text(f"{os.getpid()} {child}")
+    clock.sleep(600)
 
 
 class EighthReviewRace(unittest.TestCase):
@@ -608,41 +608,56 @@ class EighthReviewRace(unittest.TestCase):
     def test_cleanup_runs_when_handling_a_report_fails_during_shutdown(self):
         import multiprocessing
         with patch.object(portfolio, "METHODS", ("search",)), \
-                patch.object(portfolio, "_method", failing_after_stop_worker), self.assertRaises(ValueError):
+                patch.object(portfolio, "WORKER", "test_machine_code_index:failing_after_stop_worker"), self.assertRaises(ValueError):
             portfolio.portfolio(self.root / "s", 1_000, 1_000)
         self.assertEqual(multiprocessing.active_children(), [])  # the lingering worker was stopped and reaped
 
     def test_a_session_refusal_is_recorded_not_raised(self):
         def refusing(*args, **kwargs):
             raise ValueError("ProposalBudgetExhausted")
-        with patch.object(portfolio, "METHODS", ("search",)), patch.object(portfolio, "_method", program_worker), \
+        with patch.object(portfolio, "METHODS", ("search",)), patch.object(portfolio, "WORKER", "test_machine_code_index:program_worker"), \
                 patch.object(portfolio, "_submit", refusing):
             result = portfolio.portfolio(self.root / "s", 5_000, 1_000)
         self.assertEqual([f["here"] for f in result["found"]], ["refused: ProposalBudgetExhausted"])
 
-    def test_the_command_line_exits_past_a_worker_it_could_not_reap(self):
+    def assert_gone(self, pids):
         import os
-        import signal
-        import subprocess
-        import sys
-        tools = str(Path(__file__).resolve().parent)
-        process = subprocess.Popen([sys.executable, "-B", "-c", STUBBORN_CLI, tools], stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE, text=True)
-        try:
-            out, err = process.communicate(timeout=30)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            out, err = process.communicate()
-            self.fail("the command line waited at exit for a worker it could not reap")
-        finally:
-            import re
-            for pid in re.findall(r"child=(\d+)", err if "err" in locals() and err else ""):
-                if int(pid) > 1:
-                    try:
-                        os.kill(int(pid), signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
-        self.assertEqual((process.returncode, json.loads(out)["status"]), (2, "no-checked-candidate"))
+        import time as clock
+        for pid in pids:
+            gone = clock.monotonic() + 5  # a killed orphan is reaped by the system shortly after
+            while clock.monotonic() < gone:
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    break
+                with open(f"/proc/{pid}/stat") as stat:  # a killed, not yet reaped process is a zombie: state Z
+                    if stat.read().rsplit(")", 1)[1].split()[0] == "Z":
+                        break
+                clock.sleep(0.05)
+            else:
+                self.fail(f"process {pid} is still running after the race")
+
+    def test_a_child_left_by_a_finished_worker_does_not_outlive_the_race(self):
+        import os
+        pids = self.root / "pids"
+        with patch.object(portfolio, "METHODS", ("search",)), \
+                patch.object(portfolio, "WORKER", "test_machine_code_index:orphaning_worker"), \
+                patch.dict(os.environ, {"ZENO_TEST_PIDS": str(pids)}):
+            result = portfolio.portfolio(self.root / "s", 5_000, 500)
+        race = result["stages"][-1]
+        self.assertEqual((race["terminated"], race["unreaped"], result["reports"]), ([], [], "complete"))
+        self.assert_gone([int(pids.read_text())])
+
+    def test_a_stubborn_worker_is_stopped_with_everything_it_started(self):
+        import os
+        pids = self.root / "pids"
+        with patch.object(portfolio, "METHODS", ("search",)), \
+                patch.object(portfolio, "WORKER", "test_machine_code_index:stubborn_group_worker"), \
+                patch.dict(os.environ, {"ZENO_TEST_PIDS": str(pids)}):
+            result = portfolio.portfolio(self.root / "s", 1_000, 500)
+        race = result["stages"][-1]
+        self.assertEqual((race["terminated"], race["unreaped"]), (["search"], []))
+        self.assert_gone(map(int, pids.read_text().split()))  # neither the worker nor its child outlives it
 
 
 class SeventhReviewRace(unittest.TestCase):
@@ -651,7 +666,7 @@ class SeventhReviewRace(unittest.TestCase):
             root = Path(scratch)
             (root / "p.json").write_bytes(model.canonical(adder_problem()))
             session.open_session(root / "p.json", root / "s")
-            with patch.object(portfolio, "METHODS", ("search",)), patch.object(portfolio, "_method", late_worker):
+            with patch.object(portfolio, "METHODS", ("search",)), patch.object(portfolio, "WORKER", "test_machine_code_index:late_worker"):
                 result = portfolio.portfolio(root / "s", 1_000, 2_000)
         self.assertEqual(len(result["found"]), len(adder_problem()["grammar"]))
         self.assertTrue(all(f["here"] == "unchecked: after the deadline" for f in result["found"]), result["found"])
@@ -843,7 +858,7 @@ class ReviewRegressions(unittest.TestCase):
         with patch.object(verify2, "check", unsettled):
             result = session.search(self.opened(IDENTITY, "search", padded), 10_000, 1000, 5000, 1000)
         self.assertEqual((result["unresolved_checks"], result["complete"]), (1, False), result)
-        with patch.object(verify2, "check", unsettled), patch.object(portfolio, "_method", unsettled_method):
+        with patch.object(verify2, "check", unsettled), patch.object(portfolio, "WORKER", "test_machine_code_index:unsettled_method"):
             result = portfolio.portfolio(self.opened(IDENTITY, "portfolio", padded), 10_000, 1000)
         self.assertFalse(result["nothing_cheaper"], result)
 
