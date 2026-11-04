@@ -1575,7 +1575,7 @@
           "engine.py": "4f4b67b50d49c91820232f9e888764d0babfda98458f7416ca868d30eeb698fc",
           "plugins/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
           "plugins/batch_search.py": "7662f535caa70a87ac3ad3253acf3d81aa51e9d9e8f33464ad4c9681c75cb71b",
-          "plugins/graph_reachability.py": "3e54d27b0f18a71ec3bf9db93ccfad7cfc66e38bfca98cde5985f0b50a054eb9",
+          "plugins/graph_reachability.py": "c2de231d39ca457b95be3d7092cbf3b3a56e51025bf8739f475a73efacedc5fe",
           "pruning/__init__.py": "bed6fa895e2cc9e1635b3e88255251fcd2cb12812be2d825c692abc26f78986f",
           "refinement_search.py": "db8a3cc5a6c175bde7da5432e025bc0e8f2b83dca45e705edd104c81ac0c4c54",
           "strict.py": "2418d458c5fedd11cefe8eddb27b3cb4260e2def7c6445be5a727ec0e62a409d"
@@ -2381,7 +2381,7 @@
           "engine.py": "4f4b67b50d49c91820232f9e888764d0babfda98458f7416ca868d30eeb698fc",
           "plugins/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
           "plugins/batch_search.py": "7662f535caa70a87ac3ad3253acf3d81aa51e9d9e8f33464ad4c9681c75cb71b",
-          "plugins/graph_reachability.py": "3e54d27b0f18a71ec3bf9db93ccfad7cfc66e38bfca98cde5985f0b50a054eb9",
+          "plugins/graph_reachability.py": "c2de231d39ca457b95be3d7092cbf3b3a56e51025bf8739f475a73efacedc5fe",
           "pruning/__init__.py": "bed6fa895e2cc9e1635b3e88255251fcd2cb12812be2d825c692abc26f78986f",
           "refinement_search.py": "db8a3cc5a6c175bde7da5432e025bc0e8f2b83dca45e705edd104c81ac0c4c54",
           "strict.py": "2418d458c5fedd11cefe8eddb27b3cb4260e2def7c6445be5a727ec0e62a409d"
@@ -2760,7 +2760,7 @@
       "authority": "none",
       "checked_candidates": 19,
       "outcome": "replayed",
-      "receipt_sha256": "72bf9018f767fca3729cfab922105d5e04f03221764a225a31b21ca86101b931",
+      "receipt_sha256": "ae03203c9b2b159849d13c37bcae8f7e063c3a0f5bf4f6b511455131fce1efd9",
       "scope": [
         "Exhaustive equivalence only for the goal-specific finite host domain listed in contract.domain.",
         "The real ZAL ontology parser/classifier/replay supplies routing evidence, not behavioral correctness.",
@@ -2773,7 +2773,7 @@
       "authority": "none",
       "checked_candidates": 5,
       "outcome": "replayed",
-      "receipt_sha256": "ba9f1572a337aa08b59e6de3f28408a04bf30f8f0e218f5e51dcf76c492d6ff5",
+      "receipt_sha256": "ebf26d691b5d403ddd0186e4f11f1419fd06b1e6a039bdd0112f99a72fbc516a",
       "scope": [
         "Exhaustive equivalence only for the goal-specific finite host domain listed in contract.domain.",
         "The real ZAL ontology parser/classifier/replay supplies routing evidence, not behavioral correctness.",
@@ -2792,7 +2792,7 @@
       "engine.py": "4f4b67b50d49c91820232f9e888764d0babfda98458f7416ca868d30eeb698fc",
       "plugins/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "plugins/batch_search.py": "7662f535caa70a87ac3ad3253acf3d81aa51e9d9e8f33464ad4c9681c75cb71b",
-      "plugins/graph_reachability.py": "3e54d27b0f18a71ec3bf9db93ccfad7cfc66e38bfca98cde5985f0b50a054eb9",
+      "plugins/graph_reachability.py": "c2de231d39ca457b95be3d7092cbf3b3a56e51025bf8739f475a73efacedc5fe",
       "pruning/__init__.py": "bed6fa895e2cc9e1635b3e88255251fcd2cb12812be2d825c692abc26f78986f",
       "refinement_search.py": "db8a3cc5a6c175bde7da5432e025bc0e8f2b83dca45e705edd104c81ac0c4c54",
       "strict.py": "2418d458c5fedd11cefe8eddb27b3cb4260e2def7c6445be5a727ec0e62a409d"

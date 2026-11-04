@@ -350,8 +350,10 @@ and palette it was checked against. 2.7.0 held 20 entries; the 2.8 tree holds 12
 - seven kernels for techniques from Sean Eron Anderson's
   [Bit Twiddling Hacks](https://graphics.stanford.edu/~seander/bithacks.html), listed
   [below](#bit-twiddling-hacks-entries);
-- cheaper kernels for entries made earlier in this cycle, found by the family palettes below or, for
-  `nlz-equal-x86`, by following GCC's instruction choice for the same expression:
+- cheaper kernels for entries made earlier in this cycle, found by the family palettes below, for
+  `nlz-equal-x86` by following GCC's instruction choice for the same expression, and for `reverse-byte-bits-rv64i`
+  by the machine-code state search in its bit-origin domain, which also proved nothing shorter exists in that
+  entry's palette:
 
 | Entry | Before | Now | How |
 | --- | --- | --- | --- |
@@ -363,6 +365,7 @@ and palette it was checked against. 2.7.0 held 20 entries; the 2.8 tree holds 12
 | `sign-rv64i` | 20 bytes, 4 instructions | 16 bytes, 3 instructions | `slt`, `srai`, `add` |
 | `saturating-add-sbb-x86` (new) | | 10 bytes, 3 instructions | `add`, `sbb`, `or`; the 13-byte 2.7 entry stays |
 | `nlz-equal-x86` | 23 bytes, 7 instructions | 20 bytes, 6 instructions | `setae` instead of `setbe`, as in GCC's code |
+| `reverse-byte-bits-rv64i` | 60 bytes, 14 instructions | 56 bytes, 13 instructions | the 4-bit swap needs no mask when the masked 2-bit swap comes last |
 
 <a id="bit-twiddling-hacks-entries"></a>**Bit Twiddling Hacks entries.** The page's code snippets are in the public
 domain, but the collection and its descriptions are not, so these entries cite section titles only. Each
@@ -372,7 +375,7 @@ proposals, checked at their recorded cost:
 | Entry | Function | Section | Cost |
 | --- | --- | --- | --- |
 | `reverse-byte-bits-x86` | the low byte of `x` in reverse bit order; bits 8 to 63 of the result are 0 | Reverse the bits in a byte with 4 operations (64-bit multiply, no division) | 54 bytes, 9 instructions |
-| `reverse-byte-bits-rv64i` | the same, by swapping 1-, 2- and 4-bit fields (the RV64I profile has no multiply) | Reverse an N-bit quantity in parallel in 5 * lg(N) operations | 60 bytes, 14 instructions |
+| `reverse-byte-bits-rv64i` | the same, by swapping 1-, 2- and 4-bit fields (the RV64I profile has no multiply) | Reverse an N-bit quantity in parallel in 5 * lg(N) operations | 56 bytes, 13 instructions |
 | `contains-byte-above-126-x86` | 1 when some byte of `x`, read unsigned, is greater than 126, otherwise 0 | Determine if a word has a byte greater than n | 31 bytes, 7 instructions |
 | `contains-byte-above-126-rv64i` | the same | the same | 44 bytes, 10 instructions |
 | `contains-byte-from-48-to-57-x86` | 1 when some byte of `x` is from 48 to 57, an ASCII digit, otherwise 0 | Determine if a word has a byte between m and n | 62 bytes, 13 instructions |

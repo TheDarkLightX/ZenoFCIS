@@ -26,7 +26,7 @@ embedded in ZenoFCIS values.
   Its versioned domain field selects replay that derives the transfers and distances again from the problem;
   records without the field retain the sample search. Candidates still require the independent checker.
   Registered before it was built (design round 2) and measured on the frozen build: the RV64 byte reversal gets a
-  56-byte program (the library had 60) proved minimal, with replay, in 2.6 s; six held-out bit permutations were each
+  56-byte program (the library had 60, and now holds it) proved minimal, with replay, in 2.6 s; six held-out bit permutations were each
   decided in under 1 s; and the RV64 zero-byte detector is proved minimal (nothing below 48 bytes) in 286 s, replay
   173 s.
 - Machine-code sessions can mine bounded sequence rewrites from checked programs
