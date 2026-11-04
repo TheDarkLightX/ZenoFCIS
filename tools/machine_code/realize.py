@@ -464,22 +464,26 @@ def _groups(palette, count):
     return [(bounds[g], bounds[g + 1]) for g in range(count)]
 
 
-def _cegis(problem, length, bound, examples, ranges, timeout_ms, max_rounds, deadline, probe_ms=None, rules=False):
+def _cegis(problem, length, bound, examples, ranges, timeout_ms, max_rounds, deadline, probe_ms=None, rules=False,
+           example_path=None):
     """Decide one length, or one subspace of it, before the wall-clock `deadline` (a time.time() value).
 
     With `probe_ms`, a query that does not answer within it returns status `split`, carrying the examples found so
     far, so that the caller can halve the subspace instead of waiting."""
     import z3 as z
+    from . import session
     from .session import _agrees, _checker, _witness
     check = _checker(problem).check
     examples = list(examples)
-    entry = {"rounds": 0}
+    entry = {"rounds": 0, "examples": [_example_json(e) for e in examples]}
     box = ranges if ranges is not None else [(0, len(problem["grammar"]))] * length
     if problem["objective"] == "bytes" and bound is not None:
         minimum = _minimum_bytes(problem, box)
         if minimum >= bound:
             return dict(entry, status="unrealizable", exclusion="bytes", minimum_bytes=minimum, examples=[])
     while True:
+        examples += [w for w in session.example_states(example_path, problem) if w not in examples]
+        entry["examples"] = [_example_json(e) for e in examples]
         remaining = int((deadline - time.time()) * 1000)
         if remaining <= 0 or entry["rounds"] >= max_rounds:
             entry.update(status="inconclusive", reason="budget-exhausted")
@@ -518,7 +522,12 @@ def _cegis(problem, length, bound, examples, ranges, timeout_ms, max_rounds, dea
             return entry
         verification = check(problem, code, timeout_ms=max(1, min(timeout_ms, remaining)))
         if verification["status"] == "counterexample":
-            examples.append(_witness(problem, verification))
+            witness = _witness(problem, verification)
+            examples.append(witness)
+            if session.CHECKED is not None:
+                session.CHECKED(code, verification)  # only counterexamples; programs are reported after submission
+            elif example_path is not None:
+                session.remember_example(example_path, problem, _example_json(witness))
             continue
         if verification["status"] == "refused":
             raise ValueError("encoding admitted a program the checker refuses: " + verification["reason"])
@@ -531,8 +540,9 @@ def _cegis(problem, length, bound, examples, ranges, timeout_ms, max_rounds, dea
 
 def _decide(job):
     """Worker entry point: one subspace in this process, with its own Z3 context."""
-    problem, length, bound, ranges, examples, timeout_ms, probe_ms, max_rounds, deadline, rules = job
-    entry = _cegis(problem, length, bound, examples, ranges, timeout_ms, max_rounds, deadline, probe_ms, rules)
+    problem, length, bound, ranges, examples, timeout_ms, probe_ms, max_rounds, deadline, rules, example_path = job
+    entry = _cegis(problem, length, bound, examples, ranges, timeout_ms, max_rounds, deadline, probe_ms, rules,
+                   example_path)
     entry["ranges"] = [list(r) for r in ranges]
     return entry
 
@@ -546,7 +556,7 @@ def _halve(ranges):
 
 
 def _partitioned(problem, length, bound, examples, initial, timeout_ms, split_ms, max_rounds, deadline, pool,
-                 workers=1, rules=False, closed=(), on_settle=None):
+                 workers=1, rules=False, closed=(), on_settle=None, example_path=None):
     """Decide every subspace of one length. `initial` partitions the space and is consumed lazily; with `split_ms`, a
     subspace whose query does not answer in time is halved and its two children are decided next. Unsat needs every
     final subspace unsat; any checked solution makes the length realizable; anything undecided, or left unvisited
@@ -555,13 +565,15 @@ def _partitioned(problem, length, bound, examples, initial, timeout_ms, split_ms
     def job(ranges, known):
         probe = split_ms if split_ms is not None and any(high - low > 1 for low, high in ranges) else None
         return (problem, length, bound, [tuple(r) for r in ranges], known, timeout_ms, probe, max_rounds, deadline,
-                rules)
+                rules, example_path)
 
     leaves, undecided, found, splits, rounds = list(closed), [], [], 0, 0
+    used = [e for leaf in closed for e in leaf["examples"]]
 
     def settle(result):
         nonlocal splits, rounds
         rounds += result["rounds"]
+        used.extend(e for e in result.get("examples", []) if e not in used)
         if result["status"] == "split":
             splits += 1
             return [job(child, result["carry"]) for child in _halve([tuple(r) for r in result["ranges"]])]
@@ -617,7 +629,8 @@ def _partitioned(problem, length, bound, examples, initial, timeout_ms, split_ms
         undecided.append({"status": "inconclusive", "rounds": 0,
                           "reason": "budget-exhausted" if expired() else "unvisited-subspaces"})
     entry = {"length": length, "subspace_count": len(leaves) + len(undecided) + len(found), "splits": splits,
-             "rounds": rounds, "subspaces": sorted(leaves, key=lambda r: r["ranges"]), "reused_subspaces": len(closed)}
+             "rounds": rounds, "subspaces": sorted(leaves, key=lambda r: r["ranges"]), "reused_subspaces": len(closed),
+             "examples": used}
     if found:
         best = min(found, key=lambda r: r["ranges"])
         entry.update(status="realizable", code_hex=best["code_hex"], forms=best["forms"],
@@ -631,7 +644,8 @@ def _partitioned(problem, length, bound, examples, initial, timeout_ms, split_ms
 
 
 def realize(problem, bound=None, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadline_ms=60_000, seeds=None,
-            groups=1, workers=1, split_ms=None, rules=False, skip=(), reuse=(), frontier_path=None, on_settle=None):
+            groups=1, workers=1, split_ms=None, rules=False, skip=(), reuse=(), frontier_path=None, on_settle=None,
+            example_path=None):
     """One record: for every length whose cost can be below `bound` (None = no bound), unrealizable, realizable or
     inconclusive. A realizable length carries checked bytes; the first one found stops the run.
 
@@ -656,6 +670,9 @@ def realize(problem, bound=None, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadlin
             raise ValueError("rules need a derivable footprint for every palette form")
     if family(problem) not in (profile2.SCHEMA, profile3.SCHEMA, SCHEMA1):
         raise ValueError("realize supports profiles 1, 2 and 3 only")
+    from .session import valid_example
+    if seeds is not None and not all(valid_example(problem, _example_json(e)) for e in seeds):
+        raise ValueError("a seed is not an admissible entry state")
     if bound is not None:
         integer(bound, 0, 1 << 16, "cost bound")
     positive(timeout_ms, "solver timeout")
@@ -718,10 +735,10 @@ def realize(problem, bound=None, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadlin
                            for combo in product(range(len(palette_groups)), repeat=length))
                 entry = _partitioned(problem, length, bound, examples, initial, timeout_ms, split_ms, max_rounds,
                                      deadline, pool, workers, rules, _leaves(problem, reuse, length, bound, rules),
-                                     settled)
+                                     settled, example_path)
             else:
                 entry = {"length": length, **_cegis(problem, length, bound, examples, None, timeout_ms, max_rounds,
-                                                    deadline, rules=rules)}
+                                                    deadline, rules=rules, example_path=example_path)}
             if entry["status"] == "unrealizable":
                 entry["statement"] = (RULES_STATEMENT if rules else STATEMENT).format(
                     length=length, objective=problem["objective"], bound="infinity" if bound is None else bound)
@@ -880,6 +897,9 @@ def record_shape(record) -> list:
             failures.append(f"{where}: unknown status")
         elif status == "realizable" and not canonical_hex(entry.get("code_hex")):
             failures.append(f"{where}: a realizable entry without canonical lowercase code")
+        if "examples" in entry and (not isinstance(entry["examples"], list)
+                                     or not all(_example_shape(e) for e in entry["examples"])):
+            failures.append(f"{where}: malformed examples")
         if status == "unrealizable" or "subspaces" in entry:
             parts = entry.get("subspaces") if "subspaces" in entry else [entry]
             if (not isinstance(parts, list) or (status == "unrealizable" and
@@ -925,7 +945,7 @@ def replay(problem, record, timeout_ms=10_000, partial=False):
     that runs out of `timeout_ms` makes the replay inconclusive; the record's `solver_ms` says how long its queries
     were given."""
     import z3 as z
-    from .session import _checker, _validated
+    from .session import _checker, _validated, valid_example
     problem = _validated(problem)
     if is_v4(problem):
         raise ValueError("NotAvailableForProfile4")
@@ -936,9 +956,9 @@ def replay(problem, record, timeout_ms=10_000, partial=False):
         return refused(malformed)
     if record["problem_sha256"] != digest(canonical(problem)):
         return refused(["the record does not bind this problem"])
-    examples = [e for entry in record["lengths"] for part in entry.get("subspaces", [entry])
+    examples = [e for entry in record["lengths"] for part in [entry] + entry.get("subspaces", [])
                 for e in part.get("examples", [])]
-    if not all(_example_fits(problem, e) for e in examples):
+    if not all(valid_example(problem, e) for e in examples):
         return refused(["an example does not have this problem's arguments or regions"])
     bound = record.get("bound")
     failures, unsettled, replayed = [], [], []
@@ -1064,7 +1084,7 @@ def outcome(failures, unsettled) -> str:
 
 
 def realize_session(directory, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadline_ms=60_000, groups=1, workers=1,
-                    split_ms=None, rules=False, skip=(), frontier_path=None):
+                    split_ms=None, rules=False, skip=(), frontier_path=None, example_path=None):
     """Ask below the session's best checked candidate, after rechecking it now."""
     from .session import _best, _checker, _load, _locked, _rank
     with _locked(directory):
@@ -1081,6 +1101,7 @@ def realize_session(directory, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadline_
     bound = _rank(problem, fresh, code)[0]
     record = realize(problem, bound, timeout_ms, max_rounds, deadline_ms, groups=groups, workers=workers,
                      split_ms=split_ms, rules=rules, skip=[k for k in skip if k in _lengths(problem, bound)[0]],
-                     frontier_path=frontier_path or directory / "exclusions.json")
+                     frontier_path=frontier_path or directory / "exclusions.json",
+                     example_path=example_path or directory / "examples.json")
     record["incumbent"] = {"code_hex": code.hex(), "cost": fresh["cost"], "recheck": "equivalent"}
     return record

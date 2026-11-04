@@ -138,13 +138,17 @@ def _best(directory: Path):
     return best[2]["verification"]["cost"], best[3].hex(), proposal["provenance"]["name"]
 
 
+def _owner(directory):
+    owner = directory.parent / "owner.json"
+    return Path(json.loads(owner.read_text())["session"]) if owner.exists() else directory
+
+
 def _realize(problem: dict, deadline_ms: int, timeout_ms: int, directory: Path, report, best, stop=None) -> dict:
     """Realize as the module docstring says. `report(kind, payload)` sends each record as it is made; `best.value` is
     the race's best cost under the problem's objective, or -1 before any program; `stop`, once set, ends it before
     its next question (a question already asked is not interrupted)."""
     began, solver_ms, settled, record, own = time.monotonic(), timeout_ms, set(), None, None
-    owner = directory.parent / "owner.json"
-    retained = Path(json.loads(owner.read_text())["session"]) if owner.exists() else directory
+    retained = _owner(directory)
     stopped = lambda: stop is not None and stop.is_set()
     left = lambda: 0 if stopped() else deadline_ms - int((time.monotonic() - began) * 1000)
 
@@ -157,7 +161,8 @@ def _realize(problem: dict, deadline_ms: int, timeout_ms: int, directory: Path, 
         nonlocal record, own
         record = realize.realize(problem, bound, solver_ms, deadline_ms=left(), rules=True, skip=skip,
                                  workers=1, split_ms=solver_ms, frontier_path=retained / "exclusions.json",
-                                 on_settle=lambda fragment: report("record", fragment))
+                                 on_settle=lambda fragment: report("record", fragment),
+                                 example_path=retained / "examples.json")
         report("record", record)
         found = next((e for e in record["lengths"] if e["status"] == "realizable"), None)
         if found:
@@ -232,7 +237,8 @@ def _statesearch(problem: dict, deadline_ms: int, timeout_ms: int, directory: Pa
         if not known:
             time.sleep(WAIT_SECONDS)  # the state search needs a cost to stay below
             continue
-        record = statesearch.search(problem, min(known), timeout_ms, left(), statesearch.STATE_LIMIT)
+        record = statesearch.search(problem, min(known), timeout_ms, left(), statesearch.STATE_LIMIT,
+                                    example_path=_owner(directory) / "examples.json")
         report("record", record)
         if record["status"] != "realizable":
             break
@@ -253,13 +259,16 @@ def _method(name: str, problem: dict, deadline_ms: int, timeout_ms: int, scratch
     def checked(code, verification):
         if verification["status"] == "equivalent":
             report("program", (code.hex(), verification["cost"]))
+        elif verification["status"] == "counterexample":
+            report("example", realize._example_json(session._witness(problem, verification)))
         if stop.is_set():
             raise _Stopped
     session.CHECKED = checked
     try:
         directory = Path(scratch) / name
         (Path(scratch) / f"{name}.json").write_bytes(canonical(problem))
-        session.open_session(Path(scratch) / f"{name}.json", directory)
+        session.open_session(Path(scratch) / f"{name}.json", directory,
+                             examples_from=_owner(directory) / "examples.json")
         if name == "realize":
             report("done", _realize(problem, deadline_ms, timeout_ms, directory, report, best, stop))
             return
@@ -337,6 +346,8 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
                           "here": checked[code_hex]})
         elif kind == "record":
             (states if payload.get("schema") == statesearch.SCHEMA else records).append(payload)
+        elif kind == "example":
+            session.remember_example(directory / "examples.json", problem, payload)
         elif kind == "done":
             outcomes[method] = dict(payload, seconds=now(), reported_seconds=reported)
         else:

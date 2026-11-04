@@ -549,6 +549,23 @@ binding drift and I/O refusal exit 65. Always inspect the JSON status. The tool
 does not call a hosted LLM or require model credentials: coding agents consume
 packets and supply proposals through their existing tool loop.
 
+#### Shared entry examples
+
+Sessions retain at most 64 distinct counterexample states in `examples.json`,
+with a 256 KiB file bound. The key is the profile family, target, inputs and
+regions. Output expressions and palettes can differ: every admissible entry
+state is a necessary constraint on a correct program. Loading a matching state
+checks its word values, arity, scratch registers, flags and region layout.
+
+`open --examples-from FILE` seeds a new session from such a store. Standalone
+`realize` and `statesearch` accept `--examples FILE` to read and retain examples.
+The race sends counterexamples over its existing worker reports to the owning
+session. Realize reads the shared states before each query. State search adds
+one recent shared state per restart to limit the extra width of its quotient;
+local counterexamples remain in both methods. Records include the examples they
+used, and replay never reads the shared store. Missing data only loses filtering
+work; an invalid matching state is refused.
+
 #### Resuming settled exclusions
 
 `realize --frontier FILE` saves each settled palette box before starting another

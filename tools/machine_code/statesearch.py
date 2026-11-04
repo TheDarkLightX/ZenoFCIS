@@ -124,7 +124,7 @@ def explore(problem: dict, witnesses: list, bound: int, max_states: int, deadlin
     return {"status": "exhausted", "layers": layers, "digest": hasher.hexdigest()}
 
 
-def search(problem: dict, bound: int, timeout_ms: int, deadline_ms: int, max_states: int) -> dict:
+def search(problem: dict, bound: int, timeout_ms: int, deadline_ms: int, max_states: int, example_path=None) -> dict:
     """A record: `unrealizable` (no palette program with cost below `bound`, under the stated model), `realizable`
     (a checked cheaper program), or `inconclusive`."""
     problem = session._validated(problem)
@@ -144,6 +144,8 @@ def search(problem: dict, bound: int, timeout_ms: int, deadline_ms: int, max_sta
     record = {"schema": SCHEMA, "problem_sha256": digest(canonical(problem)), "objective": problem["objective"],
               "bound": bound, "max_states": max_states, "authority": "none"}
     while True:
+        # One recent shared state per restart limits the extra width of this quotient. Local counterexamples stay.
+        witnesses += [w for w in session.example_states(example_path, problem)[-1:] if w not in witnesses]
         rounds += 1
         found = explore(problem, witnesses, bound, max_states, deadline)
         if found["status"] != "goal":
@@ -157,11 +159,17 @@ def search(problem: dict, bound: int, timeout_ms: int, deadline_ms: int, max_sta
         verdict = session._checker(problem).check(problem, code, timeout_ms=max(1, min(timeout_ms, left)))
         if verdict["status"] == "equivalent":
             return dict(record, status="realizable", code_hex=code.hex(), verification=verdict, rounds=rounds,
+                        examples=[realize._example_json(w) for w in witnesses],
                         elapsed_seconds=round(time.monotonic() - began, 2))
         if verdict["status"] != "counterexample":
             found = {"status": "inconclusive", "layers": found["layers"], "reason": verdict.get("reason")}
             break
-        witnesses.append(session._witness(problem, verdict))
+        witness = session._witness(problem, verdict)
+        witnesses.append(witness)
+        if session.CHECKED is not None:
+            session.CHECKED(code, verdict)
+        elif example_path is not None:
+            session.remember_example(example_path, problem, realize._example_json(witness))
     status = "unrealizable" if found["status"] == "exhausted" else "inconclusive"
     record.update(status=status, rounds=rounds, layers=found["layers"],
                   examples=[realize._example_json(w) for w in witnesses],

@@ -779,5 +779,112 @@ class CommandLine(unittest.TestCase):
         code, result = self.run_main(["portfolio", "--session", str(self.root / "session"), "--deadline-ms", "0"])
         self.assertEqual((code, result["status"]), (65, "refused"))
 
+def rare_problem():
+    # None of the default seeds is this word; the lone palette form agrees until the checker finds it.
+    rare = ["const", "2305843009213693989"]
+    return {"schema": profile2.SCHEMA, "target": X86, "inputs": ["x"],
+            "outputs": [["ite", ["eq", X, rare], ["const", "0"], X]],
+            "grammar": [["mov", "rax", "rdi"]], "max_instructions": 1, "objective": "instructions"}
+
+
+class SharedExamples(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix="zeno-shared-examples-")
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.problem = rare_problem()
+        self.path = self.root / "examples.json"
+
+    def test_store_checks_entry_shape_but_not_outputs_and_is_bounded(self):
+        code = targets.encode_program(X86, self.problem["grammar"])
+        verdict = verify2.check(self.problem, code, 2000)
+        self.assertEqual(verdict["status"], "counterexample")
+        example = realize._example_json(session._witness(self.problem, verdict))
+        session.remember_example(self.path, self.problem, example)
+        self.assertEqual(session.example_states(self.path, dict(self.problem, outputs=[X])),
+                         [realize._example(example)])
+        self.assertEqual(session.example_states(self.path, TINY_RV), [])
+        renamed = dict(self.problem, inputs=["y"], outputs=[["input", "y"]])
+        self.assertEqual(session.example_states(self.path, renamed), [])
+        for change in ({"arguments": []}, {"arguments": [str(1 << 64)]}, {"initial_registers": {"rdi": "0"}},
+                       {"initial_flags": {"not_a_flag": 1}}):
+            with self.assertRaises(ValueError):
+                session.remember_example(self.path, self.problem, dict(example, **change))
+        for value in range(session.RETAINED_COUNTEREXAMPLES + 1):
+            session.remember_example(self.path, self.problem, dict(example, arguments=[str(value)]))
+        retained = session.example_states(self.path, self.problem)
+        self.assertEqual(len(retained), session.RETAINED_COUNTEREXAMPLES)
+        self.assertEqual(retained[-1][0], (session.RETAINED_COUNTEREXAMPLES,))
+        self.assertLessEqual(self.path.stat().st_size, session.EXAMPLE_BYTES)
+
+    def test_realize_uses_the_saved_counterexample_and_replay_needs_no_store(self):
+        self.assertIsNone(exhaustive_minimum(self.problem))
+        before = realize.realize(self.problem, timeout_ms=2000, example_path=self.path)
+        after = realize.realize(self.problem, timeout_ms=2000, example_path=self.path)
+        self.assertEqual((before["status"], after["status"]), ("unrealizable", "unrealizable"))
+        rounds = lambda r: sum(e["rounds"] for e in r["lengths"])
+        self.assertLess(rounds(after), rounds(before))
+        saved = json.loads(self.path.read_text())
+        saved["states"][0]["example"]["initial_registers"] = {"rdi": "0"}
+        self.path.write_text(json.dumps(saved))
+        with patch.object(realize, "query", wraps=realize.query) as query:
+            with self.assertRaisesRegex(ValueError, "admissible entry state"):
+                realize.realize(self.problem, example_path=self.path)
+            self.assertEqual(query.call_count, 0)
+        with patch.object(session, "example_states", side_effect=AssertionError("replay read a store")):
+            self.assertEqual(realize.replay(self.problem, after, 2000)["status"], "replayed")
+        print(json.dumps({"control": "realize-shared-example", "rounds_before": rounds(before),
+                          "rounds_after": rounds(after), "invalid_scratch": "refused-before-query"}))
+
+    def test_sessions_record_and_transfer_examples_across_output_expressions(self):
+        (self.root / "p.json").write_bytes(model.canonical(self.problem))
+        first = self.root / "first"
+        session.open_session(self.root / "p.json", first)
+        code = targets.encode_program(X86, self.problem["grammar"])
+        self.assertEqual(portfolio._submit(first, code.hex(), "test/1", "a genuine witness", 2000)["status"],
+                         "counterexample")
+        changed = dict(self.problem, outputs=[["not", X]])
+        (self.root / "other.json").write_bytes(model.canonical(changed))
+        second = self.root / "second"
+        with redirect_stdout(io.StringIO()) as printed:
+            status = main(["open", "--problem", str(self.root / "other.json"), "--session", str(second),
+                           "--examples-from", str(first / "examples.json")])
+        self.assertEqual(status, 0, printed.getvalue())
+        self.assertTrue(session.example_states(second / "examples.json", changed))
+        problem, _, events = session._load(second)
+        seeds, states = session._filters(second, problem, events)
+        self.assertGreater(len(states), len(seeds))
+
+    def test_state_search_uses_a_saved_witness(self):
+        from machine_code import statesearch
+        problem = library_problem("reverse-byte-bits-x86")
+        before = statesearch.search(problem, 54, 2000, 15000, 250000, example_path=self.path)
+        after = statesearch.search(problem, 54, 2000, 15000, 250000, example_path=self.path)
+        self.assertEqual((before["status"], after["status"]), ("unrealizable", "unrealizable"))
+        self.assertEqual((before["rounds"], after["rounds"]), (2, 1))
+        with patch.object(session, "example_states", side_effect=AssertionError("replay read a store")):
+            self.assertEqual(statesearch.replay(problem, after, 15000)["status"], "replayed")
+        print(json.dumps({"control": "state-shared-example", "rounds_before": 2, "rounds_after": 1}))
+
+    def test_the_real_race_reports_examples_through_its_session(self):
+        from types import SimpleNamespace
+        (self.root / "p.json").write_bytes(model.canonical(self.problem))
+        directory = self.root / "session"
+        session.open_session(self.root / "p.json", directory)
+        with patch.object(portfolio, "METHODS", ("realize",)):
+            result = portfolio.portfolio(directory, 30000, 2000)
+        self.assertEqual(result["stages"][-1]["outcomes"]["realize"]["status"], "partial", result)
+        self.assertTrue(realize.covered(self.problem, result["realize_records"], 2))
+        states = session.example_states(directory / "examples.json", self.problem)
+        self.assertTrue(states)
+        records = []
+        portfolio._statesearch(self.problem, 10000, 2000, directory, lambda kind, r: records.append(r),
+                                SimpleNamespace(value=2), SimpleNamespace(is_set=lambda: False))
+        self.assertEqual((records[0]["status"], records[0]["rounds"]), ("unrealizable", 1))
+        self.assertTrue(any(realize._example_json(w) in records[0]["examples"] for w in states))
+        print(json.dumps({"control": "race-session-example-delivery", "examples": len(states),
+                          "consumer_rounds": records[0]["rounds"]}))
+
+
 if __name__ == "__main__":
     unittest.main()

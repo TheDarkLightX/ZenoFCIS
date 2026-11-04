@@ -40,7 +40,9 @@ MAX_LOCK_BYTES = len(str((1 << 64) - 1))
 # argument, adjustable by the caller (a caller-adjustable cost, model.py): it bounds filtering work and changes only
 # how many candidates reach the checker, never a verdict. It is the 2.7 value; no measurement favours another.
 RETAINED_COUNTEREXAMPLES = 64
-SIDECARS = {"exclusions.json"}  # bounded advisory data; never an accepted program or receipt
+SIDECARS = {"exclusions.json", "examples.json"}  # advisory data; never an accepted program or receipt
+EXAMPLE_SCHEMA = "zeno-fcis/machine-examples/1"
+EXAMPLE_BYTES = 256 << 10
 # Called with (code, verification) after every check this process records; set only by the portfolio in its worker
 # processes, so that each checked program is reported when it is checked.
 CHECKED = None
@@ -204,7 +206,7 @@ def _grammar(problem: dict):
     return encoded
 
 
-def open_session(problem_path: Path, directory: Path) -> dict:
+def open_session(problem_path: Path, directory: Path, examples_from: Path | None = None) -> dict:
     problem = _validated(_read_problem(problem_path))
     _grammar(problem)
     binding = identity()
@@ -214,6 +216,10 @@ def open_session(problem_path: Path, directory: Path) -> dict:
           "problem_sha256": digest(canonical(problem)), "identity": binding,
           "authority": "none", "storage_premise": "trusted local session storage; no anti-rollback claim"})
     _write(directory / "events.jsonl", b"")
+    if examples_from is not None:
+        from .realize import _example_json
+        for state in example_states(examples_from, problem):
+            remember_example(directory / "examples.json", problem, _example_json(state))
     return {"status": "opened", "target": problem["target"], "problem_sha256": digest(canonical(problem))}
 
 
@@ -379,6 +385,9 @@ def _record(directory, problem, manifest, events, proposal, timeout_ms):
     with (directory / "events.jsonl").open("ab") as stream:
         stream.write(line); stream.flush(); os.fsync(stream.fileno())
     events.append(event)
+    if verification["status"] == "counterexample" and not is_v4(problem):
+        from .realize import _example_json
+        remember_example(directory / "examples.json", problem, _example_json(_witness(problem, verification)))
     if CHECKED is not None:
         CHECKED(code, verification)
     return {"status": verification["status"], "sequence": sequence, "verification": verification,
@@ -573,10 +582,89 @@ def _retain(witnesses, seeds, retained=None):
     return witnesses[:seeds] + rest[max(0, len(rest) - retained):]
 
 
+def valid_example(problem, example):
+    """An admissible entry state, independent of the output expression, palette or objective. No solver needed."""
+    from . import realize
+    if is_v4(problem) or not realize._example_shape(example) or not realize._example_fits(problem, example):
+        return False
+    try:
+        state = realize._example(example)
+        if family(problem) == profile3.SCHEMA:
+            from . import verify3
+            _, _, initial, flags, _ = state
+            return (set(initial) <= set(verify3._layout(problem)[2]) and
+                    (flags is None if problem["target"] != verify3.X86 else
+                     flags is None or set(flags) <= set(verify3.FLAGS)))
+        arguments, initial, flags = state
+        if family(problem) == profile2.SCHEMA:
+            from . import verify2
+            verify2.entry_state(problem["target"], list(arguments), initial, flags)
+        else:
+            from . import verify
+            if flags is not None:
+                return False
+            verify._arguments(problem["target"], dict(zip(("x", "y"), arguments)), initial)
+        return True
+    except (KeyError, TypeError, ValueError, IndexError):
+        return False
+
+
+def _example_key(problem):
+    return digest(canonical({"family": family(problem), "target": problem["target"], "inputs": problem["inputs"],
+                             "regions": problem.get("regions", [])}))
+
+
+def _example_store(path):
+    from . import realize
+    if not path.exists():
+        return []
+    value = read_json(path, EXAMPLE_BYTES)
+    if (not isinstance(value, dict) or set(value) != {"schema", "states"} or value["schema"] != EXAMPLE_SCHEMA
+            or not isinstance(value["states"], list) or len(value["states"]) > RETAINED_COUNTEREXAMPLES
+            or any(not isinstance(row, dict) or set(row) != {"key", "example"}
+                   or type(row["key"]) is not str or not re.fullmatch("[0-9a-f]{64}", row["key"])
+                   or not realize._example_shape(row["example"]) for row in value["states"])):
+        raise ValueError("malformed example store")
+    return value["states"]
+
+
+def example_states(path, problem):
+    """A fresh snapshot of up to 64 shared states. A missing store is empty; an invalid matching state refuses."""
+    from . import realize
+    if path is None or is_v4(problem):
+        return []
+    selected = [row["example"] for row in _example_store(path) if row["key"] == _example_key(problem)]
+    if not all(valid_example(problem, example) for example in selected):
+        raise ValueError("shared example is not an admissible entry state")
+    return [realize._example(example) for example in selected]
+
+
+def remember_example(path, problem, example):
+    """Retain the most recent distinct examples, bounded in count and bytes. Race workers report to the sole
+    session owner; atomic replacement leaves readers no lock to hold. No proof depends on retaining an example."""
+    if not valid_example(problem, example):
+        raise ValueError("shared example is not an admissible entry state")
+    row = {"key": _example_key(problem), "example": example}
+    rows = [r for r in _example_store(path) if r != row] + [row]
+    rows = rows[-RETAINED_COUNTEREXAMPLES:]
+    value = {"schema": EXAMPLE_SCHEMA, "states": rows}
+    while len(canonical(value)) + 1 > EXAMPLE_BYTES:
+        rows.pop(0)
+    try:
+        _replace(path, value, EXAMPLE_BYTES)
+    except ValueError as error:
+        if str(error) != "session byte budget exhausted":
+            raise
+        return False  # the checked event remains in its ledger; a full session loses only this cache update
+    return row in rows
+
+
 def _filters(directory, problem, events, retained=None):
     """Seed states plus the states retained from earlier counterexamples (`_retain`)."""
     seeds = _seeds(problem)
-    return seeds, _retain(seeds + _retained(directory, problem, events), len(seeds), retained)
+    states = _retained(directory, problem, events)
+    states += [w for w in example_states(directory / "examples.json", problem) if w not in states]
+    return seeds, _retain(seeds + states, len(seeds), retained)
 
 
 def _witness(problem, verification):

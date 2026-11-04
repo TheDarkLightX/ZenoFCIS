@@ -6,6 +6,11 @@ embedded in ZenoFCIS values.
 
 ## Unreleased: 2.8.0 development
 
+- Machine-code sessions retain bounded, validated counterexample states and can
+  seed another session with the same entry layout. The race shares its checker
+  witnesses with realize and state search through the session; proof records
+  retain their own examples and replay without the store.
+
 - Machine-code realize retains settled exclusion leaves across interrupted runs.
   Partial records can combine at sufficient byte bounds; replay checks every
   original query and the complete cheaper-space coverage. Per-box byte lower
