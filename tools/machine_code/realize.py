@@ -1213,12 +1213,12 @@ def replay(problem, record, timeout_ms=10_000, partial=False):
                             f"replay")
         elif r["answer"] != "unsat":  # out of solver time: settles nothing either way
             unsettled.append(f"{where}: the query was not decided in {timeout_ms} ms")
-    # A record that leaves lengths undecided is itself unsettled, though its settled parts may still serve a proof
-    # that covers those lengths with other records (`portfolio.replay_proof` reads `unsettled`, not `undecided`).
-    return {"schema": SCHEMA, "status": outcome(failures, unsettled + [f"length {k}: the record leaves it undecided"
-                                                                      for k in undecided]),
-            "claim": record.get("status"), "failures": failures, "unsettled": unsettled, "undecided": undecided,
-            "replayed": replayed, "z3_version": z.get_version_string(), "authority": "none"}
+    # `status` says whether the record's evidence re-establishes; `undecided` lists the lengths the record itself
+    # leaves open, so its settled parts can still serve a proof that covers those lengths with other records. The
+    # command line reports a record with undecided lengths as inconclusive.
+    return {"schema": SCHEMA, "status": outcome(failures, unsettled), "claim": record.get("status"),
+            "failures": failures, "unsettled": unsettled, "undecided": undecided, "replayed": replayed,
+            "z3_version": z.get_version_string(), "authority": "none"}
 
 
 def outcome(failures, unsettled) -> str:

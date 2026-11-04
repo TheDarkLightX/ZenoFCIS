@@ -227,6 +227,8 @@ def main(argv=None):
                                                  frontier_path=args.frontier, example_path=args.examples)
             elif args.replay is not None:
                 result = realize.replay(read_json(args.problem), realize.read_record(args.replay), args.solver_ms)
+                if result["status"] == "replayed" and result["undecided"]:  # nothing false, but not settled either
+                    result = dict(result, status="inconclusive", reason="the record leaves lengths undecided")
             else:
                 result = realize.realize(read_json(args.problem), args.below, args.solver_ms, args.max_rounds,
                                          args.deadline_ms, groups=args.groups, workers=args.workers,

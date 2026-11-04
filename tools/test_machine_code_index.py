@@ -226,7 +226,10 @@ class ReplayMatrix(unittest.TestCase):
                               10_000)
         self.assertEqual(reported, ["counterexample"])
         result = self.proved(adder_problem(), "log")
-        self.assertTrue(result["found"] and all(f["here"] == "equivalent" for f in result["found"]), result["found"])
+        # Each program reported before the proof is checked; once the proof is assembled the race checks no more.
+        before = [f for f in result["found"] if f["seconds"] <= result["proof_seconds"]]
+        self.assertTrue(before and all(f["here"] == "equivalent" for f in before), result["found"])
+        self.assertTrue(all(f["here"] in ("equivalent", "unchecked: after the proof") for f in result["found"]))
         times = [f["seconds"] for f in result["found"]]
         self.assertTrue(all(0 <= t <= result["seconds"] for t in times))
         self.assertEqual(result["events"][-1]["cost"], result["best_cost"])
@@ -631,7 +634,12 @@ class GeminiReview(unittest.TestCase):
         undecided = realize.realize(NOT_X, 2, 10_000, deadline_ms=1, rules=True)
         self.assertEqual(undecided["status"], "inconclusive", undecided)
         replayed = realize.replay(NOT_X, undecided, 10_000)
-        self.assertEqual((replayed["status"], replayed["undecided"] != []), ("inconclusive", True), replayed)
+        self.assertNotEqual(replayed["undecided"], [], replayed)
+        (self.root / "p.json").write_bytes(model.canonical(NOT_X))
+        realize.write_record(self.root / "r.json", undecided)
+        with redirect_stdout(io.StringIO()) as out:
+            code = main(["realize", "--problem", str(self.root / "p.json"), "--replay", str(self.root / "r.json")])
+        self.assertEqual((code, json.loads(out.getvalue())["status"]), (2, "inconclusive"))
         settled = realize.realize(NOT_X, 1, 10_000, deadline_ms=30_000, rules=True)
         code = targets.encode_program(NOT_X["target"], NOT_X["grammar"], model.limits(NOT_X))
         cost = session._checker(NOT_X).check(NOT_X, code, 10_000)["cost"]
@@ -837,9 +845,11 @@ class Portfolio(unittest.TestCase):
         self.assertEqual(portfolio.replay_proof(problem, dict(proof, records=[rest]), 10_000)["status"], "failed")
         self.assertEqual(portfolio.replay_proof(problem, dict(proof, records=[zero, rest]), 10_000)["status"],
                          "replayed")
-        # A search proof replays only by searching again.
+        # A search proof must claim a complete search at its cost, and replays only by searching again.
         self.assertEqual(portfolio.replay_proof(problem, {"kind": "search", "best": best}, 10_000)["status"],
-                         "inconclusive")
+                         "failed")
+        claimed = {"kind": "search", "best": best, "summary": {"complete": True, "cost": best["cost"]}}
+        self.assertEqual(portfolio.replay_proof(problem, claimed, 10_000)["status"], "inconclusive")
 
     def test_the_index_answers_a_library_specification(self):
         problem = library_problem("abs-x86")
