@@ -611,7 +611,7 @@ Rules record both byte sequences, the objective, checker source hashes, query
 hash, solver version, scope and verdict. The session's `rewrites.json` retains
 at most 64 rules and 1 MiB. `rewrite --replay FILE` rebuilds each equality query;
 an altered proof fails. Stored rules replay before use. Each invocation checks
-at most 16 donor programs, considers 64 distinct windows, asks 64 equality
+at most 16 donor programs, considers 64 distinct windows, asks 64 mining equality
 queries and submits 64 proposals, also subject to its deadline.
 
 An applicable rule proposes a cheaper program within the palette and length
