@@ -88,8 +88,8 @@ def main(argv=None):
     indexed.add_argument("--problem", required=True, type=Path)
     indexed.add_argument("--dir", required=True, action="append", type=Path, help="a kernel library (repeatable)")
     indexed.add_argument("--solver-ms", type=int, default=1000)
-    portfolio = commands.add_parser("portfolio", help="run the index, then split search, search, stochastic search "
-                                    "and realize at once on one session; keeps a replayable proof when one exists")
+    portfolio = commands.add_parser("portfolio", help="run the index, then search, stochastic search, realize and "
+                                    "the state search at once on one session; keeps a replayable proof when one exists")
     portfolio.add_argument("--session", required=True, type=Path)
     portfolio.add_argument("--deadline-ms", required=True, type=int)
     portfolio.add_argument("--solver-ms", type=int, default=1000)
@@ -227,24 +227,26 @@ def main(argv=None):
             from . import portfolio as runner
             result = runner.portfolio(args.session, args.deadline_ms, args.solver_ms, args.dir, args.seed)
             if args.proof_out is not None and result["proof"] is not None:
-                from .model import canonical
-                session._write(args.proof_out, canonical(result["proof"]) + b"\n")
+                from .realize import write_record
+                write_record(args.proof_out, result["proof"])
         elif args.command == "statesearch":
             from . import statesearch
-            from .model import canonical, read_json
+            from .model import read_json
+            from .realize import read_record, write_record
             problem = read_json(args.problem)
             if args.replay is not None:
-                result = statesearch.replay(problem, read_json(args.replay), args.deadline_ms, args.max_states)
+                result = statesearch.replay(problem, read_record(args.replay), args.deadline_ms, args.max_states)
             else:
                 if args.below is None:
                     raise ValueError("statesearch needs --below or --replay")
                 result = statesearch.search(problem, args.below, args.solver_ms, args.deadline_ms, args.max_states)
                 if args.out is not None:
-                    session._write(args.out, canonical(result) + b"\n")
+                    write_record(args.out, result)
         elif args.command == "portfolio-replay":
             from . import portfolio as runner
             from .model import read_json
-            result = runner.replay_proof(read_json(args.problem), read_json(args.proof), args.solver_ms,
+            from .realize import read_record
+            result = runner.replay_proof(read_json(args.problem), read_record(args.proof), args.solver_ms,
                                          args.deadline_ms)
         elif args.command == "open":
             result = session.open_session(args.problem, args.session)

@@ -453,7 +453,7 @@ class RealizeRecordLimit(unittest.TestCase):
         return code, json.loads(printed.getvalue())
 
     def too_large(self):
-        return f"RecordTooLarge: realize records are limited to {realize.MAX_RECORD_BYTES} bytes"
+        return f"RecordTooLarge: records and proofs are limited to {realize.MAX_RECORD_BYTES} bytes"
 
     def test_a_record_over_64_kib_round_trips_through_the_cli(self):
         # Two groups over two constant forms at lengths 0 to 6: 127 subspaces, each with its query hash and examples,

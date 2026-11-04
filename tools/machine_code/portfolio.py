@@ -5,14 +5,18 @@
 2. Race: search, stochastic search, realize and the state search run at once, one process each on its own copy of
    the session, until the deadline or a proof. With fewer processors than methods the operating system shares them; no method is
    stopped and started again. Each worker reports on its own pipe, as length-prefixed JSON frames read without
-   blocking: each program once its session has recorded a check of it as equivalent, each realize record, and a final
-   summary. A report is handled only once all of it has arrived; a worker that exits mid-report is `interrupted`. The portfolio submits each reported program to this
-   session, whose checker decides it again. One number passes the other way: the session's best cost (seeded from this
-   session's incumbent before the workers start), which realize reads when it picks its next question. At a proof or
-   the deadline the workers are asked to stop at their next check and get one check's solver time to report and exit;
-   one still running is terminated (`terminated`); any worker that did not report done, alive or not, is named in
-   `truncated`. The workers share the machine and stop together at a proof, so a method's
-   record inside the race is not a measured standalone run (`stop_at_proof=False` keeps them running to the deadline).
+   blocking: each program once its session has recorded a check of it as equivalent, each realize or state-search
+   record, and a final summary. A report is handled only once all of it has arrived; a worker that exits mid-report is
+   `interrupted`. The portfolio submits each reported program to this session, whose checker decides it again. Two
+   words pass the other way, in shared memory without a lock (only the race writes them, so a worker that dies while
+   reading leaves nothing held for the race to wait on): the session's best cost (seeded from this session's incumbent
+   before the workers start), which realize and the state search read when they pick their next question, and the
+   stop flag. A stale or torn read of either changes only what a worker asks next, never what a proof needs. At a
+   proof or the deadline the workers are asked to stop at their next check and get one check's solver time to report
+   and exit; one still running is terminated, and killed if it outlives that (`terminated`); any worker that did not
+   report done, alive or not, is named in `truncated`. The workers share the machine and stop together at a proof, so
+   a method's record inside the race is not a measured standalone run (`stop_at_proof=False` keeps them running to
+   the deadline).
 
 Realize, for the instruction objective, asks one length at a time from zero upward, only below the best program found
 so far by any method or by itself; a length whose query ran out of solver time is asked again in the next round with
@@ -34,10 +38,13 @@ For the instruction objective, nothing cheaper means no program with fewer instr
 decided. The portfolio decides nothing itself: the independent checker decides equivalence, realize or search
 exhaustion decides minimality.
 
-The result keeps `found` (each delivered program report: when the worker's session recorded the check, the method, its
-cost and this session's verdict), `events` (each improvement of this session's best), `realize_records` (each delivered
-realize record, with or without a proof), the methods' summaries and `reports`: `complete` only when every expected
-worker reported done, otherwise `truncated`.
+The result keeps `found` (each delivered program report: the method, its cost, this session's verdict, when the
+worker reported it and when this session had checked it), `events` (each improvement of this session's best),
+`realize_records` and `state_records` (each delivered record, with or without a proof), the methods' summaries and
+`reports`: `complete` only when every expected worker reported done, otherwise `truncated`. Every `seconds` is the
+race's own clock when it had handled a report, so `proof_seconds` is when the race assembled the proof, after every
+report the proof needs; `reported_seconds` is the worker's clock when it sent the report. Reports from different
+workers can arrive in another order than they were sent.
 """
 from __future__ import annotations
 
@@ -67,7 +74,8 @@ STATE_LIMIT = 250_000
 # Longest wait for report bytes before the race looks at its deadline and stop conditions again; short against
 # checks that take seconds.
 WAIT_SECONDS = 0.5
-# After a worker is terminated, how long the race keeps reading its pipe for bytes it wrote before.
+# After a worker is terminated, how long the race keeps starting reads of its pipe for bytes it wrote before (handling
+# a report read by then can take one check longer).
 DRAIN_SECONDS = 0.2
 # Each report is one frame on the worker's own pipe: an 8-byte big-endian length, then that many bytes of JSON.
 _FRAME = struct.Struct(">Q")
@@ -189,6 +197,20 @@ def _realize(problem: dict, deadline_ms: int, timeout_ms: int, directory: Path, 
     return {"status": status, "solver_ms": solver_ms}
 
 
+class _Flag:
+    """The race's stop flag, one byte of shared memory without a lock. A `multiprocessing.Event` takes a lock on every
+    read, so a worker that died while reading it could leave the race blocked on setting it."""
+
+    def __init__(self, context):
+        self._byte = context.RawValue("b", 0)
+
+    def is_set(self) -> bool:
+        return bool(self._byte.value)
+
+    def set(self) -> None:
+        self._byte.value = 1
+
+
 class _Stopped(BaseException):
     """Raised in a worker at its next check once the race has asked it to stop. A BaseException, so that no method's
     own error handling takes it for a failure of the method."""
@@ -221,8 +243,8 @@ def _method(name: str, problem: dict, deadline_ms: int, timeout_ms: int, scratch
             best, stop) -> None:
     """One method in its own process and session. Writes frames [kind, method, payload, monotonic time] to `channel`,
     its own pipe: ("program", name, [code hex, cost]) once its session has recorded a check of a program as
-    equivalent, ("record", name, record) for each realize record, then ("done", name, summary) exactly once, also
-    when `stop` was set (status "stopped")."""
+    equivalent, ("record", name, record) for each realize or state-search record, then ("done", name, summary)
+    exactly once, also when `stop` was set (status "stopped")."""
     report = lambda kind, payload: _send(channel.fileno(), [kind, name, payload, time.monotonic()])
 
     def checked(code, verification):
@@ -274,23 +296,25 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
     positive(timeout_ms, "solver timeout")
     began = time.monotonic()
     left_ms = lambda: max(1, int(deadline_ms - (time.monotonic() - began) * 1000))
+    now = lambda: round(time.monotonic() - began, 2)  # the race's own clock
     stages, improvements, found, records, states, outcomes, checked = [], [], [], [], [], {}, {}
     proof, proof_seconds = None, None
     with session._locked(directory):
         problem, _, _ = session._load(directory)
 
     context = multiprocessing.get_context("spawn")
-    shared = context.Value("q", -1)  # the session's best cost under the objective, for realize; -1 before any
+    # The session's best cost under the objective, -1 before any: shared memory without a lock (module docstring).
+    shared = context.RawValue("q", -1)
 
-    def best_now(seconds, method):
-        """This session's best; an improvement is recorded with the time and method that caused it."""
+    def best_now(method):
+        """This session's best; an improvement is recorded with the race's time and the method that caused it."""
         cost, code_hex, source = _best(directory)
         if cost is not None and (not improvements or improvements[-1]["cost"] != cost):
-            improvements.append({"seconds": seconds, "cost": cost, "from": source, "method": method})
+            improvements.append({"seconds": now(), "cost": cost, "from": source, "method": method})
             shared.value = cost[problem["objective"]]
         return cost, code_hex
 
-    best_now(0.0, "session")  # an incumbent the session already holds bounds realize from the start
+    best_now("session")  # an incumbent the session already holds bounds realize from the start
 
     if directories:
         t0 = time.monotonic()
@@ -298,26 +322,27 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
         submitted = [hit["name"] for hit in lookup["hits"] if hit["in_palette"] and
                      _submit(directory, hit["code_hex"], "component-index/1", f"library kernel {hit['name']}",
                              timeout_ms)["status"] == "equivalent"]
-        best_now(round(time.monotonic() - began, 2), "index")
+        best_now("index")
         stages.append({"stage": "index", "status": lookup["status"], "hits": [h["name"] for h in lookup["hits"]],
                        "submitted": submitted, "seconds": round(time.monotonic() - t0, 2)})
 
     def handle(kind, method, payload, at):
         nonlocal proof, proof_seconds
-        seconds = round(at - began, 2)
+        reported = round(at - began, 2)  # the worker's clock when it sent the report
         if kind == "program":
             code_hex, cost = payload
             if code_hex not in checked:  # each distinct program is checked here once
                 checked[code_hex] = _submit(directory, code_hex, f"portfolio-{method}/1", f"found by {method}",
                                             timeout_ms)["status"]
-            found.append({"seconds": seconds, "method": method, "cost": cost, "here": checked[code_hex]})
+            found.append({"seconds": now(), "reported_seconds": reported, "method": method, "cost": cost,
+                          "here": checked[code_hex]})
         elif kind == "record":
             (states if payload.get("schema") == statesearch.SCHEMA else records).append(payload)
         elif kind == "done":
-            outcomes[method] = dict(payload, seconds=seconds)
+            outcomes[method] = dict(payload, seconds=now(), reported_seconds=reported)
         else:
             raise ValueError(f"unknown worker report {kind!r}")
-        cost, code_hex = best_now(seconds, method)
+        cost, code_hex = best_now(method)
         if proof is not None or cost is None:
             return
         search = outcomes.get("search", {})
@@ -331,9 +356,9 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
             if exhausted is not None:
                 proof = {"kind": "state", "best": {"code_hex": code_hex, "cost": cost}, "record": exhausted}
         if proof is not None:
-            proof_seconds = seconds
+            proof_seconds = now()
 
-    stop = context.Event()
+    stop = _Flag(context)
     end = time.monotonic() + left_ms() / 1000
     with tempfile.TemporaryDirectory(prefix="zeno-portfolio-") as scratch:
         processes, readers = {}, {}
@@ -370,8 +395,8 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
             receive(end)
         finally:
             # Ask the workers to stop at their next check and give them one check's solver time to report and exit.
-            # A worker still running then is terminated; reading stays safe, because a partial report is buffered,
-            # never waited for.
+            # A worker still running then is terminated, and killed if it outlives that; reading stays safe, because
+            # a partial report is buffered, never waited for, and nothing a worker holds is waited on.
             stop.set()
             receive(time.monotonic() + timeout_ms / 1000)
             for name, process in processes.items():
@@ -380,6 +405,9 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
                 if process.is_alive():
                     terminated.append(name)
                     process.terminate()
+                    process.join(timeout=timeout_ms / 1000)
+                if process.is_alive():
+                    process.kill()
                 process.join()
             drained = time.monotonic() + DRAIN_SECONDS
             while not all(reader.closed for reader in readers.values()) and time.monotonic() < drained:
@@ -409,9 +437,11 @@ def replay_proof(problem: dict, proof: dict, timeout_ms: int = 10_000, deadline_
     """Re-establish a portfolio proof. Its program must recheck equivalent at its cost, and
     - realize: every record replays (one that skipped lengths as partial; each query gets at least the record's own
       `solver_ms`) and together they show nothing cheaper (`_covered`);
-    - search: a new session holding the program, searched again within `deadline_ms`, is complete at the same cost.
+    - search: a new session holding the program, searched again within `deadline_ms`, is complete at the same cost;
+    - state: the state-search record is at exactly the program's cost and explores again within `deadline_ms` to the
+      same layers (`statesearch.replay`).
     The outcome follows `realize.outcome`: an established failure wins over anything unsettled (a check or query that
-    ran out of time, or a search proof without `deadline_ms`), which wins over replayed."""
+    ran out of time, or a search or state proof without `deadline_ms`), which wins over replayed."""
     problem = session._validated(problem)
     failures, unsettled = [], []
     result = lambda: {"status": realize.outcome(failures, unsettled), "failures": failures, "unsettled": unsettled,
@@ -449,7 +479,6 @@ def replay_proof(problem: dict, proof: dict, timeout_ms: int = 10_000, deadline_
         if not _covered(problem, records, cost):  # empty only where nothing is cheaper anyway: zero instructions
             failures.append("the records do not cover every cheaper length")
     elif kind == "state":  # an exhausted state quotient at exactly the proof's cost bound
-        from . import statesearch
         record = proof.get("record")
         if not isinstance(record, dict) or record.get("bound") != cost[problem["objective"]]:
             failures.append("the state-search record is not at the proof's cost bound")

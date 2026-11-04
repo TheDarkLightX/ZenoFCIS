@@ -15,18 +15,24 @@ embedded in ZenoFCIS values.
   picks its next question, and asks only what could beat it: for the instruction objective one length at a time, for
   the byte objective below the best byte count; a question already running is not cancelled. On the full subtractor this gave a replayed minimality proof in 74 s, against 402 s
   before and 464 s for `realize` alone.
-- The machine-code portfolio's race is search, stochastic search and `realize`. Split search left it: in a held-out
+- The machine-code portfolio's race is search, stochastic search, `realize` and the state search. Split search left it: in a held-out
   study of 14 problems (42 runs) it was never the only finder of a best program nor the source of a proof before the
   race ended (full removal comparisons were not run); the `split-search` command remains. `realize` asks a length
   whose query ran out of solver time again with twice the time; the instruction objective skips settled lengths and
   the byte objective retries a whole bounded record. Each worker reports its checked programs, its `realize` records
   and its summary as length-prefixed JSON frames on its own pipe, which the race reads without ever blocking (a
-  worker that exits part-way through a report is listed in `interrupted`); the file polling is gone, `found` carries the time the worker's session recorded each
-  check and the session's verdict, and `realize_records` keeps every delivered record. At a proof or the deadline the
+  worker that exits part-way through a report is listed in `interrupted`); the file polling is gone. The race shares
+  the best cost and the stop flag with its workers in shared memory without a lock, so a worker that dies while
+  reading either cannot leave the race blocked (a synchronized value and event could; found by an independent
+  review), and a worker that outlives termination is killed. `found` carries the session's verdict, the worker's time
+  of each report and the race's time once it had checked it; `events` and `proof_seconds` use the race's clock, so a
+  proof is never dated before a report it needs (it could be, when reports arrived out of order; found by an
+  independent review). `realize_records` and `state_records` keep every delivered record. At a proof or the deadline the
   workers are asked to stop at their next check and given one check's solver time; a worker still running is
   terminated (`terminated`), and any worker that did not report done, alive or not, is named in `truncated`
   (`reports` is `complete` only when every worker reported done). A `realize` record keeps the solver time its queries had (`solver_ms`).
-  Replay checks every record field by field with exact types first, nested examples (with the problem's own argument counts and
+  Replay checks the decision-bearing fields of every record with exact types first (informational fields such as
+  times are not certified), nested examples (with the problem's own argument counts and
   regions, words of at most 20 digits) and canonical lowercase code hex included (a length labelled `false` or `0.0` had let a fabricated record replay; found by an independent
   review) and has one rule for every outcome: `failed` when
   something established contradicts the claim, including a decoded cost that differs even when the solver did not
@@ -40,7 +46,9 @@ embedded in ZenoFCIS values.
   already exhausted every shorter one). Workers send checked programs, `realize` records and summaries to the
   session, and the session sends back only its best cost. A
   `nothing_cheaper` result now carries its `proof`: the `realize` records that together cover every cheaper length,
-  or a complete search. `portfolio --proof-out FILE` writes it and `portfolio-replay` re-establishes it; `realize`
+  or a complete search. `portfolio --proof-out FILE` writes it and `portfolio-replay` re-establishes it (both keep the
+  8 MiB limit of `realize` records, as do `statesearch --out` and `--replay`; a proof over 64 KiB had been written but
+  refused by `portfolio-replay`, found by an independent review); `realize`
   replay takes a record with skipped lengths as one part of such a proof (`partial`). The result lists each
   improvement of the session's best (`events`), and `--seed` sets the stochastic chain's seed.
 - The concrete filters of search, split search and `realize` refute a candidate only for what the checker would

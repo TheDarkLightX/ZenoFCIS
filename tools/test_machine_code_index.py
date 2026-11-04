@@ -319,6 +319,46 @@ def interrupted_worker(name, problem, deadline_ms, timeout_ms, scratch, channel,
     os._exit(23)
 
 
+def lock_holding_worker(name, problem, deadline_ms, timeout_ms, scratch, channel, seed, best, stop):
+    """A race worker that takes every lock it finds in what the race shares with it, reports a checked program and
+    exits without releasing them (the sixth review's case)."""
+    import os
+    import time as clock
+    for shared in (best, stop):
+        if hasattr(shared, "get_lock"):  # a synchronized multiprocessing.Value
+            shared.get_lock().acquire()
+        if hasattr(shared, "_cond"):  # a multiprocessing.Event
+            shared._cond.acquire()
+    code = targets.encode_program(problem["target"], [])
+    verdict = session._checker(problem).check(problem, code, 10_000)
+    portfolio._send(channel.fileno(), ["program", name, [code.hex(), verdict["cost"]], clock.monotonic()])
+    os._exit(23)
+
+
+def reordered_worker(name, problem, deadline_ms, timeout_ms, scratch, channel, seed, best, stop):
+    """The sixth review's delivery order: realize stamps a genuine exclusion of length 0, then is delayed before
+    sending it; meanwhile search reports a genuinely checked one-instruction program."""
+    import time as clock
+    root = Path(scratch)
+    if name == "realize":
+        record = realize.realize(problem, 1, 10_000, deadline_ms=30_000, rules=True)
+        at = clock.monotonic()
+        (root / "record-ready").write_text("ready")
+        clock.sleep(1)
+        portfolio._send(channel.fileno(), ["record", name, record, at])
+        portfolio._send(channel.fileno(), ["done", name, {"status": record["status"]}, clock.monotonic()])
+        return
+    while not (root / "record-ready").exists():
+        clock.sleep(0.01)
+    (root / "p.json").write_bytes(model.canonical(problem))
+    session.open_session(root / "p.json", root / "s")
+    code = targets.encode_program(problem["target"], problem["grammar"])
+    verdict = portfolio._submit(root / "s", code.hex(), "test/1", "timing control", 10_000)
+    portfolio._send(channel.fileno(), ["program", name, [code.hex(), verdict["verification"]["cost"]],
+                                       clock.monotonic()])
+    portfolio._send(channel.fileno(), ["done", name, {"status": "checked-candidate"}, clock.monotonic()])
+
+
 class NestedShapes(unittest.TestCase):
     """The fourth review's cases: malformed nested examples, non-canonical hex, and every worker accounted for."""
     def setUp(self):
@@ -413,6 +453,74 @@ class NestedShapes(unittest.TestCase):
         race = result["stages"][-1]
         self.assertEqual((result["reports"], race["truncated"], race["interrupted"]), ("truncated", ["search"], ["search"]))
         self.assertLess(result["seconds"], 10)
+
+
+class SixthReview(unittest.TestCase):
+    """A worker that dies holding a lock cannot stall the race, a proof is timed when the race assembled it, and a
+    proof file the race writes is one the replay command reads."""
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix="zeno-review6-")
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+
+    def session_for(self, problem, name="s"):
+        (self.root / f"{name}.json").write_bytes(model.canonical(problem))
+        session.open_session(self.root / f"{name}.json", self.root / name)
+        return self.root / name
+
+    def test_a_worker_that_dies_holding_a_lock_does_not_stall_the_race(self):
+        import threading
+        directory, results = self.session_for(dict(IDENTITY, schema=profile2.SCHEMA)), []
+        with patch.object(portfolio, "METHODS", ("realize",)), patch.object(portfolio, "_method", lock_holding_worker):
+            race = threading.Thread(target=lambda: results.append(portfolio.portfolio(directory, 1_000, 100)),
+                                    daemon=True)
+            race.start()
+            race.join(timeout=30)
+        self.assertFalse(race.is_alive(), "the race waited on a lock a dead worker held")
+        result = results[0]
+        self.assertEqual((result["best_cost"]["instructions"], result["nothing_cheaper"], result["reports"]),
+                         (0, True, "truncated"))
+
+    def test_a_proof_is_timed_after_every_report_it_needs(self):
+        problem = {"schema": profile2.SCHEMA, "target": profile2.TARGETS[1], "inputs": ["x"],
+                   "outputs": [["not", X]], "grammar": [["xori", "a0", "a0", -1]], "max_instructions": 1,
+                   "objective": "instructions"}
+        directory = self.session_for(problem)
+        with patch.object(portfolio, "METHODS", ("search", "realize")), \
+                patch.object(portfolio, "_method", reordered_worker):
+            result = portfolio.portfolio(directory, 30_000, 10_000)
+        self.assertEqual((result["nothing_cheaper"], result["proof"]["kind"]), (True, "realize"))
+        (found,) = result["found"]
+        self.assertLessEqual(found["reported_seconds"], found["seconds"])
+        self.assertGreaterEqual(result["proof_seconds"], max([found["seconds"]] +
+                                                             [e["seconds"] for e in result["events"]]))
+        self.assertEqual(portfolio.replay_proof(problem, result["proof"], 10_000)["status"], "replayed")
+
+    def test_a_written_proof_is_one_the_replay_command_reads(self):
+        problem = dict(IDENTITY, schema=profile2.SCHEMA)
+        (self.root / "p.json").write_bytes(model.canonical(problem))
+        cost = session._checker(problem).check(problem, EMPTY, 10_000)["cost"]
+        # Over the 64 KiB JSON input limit, as a proof carrying many records can be; the note is not certified.
+        proof = {"kind": "realize", "best": {"code_hex": EMPTY.hex(), "cost": cost}, "records": [],
+                 "note": "x" * (model.MAX_JSON_BYTES + 1)}
+        raced = lambda *args, **kwargs: {"proof": proof, "status": "checked-candidate"}
+
+        def command(argv):
+            with redirect_stdout(io.StringIO()) as out:
+                code = main(argv)
+            return code, json.loads(out.getvalue())
+        race = ["portfolio", "--session", str(self.root / "s"), "--deadline-ms", "1000", "--proof-out"]
+        with patch.object(portfolio, "portfolio", raced):
+            self.assertEqual(command(race + [str(self.root / "proof.json")])[0], 0)
+            self.assertGreater((self.root / "proof.json").stat().st_size, model.MAX_JSON_BYTES)
+            with patch.object(realize, "MAX_RECORD_BYTES", model.MAX_JSON_BYTES):
+                code, refused = command(race + [str(self.root / "big.json")])
+        self.assertNotEqual(code, 0)
+        self.assertIn("RecordTooLarge", json.dumps(refused))
+        self.assertFalse((self.root / "big.json").exists())
+        code, replayed = command(["portfolio-replay", "--problem", str(self.root / "p.json"), "--proof",
+                                  str(self.root / "proof.json")])
+        self.assertEqual((code, replayed["status"]), (0, "replayed"), replayed)
 
 
 class Shutdown(unittest.TestCase):

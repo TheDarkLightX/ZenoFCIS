@@ -1923,20 +1923,22 @@ profile 4 report `not-indexed`.
 `python3 -B -m tools.machine_code.run portfolio --session DIR --deadline-ms N [--solver-ms N] [--dir LIBRARY ...]
 [--seed N] [--proof-out FILE]` submits the in-palette hits to the session, then races search,
 stochastic search (a Metropolis chain over palette programs scored on the session's concrete states, after STOKE;
-`--seed` is its seed) and `realize`, one process each on its own session copy. (Split search left the race after a
+`--seed` is its seed), `realize` and the state search (below), one process each on its own session copy. (Split search left the race after a
 held-out study in which it was never the only finder of a best program nor the source of a proof before the race
 ended; full removal comparisons were not run, and the `split-search` command remains.) With fewer processors than
 methods the operating system shares them; no method is stopped and started again. Each worker reports on its own pipe, as
 length-prefixed JSON frames that the race reads without ever blocking: each program once its session has recorded a
-check of it as equivalent, each `realize` record, and a final summary. A report is handled only when all of it has
+check of it as equivalent, each `realize` or state-search record, and a final summary. A report is handled only when all of it has
 arrived, and a worker's exit shows as the end of its pipe; a worker that exits part-way through a report is listed in
 `interrupted`.
-The session checks each reported program again. One number passes the other way: the session's best cost, seeded from
-the session's incumbent before the workers start, which `realize` reads each time it chooses its next question (a
-question already running is not cancelled). The methods also share the machine and stop together at a
+The session checks each reported program again. Two words pass the other way, in shared memory without a lock: the
+session's best cost, seeded from the session's incumbent before the workers start, which `realize` and the state
+search read each time they choose their next question (a question already running is not cancelled), and the stop
+flag. Only the race writes them, so a worker that dies while reading one leaves nothing held for the race to wait on,
+and a stale or torn read changes only what a worker asks next, never what a proof needs. The methods also share the machine and stop together at a
 proof, so a method's record inside the race approximates, but is not, a standalone run. At a proof or the deadline
 the workers are asked to stop at their next check and given one check's solver time to report and exit. A worker still
-running then is terminated (the race's `terminated` list). Any worker that did not report done, whether it died,
+running then is terminated, and killed if it outlives one more check's time (the race's `terminated` list). Any worker that did not report done, whether it died,
 was terminated, was interrupted or never got there, is named in `truncated`, and `reports` is then `truncated`
 instead of `complete`; its last reports may be lost, but waiting for them never blocks the race. For the instruction
 objective `realize` asks one length at a time from zero upward, only below the best cost known when it picks the
@@ -1945,7 +1947,9 @@ byte objective it asks below the best byte count, first looking for a program of
 retries a whole bounded record with more time. The doubling bounds the solver time allowed per query (query construction and checking are
 extra). Which lengths `realize` asks never changes what a proof needs. A proof
 may combine `realize`'s unrealizable lengths with a program another method found. The run ends around the deadline
-(preparation and checking can overrun it, so give unattended runs an outer limit) or at a proof.
+or at a proof. The race never waits on a partial report or on anything a worker holds, but its own checks of reported
+programs, each up to one solver time, and preparation can overrun the deadline, so give unattended runs an outer
+limit.
 
 `nothing_cheaper` holds only with a `proof`, of one of three kinds. A `state` proof is an exhausted state quotient
 (`python3 -B -m tools.machine_code.run statesearch --problem P.json --below COST [--deadline-ms N] [--max-states N]
@@ -1962,20 +1966,25 @@ unrealizable lengths together cover every length below the best program's instru
 or one record without skipped lengths that is unrealizable below its byte count (byte objective). A `search` proof is
 a search that exhausted the palette up to the length bound with no inconclusive check (its `complete` flag), ending
 at the best program's cost. `python3 -B -m tools.machine_code.run portfolio-replay --problem P.json --proof FILE
-[--solver-ms N] [--deadline-ms N]` re-establishes either. It rechecks the program, replays every record (a record that
+[--solver-ms N] [--deadline-ms N]` re-establishes any of the three. `portfolio --proof-out`, `statesearch --out` and
+`realize --out` refuse a file over 8 MiB, which is the limit their replay commands read (problems and other JSON
+inputs keep 64 KiB), so every file they write can be replayed. It rechecks the program, replays every record (a record that
 skipped lengths replays as `partial`, for the lengths it asked, and each record's queries get at least the solver time
-recorded with it as `solver_ms`) and checks their coverage, or searches again, which needs `--deadline-ms`. Every
-record is first checked field by field with exact types, nested examples included (a length must be an integer, not
+recorded with it as `solver_ms`) and checks their coverage, or searches or explores again, which needs `--deadline-ms`. The
+decision-bearing fields of every record and proof are first checked with exact types, nested examples included (a length must be an integer, not
 `false` or `0.0`; words are canonical decimal; code is canonical lowercase hex, also in the proof itself; at most 20 digits per
 word; every example has the problem's own argument count and regions); a malformed record or proof fails without
-being replayed, and so does a query that cannot be rebuilt. The outcome is `failed` when something established
+being replayed, and so does a query that cannot be rebuilt. Informational fields, such as elapsed times, are not
+certified. The outcome is `failed` when something established
 contradicts the proof (a decoded cost differs from the claimed one counts even if the solver did not answer),
 otherwise `inconclusive` when a check, query or search ran out of time (or a search proof has no deadline), otherwise
 `replayed`. For the instruction objective,
 nothing cheaper means no program with fewer instructions; ties in bytes are not decided. `found` lists each program report
-delivered, with the time the worker's session recorded the check (the session's own check comes later) and the
-session's verdict; `events` lists each improvement of the session's best; `realize_records` keeps every delivered
-`realize` record, with or without a proof.
+delivered, with the session's verdict, the worker's time of the report (`reported_seconds`) and the race's time once
+the session had checked it (`seconds`). `events` lists each improvement of the session's best and `proof_seconds` is
+when the race assembled the proof, both on the race's clock, so a proof is never timed before a report it needs
+(reports from different workers can arrive in another order than they were sent). `realize_records` and
+`state_records` keep every delivered record, with or without a proof.
 
 On 17 problems at 60 s each (four synthesis blocks and 13 library problems), search alone returned a checked program
 and an exhaustion marker for 13, and an earlier portfolio found the same 13, plus, with the index, the two

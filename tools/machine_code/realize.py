@@ -38,9 +38,11 @@ RULES_STATEMENT = ("no program of length {length} with {objective} cost below {b
 STATEMENT = ("no admitted program of length {length} with {objective} cost below {bound} exists "
              "under the stated model and palette")
 MAX_ROUNDS = 64
-# One byte limit for a record file, kept by `write_record` and `read_record` alike, so that every record `--out`
-# writes is one `--replay` reads. A partitioned record carries a query hash and examples for every subspace, so it can
-# outgrow the 64 KiB limit that a problem and every other JSON document `realize` reads keep (`model.MAX_JSON_BYTES`).
+# One byte limit for every file written to be replayed (a realize or state-search record, a portfolio proof), kept by
+# `write_record` and `read_record` alike, so that every file `--out` or `--proof-out` writes is one `--replay` or
+# `portfolio-replay` reads. A partitioned record carries a query hash and examples for every subspace, and a proof every
+# delivered record, so either can outgrow the 64 KiB limit that a problem and every other JSON input keep
+# (`model.MAX_JSON_BYTES`).
 MAX_RECORD_BYTES = 8 << 20
 
 
@@ -624,11 +626,12 @@ def _derived_status(statuses):
 
 
 def _too_large():
-    return f"RecordTooLarge: realize records are limited to {MAX_RECORD_BYTES} bytes"
+    return f"RecordTooLarge: records and proofs are limited to {MAX_RECORD_BYTES} bytes"
 
 
 def write_record(path, record):
-    """Write the record's canonical bytes to a new file; over the limit it is refused and nothing is written."""
+    """Write a record's or proof's canonical bytes to a new file; over the limit it is refused and nothing is
+    written."""
     from .session import _write
     data = canonical(record) + b"\n"
     if len(data) > MAX_RECORD_BYTES:
@@ -637,7 +640,7 @@ def write_record(path, record):
 
 
 def read_record(path):
-    """A record file for `replay`, read under the same limit `write_record` keeps."""
+    """A record or proof file for replay, read under the same limit `write_record` keeps."""
     if not path.is_symlink() and path.is_file() and path.stat().st_size > MAX_RECORD_BYTES:
         raise ValueError(_too_large())
     return read_json(path, MAX_RECORD_BYTES)
