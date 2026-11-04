@@ -12,20 +12,25 @@ from . import index, profile2, realize, session, verify2
 from .verify2 import FLAGS, REGISTERS, X86, _require, decode, machine_smt, require_defined_flag_reads, run_decoded
 from .model import SCHEMA as PROFILE1, canonical, family, is_v4, limits, positive, read_json
 from .targets import encode_program
+from .costs import VALUES as COSTS
+from .profile_bounds import WORD_BITS
 
 SCHEMA = "zeno-fcis/machine-rewrite/1"
 STORE = "zeno-fcis/machine-rewrites/1"
-LIMIT = 64  # rules, donor windows, equality queries and proposals per invocation
-WINDOW = 4
-SOURCE_LIMIT = 16
-STORE_BYTES = 1 << 20
+LIMIT = COSTS["REWRITE_ITEMS"]
+WINDOW = COSTS["REWRITE_WINDOW"]
+SOURCE_LIMIT = COSTS["REWRITE_SOURCES"]
+STORE_BYTES = COSTS["REWRITE_BYTES"]
+# Version-1 rule provenance is bounded at creation and independent replay.
+# This is part of the existing rule format, not a search or machine word cost.
+ORIGIN_CHARS = 256
 DEFAULT_LIBRARY = Path(__file__).resolve().parents[2] / "test-data/machine-code/kernels"
 PROOF_FIELDS = {"schema", "status", "target", "before_sha256", "after_sha256", "costs", "preconditions",
                 "registers", "flags", "checker_sources", "query_sha256", "z3_version", "authority"}
 
 
 
-def check_sequences(target, before, after, timeout_ms=1000):
+def check_sequences(target, before, after, timeout_ms=COSTS["SOLVER_MS"]):
     """Compare two decoded sequences on every register and modelled flag, with all entry flags defined.
 
     Both functions include their canonical return, whose control/ABI effects remain outside this model. Equal
@@ -58,7 +63,7 @@ def check_sequences(target, before, after, timeout_ms=1000):
         import z3 as z
         details["z3_version"] = z.get_version_string()
         context = z.Context()
-        registers = {n: z.BitVec("rewrite_" + n, 64, ctx=context) for n in REGISTERS[target]}
+        registers = {n: z.BitVec("rewrite_" + n, WORD_BITS, ctx=context) for n in REGISTERS[target]}
         flags = {n: z.Bool("rewrite_" + n, ctx=context) for n in FLAGS} if target == X86 else {}
         a, af = machine_smt(z, target, first, registers, flags, context)
         b, bf = machine_smt(z, target, second, registers, flags, context)
@@ -96,7 +101,7 @@ def _target(problem):
     return problem["target"].rsplit("/", 1)[0] + "/2"
 
 
-def prove(target, before, after, objective, timeout_ms=1000, origin="supplied sequences"):
+def prove(target, before, after, objective, timeout_ms=COSTS["SOLVER_MS"], origin="supplied sequences"):
     """A rule only for a strict improvement proved equal by the independent checker, else None."""
     if objective not in ("bytes", "instructions"):
         raise ValueError("unknown rewrite objective")
@@ -104,7 +109,7 @@ def prove(target, before, after, objective, timeout_ms=1000, origin="supplied se
     if proof["status"] != "equivalent" or proof["costs"]["after"][objective] >= proof["costs"]["before"][objective]:
         return None
     return {"schema": SCHEMA, "target": target, "objective": objective, "before_hex": before.hex(),
-            "after_hex": after.hex(), "proof": proof, "origin": origin[:256]}
+            "after_hex": after.hex(), "proof": proof, "origin": origin[:ORIGIN_CHARS]}
 
 
 def _stored(value):
@@ -114,7 +119,7 @@ def _stored(value):
     return value["rules"]
 
 
-def replay(value, timeout_ms=1000):
+def replay(value, timeout_ms=COSTS["SOLVER_MS"]):
     """Rebuild every equality obligation. Established metadata or semantic failures outrank solver uncertainty."""
     failures, unsettled = [], []
     result = lambda: {"status": realize.outcome(failures, unsettled), "failures": failures,
@@ -136,7 +141,7 @@ def replay(value, timeout_ms=1000):
             or not all(realize.canonical_hex(value[key]) for key in ("before_hex", "after_hex"))
             or not isinstance(value["proof"], dict) or set(value["proof"]) != PROOF_FIELDS
             or value["proof"].get("status") != "equivalent" or type(value["origin"]) is not str
-            or len(value["origin"]) > 256):
+            or len(value["origin"]) > ORIGIN_CHARS):
         failures.append("malformed rewrite rule or proof")
         return result()
     fresh = check_sequences(value["target"], bytes.fromhex(value["before_hex"]),
@@ -166,7 +171,7 @@ def _sources(directory, problem, events, directories, donor_sessions):
         p, _, history = session._load(donor)
         for event in reversed(history):
             if event["status"] == "equivalent":
-                yield p, session._code(donor / f"{event['sequence']:04d}.bin", limits(p)), str(donor)[:200]
+                yield p, session._code(donor / f"{event['sequence']:04d}.bin", limits(p)), str(donor)[:COSTS["NOTE_CHARS"]]
     for path, entry in index.entries(directories):
         p = session._validated(entry["problem"])
         yield p, bytes.fromhex(entry["code_hex"]), str(path)
@@ -192,6 +197,8 @@ def _fingerprint(target, code):
 
 def mine(problem, checked, timeout_ms, deadline, existing=(), max_queries=LIMIT):
     """Candidate windows from checked donors; cheaper windows, palette forms and the empty sequence are RHSs."""
+    positive(timeout_ms, "solver timeout")
+    positive(max_queries, "rewrite queries")
     target, objective, bound = _target(problem), problem["objective"], limits(problem)
     palette = {tuple(f) for f in problem["grammar"]}
     windows = {}
@@ -246,7 +253,8 @@ def proposals(problem, code, rules, deadline):
             defined = (defined | set(written)) - set(undefined)
 
 
-def improve(directory, directories=(), donor_sessions=(), timeout_ms=1000, deadline_ms=5000):
+def improve(directory, directories=(), donor_sessions=(), timeout_ms=COSTS["SOLVER_MS"],
+            deadline_ms=COSTS["SEARCH_DEADLINE_MS"]):
     """Mine, retain and apply rules to this session's incumbent. Every candidate uses the ordinary record/check path."""
     positive(timeout_ms, "solver timeout")
     positive(deadline_ms, "deadline")
@@ -286,7 +294,8 @@ def improve(directory, directories=(), donor_sessions=(), timeout_ms=1000, deadl
                 queries += count
                 if any(proposals(problem, incumbent[3], rules + mined, deadline)):
                     break
-        rules = (rules + mined)[-LIMIT:]
+        rules += mined
+        rules = rules[max(0, len(rules) - LIMIT):]
         session._replace(path, {"schema": STORE, "rules": rules}, STORE_BYTES)
         before, code, submitted, seen = incumbent[2]["verification"]["cost"], incumbent[3], [], set()
         while len(submitted) < LIMIT and time.monotonic() < deadline:
