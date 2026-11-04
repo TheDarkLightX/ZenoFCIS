@@ -7,6 +7,9 @@ use core::fmt::Write;
 use zeno_fcis_codec::{CommitmentHasher, Hash32};
 use zeno_fcis_crypto::RustCryptoSha256;
 
+mod haskell;
+pub use haskell::HaskellEmitter;
+
 /// Stable target identity. Languages are an extension seam, not a core enum.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct TargetId {

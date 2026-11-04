@@ -165,6 +165,12 @@ embedded in ZenoFCIS values.
   Search and split search now keep the seed states plus the 64 most recent
   counterexample states by default, as the session filter does; this changes only how
   many candidates reach the checker.
+- Add a base-only Haskell decision-program adapter and `synth run`, `discover`
+  and `verify` support for `--target haskell`. Generated source evaluates every
+  node in order, checks i128 arithmetic, and reports the first failing node.
+  The offline GHC differential gate covers the door and selector fixtures,
+  integer boundaries and three planted faults; missing GHC is a skip, never
+  passing conformance. Emission grants no evidence or runtime authority.
 - Add the experimental [catalogue workbench](docs/CATALOGUE_WORKBENCH_28.md)
   (`tools/catalogue_workbench/`): ZAL-routed bounded composition search for
   four registered finite goals, independent whole-domain checking, pruning

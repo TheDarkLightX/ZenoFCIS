@@ -2,7 +2,7 @@
 #![allow(clippy::unwrap_used)]
 
 use zeno_fcis_synthesis::finite::emit::{
-    JavaScriptEmitter, PythonEmitter, RustEmitter, TargetEmitter,
+    HaskellEmitter, JavaScriptEmitter, PythonEmitter, RustEmitter, TargetEmitter,
 };
 use zeno_fcis_synthesis::finite::{
     Budget, Case, Contract, Domain, Error, Op, Outcome, Program, Sketch, Slot, Witness, synthesize,
@@ -605,12 +605,23 @@ fn language_adapters_keep_distinct_identities_extensions_and_stated_abis() {
     assert!(JavaScriptEmitter.abi().contains("primitive string"));
     // A copied adapter that kept another emitter's identity, extension, or ABI
     // would let one target's conformance evidence stand in for another's.
-    let adapters: [&dyn TargetEmitter; 3] = [&RustEmitter, &PythonEmitter, &JavaScriptEmitter];
+    assert_eq!(HaskellEmitter.target().extension, "hs");
+    assert!(HaskellEmitter.abi().contains("first failing node"));
+    let adapters: [&dyn TargetEmitter; 4] = [
+        &RustEmitter,
+        &PythonEmitter,
+        &JavaScriptEmitter,
+        &HaskellEmitter,
+    ];
     for (position, left) in adapters.iter().enumerate() {
         assert_eq!(
             left.target().revision,
-            3,
-            "i128 arithmetic adapter revision"
+            if left.target().language == "haskell" {
+                1
+            } else {
+                3
+            },
+            "adapter revision"
         );
         let identity = left.identity();
         assert_eq!(identity, left.identity(), "identity must be stable");

@@ -128,6 +128,11 @@ fn discovery_has_distinct_language_adapters_and_missing_tools_stay_unknown() {
     assert_eq!(python.emitter.target().language, "python");
     let javascript = target("javascript").unwrap();
     assert_eq!(javascript.emitter.target().extension, "mjs");
+    let haskell = target("haskell").unwrap();
+    assert_eq!(haskell.emitter.target().extension, "hs");
+    assert!(haskell.emitter.abi().contains("Either Refusal [Integer]"));
+    assert!(haskell.runner.tool_requirement().contains("GHC"));
+    assert!(haskell.runner.invocation().contains("-package base"));
     // Discovery must state the exact call and harness, never a bare language.
     assert!(javascript.emitter.abi().contains("primitive string"));
     assert!(javascript.runner.tool_requirement().contains("Node.js 22"));
@@ -144,7 +149,7 @@ fn discovery_has_distinct_language_adapters_and_missing_tools_stay_unknown() {
             && registered.runner.invocation().contains(&harness);
         assert!(stated, "{} publishes no usable harness", id.language);
     }
-    for adapter in [python, javascript] {
+    for adapter in [python, javascript, haskell] {
         let language = adapter.emitter.target().language;
         let Err(failure) =
             adapter
