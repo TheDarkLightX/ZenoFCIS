@@ -367,7 +367,7 @@ fn app_factory_journey() {
 
 #[test]
 fn file_receiver_deduplicates_across_reopen_and_keeps_collisions_unknown() {
-    use zeno_fcis_shell::effects::port::{Delivery, Fault, Sent};
+    use zeno_fcis_shell::effects::port::{Code, Delivery, Fault, Sent};
     use zeno_fcis_shell_sqlite::effects::production::Transport;
     let root = std::env::temp_dir().join(format!("app-receiver-{}", std::process::id()));
     ok(std::fs::create_dir(&root));
@@ -1221,7 +1221,7 @@ fn original_command(body: &[u8]) -> String {
 #[test]
 fn program_connector_acknowledges_only_success() {
     use application::app::ProgramConnector;
-    use zeno_fcis_shell::effects::port::{Delivery, Fault, Sent};
+    use zeno_fcis_shell::effects::port::{Code, Delivery, Fault, Sent};
     use zeno_fcis_shell_sqlite::effects::production::Transport;
     let root = std::env::temp_dir().join(format!("app-connector-{}", std::process::id()));
     ok(std::fs::create_dir(&root));
@@ -2047,7 +2047,7 @@ fn preview_uses_the_latest_committed_head() {
 
 #[test]
 fn committed_reply_marks_pending_delivery() {
-    use zeno_fcis_shell::effects::port::{Delivery, Fault, Sent};
+    use zeno_fcis_shell::effects::port::{Code, Delivery, Fault, Sent};
     use zeno_fcis_shell_sqlite::effects::production::Transport;
     struct Unavailable;
     impl Transport for Unavailable {
@@ -2168,4 +2168,101 @@ fn committed_reply_marks_pending_delivery() {
             "pending delivery not reported"
         );
     }
+}
+
+#[test]
+fn effect_delivery_fail_unknown_restart_and_deduplication() {
+    use zeno_fcis_shell::effects::port::{Code, Delivery, Fault, Sent};
+    use zeno_fcis_shell_sqlite::effects::production::Transport;
+    let fixture: Value = ok(serde_json::from_slice(include_bytes!(
+        "../app-checks/journey.json"
+    )));
+    let Some(step_index) = fixture["effect_retry_step"].as_u64() else {
+        return;
+    };
+    let step = &fixture["steps"][step_index as usize];
+    struct Receiver {
+        file: FileReceiver,
+        phase: u8,
+    }
+    impl Transport for Receiver {
+        fn send(&mut self, delivery: &Delivery) -> Sent {
+            if self.phase == 0 {
+                return Sent::NotSent(Code::Delivery);
+            }
+            let sent = self.file.send(delivery);
+            if self.phase == 1 {
+                Sent::Unknown(Fault::Io)
+            } else {
+                sent
+            }
+        }
+    }
+    let root = std::env::temp_dir().join(format!("effect-restart-{}", std::process::id()));
+    ok(std::fs::create_dir(&root));
+    let path = root.join("app.sqlite");
+    let receiver = root.join("receiver");
+    ok(application::init(&path));
+    let contract = v2_contract::Contract::new();
+    let descriptor = contract.descriptor();
+    let catalog = ok(v2_contract::checked_catalog(&descriptor));
+    let catalogs = [&catalog];
+    let lineage = ok(Lineage::bind(&catalogs, &[]));
+    let authority = &lineage.authorities()[0];
+    let mut input = ok(application::genesis_numbers());
+    input.extend(step["command"].as_array().unwrap().iter().map(scalar));
+    input.extend(step["context"].as_array().unwrap().iter().map(scalar));
+    let frames = ok(application::wire(&descriptor, &input));
+    let principal = Hash32::new([7; 32]);
+    let identity = RustCryptoSha256::hash(authority.identity());
+    let original = encode_command(identity, Hash32::new([77; 32]), 0, &frames[1]);
+    let mut packet = Value::Null;
+    for phase in 0..3 {
+        let production = ok(Production::open_exclusive(
+            &path,
+            &lineage,
+            1,
+            Receiver {
+                file: ok(FileReceiver::new(&receiver)),
+                phase,
+            },
+            Some(Clock::default()),
+        ));
+        let store = production.store();
+        let app = ok(Application::new(
+            &lineage, production, store, &path, principal, &frames[2],
+        ));
+        let config = ok(Config::new(
+            [0xab; 32],
+            principal,
+            identity,
+            "http://localhost".into(),
+            Duration::from_secs(10),
+        ));
+        let mut server = Server::new(config, app, Sink::default());
+        let (status, bytes) = exchange(&mut server, "/command", &original);
+        assert_eq!(status, 200);
+        let result: Value = ok(serde_json::from_slice(&bytes));
+        if phase == 0 {
+            packet = result["packet"].clone();
+        } else {
+            assert_eq!(result["packet"], packet, "retry changed committed packet");
+        }
+        let (status, bytes) = exchange(&mut server, "/state", &[]);
+        assert_eq!(status, 200);
+        let state: Value = ok(serde_json::from_slice(&bytes));
+        assert_eq!(state["revision"], "1", "retry committed a second decision");
+        assert_eq!(
+            state["pending"],
+            if phase == 2 { "0" } else { "2" },
+            "uncertain send lost pending delivery"
+        );
+        assert_eq!(
+            received(&receiver),
+            if phase == 0 { 0 } else { 2 },
+            "receiver did not deduplicate original IDs"
+        );
+        drop(server);
+    }
+    ok(std::fs::remove_dir_all(root));
 }

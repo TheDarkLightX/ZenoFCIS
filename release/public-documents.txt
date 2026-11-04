@@ -524,3 +524,4 @@ test-data/machine-code/rv64i-ports/README.md
 tools/catalogue_workbench/known_recipe_examples/README.md
 test-data/machine-code/performance/2026-10-31-shared-cloud-vm/summary.md
 docs/zal/ONTOLOGY_READINGS.md
+examples/zal-apps/refund/README.md

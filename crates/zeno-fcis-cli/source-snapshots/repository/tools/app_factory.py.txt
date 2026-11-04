@@ -24,7 +24,9 @@ def refusal(error):
     if not getattr(error, "stderr", None) and getattr(error, "stdout", None):
         try:
             report = json.loads(error.stdout)
-            details = report.get("reason") or f"AppContractLaws:{report.get('status', 'refused')}"
+            problem = report.get("error")
+            details = (f"{problem.get('place', 'contract')}: {problem.get('message', 'refused')}"
+                       if isinstance(problem, dict) else report.get("reason") or f"AppContractLaws:{report.get('status', 'refused')}")
         except (ValueError, TypeError, AttributeError):
             pass
     if isinstance(details, bytes):

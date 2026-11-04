@@ -85,6 +85,9 @@ def syntax_mismatch(source, syntax):
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ["effect-app"]:
+        from app_effects import main as effect_main
+        return effect_main(argv[1:])
     if argv[:1] == ["word-kernel"]:
         from word_kernel import main as word_kernel_main
         return word_kernel_main(argv[1:])

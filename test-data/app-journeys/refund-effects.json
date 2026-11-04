@@ -1,0 +1,109 @@
+{
+  "steps": [
+    {
+      "command": [
+        "120",
+        "2"
+      ],
+      "context": [
+        "0"
+      ],
+      "class": "Reject",
+      "reason": "200",
+      "state": [
+        "152",
+        "0"
+      ],
+      "party": "visitor"
+    },
+    {
+      "command": [
+        "120",
+        "2"
+      ],
+      "context": [
+        "1"
+      ],
+      "class": "Accept",
+      "post": [
+        "150",
+        "2"
+      ],
+      "state": [
+        "150",
+        "2"
+      ],
+      "party": "desk"
+    },
+    {
+      "command": [
+        "120",
+        "2"
+      ],
+      "context": [
+        "1"
+      ],
+      "class": "Reject",
+      "reason": "201",
+      "state": [
+        "150",
+        "2"
+      ],
+      "party": "desk"
+    },
+    {
+      "command": [
+        "121",
+        "1"
+      ],
+      "context": [
+        "1"
+      ],
+      "class": "Accept",
+      "post": [
+        "152",
+        "0"
+      ],
+      "state": [
+        "152",
+        "0"
+      ],
+      "party": "desk"
+    },
+    {
+      "command": [
+        "120",
+        "3"
+      ],
+      "context": [
+        "1"
+      ],
+      "class": "Accept",
+      "post": [
+        "150",
+        "3"
+      ],
+      "state": [
+        "150",
+        "3"
+      ],
+      "party": "desk"
+    }
+  ],
+  "deliveries": 4,
+  "effect_retry_step": 1,
+  "parties": [
+    {
+      "name": "desk",
+      "context": [
+        "1"
+      ]
+    },
+    {
+      "name": "visitor",
+      "context": [
+        "0"
+      ]
+    }
+  ]
+}

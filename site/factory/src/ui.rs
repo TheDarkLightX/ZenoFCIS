@@ -180,6 +180,7 @@ pub fn describe(source: &Value) -> Result<Value> {
             })
             .collect();
         let mut descriptor = json!({"fields":fields,"reasons":d.notes.reasons.iter().map(|(id,(name,_))| json!({"id":id.to_string(),"name":name})).collect::<Vec<_>>(),"domain":domain::domain_size(positions).map(|v|v.to_string()),"enablement":enablement_hole()?});
+        descriptor["channels"]=json!(authority.descriptor().channels.iter().map(|ch|json!({"id":ch.id.to_string(),"fields":ch.payload.iter().map(|f|f.field.to_string()).collect::<Vec<_>>()})).collect::<Vec<_>>());
         if let Some(tables) = fixed_tables(
             source["project"].as_str().ok_or("UiMissingProject")?,
             positions,
@@ -188,6 +189,25 @@ pub fn describe(source: &Value) -> Result<Value> {
         }
         Ok(descriptor)
     })
+}
+
+fn delivery_text(atom: c::Atom<'_>) -> Option<String> {
+    match atom {
+        c::Atom::Text(bytes) => std::str::from_utf8(bytes).ok().map(str::to_owned),
+        c::Atom::Bool(value) => Some(u8::from(value).to_string()),
+        c::Atom::I128(value) => Some(value.to_string()),
+        c::Atom::U128(value) => Some(value.to_string()),
+        c::Atom::Enum { variant, .. } | c::Atom::Sum { variant, .. } => Some(variant.to_string()),
+        c::Atom::Bytes(bytes) => Some(bytes.iter().map(|b| format!("{b:02x}")).collect()),
+        _ => None,
+    }
+}
+fn delivery_preview(candidate: &c::Candidate<'_>) -> Option<Vec<Value>> {
+    candidate.outbox().iter().map(|d|Some(json!({
+        "ordinal":d.ordinal.to_string(),"channel":d.channel.to_string(),
+        "destination":delivery_text(d.destination)?,"idempotency":delivery_text(d.idempotency)?,
+        "payload":d.payload.iter().map(|f|Some(json!({"field":f.id.to_string(),"value":delivery_text(f.value)?}))).collect::<Option<Vec<_>>>()?
+    }))).collect()
 }
 
 /// Recompiles and revalidates the exact submitted tuple. No cached decision is authoritative.
@@ -203,9 +223,11 @@ pub fn decide(source: &Value, input: &Value) -> Result<Value> {
             context: &frames[2],
         });
         let Ok(candidate) = report.result() else {
-            return Ok(
-                json!({"input":input,"class":"Refused","reason":null,"post":[],"checked":"1","total":"1"}),
-            );
+            let mut reply = json!({"input":input,"class":"Refused","reason":null,"post":[],"checked":"1","total":"1"});
+            if !authority.descriptor().channels.is_empty() {
+                reply["outbox"] = json!([]);
+            }
+            return Ok(reply);
         };
         let post = if format!("{:?}", candidate.class()) == "Reject" {
             Vec::new()
@@ -223,9 +245,12 @@ pub fn decide(source: &Value, input: &Value) -> Result<Value> {
                 })
                 .collect::<Result<Vec<_>>>()?
         };
-        Ok(
-            json!({"input":input,"class":format!("{:?}",candidate.class()),"reason":candidate.reason().map(|v|v.to_string()),"post":post,"checked":"1","total":"1"}),
-        )
+        let mut reply = json!({"input":input,"class":format!("{:?}",candidate.class()),"reason":candidate.reason().map(|v|v.to_string()),"post":post,"checked":"1","total":"1"});
+        if !authority.descriptor().channels.is_empty() {
+            reply["outbox"] =
+                json!(delivery_preview(candidate).ok_or("UiUnsupportedDeliveryValue")?);
+        }
+        Ok(reply)
     })
 }
 
