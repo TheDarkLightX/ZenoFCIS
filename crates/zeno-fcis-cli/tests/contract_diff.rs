@@ -415,7 +415,6 @@ fn describe_declares_contract_diff_effects() {
         arguments,
         [
             "auxiliary_file_bytes",
-            "checker_executable_bytes",
             "collection_snapshot_bytes",
             "collection_snapshots",
             "containment_backend",

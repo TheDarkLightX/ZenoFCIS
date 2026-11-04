@@ -10,8 +10,6 @@ pub(crate) const DEFAULT_FILE_BYTES: u64 = 65_536;
 pub(crate) const DEFAULT_TUPLES: u64 = zeno_fcis_loop_doors::subject::DEFAULT_MAX_TUPLES;
 /// Legacy preparation cost for advisory rows and explicit migration maps.
 pub(crate) const DEFAULT_PREPARATION_ITEMS: u64 = 65_536;
-/// Original whole executable snapshot allowance; debug builds can exceed it.
-pub(crate) const DEFAULT_CHECKER_EXECUTABLE_BYTES: u64 = 128 << 20;
 
 #[derive(Args, Clone, Copy, Debug)]
 pub(crate) struct InputLimits {
@@ -48,9 +46,6 @@ pub(crate) struct InputLimits {
     /// Minimum text destination length enumerated by delivery review.
     #[arg(long, global = true, default_value_t = std::num::NonZeroU32::new(DEFAULT_FILE_BYTES as u32).unwrap())]
     pub(crate) destination_bytes: std::num::NonZeroU32,
-    /// Bytes read to bind the current checker executable; larger debug builds may need more.
-    #[arg(long, global = true, default_value_t = std::num::NonZeroU64::new(DEFAULT_CHECKER_EXECUTABLE_BYTES).unwrap())]
-    pub(crate) checker_executable_bytes: std::num::NonZeroU64,
 }
 
 impl Default for InputLimits {
@@ -80,8 +75,6 @@ impl Default for InputLimits {
             .unwrap(),
             auxiliary_file_bytes: std::num::NonZeroUsize::new(DEFAULT_FILE_BYTES as usize).unwrap(),
             destination_bytes: std::num::NonZeroU32::new(DEFAULT_FILE_BYTES as u32).unwrap(),
-            checker_executable_bytes: std::num::NonZeroU64::new(DEFAULT_CHECKER_EXECUTABLE_BYTES)
-                .unwrap(),
         }
     }
 }
@@ -156,7 +149,6 @@ mod tests {
             "--collection-snapshot-bytes",
             "--auxiliary-file-bytes",
             "--destination-bytes",
-            "--checker-executable-bytes",
         ] {
             assert!(
                 crate::Cli::try_parse_from([

@@ -491,8 +491,13 @@ schema is `zeno-fcis/macro-receipt/1`; existing functional receipts keep their f
 
 `transform discover --program A.zcve --program B.zcve --out NEWDIR` proposes the
 three reviewed ordered definitions, checks each package, and writes originals,
-packages, receipts and a manifest. Discovery accepts at most 16 programs and
-1,000,000 opcode/operand work units. It searches contiguous windows of two to
+packages, receipts and a manifest. Discovery defaults to 16 programs (the
+original development corpus) and 1,000,000 opcode/operand work units. Select
+any positive `--max-programs` and `--work-units`; these are caller storage/work
+costs, with no hidden ceiling at their defaults. An empty or oversized manifest
+refuses before program intake. Work exhaustion returns no partial packages.
+The library API is `macros::discover_with_program_limit`; `discover` retains the
+default corpus allowance. Discovery searches contiguous windows of two to
 eight instructions and orders ties deterministically. The example library is
 in [checked-abstractions](../examples/checked-abstractions/README.md).
 
@@ -501,7 +506,12 @@ nodes and 64 KiB of canonical bytes. Packages have at most eight entries, four
 parameters and four results per entry, 256 surface instructions, 64 KiB of
 JSON, parser depth 16 and 8,192 tokens. Body references name parameters first,
 then earlier locals; surface references are `[instruction, port]`. There is no
-nesting. Integer constants and domain bounds use canonical decimal strings. The
+nesting. Entry names contain at most 80 ASCII bytes and entries carry one to
+four successful diagnostic witnesses. Receipts are limited to 256 KiB at both
+creation and replay. These are the existing version-1 format/admission limits,
+not discovery costs or claims of optimality. Raising discovery costs does not
+raise them; a reviewed format change and fresh replay qualification are required.
+Integer constants and domain bounds use canonical decimal strings. The
 precondition is the conjunction of parameter domains. Inputs and constants
 provide ranges, selection joins them, and arithmetic yields the full integer
 range. An unproved premise refuses. Entry result domains must be full scalar

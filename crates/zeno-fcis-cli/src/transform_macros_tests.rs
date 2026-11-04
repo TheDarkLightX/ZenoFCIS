@@ -314,17 +314,17 @@ fn development() -> Vec<(String, Vec<u8>)> {
 #[test]
 fn macro_discovery_and_preservation() {
     use std::io::Write;
-    use zeno_fcis_program_search::macros::{MAX_WORK, discover};
+    use zeno_fcis_program_search::macros::{DEFAULT_MAX_WORK, discover};
     let started = std::time::Instant::now();
     let inputs = development();
     let sources = inputs
         .iter()
         .map(|(_, b)| (b.as_slice(), sha256_hex(b)))
         .collect::<Vec<_>>();
-    let discovery = discover(&sources, MAX_WORK).unwrap();
+    let discovery = discover(&sources, DEFAULT_MAX_WORK).unwrap();
     let discovery_time = started.elapsed();
     assert!(discovery_time < std::time::Duration::from_secs(60));
-    let again = discover(&sources, MAX_WORK).unwrap();
+    let again = discover(&sources, DEFAULT_MAX_WORK).unwrap();
     assert_eq!(discovery.packages, again.packages);
     assert_eq!(discovery.work, again.work);
     assert!(discover(&sources, 1).is_err());
@@ -579,6 +579,45 @@ fn macro_command_check_replay_and_exclusive_input() {
             "p",
             "--macro-package",
             "p"
+        ])
+        .is_ok()
+    );
+}
+
+#[test]
+fn macro_discovery_cost_options_are_positive_and_can_exceed_the_defaults() {
+    use clap::Parser;
+    for option in ["--max-programs", "--work-units"] {
+        for value in ["0", "-1"] {
+            assert!(
+                crate::Cli::try_parse_from([
+                    "zeno-fcis",
+                    "transform",
+                    "discover",
+                    "--program",
+                    "unused.zcve",
+                    "--out",
+                    "unused",
+                    option,
+                    value,
+                ])
+                .is_err()
+            );
+        }
+    }
+    assert!(
+        crate::Cli::try_parse_from([
+            "zeno-fcis",
+            "transform",
+            "discover",
+            "--program",
+            "unused.zcve",
+            "--out",
+            "unused",
+            "--max-programs",
+            "64",
+            "--work-units",
+            "4000000",
         ])
         .is_ok()
     );

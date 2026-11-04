@@ -10,19 +10,25 @@ use alloc::{
 use zeno_fcis_synthesis::finite::checked_macros::{self as kernel, *};
 use zeno_fcis_synthesis::finite::{Domain, PROFILE};
 
-/// The development-sized input manifest bounds retained candidate storage.
-pub const MAX_PROGRAMS: usize = 16;
-/// Registered work ceiling: one unit per visited opcode or operand.
-pub const MAX_WORK: u64 = 1_000_000;
+/// Default retained discovery corpus: the original sixteen development programs.
+/// Caller cost, not a package or proof bound; use `discover_with_program_limit` to change it.
+pub const DEFAULT_MAX_PROGRAMS: usize = 16;
+/// Default opcode/operand visits for that corpus. Any positive work budget is admitted;
+/// exhaustion returns Work without a partial package or acceptance claim.
+pub const DEFAULT_MAX_WORK: u64 = 1_000_000;
+/// Compatibility name for the default corpus allowance, not a format bound.
+pub use DEFAULT_MAX_PROGRAMS as MAX_PROGRAMS;
+/// Compatibility name for the default work allowance, not a hard upper ceiling.
+pub use DEFAULT_MAX_WORK as MAX_WORK;
 /// The reviewed library ships these three coherent operations, not arbitrary bundles.
 const CURATED_ENTRIES: usize = 3;
-/// Reuse in distinct programs is required to pay a definition's authoring cost.
+/// Cross-program reuse means at least two distinct programs; this is the discovery criterion.
 const MIN_PROGRAMS: usize = 2;
 
 /// A bounded proposal run either completes or returns a reason, never partial output.
 #[derive(Debug, Eq, PartialEq)]
 pub enum Stop {
-    /// Manifest or work setting exceeds this discovery profile.
+    /// Empty manifest, nonpositive cost, or caller-selected program count exceeded.
     Limit,
     /// A program does not belong to the supported scalar profile.
     Program,
@@ -203,7 +209,17 @@ fn distinct(rows: &[Occurrence]) -> usize {
 /// ordering breaks score ties; program and node order break occurrence ties.
 /// Identities are supplied only for provenance; the checker compares the bytes.
 pub fn discover(originals: &[(&[u8], String)], limit: u64) -> Result<Discovery, Stop> {
-    if originals.is_empty() || originals.len() > MAX_PROGRAMS || limit == 0 || limit > MAX_WORK {
+    discover_with_program_limit(originals, limit, DEFAULT_MAX_PROGRAMS)
+}
+
+/// Discover with explicit positive storage and work costs. Package admission
+/// and exact expansion remain governed by the unchanged version-1 checker.
+pub fn discover_with_program_limit(
+    originals: &[(&[u8], String)],
+    limit: u64,
+    max_programs: usize,
+) -> Result<Discovery, Stop> {
+    if originals.is_empty() || max_programs == 0 || originals.len() > max_programs || limit == 0 {
         return Err(Stop::Limit);
     }
     let mut work = Work { used: 0, limit };
@@ -408,4 +424,60 @@ pub fn discover(originals: &[(&[u8], String)], limit: u64) -> Result<Discovery, 
         uses,
         programs: reuse,
     })
+}
+
+#[cfg(test)]
+mod cost_tests {
+    use super::*;
+    use zeno_fcis_codec::CanonicalEncode;
+    use zeno_fcis_synthesis::finite::{Op, Program};
+
+    fn source() -> Vec<u8> {
+        Program::try_new(vec![], vec![Domain::Bool], vec![Op::Bool(true)], vec![0])
+            .unwrap()
+            .value()
+            .unwrap()
+            .canonical_bytes()
+            .unwrap()
+    }
+
+    #[test]
+    fn positive_costs_refuse_before_program_intake_and_work_exhaustion_is_closed() {
+        let bad = [(&b"malformed"[..], String::new())];
+        for (work, programs) in [(0, 1), (1, 0)] {
+            assert!(matches!(
+                discover_with_program_limit(&bad, work, programs),
+                Err(Stop::Limit)
+            ));
+        }
+        let bytes = source();
+        let originals = [(bytes.as_slice(), String::new())];
+        let completed = discover(&originals, DEFAULT_MAX_WORK).unwrap();
+        assert!(completed.work > 0);
+        assert!(matches!(
+            discover(&originals, completed.work - 1),
+            Err(Stop::Work)
+        ));
+        let exact = discover(&originals, completed.work).unwrap();
+        assert_eq!(exact.packages, completed.packages);
+        // The previous default was an undocumented hard ceiling, even when
+        // the actual discovery work was tiny.
+        assert!(discover(&originals, DEFAULT_MAX_WORK + 1).is_ok());
+    }
+
+    #[test]
+    fn caller_can_raise_the_corpus_cost_without_raising_package_admission() {
+        let bytes = source();
+        let originals = vec![(bytes.as_slice(), String::new()); DEFAULT_MAX_PROGRAMS + 1];
+        assert!(matches!(
+            discover(&originals, DEFAULT_MAX_WORK),
+            Err(Stop::Limit)
+        ));
+        let completed =
+            discover_with_program_limit(&originals, DEFAULT_MAX_WORK, originals.len()).unwrap();
+        assert_eq!(completed.packages.len(), originals.len());
+        for p in &completed.packages {
+            assert_eq!(kernel::check(&bytes, p).unwrap().bytes(), bytes);
+        }
+    }
 }

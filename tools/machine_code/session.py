@@ -171,6 +171,7 @@ def _json(path: Path, value: object):
 def _replace(path: Path, value, limit=MAX_SESSION_BYTES):
     """Atomically replace bounded advisory data. One owner writes; readers see the old or new complete file.
     Staging is beside the session, so an interrupted write never adds an uncommitted artifact to its ledger."""
+    positive(limit, "advisory store bytes")
     data = canonical(value) + b"\n"
     if len(data) > limit:
         raise ValueError(f"advisory store exceeds {limit} bytes")
@@ -677,7 +678,7 @@ def _example_store(path):
 
 
 def example_states(path, problem):
-    """A fresh snapshot of up to 64 shared states. A missing store is empty; an invalid matching state refuses."""
+    """A fresh snapshot under RETAINED_COUNTEREXAMPLES. Missing is empty; an invalid matching state refuses."""
     from . import realize
     if path is None or is_v4(problem):
         return []
@@ -696,7 +697,7 @@ def remember_example(path, problem, example):
     rows = [r for r in _example_store(path) if r != row] + [row]
     rows = rows[max(0, len(rows) - RETAINED_COUNTEREXAMPLES):]  # not rows[-N:], which keeps every row when N is 0
     value = {"schema": EXAMPLE_SCHEMA, "states": rows}
-    while len(canonical(value)) + 1 > EXAMPLE_BYTES:
+    while rows and len(canonical(value)) + 1 > EXAMPLE_BYTES:
         rows.pop(0)
     try:
         _replace(path, value, EXAMPLE_BYTES)

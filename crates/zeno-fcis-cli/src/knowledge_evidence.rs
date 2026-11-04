@@ -166,12 +166,17 @@ fn validate_recipe(r: &Recipe) -> Result<(), Value> {
 }
 pub(crate) fn checker_sha256() -> Result<String, Value> {
     let executable = std::env::current_exe().map_err(|_| error("kb-evidence-checker"))?;
-    Ok(sha256_hex(&read(
-        &executable,
-        crate::loop_input_limits::current()
-            .checker_executable_bytes
-            .get(),
-    )?))
+    // Preserve the evidence reader's regular-file and no-symlink admission;
+    // only the obsolete whole-file byte allowance is removed.
+    let target =
+        std::fs::canonicalize(&executable).map_err(|_| error("kb-evidence-input-missing"))?;
+    let metadata =
+        std::fs::symlink_metadata(&executable).map_err(|_| error("kb-evidence-input-missing"))?;
+    if !metadata.is_file() || metadata.file_type().is_symlink() {
+        return Err(error("kb-evidence-input-bound"));
+    }
+    let file = std::fs::File::open(target).map_err(|_| error("kb-evidence-input-read"))?;
+    crate::file_digest::sha256(file).map_err(|_| error("kb-evidence-input-read"))
 }
 fn bind_checked_subjects(root: &Path, c: &Case) -> Result<(), Value> {
     let mut required = Vec::new();

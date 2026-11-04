@@ -50,6 +50,7 @@ MAX_COST_BOUND = 1 << 16
 # delivered record, so either can outgrow the 64 KiB limit that a problem and every other JSON input keep
 # (`model.MAX_JSON_BYTES`).
 MAX_RECORD_BYTES = COSTS["RECORD_BYTES"]
+FRONTIER_BYTES = COSTS["FRONTIER_BYTES"]
 
 
 class _Profile1:
@@ -577,21 +578,22 @@ def _fragment(problem, bound, length, leaf, timeout_ms, rules):
     return record
 
 
-def frontier(path, records=None):
+def frontier(path, records=None, max_bytes=FRONTIER_BYTES):
     """Read or atomically replace a bounded local exclusion store. Source drift refuses reuse; proof replay is
     independent of this store. Only the owning session/process writes it."""
     from . import session
+    positive(max_bytes, "frontier bytes")
     if records is None and not path.exists():
         return []
     binding = digest(canonical(session.identity()))
     if records is None:
-        value = read_record(path)
+        value = read_json(path, max_bytes)
         if (not isinstance(value, dict) or value.get("schema") != "zeno-fcis/machine-exclusions/1" or value.get("identity") != binding
                 or not isinstance(value.get("records"), list) or any(record_shape(r) for r in value["records"])):
             raise ValueError("exclusion store shape or source/solver binding changed")
         return value["records"]
     session._replace(path, {"schema": "zeno-fcis/machine-exclusions/1", "identity": binding, "records": records},
-                     MAX_RECORD_BYTES)
+                     max_bytes)
 
 
 def _groups(palette, count):

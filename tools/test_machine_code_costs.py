@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from machine_code import bench, costs, session, tables
+from machine_code import bench, costs, rewrites, session, tables
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("hardcoded_limits", ROOT / "tools/check_hardcoded_limits.py")
@@ -61,6 +61,19 @@ class Costs(unittest.TestCase):
     def test_retention_budget_refuses_zero_before_session_intake(self):
         with self.assertRaisesRegex(ValueError, "retained counterexamples must be a positive integer"):
             session.search(Path("session-that-is-not-opened"), retained=0)
+
+    def test_rewrite_costs_reach_the_miner_and_store_in_a_fresh_process(self):
+        names = ("REWRITE_ITEMS", "REWRITE_WINDOW", "REWRITE_SOURCES", "REWRITE_BYTES")
+        selected = [costs.DEFAULTS[name][0] + 1 for name in names]
+        env = dict(os.environ, **{"ZENO_FCIS_MACHINE_" + n: str(v) for n, v in zip(names, selected)})
+        source = "from machine_code import rewrites as r; print(r.LIMIT, r.WINDOW, r.SOURCE_LIMIT, r.STORE_BYTES)"
+        result = subprocess.run([sys.executable, "-B", "-c", source], env=env, capture_output=True, text=True)
+        self.assertEqual((result.returncode, result.stdout.strip()), (0, " ".join(map(str, selected))), result.stderr)
+
+    def test_rewrite_query_cost_refuses_before_problem_or_donor_intake(self):
+        for invalid in (0, -1, True, 1.5):
+            with self.assertRaisesRegex(ValueError, "rewrite queries must be a positive integer"):
+                rewrites.mine(None, None, 1, None, max_queries=invalid)
 
 
 class Ratchet(unittest.TestCase):
