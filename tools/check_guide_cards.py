@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SECTIONS = ["Use when", "Not for", "Inputs", "Steps", "Verdicts", "Cost", "Coordinate", "Pitfalls", "Worked example", "See also"]
 INVENTORY = ROOT / "crates/zeno-fcis-cli/guide-card-inventory.json"
 HELP_SNAPSHOTS = ROOT / "crates/zeno-fcis-cli/guide-help-snapshots.json"
+COVERAGE = ROOT / "docs/loops/coverage.json"
 
 FIELDS = ["synopsis", "engine", "inputs", "outputs", "exit_codes", "verdicts", "limits", "refusals", "cost", "use_when", "not_for", "example", "sources"]
 
@@ -86,6 +87,36 @@ def check_help(cli, write):
     assert HELP_SNAPSHOTS.read_text() == content, "compiled help differs from snapshot; regenerate with --write-help --cli"
 
 
+def covers(paths, leaf):
+    """A card or exclusion also covers the command's descendants."""
+    words = leaf.split()
+    return any(path.strip() and path.split() == words[:len(path.split())] for path in paths)
+
+
+def leaves(command):
+    if not command["subcommands"]:
+        yield " ".join(command["path"])
+    for child in command["subcommands"]:
+        yield from leaves(child)
+
+
+def check_command_coverage(cli):
+    """Check the actual compiled leaf tree, including stale exclusions."""
+    assert cli, "command coverage requires --cli"
+    result = subprocess.run([str(cli), "--no-kb", "describe"], capture_output=True, text=True, check=True)
+    compiled = list(leaves(json.loads(result.stdout)["command"]))
+    commands = {command for row in json.loads(INVENTORY.read_text())["cards"] for command in row["commands"]}
+    excluded = json.loads(COVERAGE.read_text())["excluded"]
+    unexplained = [path for path, reason in excluded.items() if not isinstance(reason, str) or not reason.strip()]
+    assert not unexplained, f"exclusion needs a stated reason: {unexplained}"
+    uncovered = [leaf for leaf in compiled if not covers(commands, leaf) and not covers(excluded, leaf)]
+    assert not uncovered, f"add a card or stated exclusion: {uncovered}"
+    stale = [path for path in excluded if not any(covers([path], leaf) for leaf in compiled)]
+    assert not stale, f"exclusion names no compiled command: {stale}"
+    duplicated = [path for path in excluded if covers(commands, path)]
+    assert not duplicated, f"card already covers exclusion: {duplicated}"
+
+
 def run_examples(cli, destination, only=()):
     results = []
     destination.mkdir(parents=True, exist_ok=True)
@@ -153,6 +184,8 @@ def main():
     args = parser.parse_args()
     check_copies(args.write)
     check_inventory(args.write)
+    if args.cli or args.write_help or args.check_help:
+        check_command_coverage(args.cli)
     if args.write_help or args.check_help:
         check_help(args.cli, args.write_help)
     if args.run:

@@ -1,6 +1,6 @@
 {
   "schema": "zeno-fcis/guide-card-coverage/1",
-  "rule": "Every leaf command of `zeno-fcis describe` has a card whose `commands` list names the leaf or one of its ancestors, or an entry below naming the leaf or one of its ancestors with the documentation that stands in for a card. tools/test_guide_cli.py checks this against the compiled command tree.",
+  "rule": "Every leaf command of `zeno-fcis describe` has a card whose `commands` list names the leaf or one of its ancestors, or an entry below naming the leaf or one of its ancestors with the documentation that stands in for a card. Run python3 -B tools/check_guide_cards.py --check-help --cli PATH with the CLI built from this tree to check command coverage, stated exclusion reasons, stale or card-covered exclusions and compiled help snapshots. tools/test_guide_cli.py exercises the same checker with planted defects when ZENO_FCIS_CLI names that binary. A card for a parent covers its descendants; help snapshots cover the commands named by cards, not every excluded leaf.",
   "excluded": {
     "commons": "Shared coordination store; `zeno-fcis commons help` prints the Commons tool's own command reference. The Coordinate section of every card states how a loop uses it.",
     "construct": "Checked priority-collection construction from an approved frozen requirements bundle; docs/CONSTRUCTION.md gives inputs, exits and finite scope.",
