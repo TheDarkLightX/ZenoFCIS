@@ -34,8 +34,9 @@ Four candidate classes are then skipped during enumeration:
 So every skipped admitted candidate is either never equivalent (lost) or has an admitted candidate of strictly lower
 rank (cost, then bytes) with the same observed results; following those steps ends at a kept candidate. A search
 that exhausts its grammar therefore reports the same cost-then-bytes optimum with or without pruning, provided no
-solver answer was unknown. Footprints only steer the search; the checker still decides every candidate. A footprint
-that cannot be derived is never pruned against.
+solver answer was unknown. Footprint pruning is part of the minimality argument (a pruned candidate is never
+checked); every accepted program still needs a checker verdict. A footprint that cannot be derived is never pruned
+against.
 """
 
 from __future__ import annotations

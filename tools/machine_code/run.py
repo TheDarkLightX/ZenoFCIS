@@ -98,8 +98,8 @@ def main(argv=None):
     rewrite_source.add_argument("--replay", type=Path)
     rewritten.add_argument("--dir", type=Path, action="append", default=[], help="checked kernel library (repeatable)")
     rewritten.add_argument("--from-session", type=Path, action="append", default=[], help="donor session (repeatable)")
-    rewritten.add_argument("--solver-ms", type=int, default=1000)
-    rewritten.add_argument("--deadline-ms", type=int, default=5000)
+    rewritten.add_argument("--solver-ms", type=int, default=COSTS["SOLVER_MS"])
+    rewritten.add_argument("--deadline-ms", type=int, default=COSTS["SEARCH_DEADLINE_MS"])
     indexed = commands.add_parser("index", help="look a problem up among checked library kernels; every hit is a "
                                   "checker verdict for the problem's specification")
     indexed.add_argument("--problem", required=True, type=Path)

@@ -621,6 +621,22 @@ def stubborn_named_worker(name, problem, deadline_ms, timeout_ms, scratch, chann
     clock.sleep(600)
 
 
+def mixed_worker(name, problem, deadline_ms, timeout_ms, scratch, channel, seed, best, stop):
+    """search exits after starting a child of its own, as orphaning_worker does; any other method ignores SIGTERM and
+    starts a child, as stubborn_named_worker does. Pid files are one per method."""
+    if name != "search":
+        return stubborn_named_worker(name, problem, deadline_ms, timeout_ms, scratch, channel, seed, best, stop)
+    import os
+    import time as clock
+    child = os.fork()
+    if child == 0:
+        clock.sleep(600)
+        os._exit(0)
+    Path(f"{os.environ['ZENO_TEST_PIDS']}-{name}").write_text(str(child))
+    portfolio._send(channel.fileno(), ["done", name, {"status": "checked-candidate"}, clock.monotonic()])
+    os._exit(0)
+
+
 NOT_X = {"schema": profile2.SCHEMA, "target": profile2.TARGETS[1], "inputs": ["x"], "outputs": [["not", X]],
          "grammar": [["xori", "a0", "a0", -1]], "max_instructions": 2, "objective": "instructions"}
 
@@ -781,6 +797,57 @@ class TenthReviewRace(unittest.TestCase):
 
     def test_an_interrupt_in_the_grace_wait_still_stops_every_worker(self):
         self.race(KeyboardInterrupt, patch.object(portfolio, "_wait_exit", side_effect=KeyboardInterrupt))
+
+
+class EleventhReviewRace(unittest.TestCase):
+    """Finalization signals every original group before reaping, also of a worker that has exited, and finishes for
+    every worker when one of its steps fails."""
+    setUp = EighthReviewRace.setUp
+    assert_gone = EighthReviewRace.assert_gone
+
+    def race(self, methods, failure, fault, expected):
+        import contextlib
+        import os
+        import time as clock
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(patch.object(portfolio, "METHODS", methods))
+            stack.enter_context(patch.object(portfolio, "WORKER", "test_machine_code_index:mixed_worker"))
+            stack.enter_context(patch.dict(os.environ, {"ZENO_TEST_PIDS": str(self.root / "pids")}))
+            stack.enter_context(fault)
+            began = clock.monotonic()
+            with self.assertRaises(failure):
+                portfolio.portfolio(self.root / "s", 2_000, 500)
+            elapsed = clock.monotonic() - began
+        started = [int(p) for path in sorted(self.root.glob("pids-*")) for p in path.read_text().split()]
+        self.assertEqual(len(started), expected)
+        self.assertLess(elapsed, 2 + 3 * 0.5 + portfolio.REAP_SECONDS)  # deadline, grace, two stop waits, reap
+        self.assert_gone(started)
+
+    def test_an_interrupt_after_a_confirmed_exit_still_stops_what_the_worker_started(self):
+        real = portfolio._wait_exit
+
+        def confirmed_then_interrupted(process, seconds):
+            real(process, seconds)
+            raise KeyboardInterrupt
+        self.race(("search",), KeyboardInterrupt, patch.object(portfolio, "_wait_exit", confirmed_then_interrupted), 1)
+
+    def test_a_failing_step_still_finalizes_every_other_worker(self):
+        # The stubborn worker is killed while stopping; finalizing its group then fails. The search worker has exited,
+        # and its child is still running in its group, so it dies only if finalizing goes on past the failure.
+        real_finalize, real_signal, state = portfolio._finalize, portfolio._signal_group, {"on": False, "failed": False}
+
+        def finalize(processes, unreaped):
+            state["on"] = True
+            real_finalize(processes, unreaped)
+
+        def first_final_signal_fails(process, signum):
+            if state["on"] and not state["failed"]:
+                state["failed"] = True
+                raise OSError(1, "Operation not permitted")
+            real_signal(process, signum)
+        with patch.object(portfolio, "_finalize", finalize):
+            self.race(("stochastic", "search"), OSError,
+                      patch.object(portfolio, "_signal_group", first_final_signal_fails), 3)
 
 
 class SeventhReviewRace(unittest.TestCase):
