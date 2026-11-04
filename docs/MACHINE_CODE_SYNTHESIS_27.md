@@ -1933,8 +1933,9 @@ the session's incumbent before the workers start, which `realize` reads each tim
 question already running is not cancelled). The methods also share the machine and stop together at a
 proof, so a method's record inside the race approximates, but is not, a standalone run. At a proof or the deadline
 the workers are asked to stop at their next check and given one check's solver time to report and exit. A worker still
-running then is terminated, its last reports may be lost, and it is named in the race's `truncated` list (`reports`
-is then `truncated`). For the instruction
+running then is terminated (the race's `terminated` list). Any worker that did not report done, whether it died,
+was terminated or never got there, is named in `truncated`, and `reports` is then `truncated` instead of `complete`;
+its last reports may be lost. For the instruction
 objective `realize` asks one length at a time from zero upward, only below the best cost known when it picks the
 length; a length whose query ran out of solver time is asked again in the next round with twice the time. For the
 byte objective it asks below the best byte count, first looking for a program of its own when there is none, and
@@ -1951,8 +1952,9 @@ at the best program's cost. `python3 -B -m tools.machine_code.run portfolio-repl
 [--solver-ms N] [--deadline-ms N]` re-establishes either. It rechecks the program, replays every record (a record that
 skipped lengths replays as `partial`, for the lengths it asked, and each record's queries get at least the solver time
 recorded with it as `solver_ms`) and checks their coverage, or searches again, which needs `--deadline-ms`. Every
-record is first checked field by field with exact types (a length must be an integer, not `false` or `0.0`); a
-malformed record or proof fails without being replayed. The outcome is `failed` when something established
+record is first checked field by field with exact types, nested examples included (a length must be an integer, not
+`false` or `0.0`; words are canonical decimal; code is canonical lowercase hex, also in the proof itself); a malformed
+record or proof fails without being replayed, and so does a query that cannot be rebuilt. The outcome is `failed` when something established
 contradicts the proof (a decoded cost differs from the claimed one counts even if the solver did not answer),
 otherwise `inconclusive` when a check, query or search ran out of time (or a search proof has no deadline), otherwise
 `replayed`. For the instruction objective,

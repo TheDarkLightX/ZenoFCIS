@@ -644,6 +644,39 @@ def read_record(path):
 
 
 _exact_int = lambda value: type(value) is int  # bool is not int here: False and 0.0 are not lengths
+_WORD_LIMIT = 1 << 64
+
+
+def _word(value) -> bool:
+    """A canonical unsigned 64-bit decimal word, as `_example_json` writes it."""
+    return (type(value) is str and value.isascii() and value.isdecimal() and (value == "0" or value[0] != "0")
+            and int(value) < _WORD_LIMIT)
+
+
+def canonical_hex(value) -> bool:
+    """Lowercase hex of whole bytes, as every record and proof writes code."""
+    try:
+        return type(value) is str and bytes.fromhex(value).hex() == value
+    except ValueError:
+        return False
+
+
+def _example_shape(example) -> bool:
+    """Whether one recorded example has exactly the fields `_example_json` writes, with their exact types."""
+    words = lambda value: isinstance(value, list) and all(_word(v) for v in value)
+    registers = lambda value: isinstance(value, dict) and all(type(k) is str and _word(v) for k, v in value.items())
+    flags = lambda value: value is None or (isinstance(value, dict) and all(
+        type(k) is str and _exact_int(v) and v in (0, 1) for k, v in value.items()))
+    if not isinstance(example, dict):
+        return False
+    if set(example) == {"arguments", "initial_registers", "initial_flags"}:
+        return words(example["arguments"]) and registers(example["initial_registers"]) and flags(
+            example["initial_flags"])
+    if set(example) == {"inputs", "bases", "initial_registers", "initial_flags", "initial_regions"}:
+        return (words(example["inputs"]) and words(example["bases"]) and registers(example["initial_registers"])
+                and flags(example["initial_flags"]) and isinstance(example["initial_regions"], dict)
+                and all(type(k) is str and words(v) for k, v in example["initial_regions"].items()))
+    return False
 
 
 def record_shape(record) -> list:
@@ -677,8 +710,8 @@ def record_shape(record) -> list:
         status = entry.get("status")
         if status not in ("unrealizable", "realizable", "inconclusive"):
             failures.append(f"{where}: unknown status")
-        elif status == "realizable" and type(entry.get("code_hex")) is not str:
-            failures.append(f"{where}: a realizable entry without code")
+        elif status == "realizable" and not canonical_hex(entry.get("code_hex")):
+            failures.append(f"{where}: a realizable entry without canonical lowercase code")
         elif status == "unrealizable":
             parts = entry.get("subspaces") if "subspaces" in entry else [entry]
             if type(entry.get("statement")) is not str or not isinstance(parts, list) or not parts:
@@ -688,7 +721,7 @@ def record_shape(record) -> list:
                 ranges = part.get("ranges") if isinstance(part, dict) and "subspaces" in entry else None
                 if not isinstance(part, dict) or type(part.get("query_sha256")) is not str \
                         or not isinstance(part.get("examples"), list) \
-                        or not all(isinstance(e, dict) for e in part["examples"]) \
+                        or not all(_example_shape(e) for e in part["examples"]) \
                         or ("subspaces" in entry and not (isinstance(ranges, (list, tuple)) and all(
                             isinstance(r, (list, tuple)) and len(r) == 2 and all(_exact_int(x) for x in r)
                             for r in ranges))):

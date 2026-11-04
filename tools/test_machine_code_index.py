@@ -240,7 +240,7 @@ class ReplayBoundaries(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
 
-    def padded(self, problem):
+    def padded(self, problem):  # also used without an instance
         code = targets.encode_program(problem["target"], problem["grammar"])
         return code, verify2.check(problem, code, 10_000)["cost"]
 
@@ -297,6 +297,78 @@ class ReplayBoundaries(unittest.TestCase):
         for proof in ({"kind": "realize", "best": {"code_hex": code.hex(), "cost": {"bytes": "8", "instructions": 1}}},
                       {"kind": "other", "best": {"code_hex": code.hex(), "cost": cost}}, {"best": None}, []):
             self.assertEqual(portfolio.replay_proof(IDENTITY, proof, 10_000)["status"], "failed")
+
+
+def dying_worker(name, problem, deadline_ms, timeout_ms, scratch, events, seed, best, stop):
+    """A race worker that exits before reporting anything."""
+    import os
+    os._exit(23)
+
+
+def lingering_worker(name, problem, deadline_ms, timeout_ms, scratch, events, seed, best, stop):
+    """A race worker that reports done, then keeps running."""
+    import time as clock
+    events.put(("done", name, {"status": "checked-candidate"}, clock.monotonic()))
+    clock.sleep(600)
+
+
+class NestedShapes(unittest.TestCase):
+    """The fourth review's cases: malformed nested examples, non-canonical hex, and every worker accounted for."""
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix="zeno-nested-")
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+
+    def test_malformed_examples_fail_without_raising(self):
+        problem = dict(IDENTITY, outputs=[["not", X]], grammar=[["xori", "a0", "a0", -1]])
+        record = realize.realize(problem, 1, 10_000, deadline_ms=60_000, rules=True)
+        self.assertEqual(record["status"], "unrealizable", record)
+        example = record["lengths"][0]["examples"][0]
+        for field, bad in (("initial_registers", []), ("initial_flags", []), ("arguments", "0"),
+                           ("arguments", ["01"]), ("arguments", [str(1 << 64)]), ("initial_flags", {"CF": True})):
+            with self.subTest(field=field, bad=bad):
+                tampered = json.loads(json.dumps(record))
+                tampered["lengths"][0]["examples"][0] = dict(example, **{field: bad})
+                self.assertEqual(realize.replay(problem, tampered, 10_000)["status"], "failed")
+                (self.root / "p.json").write_bytes(model.canonical(problem))
+                (self.root / "r.json").write_text(json.dumps(tampered))
+                with redirect_stdout(io.StringIO()) as out:
+                    code = main(["realize", "--problem", str(self.root / "p.json"), "--replay", str(self.root / "r.json")])
+                self.assertEqual((code, json.loads(out.getvalue())["status"]), (1, "failed"))
+                (self.root / "p.json").unlink(); (self.root / "r.json").unlink()
+        # Malformed data beside an established failure and an unknown answer: still failed.
+        code = targets.encode_program(problem["target"], problem["grammar"])
+        real = verify2.check
+        unknown = lambda problem, code, timeout_ms=1000: dict(real(problem, code, timeout_ms), status="inconclusive")
+        bad = json.loads(json.dumps(record))
+        bad["lengths"][0]["examples"][0]["initial_registers"] = []
+        proof = {"kind": "realize", "best": {"code_hex": code.hex(), "cost": {"bytes": 4, "instructions": 0}},
+                 "records": [bad]}
+        with patch.object(verify2, "check", unknown):
+            self.assertEqual(portfolio.replay_proof(problem, proof, 10_000)["status"], "failed")
+
+    def test_proof_code_must_be_canonical_lowercase_hex(self):
+        code, cost = ReplayBoundaries.padded(None, IDENTITY)
+        for spelling in (code.hex().upper(), code.hex() + " ", "0x" + code.hex()):
+            for kind in ("realize", "search"):
+                with self.subTest(spelling=spelling, kind=kind):
+                    proof = {"kind": kind, "best": {"code_hex": spelling, "cost": cost}, "records": []}
+                    self.assertEqual(portfolio.replay_proof(IDENTITY, proof, 10_000, 30_000)["status"], "failed")
+
+    def test_a_worker_that_dies_or_lingers_is_accounted_for(self):
+        (self.root / "p.json").write_bytes(model.canonical(adder_problem()))
+        session.open_session(self.root / "p.json", self.root / "s")
+        with patch.object(portfolio, "METHODS", ("search",)), patch.object(portfolio, "_method", dying_worker):
+            result = portfolio.portfolio(self.root / "s", 60_000, 2_000)
+        race = result["stages"][-1]
+        self.assertEqual((result["reports"], race["truncated"], race["outcomes"]), ("truncated", ["search"], {}))
+        self.assertLess(result["seconds"], 30)  # a dead worker is noticed, not waited for until the deadline
+        (self.root / "q.json").write_bytes(model.canonical(adder_problem()))
+        session.open_session(self.root / "q.json", self.root / "t")
+        with patch.object(portfolio, "METHODS", ("search",)), patch.object(portfolio, "_method", lingering_worker):
+            result = portfolio.portfolio(self.root / "t", 60_000, 2_000)
+        race = result["stages"][-1]
+        self.assertEqual((result["reports"], race["truncated"], race["terminated"]), ("complete", [], ["search"]))
 
 
 class Shutdown(unittest.TestCase):

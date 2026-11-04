@@ -150,7 +150,8 @@ def _same(z, context, first: dict, second: dict) -> bool:
 # state, so `_same` would answer false; only forms with equal fingerprints are asked. Measured 2026-11-03: four
 # assignments separated every pair in palettes of 105, 120, 204 and 225 RV64 forms and three x86 library palettes,
 # so no pair reached Z3 and preparation fell from 19.6, 27.7, 67.8 and 88.1 s to 1.6, 1.7, 2.9 and 3.2 s with the
-# same dominated sets. The count changes only how many pairs reach Z3, never the dominated set.
+# same dominated sets. The screen skips only pairs whose fingerprints differ, which can never be equal; every
+# dominance still needs Z3's exact equality, so a solver timeout can still leave a true dominance unfound.
 FINGERPRINT_SAMPLES = 4
 
 

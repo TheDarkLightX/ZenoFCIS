@@ -18,9 +18,11 @@ embedded in ZenoFCIS values.
   and its summary on one queue; the file polling is gone, `found` carries the time the worker's session recorded each
   check and the session's verdict, and `realize_records` keeps every delivered record. At a proof or the deadline the
   workers are asked to stop at their next check and given one check's solver time; a worker still running is
-  terminated and named in `truncated`. A `realize` record keeps the solver time its queries had (`solver_ms`).
-  Replay checks every record field by field with exact types first (a length labelled `false` or `0.0` had let a
-  fabricated record replay; found by an independent review) and has one rule for every outcome: `failed` when
+  terminated (`terminated`), and any worker that did not report done, alive or not, is named in `truncated`
+  (`reports` is `complete` only when every worker reported done). A `realize` record keeps the solver time its queries had (`solver_ms`).
+  Replay checks every record field by field with exact types first, nested examples and canonical lowercase code
+  hex included (a length labelled `false` or `0.0` had let a fabricated record replay; found by an independent
+  review) and has one rule for every outcome: `failed` when
   something established contradicts the claim, including a decoded cost that differs even when the solver did not
   answer, otherwise `inconclusive` when a check, query or search ran out of time, otherwise `replayed`; a malformed or
   unbound record or proof fails instead of raising. `realize` accepts skipped lengths without a bound
@@ -29,8 +31,8 @@ embedded in ZenoFCIS values.
 - The machine-code portfolio has one schedule and a replayable proof. The methods race, one process each, and are
   never stopped and restarted; `--schedule`, the time-slice schedule, the closing `realize` stage and `--workers`
   are removed, and so is restarting search below a better program (a search that reaches a program's length has
-  already exhausted every shorter one). Only checked programs and, later, the session's best cost pass between the
-  workers and the session. A
+  already exhausted every shorter one). Workers send checked programs, `realize` records and summaries to the
+  session, and the session sends back only its best cost. A
   `nothing_cheaper` result now carries its `proof`: the `realize` records that together cover every cheaper length,
   or a complete search. `portfolio --proof-out FILE` writes it and `portfolio-replay` re-establishes it; `realize`
   replay takes a record with skipped lengths as one part of such a proof (`partial`). The result lists each

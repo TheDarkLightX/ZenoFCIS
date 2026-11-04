@@ -9,7 +9,8 @@
    session, whose checker decides it again. One number passes the other way: the session's best cost (seeded from this
    session's incumbent before the workers start), which realize reads when it picks its next question. At a proof or
    the deadline the workers are asked to stop at their next check and get one check's solver time to report and exit;
-   one still running is terminated and named in `truncated`. The workers share the machine and stop together at a proof, so a method's
+   one still running is terminated (`terminated`); any worker that did not report done, alive or not, is named in
+   `truncated`. The workers share the machine and stop together at a proof, so a method's
    record inside the race is not a measured standalone run (`stop_at_proof=False` keeps them running to the deadline).
 
 Realize, for the instruction objective, asks one length at a time from zero upward, only below the best program found
@@ -31,8 +32,8 @@ exhaustion decides minimality.
 
 The result keeps `found` (each delivered program report: when the worker's session recorded the check, the method, its
 cost and this session's verdict), `events` (each improvement of this session's best), `realize_records` (each delivered
-realize record, with or without a proof), the methods' summaries and `reports` (`complete`, or `truncated` when a
-worker was terminated).
+realize record, with or without a proof), the methods' summaries and `reports`: `complete` only when every expected
+worker reported done, otherwise `truncated`.
 """
 from __future__ import annotations
 
@@ -54,6 +55,11 @@ METHODS = ("search", "stochastic", "realize")
 # allowances of all attempts at a length sum to less than twice the last one (query construction and checking are
 # extra); the deadline ends the retries.
 SOLVER_GROWTH = 2
+# While waiting for reports, how often the race checks that each worker is still alive, so that one that died without
+# reporting is noticed; short against checks that take seconds.
+LIVENESS_SECONDS = 0.5
+# After every worker is accounted for, how long to wait for reports already sent but not yet read.
+QUEUE_SETTLE_SECONDS = 0.2
 
 
 def _submit(directory: Path, code_hex: str, name: str, note: str, timeout_ms: int) -> dict:
@@ -129,7 +135,8 @@ def _realize(problem: dict, deadline_ms: int, timeout_ms: int, directory: Path, 
                 break
             if status == "inconclusive":
                 solver_ms *= SOLVER_GROWTH
-    return {"status": record["status"] if record else "inconclusive", "solver_ms": solver_ms}
+    status = "stopped" if stopped() else record["status"] if record else "inconclusive"
+    return {"status": status, "solver_ms": solver_ms}
 
 
 class _Stopped(BaseException):
@@ -247,40 +254,48 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
 
     events, stop = context.Queue(), context.Event()
     end = time.monotonic() + left_ms() / 1000
-    truncated = []
     with tempfile.TemporaryDirectory(prefix="zeno-portfolio-") as scratch:
         processes = {name: context.Process(target=_method, args=(name, problem, left_ms(), timeout_ms, scratch,
                                                                  events, seed, shared, stop), daemon=True)
                      for name in METHODS}
         for process in processes.values():
             process.start()
+        # A worker is accounted for once it has reported done, or once it is no longer alive.
+        accounted = lambda: all(name in outcomes or not process.is_alive() for name, process in processes.items())
 
         def receive(until):
-            """Handle reports until every worker has said it is done, or `until` passes."""
-            while len(outcomes) < len(METHODS) and time.monotonic() < until:
+            """Handle reports until every worker is accounted for, or `until` passes."""
+            while not accounted() and time.monotonic() < until:
                 if proof and stop_at_proof and not stop.is_set():
                     break
                 try:
-                    handle(*events.get(timeout=max(0.01, until - time.monotonic())))
+                    handle(*events.get(timeout=max(0.01, min(LIVENESS_SECONDS, until - time.monotonic()))))
                 except queue.Empty:
                     pass
+            while accounted():  # what was sent before every worker was accounted for; nothing more can come
+                try:
+                    handle(*events.get(timeout=QUEUE_SETTLE_SECONDS))
+                except queue.Empty:
+                    break
+        terminated = []
         try:
             receive(end)
         finally:
-            # Ask the workers to stop at their next check and give them one check's solver time to report and exit;
-            # only a worker still running then is terminated, without reading the queue again, and named in
-            # `truncated`, since its last reports may be lost.
+            # Ask the workers to stop at their next check and give them one check's solver time to report and exit.
+            # A worker still running then is terminated, without reading the queue again.
             stop.set()
             receive(time.monotonic() + timeout_ms / 1000)
             for name, process in processes.items():
                 if name in outcomes:  # its last report is in: it is exiting
                     process.join(timeout=timeout_ms / 1000)
                 if process.is_alive():
-                    if name not in outcomes:
-                        truncated.append(name)
+                    terminated.append(name)
                     process.terminate()
                 process.join()
-    stages.append({"stage": "race", "outcomes": outcomes, "truncated": truncated})
+    # Reports are complete only if every expected worker reported done; a worker that died or was terminated first
+    # may have lost its last reports.
+    truncated = [name for name in METHODS if name not in outcomes]
+    stages.append({"stage": "race", "outcomes": outcomes, "truncated": truncated, "terminated": terminated})
     cost, _, source = _best(directory)
     return {"status": "checked-candidate" if cost else "no-checked-candidate", "best_cost": cost,
             "best_from": source, "nothing_cheaper": proof is not None, "proof": proof, "proof_seconds": proof_seconds,
@@ -306,13 +321,13 @@ def replay_proof(problem: dict, proof: dict, timeout_ms: int = 10_000, deadline_
     best = proof.get("best") if isinstance(proof, dict) else None
     cost = best.get("cost") if isinstance(best, dict) else None
     try:
-        code = bytes.fromhex(best["code_hex"]) if type(best.get("code_hex")) is str else None
+        code = bytes.fromhex(best["code_hex"]) if realize.canonical_hex(best.get("code_hex")) else None
     except (AttributeError, TypeError, ValueError):
         code = None
     kind = proof.get("kind") if isinstance(proof, dict) else None
     if code is None or not isinstance(cost, dict) or set(cost) != {"bytes", "instructions"} \
             or not all(type(v) is int for v in cost.values()) or kind not in ("realize", "search"):
-        failures.append("the proof is malformed")
+        failures.append("the proof is malformed (kind, canonical lowercase code hex and integer cost are required)")
         return result()
     verdict = session._checker(problem).check(problem, code, timeout_ms)
     # The decoded cost is established even when the solver did not answer, so a mismatch fails first.
