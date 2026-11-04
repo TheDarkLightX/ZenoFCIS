@@ -23,6 +23,7 @@ import unittest
 
 import z3
 
+from machine_code import model as profile_model
 from machine_code import contracts, library, profile2, session, targets, verify2
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -294,7 +295,7 @@ class Kernels(unittest.TestCase):
             else:
                 self.assertEqual(value["route"], "proposal", name)
                 self.assertNotIn("palette search", value["summary"])
-                encoded = targets.encode_program(problem["target"], problem["grammar"])
+                encoded = targets.encode_program(problem["target"], problem["grammar"], limits=profile_model.limits(problem))
                 self.assertEqual(encoded.hex(), value["code_hex"], name)
 
     def test_a_planted_wrong_kernel_is_refuted(self):
@@ -315,7 +316,7 @@ class Kernels(unittest.TestCase):
                 if form not in grammar:
                     grammar.append(form)
             problem["grammar"] = grammar
-            code = targets.encode_program(problem["target"], program)
+            code = targets.encode_program(problem["target"], program, limits=profile_model.limits(problem))
             verdict = session._checker(problem).check(problem, code, timeout_ms=10_000)
             self.assertEqual(verdict["status"], "counterexample", name)
 

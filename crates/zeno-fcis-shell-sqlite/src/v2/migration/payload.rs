@@ -13,6 +13,25 @@ pub const MAX_PAYLOAD_TUPLES: u64 = 1 << 16;
 /// Maximum retained canonical result bytes in the injectivity check.
 const MAX_MAPPING_BYTES: usize = 64 * 1024 * 1024;
 
+/// Positive caller-selected costs for complete payload-map admission.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PayloadLimits {
+    /// Complete old payload tuples, never a sample.
+    pub tuples: core::num::NonZeroU64,
+    /// Aggregate retained canonical bytes for injectivity checking.
+    pub bytes: core::num::NonZeroUsize,
+}
+impl Default for PayloadLimits {
+    fn default() -> Self {
+        Self {
+            tuples: core::num::NonZeroU64::new(MAX_PAYLOAD_TUPLES)
+                .expect("positive payload default"),
+            bytes: core::num::NonZeroUsize::new(MAX_MAPPING_BYTES)
+                .expect("positive storage default"),
+        }
+    }
+}
+
 /// The complete new payload record on one channel. Sources refer only to
 /// fields of that channel's old payload, never state/command/context.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -279,6 +298,7 @@ pub(super) fn validate(
     from: &BoundCatalog<'_>,
     to: &BoundCatalog<'_>,
     payloads: &[Payload<'_>],
+    limits: PayloadLimits,
 ) -> Result<(), Unsimulated> {
     let invalid = |channel| Unsimulated::Payload { channel };
     if payloads
@@ -311,7 +331,7 @@ pub(super) fn validate(
                     fields: mapping.fields,
                 };
                 let size = old.size()?;
-                if size > u128::from(MAX_PAYLOAD_TUPLES) {
+                if size > u128::from(limits.tuples.get()) {
                     return None;
                 }
                 // Tables list exactly the declared old scalar domain. An
@@ -337,7 +357,7 @@ pub(super) fn validate(
                 for _ in 0..size {
                     let mapped = new.payload(&apply(&migration, old, new, &codes).ok()?)?;
                     retained = retained.checked_add(mapped.len())?;
-                    if retained > MAX_MAPPING_BYTES || !seen.insert(mapped) {
+                    if retained > limits.bytes.get() || !seen.insert(mapped) {
                         return None;
                     }
                     old.next(&mut codes);
@@ -430,8 +450,9 @@ pub(super) fn agrees_route(
     to: &BoundCatalog<'_>,
     shortcut: &[Payload<'_>],
     route: &[PayloadHop<'_, '_>],
+    limits: PayloadLimits,
 ) -> Result<(), Unsimulated> {
-    validate(from, to, shortcut)?;
+    validate(from, to, shortcut, limits)?;
     let Some(first) = route.first() else {
         return Err(Unsimulated::Shape);
     };
@@ -451,7 +472,7 @@ pub(super) fn agrees_route(
         return Err(Unsimulated::Shape);
     }
     for hop in route {
-        validate(hop.from, hop.to, hop.payloads)?;
+        validate(hop.from, hop.to, hop.payloads, limits)?;
     }
     for (id, _, _) in from.channel_roots() {
         let direct = shortcut.iter().find(|mapping| mapping.channel == *id);
@@ -466,7 +487,7 @@ pub(super) fn agrees_route(
         }
         let checked = with_roots(from, to, *id, |old, new, _| {
             let size = old.size()?;
-            if size > u128::from(MAX_PAYLOAD_TUPLES) {
+            if size > u128::from(limits.tuples.get()) {
                 return None;
             }
             let mut codes = old.first();

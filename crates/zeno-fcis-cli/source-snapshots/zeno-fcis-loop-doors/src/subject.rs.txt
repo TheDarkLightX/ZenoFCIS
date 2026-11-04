@@ -61,6 +61,9 @@ pub fn tuples(domains: &[Domain]) -> u128 {
 
 /// Every tuple's values, one column per input, in the checker's order.
 pub fn columns(domains: &[Domain], max_tuples: u64) -> Result<Vec<Vec<i128>>> {
+    if max_tuples == 0 {
+        return Err(Refusal::new("tuple-budget-must-be-positive"));
+    }
     let total = tuples(domains);
     if total > u128::from(max_tuples) {
         return Err(Refusal::new(format!(

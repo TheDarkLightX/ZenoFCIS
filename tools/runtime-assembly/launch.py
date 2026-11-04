@@ -13,6 +13,18 @@ import stat
 import sys
 
 MAX_FILE = 256 * 1024 * 1024
+DEFAULT_METADATA_BYTES = 65_536  # Legacy startup JSON intake; hashes/roles decide binding independently.
+
+
+def metadata_limit(environment, selected=None):
+    if selected is None:
+        try:
+            selected = int(environment.get("ZENO_ASSEMBLY_METADATA_BYTES", str(DEFAULT_METADATA_BYTES)))
+        except (TypeError, ValueError):
+            refuse("LaunchMetadataBudget")
+    if type(selected) is not int or selected < 1:
+        refuse("LaunchMetadataBudget")
+    return selected
 
 
 def refuse(code):
@@ -27,6 +39,8 @@ def plain(path):
 
 
 def read(path, maximum=MAX_FILE):
+    if type(maximum) is not int or maximum < 1:
+        refuse("LaunchByteBudget")
     with plain(path).open("rb") as stream:
         data = stream.read(maximum + 1)
     if len(data) > maximum:
@@ -51,7 +65,8 @@ def canonical(value):
     return (json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n").encode()
 
 
-def validate(root, environment):
+def validate(root, environment, metadata_bytes=None):
+    maximum = metadata_limit(environment, metadata_bytes)
     root = plain(root)
     if any(key.startswith("ZENO_APP_") for key in environment):
         refuse("LaunchAmbientAppConfiguration")
@@ -66,7 +81,7 @@ def validate(root, environment):
             refuse("LaunchManifestPath")
         if hashlib.sha256(read(root / name)).hexdigest() != expected:
             refuse("LaunchArtifactDrift")
-    assembly_bytes = read(root / "assembly.json", 65536)
+    assembly_bytes = read(root / "assembly.json", maximum)
     if hashlib.sha256(assembly_bytes).hexdigest() != receipt.get("assembly_sha256"):
         refuse("LaunchAssemblyBinding")
     assembly = decode(assembly_bytes)
@@ -119,15 +134,16 @@ def validate(root, environment):
     return data, config, parties
 
 
-def launch(root, environment):
-    data, config, parties = validate(root, environment)
+def launch(root, environment, metadata_bytes=None):
+    maximum = metadata_limit(environment, metadata_bytes)
+    data, config, parties = validate(root, environment, maximum)
     data.mkdir(mode=0o700, parents=True, exist_ok=True)
     if data.stat().st_mode & 0o077 or data.stat().st_uid != os.getuid():
         refuse("LaunchDataPermissions")
     binding = data / "assembly-binding.json"
-    expected = read(root / "assembly.json", 65536)
+    expected = read(root / "assembly.json", maximum)
     if binding.exists():
-        if read(binding, 65536) != expected:
+        if read(binding, maximum) != expected:
             refuse("LaunchStoredBindingDrift")
     else:
         # No implicit adoption, migration or reinitialization of retained data.
@@ -140,7 +156,7 @@ def launch(root, environment):
     for party, entry in zip(config["parties"], parties):
         path = plain(entry["context"])
         contents = canonical([party["role"]])
-        if path.exists() and read(path, 65536) != contents:
+        if path.exists() and read(path, maximum) != contents:
             refuse("LaunchContextDrift")
         if not path.exists():
             path.write_bytes(contents)

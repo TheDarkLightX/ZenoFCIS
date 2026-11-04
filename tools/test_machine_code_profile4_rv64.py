@@ -94,7 +94,7 @@ def stub():
 
 
 def model_run(alg, form, kind, code, registers, words, address):
-    instructions = v.decode(R, code + v.RETURN[R])
+    instructions = v.decode(R, code + v.RETURN[R], limits=v.V4)
     registers = dict(registers)
     accesses = {}
     if kind in ("load", "store"):
@@ -227,7 +227,7 @@ class RV64Profile4Conformance(unittest.TestCase):
         differing = [f for k, (f, _) in enumerate(self.forms) if gnu[4 * k:4 * k + 4] != self.code[k]]
         self.assertEqual(differing[:5], [])
         for (form, _), code in zip(self.forms, self.code):
-            self.assertEqual([i.form() for i in v.decode(R, code + v.RETURN[R])[:-1]], [form] if form != ["nop"] else [["nop"]])
+            self.assertEqual([i.form() for i in v.decode(R, code + v.RETURN[R], limits=v.V4)[:-1]], [form] if form != ["nop"] else [["nop"]])
 
     def test_emulator_matches_the_concrete_model(self):
         self.assertEqual(self.compare(self.concrete)[:5], [])

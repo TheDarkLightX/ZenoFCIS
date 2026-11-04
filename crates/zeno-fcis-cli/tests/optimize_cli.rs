@@ -82,6 +82,63 @@ fn optimize(program: &Path, extra: &[&str]) -> (Option<i32>, Value) {
     run(&arguments)
 }
 
+fn padded_strategy(directory: &Directory, count: usize) -> PathBuf {
+    let mut bytes =
+        br#"{"schema":"zeno-fcis/optimize-strategy/1","phases":[{"phase":"boolean","rounds":1}]}"#
+            .to_vec();
+    bytes.resize(count, b' ');
+    directory.write("padded-strategy.json", &bytes)
+}
+
+#[test]
+fn caller_auxiliary_cost_reaches_the_full_optimizer_strategy() {
+    let directory = Directory::new();
+    // One byte beyond the old intake envelope is valid JSON padding.
+    let count = (1 << 16) + 1;
+    let strategy = padded_strategy(&directory, count);
+    let original = artifact("boolean-kernel-original");
+    let (exit, report) = optimize(&original, &["--strategy", &strategy.to_string_lossy()]);
+    assert_eq!(exit, Some(1));
+    assert_eq!(report["status"], "invalid-strategy");
+    let (exit, report) = optimize(
+        &original,
+        &[
+            "--strategy",
+            &strategy.to_string_lossy(),
+            "--auxiliary-file-bytes",
+            &count.to_string(),
+        ],
+    );
+    assert_eq!(exit, Some(0), "{report}");
+    assert_eq!(report["detail"]["best"]["nodes"], 7);
+    assert_eq!(report["strategy_sha256"], sha256(&read(&strategy)));
+}
+
+#[test]
+#[ignore = "scale measurement; run through the shared heavy lock"]
+fn measure_optimizer_strategy_bytes() {
+    let count: usize = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();
+    let directory = Directory::new();
+    let strategy = padded_strategy(&directory, count);
+    let began = std::time::Instant::now();
+    let (exit, report) = optimize(
+        &artifact("boolean-kernel-original"),
+        &[
+            "--strategy",
+            &strategy.to_string_lossy(),
+            "--auxiliary-file-bytes",
+            &count.to_string(),
+        ],
+    );
+    assert_eq!(exit, Some(0), "{report}");
+    assert_eq!(report["detail"]["best"]["nodes"], 7);
+    assert_eq!(report["strategy_sha256"], sha256(&read(&strategy)));
+    println!(
+        "CAPS_MEASURE {{\"case\":\"optimizer-strategy\",\"bytes\":{count},\"seconds\":{}}}",
+        began.elapsed().as_secs_f64()
+    );
+}
+
 fn replay(receipt: &Path, original: &Path, candidate: &Path) -> (Option<i32>, Value) {
     run(&[
         "transform".as_ref(),
@@ -559,17 +616,30 @@ fn describe_declares_optimize_effects() {
     assert_eq!(
         ids,
         [
+            "auxiliary_file_bytes",
             "candidate_out",
+            "checker_executable_bytes",
+            "collection_snapshot_bytes",
+            "collection_snapshots",
             "containment_backend",
+            "destination_bytes",
+            "door_case_constants",
+            "door_constant_range",
+            "door_document_bytes",
+            "door_max_tuples",
+            "door_program_bytes",
             "help",
             "indexed_branches",
             "kb",
             "kb_task",
             "max_input_tuples",
+            "migration_map_values",
             "no_kb",
+            "numeric_guard_samples",
             "profile",
             "program",
             "receipt",
+            "signature_tuples",
             "strategy",
             "with_candidate"
         ]

@@ -960,7 +960,7 @@ def own_instruction_grammar(value):
     targets = catalogue._machine_module('machine_code.targets')
     target, grammar = value['problem']['target'], value['problem'].get('grammar', [])
     forms = [targets.encode_instruction(target, form) for form in grammar]
-    tail = targets.encode_program(target, [])
+    tail = targets.encode_program(target, [], limits=catalogue._machine_module("machine_code.model").limits(value['problem']))
     code = bytes.fromhex(value['code_hex'])
     if not forms or not code.endswith(tail):
         return False
@@ -980,7 +980,7 @@ def grammar_in_program_order(value):
     over that grammar chose the order."""
     targets = catalogue._machine_module('machine_code.targets')
     problem = value['problem']
-    return targets.encode_program(problem['target'], problem.get('grammar', [])).hex() == value['code_hex']
+    return targets.encode_program(problem['target'], problem.get('grammar', []), limits=catalogue._machine_module("machine_code.model").limits(problem)).hex() == value['code_hex']
 
 
 class KernelProvenance(unittest.TestCase):
@@ -1010,7 +1010,7 @@ class KernelProvenance(unittest.TestCase):
         targets = catalogue._machine_module('machine_code.targets')
         target = 'x86_64-sysv-register/1'
         program = [['mov', 'rax', 'rdi'], ['add', 'rax', 'rax'], ['add', 'rax', 'rax']]
-        repeated = {'code_hex': targets.encode_program(target, program).hex(),
+        repeated = {'code_hex': targets.encode_program(target, program, limits=catalogue._machine_module("machine_code.model").limits("zeno-fcis/machine-problem/1")).hex(),
                     'problem': {'target': target, 'grammar': program[:2]}}
         self.assertTrue(own_instruction_grammar(repeated))
         # Real searches: the grammar has forms the program does not use.

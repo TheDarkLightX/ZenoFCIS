@@ -18,6 +18,12 @@ native conformance or of timing.
 """
 from __future__ import annotations
 
+from .profile_bounds import MAX_INSTRUCTION_BYTES
+
+from .profile_bounds import WORD_BITS, WORD_SHIFT_MAX
+
+from .costs import VALUES as COSTS
+
 from dataclasses import dataclass
 import hashlib
 
@@ -29,8 +35,8 @@ MASK = (1 << 64) - 1
 X86, RV64 = profile4.TARGETS
 # Decoder limits, kept here independently of model.py (a test checks the copies are equal): body instructions, the
 # return not counted, and code bytes, the return included.
-MAX_BODY_INSTRUCTIONS = 8192
-MAX_CODE_BYTES = 10 * MAX_BODY_INSTRUCTIONS + 4
+from .profile_bounds import (V4_MAX_BODY_INSTRUCTIONS as MAX_BODY_INSTRUCTIONS,
+                             V4_MAX_CODE_BYTES as MAX_CODE_BYTES)
 _XREG = verify2._XREG
 _RREG = verify2._RREG
 REGISTERS = {X86: tuple(_XREG.values()), RV64: tuple(n for n in _RREG.values() if n != "zero")}
@@ -167,7 +173,7 @@ def _x86_new(code, at):
     if legacy is None and code[at] == 0xC4:
         return _x86_vex(rd, at)
     rex = 0
-    if rd.at < len(code) and 0x40 <= code[rd.at] <= 0x4F:
+    if rd.at < len(code) and WORD_BITS <= code[rd.at] <= 0x4F:
         rex = rd.byte()
     has_rex = rex != 0
     w, r_, x_, b_ = (rex >> 3) & 1, (rex >> 2) & 1, (rex >> 1) & 1, rex & 1
@@ -361,14 +367,14 @@ def _x86_vex(rd, at):
 
 def _profile2_slice(target, code, at):
     """One profile-2 instruction at `at`: the shortest slice that verify2 decodes as exactly it and a return."""
-    for size in range(1, min(10, len(code) - at) + 1) if target == X86 else (4,):
+    for size in range(1, min(MAX_INSTRUCTION_BYTES, len(code) - at) + 1) if target == X86 else (4,):
         try:
-            decoded = verify2.decode(verify2.X86 if target == X86 else verify2.RV64, code[at:at + size] + RETURN[target])
+            decoded = verify2.decode(verify2.X86 if target == X86 else verify2.RV64, code[at:at + size] + RETURN[target], limits=verify2.BUDGET)
         except ValueError:
             continue
         if len(decoded) == 2 and decoded[0].size == size:
             return Instruction(decoded[0].op, decoded[0].operands, at, size)
-    verify2.decode(verify2.X86 if target == X86 else verify2.RV64, code[at:])  # the profile-2 reason
+    verify2.decode(verify2.X86 if target == X86 else verify2.RV64, code[at:], limits=verify2.BUDGET)  # the profile-2 reason
     raise ValueError("UnsupportedOpcode")
 
 
@@ -416,11 +422,11 @@ def _rv_new(word, at):
             return done("rev8", (reg(rd), reg(rs1)))
         if funct3 == 5 and immediate >> 6 == 0x18:
             _require(rd != 0, "ZeroWriteHintRefused")
-            return done("rori", (reg(rd), reg(rs1), immediate & 63))
+            return done("rori", (reg(rd), reg(rs1), immediate & WORD_SHIFT_MAX))
     return None
 
 
-def decode(target, code, limits=V4):
+def decode(target, code, limits):
     """Consume an entire admitted profile-4 function, including its unique exact return."""
     _require(type(target) is str and target in REGISTERS, "UnsupportedTarget")
     _require(limits is V4, "UnregisteredDecoderLimits")
@@ -609,11 +615,11 @@ def admit(problem, instructions):
         _require(need is None or need in features, "FeatureNotDeclared")
         if target == X86:
             base = op[:-2] if op.endswith("32") else op
-            width = 32 if op.endswith("32") else 64
+            width = 32 if op.endswith("32") else WORD_BITS
             if base in X86_SHIFTS and type(a[1]) is int:
                 _require(1 <= a[1] < width, "ShiftCountNotCanonical")
             if op in ("shld", "shrd") and type(a[2]) is int:
-                _require(1 <= a[2] < 64, "ShiftCountNotCanonical")
+                _require(1 <= a[2] < WORD_BITS, "ShiftCountNotCanonical")
             eff = _x86_effects(ins)
             _require(set(eff.flag_reads) <= defined, "ReadsUndefinedFlag")
             defined = (defined | set(eff.flags_defined)) - set(eff.flags_undefined)
@@ -853,7 +859,7 @@ def rotate_right(alg, a, c, w):
     return alg.bor(alg.lshr(a, c, w), alg.shl(a, _complement(alg, c, w), w), w)
 
 
-def mux(alg, words, index, width=64):
+def mux(alg, words, index, width=WORD_BITS):
     """The word at `index` (a 64-bit value) of a list: a balanced ite tree on the low ceil(log2(len)) index bits, so an
     index past the list selects a padding 0 below the next power of two and aliases above it; every caller pairs the
     selection with an obligation that rules such indices out."""
@@ -884,10 +890,10 @@ def narrow_load(alg, word, offset, size):
     and none at all for a whole word, so a static whole-word load is the word's own term."""
     n = alg.numeral(offset)
     if n is not None:
-        shifted = word if n & 7 == 0 else alg.lshr(word, alg.k(8 * (n & 7), 64), 64)
+        shifted = word if n & 7 == 0 else alg.lshr(word, alg.k(8 * (n & 7), WORD_BITS), WORD_BITS)
     else:
-        shifted = alg.lshr(word, alg.shl(alg.band(offset, alg.k(7, 64), 64), alg.k(3, 64), 64), 64)
-    return shifted if size == 8 else alg.zext(alg.extract(shifted, 8 * size - 1, 0), 8 * size, 64)
+        shifted = alg.lshr(word, alg.shl(alg.band(offset, alg.k(7, WORD_BITS), WORD_BITS), alg.k(3, WORD_BITS), WORD_BITS), WORD_BITS)
+    return shifted if size == 8 else alg.zext(alg.extract(shifted, 8 * size - 1, 0), 8 * size, WORD_BITS)
 
 
 def narrow_store(alg, word, offset, size, source):
@@ -896,21 +902,21 @@ def narrow_store(alg, word, offset, size, source):
     if size == 8:
         return source
     shift = 8 * (offset & 7)
-    value = alg.zext(alg.extract(source, 8 * size - 1, 0), 8 * size, 64)
-    keep = alg.k(~(_mask(8 * size) << shift), 64)
-    return alg.bor(alg.band(word, keep, 64), value if shift == 0 else alg.shl(value, alg.k(shift, 64), 64), 64)
+    value = alg.zext(alg.extract(source, 8 * size - 1, 0), 8 * size, WORD_BITS)
+    keep = alg.k(~(_mask(8 * size) << shift), WORD_BITS)
+    return alg.bor(alg.band(word, keep, WORD_BITS), value if shift == 0 else alg.shl(value, alg.k(shift, WORD_BITS), WORD_BITS), WORD_BITS)
 
 
 def _in_bounds(alg, problem, region, offset, size):
     """S for one dynamic access: inside its region (inside one table span for a constant region), without wrap."""
     if region["access"] == "constant":
         spans = [(start, end) for start, end in _image_spans(problem, region) if end - start >= size]
-        inside = alg.or_(*[alg.and_(alg.ule(alg.k(start, 64), offset),
-                                    alg.ule(alg.sub(offset, alg.k(start, 64), 64), alg.k(end - start - size, 64)))
+        inside = alg.or_(*[alg.and_(alg.ule(alg.k(start, WORD_BITS), offset),
+                                    alg.ule(alg.sub(offset, alg.k(start, WORD_BITS), WORD_BITS), alg.k(end - start - size, WORD_BITS)))
                            for start, end in spans])
     else:
-        inside = alg.ule(offset, alg.k(8 * region["words"] - size, 64))
-    return alg.and_(inside, alg.eq(alg.band(offset, alg.k(size - 1, 64), 64), alg.k(0, 64)))
+        inside = alg.ule(offset, alg.k(8 * region["words"] - size, WORD_BITS))
+    return alg.and_(inside, alg.eq(alg.band(offset, alg.k(size - 1, WORD_BITS), WORD_BITS), alg.k(0, WORD_BITS)))
 
 
 def _memory_step(alg, problem, k, ins, st, access):
@@ -922,18 +928,18 @@ def _memory_step(alg, problem, k, ins, st, access):
         words[index] = narrow_store(alg, words[index], access.offset, access.size, st.r[a[2]])
         return
     if access.offset is not None:
-        st.r[a[0]] = narrow_load(alg, words[access.offset // 8], alg.k(access.offset, 64), access.size)
+        st.r[a[0]] = narrow_load(alg, words[access.offset // 8], alg.k(access.offset, WORD_BITS), access.size)
         return
-    offset = alg.add(alg.sub(st.r[a[1]], st.bases[access.region], 64), alg.k(a[-1], 64), 64)
+    offset = alg.add(alg.sub(st.r[a[1]], st.bases[access.region], WORD_BITS), alg.k(a[-1], WORD_BITS), WORD_BITS)
     if ins.op.endswith("x"):
-        offset = alg.add(offset, alg.mul(st.r[a[2]], alg.k(a[3], 64), 64), 64)
+        offset = alg.add(offset, alg.mul(st.r[a[2]], alg.k(a[3], WORD_BITS), WORD_BITS), WORD_BITS)
     safe = _in_bounds(alg, problem, region, offset, access.size)
     if st.concrete:
         if not safe:
             raise Unsafe("UnsafeMemoryAccess", k)
     else:
         st.safe.append((k, "UnsafeMemoryAccess", safe))
-    word = mux(alg, words, alg.lshr(offset, alg.k(3, 64), 64))
+    word = mux(alg, words, alg.lshr(offset, alg.k(3, WORD_BITS), WORD_BITS))
     st.r[a[0]] = narrow_load(alg, word, offset, access.size)
 
 
@@ -980,18 +986,18 @@ def _x86_step(alg, problem, k, ins, st, access):
             # put back as a plain sum or difference (word_result), and verify2's flags are kept.
             plain = None
             if op in ("add", "adc", "sub", "sbb") and (op in ("add", "sub") or f["cf"] is not None):
-                right = r[a[1]] if type(a[1]) is str else alg.k(a[1], 64)
-                plain = word_result(alg, op, r[a[0]], right, f["cf"] if op in ("adc", "sbb") else None, 64)
+                right = r[a[1]] if type(a[1]) is str else alg.k(a[1], WORD_BITS)
+                plain = word_result(alg, op, r[a[0]], right, f["cf"] if op in ("adc", "sbb") else None, WORD_BITS)
             verify2._x86_smt(alg.z, ins, r, f, alg.c)
             if plain is not None:
                 r[a[0]] = plain
         else:
             verify2._x86_concrete(ins, r, f)
         return
-    w = 32 if op.endswith("32") else 64
+    w = 32 if op.endswith("32") else WORD_BITS
     base = op[:-2] if w == 32 else op
     low = (lambda v: alg.extract(v, 31, 0)) if w == 32 else (lambda v: v)
-    put = (lambda name, v: r.__setitem__(name, alg.zext(v, 32, 64))) if w == 32 else r.__setitem__
+    put = (lambda name, v: r.__setitem__(name, alg.zext(v, 32, WORD_BITS))) if w == 32 else r.__setitem__
     if base in X86_SHIFTS:
         dst, count = a
         value = low(r[dst])
@@ -1032,20 +1038,20 @@ def _x86_step(alg, problem, k, ins, st, access):
     if op in ("shld", "shrd"):
         dst, src, count = a
         d, s = r[dst], r[src]
-        c = alg.band(r["rcx"], alg.k(63, 64), 64) if count == "cl" else alg.k(count, 64)
-        back = alg.sub(alg.k(64, 64), c, 64)
+        c = alg.band(r["rcx"], alg.k(WORD_SHIFT_MAX, WORD_BITS), WORD_BITS) if count == "cl" else alg.k(count, WORD_BITS)
+        back = alg.sub(alg.k(WORD_BITS, WORD_BITS), c, WORD_BITS)
         if op == "shld":
-            result = alg.bor(alg.shl(d, c, 64), alg.lshr(s, back, 64), 64)
+            result = alg.bor(alg.shl(d, c, WORD_BITS), alg.lshr(s, back, WORD_BITS), WORD_BITS)
         else:
-            result = alg.bor(alg.lshr(d, c, 64), alg.shl(s, back, 64), 64)
-        r[dst] = alg.ite(alg.eq(c, alg.k(0, 64)), d, result)
+            result = alg.bor(alg.lshr(d, c, WORD_BITS), alg.shl(s, back, WORD_BITS), WORD_BITS)
+        r[dst] = alg.ite(alg.eq(c, alg.k(0, WORD_BITS)), d, result)
         if count == "cl":
             for flag in FLAGS:
                 f[flag] = None
             return
-        f["cf"] = alg.bit(d, 64 - count) if op == "shld" else alg.bit(d, count - 1)
-        f["of"] = alg.xor_(alg.bit(result, 63), alg.bit(d, 63)) if count == 1 else None
-        _set_zs(alg, f, result, 64)
+        f["cf"] = alg.bit(d, WORD_BITS - count) if op == "shld" else alg.bit(d, count - 1)
+        f["of"] = alg.xor_(alg.bit(result, WORD_SHIFT_MAX), alg.bit(d, WORD_SHIFT_MAX)) if count == 1 else None
+        _set_zs(alg, f, result, WORD_BITS)
         return
     if base == "bswap":
         value = low(r[a[0]])
@@ -1105,41 +1111,41 @@ def _x86_step(alg, problem, k, ins, st, access):
             f[flag] = None
         return
     if op == "mulx":
-        product = alg.mul(alg.zext(r["rdx"], 64, 128), alg.zext(r[a[2]], 64, 128), 128)
-        r[a[1]] = alg.extract(product, 63, 0)
-        r[a[0]] = alg.extract(product, 127, 64)
+        product = alg.mul(alg.zext(r["rdx"], WORD_BITS, 128), alg.zext(r[a[2]], WORD_BITS, 128), 128)
+        r[a[1]] = alg.extract(product, WORD_SHIFT_MAX, 0)
+        r[a[0]] = alg.extract(product, 127, WORD_BITS)
         return
     if op in ("adcx", "adox"):
         flag = "cf" if op == "adcx" else "of"
         _require(f[flag] is not None, "ReadsUndefinedFlag")
-        total = alg.add(alg.add(alg.zext(r[a[0]], 64, 65), alg.zext(r[a[1]], 64, 65), 65), alg.word(f[flag], 65), 65)
-        r[a[0]] = alg.extract(total, 63, 0)
-        f[flag] = alg.bit(total, 64)
+        total = alg.add(alg.add(alg.zext(r[a[0]], WORD_BITS, 65), alg.zext(r[a[1]], WORD_BITS, 65), 65), alg.word(f[flag], 65), 65)
+        r[a[0]] = alg.extract(total, WORD_SHIFT_MAX, 0)
+        f[flag] = alg.bit(total, WORD_BITS)
         return
     if op in ("popcnt", "lzcnt", "tzcnt"):
         src = r[a[1]]
-        zero = alg.eq(src, alg.k(0, 64))
+        zero = alg.eq(src, alg.k(0, WORD_BITS))
         if op == "popcnt":
-            result = alg.k(0, 64)
-            for j in range(64):
-                result = alg.add(result, alg.zext(alg.extract(src, j, j), 1, 64), 64)
+            result = alg.k(0, WORD_BITS)
+            for j in range(WORD_BITS):
+                result = alg.add(result, alg.zext(alg.extract(src, j, j), 1, WORD_BITS), WORD_BITS)
             f.update(cf=alg.false(), of=alg.false(), sf=alg.false(), zf=zero)
         else:
-            result = alg.k(64, 64)
-            bits = range(64) if op == "lzcnt" else range(63, -1, -1)
+            result = alg.k(WORD_BITS, WORD_BITS)
+            bits = range(WORD_BITS) if op == "lzcnt" else range(WORD_SHIFT_MAX, -1, -1)
             for j in bits:  # the last assignment wins: the highest set bit for lzcnt, the lowest for tzcnt
-                position = 63 - j if op == "lzcnt" else j
-                result = alg.ite(alg.bit(src, j), alg.k(position, 64), result)
-            f.update(cf=zero, zf=alg.eq(result, alg.k(0, 64)), of=None, sf=None)
+                position = WORD_SHIFT_MAX - j if op == "lzcnt" else j
+                result = alg.ite(alg.bit(src, j), alg.k(position, WORD_BITS), result)
+            f.update(cf=zero, zf=alg.eq(result, alg.k(0, WORD_BITS)), of=None, sf=None)
         r[a[0]] = result
         return
     if op == "movzx16":
-        r[a[0]] = alg.zext(alg.extract(r[a[1]], 15, 0), 16, 64)
+        r[a[0]] = alg.zext(alg.extract(r[a[1]], 15, 0), 16, WORD_BITS)
         return
     if op == "imul32":
-        product = alg.mul(alg.sext(low(r[a[0]]), 32, 64), alg.sext(low(r[a[1]]), 32, 64), 64)
+        product = alg.mul(alg.sext(low(r[a[0]]), 32, WORD_BITS), alg.sext(low(r[a[1]]), 32, WORD_BITS), WORD_BITS)
         result = alg.extract(product, 31, 0)
-        overflow = alg.not_(alg.eq(alg.sext(result, 32, 64), product))
+        overflow = alg.not_(alg.eq(alg.sext(result, 32, WORD_BITS), product))
         f.update(cf=overflow, of=overflow, zf=None, sf=None)
         put(a[0], result)
         return
@@ -1179,13 +1185,13 @@ def _rv_step(alg, problem, k, ins, st, access):
         else:
             verify2._rv_concrete(ins, r)
         return
-    w = 64
-    sext32 = lambda v: alg.sext(v, 32, 64)
+    w = WORD_BITS
+    sext32 = lambda v: alg.sext(v, 32, WORD_BITS)
     lo = lambda v: alg.extract(v, 31, 0)
     x = r[a[1]]
     y = r[a[2]] if len(a) > 2 and type(a[2]) is str else None
     if op in ("sll", "srl"):
-        c = alg.band(y, alg.k(63, 64), 64)
+        c = alg.band(y, alg.k(WORD_SHIFT_MAX, WORD_BITS), WORD_BITS)
         value = alg.shl(x, c, w) if op == "sll" else alg.lshr(x, c, w)
     elif op in ("addw", "subw"):
         value = sext32((alg.add if op == "addw" else alg.sub)(lo(x), lo(y), 32))
@@ -1201,7 +1207,7 @@ def _rv_step(alg, problem, k, ins, st, access):
     elif op in ("mulh", "mulhu", "mulhsu"):
         ex = alg.sext if op in ("mulh", "mulhsu") else alg.zext
         ey = alg.sext if op == "mulh" else alg.zext
-        value = alg.extract(alg.mul(ex(x, 64, 128), ey(y, 64, 128), 128), 127, 64)
+        value = alg.extract(alg.mul(ex(x, WORD_BITS, 128), ey(y, WORD_BITS, 128), 128), 127, WORD_BITS)
     elif op in ("div", "divu", "rem", "remu"):
         zero = alg.eq(y, alg.k(0, w))
         if op == "div":
@@ -1230,32 +1236,32 @@ def _rv_step(alg, problem, k, ins, st, access):
         less = alg.ult(x, y)
         value = alg.ite(less, x, y) if op == "minu" else alg.ite(less, y, x)
     elif op in ("rol", "ror"):
-        c = alg.band(y, alg.k(63, 64), 64)
+        c = alg.band(y, alg.k(WORD_SHIFT_MAX, WORD_BITS), WORD_BITS)
         value = (rotate_left if op == "rol" else rotate_right)(alg, x, c, w)
     elif op == "rori":
-        value = rotate_right(alg, x, alg.k(a[2], 64), w)
+        value = rotate_right(alg, x, alg.k(a[2], WORD_BITS), w)
     elif op in ("rolw", "rorw"):
         c = alg.band(lo(y), alg.k(31, 32), 32)
         value = sext32((rotate_left if op == "rolw" else rotate_right)(alg, lo(x), c, 32))
     elif op == "roriw":
         value = sext32(rotate_right(alg, lo(x), alg.k(a[2], 32), 32))
     elif op in ("clz", "ctz"):
-        value = alg.k(64, 64)
-        for j in (range(64) if op == "clz" else range(63, -1, -1)):
-            value = alg.ite(alg.bit(x, j), alg.k(63 - j if op == "clz" else j, 64), value)
+        value = alg.k(WORD_BITS, WORD_BITS)
+        for j in (range(WORD_BITS) if op == "clz" else range(WORD_SHIFT_MAX, -1, -1)):
+            value = alg.ite(alg.bit(x, j), alg.k(WORD_SHIFT_MAX - j if op == "clz" else j, WORD_BITS), value)
     elif op == "cpop":
-        value = alg.k(0, 64)
-        for j in range(64):
-            value = alg.add(value, alg.zext(alg.extract(x, j, j), 1, 64), 64)
+        value = alg.k(0, WORD_BITS)
+        for j in range(WORD_BITS):
+            value = alg.add(value, alg.zext(alg.extract(x, j, j), 1, WORD_BITS), WORD_BITS)
     elif op == "rev8":
         value = alg.extract(x, 7, 0)
         for j in range(1, 8):
             value = alg.concat(value, alg.extract(x, 8 * j + 7, 8 * j), 8)
     elif op in ("sext.b", "sext.h"):
         bits = 8 if op == "sext.b" else 16
-        value = alg.sext(alg.extract(x, bits - 1, 0), bits, 64)
+        value = alg.sext(alg.extract(x, bits - 1, 0), bits, WORD_BITS)
     elif op == "zext.h":
-        value = alg.zext(alg.extract(x, 15, 0), 16, 64)
+        value = alg.zext(alg.extract(x, 15, 0), 16, WORD_BITS)
     else:
         raise ValueError("InternalForm:" + op)
     r[a[0]] = value
@@ -1268,7 +1274,7 @@ def run(alg, problem, instructions, accesses, registers, flags, memory, bases):
     st = State(dict(registers), dict(flags or {}), {name: list(words) for name, words in memory.items()}, dict(bases),
                [], not alg.smt)
     if target == RV64:
-        st.r["zero"] = alg.k(0, 64)
+        st.r["zero"] = alg.k(0, WORD_BITS)
     step = _x86_step if target == X86 else _rv_step
     for k, ins in enumerate(instructions[:-1]):
         step(alg, problem, k, ins, st, accesses.get(k))
@@ -1345,12 +1351,12 @@ def specification(z, context, dag, env, problem):
             compare = max(iw, length.bit_length())
             defined.append(("lookup", z.ULT(alg.zext(index, iw, compare), alg.k(length, compare))))
             words, offset = home[params[0]]
-            index64 = alg.zext(index, iw, 64) if iw < 64 else z.Extract(63, 0, index)
-            position = alg.k(offset, 64) + index64 * alg.k(table["width"] // 8, 64)
+            index64 = alg.zext(index, iw, WORD_BITS) if iw < WORD_BITS else z.Extract(WORD_SHIFT_MAX, 0, index)
+            position = alg.k(offset, WORD_BITS) + index64 * alg.k(table["width"] // 8, WORD_BITS)
             if params[0] not in constants:
-                constants[params[0]] = [alg.k(v, 64) for v in words]
-            word = mux(alg, constants[params[0]], z.LShR(position, alg.k(3, 64)))
-            shifted = z.LShR(word, (position & alg.k(7, 64)) << alg.k(3, 64))
+                constants[params[0]] = [alg.k(v, WORD_BITS) for v in words]
+            word = mux(alg, constants[params[0]], z.LShR(position, alg.k(3, WORD_BITS)))
+            shifted = z.LShR(word, (position & alg.k(7, WORD_BITS)) << alg.k(3, WORD_BITS))
             term = z.Extract(table["width"] - 1, 0, shifted)
         elif op in profile4.TOTAL_DIVISION:
             a, b, zero = args
@@ -1391,7 +1397,7 @@ def _scope(problem, dag, instructions):
     target = problem["target"]
     tables = {t["name"]: hashlib.sha256(json_bytes(t)).hexdigest() for t in problem["tables"]}
     return {"profile": problem["schema"], "target": target, "features": list(problem["features"]),
-            "word_bits": 64, "inputs": ",".join(f"{n}={r}" for n, r in inputs.items()) or "none",
+            "word_bits": WORD_BITS, "inputs": ",".join(f"{n}={r}" for n, r in inputs.items()) or "none",
             "regions": ";".join(f"{r['name']}: base {r['base']}, " + (f"{r['words']} words, {r['access']}"
                                 if r["access"] != "constant" else "constant image " +
                                 ",".join(f"{t}@{o}" for t, o in r["layout"])) for r in problem["regions"]) or "none",
@@ -1428,7 +1434,7 @@ def _decimal_map(values):
     return {k: str(v) for k, v in values.items()}
 
 
-def check(problem, code, timeout_ms=1000, export=False):
+def check(problem, code, timeout_ms=COSTS["SOLVER_MS"], export=False):
     """Refute P AND (NOT D OR NOT S OR NOT E) over every admitted entry state. With `export`, return
     (verdict, query text) so that `second_solver` can give the exact same bytes to cvc5."""
     holder = []
@@ -1440,7 +1446,7 @@ def _check(problem, code, timeout_ms, keep):
     try:
         p = profile4.validate_problem(problem)
         _require(type(timeout_ms) is int and timeout_ms >= 1, "TimeoutMustBePositive")
-        instructions = decode(p["target"], code)
+        instructions = decode(p["target"], code, limits=V4)
         _require(len(instructions) - 1 <= p["max_instructions"], "ProblemInstructionBound")
         accesses = admit(p, instructions)
         secret = secret_addresses(p, instructions, accesses)
@@ -1463,7 +1469,7 @@ def _check(problem, code, timeout_ms, keep):
         details["z3_version"] = z.get_version_string()
         context = z.Context()
         alg = Symbolic(z, context)
-        word = lambda name: z.BitVec(name, 64, ctx=context)
+        word = lambda name: z.BitVec(name, WORD_BITS, ctx=context)
         inputs, bases, scratch = _layout(p)
         variables = {n: word("mc_input_" + n) for n in inputs}
         base_values = {n: word("mc_base_" + n) for n in bases}
@@ -1473,7 +1479,7 @@ def _check(problem, code, timeout_ms, keep):
         memory = {}
         for r in p["regions"]:
             if r["access"] == "constant":
-                memory[r["name"]] = [alg.k(v, 64) for v in image(p, r)]
+                memory[r["name"]] = [alg.k(v, WORD_BITS) for v in image(p, r)]
             else:
                 memory[r["name"]] = [word(f"mc_region_{r['name']}_{j}") for j in range(r["words"])]
         registers = {**initial, **{inputs[n]: v for n, v in variables.items()},
@@ -1526,7 +1532,7 @@ def _check(problem, code, timeout_ms, keep):
         values = {d.name(): model[d] for d in model.decls()}
         return _classify(z, values, p, dag, instructions, accesses, inputs, bases, scratch, details)
     except Exception as error:  # noqa: BLE001 - every other failure is inconclusive, never a pass
-        return {"status": "inconclusive", "reason": "SolverOrReplayError:" + str(error)[:500], **details}
+        return {"status": "inconclusive", "reason": "SolverOrReplayError:" + str(error)[:COSTS["STDOUT_CHARS"]], **details}
 
 
 def _state(z, model, p, variables, base_values, initial, flags, memory):
@@ -1597,7 +1603,7 @@ def execute(problem, instructions, accesses, state):
 def run_concrete(problem, code, inputs, bases, regions, initial=None, flags=None):
     """(results, final caller regions) for one sample after full admission; omitted scratch and flags are zero."""
     p = profile4.validate_problem(problem)
-    instructions = decode(p["target"], code)
+    instructions = decode(p["target"], code, limits=V4)
     accesses = admit(p, instructions)
     final = execute(p, instructions, accesses, {"inputs": inputs, "bases": bases, "registers": initial or {},
                                                  "flags": flags or {}, "regions": regions})

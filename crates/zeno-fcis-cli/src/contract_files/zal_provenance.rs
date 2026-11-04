@@ -14,7 +14,9 @@ use crate::transform::sha256_hex;
 const MAP: &str = "zal-source-map.json";
 const BINDING: &str = "zal-app-binding.json";
 const SCHEMA: &str = "zal/factory-source-map/3";
-const TEXT_LIMIT: usize = 65_536;
+fn text_limit() -> usize {
+    crate::loop_input_limits::auxiliary_size()
+}
 const FILES: [&str; 5] = [
     "zal-original.zal",
     BINDING,
@@ -112,7 +114,7 @@ pub(super) fn capture(
         required(FILES[4], optional(dir, FILES[4])?)?,
     ];
     for (name, bytes) in FILES.iter().zip(&raw) {
-        if ((*name == FILES[0] || *name == BINDING || *name == MAP) && bytes.len() > TEXT_LIMIT)
+        if ((*name == FILES[0] || *name == BINDING || *name == MAP) && bytes.len() > text_limit())
             || std::str::from_utf8(bytes).is_err()
         {
             return Err(invalid(name, "app provenance text is not bounded UTF-8"));

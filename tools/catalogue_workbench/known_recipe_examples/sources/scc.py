@@ -1,6 +1,11 @@
 """Pure bounded SCC/condensation proposal; all mutable scratch is invocation-local."""
 from dataclasses import dataclass
 
+# Preserve the original example's default edge cost; callers may spend more.
+DEFAULT_MAX_EDGES = 65536
+# The existing example's separate vertex envelope is unchanged.
+MAX_VERTICES = 512
+
 @dataclass(frozen=True)
 class Result:
     status: str
@@ -10,10 +15,11 @@ class Result:
     edges: tuple = ()
 
 
-def validate(n, edges):
+def validate(n, edges, *, max_edges=DEFAULT_MAX_EDGES):
+    if type(max_edges) is not int or max_edges <= 0: return 'invalid-edge-limit'
     if type(n) is not int or n < 0: return 'invalid-vertex-count'
     if type(edges) is not tuple: return 'invalid-edge-container'
-    if n > 512 or len(edges) > 65536: return 'resource-cap'
+    if n > MAX_VERTICES or len(edges) > max_edges: return 'resource-cap'
     for edge in edges:
         if type(edge) is not tuple or len(edge) != 2 or any(type(v) is not int for v in edge): return 'invalid-edge'
         if any(v < 0 or v >= n for v in edge): return 'vertex-out-of-range'
@@ -60,8 +66,8 @@ def _partition(n, edges, mode='correct'):
     return tuple(sorted(groups))
 
 
-def scc(n, edges):
-    reason = validate(n,edges)
+def scc(n, edges, *, max_edges=DEFAULT_MAX_EDGES):
+    reason = validate(n,edges,max_edges=max_edges)
     if reason: return Result('reject',reason)
     groups = _partition(n,edges)
     ids = [0] * n

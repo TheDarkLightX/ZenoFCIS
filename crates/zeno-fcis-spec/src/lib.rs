@@ -104,6 +104,77 @@ pub const MAX_FORMULA_NODES: usize = 1_000_000;
 /// Maximum finite logical-trace horizon admitted by language version 1.
 pub const MAX_FINITE_HORIZON: u32 = 256;
 
+/// Default declaration intake; explicit ProjectLimits may choose a larger positive count.
+pub const DEFAULT_MAX_DECLARATIONS: usize = 65_536;
+
+#[cfg(test)]
+mod caps_sweep {
+    use super::*;
+    use crate::ast::{Declaration, ParsedProject, SpannedDeclaration};
+    use alloc::{format, vec::Vec};
+    fn parsed(count: usize) -> ParsedProject {
+        ParsedProject {
+            version: ZENO_DSL_VERSION,
+            project_id: StableId::new(1).unwrap(),
+            name: Identifier::try_new("caps").unwrap(),
+            merge_order: Vec::new(),
+            diagnostic_limit: 16,
+            collections: CollectionsSpec::default(),
+            declarations: (0..count)
+                .map(|index| SpannedDeclaration {
+                    declaration: Declaration::Namespace(NamespaceDecl::new(
+                        StableId::new(index as u32 + 2).unwrap(),
+                        Identifier::try_new(format!("n{index}")).unwrap(),
+                    )),
+                    span: SourceSpan::new(0, 0, 1, 1),
+                })
+                .collect(),
+        }
+    }
+    fn limits(count: usize) -> ProjectLimits {
+        let d = ProjectLimits::default();
+        ProjectLimits::try_new(
+            count,
+            d.max_components(),
+            d.max_ports_per_component(),
+            d.max_formula_nodes(),
+            d.max_formula_depth(),
+        )
+        .unwrap()
+    }
+    #[test]
+    fn explicit_declaration_count_crosses_default_without_changing_source_proof_limits() {
+        let count = DEFAULT_MAX_DECLARATIONS + 1;
+        assert!(elaborate_project(parsed(count), ProjectLimits::default()).is_err());
+        assert_eq!(
+            elaborate_project(parsed(count), limits(count))
+                .unwrap()
+                .namespaces()
+                .len(),
+            count
+        );
+        assert!(ProjectLimits::try_new(0, 1, 1, 1, 1).is_none());
+    }
+    #[test]
+    #[ignore = "scale measurement of prepared AST; source lexer profile remains unchanged"]
+    fn measure_declaration_items() {
+        let count: usize = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();
+        let ast = parsed(count);
+        let began = std::time::Instant::now();
+        assert_eq!(
+            elaborate_project(ast, limits(count))
+                .unwrap()
+                .namespaces()
+                .len(),
+            count
+        );
+        std::println!(
+            "CAPS_MEASURE {{\"case\":\"declarations\",\"items\":{count},\"seconds\":{}}}",
+            began.elapsed().as_secs_f64()
+        );
+    }
+}
+
 /// Elaboration and formula-complexity limits.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ProjectLimits {
@@ -124,7 +195,6 @@ impl ProjectLimits {
         max_formula_depth: usize,
     ) -> Option<Self> {
         if max_declarations == 0
-            || max_declarations > 65_536
             || max_components == 0
             || max_components > 256
             || max_ports_per_component == 0
@@ -179,7 +249,7 @@ impl ProjectLimits {
 impl Default for ProjectLimits {
     fn default() -> Self {
         Self {
-            max_declarations: 65_536,
+            max_declarations: DEFAULT_MAX_DECLARATIONS,
             max_components: 256,
             max_ports_per_component: 256,
             max_formula_nodes: MAX_FORMULA_NODES,

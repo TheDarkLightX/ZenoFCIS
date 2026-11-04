@@ -16,6 +16,10 @@ bytes meet the lowered problem.
 
 from __future__ import annotations
 
+from .profile_bounds import WORD_BITS, WORD_SHIFT_MAX
+
+from .costs import VALUES as COSTS
+
 from pathlib import Path
 
 from . import profile2
@@ -29,7 +33,7 @@ OPERATIONS = ("add", "sub", "mul")
 SIGNEDNESS = ("unsigned", "signed")
 MEANINGS = ("modular", "checked", "saturating", "trapping")
 WIDTHS = (64, 128, 256)
-MIN, MAX = str(1 << 63), str((1 << 63) - 1)
+MIN, MAX = str(1 << WORD_SHIFT_MAX), str((1 << WORD_SHIFT_MAX) - 1)
 BRIDGES = {
     "effectful-overflow": "A trapping contract raises an effect on overflow; profile-2 kernels are pure "
                           "register functions with no trap, exception or effect.",
@@ -59,7 +63,7 @@ def route(meaning, operation, signedness, bits, target):
         return "unsupported", "contracts lower only to the profile-2 targets"
     if meaning == "trapping":
         return "missing-bridge", "effectful-overflow"
-    if bits != 64:
+    if bits != WORD_BITS:
         return "missing-bridge", "multiword"
     if operation == "mul" and meaning != "modular":
         return "missing-bridge", "high-product"
@@ -139,7 +143,7 @@ def lower(contract) -> dict:
             "implementation_sha256": digest(Path(__file__).read_bytes())}
 
 
-def check(contract, code: bytes, timeout_ms: int = 1000) -> dict:
+def check(contract, code: bytes, timeout_ms: int =COSTS["SOLVER_MS"]) -> dict:
     """Check bytes against the lowered problem; a refused contract checks nothing."""
     record = lower(contract)
     if record["status"] != "lowered":

@@ -14,6 +14,8 @@ exists; `realize` asks the lengths from 0 upward and its record states the aggre
 """
 from __future__ import annotations
 
+from .costs import VALUES as COSTS
+
 from . import footprint
 from .model import canonical, digest
 
@@ -32,7 +34,7 @@ def tables(problem: dict):
         else:
             locations = sorted(frozenset().union(*(f.reads | f.writes for f in pruner.prints)) | pruner.observed)
             _TABLES[key] = (pruner, locations)
-        if len(_TABLES) > 64:
+        if len(_TABLES) > COSTS["RULE_CACHE"]:
             _TABLES.pop(next(iter(_TABLES)))
     return _TABLES[key]
 

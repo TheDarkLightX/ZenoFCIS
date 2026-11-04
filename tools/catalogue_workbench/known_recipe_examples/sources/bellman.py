@@ -1,7 +1,8 @@
 """Pure immutable Bellman-Ford interface; lists are exclusively owned scratch."""
 from dataclasses import dataclass
 MAX_VERTICES = 256
-MAX_EDGES = 65536
+# Preserve the original example's default scan cost; callers may spend more.
+DEFAULT_MAX_EDGES = 65536
 MAX_WEIGHT_BITS = 256
 
 @dataclass(frozen=True)
@@ -14,12 +15,14 @@ class Result:
     improvements: int = 0
 
 
-def error(n, edges, source):
+def error(n, edges, source, *, max_edges=DEFAULT_MAX_EDGES):
+    if type(max_edges) is not int or max_edges <= 0:
+        return 'invalid-edge-limit'
     if type(n) is not int or not 1 <= n <= MAX_VERTICES:
         return 'invalid-vertex-count'
     if type(edges) is not tuple:
         return 'edges-not-tuple'
-    if len(edges) > MAX_EDGES:
+    if len(edges) > max_edges:
         return 'edge-limit'
     for edge in edges:
         if type(edge) is not tuple or len(edge) != 3:
@@ -36,8 +39,8 @@ def error(n, edges, source):
     return None
 
 
-def shortest_distances(n, edges, source):
-    reason = error(n, edges, source)
+def shortest_distances(n, edges, source, *, max_edges=DEFAULT_MAX_EDGES):
+    reason = error(n, edges, source, max_edges=max_edges)
     if reason:
         return Result('refused', reason=reason)
     distance = [None] * n

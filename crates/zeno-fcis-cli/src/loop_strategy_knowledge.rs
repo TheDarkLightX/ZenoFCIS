@@ -124,6 +124,7 @@ pub(crate) fn command_layered(
         Err(e) => return (if e["status"] == "inconclusive" { 2 } else { 1 }, e),
     };
     let limits = K::Limits {
+        text_bytes: crate::loop_input_limits::auxiliary_size(),
         work: search.max_search_work.min(2_000_000),
         rows: usize::try_from(search.max_cells.min(8192)).unwrap_or(8192),
         bindings: 4096,

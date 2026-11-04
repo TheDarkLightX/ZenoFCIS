@@ -16,7 +16,8 @@
   ],
   "inputs": [
     "--contract reads a supported finite project.zeno and v2/policy.json directory. Optional --answers is zeno-fcis/loop-answers/1 with answers[]: where plus class Accept, Reject or CommittedFailure. Reject/failure answers require a known reason; sets maps state names to successor formulas, while case can supply case updates. For a committing answer, give complete deliveries (an array, [] for none, or \"case\"). Answers remain proposals.",
-    "Alternatively --specification reads zeno-fcis/loop-version-space/1 with exactly schema, inputs, outputs, sketch and requirements. Named inputs have name/domain; Bool domains are kind=Bool, Int domains have signed-64-bit JSON integer min/max. Sketch strings contain finite holes, with no parameters or keep. Each requirement is exactly id/law or id/input/output; Bool example coordinates accept booleans or 0/1, other coordinates are signed-64-bit JSON integers. Each answer/specification JSON document <=65,536 bytes. The five --max-* flags apply to --specification. Contract mode accepts but ignores them and uses its own tuple/admissibility limits."
+    "With the default caller allowances: Alternatively --specification reads zeno-fcis/loop-version-space/1 with exactly schema, inputs, outputs, sketch and requirements. Named inputs have name/domain; Bool domains are kind=Bool, Int domains have signed-64-bit JSON integer min/max. Sketch strings contain finite holes, with no parameters or keep. Each requirement is exactly id/law or id/input/output; Bool example coordinates accept booleans or 0/1, other coordinates are signed-64-bit JSON integers. Each answer/specification JSON document <=65,536 bytes. The five --max-* flags apply to --specification. Contract mode accepts but ignores them and uses its own tuple/admissibility limits.",
+    "Positive --door-document-bytes, --door-program-bytes and --door-max-tuples select preparation costs; pipeline --max-tuples selects its full-domain check allowance. Knowledge text uses --auxiliary-file-bytes. Canonical program, containment and work profiles still apply."
   ],
   "outputs": [
     "Contract stdout zeno-fcis/loop-doors/2, door=question: status, detail.stats, detail.question and detail.answers. Requirements stdout zeno-fcis/loop-version-space/2: status, counts, question/conflict and any checked singleton. Early requirements input errors can use transform-loop/1. authority=none.",
@@ -36,7 +37,6 @@
     "inconclusive/out-of-scope": "Exit 2; no claim beyond the retained completed evidence."
   },
   "limits": {
-    "contract_tuples": 131072,
     "contract_admissibility_checks": 4000000,
     "spec_work": {
       "default": 2000000,
@@ -44,7 +44,7 @@
     },
     "spec_domain": {
       "default": 4096,
-      "cap": 65536
+      "caller_option": "--max-domain"
     },
     "spec_meanings": {
       "default": 4096,
@@ -66,9 +66,12 @@
       16
     ],
     "spec_lowering_bound": "4 * total sketch nodes + inputs <= 256; 4 * law nodes + inputs + outputs <= 256",
-    "document_bytes": 65536,
     "search_stage_ms": 5000,
-    "invocation_ms": 22000
+    "invocation_ms": 22000,
+    "document_bytes_default": 65536,
+    "document_bytes_option": "--door-document-bytes",
+    "contract_tuples_default": 131072,
+    "core_tuple_option": "--door-max-tuples"
   },
   "refusals": {
     "conflict": "Resolve contradictory owner constraints before proposing another answer.",
@@ -107,11 +110,11 @@
   "sources": {
     "synopsis": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-cli/src/loop_judges.rs; crates/zeno-fcis-cli/src/loop_version_space.rs",
     "engine": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-cli/src/loop_judges.rs; crates/zeno-fcis-cli/src/loop_version_space.rs",
-    "inputs": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-cli/src/loop_judges.rs; crates/zeno-fcis-cli/src/loop_version_space.rs",
+    "inputs": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-cli/src/loop_judges.rs; crates/zeno-fcis-cli/src/loop_version_space.rs; crates/zeno-fcis-cli/src/loop_input_limits.rs",
     "outputs": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-cli/src/loop_judges.rs; crates/zeno-fcis-cli/src/loop_version_space.rs",
     "exit_codes": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-cli/src/loop_judges.rs; crates/zeno-fcis-cli/src/loop_version_space.rs",
     "verdicts": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-cli/src/loop_judges.rs; crates/zeno-fcis-cli/src/loop_version_space.rs",
-    "limits": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-cli/src/loop_judges.rs; crates/zeno-fcis-cli/src/loop_version_space.rs",
+    "limits": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-cli/src/loop_judges.rs; crates/zeno-fcis-cli/src/loop_version_space.rs; crates/zeno-fcis-cli/src/loop_input_limits.rs",
     "refusals": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-cli/src/loop_judges.rs; crates/zeno-fcis-cli/src/loop_version_space.rs"
   },
   "commands": [
@@ -135,7 +138,7 @@ adopting an answer; assuming determined means owner intent; treating a question 
 
 --contract reads a supported finite project.zeno and v2/policy.json directory. Optional --answers is zeno-fcis/loop-answers/1 with answers[]: where plus class Accept, Reject or CommittedFailure. Reject/failure answers require a known reason; sets maps state names to successor formulas, while case can supply case updates. For a committing answer, give complete deliveries (an array, [] for none, or "case"). Answers remain proposals.
 
-Alternatively --specification reads zeno-fcis/loop-version-space/1 with exactly schema, inputs, outputs, sketch and requirements. Named inputs have name/domain; Bool domains are kind=Bool, Int domains have signed-64-bit JSON integer min/max. Sketch strings contain finite holes, with no parameters or keep. Each requirement is exactly id/law or id/input/output; Bool example coordinates accept booleans or 0/1, other coordinates are signed-64-bit JSON integers. Each answer/specification JSON document <=65,536 bytes. The five --max-* flags apply to --specification. Contract mode accepts but ignores them and uses its own tuple/admissibility limits.
+With the default caller allowances: Alternatively --specification reads zeno-fcis/loop-version-space/1 with exactly schema, inputs, outputs, sketch and requirements. Named inputs have name/domain; Bool domains are kind=Bool, Int domains have signed-64-bit JSON integer min/max. Sketch strings contain finite holes, with no parameters or keep. Each requirement is exactly id/law or id/input/output; Bool example coordinates accept booleans or 0/1, other coordinates are signed-64-bit JSON integers. Each answer/specification JSON document <=65,536 bytes. The five --max-* flags apply to --specification. Contract mode accepts but ignores them and uses its own tuple/admissibility limits.
 
 Engine: Contract admissibility and answer-law checks, or bounded version-space enumeration followed by law evaluation and transform check/replay for a singleton.
 
@@ -210,9 +213,11 @@ Outputs: Contract stdout zeno-fcis/loop-doors/2, door=question: status, detail.s
 
 ## Cost
 
+Positive --door-document-bytes, --door-program-bytes and --door-max-tuples select preparation costs; pipeline --max-tuples selects its full-domain check allowance. Knowledge text uses --auxiliary-file-bytes. Canonical program, containment and work profiles still apply.
+
 Read reported work reservations and scope; these are not total CPU-time measurements.
 
-Limits: {"contract_admissibility_checks": 4000000, "contract_tuples": 131072, "document_bytes": 65536, "invocation_ms": 22000, "search_stage_ms": 5000, "spec_cells": {"cap": 8000000, "default": 1000000}, "spec_conflict_subsets": {"cap": 1000000, "default": 10000}, "spec_domain": {"cap": 65536, "default": 4096}, "spec_holes_cap": 16, "spec_inputs_plus_outputs_cap": 32, "spec_lowering_bound": "4 * total sketch nodes + inputs <= 256; 4 * law nodes + inputs + outputs <= 256", "spec_meanings": {"cap": 16384, "default": 4096}, "spec_outputs_range": [1, 16], "spec_requirements_cap": 64, "spec_work": {"cap": 100000000, "default": 2000000}}
+Limits: {"contract_admissibility_checks": 4000000, "contract_tuples_default": 131072, "core_tuple_option": "--door-max-tuples", "document_bytes_default": 65536, "document_bytes_option": "--door-document-bytes", "invocation_ms": 22000, "search_stage_ms": 5000, "spec_cells": {"cap": 8000000, "default": 1000000}, "spec_conflict_subsets": {"cap": 1000000, "default": 10000}, "spec_domain": {"caller_option": "--max-domain", "default": 4096}, "spec_holes_cap": 16, "spec_inputs_plus_outputs_cap": 32, "spec_lowering_bound": "4 * total sketch nodes + inputs <= 256; 4 * law nodes + inputs + outputs <= 256", "spec_meanings": {"cap": 16384, "default": 4096}, "spec_outputs_range": [1, 16], "spec_requirements_cap": 64, "spec_work": {"cap": 100000000, "default": 2000000}}
 
 ## Coordinate
 
@@ -222,7 +227,7 @@ Retain the command, exit status, verdict, declared scope and supporting receipt 
 
 A completed question report may contain disagreements. Contract determination includes delivery requirements beyond exported law-only constraints and need not equal a separate gaps judgment. No answer is adopted and no session or attempt is created.
 
-Refusals and next steps: {"conflict": "Resolve contradictory owner constraints before proposing another answer.", "document-too-large": "Keep the answer/specification document within 65,536 bytes."}
+With the default caller allowances: Refusals and next steps: {"conflict": "Resolve contradictory owner constraints before proposing another answer.", "document-too-large": "Keep the answer/specification document within 65,536 bytes."}
 
 ## Worked example
 

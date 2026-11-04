@@ -88,13 +88,15 @@ class Validation:
 
 
 class Usage:
-    def __init__(self,layers,task="",validations=()):
-        if len(layers)>8 or sum(len(s.encode()) for s in layers)>65536:
+    def __init__(self,layers,task="",validations=(), *, max_text_bytes=R.DEFAULT_TEXT_BYTES):
+        if type(max_text_bytes) is not int or max_text_bytes < 1:
+            raise ValueError("text budget must be positive")
+        if len(layers)>8 or sum(len(s.encode()) for s in layers)>max_text_bytes:
             raise ValueError("layer-budget")
         facts,rules=[],[]
         self.overrides=[]
         for i,source in enumerate(layers):
-            incoming,more=R.Parser(source).program()
+            incoming,more=R.Parser(source, max_text_bytes).program()
             for pred,args in incoming+[head for head,_ in more]:
                 if pred.startswith("usage_") or pred=="task":raise ValueError("reserved-predicate")
                 if pred in SCHEMA and len(args)!=SCHEMA[pred]:raise ValueError("usage-arity")
@@ -106,7 +108,7 @@ class Usage:
                 if old and old!=new:self.overrides.append((i,id,old,new))
             facts=[(p,a) for p,a in facts if p not in METADATA or a[0] not in ids]
             facts+=incoming;rules+=more
-        tasks,tr=R.Parser(task).program()
+        tasks,tr=R.Parser(task, max_text_bytes).program()
         if tr or any(p!="task" or len(a)!=2 for p,a in tasks):raise ValueError("task-facts-only")
         self.task_rows={a for _,a in tasks}
         scalar={}
@@ -126,7 +128,7 @@ class Usage:
             if statement==v.statement and record== (v.lesson,"promoted","usage-v1",v.dependency_sha256,v.mode,v.family) and ev and ev[2]==v.recipe_sha256 and v.status=="validated" and v.last_validation>0:
                 facts.append(("usage_validated",(v.lesson,)))
         self.direct_isa={a for p,a in facts if p=='isa'}
-        self.kb=R.KB(serialize(facts+tasks,rules)+"\n"+RULES)
+        self.kb=R.KB(serialize(facts+tasks,rules)+"\n"+RULES, max_text_bytes=max_text_bytes)
         self.db=self.kb.db
         self.lessons={r[0]:r[1] for r in self.db.get("lesson",())}
 
@@ -245,18 +247,18 @@ class Usage:
         assert trace,"trace-empty"
 
 
-def validation_inputs(source):
+def validation_inputs(source, *, max_text_bytes=R.DEFAULT_TEXT_BYTES):
     """Synthetic typed replay inputs for MODEL TESTS ONLY, never product receipts."""
-    facts,_=R.Parser(source).program()
+    facts,_=R.Parser(source, max_text_bytes).program()
     evidence={a[0]:a for p,a in facts if p=="evidence"}
     return [Validation(a[0],evidence[a[0]][2],a[3],a[4],a[5],tuple(sorted({(p,args) for p,args in facts if p in METADATA-{'record','evidence'} and args[0]==a[0]},key=repr))) for p,a in facts if p=="record" and a[0] in evidence]
 
 
-def plan(layers,task,validations,have,want,max_steps=8,produced=()):
+def plan(layers,task,validations,have,want,max_steps=8,produced=(), *, max_text_bytes=R.DEFAULT_TEXT_BYTES):
     # Only observed artifacts are added. No possible output of a proposed step
     # becomes available until the caller supplies it on the next decision.
     task=task+''.join('task(subject,'+json.dumps(s)+').' for s in R.SIGNATURES)
-    u=Usage(layers,task,validations)
+    u=Usage(layers,task,validations,max_text_bytes=max_text_bytes)
     if R.check_code(u.kb) or u.check(require_validation=False):raise ValueError("inconsistent")
     exclusions=u.exclusions();blocked={s for s,_,reason in exclusions if reason!='size-unknown'}
     start=frozenset(set(have)|set(produced));want=set(want)
@@ -320,7 +322,7 @@ def self_test(stub=None):
 
 
 
-def verify_native_explanations(report, task='', layers=None):
+def verify_native_explanations(report, task='', layers=None, *, max_text_bytes=R.DEFAULT_TEXT_BYTES):
     """Replay actual Rust wire traces against source rules and an independent DB.
 
     The Rust rule inventory supplies ordinal meaning only. Relation truth is
@@ -330,10 +332,10 @@ def verify_native_explanations(report, task='', layers=None):
     context=task
     if report.get('status')=='proposed-plan' or report.get('reason')=='kb-bounded-no-plan':
         context+=''.join('task(subject,'+json.dumps(s)+').' for s in R.SIGNATURES)
-    u=Usage(layers,context,validation_inputs(R.EXAMPLE.read_text()))
+    u=Usage(layers,context,validation_inputs(R.EXAMPLE.read_text()), max_text_bytes=max_text_bytes)
     user_rules=[];origins=[];bases=[]
     for i,source in enumerate(layers):
-        facts,rules=R.Parser(source).program();bases.append(set(facts));user_rules+=rules;origins += [i]*len(rules)
+        facts,rules=R.Parser(source, max_text_bytes).program();bases.append(set(facts));user_rules+=rules;origins += [i]*len(rules)
     source=(R.EXAMPLE.parents[1]/'src/strategy_knowledge/reasoning.rs').read_text()
     builtin=source.split('r#"',1)[1].split('"#;',1)[0]
     rules=user_rules+R.Parser(builtin).program()[1]

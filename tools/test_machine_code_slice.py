@@ -70,7 +70,7 @@ class Slicing(unittest.TestCase):
             self.assertEqual(row["code_sha256"], model.digest(sliced))
             self.assertEqual(verify2.check(one, sliced, timeout_ms=SOLVER_MS)["status"], "equivalent")
         # The second result's slice ends with a copy into the first result register.
-        forms = [i.form() for i in verify2.decode(problem["target"], (out / "result1.bin").read_bytes())[:-1]]
+        forms = [i.form() for i in verify2.decode(problem["target"], (out / "result1.bin").read_bytes(), limits=verify2.limits_for(problem["schema"]))[:-1]]
         self.assertEqual(forms[-1], ["mov", "rax", "rdx"])
         status, printed = main(["slice", "--kernel", str(KERNELS / "add128-x86.json"), "--out", str(out)])
         self.assertEqual((status, printed["status"]), (65, "refused"))
@@ -95,7 +95,7 @@ class Slicing(unittest.TestCase):
 
     def test_slices_follow_the_shared_exact_footprints(self):
         problem, code = kernel("add128-x86")
-        forms = [i.form() for i in verify2.decode(problem["target"], code)[:-1]]
+        forms = [i.form() for i in verify2.decode(problem["target"], code, limits=verify2.limits_for(problem["schema"]))[:-1]]
         prints = slicing.instruction_footprints(problem, forms)
         self.assertEqual(prints, footprint.footprints(problem))  # here the grammar is the kernel, in order
         self.assertIn("cf", prints[3].reads)

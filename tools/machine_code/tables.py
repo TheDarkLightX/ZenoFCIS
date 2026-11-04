@@ -9,14 +9,23 @@ constants, drops pass-through tables, shares identical operations, and keeps onl
 Readout: each class's group of last-layer tables is counted with full and half adders into a binary counter; a scan
 keeps the first class with the strictly highest count (the lowest class wins ties), as one-hot words.
 """
+
+from .profile_bounds import WORD_BITS
+
+from .costs import VALUES as COSTS
 import json
+import math
 import struct
 
 ALL_ONES = "all"
 # WebAssembly locals act as registers; 64 keeps spills rare at a few thousand live words without slowing
 # engine compilation, and memory pages must hold the input words, the outputs and every spill slot.
-WASM_LOCALS = 64
-WASM_PAGES = 4
+WASM_LOCALS = COSTS["WASM_LOCALS"]
+WASM_PAGES = COSTS["WASM_PAGES"]
+# WebAssembly memory32 has 32-bit byte addresses and 64-KiB pages.
+WASM32_MAX_PAGES = (1 << 32) // (1 << 16)
+# WebAssembly local indices are u32, including the two address parameters.
+WASM_MAX_LOCALS = (1 << 32) - 2
 
 
 class SSA:
@@ -257,7 +266,7 @@ def allocate(g, outputs, registers, first_slot):
         uses[x].reverse()          # pop() gives the next use
 
     def next_use(x):
-        return uses[x][-1] if uses.get(x) else 1 << 60
+        return uses[x][-1] if uses.get(x) else math.inf
     prog, reg_of, holder, slot_of, slots = [], {}, {r: None for r in registers}, {}, {}
     free_slot = [first_slot]
 
@@ -268,7 +277,7 @@ def allocate(g, outputs, registers, first_slot):
         cands = [r for r in registers if holder[r] is not None and r not in protect]
         r = max(cands, key=lambda r: next_use(holder[r]))
         x = holder[r]
-        if not resident(x) and next_use(x) < 1 << 60:
+        if not resident(x) and next_use(x) < math.inf:
             slot_of[x] = free_slot[0]
             slots[free_slot[0]] = x
             free_slot[0] += 1
@@ -376,9 +385,9 @@ def spec_terms(g, outputs, slots, lets, c64):
         if op == "in":
             name[v] = ["initial", "x", a]
         elif op == "const":
-            name[v] = c64(0 if a == 0 else (1 << 64) - 1)
+            name[v] = c64(0 if a == 0 else (1 << WORD_BITS) - 1)
         elif op == "not":
-            name[v] = lets(["xor", name[a], c64((1 << 64) - 1)])
+            name[v] = lets(["xor", name[a], c64((1 << WORD_BITS) - 1)])
         else:
             name[v] = lets([op, name[a], name[b]])
     words = [name[slots[k]] for k in range(len(slots))]
@@ -399,7 +408,7 @@ def sleb(n):
     out = bytearray()
     while True:
         byte, n = n & 0x7F, n >> 7
-        done = (n == 0 and not byte & 0x40) or (n == -1 and byte & 0x40)
+        done = (n == 0 and not byte & WORD_BITS) or (n == -1 and byte & WORD_BITS)
         out.append(byte | (0 if done else 0x80))
         if done:
             return bytes(out)
@@ -407,6 +416,13 @@ def sleb(n):
 
 def wasm_module(g, outputs, locals_count=WASM_LOCALS, pages=WASM_PAGES):
     """Module exporting memory and run(x_address, s_address); locals 2.. act as registers."""
+    from .costs import positive
+    positive(locals_count, "WebAssembly locals")
+    positive(pages, "WebAssembly pages")
+    if locals_count > WASM_MAX_LOCALS:
+        raise ValueError("WebAssembly local indices exceed their unsigned-32 width")
+    if pages > WASM32_MAX_PAGES:
+        raise ValueError("WebAssembly memory32 page count exceeds its 32-bit address space")
     regs = list(range(2, 2 + locals_count))
     prog, slots = allocate(g, outputs, regs, len(outputs))
     body = bytearray()

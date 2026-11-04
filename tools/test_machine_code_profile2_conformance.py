@@ -127,7 +127,7 @@ class HostIndependentModelChecks(unittest.TestCase):
         accepted = 0
         for body in bodies:
             try:
-                decoded = v.decode(v.X86, body + b"\xc3")
+                decoded = v.decode(v.X86, body + b"\xc3", limits=v.BOUNDED)
             except ValueError:
                 continue
             accepted += 1
@@ -148,7 +148,7 @@ class HostIndependentModelChecks(unittest.TestCase):
                 word = (high << 25) | (fields[20] << 20) | (fields[15] << 15) | (funct3 << 12) | (fields[7] << 7) | opcode
                 code = struct.pack("<I", word) + bytes.fromhex("67800000")
                 try:
-                    decoded = v.decode(v.RV64, code)
+                    decoded = v.decode(v.RV64, code, limits=v.BOUNDED)
                 except ValueError:
                     continue
                 accepted += 1
@@ -172,10 +172,10 @@ class HostIndependentModelChecks(unittest.TestCase):
                for k in range(64)]
         for form in rv:
             code = encode_instruction(v.RV64, form) + bytes.fromhex("67800000")
-            decoded = v.decode(v.RV64, code)
+            decoded = v.decode(v.RV64, code, limits=v.BOUNDED)
             for _ in range(2):
                 state = {r: rng.choice(EDGE) if rng.random() < 0.3 else rng.getrandbits(64) for r in registers}
-                concrete, _ = v.execute(v.RV64, code, state)
+                concrete, _ = v.execute(v.RV64, code, state, limits=v.BOUNDED)
                 symbolic = {r: z3.BitVecVal(value, 64, context) for r, value in state.items()}
                 final, _ = v.machine_smt(z3, v.RV64, decoded, symbolic, {}, context)
                 self.assertEqual({r: z3.simplify(value).as_long() for r, value in final.items()}, concrete, form)
@@ -281,12 +281,12 @@ class X86FlagModelConformance(unittest.TestCase):
 
     def test_decoder_round_trips_every_admitted_form(self):
         for form, code in zip(self.forms, self.code):
-            decoded = v.decode(v.X86, code + b"\xc3")
+            decoded = v.decode(v.X86, code + b"\xc3", limits=v.BOUNDED)
             self.assertEqual([i.form() for i in decoded[:-1]], [form])
             self.assertEqual(decoded[-1].op, "ret")
 
     def test_hardware_matches_concrete_registers_and_flags(self):
-        model = lambda form, probe, registers, flags: v.execute(v.X86, probe, registers, flags)
+        model = lambda form, probe, registers, flags: v.execute(v.X86, probe, registers, flags, limits=v.BOUNDED)
         self.assertEqual(self.mismatches(model)[:5], [])
 
     def test_hardware_matches_smt_registers_and_flags(self):
@@ -296,7 +296,7 @@ class X86FlagModelConformance(unittest.TestCase):
             if form[0] in IMMEDIATE_OPS and isinstance(form[-1], int) and -128 <= form[-1] <= 127 \
                     and form[-1] not in SMT_IMM8:
                 continue
-            decoded = v.decode(v.X86, self.code[i] + b"\xc3")
+            decoded = v.decode(v.X86, self.code[i] + b"\xc3", limits=v.BOUNDED)
             for (registers, flags, _), (hardware, hardware_flags) in list(zip(self.states[i], self.hardware[i]))[:SMT_STATES]:
                 symbolic = {r: z3.BitVecVal(value, 64, context) for r, value in zip(REGS, registers)}
                 truth = {name: z3.BoolVal(bool(value), context) for name, value in flags.items()}
@@ -307,7 +307,7 @@ class X86FlagModelConformance(unittest.TestCase):
                         self.assertEqual(int(z3.is_true(z3.simplify(value))), hardware_flags[name], (form, name))
 
     def test_planted_flag_and_register_defects_are_detected(self):
-        exact = lambda form, probe, registers, flags: v.execute(v.X86, probe, registers, flags)
+        exact = lambda form, probe, registers, flags: v.execute(v.X86, probe, registers, flags, limits=v.BOUNDED)
 
         def sbb_ignores_borrow_in_carry(form, probe, registers, flags):
             after, after_flags = exact(form, probe, registers, flags)

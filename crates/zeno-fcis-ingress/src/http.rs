@@ -29,6 +29,7 @@ pub struct Config {
     contract: Hash32,
     origin: String,
     deadline: Duration,
+    max_body: core::num::NonZeroUsize,
 }
 impl Config {
     /// Bind one 32-byte credential to a principal, contract and exact browser origin.
@@ -72,7 +73,14 @@ impl Config {
             contract,
             origin,
             deadline,
+            max_body: core::num::NonZeroUsize::new(MAX_BODY).expect("positive HTTP body default"),
         })
+    }
+
+    /// Select a positive streaming-body cost. Command decoding and binding checks remain independent.
+    pub fn with_body_limit(mut self, max_body: core::num::NonZeroUsize) -> Self {
+        self.max_body = max_body;
+        self
     }
 }
 
@@ -307,7 +315,7 @@ async fn admit(config: &Config, request: Request<Incoming>) -> Result<Command, R
     }
     headers(config, &request)?;
     let authenticated = authenticate(config, &request)?;
-    let body = Limited::new(request.into_body(), MAX_BODY)
+    let body = Limited::new(request.into_body(), config.max_body.get())
         .collect()
         .await
         .map_err(|error| {
@@ -568,6 +576,58 @@ impl<I: tokio::io::AsyncWrite + Unpin> tokio::io::AsyncWrite for HeaderGuard<I> 
 mod tests {
     use super::*;
     use std::cell::Cell;
+
+    #[test]
+    fn caller_body_cost_is_positive_and_streaming_enforcement_still_refuses() {
+        let count = MAX_BODY + 1;
+        let config = Config::new(
+            [1; 32],
+            Hash32::new([2; 32]),
+            Hash32::new([3; 32]),
+            "http://localhost".into(),
+            Duration::from_secs(1),
+        )
+        .unwrap()
+        .with_body_limit(core::num::NonZeroUsize::new(count).unwrap());
+        let runtime = runtime().unwrap();
+        runtime.block_on(async {
+            assert_eq!(
+                Limited::new(
+                    Full::new(Bytes::from(vec![0; count])),
+                    config.max_body.get()
+                )
+                .collect()
+                .await
+                .unwrap()
+                .to_bytes()
+                .len(),
+                count
+            );
+            assert!(
+                Limited::new(Full::new(Bytes::from(vec![0; count])), MAX_BODY)
+                    .collect()
+                    .await
+                    .is_err()
+            );
+        });
+    }
+    #[test]
+    #[ignore = "streaming byte-intake cost only; no command admission"]
+    fn measure_http_input_bytes() {
+        let count: usize = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();
+        let body = Full::new(Bytes::from(vec![0; count]));
+        let runtime = runtime().unwrap();
+        let began = std::time::Instant::now();
+        let bytes = runtime
+            .block_on(Limited::new(body, count).collect())
+            .unwrap()
+            .to_bytes();
+        assert_eq!(bytes.len(), count);
+        println!(
+            "CAPS_MEASURE {{\"case\":\"http-body-stream-only\",\"bytes\":{count},\"seconds\":{}}}",
+            began.elapsed().as_secs_f64()
+        );
+    }
 
     thread_local! {
         // Test-only count of configured entries the credential scan compares.

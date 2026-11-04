@@ -55,11 +55,11 @@ fn read(path: &Path) -> Result<String, String> {
     if !file.metadata().map_err(|e| e.to_string())?.is_file() {
         return Err("input is not a regular file".into());
     }
-    file.take(core::MAX_BYTES as u64 + 1)
+    file.take((core::max_bytes() as u64).saturating_add(1))
         .read_to_end(&mut bytes)
         .map_err(|e| e.to_string())?;
-    if bytes.len() > core::MAX_BYTES {
-        return Err("input exceeds 65536 bytes".into());
+    if bytes.len() > core::max_bytes() {
+        return Err("input exceeds selected byte allowance".into());
     }
     String::from_utf8(bytes).map_err(|e| e.to_string())
 }

@@ -40,6 +40,7 @@ pub fn is_reserved_domain_name(name: &str) -> bool {
     zeno_fcis_codec::is_reserved_domain_name(name)
 }
 /// Maximum number of stable registry entries in one profile.
+/// Default intake cost; the explicit constructor accepts any positive u32-encodable count.
 pub const MAX_REGISTRY_ENTRIES: usize = 65_536;
 
 /// A normalized, lowercase ASCII identifier used for human-readable stable names.
@@ -391,12 +392,45 @@ impl ProjectProfile {
         context_type: SemanticId,
         domain_prefix: DomainPrefix,
         bindings: ProfileBindings,
+        entries: Vec<RegistryEntry>,
+    ) -> Result<Self, ProfileError> {
+        Self::try_new_with_registry_limit(
+            project,
+            subsystem,
+            profile_id,
+            version,
+            state_type,
+            command_type,
+            context_type,
+            domain_prefix,
+            bindings,
+            entries,
+            MAX_REGISTRY_ENTRIES,
+        )
+    }
+
+    /// Creates, validates, and canonicalizes one complete project profile.
+    #[allow(clippy::too_many_arguments)]
+    pub fn try_new_with_registry_limit(
+        project: StableName,
+        subsystem: StableName,
+        profile_id: SemanticId,
+        version: u32,
+        state_type: SemanticId,
+        command_type: SemanticId,
+        context_type: SemanticId,
+        domain_prefix: DomainPrefix,
+        bindings: ProfileBindings,
         mut entries: Vec<RegistryEntry>,
+        max_registry_entries: usize,
     ) -> Result<Self, ProfileError> {
         if version == 0 {
             return Err(ProfileError::ZeroProfileVersion);
         }
-        if entries.len() > MAX_REGISTRY_ENTRIES {
+        if max_registry_entries == 0
+            || entries.len() > max_registry_entries
+            || u32::try_from(entries.len()).is_err()
+        {
             return Err(ProfileError::TooManyRegistryEntries);
         }
         let bindings = bindings.validate()?;
@@ -1212,6 +1246,90 @@ mod tests {
             entries,
         )
         .unwrap_or_else(|error| panic!("profile: {error}"))
+    }
+
+    #[test]
+    #[ignore = "scale measurement; run through the shared heavy lock"]
+    fn measure_registry_items() {
+        let count: usize = std::env::var("CAPS_SWEEP_COUNT")
+            .expect("caller count")
+            .parse()
+            .expect("positive count");
+        let base = profile(1, vec![]);
+        assert!(count >= base.entries.len());
+        let began = std::time::Instant::now();
+        let mut entries = base.entries.to_vec();
+        for i in entries.len()..count {
+            entries.push(entry(
+                RegistryKind::Effect,
+                u32::try_from(i + 1).unwrap(),
+                &alloc::format!("effect-{i}"),
+                1,
+            ));
+        }
+        let measured = ProjectProfile::try_new_with_registry_limit(
+            base.project,
+            base.subsystem,
+            base.profile_id,
+            base.version,
+            base.state_type,
+            base.command_type,
+            base.context_type,
+            base.domain_prefix,
+            base.bindings,
+            entries,
+            count,
+        )
+        .unwrap();
+        assert_eq!(measured.entries.len(), count);
+        println!(
+            "CAPS_MEASURE {{\"case\":\"project-registry\",\"items\":{count},\"seconds\":{}}}",
+            began.elapsed().as_secs_f64()
+        );
+    }
+
+    #[test]
+    fn registry_limit_is_positive_and_can_exceed_the_default() {
+        let base = profile(1, vec![]);
+        let make = |entries, limit| {
+            ProjectProfile::try_new_with_registry_limit(
+                base.project.clone(),
+                base.subsystem.clone(),
+                base.profile_id,
+                base.version,
+                base.state_type,
+                base.command_type,
+                base.context_type,
+                base.domain_prefix.clone(),
+                base.bindings,
+                entries,
+                limit,
+            )
+        };
+        assert_eq!(
+            make(base.entries.to_vec(), 0),
+            Err(ProfileError::TooManyRegistryEntries)
+        );
+        assert_eq!(
+            make(base.entries.to_vec(), base.entries.len())
+                .unwrap()
+                .canonical_bytes(),
+            base.canonical_bytes()
+        );
+        let mut entries = base.entries.to_vec();
+        for i in entries.len()..=MAX_REGISTRY_ENTRIES {
+            entries.push(entry(
+                RegistryKind::Effect,
+                u32::try_from(i + 1).unwrap(),
+                &alloc::format!("effect-{i}"),
+                1,
+            ));
+        }
+        assert_eq!(
+            make(entries.clone(), MAX_REGISTRY_ENTRIES),
+            Err(ProfileError::TooManyRegistryEntries)
+        );
+        assert!(make(entries, MAX_REGISTRY_ENTRIES + 1).is_ok());
     }
 
     #[test]

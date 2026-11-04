@@ -70,7 +70,8 @@ fn main()->Result<(),Box<dyn std::error::Error>>{
     let args:Vec<String>=std::env::args().collect();let mode=args.get(1).map(String::as_str).unwrap_or("help");
     if mode=="help"{println!("local audit example: serve DB PORT | audit DB | replay SOURCE_DB FRESH_DB");return Ok(());}
     let authority=authority()?;let path=Path::new(args.get(2).ok_or("database path required")?);
-    let mut store=Store::open(path,&authority)?;
+    let storage=store::StorageLimits::from_env()?;
+    let mut store=Store::open_with_limits(path,&authority,storage)?;
     match mode{
         "http-stdio"=>{
             let mut bytes=Vec::new();std::io::stdin().take(24577).read_to_end(&mut bytes)?;
@@ -79,7 +80,7 @@ fn main()->Result<(),Box<dyn std::error::Error>>{
             handle(&mut stream,&authority,&mut store)?;std::io::stdout().write_all(&stream.output)?;
         },
         "audit"=>{store.audit(&authority)?;println!("{}",json!({"status":"audited","version":store.snapshot(&authority)?.version}));},
-        "replay"=>{let target=Path::new(args.get(3).ok_or("fresh replay path required")?);if target.exists(){return Err("replay target must not exist".into());}let mut fresh=Store::open(target,&authority)?;println!("{}",json!({"status":"replayed","receipts":store.replay_into(&authority,&mut fresh)?}));},
+        "replay"=>{let target=Path::new(args.get(3).ok_or("fresh replay path required")?);if target.exists(){return Err("replay target must not exist".into());}let mut fresh=Store::open_with_limits(target,&authority,storage)?;println!("{}",json!({"status":"replayed","receipts":store.replay_into(&authority,&mut fresh)?}));},
         "serve"=>{
             let port=args.get(3).ok_or("port required")?.parse::<u16>()?;
             let listener=TcpListener::bind((std::net::Ipv4Addr::LOCALHOST,port))?;

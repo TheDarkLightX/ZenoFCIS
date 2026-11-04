@@ -10,6 +10,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from machine_code import model as profile_model
 from machine_code import library, model, profile3, session, targets
 from machine_code.run import main
 
@@ -38,7 +39,7 @@ class Profile3LoopTests(unittest.TestCase):
     def proposal(self, instructions, name="proposal.json"):
         path = self.root / name
         path.write_bytes(model.canonical({"schema": "zeno-fcis/machine-proposal/1",
-                         "code_hex": targets.encode_program(X86, instructions).hex(),
+                         "code_hex": targets.encode_program(X86, instructions, limits=profile_model.BOUNDED_LIMITS).hex(),
                          "provenance": {"kind": "human", "name": "integration-test", "note": "explicit test proposal"}}))
         return path
 
@@ -75,7 +76,7 @@ class Profile3LoopTests(unittest.TestCase):
         self.assertTrue(session._agrees(value["problem"], right, witness))
         self.assertFalse(session._agrees(value["problem"], targets.encode_program(X86, [
             ["load", "rcx", "rdi", 8], ["store", "rdi", 0, "rcx"], ["load", "rax", "rdi", 0],
-            ["store", "rdi", 8, "rax"]]), witness))
+            ["store", "rdi", 8, "rax"]], limits=profile_model.BOUNDED_LIMITS), witness))
         packet = session.packet(directory)
         self.assertEqual(packet["feedback"][0]["verification"]["status"], "counterexample")
         diagnosis = packet["feedback"][0]["diagnosis"]
@@ -99,7 +100,7 @@ class Profile3LoopTests(unittest.TestCase):
         from machine_code import diagnose, verify3
         value = entry("copy2-sum-rv64i")
         dropped = targets.encode_program(profile3.TARGETS[1], [["load", "t0", "a0", 0], ["load", "t1", "a0", 8],
-                                                               ["store", "a1", 0, "t0"], ["add", "a0", "t0", "t1"]])
+                                                               ["store", "a1", 0, "t0"], ["add", "a0", "t0", "t1"]], limits=profile_model.BOUNDED_LIMITS)
         verification = verify3.check(value["problem"], dropped)
         self.assertEqual(verification["status"], "counterexample")
         report = diagnose.diagnose(value["problem"], dropped, verification)
@@ -115,9 +116,9 @@ class Profile3LoopTests(unittest.TestCase):
         right = bytes.fromhex(value["code_hex"])
         self.assertTrue(all(session._agrees(value["problem"], right, seed) for seed in seeds))
         dropped = targets.encode_program(X86, [["load", "rax", "rdi", 0], ["load", "rcx", "rdi", 8],
-                                               ["store", "rsi", 0, "rax"], ["add", "rax", "rcx"]])
+                                               ["store", "rsi", 0, "rax"], ["add", "rax", "rcx"]], limits=profile_model.BOUNDED_LIMITS)
         self.assertFalse(all(session._agrees(value["problem"], dropped, seed) for seed in seeds))
-        read_only_store = targets.encode_program(X86, [["load", "rax", "rdi", 0], ["store", "rdi", 0, "rax"]])
+        read_only_store = targets.encode_program(X86, [["load", "rax", "rdi", 0], ["store", "rdi", 0, "rax"]], limits=profile_model.BOUNDED_LIMITS)
         self.assertFalse(any(session._agrees(value["problem"], read_only_store, seed) for seed in seeds))
 
     def test_cli_open_and_search_dispatch_on_the_schema(self):

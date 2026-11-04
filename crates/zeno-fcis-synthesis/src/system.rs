@@ -14,7 +14,11 @@
 
 use alloc::vec::Vec;
 
-use crate::finite::{Contract, Domain, Error, Program};
+use crate::finite::{Contract, Domain, Error, MAX_INPUTS, Program};
+
+/// Default domain-only pairs: preserve the original interactive allowance.
+/// This is an adjustable resource cost, not a bound in the property semantics.
+pub const DEFAULT_MAX_PAIRS: u64 = 4_194_304;
 
 /// Deterministic enumeration limits for one check.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -28,8 +32,8 @@ pub struct SystemLimits {
 impl Default for SystemLimits {
     fn default() -> Self {
         Self {
-            max_inputs: 65_536,
-            max_pairs: 4_194_304,
+            max_inputs: MAX_INPUTS,
+            max_pairs: DEFAULT_MAX_PAIRS,
         }
     }
 }
@@ -125,18 +129,25 @@ pub fn check_system_property(
     if property.inputs() != transition.inputs() || property.outputs() != transition.outputs() {
         return Err(Error::Invalid("property-shape"));
     }
-    let inputs = property.input_space()?.cardinality();
-    if inputs > limits.max_inputs {
-        return Err(Error::Limit("system-inputs"));
+    if limits.max_inputs == 0 || limits.max_pairs == 0 {
+        return Err(Error::Limit("system-limits"));
     }
+    let space =
+        property
+            .input_space_with_limit(limits.max_inputs)
+            .map_err(|error| match error {
+                Error::Limit(_) => Error::Limit("system-inputs"),
+                other => other,
+            })?;
+    let inputs = space.cardinality();
     // Totality is decided on every admitted input before any property result,
     // so a property failure never hides a later totality failure.
-    for input in property.input_space()? {
+    for input in space.clone() {
         if transition.evaluate(&input).is_err() {
             return Ok(SystemCheck::NotTotal { input });
         }
     }
-    for input in property.input_space()? {
+    for input in space.clone() {
         let Ok(output) = transition.evaluate(&input) else {
             return Ok(SystemCheck::NotTotal { input });
         };
@@ -151,7 +162,7 @@ pub fn check_system_property(
         .checked_mul(inputs)
         .filter(|pairs| *pairs <= limits.max_pairs)
         .ok_or(Error::Limit("system-pairs"))?;
-    for input in property.input_space()? {
+    for input in space {
         let mut output: Vec<i128> = transition.outputs().iter().map(|d| d.bounds().0).collect();
         loop {
             // A violating or undefined tuple that the domains admit shows that
@@ -200,6 +211,75 @@ mod tests {
     use crate::finite::Op;
 
     const COUNT: Domain = Domain::Int { min: 0, max: 3 };
+
+    #[test]
+    fn caller_input_allowance_reaches_enumeration_above_the_default() {
+        let count = MAX_INPUTS + 1;
+        let domain = Domain::Int {
+            min: 0,
+            max: i128::from(count - 1),
+        };
+        let transition = Program::try_new(
+            vec![domain],
+            vec![Domain::Bool],
+            vec![Op::Bool(false)],
+            vec![0],
+        )
+        .unwrap();
+        let relation = Program::try_new(
+            vec![domain, Domain::Bool],
+            vec![Domain::Bool],
+            vec![Op::Bool(true)],
+            vec![0],
+        )
+        .unwrap();
+        let property = Contract::try_new(vec![domain], vec![Domain::Bool], relation).unwrap();
+        assert_eq!(
+            check_system_property(&transition, &property, SystemLimits::default()),
+            Err(Error::Limit("system-inputs"))
+        );
+        let limits = SystemLimits {
+            max_inputs: count,
+            max_pairs: count * 2,
+        };
+        assert_eq!(
+            check_system_property(&transition, &property, limits),
+            Ok(SystemCheck::DomainImplied {
+                inputs: count,
+                pairs: count * 2
+            })
+        );
+        assert_eq!(
+            check_system_property(
+                &transition,
+                &property,
+                SystemLimits {
+                    max_pairs: count * 2 - 1,
+                    ..limits
+                }
+            ),
+            Err(Error::Limit("system-pairs"))
+        );
+        for limits in [
+            SystemLimits {
+                max_inputs: 0,
+                ..limits
+            },
+            SystemLimits {
+                max_pairs: 0,
+                ..limits
+            },
+        ] {
+            assert_eq!(
+                check_system_property(&transition, &property, limits),
+                Err(Error::Limit("system-limits"))
+            );
+        }
+        assert_eq!(
+            property.input_space_with_limit(0).err(),
+            Some(Error::Limit("space"))
+        );
+    }
 
     /// Increments a counter while it is below `cap`, else keeps it.
     fn counter(cap: i128) -> Program {

@@ -1,0 +1,1826 @@
+{
+  "tools/machine_code/bench.py": {
+    "1cc661ac03199f246283d22fb884e5f0df2c3895bfc0f65ac1e02c4b271351cb": {
+      "class": "fact",
+      "expression": "subprocess.run(arguments, cwd=cwd, capture_output=True, text=True, timeout=COSTS['EXTENDED_PROCESS_MS'] / 1000, check=False, env={'PATH': '/usr/bin:/bin', 'LANG': 'C', 'LC_ALL': 'C'})",
+      "reason": "Paired ABI return shape or fixed harness/format data; costs come from costs.py."
+    },
+    "8f28c0d50c659f33551e5ed15a521cdd656fe05e44e2265d00d7c325ad10ce15": {
+      "class": "fact",
+      "expression": "len(outputs) == 2",
+      "reason": "Paired ABI return shape or fixed harness/format data; costs come from costs.py."
+    }
+  },
+  "tools/machine_code/contracts.py": {
+    "65cfe1db212e9810f5a258598f2f82761fa44e087ab1b6564831df0f91e27cf9": {
+      "class": "profile",
+      "expression": "WIDTHS = (64, 128, 256)",
+      "reason": "Registered arithmetic contract widths, modular/overflow meaning, or exact two-input lowering shape."
+    },
+    "6ba5aeddd430cf0a59e3da561a514f50c4a17e378f66ef8e5b346ec2f1233fba": {
+      "class": "profile",
+      "expression": "len(inputs) != 2",
+      "reason": "Registered arithmetic contract widths, modular/overflow meaning, or exact two-input lowering shape."
+    }
+  },
+  "tools/machine_code/costs.py": {
+    "56b6c6e58b488501140126d93cea86a857b97b1f8fbefc75a2b516e17ee31f74": {
+      "class": "arbitrary-adjustable",
+      "expression": "DEFAULTS = MappingProxyType({'GROUPS': (1, 'One unsplit palette group by default; the API and CLI may select more.'), 'WORKERS': (1, 'One realization process by default; the host affinity is the structural ceiling.'), 'PENDING_PER_WORKER': (2, 'One running job plus one ready job per realization worker by default.'), 'SOLVER_MS': (1000, 'Default time of one checker query; UNKNOWN remains inconclusive.'), 'SEARCH_SOLVER_MS': (500, 'Short per-candidate checks leave time for other candidates.'), 'REPLAY_SOLVER_MS': (10000, 'Replay and secondary checks may spend longer on one query.'), 'REALIZE_SOLVER_MS': (2000, 'CLI default for selector queries; the invocation deadline still applies.'), 'SEARCH_DEADLINE_MS': (5000, 'Default total allowance of an enumerator invocation.'), 'REALIZE_DEADLINE_MS': (60000, 'Default total allowance of realization and state exploration.'), 'CANDIDATES': (10000, 'Default enumerated candidate allowance.'), 'CHECKS': (64, 'Default independent checker invocations per search.'), 'ROUNDS': (64, 'Default counterexample refinement rounds.'), 'DEPENDENCY_CACHE': (200000, 'Cached prefix dependency states; clearing only costs recomputation.'), 'RULE_CACHE': (64, 'Cached pruning tables; eviction only costs recomputation.'), 'FINGERPRINT_SAMPLES': (4, 'Cheap inequality screen; equality always needs the solver.'), 'FINGERPRINT_BYTES': (16, 'SHA-256 prefix used to draw advisory fingerprint values, at most the digest width.'), 'DIAGNOSTIC_SAMPLES': (64, 'Advisory counterexample enrichment; never an acceptance check.'), 'INDEX_PROBES': (64, 'Advisory signature probes; every equal signature still needs checking.'), 'SESSION_EVENTS': (256, \"Refuse before appending when the invocation's event budget is spent.\"), 'SESSION_BYTES': (8 << 20, 'Bound total session intake and refuse before writing.'), 'V4_SESSION_BYTES': (256 << 20, 'Larger v4 sessions hold larger files; total storage is a caller cost, independent of file/profile identity.'), 'LEDGER_BYTES': (2 << 20, 'Bound event ledger intake and append size.'), 'RECORD_BYTES': (8 << 20, 'Bound realization/state/proof JSON intake and output equally.'), 'RETAINED_COUNTEREXAMPLES': (64, 'Recent examples retained as advisory proposal filters.'), 'LIBRARY_ENTRIES': (256, 'Bound library traversal before creating a new entry.'), 'LIBRARY_NAME_CHARS': (63, 'Bound descriptive library identifiers, independent of code semantics.'), 'LIBRARY_SUMMARY_CHARS': (200, 'Bound descriptive library prose.'), 'PROVENANCE_NAME_CHARS': (128, 'Bound descriptive proposer names.'), 'PROVENANCE_NOTE_CHARS': (1024, 'Bound descriptive proposer notes.'), 'NATIVE_EDGE_STATES': (1024, 'Default memory-state edge sampling count.'), 'NATIVE_RANDOM_STATES': (4096, 'Default native random sampling count; agreement is finite evidence.'), 'NATIVE_EDGE_VECTORS': (4096, 'Exhaust small edge products; sample larger products to this count.'), 'NATIVE_TOPUP': (64, 'Additional satisfying sample states under profile-4 preconditions.'), 'NATIVE_TOPUP_MS': (10000, 'Total solver time for advisory precondition sample generation.'), 'NATIVE_TOPUP_BITS': (8, 'Random bit constraints per proposed satisfying sample.'), 'NATIVE_PROCESS_MS': (120000, 'Bound compilation or execution of a native sample harness.'), 'EXTENDED_PROCESS_MS': (600000, 'Default compilation/execution allowance for larger harnesses.'), 'VERSION_PROCESS_MS': (30000, \"Bound the secondary solver's version query.\"), 'SOLVER_PROCESS_GRACE_MS': (30000, 'Secondary solver startup and teardown allowance in addition to its query time.'), 'STATE_LIMIT': (2000000, 'States per search layer; exhaustion stays inconclusive.'), 'ORIGIN_LIMIT': (8, 'Origin planes admitted to the specialized state representation.'), 'POLL_MS': (500, 'Race responsiveness while waiting for reports or an incumbent.'), 'SOLVER_GROWTH': (2, 'Default geometric realization retries; 1 keeps a fixed allowance while the invocation deadline still ends retries.'), 'DRAIN_MS': (200, 'Drain reports after worker termination.'), 'REAP_MS': (5000, 'Wait for killed workers; unreaped processes remain explicitly reported.'), 'PIPE_READ_BYTES': (1 << 16, 'Read chunk size, independent of the u64 report framing format.'), 'BENCH_ITERATIONS': (1000000, 'Calls per timing repeat.'), 'BENCH_REPEATS': (21, 'Paired timing repeats; no fixed upper or lower statistical promise.'), 'BENCH_INPUTS': (1024, 'Generated benchmark input ring size.'), 'BENCH_WARMUP_DIVISOR': (10, 'Fraction of the requested calls used for warmup.'), 'FEEDBACK_EVENTS': (8, 'Recent events included in advisory packets.'), 'STDERR_CHARS': (1500, 'Tail of subprocess errors retained for diagnostics.'), 'STDOUT_CHARS': (500, 'Tail of subprocess output retained for diagnostics.'), 'ERROR_CHARS': (2000, 'Length of advisory exception descriptions.'), 'REPORT_CHARS': (300, 'Length of a race worker error report.'), 'NOTE_CHARS': (200, 'Short race and secondary-solver notes.'), 'NAME_ERROR_CHARS': (32, 'Name prefix retained in profile-4 diagnostics; admission still checks the full name.'), 'WASM_LOCALS': (64, 'Default register allocation pool in generated WebAssembly.'), 'WASM_PAGES': (4, \"Default WebAssembly memory pages; the format's own maximum remains fixed.\")})",
+      "reason": "Positive caller-selected costs; DEFAULTS records each name, default and reason."
+    }
+  },
+  "tools/machine_code/diagnose.py": {
+    "156eaa4d2cdeae9151e64d0895c0fd383bc86629eb70a80278bd0448b0b3d0f1": {
+      "class": "fact",
+      "expression": "states[k][2][name][i] != states[k - 1][2][name][i]",
+      "reason": "Fixed format or operation shape; no resource ceiling."
+    },
+    "66b7f0bb0299067dd02f2f292f54b4200a9269364cf8a4161f153f338cc2588f": {
+      "class": "fact",
+      "expression": "verify3._access(instructions[k - 1].form()) == (region['base'], 8 * i)",
+      "reason": "Fixed format or operation shape; no resource ceiling."
+    }
+  },
+  "tools/machine_code/footprint.py": {
+    "4d958b2001754c7527de46bbba5edf0aed38c3ad5a2f5891f540ead91f0525eb": {
+      "class": "fact",
+      "expression": "len(decoded) != 2",
+      "reason": "Two decoded instructions (one body plus return), fingerprint recipe or exact pruning-rule shape."
+    },
+    "5b42db0e88f0f3994f766860076d93aaaea26aa0634515eae8f8731566d6d151": {
+      "class": "fact",
+      "expression": "len(prefix) >= 2",
+      "reason": "Two decoded instructions (one body plus return), fingerprint recipe or exact pruning-rule shape."
+    }
+  },
+  "tools/machine_code/index.py": {
+    "2e5422e82f65a60fa158e288e404c4e398c9905073b150f5a60e7af9898c5011": {
+      "class": "fact",
+      "expression": "MASK = (1 << 64) - 1",
+      "reason": "SplitMix64 recipe and fixed edge words; randomized probe count is configurable."
+    },
+    "3349702c1ee405fab49d59bbe40a7cbd3558d0493c1a0af3824b7c68bbf78325": {
+      "class": "fact",
+      "expression": "RANDOM_SEED = 11400714819323198485",
+      "reason": "SplitMix64 recipe and fixed edge words; randomized probe count is configurable."
+    },
+    "72383e1f1a1edc1decb3d27d2fc49e34e080fa10fc3573b4aa539135c6e7fd88": {
+      "class": "fact",
+      "expression": "MIDDLE_WORD = 81985529216486895",
+      "reason": "SplitMix64 recipe and fixed edge words; randomized probe count is configurable."
+    },
+    "7bf6619506f55c42a10feaaebfef04fc0ba579df57f0011bb03a908fb56d1e03": {
+      "class": "fact",
+      "expression": "EDGE_WORDS = (0, 1, 2, 3, 7, 63, 64, (1 << 63) - 1, 1 << 63, (1 << 63) + 1, MASK - 1, MASK, 6148914691236517205, 12297829382473034410, 4294967295, 18446744069414584320)",
+      "reason": "SplitMix64 recipe and fixed edge words; randomized probe count is configurable."
+    }
+  },
+  "tools/machine_code/library.py": {
+    "8320cb65875d8aebcd38caf9cefa5d5fa6e8d9664484cbbf792665fb4b5017f0": {
+      "class": "profile",
+      "expression": "2 <= len(value['code_hex']) <= 2 * bound.code_bytes",
+      "reason": "Exact kernel metadata/encoding shape; description lengths and library count are configurable."
+    }
+  },
+  "tools/machine_code/model.py": {
+    "0e3081d5e4afb5c78921cdea672d78564b60745d724dfe2361ca1472e093bb93": {
+      "class": "profile",
+      "expression": "BUDGET_MAX_EXPRESSION_DEPTH = 256",
+      "reason": "Closed profile expression/grammar shape or the documented versioned admission boundary in model.py."
+    },
+    "114b96e05b3f0e0bac200038262f200f6490bc28c18a5bfe60834220967baefb": {
+      "class": "profile",
+      "expression": "V4_MAX_IMAGE_BYTES = 8 * V4_MAX_SELECT_WORDS",
+      "reason": "Closed profile expression/grammar shape or the documented versioned admission boundary in model.py."
+    },
+    "1c871271e8c66c1e5a9d2a2dca354826f835999a7d3e2c105baebb976b8715d7": {
+      "class": "profile",
+      "expression": "V4_MAX_TABLE_ENTRIES = 65536",
+      "reason": "Closed profile expression/grammar shape or the documented versioned admission boundary in model.py."
+    },
+    "1c8ab7271c9969143441c85baefa626e6cd7d9e3bf3ca169f581e3451676b51f": {
+      "class": "profile",
+      "expression": "V4_MAX_WIDTH = 1024",
+      "reason": "Closed profile expression/grammar shape or the documented versioned admission boundary in model.py."
+    },
+    "239b68eb907caff03842adc0abf6423e065bcfc247afc4ba76553e3dd3ed89c7": {
+      "class": "profile",
+      "expression": "V4_MAX_REGION_WORDS = 4096",
+      "reason": "Closed profile expression/grammar shape or the documented versioned admission boundary in model.py."
+    },
+    "24744c216caf100ca667f34c99903ea08ed3e2b012cdae4cf06ef3e21b716321": {
+      "class": "profile",
+      "expression": "len(expr) == 3",
+      "reason": "Closed profile expression/grammar shape or the documented versioned admission boundary in model.py."
+    },
+    "376a8393b1302c8ea10bc71bc86cbf3f1877ff965da36512f3938518025ce682": {
+      "class": "profile",
+      "expression": "V4_MAX_FILE_BYTES = 1 << 20",
+      "reason": "Closed profile expression/grammar shape or the documented versioned admission boundary in model.py."
+    },
+    "3bdf70468e236cc32e01bc688bd19b2e9517735d06754e978110f80d40b4f0cb": {
+      "class": "profile",
+      "expression": "MAX_JSON_BYTES = 65536",
+      "reason": "Closed profile expression/grammar shape or the documented versioned admission boundary in model.py."
+    },
+    "4eb40425a72d5fcc80fdeb5bb1f636794afa416cd40558d96256b1bdaac0e132": {
+      "class": "profile",
+      "expression": "MAX_EXPRESSION_DEPTH = 16",
+      "reason": "Closed profile expression/grammar shape or the documented versioned admission boundary in model.py."
+    },
+    "56afe2ecd9262a564e184445a85313f9eddd7d592d8ada9b86644a5d9dc06cba": {
+      "class": "profile",
+      "expression": "MAX_GRAMMAR_FORMS = 32",
+      "reason": "Closed profile expression/grammar shape or the documented versioned admission boundary in model.py."
+    },
+    "9b50e1c4aef42e54ec113ecdc4cdac0c5a3df101a0b96185f9d9fb98ab7f60fd": {
+      "class": "profile",
+      "expression": "BUDGET_MAX_EXPRESSION_NODES = 4096",
+      "reason": "Closed profile expression/grammar shape or the documented versioned admission boundary in model.py."
+    },
+    "b2e7c55c0a3e53f90d6375dc5e7c98cbe18039e357fe22491e35f9b71c547840": {
+      "class": "profile",
+      "expression": "len(expr) == 2",
+      "reason": "Closed profile expression/grammar shape or the documented versioned admission boundary in model.py."
+    },
+    "b66f4f5080531fd7e9ef57f04f296fc235e578099c3472bb87deeecd7e5ba8dc": {
+      "class": "profile",
+      "expression": "V4_MAX_SELECT_WORDS = 1 << 15",
+      "reason": "Closed profile expression/grammar shape or the documented versioned admission boundary in model.py."
+    },
+    "b953d713d17abd466c6e3fabab624f8bc9ba3133233e2891ec77f169c5635837": {
+      "class": "arbitrary",
+      "expression": "V4_FRONT_END_SECONDS = 5",
+      "reason": "Historical measured planning reference, not an enforced runtime limit."
+    },
+    "c4564ed35e81e8ed3f3c2819e924dd526d6a032e6e3ab7b34b8e5048a4c52f55": {
+      "class": "profile",
+      "expression": "V4_MAX_DAG_NODES = 32768",
+      "reason": "Closed profile expression/grammar shape or the documented versioned admission boundary in model.py."
+    },
+    "dfcd0bb2f8581b84aa7de667325c6ad1366a875a69b44cc7a2bcf2b4b0ff4d15": {
+      "class": "profile",
+      "expression": "MAX_EXPRESSION_NODES = 64",
+      "reason": "Closed profile expression/grammar shape or the documented versioned admission boundary in model.py."
+    }
+  },
+  "tools/machine_code/native.py": {
+    "11d5148dbc315af071dd3985f6f2cc56697090f936bc27650237ccce8a97065e": {
+      "class": "fact",
+      "expression": "subprocess.run(arguments, cwd=cwd, capture_output=True, text=True, timeout=COSTS['NATIVE_PROCESS_MS'] / 1000, check=False, env={'PATH': '/usr/bin:/bin', 'LANG': 'C', 'LC_ALL': 'C'})",
+      "reason": "C ABI argument/result layout or fixed edge-vector values; vector counts and process times are configurable."
+    },
+    "b240e5c20184ebc188aed1fa5df3fd2c87d2c94d9783ff1106f60f7d0ac41eba": {
+      "class": "fact",
+      "expression": "len(data) != 8 * outputs * len(rows)",
+      "reason": "C ABI argument/result layout or fixed edge-vector values; vector counts and process times are configurable."
+    },
+    "b5a2ec656a51b5cfcd34e589498ec0a11f0287ea54a8425c9271199f54424ed8": {
+      "class": "fact",
+      "expression": "len(data) != 8 * width * len(rows)",
+      "reason": "C ABI argument/result layout or fixed edge-vector values; vector counts and process times are configurable."
+    },
+    "be75571a5e9f1c02bb2d9f861a1f8308a661eab8ea72ed758d33ee14a8b01dcf": {
+      "class": "fact",
+      "expression": "EDGE = (0, 1, 2, MASK, 1 << 63, (1 << 63) - 1, MASK - 1, 195)",
+      "reason": "C ABI argument/result layout or fixed edge-vector values; vector counts and process times are configurable."
+    },
+    "f2eddaf8819f4a7c48133bfdf68d065aa54181b63f5f035e4bee4a8288df4781": {
+      "class": "fact",
+      "expression": "outputs == 2",
+      "reason": "C ABI argument/result layout or fixed edge-vector values; vector counts and process times are configurable."
+    }
+  },
+  "tools/machine_code/native4.py": {
+    "25396de238c3f7f2002a00300dc743a403546c69a4d463cefde7527ceaceceb6": {
+      "class": "fact",
+      "expression": "solver.set(timeout=max(1, int((deadline - time.monotonic()) * 1000)))",
+      "reason": "ABI/ISA layout or fixed edge values; sample and process budgets are configurable."
+    },
+    "b5a2ec656a51b5cfcd34e589498ec0a11f0287ea54a8425c9271199f54424ed8": {
+      "class": "fact",
+      "expression": "len(data) != 8 * width * len(rows)",
+      "reason": "ABI/ISA layout or fixed edge values; sample and process budgets are configurable."
+    },
+    "be75571a5e9f1c02bb2d9f861a1f8308a661eab8ea72ed758d33ee14a8b01dcf": {
+      "class": "fact",
+      "expression": "EDGE = (0, 1, 2, MASK, 1 << 63, (1 << 63) - 1, MASK - 1, 195)",
+      "reason": "ABI/ISA layout or fixed edge values; sample and process budgets are configurable."
+    },
+    "c6ae5ad889f5f231fc3ebc1241ab6982e7d97a5e134bff93809d47a0492709aa": {
+      "class": "arbitrary-adjustable",
+      "expression": "_run default COSTS['EXTENDED_PROCESS_MS'] / 1000",
+      "reason": "Milliseconds-to-seconds conversion of the positive EXTENDED_PROCESS_MS caller setting."
+    },
+    "f2eddaf8819f4a7c48133bfdf68d065aa54181b63f5f035e4bee4a8288df4781": {
+      "class": "fact",
+      "expression": "outputs == 2",
+      "reason": "ABI/ISA layout or fixed edge values; sample and process budgets are configurable."
+    }
+  },
+  "tools/machine_code/portfolio.py": {
+    "13eb6189281a41498b77ec35075815baff68fc0f3567323f59415e9e0fdf60ed": {
+      "class": "fact",
+      "expression": "r.get('encoding') == 2",
+      "reason": "Race method set, geometric retry algorithm or u64 pipe framing; polling and read costs are configurable."
+    },
+    "1fa4d577913550afc9d742c71cf0341d96380fa0b921c494439d2c9b478fc0c6": {
+      "class": "fact",
+      "expression": "WAIT_SECONDS = COSTS['POLL_MS'] / 1000",
+      "reason": "Race method set, geometric retry algorithm or u64 pipe framing; polling and read costs are configurable."
+    },
+    "3212d0e08ffc66a6bdfe5f013f1c2c1ceca94c36fb5933cf7adbfe71a1785a7b": {
+      "class": "fact",
+      "expression": "DRAIN_SECONDS = COSTS['DRAIN_MS'] / 1000",
+      "reason": "Race method set, geometric retry algorithm or u64 pipe framing; polling and read costs are configurable."
+    },
+    "38b9bcb54d07630da05ce4c9512fdccb33e300be74e978f97ecf9fda60ede1a9": {
+      "class": "fact",
+      "expression": "REAP_SECONDS = COSTS['REAP_MS'] / 1000",
+      "reason": "Race method set, geometric retry algorithm or u64 pipe framing; polling and read costs are configurable."
+    },
+    "6ca047cf69a88e486feb08d5e65f13864678060872dea16acaacc74b158959fd": {
+      "class": "fact",
+      "expression": "process.join(timeout=timeout_ms / 1000)",
+      "reason": "Race method set, geometric retry algorithm or u64 pipe framing; polling and read costs are configurable."
+    }
+  },
+  "tools/machine_code/profile2.py": {
+    "24744c216caf100ca667f34c99903ea08ed3e2b012cdae4cf06ef3e21b716321": {
+      "class": "profile",
+      "expression": "len(expr) == 3",
+      "reason": "Closed profile-2 ABI, expression vocabulary or canonical JSON shape; unchanged."
+    },
+    "53c4589a6217e4b194576a40e70cb1950d5305cd7dc7e559e8705d34c3df13c1": {
+      "class": "profile",
+      "expression": "MAX_INPUTS = 6",
+      "reason": "Closed profile-2 ABI, expression vocabulary or canonical JSON shape; unchanged."
+    },
+    "65c7a6732ba73f1354beecf5f9fa588b4170537a92cbcc1ea64b79546b405780": {
+      "class": "profile",
+      "expression": "SIGN = 1 << 63",
+      "reason": "Closed profile-2 ABI, expression vocabulary or canonical JSON shape; unchanged."
+    },
+    "b2e7c55c0a3e53f90d6375dc5e7c98cbe18039e357fe22491e35f9b71c547840": {
+      "class": "profile",
+      "expression": "len(expr) == 2",
+      "reason": "Closed profile-2 ABI, expression vocabulary or canonical JSON shape; unchanged."
+    },
+    "f5163c078f72eef1e4c92e02285385e4cad4d458255fdaa7d6e34f385f4a771e": {
+      "class": "profile",
+      "expression": "len(expr) == 4",
+      "reason": "Closed profile-2 ABI, expression vocabulary or canonical JSON shape; unchanged."
+    },
+    "fba879b9a658c44b11626c294c75a48e9e36758e6a09ad8fdac12ab845d83d54": {
+      "class": "profile",
+      "expression": "MAX_OUTPUTS = 2",
+      "reason": "Closed profile-2 ABI, expression vocabulary or canonical JSON shape; unchanged."
+    }
+  },
+  "tools/machine_code/profile3.py": {
+    "033d4bd58fc6d4932413dfefe0e9ff3822b1de52818800d61688aee97e6fa839": {
+      "class": "profile",
+      "expression": "len(expr) != 3",
+      "reason": "Closed profile-3 region ABI, aligned word model or canonical JSON shape; unchanged."
+    },
+    "b7f2fb173cc924883bfb071a42a6f5b70d16af1c1a1a5efe2ef5e5d6a9c1e241": {
+      "class": "profile",
+      "expression": "type(expr[2]) is not int",
+      "reason": "Closed profile-3 region ABI, aligned word model or canonical JSON shape; unchanged."
+    },
+    "b81f6ac9d242890e515b8c507584593c4eaf800b42984132ebc204fce6a71a18": {
+      "class": "profile",
+      "expression": "MAX_REGIONS = 4",
+      "reason": "Closed profile-3 region ABI, aligned word model or canonical JSON shape; unchanged."
+    },
+    "bb9ab639a18826b80cb4395d2a8f43783f3a465eed6c78f4eeb4c1fc63c00250": {
+      "class": "profile",
+      "expression": "0 <= expr[2] < regions[expr[1]]",
+      "reason": "Closed profile-3 region ABI, aligned word model or canonical JSON shape; unchanged."
+    },
+    "e6cf46012b16f2c2e1ff44dc5a15ee3518e43659122128ce16938db4024b5a08": {
+      "class": "profile",
+      "expression": "MAX_WORDS = 16",
+      "reason": "Closed profile-3 region ABI, aligned word model or canonical JSON shape; unchanged."
+    }
+  },
+  "tools/machine_code/profile4.py": {
+    "1d71144a537e25162000fc70e0001f0e1a2e358ec2af9f5ef2620ad28d79fca3": {
+      "class": "profile",
+      "expression": "len(args) == 3",
+      "reason": "Closed profile-4 DAG, ABI, table, region or canonical JSON shape; unchanged."
+    },
+    "433b90cad225b87623ee3d9207af2d5889dc3a1d8d6a5f23c6126cc09591daea": {
+      "class": "profile",
+      "expression": "len(args) == 2",
+      "reason": "Closed profile-4 DAG, ABI, table, region or canonical JSON shape; unchanged."
+    },
+    "43b70facc97c8a31d4dad0af41d2403592d48004d64c230ef84e6b3e21ba0489": {
+      "class": "profile",
+      "expression": "-(-spans[-1][1] // 8) * 8 <= V4_MAX_IMAGE_BYTES",
+      "reason": "Closed profile-4 DAG, ABI, table, region or canonical JSON shape; unchanged."
+    },
+    "4ebe128b798993399087717fac2e861df2c18c1ce8a1f4500f78f69733faf6ce": {
+      "class": "profile",
+      "expression": "TABLE_WIDTHS = (8, 16, 32, 64)",
+      "reason": "Closed profile-4 DAG, ABI, table, region or canonical JSON shape; unchanged."
+    },
+    "c68d8ac2fd2a6c7926ec92f6dfe23cff3a7bbd016899ab276d01f2bbf8cd0a15": {
+      "class": "profile",
+      "expression": "len(text) <= 1 + bits // 3",
+      "reason": "Closed profile-4 DAG, ABI, table, region or canonical JSON shape; unchanged."
+    },
+    "d57e0be89a82aa9fa82339e92d1b26947d80e1264f9b90575c5ef1a8aceb0e73": {
+      "class": "profile",
+      "expression": "WORD = 64",
+      "reason": "Closed profile-4 DAG, ABI, table, region or canonical JSON shape; unchanged."
+    },
+    "e2bb88c55fef2616680d34f7f12c1a59b7f63c1bb399696fd7878335624157bd": {
+      "class": "profile",
+      "expression": "len(item) == 2",
+      "reason": "Closed profile-4 DAG, ABI, table, region or canonical JSON shape; unchanged."
+    },
+    "fba879b9a658c44b11626c294c75a48e9e36758e6a09ad8fdac12ab845d83d54": {
+      "class": "profile",
+      "expression": "MAX_OUTPUTS = 2",
+      "reason": "Closed profile-4 DAG, ABI, table, region or canonical JSON shape; unchanged."
+    }
+  },
+  "tools/machine_code/profile_bounds.py": {
+    "04ef576982c099d3b81239b82c45b0bbe2fbdafb730a3eab8a863fa72189363f": {
+      "class": "profile",
+      "expression": "MAX_INSTRUCTION_ITEMS = 5",
+      "reason": "Immutable shared admission data; its immediately preceding source comment records the individual basis."
+    },
+    "2953279b32410cfc22d2eaa1280b9e93aa25b506c6592b99e099496505f416c3": {
+      "class": "profile-identity",
+      "expression": "MAX_V4_NAME_CHARS = 32",
+      "reason": "Existing identifier lengths in the closed machine-problem profiles; raising requires a distinct admission profile."
+    },
+    "39e3376d7726ffa072f5fe13a8c45ae78d618178d3240131d4b5b5996b2089eb": {
+      "class": "fact",
+      "expression": "WORD_BITS = 64",
+      "reason": "Immutable shared admission data; its immediately preceding source comment records the individual basis."
+    },
+    "3c0a3a2a61d25a15c399540cbdc4f941646e5b1f827b0d8253c0a92999c3833a": {
+      "class": "fact",
+      "expression": "MAX_RETURN_BYTES = 4",
+      "reason": "Immutable shared admission data; its immediately preceding source comment records the individual basis."
+    },
+    "4082209d95b4c4365ab5c493336130559cc5c7ddeb2e4f3ca0b1a88f551a6b9c": {
+      "class": "profile",
+      "expression": "BUDGET_MAX_BODY_INSTRUCTIONS = 1024",
+      "reason": "Immutable shared admission data; its immediately preceding source comment records the individual basis."
+    },
+    "4bf5237efb9c0c9481aa7e27fc4c2c548280fe8aa633549bbda333d6280002f4": {
+      "class": "profile",
+      "expression": "MAX_GRAMMAR_TOKEN_CHARS = 32",
+      "reason": "Immutable shared admission data; its immediately preceding source comment records the individual basis."
+    },
+    "62f3646138026f5653a336ebb1e5fa1718517952019fac428c02afd24cbfaec9": {
+      "class": "fact",
+      "expression": "MAX_INSTRUCTION_BYTES = 10",
+      "reason": "Immutable shared admission data; its immediately preceding source comment records the individual basis."
+    },
+    "7fa205b5b12d05744b11b48d7260d90cb36c0f1f3f8eef0a175b55b7c98cb11b": {
+      "class": "profile",
+      "expression": "MAX_BODY_INSTRUCTIONS = 16",
+      "reason": "Immutable shared admission data; its immediately preceding source comment records the individual basis."
+    },
+    "9451bced65d7fce1cb4789a7ad5c18f70f3a0ac1ff62888ffd780409dd94678c": {
+      "class": "profile",
+      "expression": "MAX_CODE_BYTES = 256",
+      "reason": "Immutable shared admission data; its immediately preceding source comment records the individual basis."
+    },
+    "9be6fa57eeaf50bbaad0a571ba8ed146358fb380b55649ff1bb9394f9fc7f5bb": {
+      "class": "profile",
+      "expression": "V4_MAX_BODY_INSTRUCTIONS = 8192",
+      "reason": "Immutable shared admission data; its immediately preceding source comment records the individual basis."
+    },
+    "db2fc696163cfe0a12e61758c23f2cf740743748d9b0abe0e4a04b42350b2878": {
+      "class": "profile-identity",
+      "expression": "MAX_SHORT_NAME_CHARS = 16",
+      "reason": "Existing identifier lengths in the closed machine-problem profiles; raising requires a distinct admission profile."
+    }
+  },
+  "tools/machine_code/realize.py": {
+    "061140f8127d47c2990fece240f430fb4e67a34e33073c5d373a840a8f05a795": {
+      "class": "profile",
+      "expression": "len(example) == 5",
+      "reason": "Exact versioned realization-record shape, bit selectors or the unchanged cost-bound precondition."
+    },
+    "09c21355f02d176f0366fa13077aba04848f3eb2fc95c3cc0e22c764d0023733": {
+      "class": "profile-identity",
+      "expression": "_query_hash default 2",
+      "reason": "Existing machine-realize encoding version 2; this selects record interpretation, not a search allowance."
+    },
+    "15ca0c907753c2411436aa0bb0fd56e081e9313074a25abc48a15fad9d2a8bb9": {
+      "class": "profile",
+      "expression": "encoding == 2",
+      "reason": "Exact versioned realization-record shape, bit selectors or the unchanged cost-bound precondition."
+    },
+    "1a3190dd0b9cc3e1ae959305364effb9c749ead351063fb90af6ddaec51a420c": {
+      "class": "profile-identity",
+      "expression": "_cegis default 2",
+      "reason": "Existing machine-realize encoding version 2; this selects record interpretation, not a search allowance."
+    },
+    "4d958b2001754c7527de46bbba5edf0aed38c3ad5a2f5891f540ead91f0525eb": {
+      "class": "profile",
+      "expression": "len(decoded) != 2",
+      "reason": "Exact versioned realization-record shape, bit selectors or the unchanged cost-bound precondition."
+    },
+    "728a6524cf5f12bae2074ea8db8aa14ed07c6b21364091d63b95ca348214cc9a": {
+      "class": "profile-identity",
+      "expression": "_query_smt2 default 2",
+      "reason": "Existing machine-realize encoding version 2; this selects record interpretation, not a search allowance."
+    },
+    "7ff4f2e66b24730c7f30aa1b7881a409a63f5e92b329732c78baff7f3838695d": {
+      "class": "profile",
+      "expression": "_WORD_LIMIT = 1 << 64",
+      "reason": "Exact versioned realization-record shape, bit selectors or the unchanged cost-bound precondition."
+    },
+    "8ce35d6eddf1d45e8216e75647e255a8fd9088f0f308c007d7ce746bfccdfe98": {
+      "class": "profile-identity",
+      "expression": "_lengths default 2",
+      "reason": "Existing machine-realize encoding version 2; this selects record interpretation, not a search allowance."
+    },
+    "b1701365c7f6bdb59785c06505813000308c398025ab39aca4467d3440c3a441": {
+      "class": "profile",
+      "expression": "len(r) == 2",
+      "reason": "Exact versioned realization-record shape, bit selectors or the unchanged cost-bound precondition."
+    },
+    "bb7b6baffea33e8e3ce131d5f15b92b36342d01ecc825ab9ad5344b17ac774ed": {
+      "class": "profile",
+      "expression": "MAX_COST_BOUND = 1 << 16",
+      "reason": "Exact versioned realization-record shape, bit selectors or the unchanged cost-bound precondition."
+    },
+    "c25e0b750f0ddcd6e61f60bae2cb86b093cb116cfa81910f09d22708ee4cb67f": {
+      "class": "profile-identity",
+      "expression": "query default 2",
+      "reason": "Existing machine-realize encoding version 2; this selects record interpretation, not a search allowance."
+    },
+    "c8f85a55ea0bc17a9dbd97b381c6848b75a53015299fdd82f6c89ebe0ba72a48": {
+      "class": "profile",
+      "expression": "encoding not in (1, 2)",
+      "reason": "Exact versioned realization-record shape, bit selectors or the unchanged cost-bound precondition."
+    },
+    "d40e1cd46a90f064a5815cbb3fb10af7499a40f48a4c9f742faba8a9a5fb0891": {
+      "class": "profile",
+      "expression": "record['encoding'] == 2",
+      "reason": "Exact versioned realization-record shape, bit selectors or the unchanged cost-bound precondition."
+    }
+  },
+  "tools/machine_code/second_solver.py": {
+    "69e2514b8f77614164f1c044169935b336c74f9cf28a56ca2842f79df282590a": {
+      "class": "arbitrary-adjustable",
+      "expression": "subprocess.run([str(cvc5), '--lang=smt2', *V4_OPTIONS, f'--tlimit={limit}'], input=text, capture_output=True, text=True, timeout=(limit + COSTS['SOLVER_PROCESS_GRACE_MS']) / 1000)",
+      "reason": "Positive query timeout plus caller-selected SOLVER_PROCESS_GRACE_MS for startup and teardown."
+    },
+    "8d98f94bf2de99c64370c7fdf26f08e2ea8a20dcb6e7cd027b1952d8aab38b11": {
+      "class": "fact",
+      "expression": "subprocess.run([str(cvc5), '--version'], capture_output=True, text=True, timeout=COSTS['VERSION_PROCESS_MS'] / 1000)",
+      "reason": "Fixed protocol/version/answer shape; subprocess time and diagnostic lengths are configurable."
+    },
+    "f73fe2e6cb865796619cb3e3346374b2b9ba63d0c660a3ea70cf33883c2c5a30": {
+      "class": "arbitrary-adjustable",
+      "expression": "subprocess.run([str(cvc5), '--lang=smt2', f'--tlimit={limit}'], input=text, capture_output=True, text=True, timeout=(limit + COSTS['SOLVER_PROCESS_GRACE_MS']) / 1000)",
+      "reason": "Positive query timeout plus caller-selected SOLVER_PROCESS_GRACE_MS for startup and teardown."
+    }
+  },
+  "tools/machine_code/session.py": {
+    "10f90fd27c044862ae24fae109982eb188437805b6de84d0b6f54a46305cc5da": {
+      "class": "profile",
+      "expression": "time.monotonic() - began >= deadline_ms / 1000",
+      "reason": "Exact receipt/event/file shape, fixed seed recipe or 64-bit packed semantic lanes; intake costs are configurable."
+    },
+    "288d1d98f122322f9bc00ff2b005a5eda37e6f96d2cf04c1f30aaf5df3e42c76": {
+      "class": "profile",
+      "expression": "len(files) > 3 * MAX_EVENTS + 4",
+      "reason": "Exact receipt/event/file shape, fixed seed recipe or 64-bit packed semantic lanes; intake costs are configurable."
+    },
+    "6bea19b678e7e045fa88e9e9b8c1c38f3b4149afdce6b1b326a2dd2a494f9e65": {
+      "class": "profile",
+      "expression": "MAX_LOCK_BYTES = len(str((1 << 64) - 1))",
+      "reason": "Exact receipt/event/file shape, fixed seed recipe or 64-bit packed semantic lanes; intake costs are configurable."
+    },
+    "b1f9ab234857453aef84cb8c7ea8bed3daa7b5ebb4f6cae578f3a1e86e7e8e10": {
+      "class": "profile",
+      "expression": "2 <= len(code_hex) <= 2 * bound.code_bytes",
+      "reason": "Exact receipt/event/file shape, fixed seed recipe or 64-bit packed semantic lanes; intake costs are configurable."
+    },
+    "d8b8fafe270643229a555c421dfd37ad525392b0aaeb668081fd17899737d186": {
+      "class": "profile",
+      "expression": "_least_rank(problem, grammar, terminal, length) > bound[:2]",
+      "reason": "Exact receipt/event/file shape, fixed seed recipe or 64-bit packed semantic lanes; intake costs are configurable."
+    },
+    "f7af883b7040580f33d9b70ea9d884ded8daebfcfcd1a037312a97498864331a": {
+      "class": "profile",
+      "expression": "check(problem, code, timeout_ms=max(1, min(timeout_ms, int(remaining * 1000))))",
+      "reason": "Exact receipt/event/file shape, fixed seed recipe or 64-bit packed semantic lanes; intake costs are configurable."
+    },
+    "fddefcab1dc650ea718681b9f9e2e3acb0cc98cedf4696b1587dc9229c773eea": {
+      "class": "profile",
+      "expression": "len(problem['outputs']) != 2",
+      "reason": "Exact receipt/event/file shape, fixed seed recipe or 64-bit packed semantic lanes; intake costs are configurable."
+    }
+  },
+  "tools/machine_code/specialize.py": {
+    "163172744bb2f7f8e930a20c77c51170b3e4aca78ba46150ba0d71674c9c471f": {
+      "class": "profile",
+      "expression": "form[2] == form[3]",
+      "reason": "Closed profile-2 immediate range, operand/result shape or invariant; costs use named defaults."
+    },
+    "1c3415c3a8178fd8747d2af54a329ba3513297920ebac2b22a79378843093e48": {
+      "class": "profile",
+      "expression": "type(form[2]) is int",
+      "reason": "Closed profile-2 immediate range, operand/result shape or invariant; costs use named defaults."
+    },
+    "20adbd917bf14263d2e5b5289a68a4eadee6d3b07c6eb829f25fc3a346644ede": {
+      "class": "profile",
+      "expression": "form[2] != 'zero'",
+      "reason": "Closed profile-2 immediate range, operand/result shape or invariant; costs use named defaults."
+    },
+    "3cfd738cba7b5992f9b83efc28809def0fe18fc27a5d56f70f8443ca10c67b51": {
+      "class": "profile",
+      "expression": "form[1] != form[2]",
+      "reason": "Closed profile-2 immediate range, operand/result shape or invariant; costs use named defaults."
+    },
+    "42d97b3ce18744cf127a577646ccf5b285e09538ae14e85c8393909c2468ed18": {
+      "class": "profile",
+      "expression": "form[3] == 0",
+      "reason": "Closed profile-2 immediate range, operand/result shape or invariant; costs use named defaults."
+    },
+    "5db42250b81d474effa9ca5bfb9b64326590a212dd86760272072dd4d416b5f0": {
+      "class": "profile",
+      "expression": "expr[2] == 0",
+      "reason": "Closed profile-2 immediate range, operand/result shape or invariant; costs use named defaults."
+    },
+    "6953747c213906713433e5db4d932f0f50a89db7428850314ea12dedd5ea10b8": {
+      "class": "profile",
+      "expression": "_fits_immediate(values[form[2]]) is None",
+      "reason": "Closed profile-2 immediate range, operand/result shape or invariant; costs use named defaults."
+    },
+    "7823045bea42083edeb8313f34ab98039431e4e1f1e802b3f0284369712604e8": {
+      "class": "profile",
+      "expression": "args[1] == args[2]",
+      "reason": "Closed profile-2 immediate range, operand/result shape or invariant; costs use named defaults."
+    },
+    "abcca7152f79ef6949a659f1c2c47e73687d0a4f097efe3ad919c886a5a4aa7a": {
+      "class": "profile",
+      "expression": "form[1] == form[2]",
+      "reason": "Closed profile-2 immediate range, operand/result shape or invariant; costs use named defaults."
+    },
+    "b5591e002f0c567504b03786f9e30c688f232c4df49a7e68a7a6975ff40ec169": {
+      "class": "profile",
+      "expression": "form[4] == 1",
+      "reason": "Closed profile-2 immediate range, operand/result shape or invariant; costs use named defaults."
+    },
+    "bba3089482d5999abdf0a7214d33c66109c932608ee157325829b88a60119387": {
+      "class": "profile",
+      "expression": "form[3] in (0, -1)",
+      "reason": "Closed profile-2 immediate range, operand/result shape or invariant; costs use named defaults."
+    },
+    "c04eb292d7e10b9e12c3b914a9304f472fc8b3b0037edbf23edb7822e11bb103": {
+      "class": "profile",
+      "expression": "len(form) != 3",
+      "reason": "Closed profile-2 immediate range, operand/result shape or invariant; costs use named defaults."
+    },
+    "c4996f9b5a9696d1a56bf636f4eac6d1a06f84ce0d2a3c2d74a340560860b97c": {
+      "class": "profile",
+      "expression": "len(form) == 3",
+      "reason": "Closed profile-2 immediate range, operand/result shape or invariant; costs use named defaults."
+    },
+    "c589494ca6b6220790eab4275014513090696ee7770921cb38090d586f9a30ee": {
+      "class": "profile",
+      "expression": "form[2] == 0",
+      "reason": "Closed profile-2 immediate range, operand/result shape or invariant; costs use named defaults."
+    },
+    "ce108cc0f9839f45340b1824684523a9b71405e62f068e97fd2a157d2a5a74ca": {
+      "class": "profile",
+      "expression": "hw[hint] == step['operands'][form[2]]",
+      "reason": "Closed profile-2 immediate range, operand/result shape or invariant; costs use named defaults."
+    },
+    "d8dd20a5b9b40a2b4d40bb27def9b684d57510b15ec55a0fcc5ecb34ff9610e2": {
+      "class": "profile",
+      "expression": "-2048 <= constant <= 2047",
+      "reason": "Closed profile-2 immediate range, operand/result shape or invariant; costs use named defaults."
+    },
+    "de5469efa4d7db332105326771a45a3df91b49537d5e0815f52c12db2aa27f76": {
+      "class": "profile",
+      "expression": "form[2] == '0'",
+      "reason": "Closed profile-2 immediate range, operand/result shape or invariant; costs use named defaults."
+    },
+    "e15d9211e8b7518c027aea846206358ac7d57cb1adc04617c95eca58372ea48f": {
+      "class": "profile",
+      "expression": "flag in footprint(target, steps[j]['form'])[3] + footprint(target, steps[j]['form'])[4]",
+      "reason": "Closed profile-2 immediate range, operand/result shape or invariant; costs use named defaults."
+    }
+  },
+  "tools/machine_code/statesearch.py": {
+    "2e5422e82f65a60fa158e288e404c4e398c9905073b150f5a60e7af9898c5011": {
+      "class": "fact",
+      "expression": "MASK = (1 << 64) - 1",
+      "reason": "Word-bit origin representation, hashing or fixed record shape; exploration/eligibility costs are configurable."
+    },
+    "6e9720428caa852c73b1fe4f80d114ddc928f1e7d73a43132da294025b82d341": {
+      "class": "fact",
+      "expression": "MIXED = 11400714819323198485",
+      "reason": "Word-bit origin representation, hashing or fixed record shape; exploration/eligibility costs are configurable."
+    }
+  },
+  "tools/machine_code/stochastic.py": {
+    "0816416f00ffb33c9a35b40c23965f25ca31bdc559478a4aef866665c2277c49": {
+      "class": "fact",
+      "expression": "(time.monotonic() - began) * 1000 < deadline_ms",
+      "reason": "Proposal mutation recipe (not an acceptance limit); program bounds come from the declared problem."
+    },
+    "ac2c17bee308c752873ada5899e9adba85f5566ec4eecd1494dcaba36cc73ecd": {
+      "class": "fact",
+      "expression": "REFUSED_PER_STATE = 2 * 64 + 1",
+      "reason": "Proposal mutation recipe (not an acceptance limit); program bounds come from the declared problem."
+    }
+  },
+  "tools/machine_code/tables.py": {
+    "11daf7133282a6ec5ce24e2c83fbaccbdf4b096303febf8e658151f7fe3d7e45": {
+      "class": "fact",
+      "expression": "WASM_MAX_LOCALS = (1 << 32) - 2",
+      "reason": "WebAssembly local indices are u32; the first two indices are the address parameters."
+    },
+    "27c21227c9754bc0f82e08eead7c7abe5219284c34275e4ec094cf673df53810": {
+      "class": "fact",
+      "expression": "WASM32_MAX_PAGES = (1 << 32) // (1 << 16)",
+      "reason": "Three-by-three tic-tac-toe definition, WebAssembly memory32 width or fixed bit-sliced op shape."
+    },
+    "3b28bac1727fee0da2b57ba65287eb76395e06aa477cdac5710e5b0fc644b0f3": {
+      "class": "fact",
+      "expression": "len(col) == 2",
+      "reason": "Three-by-three tic-tac-toe definition, WebAssembly memory32 width or fixed bit-sliced op shape."
+    },
+    "4a547cfddd6963ae993b359bcb55370e9f8f7aec605ff88af8d3a1432a54002d": {
+      "class": "fact",
+      "expression": "len(col) >= 3",
+      "reason": "Three-by-three tic-tac-toe definition, WebAssembly memory32 width or fixed bit-sliced op shape."
+    },
+    "7eb9219551e9c2aa5ad3e19814a7283cb9c896256f6c2091104a8130e378cf0e": {
+      "class": "fact",
+      "expression": "item[2] == 0",
+      "reason": "Three-by-three tic-tac-toe definition, WebAssembly memory32 width or fixed bit-sliced op shape."
+    },
+    "cc2fe4c1c4ab06dca966ae19f81e82605220e1c74c3d1a1ae56c955fa10aeff1": {
+      "class": "fact",
+      "expression": "LINES = [(0, 1, 2), (3, 4, 5), (6, 7, 8), (0, 3, 6), (1, 4, 7), (2, 5, 8), (0, 4, 8), (2, 4, 6)]",
+      "reason": "Three-by-three tic-tac-toe definition, WebAssembly memory32 width or fixed bit-sliced op shape."
+    }
+  },
+  "tools/machine_code/targets.py": {
+    "0780f7062106ccc86799ba9cb797aac288ff2c14198b5391684df2a60ffda1f9": {
+      "class": "fact",
+      "expression": "GROUP3 = {'not': 2, 'neg': 3, 'mul': 4, 'div': 6, 'idiv': 7}",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    },
+    "0823a20b4fe139746c89300e074036190a6bfd9b7acfc7b4673c615499e1bea0": {
+      "class": "fact",
+      "expression": "dst >= 8",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    },
+    "15b3981baba71d1d0b3dcf4376d2e97ca2cd480f34c16f66124e0a97f3a06525": {
+      "class": "fact",
+      "expression": "RV = {'zero': 0, 't0': 5, 't1': 6, 'a0': 10, 'a1': 11}",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    },
+    "16a5049f6049b92ff63f56b049f7eba60ed56effbf9f25485ea126e15508f542": {
+      "class": "fact",
+      "expression": "-128 <= displacement <= 127",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    },
+    "17334a93f63d56c12844c26f4ad01ffa08ec942cff2e52628dc30019afc3fe2e": {
+      "class": "fact",
+      "expression": "s in (6, 7)",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    },
+    "1c55447e9167c48fa51448eaf1ee18b2982ef44d008ccfbbd1cb9f48eeae0e3f": {
+      "class": "fact",
+      "expression": "op[3:] in CONDITIONS",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    },
+    "1d71144a537e25162000fc70e0001f0e1a2e358ec2af9f5ef2620ad28d79fca3": {
+      "class": "fact",
+      "expression": "len(args) == 3",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    },
+    "23aff2c2646075504082663d4d6a6ae08ba296bac1806c7aa87ac795a4b9e25d": {
+      "class": "fact",
+      "expression": "len(args) != 3",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    },
+    "3701a2fa9f809c92b52ab09463a2851ff7a2fc61587f07cb3b6e1226742e4311": {
+      "class": "fact",
+      "expression": "op[4:] in CONDITIONS",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    },
+    "380f257bd8abd3f48ff11ccc2f5162831bdab1f98d421e1dea6625b598db2875": {
+      "class": "fact",
+      "expression": "SHIFT_FIELD = {'rol': 0, 'ror': 1, 'shl': 4, 'shr': 5, 'sar': 7}",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    },
+    "3d05cc925fa116563b0d3f4b7db8d1819be2bf71128ed7758fb2f79030575604": {
+      "class": "fact",
+      "expression": "RV_R4 = {'sll': (0, 1), 'srl': (0, 5), 'mul': (1, 0), 'mulh': (1, 1), 'mulhsu': (1, 2), 'mulhu': (1, 3), 'div': (1, 4), 'divu': (1, 5), 'rem': (1, 6), 'remu': (1, 7), 'andn': (32, 7), 'orn': (32, 6), 'xnor': (32, 4), 'min': (5, 4), 'minu': (5, 5), 'max': (5, 6), 'maxu': (5, 7), 'rol': (48, 1), 'ror': (48, 5)}",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    },
+    "3d55f4f21e34c49b976827aaac7f4da6bd17e1305ac670f11f639318fd16f5a8": {
+      "class": "fact",
+      "expression": "op[:4] == 'cmov'",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    },
+    "433b90cad225b87623ee3d9207af2d5889dc3a1d8d6a5f23c6126cc09591daea": {
+      "class": "fact",
+      "expression": "len(args) == 2",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    },
+    "55d792f0f75c054130296645fbd06dd3907ea70d7601182b181c79596cdc59cd": {
+      "class": "fact",
+      "expression": "-128 <= value <= 127",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    },
+    "5a956c73cb984060e8ab06cde8d6eaf776a7d7844434b2136931e62ef9b9bb92": {
+      "class": "fact",
+      "expression": "CONDITIONS = {'o': 0, 'no': 1, 'b': 2, 'ae': 3, 'e': 4, 'ne': 5, 'be': 6, 'a': 7, 's': 8, 'ns': 9, 'l': 12, 'ge': 13, 'le': 14, 'g': 15}",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    },
+    "6f457dcc77bb2fac1962dde90ae5585be11c680b6254cfa043427484b4cef89c": {
+      "class": "fact",
+      "expression": "op[:3] == 'set'",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    },
+    "74ef9b2450a7bf4c258520e15b983a9495089f5feaf591f8b17d7bb4153150b7": {
+      "class": "fact",
+      "expression": "ACCUMULATOR = {'add': 5, 'or': 13, 'adc': 21, 'sbb': 29, 'and': 37, 'sub': 45, 'xor': 53, 'cmp': 61}",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    },
+    "9b5822d3bfdde8dee426516ac1d47593292adda84c252177010d84ceb8cf2fab": {
+      "class": "fact",
+      "expression": "len(args) == 4",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    },
+    "acce928e9ae9ce7555b9d9bbc4457e821e02acef86cae338631078b4ac267114": {
+      "class": "fact",
+      "expression": "ALU32 = {'add32': 1, 'sub32': 41, 'and32': 33, 'or32': 9, 'xor32': 49, 'mov32': 137, 'adc32': 17, 'sbb32': 25, 'cmp32': 57, 'test32': 133}",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    },
+    "bd75eebaad9772be4728f4bcd7fe6c0234bc248406bebd59f6cb0687d53e738f": {
+      "class": "fact",
+      "expression": "RV_UNARY4 = {'clz': 1536, 'ctz': 1537, 'cpop': 1538, 'sext.b': 1540, 'sext.h': 1541}",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    },
+    "bdbe59cdbd7c442b96a05609b3703525dc5b9717b8d579caff8351d2cd2e107e": {
+      "class": "fact",
+      "expression": "RV_LOAD4 = {'load': 3, 'load32': 6, 'load16': 5, 'load8': 4}",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    },
+    "c16a00c65e82f3d977a4a4732a34fc1b8c5a4b94d4bf7f34489aa25a6edd503f": {
+      "class": "fact",
+      "expression": "RV_STORE4 = {'store': 3, 'store32': 2, 'store16': 1, 'store8': 0}",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    },
+    "c43b1af7469de4b7f1e0c66ddfbb7d4be0337a41f21d3e245aac000dcf6dc0f6": {
+      "class": "fact",
+      "expression": "op[:-2] in IMMEDIATE_GROUP",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    },
+    "ca7c3d20947e294d37caedfe8e00488f0d4c2a875f7e3f8fac77256c9d7ce3f1": {
+      "class": "fact",
+      "expression": "X86 = {'rax': 0, 'rcx': 1, 'rdx': 2, 'rsi': 6, 'rdi': 7, 'r8': 8, 'r9': 9, 'r10': 10, 'r11': 11}",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    },
+    "d0309845158ed802ce8a804aa8ccb4b0654b92cb404e021abed907c7fbbf104a": {
+      "class": "fact",
+      "expression": "IMMEDIATE_GROUP = {'add': 0, 'or': 1, 'adc': 2, 'sbb': 3, 'and': 4, 'sub': 5, 'xor': 6, 'cmp': 7}",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    },
+    "d4efa8ec259b6ba9b43526b73400b7cf09f6d8524e4d531f864dc177ace20e6b": {
+      "class": "fact",
+      "expression": "dst in (6, 7)",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    },
+    "dfb5eed80bbac89b90930829465a9411f51db67087f4b0f2e4cd4c3882ee4aee": {
+      "class": "fact",
+      "expression": "RV2 = {'zero': 0, 't0': 5, 't1': 6, 't2': 7, **{f'a{i}': 10 + i for i in range(8)}}",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    },
+    "e0f379b22cb1d5b02ab4cb55429f384f63fc7574489b126ce378ba150089432f": {
+      "class": "fact",
+      "expression": "scale not in (1, 2, 4, 8)",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    },
+    "eb9ad6abbb4454dc32f95842a9aa046a19131bfec8bd15fc9bc83bb9c942aaa6": {
+      "class": "fact",
+      "expression": "RV_RW4 = {'addw': (0, 0), 'subw': (32, 0), 'sllw': (0, 1), 'srlw': (0, 5), 'sraw': (32, 5), 'mulw': (1, 0), 'divw': (1, 4), 'divuw': (1, 5), 'remw': (1, 6), 'remuw': (1, 7), 'rolw': (48, 1), 'rorw': (48, 5)}",
+      "reason": "Registered ISA opcode, register, immediate or ELF field layout; resource sizes use explicit profile limits."
+    }
+  },
+  "tools/machine_code/verify.py": {
+    "07c9db56ebfb9d07ca5a8eb523f91f89c062d949bc81aec53d64a1ea5d5ec779": {
+      "class": "fact",
+      "expression": "type(args[3]) is int",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "0ca97f25410b6eac7c3b740c47921e6160b1c7fa193ad09e3e16be817e3a02c6": {
+      "class": "fact",
+      "expression": "take(1)[0] == 175",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "1d71144a537e25162000fc70e0001f0e1a2e358ec2af9f5ef2620ad28d79fca3": {
+      "class": "fact",
+      "expression": "len(args) == 3",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "230254e940e5f536d5af7b173edf3cd350c5f9fc6a6bfc8a1cad12bbe603474c": {
+      "class": "fact",
+      "expression": "funct3 in (1, 5)",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "2b4d050a902098f6060d5703f9e047db0be5ac9392d0bfb2a897fcb271880d89": {
+      "class": "fact",
+      "expression": "modrm >> 6 == 3",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "2b763aa0a6336b04607cf570152e13161ec31e3a8bb4c0166f2881870abdbfd0": {
+      "class": "fact",
+      "expression": "args[3] in (1, 2, 4, 8)",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "2db58fedcff5aff3b298a01130fe5752342992848d262a0edac721435939ba50": {
+      "class": "fact",
+      "expression": "word >> 26 == 0",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "2e5422e82f65a60fa158e288e404c4e398c9905073b150f5a60e7af9898c5011": {
+      "class": "fact",
+      "expression": "MASK = (1 << 64) - 1",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "2e74d218810615761ff6638659e4c0c17b6cc398e4469b8bd56186c8418bc57c": {
+      "class": "fact",
+      "expression": "word == 32871",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "3164ec52a35bffed03e1aa49c37744ecc6b24da45780fac6d79b87d3185ae825": {
+      "class": "fact",
+      "expression": "opcode in (51, 19)",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "3528b2f0247f1d3f252a0168e7e3f96949a51aa33971c0642cf30108e0f9e36d": {
+      "class": "fact",
+      "expression": "extension in (4, 5)",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "358484cf543295a1ccd080c8bb05e877e6ed1fea7b044cab7a20387aebc7681d": {
+      "class": "fact",
+      "expression": "first == 144",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "3b56fcc3763574a7862b899b1a8d559e71a9d33fa2231bcb719e88166a1822d2": {
+      "class": "fact",
+      "expression": "type(args[2]) is int",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "433b90cad225b87623ee3d9207af2d5889dc3a1d8d6a5f23c6126cc09591daea": {
+      "class": "fact",
+      "expression": "len(args) == 2",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "45cce88567f8ebe990fa28654c90ca9dd895dade359d91d46925e40d159c12bf": {
+      "class": "fact",
+      "expression": "-2048 <= args[2] <= 2047",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "468a76f8f3d22cb33236abcc933d19ab762d7b2ca9dabed91db0e899245a4459": {
+      "class": "fact",
+      "expression": "opcode == 15",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "490740cb9575276aa9e4de80511b6aef830338095f99b509d902948d911a471e": {
+      "class": "fact",
+      "expression": "word == 19",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "4f4048232cf12987d648b7e52b4734b0bb233ad96cb2d7bb56a099313df0aadc": {
+      "class": "fact",
+      "expression": "opcode != 193",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "51c7c0fbd0197ebc9a0b7c60e07e1ead27b11bf005ffaf15089a3e9fd08888a5": {
+      "class": "fact",
+      "expression": "opcode == 209",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "60172d1bd0dc107ce47f88f8175a573efe66fc818aea3a72ab2c53baa6b24fb5": {
+      "class": "fact",
+      "expression": "0 <= args[2] <= WORD_SHIFT_MAX",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "6f8b849ba5046dc2ceaf253101199f49369deb3203285af55310e94164d026b3": {
+      "class": "fact",
+      "expression": "modrm >> 6 == 0",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "729f7bb3d87c463e01ab416182e09700b5164bf23da6076217dc491af3ba39e1": {
+      "class": "fact",
+      "expression": "opcode == 141",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "815af09a6edb63065e3a9ea4fa12db327acafd79646402646abc4283e4f13c85": {
+      "class": "fact",
+      "expression": "184 <= opcode <= 191",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "84255722711171443d4ac5ad49ed868801bafb06fb7767c5a9d34f532bc14789": {
+      "class": "fact",
+      "expression": "opcode == 51",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "971941dca1c0955f9a2b042ac5c578ae9791a10c7a3687635e921b4918f5e3b9": {
+      "class": "fact",
+      "expression": "len(code) % 4 == 0",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "999e678b0e83dceff14e27db0d1f4e2ba5a1b652882af653e3944dd4c67b4655": {
+      "class": "fact",
+      "expression": "_XREG = {0: 'rax', 1: 'rcx', 2: 'rdx', 6: 'rsi', 7: 'rdi', 8: 'r8', 9: 'r9', 10: 'r10', 11: 'r11'}",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "9b5822d3bfdde8dee426516ac1d47593292adda84c252177010d84ceb8cf2fab": {
+      "class": "fact",
+      "expression": "len(args) == 4",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "a660049473d4d26ddba490282525c601a57b7532be72f98028f34cc44192b138": {
+      "class": "fact",
+      "expression": "modrm & 7 == 4",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "a6f148e608a1461e794cede8adc45725575240f53b9a6e2dce70e84ad373e644": {
+      "class": "fact",
+      "expression": "72 <= first <= 79",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "a9091086f6fba31a78b059b00e9d7ea1376b211b9800ec0fd209dee5ffcd2c09": {
+      "class": "fact",
+      "expression": "first == 195",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "a9fa7e6f78e952574422e2923dec01e9f1c55cba5167e60cf4ec141673fd95cd": {
+      "class": "fact",
+      "expression": "opcode in (137, 1, 41, 33, 9, 49, 15)",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "aa080964e89a0c06be98577828d253c0f5b492a3e1a54cbc2a8ecea52c1e342d": {
+      "class": "fact",
+      "expression": "opcode in (193, 209)",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "bc806d08476b4ceffdc1c390d2ce1a071fcd17dec740f2049130773d6bf9bed2": {
+      "class": "fact",
+      "expression": "extension == 4",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "d6181bee28faa303f7b4462a56da6af1bd7ab30c938131cc603b5eed6e4cd571": {
+      "class": "fact",
+      "expression": "_RREG = {0: 'zero', 5: 't0', 6: 't1', 10: 'a0', 11: 'a1'}",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    },
+    "f8d90c2d054cd59f81af9b777b875b8c6dabc8a835b2f973bb06cbf7ded0f912": {
+      "class": "fact",
+      "expression": "at + 4 == len(code)",
+      "reason": "Independent registered word-ISA field decoding or exact operand shape."
+    }
+  },
+  "tools/machine_code/verify2.py": {
+    "05010b54aecb943fda48371d2823da9351e0774b1bb6835d1c3e54ea679b75dc": {
+      "class": "fact",
+      "expression": "opcode == 199",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "07c9db56ebfb9d07ca5a8eb523f91f89c062d949bc81aec53d64a1ea5d5ec779": {
+      "class": "fact",
+      "expression": "type(args[3]) is int",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "143228e49bb5f1ec9968f5040108f30a46bc6a2045186efdd6be64ca3fbe4af4": {
+      "class": "fact",
+      "expression": "_RREG = {0: 'zero', 5: 't0', 6: 't1', 7: 't2', **{10 + i: f'a{i}' for i in range(8)}}",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "1d71144a537e25162000fc70e0001f0e1a2e358ec2af9f5ef2620ad28d79fca3": {
+      "class": "fact",
+      "expression": "len(args) == 3",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "2920496862f0ec7e1488c5fe6e291400314ab086bc8f3593b53e5a377d3263cc": {
+      "class": "fact",
+      "expression": "field == 3",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "299444e78dda8a0970a19993cbd75a3d6fc244441cc11389d3bc997de3c0f848": {
+      "class": "fact",
+      "expression": "CONDITIONS = {0: 'o', 1: 'no', 2: 'b', 3: 'ae', 4: 'e', 5: 'ne', 6: 'be', 7: 'a', 8: 's', 9: 'ns', 12: 'l', 13: 'ge', 14: 'le', 15: 'g'}",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "2b4d050a902098f6060d5703f9e047db0be5ac9392d0bfb2a897fcb271880d89": {
+      "class": "fact",
+      "expression": "modrm >> 6 == 3",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "2b763aa0a6336b04607cf570152e13161ec31e3a8bb4c0166f2881870abdbfd0": {
+      "class": "fact",
+      "expression": "args[3] in (1, 2, 4, 8)",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "2c545ef98ec1105ba87abead46612053bbf66bff7cfe019e8bd46c2ad3e1b688": {
+      "class": "fact",
+      "expression": "results in (1, 2)",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "2e5422e82f65a60fa158e288e404c4e398c9905073b150f5a60e7af9898c5011": {
+      "class": "fact",
+      "expression": "MASK = (1 << 64) - 1",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "2e74d218810615761ff6638659e4c0c17b6cc398e4469b8bd56186c8418bc57c": {
+      "class": "fact",
+      "expression": "word == 32871",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "3164ec52a35bffed03e1aa49c37744ecc6b24da45780fac6d79b87d3185ae825": {
+      "class": "fact",
+      "expression": "opcode in (51, 19)",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "358484cf543295a1ccd080c8bb05e877e6ed1fea7b044cab7a20387aebc7681d": {
+      "class": "fact",
+      "expression": "first == 144",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "3b56fcc3763574a7862b899b1a8d559e71a9d33fa2231bcb719e88166a1822d2": {
+      "class": "fact",
+      "expression": "type(args[2]) is int",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "433b90cad225b87623ee3d9207af2d5889dc3a1d8d6a5f23c6126cc09591daea": {
+      "class": "fact",
+      "expression": "len(args) == 2",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "45afbcd00e1b34d9b77a88ef5bf83bb0d65e7bfab12f8600b76d8aff8d7a473f": {
+      "class": "fact",
+      "expression": "take(1)[0] == 15",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "45cce88567f8ebe990fa28654c90ca9dd895dade359d91d46925e40d159c12bf": {
+      "class": "fact",
+      "expression": "-2048 <= args[2] <= 2047",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "468a76f8f3d22cb33236abcc933d19ab762d7b2ca9dabed91db0e899245a4459": {
+      "class": "fact",
+      "expression": "opcode == 15",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "490740cb9575276aa9e4de80511b6aef830338095f99b509d902948d911a471e": {
+      "class": "fact",
+      "expression": "word == 19",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "4f1cf6bde7e408c0396c2c8c98beeabba3e0ad8dd0f572c2f11f25ccf9737523": {
+      "class": "fact",
+      "expression": "first in (15, 64, 65)",
+      "reason": "x86 SETcc/CMOVcc opcode fields fixed by the ISA; 0x40 here is an opcode, independent of word width."
+    },
+    "4f4048232cf12987d648b7e52b4734b0bb233ad96cb2d7bb56a099313df0aadc": {
+      "class": "fact",
+      "expression": "opcode != 193",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "4f7bbaaab688f1d8b4fc3945a067a2931d90edbf37809dfdad7b3c01a94798d6": {
+      "class": "fact",
+      "expression": "left < word(a[2])",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "512c030beaed1ed00a5721f99cc346b83fb13d8df9c50b4292f3c265272e7e6f": {
+      "class": "fact",
+      "expression": "64 <= second <= 79",
+      "reason": "x86 SETcc/CMOVcc opcode fields fixed by the ISA; 0x40 here is an opcode, independent of word width."
+    },
+    "51c7c0fbd0197ebc9a0b7c60e07e1ead27b11bf005ffaf15089a3e9fd08888a5": {
+      "class": "fact",
+      "expression": "opcode == 209",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "55d792f0f75c054130296645fbd06dd3907ea70d7601182b181c79596cdc59cd": {
+      "class": "fact",
+      "expression": "-128 <= value <= 127",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "60172d1bd0dc107ce47f88f8175a573efe66fc818aea3a72ab2c53baa6b24fb5": {
+      "class": "fact",
+      "expression": "0 <= args[2] <= WORD_SHIFT_MAX",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "65c7a6732ba73f1354beecf5f9fa588b4170537a92cbcc1ea64b79546b405780": {
+      "class": "fact",
+      "expression": "SIGN = 1 << 63",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "6f8b849ba5046dc2ceaf253101199f49369deb3203285af55310e94164d026b3": {
+      "class": "fact",
+      "expression": "modrm >> 6 == 0",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "729f7bb3d87c463e01ab416182e09700b5164bf23da6076217dc491af3ba39e1": {
+      "class": "fact",
+      "expression": "opcode == 141",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "73449f35f8eac02ad165537f0cbfa4cb3d9eb952862ea507bc3d1c125c4ae79e": {
+      "class": "fact",
+      "expression": "second == 175",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "76348b502d5757a9e0e4635d7c980df673ecc2211c3f8583165d855e048e5f58": {
+      "class": "fact",
+      "expression": "144 <= opcode <= 159",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "815af09a6edb63065e3a9ea4fa12db327acafd79646402646abc4283e4f13c85": {
+      "class": "fact",
+      "expression": "184 <= opcode <= 191",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "82ee969ff50755f27e5779e7a40c737671af9b1fe68541f7c62c3a1dd1232da9": {
+      "class": "fact",
+      "expression": "opcode == 247",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "83e8db36f332d2805d6d1c15ee961b8edc398c3486ca32b8759b70ab647c9a4b": {
+      "class": "fact",
+      "expression": "_SHIFT = {4: 'shl', 5: 'shr', 7: 'sar'}",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "84255722711171443d4ac5ad49ed868801bafb06fb7767c5a9d34f532bc14789": {
+      "class": "fact",
+      "expression": "opcode == 51",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "89ffaf6d1346d0adc3de8cf36ea1bc0ad83aeedc57fce365bd0dc3f49e175c83": {
+      "class": "fact",
+      "expression": "_RV_IMMEDIATE = {0: 'addi', 2: 'slti', 3: 'sltiu', 4: 'xori', 6: 'ori', 7: 'andi'}",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "971941dca1c0955f9a2b042ac5c578ae9791a10c7a3687635e921b4918f5e3b9": {
+      "class": "fact",
+      "expression": "len(code) % 4 == 0",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "999e678b0e83dceff14e27db0d1f4e2ba5a1b652882af653e3944dd4c67b4655": {
+      "class": "fact",
+      "expression": "_XREG = {0: 'rax', 1: 'rcx', 2: 'rdx', 6: 'rsi', 7: 'rdi', 8: 'r8', 9: 'r9', 10: 'r10', 11: 'r11'}",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "9b5822d3bfdde8dee426516ac1d47593292adda84c252177010d84ceb8cf2fab": {
+      "class": "fact",
+      "expression": "len(args) == 4",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "a4d3581dca36991de8574dc893fe04fc585d5e1b83e951b8ddf667c9dc83a8c6": {
+      "class": "fact",
+      "expression": "_ALU = {137: 'mov', 1: 'add', 41: 'sub', 33: 'and', 9: 'or', 49: 'xor', 17: 'adc', 25: 'sbb', 57: 'cmp', 133: 'test'}",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "a660049473d4d26ddba490282525c601a57b7532be72f98028f34cc44192b138": {
+      "class": "fact",
+      "expression": "modrm & 7 == 4",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "a6f148e608a1461e794cede8adc45725575240f53b9a6e2dce70e84ad373e644": {
+      "class": "fact",
+      "expression": "72 <= first <= 79",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "a9091086f6fba31a78b059b00e9d7ea1376b211b9800ec0fd209dee5ffcd2c09": {
+      "class": "fact",
+      "expression": "first == 195",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "aa080964e89a0c06be98577828d253c0f5b492a3e1a54cbc2a8ecea52c1e342d": {
+      "class": "fact",
+      "expression": "opcode in (193, 209)",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "b60b5660c5b190aa3d249610b35fa7c94a8dddda632da3eebcb0c0c11f817460": {
+      "class": "fact",
+      "expression": "IMMEDIATE_RANGE = (-(1 << 31), (1 << 31) - 1)",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "b85b4da62261ebff8df0352b6f923ebc86d359de2a29c4609bb24ecd1a3d57da": {
+      "class": "fact",
+      "expression": "opcode in (131, 129)",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "c6fbd3f04170cdeb679e3bee3d4db337ff7cde40386d5704da7da495b704f9d2": {
+      "class": "fact",
+      "expression": "second == 182",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "ccb5b31ee49314491a547938ca0bf55d98d256e2ad53ac80d90dd9abe4be7b42": {
+      "class": "fact",
+      "expression": "first == 65",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "cd4a3bd63f2f972f6fd083993294091cbe3fea3aad30591cc47b3bf637655113": {
+      "class": "fact",
+      "expression": "opcode == 131",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "d6697046f41bc386d4965df6f902de936cb78670156c8c7fb8c9fd8cc4c0f574": {
+      "class": "fact",
+      "expression": "_IMMEDIATE_GROUP = {0: 'add', 1: 'or', 2: 'adc', 3: 'sbb', 4: 'and', 5: 'sub', 6: 'xor', 7: 'cmp'}",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "dd5969fbb105ec2b3942ed652002a2dd4eaa5d28248bc7af594cd8059e4f3d87": {
+      "class": "fact",
+      "expression": "opcode - 144 in CONDITIONS",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "e43d9c159380036f758708891506e1f7d2a57e09effd1a76b869c87c2d7e6c1f": {
+      "class": "fact",
+      "expression": "_signed(left) < a[2]",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "ed4fdb50037f9ef588718f2780782a078253488e3bbafd73f2287dbbb3d1a0bf": {
+      "class": "fact",
+      "expression": "second - 64 in CONDITIONS",
+      "reason": "x86 SETcc/CMOVcc opcode fields fixed by the ISA; 0x40 here is an opcode, independent of word width."
+    },
+    "f69de362ca162f352b45a625bcdb95f778ad0ffed43d5e340187084ad7ce2662": {
+      "class": "fact",
+      "expression": "first != 15",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "f701803e6f957e421af593043179ae29714f595e7c364315da9a10d8f3533d1a": {
+      "class": "fact",
+      "expression": "_RV_REGISTER = {(0, 0): 'add', (32, 0): 'sub', (0, 4): 'xor', (0, 7): 'and', (0, 6): 'or', (0, 2): 'slt', (0, 3): 'sltu', (32, 5): 'sra'}",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "f8d90c2d054cd59f81af9b777b875b8c6dabc8a835b2f973bb06cbf7ded0f912": {
+      "class": "fact",
+      "expression": "at + 4 == len(code)",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "fb957d316f20aef695c6dad4e7cd1df556bfd528b3fce083829549f25e758888": {
+      "class": "fact",
+      "expression": "_ACCUMULATOR = {5: 'add', 13: 'or', 21: 'adc', 29: 'sbb', 37: 'and', 45: 'sub', 53: 'xor', 61: 'cmp'}",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    },
+    "fc26887c19c1a640d11d23dffeddc39f8e603db2225d6b2e64f8e8d90fd871d1": {
+      "class": "fact",
+      "expression": "(funct3, word >> 26) in shapes",
+      "reason": "Independent registered flag/word-ISA field decoding or exact operand shape."
+    }
+  },
+  "tools/machine_code/verify3.py": {
+    "1c3415c3a8178fd8747d2af54a329ba3513297920ebac2b22a79378843093e48": {
+      "class": "fact",
+      "expression": "type(form[2]) is int",
+      "reason": "Independent registered memory-ISA alignment, displacement or exact operand shape."
+    },
+    "2e5422e82f65a60fa158e288e404c4e398c9905073b150f5a60e7af9898c5011": {
+      "class": "fact",
+      "expression": "MASK = (1 << 64) - 1",
+      "reason": "Independent registered memory-ISA alignment, displacement or exact operand shape."
+    },
+    "44d4d2d590df9c16162ddeeaf2ce107aaa7bfea0a11ba78b502490c1abdff399": {
+      "class": "fact",
+      "expression": "opcode not in (3, 35)",
+      "reason": "Independent registered memory-ISA alignment, displacement or exact operand shape."
+    },
+    "4aec39e632a830d4514070079d4b13abd0d3d48a0251cedd7e97dc42c06b06d2": {
+      "class": "fact",
+      "expression": "type(form[3]) is str",
+      "reason": "Independent registered memory-ISA alignment, displacement or exact operand shape."
+    },
+    "5334284a540d571d484a44529c5b9c038b7d3e208874c8858770ae7ffce06c40": {
+      "class": "fact",
+      "expression": "type(form[3]) is int",
+      "reason": "Independent registered memory-ISA alignment, displacement or exact operand shape."
+    },
+    "57a25debbfb40ca677a12b4fdaf9fa397f788d90f416c9fee0574bd4316fae1e": {
+      "class": "fact",
+      "expression": "funct3 == 3",
+      "reason": "Independent registered memory-ISA alignment, displacement or exact operand shape."
+    },
+    "7c1632fa4ec6555c71943fe49deb32e2e20bbd579ad33a297dd36d6409eaa0c8": {
+      "class": "fact",
+      "expression": "at + 3 > len(code)",
+      "reason": "Independent registered memory-ISA alignment, displacement or exact operand shape."
+    },
+    "7edce3965e00364c52f5f534440bee75f371fbf73c6a955d9a2248a7c8fa6677": {
+      "class": "fact",
+      "expression": "opcode == 3",
+      "reason": "Independent registered memory-ISA alignment, displacement or exact operand shape."
+    },
+    "880b17fe9b607226db99a5390c9579a0cc67dfd0ab96d15213d456b47a3daf17": {
+      "class": "fact",
+      "expression": "word >> 7 & 31 != 0",
+      "reason": "Independent registered memory-ISA alignment, displacement or exact operand shape."
+    },
+    "89d87fe39125c7b647c10c87e59937fe6843506c3600415174457d879ca69136": {
+      "class": "fact",
+      "expression": "low not in (4, 5)",
+      "reason": "Independent registered memory-ISA alignment, displacement or exact operand shape."
+    },
+    "912faedca3b055a0e39067da3a2caed7e6f9a47668c8da71028a7792fa371c77": {
+      "class": "fact",
+      "expression": "at + 4 <= len(code)",
+      "reason": "Independent registered memory-ISA alignment, displacement or exact operand shape."
+    },
+    "971941dca1c0955f9a2b042ac5c578ae9791a10c7a3687635e921b4918f5e3b9": {
+      "class": "fact",
+      "expression": "len(code) % 4 == 0",
+      "reason": "Independent registered memory-ISA alignment, displacement or exact operand shape."
+    },
+    "a358c7b02851ae799052f439bfc5ff2ed26a37505c78f42967e8c77913cc512f": {
+      "class": "fact",
+      "expression": "opcode == 139",
+      "reason": "Independent registered memory-ISA alignment, displacement or exact operand shape."
+    },
+    "af257db09e7cf1798c6e0845b8db95637ea2857b62916427b5cb4d1c7e5d3f8e": {
+      "class": "fact",
+      "expression": "WORD = 8",
+      "reason": "Independent registered memory-ISA alignment, displacement or exact operand shape."
+    },
+    "c4786cf83c1cef37fe1f834c40499ab59f9fd5e540ecb9355d600b512a83f729": {
+      "class": "fact",
+      "expression": "72 <= code[at] <= 79",
+      "reason": "Independent registered memory-ISA alignment, displacement or exact operand shape."
+    },
+    "d6373065ef1120709a9de321118c710dc3e437c46d744752f72f9a1bb906a4b2": {
+      "class": "fact",
+      "expression": "form[3] in sources",
+      "reason": "Independent registered memory-ISA alignment, displacement or exact operand shape."
+    },
+    "ecb6ae8ec2feda1b822d92f703559f3f9c97f3abcadaf3bca2bc4d3df4c53d2e": {
+      "class": "fact",
+      "expression": "code[at + 2] >> 6 == 3",
+      "reason": "Independent registered memory-ISA alignment, displacement or exact operand shape."
+    },
+    "f23917e99fb442ebfeae06a017064aa3b4434993790dbc07456a25ea8f948273": {
+      "class": "fact",
+      "expression": "code[at + 1] not in (139, 137)",
+      "reason": "Independent registered memory-ISA alignment, displacement or exact operand shape."
+    },
+    "f644295cb86eaa9e3c05abbe79020cc629eeb7ace84eac98f0153492ff522081": {
+      "class": "fact",
+      "expression": "len(form) == 4",
+      "reason": "Independent registered memory-ISA alignment, displacement or exact operand shape."
+    },
+    "ff655225c8f0dcc28db7e5d79b889706df993ffcf3f63f28ec4b4399758911da": {
+      "class": "fact",
+      "expression": "len(decoded) == 2",
+      "reason": "Independent registered memory-ISA alignment, displacement or exact operand shape."
+    }
+  },
+  "tools/machine_code/verify4.py": {
+    "0396eadd70b2aaa66b02da2cf5a7806fe697e6d98f1985ea35d80015f7c6e756": {
+      "class": "fact",
+      "expression": "opcode == 27",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "0c2bccefa17de0831f96bc52f19252d29405029f61296f7a993f736e760dd765": {
+      "class": "fact",
+      "expression": "opcode == 211",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "0ccbba4f46a8ff583fa0967a4748c0bc1729f7a7b074312f2e7b12731d04b83f": {
+      "class": "fact",
+      "expression": "RV_RW = {(0, 0): 'addw', (32, 0): 'subw', (0, 1): 'sllw', (0, 5): 'srlw', (32, 5): 'sraw', (1, 0): 'mulw', (1, 4): 'divw', (1, 5): 'divuw', (1, 6): 'remw', (1, 7): 'remuw', (48, 1): 'rolw', (48, 5): 'rorw'}",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "0d6a488c05dcff5586304ac92feaf91997082448efeef6ee7d970996ebbc8364": {
+      "class": "fact",
+      "expression": "offset + size <= 8 * region['words']",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "13f60fa33d6efdc1a88abca6fa97c07ce44d976f29b7d34a14d426b6e0b9ec14": {
+      "class": "fact",
+      "expression": "second == 56",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "1499bc44e00d060a9b04f3f3ca4a77975d4b06b90a1c06b6702774b99f3f36d6": {
+      "class": "fact",
+      "expression": "1 <= a[2] < WORD_BITS",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "1621a5a51f19deb8041046916a5d6667b40383d52dc6c1e258f63f1679a1d91e": {
+      "class": "fact",
+      "expression": "second & 3 == 3",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "16a5049f6049b92ff63f56b049f7eba60ed56effbf9f25485ea126e15508f542": {
+      "class": "fact",
+      "expression": "-128 <= displacement <= 127",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "1953194e5f0d5aeacaf6cddc798f833ebbcf1b8b9a2a65fb4baed3ba3974fca5": {
+      "class": "fact",
+      "expression": "RV_UNARY = {1536: 'clz', 1537: 'ctz', 1538: 'cpop', 1540: 'sext.b', 1541: 'sext.h'}",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "1af8deea34357996905655c542a8a8a0af2e5f019b73919d9a00239298994489": {
+      "class": "fact",
+      "expression": "index != 4",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "20e08654c67d40e32d759e44fef87ad640d7719597328f600d56798328ad8488": {
+      "class": "fact",
+      "expression": "200 <= second <= 207",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "230254e940e5f536d5af7b173edf3cd350c5f9fc6a6bfc8a1cad12bbe603474c": {
+      "class": "fact",
+      "expression": "funct3 in (1, 5)",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "2920496862f0ec7e1488c5fe6e291400314ab086bc8f3593b53e5a377d3263cc": {
+      "class": "fact",
+      "expression": "field == 3",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "2bfddbe52637cc835bc56a7302ae64a19a8273b5a18b210cac688217b59e66cb": {
+      "class": "fact",
+      "expression": "second in (164, 172)",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "2e5422e82f65a60fa158e288e404c4e398c9905073b150f5a60e7af9898c5011": {
+      "class": "fact",
+      "expression": "MASK = (1 << 64) - 1",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "36652b58df285806293d726f3b6da502a979d87fa46e9c79b89ac2f1bf111633": {
+      "class": "fact",
+      "expression": "w == 32",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "38ee5e9684b5b2a84ed4bc039409fee4611059cf7716383f9515aea3efedc799": {
+      "class": "fact",
+      "expression": "access.size < 8",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "4616709a01df4e78be9462bd54c87e4178cb2fab7c3f7276feebb759a43a667a": {
+      "class": "fact",
+      "expression": "second in (164, 165)",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "468a76f8f3d22cb33236abcc933d19ab762d7b2ca9dabed91db0e899245a4459": {
+      "class": "fact",
+      "expression": "opcode == 15",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "48ebd04d7612cbbee9e8844c08b15838ebe6cdd2bd850f3621272d063be57d37": {
+      "class": "fact",
+      "expression": "second in (184, 188, 189)",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "4a0272507462355c4af78534397eae9a77500d2c8d14243ec00cfcd4235b136d": {
+      "class": "fact",
+      "expression": "opcode == 169",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "4b3db3e6b77ca543cf3ddb60863b62d7f2faffb78be2aac6b1bfdd6d02a678d0": {
+      "class": "fact",
+      "expression": "a[2] not in pointer",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "4f4048232cf12987d648b7e52b4734b0bb233ad96cb2d7bb56a099313df0aadc": {
+      "class": "fact",
+      "expression": "opcode != 193",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "504fffd74db22563654eff185f582e250c8247d18580c3ac296f97c051f90130": {
+      "class": "fact",
+      "expression": "opcode == 137",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "51c7c0fbd0197ebc9a0b7c60e07e1ead27b11bf005ffaf15089a3e9fd08888a5": {
+      "class": "fact",
+      "expression": "opcode == 209",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "533a686e4158ccdc0afe8453fc835163841cc501a6120084d837996dd63b08a2": {
+      "class": "fact",
+      "expression": "source in (0, 1, 2)",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "55d792f0f75c054130296645fbd06dd3907ea70d7601182b181c79596cdc59cd": {
+      "class": "fact",
+      "expression": "-128 <= value <= 127",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "5728ee3353a7978b722e81dba1a620655690ea57e3b3cf9067e301c0f71053de": {
+      "class": "fact",
+      "expression": "len(a) > 2",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "5caeacb68c0ae9b1834be72b1405e94e7fb7b1483793e8968bfd4afbdb25f00a": {
+      "class": "fact",
+      "expression": "RV_STORE = {3: 'store', 2: 'store32', 1: 'store16', 0: 'store8'}",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "5d39b1a48013ac3a8d53851f6f6f9c4a6176f469afeb0fd2f9e8087ee219c58a": {
+      "class": "fact",
+      "expression": "field in (0, 2, 4, 6, 7)",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "5f91be93e4f7fa25c764cd9523db42eea6f30b668026df4fe370588f8fb90e42": {
+      "class": "fact",
+      "expression": "immediate >> 6 == 24",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "603b24a1cf699056386e962318294bc290ed9b6c50e6851492de74a3eda3ab91": {
+      "class": "fact",
+      "expression": "opcode == 19",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "61277b8cd099b0069f79336c0893d8e0ff3202d0a5bf08396eacddeca979c587": {
+      "class": "fact",
+      "expression": "rm == 5",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "624e4bca8f5c1471e8e481e782861e8ff5debc2a83d674ce23e7906471de263b": {
+      "class": "fact",
+      "expression": "field in (0, 1, 4, 5, 7)",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "6e334341ba3c99c96a21e6c111dc40eb614f73067e51359f5a9c2446df7103bc": {
+      "class": "fact",
+      "expression": "n & 7 == 0",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "70f10da351e721ca8228899687107b3893ca922ed53828bcec773cd4c5be4f90": {
+      "class": "fact",
+      "expression": "second >> 7 == 1",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "73449f35f8eac02ad165537f0cbfa4cb3d9eb952862ea507bc3d1c125c4ae79e": {
+      "class": "fact",
+      "expression": "second == 175",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "7ac9e9c25bf7b00bd7b090995dfa7671d3469de62181e98be6c9116aeee95893": {
+      "class": "fact",
+      "expression": "opcode in (139, 137)",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "7c5db6b5ecad3ab866d3f3bdefe28341ee421af6a53ae4786420d20cded63f7b": {
+      "class": "fact",
+      "expression": "rd.byte() == 246",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "7cd978847ef9316352867db074b0fa598b2fdd55a81d672f709fe92190e0c0dd": {
+      "class": "fact",
+      "expression": "immediate == 1720",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "7d99ccfd2f215ede5755b5704eec90b3859329280e56ffe5a064f319254b6c65": {
+      "class": "fact",
+      "expression": "legacy == 243",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "7edce3965e00364c52f5f534440bee75f371fbf73c6a955d9a2248a7c8fa6677": {
+      "class": "fact",
+      "expression": "opcode == 3",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "8061c173d731a4b501d32574c7ccd413676b93768c7f71b66ad506ea2673dc7c": {
+      "class": "fact",
+      "expression": "type(a[2]) is str",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "815af09a6edb63065e3a9ea4fa12db327acafd79646402646abc4283e4f13c85": {
+      "class": "fact",
+      "expression": "184 <= opcode <= 191",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "82ee969ff50755f27e5779e7a40c737671af9b1fe68541f7c62c3a1dd1232da9": {
+      "class": "fact",
+      "expression": "opcode == 247",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "832ebf78861bba3adafc9c33830e5faf447c3d4e2e92641e550702db80ece90e": {
+      "class": "fact",
+      "expression": "mod == 3",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "84255722711171443d4ac5ad49ed868801bafb06fb7767c5a9d34f532bc14789": {
+      "class": "fact",
+      "expression": "opcode == 51",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "8cdfd030e051cab50c4a8bd160c7cf1ffbd90ca2842e0457c804b4b95c630c2f": {
+      "class": "fact",
+      "expression": "field in (0, 2, 3, 4, 6, 7)",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "8f67eb7fd6ba365019a8e14830bc94bfb1e8312c192a340c445ad3943359d804": {
+      "class": "fact",
+      "expression": "a[1] == a[2]",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "95d0979459854eaf8f9b2e7d907bada07c993618bab35774214baba0d7effacc": {
+      "class": "fact",
+      "expression": "RV_R = {(0, 1): 'sll', (0, 5): 'srl', (1, 0): 'mul', (1, 1): 'mulh', (1, 2): 'mulhsu', (1, 3): 'mulhu', (1, 4): 'div', (1, 5): 'divu', (1, 6): 'rem', (1, 7): 'remu', (32, 7): 'andn', (32, 6): 'orn', (32, 4): 'xnor', (5, 4): 'min', (5, 5): 'minu', (5, 6): 'max', (5, 7): 'maxu', (48, 1): 'rol', (48, 5): 'ror'}",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "971941dca1c0955f9a2b042ac5c578ae9791a10c7a3687635e921b4918f5e3b9": {
+      "class": "fact",
+      "expression": "len(code) % 4 == 0",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "9a0ec077a9a02801bfc89b3d15c27d6931f43582427cc0494b4c2456cbd32be9": {
+      "class": "fact",
+      "expression": "rm == 4",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "9a9084324a0d634c8a7a699ff252c4907ba90dbf79ea30f8dc7fccda16c4b62d": {
+      "class": "fact",
+      "expression": "source >= 8",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "a10742f7bd4a9f130cd98b5e5f79ddb635590af5ebc1b845a5ba5a23fa5805c7": {
+      "class": "fact",
+      "expression": "opcode == 59",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "a1874e5e22aa067e13d90f246dc68e2e40f17caeacd5b6d5f46021709e6d7d5e": {
+      "class": "fact",
+      "expression": "base == 5",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "a358c7b02851ae799052f439bfc5ff2ed26a37505c78f42967e8c77913cc512f": {
+      "class": "fact",
+      "expression": "opcode == 139",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "a534317f7c2516e3230ad42451e9011e956f7cc7644d6ad239b44a0d12bb6a77": {
+      "class": "fact",
+      "expression": "SIZE = {'load': 8, 'load32': 4, 'load16': 2, 'load8': 1, 'store': 8, 'store32': 4, 'store16': 2, 'store8': 1}",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "a704feab6994f37dbe6775b3e85ca7b7294a82c4b9c06a1179a90ae3377a4cad": {
+      "class": "fact",
+      "expression": "rd.byte() == 56",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "a993817dd9a28ba533092e9493cc75f49546ebfc6c156909df4733a28c671868": {
+      "class": "fact",
+      "expression": "a[2] in tainted",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "ad3311080259b46622e34c98006512d3ea87a34990af96e569c89d20375fbcc7": {
+      "class": "fact",
+      "expression": "second >> 2 & 1 == 0",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "b76e3568ab3a3aadb654bf74ec0ea0162616ffa496847aabca4536d8eb9da961": {
+      "class": "fact",
+      "expression": "type(a[2]) is int",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "b85b4da62261ebff8df0352b6f923ebc86d359de2a29c4609bb24ecd1a3d57da": {
+      "class": "fact",
+      "expression": "opcode in (131, 129)",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "bc56bf1e5ec2e9ac091f5f250212c53a3fbcf534c74ec0603723f27532f13ee8": {
+      "class": "fact",
+      "expression": "first & 31 == 2",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "c12e2ae599f2e3ced5d6116783d9ba8769d22ab26b4c52709043e5f916e17e7e": {
+      "class": "fact",
+      "expression": "opcode == 136",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "c19a0816f484ec536172731251da356a6aa5be1577c03a7a14b9ffbe696428af": {
+      "class": "fact",
+      "expression": "RV_LOAD = {3: 'load', 6: 'load32', 5: 'load16', 4: 'load8'}",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "c6fbd3f04170cdeb679e3bee3d4db337ff7cde40386d5704da7da495b704f9d2": {
+      "class": "fact",
+      "expression": "second == 182",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "cb466dce9f576bb7bdc49187d3c15eceae35cba967b1b109d1785755ae627fb4": {
+      "class": "fact",
+      "expression": "second in (182, 183)",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "ccdd4c7ab3cc38b5d69d280d193df3eeca3ce0af14baa2716a61a1d0e09d1071": {
+      "class": "fact",
+      "expression": "size == 8",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "cd4a3bd63f2f972f6fd083993294091cbe3fea3aad30591cc47b3bf637655113": {
+      "class": "fact",
+      "expression": "opcode == 131",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "cefde335576b2726ff8a3c477f74ca240604d96291f5132ba5c1016c122707c2": {
+      "class": "fact",
+      "expression": "opcode == 35",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "d643b568566e59f12ae3e32ecacc51b273b2b068805aecfc7194381bb2f4e4b0": {
+      "class": "fact",
+      "expression": "funct3 == 5",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "d9b6cc73728e30b2d8501525d1f000d08b0d6928db9112c2495eba35cd5de7f0": {
+      "class": "fact",
+      "expression": "code[at] != 144",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "dd44af3534e8b7c1977110e790f55ac53b8f2f19229b162b45c9d75ac8f0c4de": {
+      "class": "fact",
+      "expression": "second in (164, 165, 172, 173)",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "e0890dbb449e425ea6abe30677f27e53040e26f95adaa634aed698aefd7022e5": {
+      "class": "fact",
+      "expression": "mod == 2",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "e29817e3a958243c6c18d43458fbafaf07ca28e0b756065344db91e79ad9812a": {
+      "class": "fact",
+      "expression": "opcode != 139",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "e30f987b05f7e679b90fb59ed15e20d2005ecff08c3168d69682245ac67fbab4": {
+      "class": "fact",
+      "expression": "source in (6, 7)",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "e3247ecf064a4b5545e9c3cf426a46ec76a9bd7436b401b66235f004335aa69e": {
+      "class": "fact",
+      "expression": "code[at] == 196",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "e9aadd67d80377d2ef5e91cd768966e4b5118fd0cb1e29d03e0654186043bcfd": {
+      "class": "fact",
+      "expression": "opcode in (193, 209, 211)",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "ee349dc7861c7d3417dc4d0e42dbb52282243dcdf771de019036984ebd93ca10": {
+      "class": "fact",
+      "expression": "len(a) == 2",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "f0b906c02ccdcb6488d164c0c81d808fdbdc60073bf15365f4b3cffbcc73aa84": {
+      "class": "fact",
+      "expression": "mod != 3",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "f27e7851ea3e692c31779ab61895d8fc9864f32fb63ca8481fba5a1b6b2212b9": {
+      "class": "fact",
+      "expression": "code[at] in (102, 243)",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "fd2644bc00110663ff60417642f2292a6daecb48a8861536c91e166c0f55ed1a": {
+      "class": "fact",
+      "expression": "legacy == 102",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "fdd807d50d8508bd537d2c0bbb81474ade33dca5bf6278f986c7e547ba4934a4": {
+      "class": "fact",
+      "expression": "(funct7, funct3) == (4, 4)",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "fe50ed8d5a579d33d96d06db78e93afd2e370c36bf1004c73401f3960ac281a7": {
+      "class": "fact",
+      "expression": "opcode != 211",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "ff4e8b836c81c3f1a59d36fd93bc0ec9a6c0ea7c334e4a2d1abf6afc32fceba5": {
+      "class": "fact",
+      "expression": "WORD_BITS <= code[rd.at] <= 79",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    },
+    "ff655225c8f0dcc28db7e5d79b889706df993ffcf3f63f28ec4b4399758911da": {
+      "class": "fact",
+      "expression": "len(decoded) == 2",
+      "reason": "Independent registered instruction fields, bit widths, arithmetic semantics or exact operand shape."
+    }
+  }
+}

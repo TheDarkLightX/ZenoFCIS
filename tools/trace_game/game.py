@@ -11,7 +11,7 @@ import subprocess
 import time
 
 from certificate_check import check, verdict_exit
-from game_spec import load, description, expand, native_numbers, SCOPE
+from game_spec import load, description, expand, native_numbers, SCOPE, DEFAULT_FILE_BYTES
 from solve import certify, Meter
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -64,7 +64,7 @@ def run(args):
     if args.out.resolve().is_relative_to(ROOT): raise ValueError('evidence directory must be outside repository')
     args.out.mkdir(parents=True,exist_ok=False)
     args.created=True
-    game,contract=load(args.game)
+    game,contract=load(args.game, getattr(args, "max_game_bytes", DEFAULT_FILE_BYTES))
     write(args.out/'game.json',game)
     binary=args.out/'native-driver'
     shutil.copy2(driver(args),binary)
@@ -127,7 +127,7 @@ def main():
         'certify/check fix guard 0; select-guard chooses a fixed guard before play.\n'
         'pre/post include rejection/refusal stutters; decision_reason is 0 if absent.\n'
         'Optional K=0..1000 bounds check (default 6); observation must be "perfect".\n'
-        'Limits: 64 KiB input; 16 actors; 32 guards; 10000 product states; 100000\n'
+        'Limits: caller-selected input bytes (default 64 KiB); 16 actors; 32 guards; 10000 product states; 100000\n'
         'edges; 30 s construction; 1000000 solver work units and 30 s across guards.\n'
         'Retained lineages and unsigned scalars return UNKNOWN. Evidence directories\n'
         'must be fresh and outside the repository. Check evidence independently:\n'
@@ -135,6 +135,7 @@ def main():
         '../escrow-game-evidence certificate.json\n\n'+SCOPE))
     parser.add_argument('mode',choices=('check','certify','select-guard'))
     parser.add_argument('--game',type=Path,required=True)
+    parser.add_argument('--max-game-bytes', type=int, default=DEFAULT_FILE_BYTES, help='positive game JSON intake allowance')
     parser.add_argument('--out',type=Path,required=True,help='new evidence directory')
     parser.add_argument('--native',type=Path,help='prebuilt trace_game_input executable; otherwise build offline')
     args=parser.parse_args()

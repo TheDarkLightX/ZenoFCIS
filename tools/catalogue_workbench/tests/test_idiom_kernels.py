@@ -440,7 +440,7 @@ class IdiomKernels(unittest.TestCase):
             with self.subTest(kernel=name):
                 problem = value["problem"]
                 self.assertEqual(value["route"], "proposal")
-                self.assertEqual(targets.encode_program(problem["target"], problem["grammar"]).hex(), value["code_hex"])
+                self.assertEqual(targets.encode_program(problem["target"], problem["grammar"], limits=idioms._machine("model").limits(problem)).hex(), value["code_hex"])
                 self.assertEqual(problem["max_instructions"], len(problem["grammar"]))
                 self.assertEqual(value["cost"]["instructions"], len(problem["grammar"]))
                 if "search over its own" in value["summary"]:

@@ -20,6 +20,7 @@ import check_knowledge_files as knowledge_files
 # END public knowledge example release guard.
 
 ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_METADATA_BYTES = 65_536  # Legacy metadata/marker intake cost; not the reviewed allowlist format.
 MAX_FILE_BYTES = 256 * 1024 * 1024
 # Resource bounds on one release-set scan. The 2.6.0 Linux set holds about 24,000 files and 331 MiB of unique
 # bytes (its bundle repeats the set); these keep about twice that headroom and still bound an archive bomb.
@@ -65,14 +66,16 @@ def match_fingerprint(data: bytes, match: re.Match[bytes]) -> str:
     return hashlib.sha256(framed).hexdigest()
 
 
-def load_allowlist(path: Path = ALLOWLIST) -> frozenset[tuple[str, str, str]]:
+def load_allowlist(path: Path = ALLOWLIST, *, max_bytes: int = DEFAULT_METADATA_BYTES) -> frozenset[tuple[str, str, str]]:
     """Exact reviewed model-token exceptions; never patterns or directory prefixes."""
+    if type(max_bytes) is not int or max_bytes < 1:
+        raise ValueError("metadata budget must be positive")
     if path.is_symlink() or not path.is_file():
         raise ValueError("invalid-allowlist")
     with path.open("rb") as stream:
-        data = stream.read(65537)
+        data = stream.read(max_bytes + 1)
     document = json.loads(data)
-    if (len(data) > 65536 or not isinstance(document, dict)
+    if (len(data) > max_bytes or not isinstance(document, dict)
             or set(document) != {"schema", "context_bytes", "entries"}
             or document["schema"] != "zeno-fcis/release-privacy-allowlist/1"
             or document["context_bytes"] != MATCH_CONTEXT_BYTES
@@ -102,8 +105,11 @@ def load_allowlist(path: Path = ALLOWLIST) -> frozenset[tuple[str, str, str]]:
 
 class Scan:
     def __init__(self, private_markers: tuple[bytes, ...] = (), *,
-                 allowlist: frozenset[tuple[str, str, str]] = frozenset()) -> None:
-        if len(private_markers) > 128 or sum(map(len, private_markers)) > 65536:
+                 allowlist: frozenset[tuple[str, str, str]] = frozenset(),
+                 max_marker_bytes: int = DEFAULT_METADATA_BYTES) -> None:
+        if type(max_marker_bytes) is not int or max_marker_bytes < 1:
+            raise ValueError("private marker budget must be positive")
+        if len(private_markers) > 128 or sum(map(len, private_markers)) > max_marker_bytes:
             raise ValueError("private-marker-limit")
         if any(len(marker) < 4 for marker in private_markers):
             raise ValueError("private-marker-too-short")
@@ -280,10 +286,14 @@ def main() -> int:
         default=os.environ.get("ZENO_FCIS_PRIVATE_MARKERS_FILE"),
         help="Private file of literal identifiers, one per line; also accepts ZENO_FCIS_PRIVATE_MARKERS_FILE",
     )
+    parser.add_argument("--max-metadata-bytes", type=int, default=DEFAULT_METADATA_BYTES)
+    parser.add_argument("--max-marker-bytes", type=int, default=DEFAULT_METADATA_BYTES)
     args = parser.parse_args()
+    if args.max_metadata_bytes < 1 or args.max_marker_bytes < 1:
+        parser.error("byte allowances must be positive")
     scan = Scan()
     try:
-        allowlist = load_allowlist()
+        allowlist = load_allowlist(max_bytes=args.max_metadata_bytes)
         scan = Scan(allowlist=allowlist)
     except (OSError, ValueError, TypeError):
         scan.error("allowlist", "invalid-allowlist")
@@ -295,11 +305,11 @@ def main() -> int:
             if path.is_symlink() or not path.is_file():
                 raise ValueError("not-a-regular-file")
             with path.open("rb") as stream:
-                data = stream.read(65537)
+                data = stream.read(args.max_metadata_bytes + 1)
             markers = tuple(line for line in data.splitlines() if line)
-            if len(data) > 65536 or not markers:
+            if len(data) > args.max_metadata_bytes or not markers:
                 raise ValueError("invalid-private-markers")
-            scan = Scan(markers, allowlist=allowlist)
+            scan = Scan(markers, allowlist=allowlist, max_marker_bytes=args.max_marker_bytes)
         except (OSError, ValueError):
             scan.error("private-markers", "invalid-private-markers")
             print(json.dumps(scan.report(), sort_keys=True))

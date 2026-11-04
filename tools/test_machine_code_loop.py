@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from machine_code import model as profile_model
 from machine_code import model, session, targets
 from machine_code.run import main
 
@@ -32,7 +33,7 @@ class MachineLoopTests(unittest.TestCase):
         session.open_session(self.problem_path, self.directory)
 
     def proposal(self, instructions, target=model.TARGETS[0]):
-        code = targets.encode_program(target, instructions)
+        code = targets.encode_program(target, instructions, limits=profile_model.BOUNDED_LIMITS)
         path = self.root / "proposal.json"
         path.write_bytes(model.canonical({"schema": "zeno-fcis/machine-proposal/1", "code_hex": code.hex(),
                          "provenance": {"kind": "human", "name": "integration-test", "note": "explicit test proposal"}}))
@@ -363,16 +364,16 @@ class LimitTables(unittest.TestCase):
                 forms = [["nop"], ["mov", "rax", "rdi"] if target.startswith("x86") else ["addi", "a0", "a0", 1]]
                 for form in forms:
                     with self.subTest(target=target, form=form):
-                        one, ret = targets.encode_instruction(target, form), targets.encode_program(target, [])
-                        self.assertEqual(targets.encode_program(target, [form] * limit), one * limit + ret)
-                        self.assertEqual(len(checker.decode(target, one * limit + ret)), limit + 1)
+                        one, ret = targets.encode_instruction(target, form), targets.encode_program(target, [], limits=profile_model.BOUNDED_LIMITS)
+                        self.assertEqual(targets.encode_program(target, [form] * limit, limits=profile_model.BOUNDED_LIMITS), one * limit + ret)
+                        self.assertEqual(len(checker.decode(target, one * limit + ret, checker.BOUNDED)), limit + 1)
                         with self.assertRaisesRegex(ValueError, "^TooManyBodyInstructions$"):
-                            checker.decode(target, one * (limit + 1) + ret)
+                            checker.decode(target, one * (limit + 1) + ret, checker.BOUNDED)
                         with self.assertRaisesRegex(ValueError, "body instructions"):
-                            targets.encode_program(target, [form] * (limit + 1))
-        session._cost({"bytes": 1, "instructions": limit})
+                            targets.encode_program(target, [form] * (limit + 1), limits=profile_model.BOUNDED_LIMITS)
+        session._cost({"bytes": 1, "instructions": limit}, bound=profile_model.BOUNDED_LIMITS)
         with self.assertRaisesRegex(ValueError, "receipt instructions"):
-            session._cost({"bytes": 1, "instructions": limit + 1})
+            session._cost({"bytes": 1, "instructions": limit + 1}, bound=profile_model.BOUNDED_LIMITS)
         for problem in self.profiles:
             with self.subTest(schema=problem["schema"]):
                 session._validated(dict(problem, max_instructions=limit))

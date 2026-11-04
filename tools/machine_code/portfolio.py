@@ -61,6 +61,8 @@ workers can arrive in another order than they were sent.
 """
 from __future__ import annotations
 
+from .costs import VALUES as COSTS
+
 import json
 import os
 from pathlib import Path
@@ -78,30 +80,28 @@ from .model import canonical, positive
 # Split search left the race after a held-out study in which it was never the only finder of a best program nor
 # the source of a proof before the race ended (2.8); the command remains.
 METHODS = ("search", "stochastic", "realize", "statesearch")
-# Each retry of an inconclusive realize length multiplies the solver time allowed per query by this, so the
-# allowances of all attempts at a length sum to less than twice the last one (query construction and checking are
-# extra); the deadline ends the retries.
-SOLVER_GROWTH = 2
+# By default each retry doubles the query allowance, so attempts sum to less than twice the last one.
+# The caller may choose another positive factor; the invocation deadline always ends retries.
+SOLVER_GROWTH = COSTS["SOLVER_GROWTH"]
 # Longest wait for report bytes before the race looks at its deadline and stop conditions again; short against
 # checks that take seconds.
-WAIT_SECONDS = 0.5
+WAIT_SECONDS = COSTS["POLL_MS"] / 1000
 # After the workers are stopped, how long the race keeps starting reads of their pipes for bytes written before. This
 # bounds the drain's polling, not the handling of what it reads: after an early proof, before the deadline, a new
 # program read then is still checked.
-DRAIN_SECONDS = 0.2
+DRAIN_SECONDS = COSTS["DRAIN_MS"] / 1000
 # How long the race waits for a killed worker to exit. SIGKILL takes effect at once except for a process in
 # uninterruptible kernel I/O; one that outlives this is listed in `unreaped`.
-REAP_SECONDS = 5
-# How often the race looks whether a stopped worker has exited: short against the solver time a worker gets to stop,
-# long enough not to spin.
-EXIT_POLL_SECONDS = 0.05
+REAP_SECONDS = COSTS["REAP_MS"] / 1000
+# How often the race looks whether a stopped worker has exited.
+EXIT_POLL_SECONDS = COSTS["EXIT_POLL_MS"] / 1000
 # The worker function each race process runs, as `module:function`; a test names another with the same signature.
 WORKER = "machine_code.portfolio:_method"
 # The directory from which `machine_code` imports, the workers' working directory.
 TOOLS = Path(__file__).resolve().parents[1]
 # Each report is one frame on the worker's own pipe: an 8-byte big-endian length, then that many bytes of JSON.
 _FRAME = struct.Struct(">Q")
-_READ_BYTES = 1 << 16
+_READ_BYTES = COSTS["PIPE_READ_BYTES"]
 
 
 def _send(fd: int, message) -> None:
@@ -146,7 +146,7 @@ def _submit(directory: Path, code_hex: str, name: str, note: str, timeout_ms: in
     with tempfile.TemporaryDirectory(prefix="zeno-portfolio-") as scratch:
         path = Path(scratch) / "proposal.json"
         path.write_text(json.dumps({"schema": "zeno-fcis/machine-proposal/1", "code_hex": code_hex,
-                                    "provenance": {"kind": "local-search", "name": name, "note": note[:200]}}))
+                                    "provenance": {"kind": "local-search", "name": name, "note": note[:COSTS["NOTE_CHARS"]]}}))
         return session.submit(directory, path, timeout_ms)
 
 
@@ -371,7 +371,7 @@ def _method(name: str, problem: dict, deadline_ms: int, timeout_ms: int, scratch
     except _Stopped:
         report("done", {"status": "stopped"})
     except Exception as error:  # a method failing is an outcome, never a verdict
-        report("done", {"status": "error", "reason": f"{type(error).__name__}: {error}"[:300]})
+        report("done", {"status": "error", "reason": f"{type(error).__name__}: {error}"[:COSTS["REPORT_CHARS"]]})
     finally:
         session.CHECKED = None
 
@@ -381,7 +381,7 @@ def _covered(problem: dict, records: list, cost: dict) -> bool:
     return realize.covered(problem, records, cost[problem["objective"]])
 
 
-def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directories=(), seed: int = 0,
+def portfolio(directory: Path, deadline_ms: int, timeout_ms: int =COSTS["SOLVER_MS"], directories=(), seed: int = 0,
               stop_at_proof: bool = True) -> dict:
     """Run the index and the race on the session at `directory`, with a race deadline of `deadline_ms` (index lookup,
     preparation and cleanup can overrun it, so it is not a wall-time bound); `directories` are kernel libraries,
@@ -445,7 +445,7 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
                         checked[code_hex] = _submit(directory, code_hex, f"portfolio-{method}/1",
                                                     f"found by {method}", timeout_ms)["status"]
                     except (OSError, ValueError) as error:  # the session refuses it, e.g. its budget is spent
-                        checked[code_hex] = f"refused: {error}"[:200]
+                        checked[code_hex] = f"refused: {error}"[:COSTS["NOTE_CHARS"]]
             found.append({"seconds": now(), "reported_seconds": reported, "method": method, "cost": cost,
                           "here": checked[code_hex]})
         elif kind == "record":
@@ -564,7 +564,7 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
             "authority": "none"}
 
 
-def replay_proof(problem: dict, proof: dict, timeout_ms: int = 10_000, deadline_ms: int | None = None) -> dict:
+def replay_proof(problem: dict, proof: dict, timeout_ms: int =COSTS["REPLAY_SOLVER_MS"], deadline_ms: int | None = None) -> dict:
     """Re-establish a portfolio proof. Its program must recheck equivalent at its cost, and
     - realize: every record replays (one that skipped lengths as partial; each query gets at least the record's own
       `solver_ms`) and together they show nothing cheaper (`_covered`);

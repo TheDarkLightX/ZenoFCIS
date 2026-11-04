@@ -127,8 +127,8 @@ class GuideCli(unittest.TestCase):
         baseline = self.call(*args)
         result = self.call(*args, "--max-work", "0", "--max-domain", "0",
                            "--max-meanings", "0", "--max-cells", "0", "--max-conflict-subsets", "0")
-        self.assertEqual(baseline.returncode, 0, baseline.stderr)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(baseline.returncode, 0, baseline.stdout + baseline.stderr)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         before, after = json.loads(baseline.stdout), json.loads(result.stdout)
         self.assertEqual(after["status"], before["status"])
         self.assertEqual(after["detail"], before["detail"])

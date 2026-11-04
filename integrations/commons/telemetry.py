@@ -15,6 +15,14 @@ from commons import CommonsError, _Existing
 SCHEMA = "zeno-fcis/telemetry/1"
 HEX = re.compile(r"^[0-9a-f]{64}$")
 WORD = re.compile(r"^[a-z][a-z0-9_-]{0,127}$")
+# Original JSONL intake allowance, independent of the record format's MAX_TEXT.
+DEFAULT_LINE_BYTES = 65_536
+
+
+def line_limit(value):
+    if type(value) is not int or value <= 0:
+        raise CommonsError("telemetry byte allowance must be positive")
+    return value
 
 
 def validate(row):
@@ -57,11 +65,14 @@ def validate(row):
     return row
 
 
-def import_telemetry(store, path):
+def import_telemetry(store, path, *, max_line_bytes=DEFAULT_LINE_BYTES):
+    max_line_bytes = line_limit(max_line_bytes)
     imported = duplicate = 0
     with open(path, "rb") as source:
-        for number, raw in enumerate(source, 1):
-            if len(raw) > 65536 or not raw.endswith(b"\n"):
+        number = 0
+        while raw := source.readline(max_line_bytes + 1):
+            number += 1
+            if len(raw) > max_line_bytes or not raw.endswith(b"\n"):
                 raise CommonsError(f"telemetry line {number} is oversized or incomplete; earlier lines retained")
             line = raw.rstrip(b"\r\n")
             try:

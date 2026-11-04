@@ -14,6 +14,12 @@ proof of the hardware ISA, native conformance, timing or an unrestricted ABI.
 """
 from __future__ import annotations
 
+from .profile_bounds import WORD_DECIMAL_DIGITS
+
+from .profile_bounds import WORD_BITS, WORD_SHIFT_MAX
+
+from .costs import VALUES as COSTS
+
 from .verify import BOUNDED, BUDGET, Instruction, _reg, _require, limits_for, registered
 
 MASK = (1 << 64) - 1
@@ -70,11 +76,11 @@ def _palette(target, grammar):
             valid = len(args) == 2 and names(args[:1])
             if valid:
                 text = args[1]
-                valid = (type(text) is str and 1 <= len(text) <= 20 and text.isascii()
+                valid = (type(text) is str and 1 <= len(text) <= WORD_DECIMAL_DIGITS and text.isascii()
                          and text.isdecimal() and (text == "0" or not text.startswith("0"))
                          and int(text) <= MASK)
         elif target == X86 and op in _SHIFT.values():
-            valid = len(args) == 2 and names(args[:1]) and type(args[1]) is int and 0 <= args[1] <= 63
+            valid = len(args) == 2 and names(args[:1]) and type(args[1]) is int and 0 <= args[1] <= WORD_SHIFT_MAX
         elif target == X86 and op == "lea":
             valid = len(args) == 4 and names(args[:3]) and type(args[3]) is int and args[3] in (1, 2, 4, 8)
         elif target == RV64 and op in _RV_REGISTER.values():
@@ -84,7 +90,7 @@ def _palette(target, grammar):
                      and type(args[2]) is int and -2048 <= args[2] <= 2047)
         elif target == RV64 and op in ("slli", "srli", "srai"):
             valid = (len(args) == 3 and type(args[0]) is str and args[0] in writable and names(args[1:2])
-                     and type(args[2]) is int and 0 <= args[2] <= 63)
+                     and type(args[2]) is int and 0 <= args[2] <= WORD_SHIFT_MAX)
         else:
             valid = False
         _require(valid, "InvalidDeclaredInstruction")
@@ -185,7 +191,7 @@ def _decode_x86(code, body):
                 _require(field in _SHIFT, "UnsupportedShift")
                 dst = _reg(_XREG, low + 8 * rex_b)
                 amount = 1 if opcode == 0xD1 else take(1)[0]
-                _require(0 <= amount <= 63, "ShiftOutsideProfile")
+                _require(0 <= amount <= WORD_SHIFT_MAX, "ShiftOutsideProfile")
                 _require(opcode != 0xC1 or amount != 1, "OneBitShiftRequiresD1")
                 op, operands = _SHIFT[field], (dst, amount)
             elif opcode == 0xF7:
@@ -239,13 +245,13 @@ def _decode_rv64(code, body):
             # funct3 1 is SLLI with imm[11:6]=0; funct3 5 is SRLI (0) or SRAI (0b010000).
             shapes = {(1, 0): "slli", (5, 0): "srli", (5, 16): "srai"}
             _require((funct3, word >> 26) in shapes, "UnsupportedShiftEncoding")
-            op, operands = shapes[(funct3, word >> 26)], (dst, a, (word >> 20) & 63)
+            op, operands = shapes[(funct3, word >> 26)], (dst, a, (word >> 20) & WORD_SHIFT_MAX)
         result.append(Instruction(op, operands, at, 4))
         _require(len(result) <= body, "TooManyBodyInstructions")
     raise ValueError("MissingTerminalReturn")
 
 
-def decode(target, code, limits=BOUNDED):
+def decode(target, code, limits):
     """Consume an entire admitted function, including its unique exact return."""
     _require(type(target) is str and target in REGISTERS, "UnsupportedTarget")
     limits = registered(limits)
@@ -285,7 +291,7 @@ def require_defined_flag_reads(target, instructions):
 
 
 def _signed(value):
-    return value - (1 << 64) if value & SIGN else value
+    return value - (1 << WORD_BITS) if value & SIGN else value
 
 
 def _condition(name, f):
@@ -332,12 +338,12 @@ def _x86_concrete(ins, r, f):
         if count == 0:
             return
         if op == "shl":
-            result, carry = (value << count) & MASK, (value >> (64 - count)) & 1
-            overflow = (result >> 63) ^ carry
+            result, carry = (value << count) & MASK, (value >> (WORD_BITS - count)) & 1
+            overflow = (result >> WORD_SHIFT_MAX) ^ carry
         else:
             result = value >> count if op == "shr" else (_signed(value) >> count) & MASK
             carry = (value >> (count - 1)) & 1
-            overflow = value >> 63 if op == "shr" else 0
+            overflow = value >> WORD_SHIFT_MAX if op == "shr" else 0
         f.update(cf=carry, of=overflow if count == 1 else None)
         r[dst] = result
     else:
@@ -347,12 +353,12 @@ def _x86_concrete(ins, r, f):
             _require(carry_in is not None, "ReadsUndefinedFlag")
             total = left + right + carry_in
             result = total & MASK
-            f.update(cf=int(total > MASK), of=((left ^ result) & (right ^ result)) >> 63)
+            f.update(cf=int(total > MASK), of=((left ^ result) & (right ^ result)) >> WORD_SHIFT_MAX)
         elif op in ("sub", "sbb", "cmp"):
             borrow = f["cf"] if op == "sbb" else 0
             _require(borrow is not None, "ReadsUndefinedFlag")
             result = (left - right - borrow) & MASK
-            f.update(cf=int(left < right + borrow), of=((left ^ right) & (left ^ result)) >> 63)
+            f.update(cf=int(left < right + borrow), of=((left ^ right) & (left ^ result)) >> WORD_SHIFT_MAX)
         elif op in ("and", "test"):
             result = left & right
             f.update(cf=0, of=0)
@@ -367,7 +373,7 @@ def _x86_concrete(ins, r, f):
         if op not in ("cmp", "test"):
             r[dst] = result
     if op in ("neg", "shl", "shr", "sar", "add", "adc", "sub", "sbb", "cmp", "and", "test", "or", "xor"):
-        f.update(zf=int(result == 0), sf=result >> 63)
+        f.update(zf=int(result == 0), sf=result >> WORD_SHIFT_MAX)
 
 
 def _rv_concrete(ins, r):
@@ -395,12 +401,12 @@ def _rv_concrete(ins, r):
         elif op == "xor": value = left ^ right
         elif op == "slt": value = int(_signed(left) < _signed(right))
         elif op == "sltu": value = int(left < right)
-        elif op == "sra": value = _signed(left) >> (right & 63)
+        elif op == "sra": value = _signed(left) >> (right & WORD_SHIFT_MAX)
         else: raise ValueError("InternalConcreteOpcode")
     r[a[0]] = value & MASK
 
 
-def execute(target, code, registers, flags=None, limits=BOUNDED):
+def execute(target, code, registers, flags=None, *, limits):
     """Concrete whole-state step: every admitted register and, for x86, every modelled entry flag.
 
     Returns the final registers and flags; a flag an instruction left undefined is None.
@@ -455,12 +461,12 @@ def entry_state(target, arguments, initial=None, flags=None):
     return registers, {name: flags.get(name, 0) for name in FLAGS}
 
 
-def run_concrete(target, code, arguments, initial=None, flags=None, results=1, limits=BOUNDED):
+def run_concrete(target, code, arguments, initial=None, flags=None, results=1, *, limits):
     """Concrete sample; omitted scratch registers and flags default to zero ONLY for this sample."""
     _require(type(results) is int and results in (1, 2), "ResultsMustBe1Or2")
     _require(type(target) is str and target in REGISTERS, "UnsupportedTarget")
     registers, entry_flags = entry_state(target, arguments, initial, flags)
-    final, _ = execute(target, code, registers, entry_flags, limits)
+    final, _ = execute(target, code, registers, entry_flags, limits=limits)
     return [final[name] for name in RESULTS[target][:results]]
 
 
@@ -491,7 +497,7 @@ def _ast_concrete(node, inputs):
 
 
 def _ast_smt(z, node, inputs, context):
-    word = lambda value: z.BitVecVal(value, 64, ctx=context)
+    word = lambda value: z.BitVecVal(value, WORD_BITS, ctx=context)
     flag = lambda condition: z.If(condition, word(1), word(0))
     op = node[0]
     if op == "input": return inputs[node[1]]
@@ -534,7 +540,7 @@ def _x86_smt(z, ins, r, f, context):
     op, a = ins.op, ins.operands
     if op == "nop":
         return
-    word = lambda value: z.BitVecVal(value, 64, ctx=context)
+    word = lambda value: z.BitVecVal(value, WORD_BITS, ctx=context)
     bit = lambda value, index: z.Extract(index, index, value) == z.BitVecVal(1, 1, ctx=context)
     dst = a[0]
     if op in ("imm", "mov", "lea", "movzx") or op in CMOVCC or op in SETCC:
@@ -559,7 +565,7 @@ def _x86_smt(z, ins, r, f, context):
     elif op == "imul":
         left, right = r[dst], r[a[1]]
         result = left * right
-        overflow = z.SignExt(64, left) * z.SignExt(64, right) != z.SignExt(64, result)
+        overflow = z.SignExt(WORD_BITS, left) * z.SignExt(WORD_BITS, right) != z.SignExt(WORD_BITS, result)
         f.update(cf=overflow, of=overflow, zf=None, sf=None)
         r[dst] = result
         return
@@ -568,12 +574,12 @@ def _x86_smt(z, ins, r, f, context):
         if count == 0:
             return
         if op == "shl":
-            result, carry = value << count, bit(value, 64 - count)
-            overflow = z.Xor(bit(result, 63), carry)
+            result, carry = value << count, bit(value, WORD_BITS - count)
+            overflow = z.Xor(bit(result, WORD_SHIFT_MAX), carry)
         else:
             result = z.LShR(value, count) if op == "shr" else value >> count
             carry = bit(value, count - 1)
-            overflow = bit(value, 63) if op == "shr" else z.BoolVal(False, ctx=context)
+            overflow = bit(value, WORD_SHIFT_MAX) if op == "shr" else z.BoolVal(False, ctx=context)
         f.update(cf=carry, of=overflow if count == 1 else None)
         r[dst] = result
     else:
@@ -585,11 +591,11 @@ def _x86_smt(z, ins, r, f, context):
             one = z.If(carry_in, z.BitVecVal(1, 65, ctx=context), z.BitVecVal(0, 65, ctx=context))
             if op in ("add", "adc"):
                 total = extend(left) + extend(right) + one
-                result = z.Extract(63, 0, total)
-                f.update(cf=bit(total, 64), of=bit((left ^ result) & (right ^ result), 63))
+                result = z.Extract(WORD_SHIFT_MAX, 0, total)
+                f.update(cf=bit(total, WORD_BITS), of=bit((left ^ result) & (right ^ result), WORD_SHIFT_MAX))
             else:
-                result = left - right - z.Extract(63, 0, one)
-                f.update(cf=z.ULT(extend(left), extend(right) + one), of=bit((left ^ right) & (left ^ result), 63))
+                result = left - right - z.Extract(WORD_SHIFT_MAX, 0, one)
+                f.update(cf=z.ULT(extend(left), extend(right) + one), of=bit((left ^ right) & (left ^ result), WORD_SHIFT_MAX))
         elif op in ("and", "test", "or", "xor"):
             result = left | right if op == "or" else left ^ right if op == "xor" else left & right
             f.update(cf=z.BoolVal(False, ctx=context), of=z.BoolVal(False, ctx=context))
@@ -597,14 +603,14 @@ def _x86_smt(z, ins, r, f, context):
             raise ValueError("InternalSmtOpcode")
         if op not in ("cmp", "test"):
             r[dst] = result
-    f.update(zf=result == word(0), sf=bit(result, 63))
+    f.update(zf=result == word(0), sf=bit(result, WORD_SHIFT_MAX))
 
 
 def _rv_smt(z, ins, r, context):
     op, a = ins.op, ins.operands
     if op == "nop":
         return
-    word = lambda value: z.BitVecVal(value & MASK, 64, ctx=context)
+    word = lambda value: z.BitVecVal(value & MASK, WORD_BITS, ctx=context)
     flag = lambda condition: z.If(condition, word(1), word(0))
     left = r[a[1]]
     if op == "slli": value = left << a[2]
@@ -625,7 +631,7 @@ def _rv_smt(z, ins, r, context):
         elif op == "xor": value = left ^ right
         elif op == "slt": value = flag(left < right)
         elif op == "sltu": value = flag(z.ULT(left, right))
-        elif op == "sra": value = left >> (right & word(63))
+        elif op == "sra": value = left >> (right & word(WORD_SHIFT_MAX))
         else: raise ValueError("InternalSmtOpcode")
     r[a[0]] = value
 
@@ -635,7 +641,7 @@ def machine_smt(z, target, instructions, registers, flags, context):
     r = dict(registers)
     f = dict(flags) if target == X86 else {}
     if target == RV64:
-        r["zero"] = z.BitVecVal(0, 64, ctx=context)
+        r["zero"] = z.BitVecVal(0, WORD_BITS, ctx=context)
     for ins in instructions[:-1]:
         if target == X86:
             _x86_smt(z, ins, r, f, context)
@@ -645,7 +651,7 @@ def machine_smt(z, target, instructions, registers, flags, context):
     return r, f
 
 
-def check(problem, code, timeout_ms=1000):
+def check(problem, code, timeout_ms=COSTS["SOLVER_MS"]):
     """Refute a full-64 mismatch on any result, including arbitrary entry registers and flags."""
     try:
         from .profile2 import validate_problem
@@ -669,7 +675,7 @@ def check(problem, code, timeout_ms=1000):
     scratch = [name for name in REGISTERS[target] if name not in arguments]
     results = RESULTS[target][:len(p["outputs"])]
     cost = {"bytes": len(code), "instructions": len(instructions) - 1}
-    scope = {"word_bits": 64, "inputs": f"all 2^{64 * len(names)} unsigned assignments to " + ",".join(names),
+    scope = {"word_bits": WORD_BITS, "inputs": f"all 2^{WORD_BITS * len(names)} unsigned assignments to " + ",".join(names),
              "arguments": ",".join(f"{n}={r}" for n, r in zip(names, arguments)),
              "results": ",".join(results),
              "initial_registers": "all 64-bit assignments to " + ",".join(scratch),
@@ -687,8 +693,8 @@ def check(problem, code, timeout_ms=1000):
     try:
         details["z3_version"] = z.get_version_string()
         context = z.Context()
-        inputs = {n: z.BitVec("mc_input_" + n, 64, ctx=context) for n in names}
-        initial = {n: z.BitVec("mc_initial_" + n, 64, ctx=context) for n in scratch}
+        inputs = {n: z.BitVec("mc_input_" + n, WORD_BITS, ctx=context) for n in names}
+        initial = {n: z.BitVec("mc_initial_" + n, WORD_BITS, ctx=context) for n in scratch}
         flags = {n: z.Bool("mc_flag_" + n, ctx=context) for n in FLAGS} if target == X86 else {}
         registers = {**initial, **{r: inputs[n] for n, r in zip(names, arguments)}}
         expected = [_ast_smt(z, output, inputs, context) for output in p["outputs"]]
@@ -710,7 +716,7 @@ def check(problem, code, timeout_ms=1000):
         e = [value(term).as_long() for term in expected]
         a = [value(term).as_long() for term in actual]
         replayed = run_concrete(target, code, [values[n] for n in names], entry,
-                                entry_flags if target == X86 else None, len(results), bounds)
+                                entry_flags if target == X86 else None, len(results), limits=bounds)
         if e != [_ast_concrete(output, values) for output in p["outputs"]] or a != replayed or e == a:
             return {"status": "inconclusive", "reason": "CounterexampleReplayMismatch", **details}
         witness = {"inputs": {k: str(v) for k, v in values.items()},

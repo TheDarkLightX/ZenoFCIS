@@ -479,6 +479,7 @@ struct Parser {
     allow: Allow,
     /// Parser calls in progress.
     descent: usize,
+    max_range: i128,
 }
 
 impl Parser {
@@ -641,7 +642,11 @@ impl Parser {
                 self.expect("..")?;
                 let hi = self.integer()?;
                 self.expect("]")?;
-                if hi < lo || hi.checked_sub(lo).is_none_or(|width| width > MAX_RANGE) {
+                if hi < lo
+                    || hi
+                        .checked_sub(lo)
+                        .is_none_or(|width| width > self.max_range)
+                {
                     return Err(Refusal::new("hole-range"));
                 }
                 Ok(Expr::Hole(k, Hole::Const(Some((lo, hi)))))
@@ -707,12 +712,26 @@ impl Parser {
 /// Parses one expression; holes are numbered from `first_hole` in reading
 /// order.
 pub fn parse(text: &str, first_hole: usize, allow: Allow) -> Result<Expr> {
+    parse_with_range_limit(text, first_hole, allow, MAX_RANGE)
+}
+
+/// Same expression parser with a positive caller-selected explicit-range width.
+pub fn parse_with_range_limit(
+    text: &str,
+    first_hole: usize,
+    allow: Allow,
+    max_range: i128,
+) -> Result<Expr> {
+    if max_range <= 0 {
+        return Err(Refusal::new("constant range limit must be positive"));
+    }
     let mut parser = Parser {
         tokens: tokenize(text)?,
         pos: 0,
         next_hole: first_hole,
         allow,
         descent: 0,
+        max_range,
     };
     let node = parser.conditional()?;
     if parser.pos != parser.tokens.len() {

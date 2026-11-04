@@ -23,6 +23,10 @@ problem, including eligibility, basis transfers and distances. Records without t
 """
 from __future__ import annotations
 
+from .profile_bounds import WORD_BITS
+
+from .costs import VALUES as COSTS
+
 import hashlib
 import time
 from collections import deque
@@ -35,13 +39,13 @@ SCHEMA = "zeno-fcis/machine-statesearch/1"
 ORIGIN_DOMAIN = "rv64-bit-origins/1"
 # Each register needs one 64-bit plane per required origin, plus contamination. Eight limits the state-key width
 # and per-edge work to nine planes; this is a resource/eligibility limit, not an assumption about all RV64 programs.
-ORIGIN_LIMIT = 8
+ORIGIN_LIMIT = COSTS["ORIGIN_LIMIT"]
 MASK = (1 << 64) - 1
 MIXED = 0x9E3779B97F4A7C15  # the golden-ratio word the session's pseudo-random seed uses
 # States per layer at which a search stops inconclusive unless the caller gives another limit. The largest layer of a
 # completed exploration so far was 1,302,967 states (the comparator step, 721 MB peak). It limits states, not memory,
 # which also grows with the examples, the registers kept and the predecessor layers retained.
-STATE_LIMIT = 2_000_000
+STATE_LIMIT = COSTS["STATE_LIMIT"]
 
 
 def qualifies(problem: dict):
@@ -49,7 +53,7 @@ def qualifies(problem: dict):
     if is_v4(problem) or family(problem) != profile2.SCHEMA:
         return "the state quotient needs a profile-2 register problem"
     for form in problem["grammar"]:
-        instruction = verify2.decode(problem["target"], encode_program(problem["target"], [form], limits(problem)))[0]
+        instruction = verify2.decode(problem["target"], encode_program(problem["target"], [form], limits(problem)), limits=verify2.limits_for(problem["schema"]))[0]
         if verify2.flag_effects(instruction)[0]:
             return "a palette form reads a flag"
     return None
@@ -64,7 +68,7 @@ def _setup(problem):
     written = set().union(*(fp.writes for fp in prints)) if all(fp is not None for fp in prints) else None
     outputs = set(verify2.RESULTS[target][:len(problem["outputs"])])
     names = tuple(n for n in verify2.REGISTERS[target] if written is None or n in written or n in outputs)
-    forms = [verify2.decode(target, encode_program(target, [form], limits(problem))) for form in problem["grammar"]]
+    forms = [verify2.decode(target, encode_program(target, [form], limits(problem)), limits=verify2.limits_for(problem["schema"])) for form in problem["grammar"]]
     if problem["objective"] == "bytes":
         costs = [len(encode_instruction(target, form)) for form in problem["grammar"]]
         terminal = len(encode_program(target, [], limits(problem)))
@@ -95,14 +99,14 @@ def _origin_goal(problem):
         return None
     import z3 as z
     context = z.Context()
-    inputs = {name: z.BitVec(name, 64, ctx=context) for name in problem["inputs"]}
+    inputs = {name: z.BitVec(name, WORD_BITS, ctx=context) for name in problem["inputs"]}
     atoms = {z.Extract(bit, bit, inputs[name]): (register, bit)
-             for name, register in zip(problem["inputs"], verify2.ARGUMENTS[verify2.RV64]) for bit in range(64)}
+             for name, register in zip(problem["inputs"], verify2.ARGUMENTS[verify2.RV64]) for bit in range(WORD_BITS)}
     zero, required, goal = z.BitVecVal(0, 1, ctx=context), set(), []
     for output in problem["outputs"]:
         expression = verify2._ast_smt(z, output, inputs, context)
         row = []
-        for bit in range(64):
+        for bit in range(WORD_BITS):
             value = z.simplify(z.Extract(bit, bit, expression))
             if value.eq(zero):
                 row.append(None)
@@ -124,7 +128,7 @@ def _origin_transfers(names, forms):
         instruction, groups = instructions[0], {}
         destination = names.index(instruction.operands[0])
         for source, name in enumerate(names):
-            for bit in range(64):
+            for bit in range(WORD_BITS):
                 registers = dict.fromkeys((*names, "zero"), 0)
                 registers[name] = 1 << bit
                 verify2._rv_concrete(instruction, registers)
@@ -141,12 +145,12 @@ def _origin_transfers(names, forms):
 
 def _transport_graph(transfers, registers):
     """Incoming edges of the relaxed one-instruction bit transport graph; destructive interference is forgotten."""
-    incoming = [set() for _ in range(64 * registers)]
+    incoming = [set() for _ in range(WORD_BITS * registers)]
     for destination, terms in transfers:
         for source, shift, mask in terms:
-            for bit in range(64):
+            for bit in range(WORD_BITS):
                 if mask & (1 << bit):
-                    incoming[64 * destination + bit].add(64 * source + bit - shift)
+                    incoming[WORD_BITS * destination + bit].add(WORD_BITS * source + bit - shift)
     return incoming
 
 
@@ -178,7 +182,7 @@ class _BitOrigins:
             for bit, atom in enumerate(row):
                 if atom is None:
                     continue
-                end = 64 * result + bit
+                end = WORD_BITS * result + bit
                 distances, queue = [float("inf")] * len(incoming), deque([end])
                 distances[end] = 0
                 while queue:
@@ -188,7 +192,7 @@ class _BitOrigins:
                             distances[start] = distances[end] + 1
                             queue.append(start)
                 for left, routes in enumerate(self.routes):
-                    masks = tuple(sum(1 << b for b in range(64) if distances[64 * r + b] <= left)
+                    masks = tuple(sum(1 << b for b in range(WORD_BITS) if distances[WORD_BITS * r + b] <= left)
                                   for r in range(len(names)))
                     routes.append((origins.index(atom), masks))
 

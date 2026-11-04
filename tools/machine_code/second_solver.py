@@ -10,6 +10,8 @@ instruction models or the encoding.
 
 from __future__ import annotations
 
+from .costs import VALUES as COSTS
+
 import hashlib
 from pathlib import Path
 import subprocess
@@ -49,13 +51,13 @@ def recorded_check(problem: dict, code: bytes, timeout_ms: int):
 
 
 def _version(cvc5: Path) -> str:
-    banner = subprocess.run([str(cvc5), "--version"], capture_output=True, text=True, timeout=30).stdout
+    banner = subprocess.run([str(cvc5), "--version"], capture_output=True, text=True, timeout=COSTS["VERSION_PROCESS_MS"] / 1000).stdout
     first = banner.splitlines()[0] if banner else ""
     prefix = "This is cvc5 version "
     return first[len(prefix):].split()[0] if first.startswith(prefix) else ""
 
 
-def confirm(problem: dict, code: bytes, cvc5: Path, timeout_ms: int = 10_000) -> dict:
+def confirm(problem: dict, code: bytes, cvc5: Path, timeout_ms: int =COSTS["REPLAY_SOLVER_MS"]) -> dict:
     """The checker's verdict, plus cvc5's answer to the same query when the verdict is equivalent."""
     cvc5 = Path(cvc5)
     version = _version(cvc5)
@@ -77,8 +79,8 @@ def confirm(problem: dict, code: bytes, cvc5: Path, timeout_ms: int = 10_000) ->
     text = "(set-logic ALL)\n" + recorded[0].to_smt2()
     try:
         answer = subprocess.run([str(cvc5), "--lang=smt2", f"--tlimit={limit}"], input=text,
-                                capture_output=True, text=True, timeout=limit / 1000 + 30)
-        reply = answer.stdout.strip().splitlines()[-1] if answer.stdout.strip() else answer.stderr.strip()[:200]
+                                capture_output=True, text=True, timeout=(limit + COSTS["SOLVER_PROCESS_GRACE_MS"]) / 1000)
+        reply = answer.stdout.strip().splitlines()[-1] if answer.stdout.strip() else answer.stderr.strip()[:COSTS["NOTE_CHARS"]]
     except subprocess.TimeoutExpired:
         reply = "timeout"
     identity["answer"] = reply
@@ -102,9 +104,9 @@ def _confirm_v4(problem: dict, code: bytes, cvc5: Path, limit: int, identity: di
     identity["options"] = list(V4_OPTIONS)
     try:
         answer = subprocess.run([str(cvc5), "--lang=smt2", *V4_OPTIONS, f"--tlimit={limit}"], input=text,
-                                capture_output=True, text=True, timeout=limit / 1000 + 30)
+                                capture_output=True, text=True, timeout=(limit + COSTS["SOLVER_PROCESS_GRACE_MS"]) / 1000)
         lines = answer.stdout.strip().splitlines()
-        reply = lines[-1] if lines else answer.stderr.strip()[:200]
+        reply = lines[-1] if lines else answer.stderr.strip()[:COSTS["NOTE_CHARS"]]
         clean = answer.returncode == 0 and lines == ["unsat"] and not answer.stderr.strip()
     except subprocess.TimeoutExpired:
         reply, clean = "timeout", False

@@ -86,6 +86,27 @@ fn directory() -> PathBuf {
 fn request(key: &str, qty: i128, auth: i128) -> ServiceRequest {
     ServiceRequest::new("local", key, &[0, qty, auth]).unwrap_or_else(fail)
 }
+
+#[test]
+fn caller_journal_count_is_positive_and_refuses_before_writing() {
+    use std::num::NonZeroU64;
+    let dir = directory();
+    let a = authority();
+    let path = dir.join("state.db");
+    let mut limits = store::StorageLimits::default();
+    limits.rows = NonZeroU64::new(1).unwrap();
+    let mut s = Store::open_with_limits(&path, &a, limits).unwrap_or_else(fail);
+    s.execute(&a, &request("one", 1, 1)).unwrap_or_else(fail);
+    assert!(s.execute(&a, &request("two", 1, 1)).is_err());
+    assert_eq!(s.snapshot(&a).unwrap_or_else(fail).version, 1);
+    drop(s);
+    limits.rows = NonZeroU64::new(65_537).unwrap();
+    let mut s = Store::open_with_limits(&path, &a, limits).unwrap_or_else(fail);
+    s.execute(&a, &request("two", 1, 1)).unwrap_or_else(fail);
+    s.audit(&a).unwrap_or_else(fail);
+    limits.rows = NonZeroU64::new(u64::MAX).unwrap();
+    assert!(Store::open_with_limits(&path, &a, limits).is_err());
+}
 #[test]
 fn one_core_refusal_leaves_both_states_and_journal_unchanged() {
     let dir = directory();

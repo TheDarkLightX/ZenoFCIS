@@ -11,17 +11,17 @@ use crate::{SynthesisError, hash_bytes, hash_canonical};
 use alloc::{collections::VecDeque, vec, vec::Vec};
 use core::fmt;
 use zeno_fcis_codec::{
-    CanonicalEncode, DecodeError, DecodeLimits, EncodeError, Hash32, decode_value,
+    CanonicalEncode, DecodeError, DecodeLimits, EncodeError, Hash32,
+    canonical_value_bytes_with_limits, decode_value,
 };
 use zeno_fcis_value::{Value, ValueLimits, ValueRef};
 
-const MAX_POLICY_BYTES: u64 = 16 * 1024 * 1024;
 const PLAN_PROFILE: &str = "zeno-fcis/completion-plan/1";
 
 /// Complete-operation limits checked before graph construction or verification.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CompletionLimits {
-    /// Maximum state/command pairs; the hard ceiling is `MAX_INPUTS`.
+    /// Positive caller-selected maximum state/command pairs; defaults to `MAX_INPUTS`.
     pub max_transitions: u64,
     /// Conservative interpreter and graph-work units, at most `MAX_STEPS`.
     pub max_steps: u64,
@@ -29,7 +29,8 @@ pub struct CompletionLimits {
     pub max_state_bytes: u64,
     /// Maximum complete canonical finite command tuple size.
     pub max_command_bytes: u64,
-    /// Maximum canonical completion-plan bytes, reserved before search.
+    /// Caller-selected canonical completion-plan bytes, reserved before search.
+    /// The complete derived size must fit; no partial policy is admitted.
     pub max_policy_bytes: u64,
 }
 impl Default for CompletionLimits {
@@ -133,17 +134,14 @@ impl CompletionProblem {
         {
             return Err(CompletionError::Invalid("step-shape"));
         }
-        if limits.max_transitions > MAX_INPUTS
-            || limits.max_steps > MAX_STEPS
-            || limits.max_policy_bytes > MAX_POLICY_BYTES
-        {
+        if limits.max_transitions == 0 || limits.max_steps > MAX_STEPS {
             return Err(CompletionError::Invalid("limits"));
         }
-        let states = Space::try_new(state_domains, MAX_INPUTS)
+        let states = Space::try_new(state_domains, limits.max_transitions)
             .map_err(CompletionError::Resource)?
             .cardinality();
         let command_domains = &step.inputs()[state_domains.len()..];
-        let commands = Space::try_new(command_domains, MAX_INPUTS)
+        let commands = Space::try_new(command_domains, limits.max_transitions)
             .map_err(CompletionError::Resource)?
             .cardinality();
         let transitions = states
@@ -157,7 +155,14 @@ impl CompletionProblem {
         let fields =
             u64::try_from(state_domains.len()).map_err(|_| CompletionError::Invalid("fields"))?;
         // Count graph/index work too; this is a logical bound, not elapsed time.
-        let work = states * (terminal_nodes + 2) + transitions * (step_nodes + fields + 4);
+        let work = states
+            .checked_mul(terminal_nodes + 2)
+            .and_then(|left| {
+                transitions
+                    .checked_mul(step_nodes + fields + 4)
+                    .and_then(|right| left.checked_add(right))
+            })
+            .ok_or(CompletionError::Invalid("work-overflow"))?;
         require("steps", work, limits.max_steps)?;
         let state_size = domain_tuple_size(state_domains)?;
         let command_size = domain_tuple_size(command_domains)?;
@@ -167,7 +172,11 @@ impl CompletionProblem {
         // Scalar positions have fixed-width I128/U128 encoding in this profile.
         let row_header = value_size(&ir::tuple(vec![Value::unsigned(0)])?)?;
         let plan_header = value_size(&plan_value(Hash32::ZERO, &[])?)?;
-        let plan_byte_limit = plan_header + states * (row_header + command_size);
+        let plan_byte_limit = row_header
+            .checked_add(command_size)
+            .and_then(|row| states.checked_mul(row))
+            .and_then(|rows| plan_header.checked_add(rows))
+            .ok_or(CompletionError::Invalid("policy-size-overflow"))?;
         require("policy-bytes", plan_byte_limit, limits.max_policy_bytes)?;
         let source = hash_bytes(
             zeno_fcis_codec::domains::COMPLETION_CHECKER_SOURCE,
@@ -247,10 +256,18 @@ impl CompletionProblem {
         &self.step.inputs()[self.state_domains().len()..]
     }
     fn states(&self) -> Result<Space, CompletionError> {
-        Space::try_new(self.state_domains(), MAX_INPUTS).map_err(CompletionError::Resource)
+        Space::try_new(
+            self.state_domains(),
+            u64::try_from(self.states).map_err(|_| CompletionError::Invalid("cardinality"))?,
+        )
+        .map_err(CompletionError::Resource)
     }
     fn commands(&self) -> Result<Space, CompletionError> {
-        Space::try_new(self.command_domains(), MAX_INPUTS).map_err(CompletionError::Resource)
+        Space::try_new(
+            self.command_domains(),
+            u64::try_from(self.commands).map_err(|_| CompletionError::Invalid("cardinality"))?,
+        )
+        .map_err(CompletionError::Resource)
     }
     fn terminal(&self, state: &[i128]) -> Result<bool, CompletionError> {
         evaluate(&self.terminal, state).map(|output| output == [1])
@@ -279,6 +296,7 @@ pub struct CompletionPlan {
 pub struct VerifiedCompletion {
     plan: CompletionPlan,
     domains: Vec<Domain>,
+    value_limits: ValueLimits,
 }
 impl VerifiedCompletion {
     /// Exact independently checked plan and problem binding.
@@ -291,10 +309,11 @@ impl VerifiedCompletion {
     /// Import with `verify_completion_bytes` against the consumer's independently
     /// chosen problem. Decoding alone never grants this type.
     pub fn canonical_bytes(&self) -> Result<Vec<u8>, CompletionError> {
-        plan_value(self.plan.problem_hash, &self.plan.steps)?
-            .canonical_bytes()
-            .map_err(SynthesisError::Encode)
-            .map_err(CompletionError::Encoding)
+        canonical_value_bytes_with_limits(
+            &plan_value(self.plan.problem_hash, &self.plan.steps)?,
+            self.value_limits,
+        )
+        .map_err(CompletionError::from)
     }
     /// Gets the checked next command, or `None` at a terminal state.
     pub fn next_command(&self, state: &[i128]) -> Result<Option<&[i128]>, CompletionError> {
@@ -315,24 +334,11 @@ pub fn verify_completion_bytes(
     problem: &CompletionProblem,
     bytes: &[u8],
 ) -> Result<VerifiedCompletion, CompletionError> {
-    let states = u64::try_from(problem.states).map_err(|_| DecodeError::LengthOverflow)?;
-    let command_fields =
-        u64::try_from(problem.command_domains().len()).map_err(|_| DecodeError::LengthOverflow)?;
-    let collection = problem.states.max(problem.command_domains().len()).max(3);
     let value = decode_value(
         bytes,
         DecodeLimits {
             max_input_bytes: problem.plan_byte_limit,
-            value: ValueLimits {
-                // Root, profile, binding, rows; then row, rank, command tuple
-                // and its scalar fields. Admission already bounds both counts.
-                max_nodes: 4 + states * (3 + command_fields),
-                max_depth: 4,
-                max_collection_len: u32::try_from(collection)
-                    .map_err(|_| DecodeError::LengthOverflow)?,
-                max_payload_bytes: u64::try_from(PLAN_PROFILE.len() + 32)
-                    .map_err(|_| DecodeError::LengthOverflow)?,
-            },
+            value: plan_value_limits(problem)?,
         },
     )?;
     let ValueRef::Tuple(fields) = value.view() else {
@@ -495,6 +501,30 @@ pub fn verify_completion(
     Ok(VerifiedCompletion {
         plan: plan.clone(),
         domains: problem.state_domains().to_vec(),
+        value_limits: plan_value_limits(problem)?,
+    })
+}
+
+/// Exact existing wire shape under this independently admitted problem.
+/// Both directions use it, rather than silently reapplying Value's default
+/// one-million-node cost to an already admitted larger completion plan.
+fn plan_value_limits(problem: &CompletionProblem) -> Result<ValueLimits, CompletionError> {
+    let states = u64::try_from(problem.states).map_err(|_| DecodeError::LengthOverflow)?;
+    let fields =
+        u64::try_from(problem.command_domains().len()).map_err(|_| DecodeError::LengthOverflow)?;
+    let collection = problem.states.max(problem.command_domains().len()).max(3);
+    let nodes = fields
+        .checked_add(3)
+        .and_then(|row| states.checked_mul(row))
+        .and_then(|rows| rows.checked_add(4))
+        .ok_or(DecodeError::LengthOverflow)?;
+    Ok(ValueLimits {
+        // Root, profile, binding and rows; each row has rank and command tuple.
+        max_nodes: nodes,
+        max_depth: 4,
+        max_collection_len: u32::try_from(collection).map_err(|_| DecodeError::LengthOverflow)?,
+        max_payload_bytes: u64::try_from(PLAN_PROFILE.len() + 32)
+            .map_err(|_| DecodeError::LengthOverflow)?,
     })
 }
 

@@ -190,7 +190,7 @@ def _fingerprint(target, code):
 
 def mine(problem, checked, timeout_ms, deadline, existing=(), max_queries=LIMIT):
     """Candidate windows from checked donors; cheaper windows, palette forms and the empty sequence are RHSs."""
-    target, objective = _target(problem), problem["objective"]
+    target, objective, bound = _target(problem), problem["objective"], limits(problem)
     palette = {tuple(f) for f in problem["grammar"]}
     windows = {}
     for code, origin in checked:
@@ -199,9 +199,9 @@ def mine(problem, checked, timeout_ms, deadline, existing=(), max_queries=LIMIT)
             for width in range(min(WINDOW, len(forms) - start), 0, -1):
                 part = forms[start:start + width]
                 if all(tuple(f) in palette for f in part) and len(windows) < LIMIT:
-                    windows.setdefault(encode_program(target, part), (len(part), origin))
-    candidates = {encode_program(target, []): (0, "empty sequence"), **windows}
-    candidates.update({encode_program(target, [form]): (1, "palette form") for form in problem["grammar"][:LIMIT]})
+                    windows.setdefault(encode_program(target, part, bound), (len(part), origin))
+    candidates = {encode_program(target, [], bound): (0, "empty sequence"), **windows}
+    candidates.update({encode_program(target, [form], bound): (1, "palette form") for form in problem["grammar"][:LIMIT]})
     cost = lambda code: len(code) if objective == "bytes" else candidates[code][0]
     signatures = {code: _fingerprint(target, code) for code in candidates}
     tried = {(r["target"], r["objective"], r["before_hex"], r["after_hex"]) for r in existing}

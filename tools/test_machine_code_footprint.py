@@ -6,6 +6,7 @@ import random
 import unittest
 from unittest.mock import patch
 
+from machine_code import model as profile_model
 from machine_code import footprint, profile2, profile3, verify, verify2, verify3
 from machine_code.session import _grammar
 from machine_code.targets import encode_program
@@ -41,13 +42,13 @@ def behaviour(problem, code, states):
                 continue
             registers, flags = state
             if problem["schema"] == profile2.SCHEMA:
-                final, _ = verify2.execute(problem["target"], code, registers, flags)
+                final, _ = verify2.execute(problem["target"], code, registers, flags, limits=verify2.limits_for(problem["schema"]))
                 rows.append(tuple(final[n] for n in sorted(footprint.observed(problem))))
             else:
                 arguments = ("rdi", "rsi") if problem["target"] == verify.X86 else ("a0", "a1")
                 initial = {n: registers[n] for n in verify._SCRATCH[problem["target"]]}
                 rows.append(verify.run_concrete(problem["target"], code,
-                                                {"x": registers[arguments[0]], "y": registers[arguments[1]]}, initial))
+                                                {"x": registers[arguments[0]], "y": registers[arguments[1]]}, initial, limits=verify.limits_for(problem["schema"])))
     except ValueError:
         return "refused"
     return tuple(rows)
@@ -80,7 +81,7 @@ def entry_states(problem, count=24):
 def least_ranks(problem):
     """(cheapest kept member, cheapest member overall, skipped counts) per concrete behaviour class."""
     grammar = _grammar(problem)
-    terminal = encode_program(problem["target"], [])
+    terminal = encode_program(problem["target"], [], limits=profile_model.limits(problem))
     pruner = footprint.Pruner(problem, grammar)
     # Lost-input pruning drops only non-equivalent candidates, whole classes of them; it has its own test.
     pruner.required = frozenset()
@@ -225,7 +226,7 @@ class FootprintTests(unittest.TestCase):
         for name in ("add128-x86.json", "add128-rv64i.json", "umin-x86.json"):
             problem = load(name)
             grammar = _grammar(problem)
-            terminal = encode_program(problem["target"], [])
+            terminal = encode_program(problem["target"], [], limits=profile_model.limits(problem))
             pruner = footprint.Pruner(problem, grammar)
             self.assertTrue(footprint.analyse(problem)[2], name)
             checker = verify2 if problem["schema"] == profile2.SCHEMA else verify

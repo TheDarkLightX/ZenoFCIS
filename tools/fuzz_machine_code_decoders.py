@@ -40,6 +40,7 @@ import traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from machine_code import model as profile_model
 from machine_code import targets, verify, verify2, verify3  # noqa: E402
 from machine_code import model, profile2, profile3  # noqa: E402
 
@@ -205,7 +206,7 @@ def shape(instructions):
     return [(ins.op, tuple(ins.operands)) for ins in instructions]
 
 
-def decode_timed(target, code, findings, origin, limits=verify.BOUNDED):
+def decode_timed(target, code, findings, origin, limits):
     """Decode; return (instructions, reason). Crashes and hangs are findings."""
     start = time.monotonic()
     try:
@@ -241,7 +242,7 @@ def budget_oracle(target, draw, iterations, findings, counts):
             findings.append({"oracle": "budget", "target": target, "code": code.hex(), "again": again.hex(),
                              "problem": "re-encoding differs under the budget limits"})
             continue
-        _, bounded = decode_timed(target, code, findings, "budget-bounded")
+        _, bounded = decode_timed(target, code, findings, "budget-bounded", verify.BOUNDED)
         if bounded not in ("TooManyBodyInstructions", verify.BOUNDED.code_bytes_reason):
             findings.append({"oracle": "budget", "target": target, "length": len(program), "code": code.hex(),
                              "problem": "the profiles 1-3 limits accept a program past them", "reason": bounded})
@@ -266,7 +267,7 @@ def budget_oracle(target, draw, iterations, findings, counts):
     # The bounds themselves: the hard bound decodes, one more instruction or one more byte is refused by name. A no-op
     # and a drawn instruction reach different decoder sites; a long drawn instruction may meet the byte bound first.
     nop = bytes.fromhex("13000000") if aligned else b"\x90"
-    ret = targets.encode_program(target, [])
+    ret = targets.encode_program(target, [], limits=profile_model.BOUNDED_LIMITS)
     edges = [(nop * (verify.BUDGET.code_bytes // len(nop)) + ret, verify.BUDGET.code_bytes_reason)]
     for unit in (nop, targets.encode_instruction(target, draw.program(target, 1)[0])):
         for count in (BUDGET_BODY, BUDGET_BODY + 1):
@@ -299,18 +300,18 @@ def run(seed: int, iterations: int, selected: tuple[str, ...]):
         for _ in range(iterations):
             program = draw.program(target)
             try:
-                code = targets.encode_program(target, program)
+                code = targets.encode_program(target, program, limits=profile_model.BOUNDED_LIMITS)
             except ValueError:
                 counts["unencodable_draws"] += 1
                 continue
-            decoded, reason = decode_timed(target, code, findings, "round-trip")
+            decoded, reason = decode_timed(target, code, findings, "round-trip", verify.BOUNDED)
             if decoded is None:
                 if reason != "crash":
                     findings.append({"oracle": "round-trip", "target": target, "program": program, "code": code.hex(),
                                      "problem": "encoder output refused", "reason": reason})
                 continue
             try:
-                again = targets.encode_program(target, forms(decoded))
+                again = targets.encode_program(target, forms(decoded), limits=profile_model.BOUNDED_LIMITS)
             except ValueError as error:
                 findings.append({"oracle": "round-trip", "target": target, "program": program, "code": code.hex(),
                                  "problem": "decoded forms do not encode", "reason": str(error)})
@@ -319,14 +320,14 @@ def run(seed: int, iterations: int, selected: tuple[str, ...]):
                 findings.append({"oracle": "round-trip", "target": target, "program": program, "code": code.hex(),
                                  "problem": "re-encoding differs", "again": again.hex(), "decoded": forms(decoded)})
                 continue
-            decoded_again, _ = decode_timed(target, again, findings, "round-trip-again")
+            decoded_again, _ = decode_timed(target, again, findings, "round-trip-again", verify.BOUNDED)
             if decoded_again is None or shape(decoded_again) != shape(decoded):
                 findings.append({"oracle": "round-trip", "target": target, "code": code.hex(), "problem": "second decode differs"})
                 continue
             counts["round_trip"] += 1
 
             mutated = draw.mutate(code, aligned)
-            decoded, reason = decode_timed(target, mutated, findings, "mutation")
+            decoded, reason = decode_timed(target, mutated, findings, "mutation", verify.BOUNDED)
             if decoded is None:
                 if reason != "crash":
                     counts["mutation_refused"] += 1
@@ -334,7 +335,7 @@ def run(seed: int, iterations: int, selected: tuple[str, ...]):
                 continue
             counts["mutation_accepted"] += 1
             try:
-                again = targets.encode_program(target, forms(decoded))
+                again = targets.encode_program(target, forms(decoded), limits=profile_model.BOUNDED_LIMITS)
             except ValueError as error:
                 findings.append({"oracle": "mutation", "target": target, "code": mutated.hex(),
                                  "problem": "accepted bytes whose forms do not encode", "reason": str(error), "decoded": forms(decoded)})
@@ -350,14 +351,14 @@ def run(seed: int, iterations: int, selected: tuple[str, ...]):
             for _ in range(iterations):
                 program = draw.program(low)
                 try:
-                    code = targets.encode_program(low, program)
+                    code = targets.encode_program(low, program, limits=profile_model.BOUNDED_LIMITS)
                 except ValueError:
                     continue
-                base, reason = decode_timed(low, code, findings, "cross-profile")
+                base, reason = decode_timed(low, code, findings, "cross-profile", verify.BOUNDED)
                 if base is None:
                     continue
                 for high in ladder[low_index + 1:]:
-                    other, reason = decode_timed(high, code, findings, "cross-profile")
+                    other, reason = decode_timed(high, code, findings, "cross-profile", verify.BOUNDED)
                     if other is None:
                         if reason != "crash":
                             findings.append({"oracle": "cross-profile", "low": low, "high": high, "code": code.hex(),

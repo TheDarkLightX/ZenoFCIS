@@ -300,7 +300,7 @@ impl LoopPolicy {
             owner_questions: None,
         };
         let bytes = serde_json::to_vec(&episode).map_err(|_| failure("kb-episode-encoding"))?;
-        if bytes.len() > 65_536 {
+        if bytes.len() > crate::loop_input_limits::auxiliary_size() {
             return Err(failure("kb-episode-budget"));
         }
         write_new(
@@ -425,8 +425,12 @@ pub(crate) fn prepare(
             serde_json::to_string(subject).map_err(|_| failure("kb-task"))?
         ));
     }
-    let report = C::run(&loaded, &K::Request::Advise(facts), K::Limits::default())
-        .map_err(|_| failure("kb-consultation-stopped"))?;
+    let report = C::run(
+        &loaded,
+        &K::Request::Advise(facts),
+        crate::loop_input_limits::knowledge_limits(),
+    )
+    .map_err(|_| failure("kb-consultation-stopped"))?;
     if started.elapsed().as_secs() >= 5 {
         return Err(failure("kb-deadline"));
     }
@@ -600,14 +604,17 @@ impl Consultation {
         }
         let observation_path = inbox.join(format!("outcome-{}.json", self.policy.invocation));
         let observation = if observation_path.is_file() {
-            crate::knowledge_evidence::read(&observation_path, 65_536)
-                .ok()
-                .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-                .filter(|v| {
-                    v["snapshot_sha256"] == self.policy.snapshot
-                        && v["schema"] == "zeno-fcis/loop-checker-observation/1"
-                        && v["exit"] == exit
-                })
+            crate::knowledge_evidence::read(
+                &observation_path,
+                crate::loop_input_limits::auxiliary_bytes(),
+            )
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+            .filter(|v| {
+                v["snapshot_sha256"] == self.policy.snapshot
+                    && v["schema"] == "zeno-fcis/loop-checker-observation/1"
+                    && v["exit"] == exit
+            })
         } else {
             None
         };
@@ -711,8 +718,11 @@ fn read_session_config(marker: &std::path::Path) -> Result<SessionConfig, Value>
         path: PathBuf,
         sha256: String,
     }
-    let b: Binding = serde_json::from_slice(&crate::knowledge_evidence::read(marker, 65_536)?)
-        .map_err(|_| failure("kb-session-config"))?;
+    let b: Binding = serde_json::from_slice(&crate::knowledge_evidence::read(
+        marker,
+        crate::loop_input_limits::auxiliary_bytes(),
+    )?)
+    .map_err(|_| failure("kb-session-config"))?;
     if b.schema != "zeno-fcis/loop-knowledge-binding/1" {
         return Err(failure("kb-session-config"));
     }
@@ -722,11 +732,13 @@ fn read_session_config(marker: &std::path::Path) -> Result<SessionConfig, Value>
             path: b.path,
             sha256: b.sha256,
         },
-        65_536,
+        crate::loop_input_limits::auxiliary_bytes(),
     )?;
     let c: SessionConfig =
         serde_json::from_slice(&bytes).map_err(|_| failure("kb-session-config"))?;
-    if c.schema != "zeno-fcis/loop-knowledge-config/1" || c.paths.len() > 7 || c.task.len() > 65_536
+    if c.schema != "zeno-fcis/loop-knowledge-config/1"
+        || c.paths.len() > 7
+        || c.task.len() > crate::loop_input_limits::auxiliary_size()
     {
         return Err(failure("kb-session-config"));
     }

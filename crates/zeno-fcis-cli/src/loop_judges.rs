@@ -55,7 +55,10 @@ use zeno_fcis_synthesis::finite::Domain;
 use crate::transform::sha256_hex;
 
 /// Largest declared domain these doors enumerate.
-pub(super) const MAX_TUPLES: u64 = 1 << 17;
+pub(super) const MAX_TUPLES: u64 = crate::loop_input_limits::DEFAULT_TUPLES;
+fn max_tuples() -> u64 {
+    crate::loop_input_limits::current().door_max_tuples
+}
 /// Most law evaluations one admissibility table may take.
 const MAX_CHECKS: u64 = 4_000_000;
 /// Largest region formula, in expression nodes.
@@ -226,11 +229,12 @@ impl Core {
         let has_channels = !declarations.channels.is_empty();
         let positions = domain::positions(&declarations)?;
         match domain::domain_size(&positions) {
-            Some(size) if size <= u128::from(MAX_TUPLES) => {}
+            Some(size) if size <= u128::from(max_tuples()) => {}
             size => {
                 return Err(Stop::Inconclusive(format!(
-                    "domain-over-limit: {} tuples, limit {MAX_TUPLES}",
-                    size.map_or_else(|| "more than 2^128".to_owned(), |s| s.to_string())
+                    "domain-over-limit: {} tuples, limit {}",
+                    size.map_or_else(|| "more than 2^128".to_owned(), |s| s.to_string()),
+                    max_tuples()
                 )));
             }
         }
@@ -249,7 +253,7 @@ impl Core {
             .collect();
         let values: Vec<Vec<i128>> = positions
             .iter()
-            .map(|p| p.domain.values_within(MAX_TUPLES))
+            .map(|p| p.domain.values_within(max_tuples()))
             .collect::<Option<_>>()
             .ok_or_else(|| Stop::Inconclusive("domain-over-limit".into()))?;
         let state_width = positions
@@ -728,7 +732,7 @@ impl Core {
             vocab,
             BTreeMap::new(),
             None,
-            MAX_TUPLES,
+            max_tuples(),
         ) else {
             return Ok(None);
         };

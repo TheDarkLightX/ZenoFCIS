@@ -15,6 +15,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from machine_code import model as profile_model
 from machine_qualification import performance, record
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -86,7 +87,7 @@ class Schedule(unittest.TestCase):
     def test_text_section_reads_the_code_of_an_emitted_object(self):
         from machine_code import targets
         code = bytes.fromhex("4889f8c3")
-        self.assertEqual(record.text_section(targets.elf_object("x86_64-sysv-register/1", code)), code)
+        self.assertEqual(record.text_section(targets.elf_object("x86_64-sysv-register/1", code, limits=profile_model.BOUNDED_LIMITS)), code)
         with self.assertRaises(record.Refused):
             record.text_section(b"not an object")
 

@@ -141,17 +141,17 @@ class Specimens(unittest.TestCase):
         control = unknown.control
         cases = [
             (unknown, "detected"),
-            (defect("comment-only", "def decode(target, code, limits=BOUNDED):",
-                    "def decode(target, code, limits=BOUNDED):  # planted no-op", control), "survived"),
+            (defect("comment-only", "def decode(target, code, limits):",
+                    "def decode(target, code, limits):  # planted no-op", control), "survived"),
             (defect("missing-anchor", "this text is not in the checker", "x", control), "invalid-specimen"),
-            (defect("syntax-error", "def decode(target, code, limits=BOUNDED):",
-                    "def decode(target, code, limits=BOUNDED)", control), "invalid-specimen"),
+            (defect("syntax-error", "def decode(target, code, limits):",
+                    "def decode(target, code, limits)", control), "invalid-specimen"),
             (defect("checker-side-assertion", '    """Consume an entire admitted function, including its unique exact '
                     'return."""', '    """Consume an entire admitted function."""\n'
                     '    raise AssertionError("planted checker-side assertion")',
                     controls.V1 + "test_x86_add_sub_bitwise_and_full_width_imul"), "inconclusive"),
-            (defect("unknown-control", "def decode(target, code, limits=BOUNDED):",
-                    "def decode(target, code, limits=BOUNDED):  # no-op", controls.V1 + "test_that_does_not_exist"),
+            (defect("unknown-control", "def decode(target, code, limits):",
+                    "def decode(target, code, limits):  # no-op", controls.V1 + "test_that_does_not_exist"),
              "invalid-specimen"),
         ]
         for index, (planted, expected) in enumerate(cases):
@@ -162,8 +162,8 @@ class Specimens(unittest.TestCase):
                     self.assertTrue(evidence.startswith("crash:"), evidence)
 
     def test_a_timeout_is_inconclusive(self):
-        planted = defect("sleeps", "def decode(target, code, limits=BOUNDED):",
-                         "def decode(target, code, limits=BOUNDED):\n    __import__('time').sleep(60)",
+        planted = defect("sleeps", "def decode(target, code, limits):",
+                         "def decode(target, code, limits):\n    __import__('time').sleep(60)",
                          controls.V1 + "test_x86_add_sub_bitwise_and_full_width_imul")
         outcome, evidence = self.judge(planted, timeout=5)
         self.assertEqual(outcome, "inconclusive")

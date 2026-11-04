@@ -161,17 +161,17 @@ class Rv64iModelConformance(unittest.TestCase):
 
     def test_decoder_round_trips_every_admitted_form(self):
         for form, code in zip(self.forms, self.code):
-            self.assertEqual([i.form() for i in v.decode(v.RV64, code + RET)[:-1]], [form])
+            self.assertEqual([i.form() for i in v.decode(v.RV64, code + RET, limits=v.BOUNDED)[:-1]], [form])
 
     def test_emulator_matches_profile2_concrete_model(self):
-        model = lambda form, probe, registers: v.execute(v.RV64, probe, registers)[0]
+        model = lambda form, probe, registers: v.execute(v.RV64, probe, registers, limits=v.BOUNDED)[0]
         self.assertEqual(self.mismatches(model)[:5], [])
 
     def test_emulator_matches_profile2_smt_model(self):
         import z3
         context = z3.Context()
         for i, form in enumerate(self.forms):
-            decoded = v.decode(v.RV64, self.code[i] + RET)
+            decoded = v.decode(v.RV64, self.code[i] + RET, limits=v.BOUNDED)
             for state, after in list(zip(self.states[i], self.hardware[i]))[:SMT_STATES]:
                 symbolic = {r: z3.BitVecVal(value, 64, context) for r, value in zip(REGS, state)}
                 final, _ = v.machine_smt(z3, v.RV64, decoded, symbolic, {}, context)
@@ -187,13 +187,13 @@ class Rv64iModelConformance(unittest.TestCase):
             for state, after in zip(self.states[i], self.hardware[i]):
                 before = dict(zip(REGS, state))
                 value = v1.run_concrete(v1.RV64, probe, {"x": before["a0"], "y": before["a1"]},
-                                        {"t0": before["t0"], "t1": before["t1"]})
+                                        {"t0": before["t0"], "t1": before["t1"]}, limits=v1.BOUNDED)
                 self.assertEqual(value, after[dst], form)
                 compared += 1
         self.assertGreater(compared, 1000)
 
     def test_planted_model_defects_are_detected(self):
-        exact = lambda form, probe, registers: v.execute(v.RV64, probe, registers)[0]
+        exact = lambda form, probe, registers: v.execute(v.RV64, probe, registers, limits=v.BOUNDED)[0]
         signed = lambda value: value - (1 << 64) if value >> 63 else value
 
         def defect(op, compute):

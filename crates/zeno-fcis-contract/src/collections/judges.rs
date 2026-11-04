@@ -871,15 +871,55 @@ pub fn scenarios(project: &str, policy: &str, text: &str) -> Result<CheckResult,
     })
 }
 
-/// Exhaustive reachability for 1..4 concrete keys per opaque key type, NOT
-/// an all-size reachability claim. At most 65,536 snapshots, 64 MiB estimated
-/// snapshot storage and the caller's (hard-capped) transition budget.
+/// Caller-selected storage cost for snapshot reachability; neither field changes a decision.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SnapshotLimits {
+    /// Maximum snapshots retained; positive.
+    pub snapshots: usize,
+    /// Maximum estimated retained bytes; positive.
+    pub bytes: usize,
+}
+/// Original interactive snapshot count, not a format width.
+pub const DEFAULT_MAX_SNAPSHOTS: usize = 65_536;
+/// Original estimated storage allowance, adjustable with the count.
+pub const DEFAULT_SNAPSHOT_BYTES: usize = 64 << 20;
+impl Default for SnapshotLimits {
+    fn default() -> Self {
+        Self {
+            snapshots: DEFAULT_MAX_SNAPSHOTS,
+            bytes: DEFAULT_SNAPSHOT_BYTES,
+        }
+    }
+}
+
+/// Exhaustive reachability for 1..4 concrete keys per opaque key type, under
+/// default snapshot storage and the caller's transition allowance. No all-size claim.
 pub fn profile(
     project: &str,
     policy: &str,
     key_count: u8,
     limits: Limits,
 ) -> Result<CheckResult, ContractError> {
+    profile_with_snapshot_limits(
+        project,
+        policy,
+        key_count,
+        limits,
+        SnapshotLimits::default(),
+    )
+}
+
+/// The same exhaustive reachability check with positive caller storage costs.
+pub fn profile_with_snapshot_limits(
+    project: &str,
+    policy: &str,
+    key_count: u8,
+    limits: Limits,
+    storage: SnapshotLimits,
+) -> Result<CheckResult, ContractError> {
+    if storage.snapshots == 0 || storage.bytes == 0 {
+        return Err(invalid("snapshot limits must be positive"));
+    }
     if !(1..=4).contains(&key_count) {
         return Err(invalid("map profile requires 1..=4 keys per key type"));
     }
@@ -916,7 +956,7 @@ pub fn profile(
             })
             .collect()
     };
-    let mut packet = json!({"schema":"zeno-fcis/collection-profile/1","authority":"none","mode":"concrete-maps","sources":sources(project,policy),"keys_per_type":key_count,"key_universes":model.spec.collections().keys().iter().map(|t| json!({"type":t.id().get(),"keys":(0..key_count).map(|i| {let mut k=[0u8;32];k[31]=i;evaluate::hex(&k)}).collect::<Vec<_>>()})).collect::<Vec<_>>(),"limits":{"transitions":limit,"snapshots":65536,"snapshot_bytes":64<<20},"claim":null});
+    let mut packet = json!({"schema":"zeno-fcis/collection-profile/1","authority":"none","mode":"concrete-maps","sources":sources(project,policy),"keys_per_type":key_count,"key_universes":model.spec.collections().keys().iter().map(|t| json!({"type":t.id().get(),"keys":(0..key_count).map(|i| {let mut k=[0u8;32];k[31]=i;evaluate::hex(&k)}).collect::<Vec<_>>()})).collect::<Vec<_>>(),"limits":{"transitions":limit,"snapshots":storage.snapshots,"snapshot_bytes":storage.bytes},"claim":null});
     let unknown = |mut packet: Value, reason: &str| {
         packet["status"] = json!("UNKNOWN");
         packet["reason"] = json!(reason);
@@ -987,7 +1027,11 @@ pub fn profile(
                 refused += u64::from(step.class == "Refused");
                 if !ids.contains_key(&step.state) {
                     let size = step.state.bytes() * 4;
-                    if states.len() >= 65536 || bytes + size > 64 << 20 {
+                    if states.len() >= storage.snapshots
+                        || bytes
+                            .checked_add(size)
+                            .is_none_or(|needed| needed > storage.bytes)
+                    {
                         return Ok((states, edges, refused, false, "snapshot storage limit"));
                     }
                     bytes += size;

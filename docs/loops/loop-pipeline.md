@@ -15,8 +15,9 @@
     "all-failure references as successful computations"
   ],
   "inputs": [
-    "--original canonical program and --proposal zeno-fcis/loop-pipeline/1, <=65,536 bytes each. Obtain original_sha256 and implementation_sha256 with --packet. Proposal uses both hashes, either program JSON or a zeno-fcis/loop-expressions/1 document, and optional stages. Up to five stages: complete, repair, canonical, resubstitute; defaults complete,repair,canonical.",
-    "--packet conflicts with --out. --out must be a new directory; result.json records evidence. Only overall qualified writes original.zcve and candidate.zcve. No session/attempt is created."
+    "With the default caller allowances: --original canonical program and --proposal zeno-fcis/loop-pipeline/1, <=65,536 bytes each. Obtain original_sha256 and implementation_sha256 with --packet. Proposal uses both hashes, either program JSON or a zeno-fcis/loop-expressions/1 document, and optional stages. Up to five stages: complete, repair, canonical, resubstitute; defaults complete,repair,canonical.",
+    "--packet conflicts with --out. --out must be a new directory; result.json records evidence. Only overall qualified writes original.zcve and candidate.zcve. No session/attempt is created.",
+    "Positive --door-document-bytes, --door-program-bytes and --door-max-tuples select preparation costs; pipeline --max-tuples selects its full-domain check allowance. Knowledge text uses --auxiliary-file-bytes. Canonical program, containment and work profiles still apply."
   ],
   "outputs": [
     "stdout zeno-fcis/loop-doors/2, door=pipeline, authority=none. Packet detail has bindings/grammar/limits. A run reports status, binding, trace, candidates, best/best_check, work/limits and reason.",
@@ -36,13 +37,12 @@
     "inconclusive": "Exit 2, including all-original-observations-fail and later budget stops; earlier success does not permit candidate export."
   },
   "limits": {
-    "file_bytes": 65536,
     "program_inputs_cap": 32,
     "program_outputs_cap": 16,
     "program_nodes_cap": 256,
     "max_tuples": {
       "default": 131072,
-      "cap": 131072
+      "caller_option": "--max-tuples"
     },
     "max_gate_pairs": {
       "default": 1000000,
@@ -72,7 +72,12 @@
       "default": 22000,
       "cap": 22000
     },
-    "invocation_control_frames": 62
+    "invocation_control_frames": 62,
+    "file_bytes_default": 65536,
+    "file_bytes_options": [
+      "--door-document-bytes",
+      "--door-program-bytes"
+    ]
   },
   "refusals": {
     "proposal-original-binding": "Use a fresh packet for these exact bytes.",
@@ -117,11 +122,11 @@
   "sources": {
     "synopsis": "crates/zeno-fcis-cli/src/loop_pipeline.rs; crates/zeno-fcis-cli/src/loop_doors_command.rs",
     "engine": "crates/zeno-fcis-cli/src/loop_pipeline.rs; crates/zeno-fcis-cli/src/loop_doors_command.rs",
-    "inputs": "crates/zeno-fcis-cli/src/loop_pipeline.rs; crates/zeno-fcis-cli/src/loop_doors_command.rs",
+    "inputs": "crates/zeno-fcis-cli/src/loop_pipeline.rs; crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-cli/src/loop_input_limits.rs",
     "outputs": "crates/zeno-fcis-cli/src/loop_pipeline.rs; crates/zeno-fcis-cli/src/loop_doors_command.rs",
     "exit_codes": "crates/zeno-fcis-cli/src/loop_pipeline.rs; crates/zeno-fcis-cli/src/loop_doors_command.rs",
     "verdicts": "crates/zeno-fcis-cli/src/loop_pipeline.rs; crates/zeno-fcis-cli/src/loop_doors_command.rs",
-    "limits": "crates/zeno-fcis-cli/src/loop_pipeline.rs; crates/zeno-fcis-cli/src/loop_doors_command.rs",
+    "limits": "crates/zeno-fcis-cli/src/loop_pipeline.rs; crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-cli/src/loop_input_limits.rs",
     "refusals": "crates/zeno-fcis-cli/src/loop_pipeline.rs; crates/zeno-fcis-cli/src/loop_doors_command.rs"
   },
   "commands": [
@@ -143,7 +148,7 @@ session attempt accounting; partially checked export; all-failure references as 
 
 ## Inputs
 
---original canonical program and --proposal zeno-fcis/loop-pipeline/1, <=65,536 bytes each. Obtain original_sha256 and implementation_sha256 with --packet. Proposal uses both hashes, either program JSON or a zeno-fcis/loop-expressions/1 document, and optional stages. Up to five stages: complete, repair, canonical, resubstitute; defaults complete,repair,canonical.
+With the default caller allowances: --original canonical program and --proposal zeno-fcis/loop-pipeline/1, <=65,536 bytes each. Obtain original_sha256 and implementation_sha256 with --packet. Proposal uses both hashes, either program JSON or a zeno-fcis/loop-expressions/1 document, and optional stages. Up to five stages: complete, repair, canonical, resubstitute; defaults complete,repair,canonical.
 
 --packet conflicts with --out. --out must be a new directory; result.json records evidence. Only overall qualified writes original.zcve and candidate.zcve. No session/attempt is created.
 
@@ -235,9 +240,11 @@ Outputs: stdout zeno-fcis/loop-doors/2, door=pipeline, authority=none. Packet de
 
 ## Cost
 
+Positive --door-document-bytes, --door-program-bytes and --door-max-tuples select preparation costs; pipeline --max-tuples selects its full-domain check allowance. Knowledge text uses --auxiliary-file-bytes. Canonical program, containment and work profiles still apply.
+
 Read reported work reservations and scope; these are not total CPU-time measurements.
 
-Limits: {"deadline_ms": {"cap": 22000, "default": 22000}, "file_bytes": 65536, "invocation_control_frames": 62, "max_assignments": {"cap": 20000, "default": 2000}, "max_cells": {"cap": 16777216, "default": 4194304}, "max_checks": {"cap": 30, "default": 24}, "max_gate_pairs": {"cap": 4000000, "default": 1000000}, "max_search_work_per_stage": {"cap": 100000000, "default": 50000000}, "max_terms": {"cap": 512, "default": 128}, "max_tuples": {"cap": 131072, "default": 131072}, "program_inputs_cap": 32, "program_nodes_cap": 256, "program_outputs_cap": 16}
+Limits: {"deadline_ms": {"cap": 22000, "default": 22000}, "file_bytes_default": 65536, "file_bytes_options": ["--door-document-bytes", "--door-program-bytes"], "invocation_control_frames": 62, "max_assignments": {"cap": 20000, "default": 2000}, "max_cells": {"cap": 16777216, "default": 4194304}, "max_checks": {"cap": 30, "default": 24}, "max_gate_pairs": {"cap": 4000000, "default": 1000000}, "max_search_work_per_stage": {"cap": 100000000, "default": 50000000}, "max_terms": {"cap": 512, "default": 128}, "max_tuples": {"caller_option": "--max-tuples", "default": 131072}, "program_inputs_cap": 32, "program_nodes_cap": 256, "program_outputs_cap": 16}
 
 ## Coordinate
 

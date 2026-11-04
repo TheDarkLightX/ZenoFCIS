@@ -162,11 +162,11 @@ class X86ModelConformance(unittest.TestCase):
 
     def test_decoder_round_trips_every_admitted_form(self):
         for form, code in zip(self.forms, self.code):
-            decoded = v.decode(v.X86, code + b"\xc3")
+            decoded = v.decode(v.X86, code + b"\xc3", limits=v.BOUNDED)
             self.assertEqual([i.op for i in decoded], [form[0], "ret"], form)
 
     def test_hardware_matches_concrete_model_and_leaves_other_registers(self):
-        model = lambda form, probe, inputs, initial: v.run_concrete(v.X86, probe, inputs, initial)
+        model = lambda form, probe, inputs, initial: v.run_concrete(v.X86, probe, inputs, initial, limits=v.BOUNDED)
         self.assertEqual(self.mismatches(model)[:5], [])
         for i, form in enumerate(self.forms):
             if form[0] == "nop":
@@ -180,7 +180,7 @@ class X86ModelConformance(unittest.TestCase):
         context = z3.Context()
         for i in range(len(self.forms)):
             dst, probe = self.probe(i)
-            decoded = v.decode(v.X86, probe)
+            decoded = v.decode(v.X86, probe, limits=v.BOUNDED)
             for state, after in list(zip(self.states[i], self.hardware[i]))[:SMT_STATES]:
                 before = dict(zip(REGS, state))
                 inputs = {k: z3.BitVecVal(before[r], 64, context) for k, r in (("x", "rdi"), ("y", "rsi"))}
@@ -191,11 +191,11 @@ class X86ModelConformance(unittest.TestCase):
     def test_planted_model_defects_are_detected(self):
         def wrong_lea_scale(form, probe, inputs, initial):
             if form[0] == "lea" and form[4] == 8:
-                return v.run_concrete(v.X86, encode_instruction(v.X86, form[:4] + [4]) + probe[len(encode_instruction(v.X86, form)):], inputs, initial)
-            return v.run_concrete(v.X86, probe, inputs, initial)
+                return v.run_concrete(v.X86, encode_instruction(v.X86, form[:4] + [4]) + probe[len(encode_instruction(v.X86, form)):], inputs, initial, limits=v.BOUNDED)
+            return v.run_concrete(v.X86, probe, inputs, initial, limits=v.BOUNDED)
 
         def arithmetic_shift(form, probe, inputs, initial):
-            value = v.run_concrete(v.X86, probe, inputs, initial)
+            value = v.run_concrete(v.X86, probe, inputs, initial, limits=v.BOUNDED)
             if form[0] == "shr" and form[2] > 0:
                 source = {**initial, "rdi": inputs["x"], "rsi": inputs["y"]}[form[1]]
                 if source >> 63:

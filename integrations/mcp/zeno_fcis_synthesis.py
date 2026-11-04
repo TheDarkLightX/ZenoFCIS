@@ -21,6 +21,8 @@ from zeno_fcis_catalogue import TOOLS as CATALOGUE_TOOLS, ANNOTATIONS as CATALOG
 mcp = MCPServer("ZenoFCIS synthesis")
 PROFILE = "zeno-fcis/finite-i128/1"
 TARGETS = {"rust", "python", "javascript"}
+# Preserve the CLI's original enumeration default; callers select their cost.
+DEFAULT_MAX_INPUTS = 65_536
 PROGRAM_TEMPLATES = {"durable-counter", "account-lockout", "order-fulfillment",
                      "inventory-reservation", "withdrawal-queue", "agent-treasury-guard",
                      "prepared-counter", "compliance-gateway"}
@@ -51,9 +53,16 @@ def _count(fields: list) -> int:
     return product
 
 
+def _input_limit(value):
+    if type(value) is not int or value <= 0:
+        raise ToolError("max_inputs must be a positive integer")
+    return value
+
+
 @mcp.tool()
-def assess_finite_problem(problem_path: str) -> dict[str, Any]:
+def assess_finite_problem(problem_path: str, max_inputs: int = DEFAULT_MAX_INPUTS) -> dict[str, Any]:
     """Assess finite-domain size before trying synthesis; this is no proof of the app."""
+    max_inputs = _input_limit(max_inputs)
     path = _absolute(problem_path)
     try:
         problem = json.loads(path.read_text(encoding="utf-8"))
@@ -64,8 +73,8 @@ def assess_finite_problem(problem_path: str) -> dict[str, Any]:
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise ToolError(f"cannot assess finite problem: {error}") from error
     return {"profile": PROFILE, "input_tuples": inputs, "output_tuples": outputs,
-            "within_tuple_limits": inputs <= 65_536 and outputs <= 4_096,
-            "limits": {"inputs": 65_536, "outputs": 4_096,
+            "within_tuple_limits": inputs <= max_inputs and outputs <= 4_096,
+            "limits": {"inputs": max_inputs, "outputs": 4_096,
                        "graph_nodes": 256, "evaluated_nodes": 100_000_000},
             "next": "Run the CLI for grammar and work-budget validation; review the complete core contract and adapter separately."}
 
@@ -125,7 +134,9 @@ def check_project_spec(project_path: str, require_substantive: bool = False) -> 
     return _program_command(arguments, True)
 
 
-def _invoke(operation: str, problem_path: str, output_path: str, target: str, check: bool) -> dict[str, Any]:
+def _invoke(operation: str, problem_path: str, output_path: str, target: str, check: bool,
+            max_inputs: int = DEFAULT_MAX_INPUTS) -> dict[str, Any]:
+    max_inputs = _input_limit(max_inputs)
     if target not in TARGETS:
         raise ToolError(f"Unsupported target: {target}")
     problem, output = _absolute(problem_path), _absolute(output_path)
@@ -134,7 +145,7 @@ def _invoke(operation: str, problem_path: str, output_path: str, target: str, ch
     if check and operation != "run":
         raise ToolError("--check applies only to synth run")
     args = [_cli(), "synth", operation, str(problem), "--target", target,
-            "--out", str(output)]
+            "--out", str(output), "--max-inputs", str(max_inputs)]
     if check:
         args.append("--check")
     try:
@@ -155,15 +166,16 @@ def _invoke(operation: str, problem_path: str, output_path: str, target: str, ch
 
 @mcp.tool()
 def synthesize_finite_core(problem_path: str, output_path: str, target: str = "rust",
-                           check_existing: bool = False) -> dict[str, Any]:
+                           check_existing: bool = False, max_inputs: int = DEFAULT_MAX_INPUTS) -> dict[str, Any]:
     """Run bounded synthesis. check_existing refuses artifact drift without overwriting."""
-    return _invoke("run", problem_path, output_path, target, check_existing)
+    return _invoke("run", problem_path, output_path, target, check_existing, max_inputs)
 
 
 @mcp.tool()
-def verify_finite_core(problem_path: str, output_path: str, target: str = "rust") -> dict[str, Any]:
+def verify_finite_core(problem_path: str, output_path: str, target: str = "rust",
+                       max_inputs: int = DEFAULT_MAX_INPUTS) -> dict[str, Any]:
     """Rebuild and execute the exact generated target on every admitted input."""
-    return _invoke("verify", problem_path, output_path, target, False)
+    return _invoke("verify", problem_path, output_path, target, False, max_inputs)
 
 
 def _transform_tool(handler):

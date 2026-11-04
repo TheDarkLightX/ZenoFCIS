@@ -9,6 +9,8 @@ import sqlite3
 
 MAX_ROWS = 4096
 MAX_BYTES = 2 * 1024 * 1024
+# Original per-document/row intake cost; not the Commons record format limit.
+DEFAULT_MAX_TEXT_BYTES = 65_536
 DIMENSIONS = {"tool", "version", "family", "environment", "capability", "prerequisite"}
 
 
@@ -46,7 +48,14 @@ def candidate(body, source_hash, reference, family):
             "origin": "source:" + reference + ":" + str(statement)}
 
 
-def commons(path):
+def _text_limit(value):
+    if type(value) is not int or value <= 0:
+        raise ValueError("text byte allowance must be positive")
+    return value
+
+
+def commons(path, *, max_text_bytes=DEFAULT_MAX_TEXT_BYTES):
+    max_text_bytes = _text_limit(max_text_bytes)
     if path.is_symlink() or not path.is_file() or path.stat().st_size > 256 * 1024 * 1024:
         raise ValueError("commons-source-bound")
     connection = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
@@ -56,7 +65,7 @@ def commons(path):
     connection.execute("BEGIN")
     for record in connection.execute("SELECT id,type,body,author,updated_seq FROM records WHERE type IN ('lesson','hypothesis','claim') ORDER BY id LIMIT ?", (MAX_ROWS + 1,)):
         key, kind, text, actor, revision = record
-        if len(rows) >= MAX_ROWS or len(text.encode()) > 65536:
+        if len(rows) >= MAX_ROWS or len(text.encode()) > max_text_bytes:
             raise ValueError("commons-row-bound")
         try:
             body = json.loads(text)
@@ -70,7 +79,7 @@ def commons(path):
         rows.append(candidate(body, h, "commons-record:" + key, family))
     failures = {}
     for actor, subject, text, event_hash in connection.execute("SELECT actor,subject,body,hash FROM events WHERE kind LIKE 'factory%' OR kind LIKE 'loop%' ORDER BY seq LIMIT ?", (MAX_ROWS + 1,)):
-        if len(text.encode()) > 65536:
+        if len(text.encode()) > max_text_bytes:
             raise ValueError("factory-event-bound")
         try:
             body = json.loads(text)
@@ -103,13 +112,14 @@ def commons(path):
     return rows
 
 
-def inbox(path):
+def inbox(path, *, max_text_bytes=DEFAULT_MAX_TEXT_BYTES):
+    max_text_bytes = _text_limit(max_text_bytes)
     # An explicit single K1 proposal is read; directories are never scanned.
-    if path.is_symlink() or not path.is_file() or path.stat().st_size>65536:
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > max_text_bytes:
         raise ValueError("inbox-source-bound")
     with path.open("rb") as file:
-        data=file.read(65537)
-    if len(data) > 65536:
+        data=file.read(max_text_bytes + 1)
+    if len(data) > max_text_bytes:
         raise ValueError("inbox-source-bound")
     h = digest(data)
     family = {"subject": "unknown", "session": "unknown", "actor": "unknown", "tool": "unknown", "environment": "unknown"}
@@ -122,8 +132,11 @@ def main():
     source.add_argument("--commons-db", type=Path)
     source.add_argument("--inbox", type=Path)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--max-text-bytes", type=lambda text: _text_limit(int(text)),
+                        default=DEFAULT_MAX_TEXT_BYTES)
     args = parser.parse_args()
-    rows = commons(args.commons_db) if args.commons_db else inbox(args.inbox)
+    rows = (commons(args.commons_db, max_text_bytes=args.max_text_bytes) if args.commons_db else
+            inbox(args.inbox, max_text_bytes=args.max_text_bytes))
     output = json.dumps({"schema": "zeno-fcis/kb-candidates/1", "candidates": rows, "isa": []}, separators=(",", ":")).encode()
     if len(output) > MAX_BYTES or len(rows) > 128:
         raise ValueError("candidate-output-bound")

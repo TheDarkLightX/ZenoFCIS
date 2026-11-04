@@ -142,6 +142,17 @@ impl RuleBase {
     /// `RuleBaseError::Syntax` names the first line the format does not
     /// allow and what is wrong with it.
     pub fn parse(text: &str) -> Result<Self, RuleBaseError> {
+        Self::parse_with_input_limit(text, MAX_INPUTS)
+    }
+
+    /// Parses under a positive caller-selected finite input-space cost.
+    pub fn parse_with_input_limit(text: &str, max_inputs: u64) -> Result<Self, RuleBaseError> {
+        if max_inputs == 0 {
+            return Err(RuleBaseError::Syntax {
+                line: 0,
+                problem: "input limit must be positive",
+            });
+        }
         let mut base = Self {
             features: Vec::new(),
             rules: Vec::new(),
@@ -171,8 +182,8 @@ impl RuleBase {
                         .and_then(|width| width.checked_add(1))
                         .and_then(|size| u64::try_from(size).ok())
                         .and_then(|size| inputs.checked_mul(size))
-                        .filter(|total| *total <= MAX_INPUTS)
-                        .ok_or_else(|| syntax("the features have more than 65536 inputs"))?;
+                        .filter(|total| *total <= max_inputs)
+                        .ok_or_else(|| syntax("the features exceed the selected input limit"))?;
                     base.features.push(feature);
                 }
                 Some("rule") => {

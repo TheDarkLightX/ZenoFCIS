@@ -19,6 +19,9 @@ This module is the validator and the integer reference. It never decides equival
 
 from __future__ import annotations
 
+from .profile_bounds import MAX_INSTRUCTION_ITEMS, MAX_GRAMMAR_TOKEN_CHARS, MAX_V4_NAME_CHARS
+from .costs import VALUES as COSTS
+
 import json
 import re
 
@@ -34,7 +37,7 @@ RESULTS = {X86: ("rax", "rdx"), RV64: ("a0", "a1")}
 FEATURES = {X86: ("adx", "bmi1", "bmi2", "lzcnt", "popcnt"), RV64: ("m", "zbb")}
 FIELDS = {"schema", "target", "features", "inputs", "regions", "tables", "let", "requires", "outputs", "memory",
           "secret", "grammar", "max_instructions", "objective"}
-NAME = re.compile(r"[a-z][a-z0-9_]{0,31}")
+NAME = re.compile(rf"[a-z][a-z0-9_]{{0,{MAX_V4_NAME_CHARS - 1}}}")
 DECIMAL = re.compile(r"0|[1-9][0-9]*")
 TABLE_WIDTHS = (8, 16, 32, 64)
 WORD = 64
@@ -92,7 +95,7 @@ def _parse(graph, expr, scope, ctx, depth, refs):
     _require(depth <= V4_MAX_EXPRESSION_DEPTH, "expression exceeds its depth bound")
     if type(expr) is str:
         if expr not in scope:
-            raise ValueError(("LetUsedBeforeDefinition:" if expr in ctx["lets"] else "UnknownName:") + expr[:32])
+            raise ValueError(("LetUsedBeforeDefinition:" if expr in ctx["lets"] else "UnknownName:") + expr[:COSTS["NAME_ERROR_CHARS"]])
         refs.add(expr)
         return scope[expr]
     _require(isinstance(expr, list) and expr and type(expr[0]) is str, "expression must be a name or a nonempty array")
@@ -438,8 +441,8 @@ def validate_problem(problem: dict) -> dict:
     if grammar != "admitted":
         _require(isinstance(grammar, list) and len(grammar) <= V4_MAX_BODY_INSTRUCTIONS,
                  "grammar is \"admitted\" or a palette within the profile's bound")
-        _require(all(isinstance(item, list) and 1 <= len(item) <= 5 and all(type(v) in (str, int) for v in item)
-                     and all(len(v) <= 32 for v in item if isinstance(v, str)) for item in grammar),
+        _require(all(isinstance(item, list) and 1 <= len(item) <= MAX_INSTRUCTION_ITEMS and all(type(v) in (str, int) for v in item)
+                     and all(len(v) <= MAX_GRAMMAR_TOKEN_CHARS for v in item if isinstance(v, str)) for item in grammar),
                  "grammar entries are short arrays of short string or integer atoms")
     _require(type(problem["max_instructions"]) is int and 0 <= problem["max_instructions"] <= V4_MAX_BODY_INSTRUCTIONS,
              "max_instructions must be an integer within the profile's body-instruction bound")

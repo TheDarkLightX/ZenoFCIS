@@ -7,6 +7,10 @@ and arithmetic right shift. Profile-1 problems keep their own validator.
 
 from __future__ import annotations
 
+from .profile_bounds import MAX_INSTRUCTION_ITEMS, MAX_GRAMMAR_TOKEN_CHARS, MAX_SHORT_NAME_CHARS
+
+from .profile_bounds import WORD_BITS, WORD_SHIFT_MAX
+
 import json
 import re
 
@@ -39,7 +43,7 @@ def validate_problem(problem: dict) -> dict:
     inputs = problem["inputs"]
     # Zero inputs is a constant problem, for example one whose every input was fixed by specialization.
     if (not isinstance(inputs, list) or not 0 <= len(inputs) <= MAX_INPUTS or len(set(inputs)) != len(inputs)
-            or any(type(name) is not str or not re.fullmatch(r"[a-z][a-z0-9_]{0,15}", name) for name in inputs)):
+            or any(type(name) is not str or not re.fullmatch(rf"[a-z][a-z0-9_]{{0,{MAX_SHORT_NAME_CHARS - 1}}}", name) for name in inputs)):
         raise ValueError("profile2 declares 0..6 distinct lowercase input names")
     require_instruction_bound(problem)
     if problem["objective"] not in ("bytes", "instructions"):
@@ -47,11 +51,11 @@ def validate_problem(problem: dict) -> dict:
     require_grammar_size(problem, "grammar must contain at most32 instruction arrays")
     grammar = problem["grammar"]
     for instruction in grammar:
-        if not isinstance(instruction, list) or not 1 <= len(instruction) <= 5:
+        if not isinstance(instruction, list) or not 1 <= len(instruction) <= MAX_INSTRUCTION_ITEMS:
             raise ValueError("grammar instruction must be an array of at most5 atoms")
         if any(type(value) not in (str, int) for value in instruction):
             raise ValueError("instruction atoms must be strings or integers")
-        if any(isinstance(value, str) and len(value) > 32 for value in instruction):
+        if any(isinstance(value, str) and len(value) > MAX_GRAMMAR_TOKEN_CHARS for value in instruction):
             raise ValueError("instruction atom exceeds32 characters")
     outputs = problem["outputs"]
     if not isinstance(outputs, list) or not 1 <= len(outputs) <= MAX_OUTPUTS:
@@ -74,7 +78,7 @@ def _nodes(expr, inputs, depth=0, deepest=MAX_EXPRESSION_DEPTH) -> int:
         word(expr[1])
         return 1
     if op in SHIFTS and len(expr) == 3:
-        integer(expr[2], 0, 63, "shift")
+        integer(expr[2], 0, WORD_SHIFT_MAX, "shift")
         return 1 + _nodes(expr[1], inputs, depth + 1, deepest)
     if (op in UNARY and len(expr) == 2) or (op in BINARY and len(expr) == 3) or (op == "ite" and len(expr) == 4):
         return 1 + sum(_nodes(part, inputs, depth + 1, deepest) for part in expr[1:])
@@ -82,7 +86,7 @@ def _nodes(expr, inputs, depth=0, deepest=MAX_EXPRESSION_DEPTH) -> int:
 
 
 def _signed(value: int) -> int:
-    return value - (1 << 64) if value & SIGN else value
+    return value - (1 << WORD_BITS) if value & SIGN else value
 
 
 def evaluate(expr: list, env: dict) -> int:

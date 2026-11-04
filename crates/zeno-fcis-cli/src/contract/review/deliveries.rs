@@ -28,8 +28,65 @@ pub(crate) struct DeliveryUniverse {
 
 fn destination(d: &Declarations, id: u32) -> Option<(u32, u32)> {
     match &d.get(id).ok()?.form {
-        Form::Leaf(Leaf::Text { min, max }) if min <= max && *min <= 65536 => Some((*min, *max)),
+        Form::Leaf(Leaf::Text { min, max })
+            if min <= max
+                && *min <= crate::loop_input_limits::current().destination_bytes.get() =>
+        {
+            Some((*min, *max))
+        }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod caps_sweep {
+    use super::*;
+    use std::collections::BTreeMap;
+    fn declaration(count: u32) -> Declarations {
+        Declarations::read(
+            &format!(
+                "{}\ntype 103 destination Dest;",
+                include_str!("../../../../../examples/guide-counter/project.zeno")
+            ),
+            &BTreeMap::from([
+                (108, Leaf::Bool),
+                (
+                    103,
+                    Leaf::Text {
+                        min: count,
+                        max: count,
+                    },
+                ),
+            ]),
+        )
+        .unwrap()
+    }
+    #[test]
+    fn caller_destination_length_reaches_the_declared_text_domain() {
+        let count = crate::loop_input_limits::DEFAULT_FILE_BYTES as u32 + 1;
+        let d = declaration(count);
+        assert_eq!(destination(&d, 103), None);
+        let mut selected = crate::loop_input_limits::current();
+        selected.destination_bytes = std::num::NonZeroU32::new(count).unwrap();
+        let _scope = crate::loop_input_limits::Scope::enter(selected).unwrap();
+        assert_eq!(destination(&d, 103), Some((count, count)));
+    }
+    #[test]
+    #[ignore = "destination intake/allocation cost; no delivery authority"]
+    fn measure_destination_bytes() {
+        let count: u32 = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();
+        let d = declaration(count);
+        let mut selected = crate::loop_input_limits::current();
+        selected.destination_bytes = std::num::NonZeroU32::new(count).unwrap();
+        let _scope = crate::loop_input_limits::Scope::enter(selected).unwrap();
+        let began = std::time::Instant::now();
+        let (min, _) = destination(&d, 103).unwrap();
+        let text = vec![b'a'; min as usize];
+        assert_eq!(text.len(), count as usize);
+        println!(
+            "CAPS_MEASURE {{\"case\":\"destination-byte-allocation-only\",\"bytes\":{count},\"seconds\":{}}}",
+            began.elapsed().as_secs_f64()
+        );
     }
 }
 fn idempotency(r: &Rules, channel: u32) -> u128 {

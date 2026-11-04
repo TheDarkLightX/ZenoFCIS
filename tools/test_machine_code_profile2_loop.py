@@ -10,6 +10,7 @@ import time
 import unittest
 from unittest.mock import patch
 
+from machine_code import model as profile_model
 from machine_code import footprint, model, profile2, session, targets, verify2
 from machine_code.run import main
 
@@ -34,7 +35,7 @@ class Profile2LoopTests(unittest.TestCase):
         return model.read_json(path)
 
     def proposal(self, instructions, target=X86):
-        code = targets.encode_program(target, instructions)
+        code = targets.encode_program(target, instructions, limits=profile_model.BOUNDED_LIMITS)
         path = self.root / "proposal.json"
         path.write_bytes(model.canonical({"schema": "zeno-fcis/machine-proposal/1", "code_hex": code.hex(),
                          "provenance": {"kind": "human", "name": "integration-test", "note": "explicit test proposal"}}))
@@ -196,7 +197,7 @@ class Profile2LoopTests(unittest.TestCase):
         self.assertEqual(result["status"], "checked-candidate", result)
         self.assertEqual(result["cost"]["instructions"], 3)
         incumbent = bytes.fromhex(session.resume(self.directory)["code_hex"])
-        self.assertEqual(incumbent, targets.encode_program(X86, [["xor", "rax", "rax"], ["cmp", "rdi", "rsi"], ["sete", "rax"]]))
+        self.assertEqual(incumbent, targets.encode_program(X86, [["xor", "rax", "rax"], ["cmp", "rdi", "rsi"], ["sete", "rax"]], limits=profile_model.BOUNDED_LIMITS))
 
     def test_emitted_two_result_x86_object_contains_the_checked_text_and_replays(self):
         self.opened("add128-x86.json")

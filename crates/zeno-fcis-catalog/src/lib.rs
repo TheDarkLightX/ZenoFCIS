@@ -717,10 +717,25 @@ impl CatalogManifest {
         effects: Vec<EffectDefinition>,
         channels: Vec<ChannelDefinition>,
     ) -> Result<Self, CatalogError> {
+        Self::try_new_with_definition_limit::<H>(
+            reasons,
+            effects,
+            channels,
+            MAX_CATALOG_DEFINITIONS,
+        )
+    }
+
+    /// Canonicalizes definitions and derives registry commitments and entries.
+    pub fn try_new_with_definition_limit<H: CommitmentHasher>(
+        reasons: Vec<ReasonDefinition>,
+        effects: Vec<EffectDefinition>,
+        channels: Vec<ChannelDefinition>,
+        max_definitions: usize,
+    ) -> Result<Self, CatalogError> {
         validate_hash_algorithm_id(H::ALGORITHM_ID)?;
-        let reasons = normalize_reasons(reasons)?;
-        let effects = normalize_effects(effects)?;
-        let channels = normalize_channels(channels)?;
+        let reasons = normalize_reasons(reasons, max_definitions)?;
+        let effects = normalize_effects(effects, max_definitions)?;
+        let channels = normalize_channels(channels, max_definitions)?;
 
         let precedence_hash = reason_registry_hash::<H>(&reasons)?;
         let effect_registry_hash = definition_registry_hash::<H>(
@@ -1422,8 +1437,9 @@ impl ProjectCatalog {
 
 fn normalize_reasons(
     mut definitions: Vec<ReasonDefinition>,
+    max_definitions: usize,
 ) -> Result<Box<[ReasonDefinition]>, CatalogError> {
-    validate_definition_count(RegistryKind::Reason, definitions.len())?;
+    validate_definition_count(RegistryKind::Reason, definitions.len(), max_definitions)?;
     definitions.sort_by_key(ReasonDefinition::id);
     validate_unique_definitions(
         RegistryKind::Reason,
@@ -1447,8 +1463,9 @@ fn normalize_reasons(
 
 fn normalize_effects(
     mut definitions: Vec<EffectDefinition>,
+    max_definitions: usize,
 ) -> Result<Box<[EffectDefinition]>, CatalogError> {
-    validate_definition_count(RegistryKind::Effect, definitions.len())?;
+    validate_definition_count(RegistryKind::Effect, definitions.len(), max_definitions)?;
     definitions.sort_by_key(EffectDefinition::id);
     validate_unique_definitions(
         RegistryKind::Effect,
@@ -1461,8 +1478,9 @@ fn normalize_effects(
 
 fn normalize_channels(
     mut definitions: Vec<ChannelDefinition>,
+    max_definitions: usize,
 ) -> Result<Box<[ChannelDefinition]>, CatalogError> {
-    validate_definition_count(RegistryKind::Channel, definitions.len())?;
+    validate_definition_count(RegistryKind::Channel, definitions.len(), max_definitions)?;
     definitions.sort_by_key(ChannelDefinition::id);
     validate_unique_definitions(
         RegistryKind::Channel,
@@ -1473,8 +1491,12 @@ fn normalize_channels(
     Ok(definitions.into_boxed_slice())
 }
 
-fn validate_definition_count(kind: RegistryKind, count: usize) -> Result<(), CatalogError> {
-    if count > MAX_CATALOG_DEFINITIONS {
+fn validate_definition_count(
+    kind: RegistryKind,
+    count: usize,
+    max_definitions: usize,
+) -> Result<(), CatalogError> {
+    if max_definitions == 0 || count > max_definitions || u32::try_from(count).is_err() {
         Err(CatalogError::TooManyDefinitions(kind))
     } else {
         Ok(())
@@ -2040,6 +2062,91 @@ mod tests {
                 .unwrap_or_else(|error| panic!("channel: {error}")),
             ],
         )
+    }
+
+    #[test]
+    #[ignore = "scale measurement; run through the shared heavy lock"]
+    fn measure_definition_items() {
+        let count: usize = std::env::var("CAPS_SWEEP_COUNT")
+            .expect("caller count")
+            .parse()
+            .expect("positive count");
+        assert!(count > 0);
+        let began = std::time::Instant::now();
+        let reasons = (0..count)
+            .map(|i| {
+                ReasonDefinition::try_new(
+                    id(u32::try_from(i + 1).unwrap()),
+                    name(&alloc::format!("reason-{i}")),
+                    ReasonDisposition::Reject,
+                    u32::try_from(i).unwrap(),
+                    hash(1),
+                )
+                .unwrap()
+            })
+            .collect::<Vec<_>>();
+        let manifest = CatalogManifest::try_new_with_definition_limit::<TestHasher>(
+            reasons,
+            vec![],
+            vec![],
+            count,
+        )
+        .unwrap();
+        assert_eq!(manifest.reasons.len(), count);
+        println!(
+            "CAPS_MEASURE {{\"case\":\"catalog-definitions\",\"items\":{count},\"seconds\":{}}}",
+            began.elapsed().as_secs_f64()
+        );
+    }
+
+    #[test]
+    fn definition_limit_is_positive_and_can_exceed_the_default() {
+        let (reasons, effects, channels) = definitions();
+        assert!(
+            CatalogManifest::try_new_with_definition_limit::<TestHasher>(
+                reasons.clone(),
+                effects.clone(),
+                channels.clone(),
+                0
+            )
+            .is_err()
+        );
+        let old = CatalogManifest::try_new::<TestHasher>(
+            reasons.clone(),
+            effects.clone(),
+            channels.clone(),
+        )
+        .unwrap();
+        let explicit = CatalogManifest::try_new_with_definition_limit::<TestHasher>(
+            reasons,
+            effects,
+            channels,
+            MAX_CATALOG_DEFINITIONS,
+        )
+        .unwrap();
+        assert_eq!(old.canonical_bytes(), explicit.canonical_bytes());
+        let reasons = (0..=MAX_CATALOG_DEFINITIONS)
+            .map(|i| {
+                ReasonDefinition::try_new(
+                    id(u32::try_from(i + 1).unwrap()),
+                    name(&alloc::format!("reason-{i}")),
+                    ReasonDisposition::Reject,
+                    u32::try_from(i).unwrap(),
+                    hash(1),
+                )
+                .unwrap()
+            })
+            .collect::<Vec<_>>();
+        assert!(CatalogManifest::try_new::<TestHasher>(reasons.clone(), vec![], vec![]).is_err());
+        assert!(
+            CatalogManifest::try_new_with_definition_limit::<TestHasher>(
+                reasons,
+                vec![],
+                vec![],
+                MAX_CATALOG_DEFINITIONS + 1
+            )
+            .is_ok()
+        );
     }
 
     fn manifest() -> CatalogManifest {

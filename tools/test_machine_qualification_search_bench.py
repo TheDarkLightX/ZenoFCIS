@@ -8,6 +8,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from machine_code import model as profile_model
 from machine_qualification import search_bench as bench
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -89,7 +90,7 @@ class Comparison(unittest.TestCase):
                    "objective": "instructions"}
         costs = []
         for body in (one, two):
-            result = verify2.check(problem, encode_program(problem["target"], body))
+            result = verify2.check(problem, encode_program(problem["target"], body, limits=profile_model.limits(problem)))
             self.assertEqual(result["status"], "equivalent")
             costs.append(result["cost"])
         self.assertEqual(costs, [{"bytes": 11, "instructions": 1}, {"bytes": 8, "instructions": 2}])

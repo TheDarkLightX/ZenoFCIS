@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from machine_code import model as profile_model
 from machine_code import model, second_solver, verify2
 from machine_code.targets import encode_program
 
@@ -29,7 +30,7 @@ class SecondSolverTests(unittest.TestCase):
 
     def test_a_counterexample_passes_through_without_the_second_solver(self):
         problem, _ = self.kernel("add64-x86.json")
-        verdict = second_solver.confirm(problem, encode_program(problem["target"], [["mov", "rax", "rdi"]]),
+        verdict = second_solver.confirm(problem, encode_program(problem["target"], [["mov", "rax", "rdi"]], limits=profile_model.limits(problem)),
                                         Path(CVC5))
         self.assertEqual(verdict["status"], "counterexample")
         self.assertNotIn("answer", verdict["second_solver"])

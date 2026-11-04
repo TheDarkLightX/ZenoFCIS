@@ -10,6 +10,8 @@ from the stack; that assumption is part of the scope, not checked.
 
 from __future__ import annotations
 
+from .profile_bounds import MAX_INSTRUCTION_ITEMS, MAX_GRAMMAR_TOKEN_CHARS, MAX_SHORT_NAME_CHARS
+
 import json
 import re
 
@@ -27,7 +29,9 @@ ARGUMENTS = {TARGETS[0]: ("rdi", "rsi", "rdx", "rcx", "r8", "r9"), TARGETS[1]: (
 RESULTS = {TARGETS[0]: ("rax", "rdx"), TARGETS[1]: ("a0", "a1")}
 ACCESS = ("read-only", "read-write")
 MAX_WORDS = 16
-NAME = re.compile(r"[a-z][a-z0-9_]{0,15}")
+# Profile 3 registers at most four region bases in its original calling contract.
+MAX_REGIONS = 4
+NAME = re.compile(rf"[a-z][a-z0-9_]{{0,{MAX_SHORT_NAME_CHARS - 1}}}")
 FIELDS = {"schema", "target", "inputs", "regions", "outputs", "memory", "grammar", "max_instructions", "objective"}
 
 
@@ -61,7 +65,7 @@ def _lift(expr, regions: dict, depth=0, deepest=MAX_EXPRESSION_DEPTH):
 
 def _regions(problem: dict) -> dict:
     regions = problem["regions"]
-    if not isinstance(regions, list) or not 1 <= len(regions) <= 4:
+    if not isinstance(regions, list) or not 1 <= len(regions) <= MAX_REGIONS:
         raise ValueError("profile3 declares one to four regions")
     seen, bases = set(), set()
     for region in regions:
@@ -99,13 +103,13 @@ def validate_problem(problem: dict) -> dict:
     require_grammar_size(problem, "grammar holds at most32 arrays of at most5 string or integer atoms")
     grammar = problem["grammar"]
     if any(
-            not isinstance(item, list) or not 1 <= len(item) <= 5 or any(type(v) not in (str, int) for v in item)
-            or any(isinstance(v, str) and len(v) > 32 for v in item) for item in grammar):
+            not isinstance(item, list) or not 1 <= len(item) <= MAX_INSTRUCTION_ITEMS or any(type(v) not in (str, int) for v in item)
+            or any(isinstance(v, str) and len(v) > MAX_GRAMMAR_TOKEN_CHARS for v in item) for item in grammar):
         raise ValueError("grammar entries are short arrays of short string or integer atoms" if bound.budget
                          else "grammar holds at most32 arrays of at most5 string or integer atoms")
     outputs, memory = problem["outputs"], problem["memory"]
     writable = {r["name"] for r in problem["regions"] if r["access"] == "read-write"}
-    if not isinstance(outputs, list) or len(outputs) > 2:
+    if not isinstance(outputs, list) or len(outputs) > profile2.MAX_OUTPUTS:
         raise ValueError("profile3 declares zero to two result expressions")
     if not isinstance(memory, dict) or set(memory) != writable:
         raise ValueError("memory gives the final contents of exactly the read-write regions")

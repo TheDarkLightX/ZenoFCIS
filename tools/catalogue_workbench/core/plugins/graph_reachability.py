@@ -12,6 +12,20 @@ from ..strict import Refusal
 GOAL = 'graph-reachability'
 
 @dataclass(frozen=True)
+class Limits:
+    """Interactive preprocessing costs; no ISA, theorem or receipt width."""
+    vertices: int = 512  # Default quadratic closure allowance; callers may select another algorithm/budget.
+    edges: int = 262144  # Default adjacency intake, independently selectable for multigraphs.
+    queries: int = 65536  # Default ordered answer workload, not a query-slot type width.
+
+    def __post_init__(self):
+        for name in ('vertices', 'edges', 'queries'):
+            if type(getattr(self, name)) is not int or getattr(self, name) < 1:
+                raise Refusal('Graph ' + name + ' allowance must be a positive integer')
+
+DEFAULT_LIMITS = Limits()
+
+@dataclass(frozen=True)
 class Operator:
     id: str
     input_type: str
@@ -62,14 +76,16 @@ class Meter:
         d[operation] = d.get(operation, 0) + amount
 
 
-def _validate(case, meter):
+def _validate(case, meter, limits):
+    if not isinstance(limits, Limits):
+        raise Refusal('Graph limits must be an immutable Limits value')
     if type(case) is not dict or set(case) != {'n', 'edges', 'queries'}:
         raise Refusal('Graph case must contain exactly n, edges, queries')
     n = case['n']
-    if type(n) is not int or not 0 <= n <= 512:
-        raise Refusal('Graph vertex count must be an integer in [0,512]')
+    if type(n) is not int or not 0 <= n <= limits.vertices:
+        raise Refusal('Graph vertex count exceeds its selected allowance')
     edges, queries = case['edges'], case['queries']
-    if type(edges) is not list or type(queries) is not list or len(edges) > 262144 or len(queries) > 65536:
+    if type(edges) is not list or type(queries) is not list or len(edges) > limits.edges or len(queries) > limits.queries:
         raise Refusal('Graph edges and queries must be bounded lists')
     meter.add('validation', 'schema_checks')
     for name, pairs in (('edges', edges), ('queries', queries)):
@@ -276,9 +292,9 @@ def plans():
     return found
 
 
-def evaluate_with_counts(steps, case):
+def evaluate_with_counts(steps, case, *, limits=DEFAULT_LIMITS):
     meter = Meter()
-    state = _validate(case, meter)
+    state = _validate(case, meter, limits)
     typ = 'graph_queries'
     if type(steps) not in (list, tuple) or len(steps) > 5:
         raise Refusal('Expected a bounded graph composition')
@@ -309,13 +325,13 @@ def evaluate_with_counts(steps, case):
     return state, meter.counts
 
 
-def evaluate(steps, case):
-    return evaluate_with_counts(steps, case)[0]
+def evaluate(steps, case, *, limits=DEFAULT_LIMITS):
+    return evaluate_with_counts(steps, case, limits=limits)[0]
 
 
-def reference(case):
+def reference(case, *, limits=DEFAULT_LIMITS):
     """Independent BFS per source, using input edge pairs (not candidate states)."""
-    raw = _validate(case, Meter())
+    raw = _validate(case, Meter(), limits)
     n, edges, queries = raw
     answer = []
     for source, target in queries:

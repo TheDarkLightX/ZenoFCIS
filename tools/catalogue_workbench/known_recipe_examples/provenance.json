@@ -1,7 +1,7 @@
 {
   "schema": "zenofcis-known-example-provenance/1",
   "authority": "none",
-  "copies": "byte-identical own-code reviewed packet sources; no book text",
+  "copies": "Original own-code reviewed packet sources; three generated caps-sweep adaptations recorded below; no book text",
   "sources": {
     "common": {
       "path": "sources/common.py",
@@ -61,17 +61,17 @@
     "zero_one": {
       "path": "sources/zero_one.py",
       "origin": "frontier/palette-search/results/dot-known-zero-one-bfs/candidate.py",
-      "sha256": "e6500862ba82d0210e8d2034f12e9e0080af536022875a68ea28b52f9f34fd50"
+      "sha256": "00c8fb786042e8442e194dfefc0b1026e0ea3bcc3cb031dcb31690977da2aefe"
     },
     "scc": {
       "path": "sources/scc.py",
       "origin": "frontier/palette-search/results/dot-known-scc/candidate.py",
-      "sha256": "e33b270d0166cbc0b22b9d504d3307558dc141b970a7edb88d97dd20ec4a051b"
+      "sha256": "b5a321af07ad01093f4f232eb07c46e731aaec876d7bdb8cf5a1521f269f1c9c"
     },
     "bellman": {
       "path": "sources/bellman.py",
       "origin": "frontier/palette-search/results/dot-known-bellman-ford/candidate.py",
-      "sha256": "e12842240d1b7544d9a7c408ef55c1dcb8316fea8c370a1203a995a0beb15d26"
+      "sha256": "4598387d1ad17d04a0253b534d7c6ffdf0827c61e371995fe43cf5a22568df99"
     },
     "persistent": {
       "path": "sources/persistent.py",
@@ -480,5 +480,19 @@
       "scope": "Historical bounded evidence; no automatic whole-program, machine, or runtime admission.",
       "requires_status": "source-excerpt"
     }
-  ]
+  ],
+  "adaptations": {
+    "bellman": {
+      "origin_sha256": "e12842240d1b7544d9a7c408ef55c1dcb8316fea8c370a1203a995a0beb15d26",
+      "change": "Generated caps-sweep adaptation: positive keyword max_edges; original default and fixed reviewed fixture preserved."
+    },
+    "zero_one": {
+      "origin_sha256": "e6500862ba82d0210e8d2034f12e9e0080af536022875a68ea28b52f9f34fd50",
+      "change": "Generated caps-sweep adaptation: positive keyword max_edges; original default and fixed reviewed fixture preserved."
+    },
+    "scc": {
+      "origin_sha256": "e33b270d0166cbc0b22b9d504d3307558dc141b970a7edb88d97dd20ec4a051b",
+      "change": "Generated caps-sweep adaptation: positive keyword max_edges; original default and fixed reviewed fixture preserved."
+    }
+  }
 }

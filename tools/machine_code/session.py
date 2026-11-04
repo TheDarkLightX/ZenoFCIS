@@ -6,6 +6,10 @@ equivalence. These development receipts grant no runtime or release authority.
 
 from __future__ import annotations
 
+from .profile_bounds import WORD_BITS, WORD_SHIFT_MAX
+
+from .costs import VALUES as COSTS
+
 from contextlib import contextmanager
 import hashlib
 from itertools import islice, product
@@ -24,14 +28,14 @@ from .model import (SCHEMA as SCHEMA1, BOUNDED_LIMITS, MASK, MAX_BODY_INSTRUCTIO
                     validate_problem)
 from .targets import assembly_source, elf_object, encode_instruction, encode_program
 
-MAX_EVENTS = 256
+MAX_EVENTS = COSTS["SESSION_EVENTS"]
 # Bytes in a whole session as `_load` counts them, every file included. Chosen in 2.7 with no recorded reason. A
 # submission is refused before any file is written, and before its solver runs, unless the session has room for it
 # (`_session_room`), so a full session refuses new candidates but still resumes, emits and packs. At the budget
 # profiles' bound an event can take about 68 KB (an x86 kernel of 1,024 ten-byte instructions: proposal 20,629 B,
 # receipt 36,468 B, code 10,241 B), and a session of such events held 121 of them (measured in 2.8), not MAX_EVENTS.
-MAX_SESSION_BYTES = 8 << 20
-MAX_LEDGER_BYTES = 2 << 20
+MAX_SESSION_BYTES = COSTS["SESSION_BYTES"]
+MAX_LEDGER_BYTES = COSTS["LEDGER_BYTES"]
 # Bytes of the lock file at its longest: it holds the holder's decimal process ID, and `_load` counts it, so the room
 # check counts the longest ID a 64-bit platform can report, not the current holder's.
 MAX_LOCK_BYTES = len(str((1 << 64) - 1))
@@ -39,17 +43,19 @@ MAX_LOCK_BYTES = len(str((1 << 64) - 1))
 # states; when there are more, the most recent are kept (`_retain`). This is the default of search's `retained`
 # argument, adjustable by the caller (a caller-adjustable cost, model.py): it bounds filtering work and changes only
 # how many candidates reach the checker, never a verdict. It is the 2.7 value; no measurement favours another.
-RETAINED_COUNTEREXAMPLES = 64
+RETAINED_COUNTEREXAMPLES = COSTS["RETAINED_COUNTEREXAMPLES"]
 SIDECARS = {"exclusions.json", "examples.json", "rewrites.json"}  # advisory data; never an accepted program or receipt
 EXAMPLE_SCHEMA = "zeno-fcis/machine-examples/1"
-EXAMPLE_BYTES = 256 << 10
+EXAMPLE_BYTES = COSTS["EXAMPLE_BYTES"]
+# The event ledger's hash chain starts from an all-zero SHA-256 digest in hex.
+GENESIS = "0" * (2 * hashlib.sha256().digest_size)
 # Called with (code, verification) after every check this process records; set only by the portfolio in its worker
 # processes, so that each checked program is reported when it is checked.
 CHECKED = None
 ASSURANCE = "SMT check under the registered ISA model, not a kernel proof or deployment grant"
 
 
-def _cost(cost, bound=BOUNDED_LIMITS):
+def _cost(cost, bound):
     """A receipt or artifact cost within the problem profile's limits (`model.limits`)."""
     if not isinstance(cost, dict) or set(cost) != {"bytes", "instructions"}:
         raise ValueError("invalid receipt or artifact cost")
@@ -61,7 +67,7 @@ def _cost(cost, bound=BOUNDED_LIMITS):
         raise ValueError("receipt cost outside the profile's bounds")
 
 
-def _receipt(receipt, bound=BOUNDED_LIMITS):
+def _receipt(receipt, bound):
     fields = {"schema", "authority", "problem_sha256", "code_sha256", "identity", "verification", "assurance"}
     if (not isinstance(receipt, dict) or set(receipt) != fields
             or receipt["schema"] != "zeno-fcis/machine-receipt/1" or receipt["authority"] != "none"
@@ -184,7 +190,7 @@ def _replace(path: Path, value, limit=MAX_SESSION_BYTES):
             os.unlink(name)
 
 
-def _code(path: Path, bound=BOUNDED_LIMITS) -> bytes:
+def _code(path: Path, bound) -> bytes:
     """Kernel bytes within the problem profile's code-byte limit (`model.limits`)."""
     limit = bound.code_bytes
     if path.is_symlink() or not path.is_file() or not 1 <= path.stat().st_size <= limit:
@@ -262,7 +268,7 @@ def _load(directory: Path):
         raise ValueError("session ledger grew beyond its byte limit")
     if raw and not raw.endswith(b"\n"):
         raise ValueError("incomplete session event")
-    events = []; previous = "0" * 64
+    events = []; previous = GENESIS
     expected_files = {"problem.json", "session.json", "events.jsonl", "lock"} | SIDECARS
     for sequence, line in enumerate(raw.splitlines(), 1):
         if len(line) > MAX_JSON_BYTES or sequence > MAX_EVENTS:
@@ -323,7 +329,7 @@ def _best(directory, problem, events):
     return min(accepted, key=lambda row: row[0]) if accepted else None
 
 
-def _proposal(value, bound=BOUNDED_LIMITS):
+def _proposal(value, bound):
     if not isinstance(value, dict) or set(value) != {"schema", "code_hex", "provenance"}:
         raise ValueError("proposal fields differ from the closed version1 schema")
     if value["schema"] != "zeno-fcis/machine-proposal/1":
@@ -336,8 +342,8 @@ def _proposal(value, bound=BOUNDED_LIMITS):
     origin = value["provenance"]
     if (not isinstance(origin, dict) or set(origin) != {"kind", "name", "note"}
             or origin["kind"] not in ("llm", "human", "local-search")
-            or not isinstance(origin["name"], str) or not 1 <= len(origin["name"]) <= 128
-            or not isinstance(origin["note"], str) or len(origin["note"]) > 1024):
+            or not isinstance(origin["name"], str) or not 1 <= len(origin["name"]) <= COSTS["PROVENANCE_NAME_CHARS"]
+            or not isinstance(origin["note"], str) or len(origin["note"]) > COSTS["PROVENANCE_NOTE_CHARS"]):
         raise ValueError("proposal provenance must be bounded descriptive data")
     return bytes.fromhex(code_hex)
 
@@ -369,7 +375,7 @@ def _record(directory, problem, manifest, events, proposal, timeout_ms):
     sequence = len(events) + 1; prefix = f"{sequence:04d}"
     receipt_bytes = canonical(receipt) + b"\n"
     event = {"schema": "zeno-fcis/machine-event/1", "sequence": sequence,
-             "previous": events[-1]["hash"] if events else "0" * 64,
+             "previous": events[-1]["hash"] if events else GENESIS,
              "proposal_sha256": digest(proposal_bytes), "code_sha256": digest(code),
              "receipt_sha256": digest(receipt_bytes), "status": verification["status"]}
     event["hash"] = digest(canonical(event))
@@ -410,7 +416,7 @@ def _declared(directory: Path):
         return None
 
 
-def submit(directory: Path, proposal_path: Path, timeout_ms=1000) -> dict:
+def submit(directory: Path, proposal_path: Path, timeout_ms=COSTS["SOLVER_MS"]) -> dict:
     _solver_ms(timeout_ms, "candidate", _declared(directory))
     proposal = _read(proposal_path, _declared(directory))
     with _locked(directory):
@@ -419,7 +425,7 @@ def submit(directory: Path, proposal_path: Path, timeout_ms=1000) -> dict:
         return _record(directory, problem, manifest, events, proposal, timeout_ms)
 
 
-def resume(directory: Path, timeout_ms=1000) -> dict:
+def resume(directory: Path, timeout_ms=COSTS["SOLVER_MS"]) -> dict:
     _solver_ms(timeout_ms, "resume", _declared(directory))
     problem, _, events = _load(directory)
     _solver_ms(timeout_ms, "resume", problem)
@@ -440,7 +446,7 @@ def resume(directory: Path, timeout_ms=1000) -> dict:
 def packet(directory: Path) -> dict:
     problem, manifest, events = _load(directory)
     feedback = []
-    for event in events[-8:]:
+    for event in events[-COSTS["FEEDBACK_EVENTS"]:]:
         receipt = _read(directory / f"{event['sequence']:04d}.receipt.json", problem)
         row = {"sequence": event["sequence"], "verification": receipt["verification"]}
         if receipt["verification"].get("status") == "counterexample" and is_v4(problem):
@@ -469,7 +475,7 @@ def _memory_seeds(problem):
                                            for i in range(r["words"])) for j, r in enumerate(problem["regions"])}
     pointers = tuple(0x10000 * (j + 1) for j in range(len(bases)))
     rows = [(lambda k: 0, lambda k: 0), (lambda k: 1, lambda k: k + 1), (lambda k: MASK, lambda k: MASK),
-            (lambda k: (1 << 63) - k, lambda k: 1 << (63 - k)), (pattern, lambda k: pattern(k + 7))]
+            (lambda k: (1 << WORD_SHIFT_MAX) - k, lambda k: 1 << (WORD_SHIFT_MAX - k)), (pattern, lambda k: pattern(k + 7))]
     seeds = [(tuple(value(i) for i in range(len(inputs))), pointers, {}, {}, words(fill)) for value, fill in rows]
     from .verify3 import FLAGS, X86, _layout
     x86 = problem["target"] == X86
@@ -484,10 +490,10 @@ def _seeds(problem):
         return _memory_seeds(problem)
     if family(problem) != profile2.SCHEMA:
         return [((x, y), {}, None) for x, y in
-                ((0, 0), (1, 0), (0, 1), (MASK, 1), (MASK, MASK), (1 << 63, (1 << 63) - 1))]
+                ((0, 0), (1, 0), (0, 1), (MASK, 1), (MASK, MASK), (1 << WORD_SHIFT_MAX, (1 << WORD_SHIFT_MAX) - 1))]
     count = len(problem["inputs"])
-    rows = [[0] * count, [1] + [0] * (count - 1), [MASK] * count, [MASK, 1] * 3, [1 << 63, (1 << 63) - 1] * 3,
-            [(1 << 63) - 1, 1 << 63] * 3, [(0x9E3779B97F4A7C15 * (i + 1)) & MASK for i in range(count)]]
+    rows = [[0] * count, [1] + [0] * (count - 1), [MASK] * count, [MASK, 1] * 3, [1 << WORD_SHIFT_MAX, (1 << WORD_SHIFT_MAX) - 1] * 3,
+            [(1 << WORD_SHIFT_MAX) - 1, 1 << WORD_SHIFT_MAX] * 3, [(0x9E3779B97F4A7C15 * (i + 1)) & MASK for i in range(count)]]
     x86 = problem["target"] == profile2.TARGETS[0]
     seeds = [(tuple(row[:count]), {}, {} if x86 else None) for row in rows]
     from .verify2 import ARGUMENTS, FLAGS, REGISTERS
@@ -512,7 +518,7 @@ def _packed_seeds(problem):
     results = verify2.RESULTS[target][:len(problem["outputs"]) if family(problem) == profile2.SCHEMA else 1]
     participating = set(arguments) | set(results)
     for form in problem["grammar"]:
-        ins = verify2.decode(target, encode_program(problem["target"], [form]))[0]
+        ins = verify2.decode(target, encode_program(problem["target"], [form], limits=limits(problem)), limits=verify2.limits_for(problem["schema"]))[0]
         op, operands = ins.op, ins.operands
         if x86:
             lane_wise = (op in ("and", "or", "xor", "mov") and
@@ -526,12 +532,12 @@ def _packed_seeds(problem):
             return None
         participating.update(v for v in operands if type(v) is str and v in verify2.REGISTERS[target])
     names = sorted(participating)
-    if -(-(1 << len(names)) // 64) > len(_seeds(problem)):
+    if -(-(1 << len(names)) // WORD_BITS) > len(_seeds(problem)):
         return None  # packing would need more examples than the default seeds, and each one widens every query
     examples = []
-    for start in range(0, 1 << len(names), 64):
+    for start in range(0, 1 << len(names), WORD_BITS):
         words = {name: sum((((start + lane) >> bit) & 1) << lane
-                           for lane in range(min(64, (1 << len(names)) - start)))
+                           for lane in range(min(WORD_BITS, (1 << len(names)) - start)))
                  for bit, name in enumerate(names)}
         examples.append((tuple(words[n] for n in arguments),
                          {n: v for n, v in words.items() if n not in arguments}, {} if x86 else None))
@@ -587,7 +593,7 @@ def _agrees(problem, code, witness):
             return False
         try:
             actual = run_concrete(problem["target"], code, {"x": arguments[0], "y": arguments[1]}, initial,
-                                  limits_for(problem["schema"]))
+                                  limits=limits_for(problem["schema"]))
         except ValueError:
             return True
         return actual == evaluate(problem["expression"], *arguments)
@@ -723,15 +729,15 @@ def _witness(problem, verification):
             verification.get("initial_flags"))
 
 
-def search(directory: Path, max_candidates=10_000, max_checks=64, deadline_ms=5000, timeout_ms=500, prune=True,
+def search(directory: Path, max_candidates=COSTS["CANDIDATES"], max_checks=COSTS["CHECKS"], deadline_ms=COSTS["SEARCH_DEADLINE_MS"], timeout_ms=COSTS["SEARCH_SOLVER_MS"], prune=True,
            retained=None):
     """Length-ordered enumeration; `prune` skips only candidates footprint.py shows are never needed."""
     positive(max_candidates, "candidate budget")
     positive(max_checks, "checker budget")
     positive(deadline_ms, "deadline")
     _solver_ms(timeout_ms, "search", None)
-    if retained is not None and (type(retained) is not int or retained < 0):
-        raise ValueError("retained counterexamples must be a non-negative integer")
+    if retained is not None:
+        positive(retained, "retained counterexamples")
     began = time.monotonic(); proposed = 0; checks = 0; filtered = 0; pruned = 0; stopped = "grammar-exhausted"
     unresolved = 0
     verdicts = []; current_checks = {}
@@ -759,7 +765,7 @@ def search(directory: Path, max_candidates=10_000, max_checks=64, deadline_ms=50
             current_checks[code] = fresh
             bound = _rank(problem, fresh, code)
         grammar = _grammar(problem)
-        terminal = encode_program(problem["target"], [])
+        terminal = encode_program(problem["target"], [], limits=limits(problem))
         pruner = footprint.Pruner(problem, grammar) if prune else None
         skipped = {}
         expired = lambda: time.monotonic() - began >= deadline_ms / 1000
@@ -870,7 +876,7 @@ def _joinable(prints, first, second, result):
     return not written & exposed
 
 
-def split_search(directory: Path, max_candidates=10_000, max_checks=64, deadline_ms=5000, timeout_ms=500):
+def split_search(directory: Path, max_candidates=COSTS["CANDIDATES"], max_checks=COSTS["CHECKS"], deadline_ms=COSTS["SEARCH_DEADLINE_MS"], timeout_ms=COSTS["SEARCH_SOLVER_MS"]):
     """Two-result problems: find each result alone, join two parts that cannot interfere, and check the join.
 
     Each part is enumerated with the exact pruning, observing only its own result register, and filtered on the
@@ -895,7 +901,7 @@ def split_search(directory: Path, max_candidates=10_000, max_checks=64, deadline
         from .verify2 import RESULTS
         results = RESULTS[problem["target"]][:2]
         grammar = _grammar(problem)
-        terminal = encode_program(problem["target"], [])
+        terminal = encode_program(problem["target"], [], limits=limits(problem))
         seed_states, witnesses = _filters(directory, problem, events)
         limit = problem["max_instructions"]
         expired = lambda: time.monotonic() - began >= deadline_ms / 1000
@@ -969,7 +975,7 @@ def split_search(directory: Path, max_candidates=10_000, max_checks=64, deadline
                 "elapsed_seconds": time.monotonic() - began, "global_optimality": False, "authority": "none"}
 
 
-def emit(directory: Path, output: Path, timeout_ms=1000):
+def emit(directory: Path, output: Path, timeout_ms=COSTS["SOLVER_MS"]):
     with _locked(directory):
         problem, manifest, events = _load(directory)
         replayed = resume(directory, timeout_ms)
@@ -994,7 +1000,7 @@ def emit(directory: Path, output: Path, timeout_ms=1000):
         return result
 
 
-def replay_artifact(directory: Path, timeout_ms=1000):
+def replay_artifact(directory: Path, timeout_ms=COSTS["SOLVER_MS"]):
     declared = _declared(directory) if not directory.is_symlink() and directory.is_dir() else None
     bound = limits(declared) if isinstance(declared, dict) else BOUNDED_LIMITS  # rechecked once validated below
     limit = bound.file_bytes

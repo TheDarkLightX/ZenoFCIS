@@ -15,7 +15,8 @@
     "assuming exit zero means every rule is right"
   ],
   "inputs": [
-    "--contract: directory with project.zeno and v2/policy.json. --rule: zeno-fcis/loop-rules/1 with rules[] using id, where, class (Accept/Reject/CommittedFailure), reason and optional sets (successor formulas). Reject/failure rules require a known reason. --answers optionally supplies zeno-fcis/loop-answers/1. Each --rule/--answers JSON document is at most 65,536 bytes."
+    "With the default caller allowances: --contract: directory with project.zeno and v2/policy.json. --rule: zeno-fcis/loop-rules/1 with rules[] using id, where, class (Accept/Reject/CommittedFailure), reason and optional sets (successor formulas). Reject/failure rules require a known reason. --answers optionally supplies zeno-fcis/loop-answers/1. Each --rule/--answers JSON document is at most 65,536 bytes.",
+    "Positive --door-document-bytes, --door-program-bytes and --door-max-tuples select preparation costs; pipeline --max-tuples selects its full-domain check allowance. Knowledge text uses --auxiliary-file-bytes. Canonical program, containment and work profiles still apply."
   ],
   "outputs": [
     "stdout zeno-fcis/loop-doors/2, door=teach-back, authority=none, status=judged and detail.rules/detail.summary. Rules include verdicts, exceptions/missing regions, reachable-state coverage and optional required/open/forbidden counts. No files, sessions, attempts or equivalence receipts are produced.",
@@ -35,11 +36,13 @@
     "inconclusive/out-of-scope": "Exit 2; required/open/forbidden analysis can also be omitted with summary.required.not_computed."
   },
   "limits": {
-    "document_bytes": 65536,
-    "core_tuples": 131072,
     "admissibility_checks": 4000000,
     "search_stage_ms": 5000,
-    "invocation_ms": 22000
+    "invocation_ms": 22000,
+    "document_bytes_default": 65536,
+    "document_bytes_option": "--door-document-bytes",
+    "core_tuples_default": 131072,
+    "core_tuple_option": "--door-max-tuples"
   },
   "refusals": {
     "rule syntax": "Use the supported fields/formulas; preserve precedence in where.",
@@ -69,11 +72,11 @@
   "sources": {
     "synopsis": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-cli/src/loop_judges.rs",
     "engine": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-cli/src/loop_judges.rs",
-    "inputs": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-cli/src/loop_judges.rs",
+    "inputs": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-cli/src/loop_judges.rs; crates/zeno-fcis-cli/src/loop_input_limits.rs",
     "outputs": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-cli/src/loop_judges.rs",
     "exit_codes": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-cli/src/loop_judges.rs",
     "verdicts": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-cli/src/loop_judges.rs",
-    "limits": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-cli/src/loop_judges.rs",
+    "limits": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-cli/src/loop_judges.rs; crates/zeno-fcis-cli/src/loop_input_limits.rs",
     "refusals": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-cli/src/loop_judges.rs"
   },
   "commands": [
@@ -95,7 +98,7 @@ changing laws; equivalence receipts; assuming exit zero means every rule is righ
 
 ## Inputs
 
---contract: directory with project.zeno and v2/policy.json. --rule: zeno-fcis/loop-rules/1 with rules[] using id, where, class (Accept/Reject/CommittedFailure), reason and optional sets (successor formulas). Reject/failure rules require a known reason. --answers optionally supplies zeno-fcis/loop-answers/1. Each --rule/--answers JSON document is at most 65,536 bytes.
+With the default caller allowances: --contract: directory with project.zeno and v2/policy.json. --rule: zeno-fcis/loop-rules/1 with rules[] using id, where, class (Accept/Reject/CommittedFailure), reason and optional sets (successor formulas). Reject/failure rules require a known reason. --answers optionally supplies zeno-fcis/loop-answers/1. Each --rule/--answers JSON document is at most 65,536 bytes.
 
 Engine: Door evaluator compares restated rules with the core on all declared inputs and reachable states, with optional requirement-admissibility analysis.
 
@@ -141,9 +144,11 @@ Outputs: stdout zeno-fcis/loop-doors/2, door=teach-back, authority=none, status=
 
 ## Cost
 
+Positive --door-document-bytes, --door-program-bytes and --door-max-tuples select preparation costs; pipeline --max-tuples selects its full-domain check allowance. Knowledge text uses --auxiliary-file-bytes. Canonical program, containment and work profiles still apply.
+
 Read reported work reservations and scope; these are not total CPU-time measurements.
 
-Limits: {"admissibility_checks": 4000000, "core_tuples": 131072, "document_bytes": 65536, "invocation_ms": 22000, "search_stage_ms": 5000}
+Limits: {"admissibility_checks": 4000000, "core_tuple_option": "--door-max-tuples", "core_tuples_default": 131072, "document_bytes_default": 65536, "document_bytes_option": "--door-document-bytes", "invocation_ms": 22000, "search_stage_ms": 5000}
 
 ## Coordinate
 

@@ -35,6 +35,7 @@ mod knowledge_replay;
 mod knowledge_store;
 mod knowledge_workflow;
 mod loop_command;
+mod loop_input_limits;
 mod loop_knowledge;
 mod loop_proposers;
 mod neural_loop;
@@ -158,6 +159,8 @@ claim 501 unbounded_state_reflexivity lean unbounded = always atom(pre.100 == po
     disable_help_subcommand = true
 )]
 struct Cli {
+    #[command(flatten)]
+    door_limits: loop_input_limits::InputLimits,
     /// Backend override; otherwise ZENO_FCIS_CONTAINMENT_BACKEND, then auto (finite data only).
     #[arg(long, global = true, value_enum)]
     containment_backend: Option<containment_policy::Backend>,
@@ -514,6 +517,13 @@ fn execute() -> u8 {
         .and_then(|matches| Cli::from_arg_matches(&matches))
     {
         Ok(cli) => {
+            let _door_limits = match loop_input_limits::Scope::enter(cli.door_limits) {
+                Ok(scope) => scope,
+                Err(reason) => {
+                    eprintln!("{reason}");
+                    return 64;
+                }
+            };
             if let Command::Commons { args } = &cli.command {
                 return run_commons(args);
             }

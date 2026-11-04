@@ -15,6 +15,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+from machine_code import model as profile_model
 from machine_code import library, model, profile2, profile3, realize, session, targets, verify, verify2, verify3
 from machine_code.run import main
 
@@ -198,7 +199,7 @@ class SeventeenInstructions(unittest.TestCase):
                     old = checker.check(problem, code, 10_000)
                     self.assertEqual(old, {"status": "refused", "reason": "TooManyBodyInstructions"})
                     with self.assertRaisesRegex(ValueError, "^TooManyBodyInstructions$"):
-                        checker.decode(target, code)
+                        checker.decode(target, code, checker.limits_for(problem["schema"]))
                     new = budget(problem, 17)
                     result = checker.check(new, code, 10_000)
                     self.assertEqual(result["status"], "equivalent", result)
@@ -215,7 +216,7 @@ class SeventeenInstructions(unittest.TestCase):
             for target in names:
                 with self.subTest(target=target):
                     problem, program = kernel(base, target, 16)
-                    code = targets.encode_program(target, program)
+                    code = targets.encode_program(target, program, limits=profile_model.BOUNDED_LIMITS)
                     result = session._checker(problem).check(problem, code, 10_000)
                     self.assertEqual(result["status"], "equivalent")
                     self.assertNotIn("profile", result["scope"], "profiles 1-3 receipts keep their exact fields")
@@ -239,7 +240,7 @@ class HardBounds(unittest.TestCase):
                     self.assertEqual(result["status"], "equivalent", result)
                     self.assertEqual(result["cost"]["instructions"], H)
                     step = program[-2] if base == profile3.SCHEMA else program[-1]
-                    over = code[:-len(targets.encode_program(target, []))] + targets.encode_program(
+                    over = code[:-len(targets.encode_program(target, [], limits=profile_model.BOUNDED_LIMITS))] + targets.encode_program(
                         target, [step], model.BUDGET_LIMITS)
                     self.assertEqual(checker.check(problem, over, 60_000),
                                      {"status": "refused", "reason": "TooManyBodyInstructions"})
@@ -250,7 +251,7 @@ class HardBounds(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "body-instruction bound"):
                         session._validated(dict(problem, max_instructions=H + 1))
                     nop = b"\x90" if target.startswith("x86_64") else bytes.fromhex("13000000")
-                    padded = nop * (model.BUDGET_MAX_CODE_BYTES // len(nop)) + targets.encode_program(target, [])
+                    padded = nop * (model.BUDGET_MAX_CODE_BYTES // len(nop)) + targets.encode_program(target, [], limits=profile_model.BOUNDED_LIMITS)
                     self.assertEqual(checker.check(problem, padded, 60_000),
                                      {"status": "refused", "reason": "CodeBytesOutsideProfileBound"})
 
@@ -424,7 +425,7 @@ class Sessions(unittest.TestCase):
         session.open_session(self.root / "problem.json", self.root / "session")
         (self.root / "proposal.json").write_bytes(model.canonical({
             "schema": "zeno-fcis/machine-proposal/1",
-            "code_hex": targets.encode_program(problem["target"], program).hex(),
+            "code_hex": targets.encode_program(problem["target"], program, limits=profile_model.limits(problem)).hex(),
             "provenance": {"kind": "human", "name": "budget-test", "note": "16-instruction kernel"}}))
         with self.assertRaisesRegex(ValueError, "^solver timeout must be a positive integer$"):
             session.submit(self.root / "session", self.root / "proposal.json", 0)

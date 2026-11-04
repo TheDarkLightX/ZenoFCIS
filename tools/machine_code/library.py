@@ -25,6 +25,8 @@ entries as not run. `bench` times each rechecked x86 entry against GCC's code fo
 
 from __future__ import annotations
 
+from .costs import VALUES as COSTS
+
 import json
 import os
 from pathlib import Path
@@ -39,9 +41,9 @@ SCHEMA = "zeno-fcis/machine-kernel/1"
 REPORT = "zeno-fcis/machine-kernel-library-report/1"
 FIELDS = {"schema", "name", "summary", "problem", "code_hex", "cost", "route"}
 ROUTES = ("proposal", "search")
-NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
-SUMMARY = re.compile(r"[ -~]{1,200}")
-MAX_ENTRIES = 256
+NAME = re.compile(r"[a-z0-9][a-z0-9-]{0," + str(COSTS["LIBRARY_NAME_CHARS"] - 1) + r"}")
+SUMMARY = re.compile(r"[ -~]{1," + str(COSTS["LIBRARY_SUMMARY_CHARS"]) + r"}")
+MAX_ENTRIES = COSTS["LIBRARY_ENTRIES"]
 NOT_TIMED = {"status": "not-run", "reason": "memory kernels are not timed"}
 SEARCH_SETTINGS = ("grammar", "max_instructions", "objective")
 DOMINANCE_SCOPE = (
@@ -108,7 +110,7 @@ def dominated(entries: list) -> list:
     return sorted(found, key=lambda item: item["name"])
 
 
-def entry(artifact: Path, name: str, summary: str, route: str, timeout_ms: int = 1000) -> dict:
+def entry(artifact: Path, name: str, summary: str, route: str, timeout_ms: int =COSTS["SOLVER_MS"]) -> dict:
     """A library entry from an emitted artifact that replays on this checker now.
 
     An entry is one JSON file that `check` reads under its problem profile's file bound (`model.MAX_JSON_BYTES`, or
@@ -129,7 +131,7 @@ def entry(artifact: Path, name: str, summary: str, route: str, timeout_ms: int =
     return value
 
 
-def add(artifact: Path, library: Path, name: str, summary: str, route: str, timeout_ms: int = 1000) -> dict:
+def add(artifact: Path, library: Path, name: str, summary: str, route: str, timeout_ms: int =COSTS["SOLVER_MS"]) -> dict:
     value = entry(artifact, name, summary, route, timeout_ms)
     if library.is_symlink() or not library.is_dir():
         raise ValueError("library must be an existing non-symlink directory")
@@ -172,7 +174,7 @@ def _recheck(library: Path, timeout_ms: int) -> list:
     return rows
 
 
-def check(library: Path, timeout_ms: int = 1000, native: bool = False) -> dict:
+def check(library: Path, timeout_ms: int =COSTS["SOLVER_MS"], native: bool = False) -> dict:
     """Recheck every entry; the library passes only if every entry is equivalent at its recorded cost.
 
     With `native`, every x86 entry must also agree natively, and RV64I entries are reported as not run. The report
@@ -218,7 +220,7 @@ def check(library: Path, timeout_ms: int = 1000, native: bool = False) -> dict:
     return report
 
 
-def bench(library: Path, output: Path, iterations: int = 1_000_000, repeats: int = 21, timeout_ms: int = 1000) -> dict:
+def bench(library: Path, output: Path, iterations: int = COSTS["BENCH_ITERATIONS"], repeats: int = COSTS["BENCH_REPEATS"], timeout_ms: int =COSTS["SOLVER_MS"]) -> dict:
     """Recheck every entry, then time each equivalent x86 entry against GCC's code for the same expression."""
     refused = timing.unsupported_host()
     if refused:

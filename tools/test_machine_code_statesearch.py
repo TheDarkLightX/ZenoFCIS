@@ -11,6 +11,7 @@ import time
 import unittest
 from unittest.mock import patch
 
+from machine_code import model as profile_model
 from machine_code import portfolio, profile2, session, statesearch, targets, verify2
 from machine_code.model import BUDGET_SCHEMAS, canonical, digest, limits
 from machine_code.run import main
@@ -255,7 +256,7 @@ class SeventhReview(unittest.TestCase):
         self.problem = dict(TINY_RV, objective="bytes")
         self.record = statesearch.search(self.problem, 12, 10_000, 60_000, 100_000)
         self.assertEqual(self.record["status"], "unrealizable")
-        code = targets.encode_program(self.problem["target"], self.problem["grammar"][:2])
+        code = targets.encode_program(self.problem["target"], self.problem["grammar"][:2], limits=profile_model.limits(self.problem))
         cost = session._checker(self.problem).check(self.problem, code, 10_000)["cost"]
         self.proof = {"kind": "state", "best": {"code_hex": code.hex(), "cost": cost}, "record": self.record}
 

@@ -11,6 +11,7 @@ import tempfile
 import time
 import unittest
 
+from machine_code import model as profile_model
 from machine_code import index, model, portfolio, profile2, realize, rewrites, session, stochastic, targets, verify, verify2
 from machine_code.run import main
 
@@ -18,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 KERNELS = ROOT / "test-data" / "machine-code" / "kernels"
 X86 = profile2.TARGETS[0]
 X = ["input", "x"]
+P2_LIMITS = model.limits(profile2.SCHEMA)
 
 
 def library_problem(name):
@@ -222,7 +224,7 @@ class ReplayMatrix(unittest.TestCase):
         (self.root / "hook.json").write_bytes(model.canonical(TINY_RV))
         session.open_session(self.root / "hook.json", self.root / "hook")
         with patch.object(session, "CHECKED", lambda code, verification: reported.append(verification["status"])):
-            portfolio._submit(self.root / "hook", targets.encode_program(TINY_RV["target"], []).hex(), "t/1", "x",
+            portfolio._submit(self.root / "hook", targets.encode_program(TINY_RV["target"], [], limits=profile_model.limits(TINY_RV)).hex(), "t/1", "x",
                               10_000)
         self.assertEqual(reported, ["counterexample"])
         result = self.proved(adder_problem(), "log")
@@ -245,7 +247,7 @@ class ReplayBoundaries(unittest.TestCase):
         self.root = Path(self.temporary.name)
 
     def padded(self, problem):  # also used without an instance
-        code = targets.encode_program(problem["target"], problem["grammar"])
+        code = targets.encode_program(problem["target"], problem["grammar"], limits=profile_model.limits(problem))
         return code, verify2.check(problem, code, 10_000)["cost"]
 
     def test_legacy_zero_exclusions_do_not_supply_proof_coverage(self):
@@ -258,7 +260,7 @@ class ReplayBoundaries(unittest.TestCase):
                   "problem_sha256": model.digest(model.canonical(problem)), "lengths": [entry],
                   "excluded_by_cost": [1, 2], "excluded_by_empty_palette": [], "excluded_by_zero_state": [1]}
         self.assertEqual(realize.replay(problem, legacy, 10_000)["status"], "replayed")
-        code = targets.encode_program(problem["target"], problem["grammar"])
+        code = targets.encode_program(problem["target"], problem["grammar"], limits=profile_model.limits(problem))
         verdict = verify2.check(problem, code, 10_000)
         self.assertEqual(verdict["status"], "equivalent")
         proof = {"kind": "realize", "best": {"code_hex": code.hex(), "cost": verdict["cost"]}, "records": [legacy]}
@@ -300,7 +302,7 @@ class ReplayBoundaries(unittest.TestCase):
             self.assertEqual(portfolio.replay_proof(IDENTITY, claimed, 10_000)["status"], "failed")
             self.assertEqual(realize.replay(IDENTITY, record, 10_000)["status"], "failed")
             # A true claim (the empty program; nothing is cheaper than zero instructions) is only unsettled.
-            empty = targets.encode_program(IDENTITY["target"], [])
+            empty = targets.encode_program(IDENTITY["target"], [], limits=profile_model.limits(IDENTITY))
             honest = dict(claimed, best={"code_hex": empty.hex(), "cost": {"bytes": 4, "instructions": 0}})
             self.assertEqual(portfolio.replay_proof(IDENTITY, honest, 10_000)["status"], "inconclusive")
         self.assertEqual(portfolio.replay_proof(IDENTITY, honest, 10_000)["status"], "replayed")
@@ -351,7 +353,7 @@ def lock_holding_worker(name, problem, deadline_ms, timeout_ms, scratch, channel
             shared.get_lock().acquire()
         if hasattr(shared, "_cond"):  # a multiprocessing.Event
             shared._cond.acquire()
-    code = targets.encode_program(problem["target"], [])
+    code = targets.encode_program(problem["target"], [], limits=profile_model.limits(problem))
     verdict = session._checker(problem).check(problem, code, 10_000)
     portfolio._send(channel.fileno(), ["program", name, [code.hex(), verdict["cost"]], clock.monotonic()])
     os._exit(23)
@@ -374,7 +376,7 @@ def reordered_worker(name, problem, deadline_ms, timeout_ms, scratch, channel, s
         clock.sleep(0.01)
     (root / "p.json").write_bytes(model.canonical(problem))
     session.open_session(root / "p.json", root / "s")
-    code = targets.encode_program(problem["target"], problem["grammar"])
+    code = targets.encode_program(problem["target"], problem["grammar"], limits=profile_model.limits(problem))
     verdict = portfolio._submit(root / "s", code.hex(), "test/1", "timing control", 10_000)
     portfolio._send(channel.fileno(), ["program", name, [code.hex(), verdict["verification"]["cost"]],
                                        clock.monotonic()])
@@ -386,7 +388,7 @@ def late_worker(name, problem, deadline_ms, timeout_ms, scratch, channel, seed, 
     import time as clock
     clock.sleep(deadline_ms / 1000 + 0.5)
     for form in problem["grammar"]:
-        code = targets.encode_program(problem["target"], [form])
+        code = targets.encode_program(problem["target"], [form], limits=profile_model.limits(problem))
         portfolio._send(channel.fileno(), ["program", name, [code.hex(), {"bytes": 8, "instructions": 1}],
                                            clock.monotonic()])
 
@@ -417,7 +419,7 @@ class NestedShapes(unittest.TestCase):
                 self.assertEqual((code, json.loads(out.getvalue())["status"]), (1, "failed"))
                 (self.root / "p.json").unlink(); (self.root / "r.json").unlink()
         # Malformed data beside an established failure and an unknown answer: still failed.
-        code = targets.encode_program(problem["target"], problem["grammar"])
+        code = targets.encode_program(problem["target"], problem["grammar"], limits=profile_model.limits(problem))
         real = verify2.check
         unknown = lambda problem, code, timeout_ms=1000: dict(real(problem, code, timeout_ms), status="inconclusive")
         bad = json.loads(json.dumps(record))
@@ -449,7 +451,7 @@ class NestedShapes(unittest.TestCase):
                 # Beside an unknown answer from the checker: still failed, never an exception.
                 real = verify.check
                 unknown = lambda problem, code, timeout_ms=1000: dict(real(problem, code, timeout_ms), status="inconclusive")
-                empty = targets.encode_program(problem["target"], [])
+                empty = targets.encode_program(problem["target"], [], limits=profile_model.limits(problem))
                 proof = {"kind": "realize", "best": {"code_hex": empty.hex(), "cost": {"bytes": 1, "instructions": 0}},
                          "records": [tampered]}
                 with patch.object(verify, "check", unknown):
@@ -568,7 +570,7 @@ def failing_after_stop_worker(name, problem, deadline_ms, timeout_ms, scratch, c
 def program_worker(name, problem, deadline_ms, timeout_ms, scratch, channel, seed, best, stop):
     """A race worker that reports one program, then exits."""
     import time as clock
-    code = targets.encode_program(problem["target"], [problem["grammar"][0]])
+    code = targets.encode_program(problem["target"], [problem["grammar"][0]], limits=profile_model.limits(problem))
     portfolio._send(channel.fileno(), ["program", name, [code.hex(), {"bytes": 8, "instructions": 1}],
                                        clock.monotonic()])
 
@@ -885,7 +887,7 @@ class Stochastic(unittest.TestCase):
 IDENTITY = {"schema": model.BUDGET_SCHEMAS[profile2.SCHEMA], "target": profile2.TARGETS[1], "inputs": ["x"],
             "outputs": [["input", "x"]], "grammar": [["addi", "a0", "a0", 0]], "max_instructions": 1,
             "objective": "instructions"}
-EMPTY = targets.encode_program(IDENTITY["target"], [])
+EMPTY = targets.encode_program(IDENTITY["target"], [], limits=profile_model.limits(IDENTITY))
 CHECK = verify2.check
 
 
@@ -925,7 +927,7 @@ class ReviewRegressions(unittest.TestCase):
         self.assertEqual(result["best_cost"]["instructions"], 17, result)
 
     def test_an_inconclusive_cheaper_check_blocks_every_minimality_claim(self):
-        padded = targets.encode_program(IDENTITY["target"], IDENTITY["grammar"])
+        padded = targets.encode_program(IDENTITY["target"], IDENTITY["grammar"], limits=profile_model.limits(IDENTITY))
         with patch.object(verify2, "check", unsettled):
             result = session.search(self.opened(IDENTITY, "search", padded), 10_000, 1000, 5000, 1000)
         self.assertEqual((result["unresolved_checks"], result["complete"]), (1, False), result)
@@ -1017,7 +1019,7 @@ class SharedExamples(unittest.TestCase):
         self.path = self.root / "examples.json"
 
     def test_store_checks_entry_shape_but_not_outputs_and_is_bounded(self):
-        code = targets.encode_program(X86, self.problem["grammar"])
+        code = targets.encode_program(X86, self.problem["grammar"], P2_LIMITS)
         verdict = verify2.check(self.problem, code, 2000)
         self.assertEqual(verdict["status"], "counterexample")
         example = realize._example_json(session._witness(self.problem, verdict))
@@ -1061,7 +1063,7 @@ class SharedExamples(unittest.TestCase):
         (self.root / "p.json").write_bytes(model.canonical(self.problem))
         first = self.root / "first"
         session.open_session(self.root / "p.json", first)
-        code = targets.encode_program(X86, self.problem["grammar"])
+        code = targets.encode_program(X86, self.problem["grammar"], P2_LIMITS)
         self.assertEqual(portfolio._submit(first, code.hex(), "test/1", "a genuine witness", 2000)["status"],
                          "counterexample")
         changed = dict(self.problem, outputs=[["not", X]])
@@ -1116,8 +1118,8 @@ class CheckedRewrites(unittest.TestCase):
         self.root = Path(self.temporary.name)
         self.problem = {"schema": profile2.SCHEMA, "target": X86, "inputs": ["x"], "outputs": [X],
                         "grammar": [["mov", "rax", "rdi"]], "max_instructions": 2, "objective": "bytes"}
-        self.long = targets.encode_program(X86, self.problem["grammar"] * 2)
-        self.short = targets.encode_program(X86, self.problem["grammar"])
+        self.long = targets.encode_program(X86, self.problem["grammar"] * 2, P2_LIMITS)
+        self.short = targets.encode_program(X86, self.problem["grammar"], P2_LIMITS)
 
     def opened(self, name, code=None, problem=None):
         problem = problem or self.problem
@@ -1173,7 +1175,7 @@ class CheckedRewrites(unittest.TestCase):
         print(json.dumps({"control": "altered-rule-proof", "replay": "failed", "new_program_events": 0}))
 
     def test_rule_equivalence_observes_all_registers_and_flags_and_their_definedness(self):
-        enc = lambda forms: targets.encode_program(X86, forms)
+        enc = lambda forms: targets.encode_program(X86, forms, P2_LIMITS)
         # The same RAX result is insufficient: the old sequence also changes RCX.
         changed_register = rewrites.check_sequences(X86, enc([["mov", "rax", "rdi"], ["mov", "rcx", "rdi"]]),
                                                  self.short, 2000)
@@ -1187,8 +1189,8 @@ class CheckedRewrites(unittest.TestCase):
         self.assertEqual([r["status"] for r in (changed_register, changed_flags, changed_definedness, bad_read)],
                          ["counterexample", "counterexample", "counterexample", "refused"])
         target = profile2.TARGETS[1]
-        before = targets.encode_program(target, [["xori", "a0", "a0", -1]] * 2)
-        after = targets.encode_program(target, [])
+        before = targets.encode_program(target, [["xori", "a0", "a0", -1]] * 2, P2_LIMITS)
+        after = targets.encode_program(target, [], P2_LIMITS)
         rule = self.rewrites.prove(target, before, after, "instructions", 2000)
         self.assertIsNotNone(rule)
         self.assertEqual(self.rewrites.replay(rule, 2000)["status"], "replayed")
@@ -1197,7 +1199,7 @@ class CheckedRewrites(unittest.TestCase):
         import time
         forms = [["imul", "rcx", "rdi"], *self.problem["grammar"] * 2]
         problem = dict(self.problem, grammar=forms[:2], max_instructions=3)
-        proposed = list(self.rewrites.proposals(problem, targets.encode_program(X86, forms), [self.rule()],
+        proposed = list(self.rewrites.proposals(problem, targets.encode_program(X86, forms, P2_LIMITS), [self.rule()],
                                                 time.monotonic() + 10))
         self.assertEqual(proposed, [])
 
@@ -1205,7 +1207,7 @@ class CheckedRewrites(unittest.TestCase):
         problem = dict(self.problem, grammar=self.problem["grammar"] + [["xor", "rax", "rax"]])
         directory, rule = self.opened("wrong-proposal", problem=problem), self.rule()
         (directory / "rewrites.json").write_bytes(model.canonical({"schema": self.rewrites.STORE, "rules": [rule]}))
-        wrong = targets.encode_program(X86, [["xor", "rax", "rax"]])
+        wrong = targets.encode_program(X86, [["xor", "rax", "rax"]], P2_LIMITS)
         with patch.object(self.rewrites, "proposals", lambda *args: iter([(wrong, 0)])):
             result = self.rewrites.improve(directory, timeout_ms=2000)
         self.assertEqual((result["status"], result["after"]["bytes"]), ("no-improvement", 7), result)
@@ -1218,7 +1220,7 @@ class CheckedRewrites(unittest.TestCase):
         library.mkdir()
         # The incumbent has no repeated copy. The useful (unrelated) rule must come from a donor.
         problem = dict(self.problem, grammar=self.problem["grammar"] + [["mov", "rcx", "rdi"]], max_instructions=3)
-        donor_code = targets.encode_program(X86, [problem["grammar"][0], problem["grammar"][1], problem["grammar"][1]])
+        donor_code = targets.encode_program(X86, [problem["grammar"][0], problem["grammar"][1], problem["grammar"][1]], P2_LIMITS)
         (library / "redundant.json").write_bytes(model.canonical({"schema": index.KERNEL_SCHEMA, "name": "redundant",
             "problem": problem, "code_hex": donor_code.hex()}))
         donor = self.opened("donor", donor_code, problem)

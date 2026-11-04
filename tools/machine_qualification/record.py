@@ -265,7 +265,7 @@ def _planted(problem: dict) -> str:
 
 def build_kernel(gcc: str, work: Path, problem: dict, code: bytes) -> dict:
     work.mkdir(mode=0o700)
-    (work / "kernel.o").write_bytes(targets.elf_object(problem["target"], code))
+    (work / "kernel.o").write_bytes(targets.elf_object(problem["target"], code, _module("model").limits(problem)))
     baseline, harness, expression = _harness(problem, code)
     baseline_object = _compile(gcc, work, "baseline", baseline)
     binary = _link(gcc, work, harness, [baseline_object, work / "kernel.o"])

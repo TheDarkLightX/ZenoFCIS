@@ -91,7 +91,49 @@ fn random(d: &ScalarDomain, seed: &mut u128) -> Atom<'static> {
         }
     }
 }
+fn push(
+    rows: &mut Vec<Vec<Atom<'static>>>,
+    row: Vec<Atom<'static>>,
+    max_rows: usize,
+) -> Result<(), ContractError> {
+    if rows.len() >= max_rows {
+        return Err(error("encoding guard exceeds selected sample allowance"));
+    }
+    rows.push(row);
+    Ok(())
+}
+
+#[cfg(test)]
+mod caps_sweep {
+    use super::*;
+    #[test]
+    fn advisory_row_budget_refuses_before_an_extra_allocation() {
+        let mut rows = Vec::new();
+        push(&mut rows, vec![Atom::Bool(true)], 1).unwrap();
+        assert!(push(&mut rows, vec![Atom::Bool(false)], 1).is_err());
+        assert_eq!(rows.len(), 1);
+    }
+    #[test]
+    #[ignore = "advisory row allocation cost only; no solver verdict"]
+    fn measure_guard_rows() {
+        let count: usize = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();
+        let mut rows = Vec::new();
+        let began = std::time::Instant::now();
+        for _ in 0..count {
+            push(&mut rows, vec![Atom::Bool(true)], count).unwrap();
+        }
+        assert_eq!(rows.len(), count);
+        assert!(push(&mut rows, vec![Atom::Bool(true)], count).is_err());
+        println!(
+            "CAPS_MEASURE {{\"case\":\"guard-row-storage-only\",\"items\":{count},\"seconds\":{}}}",
+            began.elapsed().as_secs_f64()
+        );
+    }
+}
 pub(super) fn rows(c: &Contract<'_>) -> Result<Vec<Vec<Atom<'static>>>, ContractError> {
+    let max_rows = crate::loop_input_limits::current()
+        .numeric_guard_samples
+        .get();
     let mut cols: Vec<Vec<Atom<'static>>> = c.input_domains.iter().map(boundaries).collect();
     for (i, col) in cols.iter_mut().enumerate() {
         if let InputLeaf::Sum { variants, .. } = unsigned::input_leaf(c, i) {
@@ -126,7 +168,7 @@ pub(super) fn rows(c: &Contract<'_>) -> Result<Vec<Vec<Atom<'static>>>, Contract
         for (i, v) in &command {
             base[*i] = *v;
         }
-        rows.push(base.clone());
+        push(&mut rows, base.clone(), max_rows)?;
         // Every edge individually, plus paired extrema to expose overflow of
         // two variable operands rather than only constant arithmetic.
         for (i, col) in cols.iter().enumerate() {
@@ -136,7 +178,7 @@ pub(super) fn rows(c: &Contract<'_>) -> Result<Vec<Vec<Atom<'static>>>, Contract
             for v in col {
                 let mut row = base.clone();
                 row[i] = *v;
-                rows.push(row);
+                push(&mut rows, row, max_rows)?;
             }
             for j in 0..i {
                 if command.iter().any(|(at, _)| *at == j) {
@@ -147,7 +189,7 @@ pub(super) fn rows(c: &Contract<'_>) -> Result<Vec<Vec<Atom<'static>>>, Contract
                         let mut row = base.clone();
                         row[i] = *v;
                         row[j] = *w;
-                        rows.push(row);
+                        push(&mut rows, row, max_rows)?;
                     }
                 }
             }
@@ -168,7 +210,7 @@ pub(super) fn rows(c: &Contract<'_>) -> Result<Vec<Vec<Atom<'static>>>, Contract
                 };
             }
         }
-        rows.push(genesis);
+        push(&mut rows, genesis, max_rows)?;
         for _ in 0..RANDOM {
             let mut row: Vec<_> = c
                 .input_domains
@@ -185,11 +227,8 @@ pub(super) fn rows(c: &Contract<'_>) -> Result<Vec<Vec<Atom<'static>>>, Contract
             for (i, v) in &command {
                 row[*i] = *v;
             }
-            rows.push(row);
+            push(&mut rows, row, max_rows)?;
         }
-    }
-    if rows.len() > 65_536 {
-        return Err(error("encoding guard exceeds 65536 samples"));
     }
     Ok(rows)
 }
