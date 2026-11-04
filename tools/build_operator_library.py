@@ -65,7 +65,7 @@ class Commands:
 
 def admission(problem, code):
     try:
-        ins = verify4.decode(problem["target"], code)
+        ins = verify4.decode(problem["target"], code, limits=verify4.V4)
         verify4.admit(problem, ins)
         return {"status": "admitted", "cost": {"instructions": len(ins) - 1, "bytes": len(code)}}
     except ValueError as error:

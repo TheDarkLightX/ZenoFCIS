@@ -58,6 +58,7 @@ DEFAULTS = MappingProxyType({
     "SOLVER_GROWTH": (2, "Default geometric realization retries; 1 keeps a fixed allowance while the invocation deadline still ends retries."),
     "DRAIN_MS": (200, "Drain reports after worker termination."),
     "REAP_MS": (5000, "Wait for killed workers; unreaped processes remain explicitly reported."),
+    "REWRITE_MS": (1000, "Checked rewrites of the incumbent before the race; rewrites only propose, so less time proposes less."),
     "EXIT_POLL_MS": (50, "Look for a stopped worker's exit: short against a worker's stop time, long enough not to spin."),
     "PIPE_READ_BYTES": (1 << 16, "Read chunk size, independent of the u64 report framing format."),
     "BENCH_ITERATIONS": (1_000_000, "Calls per timing repeat."),

@@ -62,7 +62,11 @@ def measure(problem, artifact, output, source, rustc, iterations, repeats, gcc):
     missing = [f for f in problem["features"] if native4.FEATURE_FLAGS[f] not in native4.host_features()]
     if missing:
         return {"status": "refused", "reason": "CPU lacks declared features", "features": missing}
-    source, rustc = Path(source).resolve(), Path(rustc).resolve()
+    source = Path(source).resolve()
+    # A rustup proxy picks its tool from argv[0], so resolving its symlink yields rustup itself. Pin and run the
+    # selected toolchain's own compiler, found through its sysroot.
+    sysroot = subprocess.run([str(rustc), "--print", "sysroot"], capture_output=True, text=True, check=True).stdout
+    rustc = (Path(sysroot.strip()) / "bin" / "rustc").resolve()
     source_bytes = source.read_bytes()
     compiler_bytes = rustc.read_bytes()
     output = output.resolve()
@@ -96,7 +100,7 @@ def measure(problem, artifact, output, source, rustc, iterations, repeats, gcc):
     (output / "harness.c").write_text(harness)
     code = (artifact / "kernel.bin").read_bytes()
     dag = profile4.Dag(problem)
-    instructions = verify4.decode(problem["target"], code)
+    instructions = verify4.decode(problem["target"], code, limits=verify4.V4)
     accesses = verify4.admit(problem, instructions)
     rows, counts = native4.states(problem, dag, instructions, accesses, sha(code))
     if not rows or any(counts[k] for k in ("filtered_by_requires", "skipped_unsafe", "skipped_undefined")):

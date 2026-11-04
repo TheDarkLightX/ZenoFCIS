@@ -694,7 +694,7 @@ def remember_example(path, problem, example):
         raise ValueError("shared example is not an admissible entry state")
     row = {"key": _example_key(problem), "example": example}
     rows = [r for r in _example_store(path) if r != row] + [row]
-    rows = rows[-RETAINED_COUNTEREXAMPLES:]
+    rows = rows[max(0, len(rows) - RETAINED_COUNTEREXAMPLES):]  # not rows[-N:], which keeps every row when N is 0
     value = {"schema": EXAMPLE_SCHEMA, "states": rows}
     while len(canonical(value)) + 1 > EXAMPLE_BYTES:
         rows.pop(0)

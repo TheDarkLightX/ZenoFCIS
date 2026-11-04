@@ -228,9 +228,12 @@ class ReplayMatrix(unittest.TestCase):
                               10_000)
         self.assertEqual(reported, ["counterexample"])
         result = self.proved(adder_problem(), "log")
-        # Each program reported before the proof is checked; once the proof is assembled the race checks no more.
-        before = [f for f in result["found"] if f["seconds"] <= result["proof_seconds"]]
-        self.assertTrue(before and all(f["here"] == "equivalent" for f in before), result["found"])
+        # Each program handled before the proof is checked; once the proof is assembled the race checks no more.
+        # The race clock is rounded to 10 ms, so a program handled just after the proof can share its time.
+        found, at = result["found"], result["proof_seconds"]
+        self.assertTrue(all(f["here"] == "equivalent" for f in found if f["seconds"] < at), found)
+        self.assertTrue(all(f["seconds"] >= at for f in found if f["here"] == "unchecked: after the proof"), found)
+        self.assertTrue(any(f["here"] == "equivalent" and f["seconds"] <= at for f in found), found)
         self.assertTrue(all(f["here"] in ("equivalent", "unchecked: after the proof") for f in result["found"]))
         times = [f["seconds"] for f in result["found"]]
         self.assertTrue(all(0 <= t <= result["seconds"] for t in times))
@@ -560,7 +563,9 @@ class SixthReview(unittest.TestCase):
 
 def failing_after_stop_worker(name, problem, deadline_ms, timeout_ms, scratch, channel, seed, best, stop):
     """A race worker that, once asked to stop, sends a report the race cannot handle, then lingers."""
+    import os
     import time as clock
+    Path(os.environ["ZENO_TEST_PIDS"]).write_text(str(os.getpid()))
     while not stop.is_set():
         clock.sleep(0.05)
     portfolio._send(channel.fileno(), ["bogus", name, {}, clock.monotonic()])
@@ -677,11 +682,13 @@ class EighthReviewRace(unittest.TestCase):
         session.open_session(self.root / "p.json", self.root / "s")
 
     def test_cleanup_runs_when_handling_a_report_fails_during_shutdown(self):
-        import multiprocessing
+        import os
+        pids = self.root / "pids"
         with patch.object(portfolio, "METHODS", ("search",)), \
-                patch.object(portfolio, "WORKER", "test_machine_code_index:failing_after_stop_worker"), self.assertRaises(ValueError):
+                patch.object(portfolio, "WORKER", "test_machine_code_index:failing_after_stop_worker"), \
+                patch.dict(os.environ, {"ZENO_TEST_PIDS": str(pids)}), self.assertRaises(ValueError):
             portfolio.portfolio(self.root / "s", 1_000, 1_000)
-        self.assertEqual(multiprocessing.active_children(), [])  # the lingering worker was stopped and reaped
+        self.assert_gone([int(pids.read_text())])  # the lingering worker was stopped although handling failed
 
     def test_a_session_refusal_is_recorded_not_raised(self):
         def refusing(*args, **kwargs):

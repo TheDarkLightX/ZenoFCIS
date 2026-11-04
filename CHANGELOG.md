@@ -16,7 +16,8 @@ embedded in ZenoFCIS values.
   Replay keeps the original encoding for records without the field and recomputes the new exclusions.
   Tests compare both encodings with unpruned enumeration on small x86 and RV64 palettes, including mixed byte
   sizes, scratch dependencies and flag reads. Registered before it was built, it proved S9 minimal (nothing below
-  20 bytes) in 3.9 s and S10 and the 105-form comparator step in 16.6 and 16.3 s on one process, all replayed;
+  20 bytes) and settled S10 and the 105-form comparator step on one process, all replayed; the search loops took
+  3.9, 16.6 and 16.3 s and the whole commands 44.3, 19.4 and 18.9 s, including lock waits;
   the comparator's length 4 had stayed undecided for 1,800 s with encoding 1. The zero-state bound uses each
   problem profile's own semantics, and packing is used only when it needs no more examples than the default seeds.
 - Machine-code `statesearch` checks a retained successor against the examples as soon as it is generated and sends
@@ -78,7 +79,7 @@ embedded in ZenoFCIS values.
   SIGKILL is listed in `unreaped`, and nothing joins it at interpreter exit (Python's `multiprocessing` would have).
   A checked program cheaper than an assembled proof withdraws it (`contradicted`). Workers start inside the race's
   shutdown guard. `found` carries the session's verdict, the worker's time
-  of each report and the race's time once it had checked it (programs reported after the deadline are recorded
+  of each report and the race's time once it had handled it, after its check if one ran (programs handled after the deadline are recorded
   unchecked: the race starts no new check of a worker's report after its deadline, though a check already running
   may finish later); `events` and `proof_seconds` use the race's clock, so a
   proof is never dated before a report it needs (it could be, when reports arrived out of order; found by an

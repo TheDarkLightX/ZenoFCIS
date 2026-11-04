@@ -9,10 +9,11 @@
      each program once its session has recorded a check of it as equivalent, each realize or state-search record,
      and a final summary. A report is handled only once all of it has arrived; a worker that exits mid-report is
      `interrupted`. Anything else a worker prints goes to a log, never into the pipe.
-   - Checks: each distinct program first reported before the deadline is submitted to this session, whose checker
-     decides it again (a refusal by the session is recorded, not raised); a repeated program reuses that verdict, and
-     one first reported after the deadline is recorded unchecked. A checked program cheaper than an assembled proof
-     allows withdraws the proof and is listed in `contradicted` (never expected).
+   - Checks: each distinct program the race first handles before the deadline is submitted to this session, whose
+     checker decides it again (a refusal by the session is recorded, not raised); a repeated program reuses that
+     verdict, and one first handled after the deadline is recorded unchecked (a report sent before the deadline can
+     be handled after it while the race is busy with another check). A checked program cheaper than an assembled
+     proof allows withdraws the proof and is listed in `contradicted` (never expected).
    - Shared values: two files that only the race writes, replaced atomically, pass the other way: the session's best
      cost (seeded from this session's incumbent), which realize and the state search read when they pick their next
      question, and the stop flag. No lock is shared, and a stale read changes only what a worker asks next, never
@@ -425,7 +426,7 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int =COSTS["SOLVER_
     if improvements and (time.monotonic() - began) * 1000 < deadline_ms:  # an incumbent to rewrite
         from . import rewrites
         rewritten = rewrites.improve(directory, directories, timeout_ms=timeout_ms,
-                                     deadline_ms=min(1000, left_ms()))
+                                     deadline_ms=min(COSTS["REWRITE_MS"], left_ms()))
         best_now("rewrite")
         stages.append(dict(rewritten, stage="rewrite"))
     end = time.monotonic() + left_ms() / 1000  # the race's deadline

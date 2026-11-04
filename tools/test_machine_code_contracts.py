@@ -214,7 +214,10 @@ class Kernels(unittest.TestCase):
 
 class Identities(unittest.TestCase):
     def test_library_problems_keep_their_identities_and_contracts_reproduce_three(self):
-        for path in [*sorted((DATA / "kernels").glob("*.json")), *sorted(DATA.glob("*.json"))]:
+        def is_problem(path):  # the top level also holds operator-library evidence under other schemas
+            data = json.loads(path.read_text())
+            return isinstance(data, dict) and str(data.get("schema", "")).startswith("zeno-fcis/machine-problem/")
+        for path in [*sorted((DATA / "kernels").glob("*.json")), *filter(is_problem, sorted(DATA.glob("*.json")))]:
             value = model.read_json(path)
             problem = value["problem"] if "problem" in value else value
             self.assertEqual(model.canonical(session._validated(problem)), model.canonical(problem), path.name)

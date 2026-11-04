@@ -351,8 +351,9 @@ form plus k-1 cheapest forms costs at least the strict bound. This adds no
 positive-length instruction-cost restriction.
 
 Encoding 2 was registered with a prediction before it was built (design round 1, D2) and passed it on one process:
-S9 unrealizable below 20 bytes in 3.9 s (limit 60 s), S10 below 23 bytes in 16.6 s and the comparator step below 5
-instructions in 16.3 s (limit 180 s each), every record replayed. With encoding 1 the comparator step's length 4 had
+S9 unrealizable below 20 bytes, S10 below 23 bytes and the comparator step below 5 instructions, every record
+replayed. Their search loops took 3.9, 16.6 and 16.3 s (limits 60, 180 and 180 s); those times exclude validation,
+footprint preparation and lock waits, and the whole commands took 44.3, 19.4 and 18.9 s including lock waits. With encoding 1 the comparator step's length 4 had
 stayed undecided for 1,800 s as one query. The zero-state bound excluded S9's length 6 and S10's length 7.
 `excluded_by_cost` includes these exclusions, and `excluded_by_zero_state` lists
 them separately. Replay recomputes both from the problem. Empty-palette handling
@@ -2264,7 +2265,8 @@ check of it as equivalent, each `realize` or state-search record, and a final su
 goes to a log, never into the pipe. A report is handled only when all of it has
 arrived, and a worker's exit shows as the end of its pipe; a worker that exits part-way through a report is listed in
 `interrupted`.
-The session checks each distinct program again when it was first reported before the deadline; a repeated program
+The session checks each distinct program again when the race first handles it before the deadline (a report sent
+before the deadline can be handled after it while the race is busy with another check); a repeated program
 reuses that verdict, a later one is recorded unchecked, and a refusal by the session is recorded. Two values pass the other way, in files only the race writes, replaced atomically: the
 session's best cost, seeded from the session's incumbent before the workers start, which `realize` and the state
 search read each time they choose their next question (a question already running is not cancelled), and the stop
@@ -2283,8 +2285,8 @@ byte objective it asks below the best byte count, first looking for a program of
 retries only its remaining open boxes with more time. The doubling bounds the solver time allowed per query (query construction and checking are
 extra). Which lengths `realize` asks never changes what a proof needs. A proof
 may combine `realize`'s unrealizable lengths with a program another method found. The run ends around the deadline
-or at a proof. The race never waits on a partial report or on anything a worker holds, and it checks reported programs
-only before its deadline; a later report is recorded in `found` as unchecked. Past the deadline it finishes the check
+or at a proof. The race never waits on a partial report or on anything a worker holds, and it checks a reported program
+only when it handles it before its deadline; one handled later is recorded in `found` as unchecked. Past the deadline it finishes the check
 in progress, reads the reports already sent, stops the workers (a worker that has not exited 5 s after SIGKILL, which only a
 process in uninterruptible kernel I/O does, is listed in `unreaped`) and reads its own session; stopping and closing
 run even if handling a report fails. A worker subprocess is never joined at interpreter exit. Local file I/O,

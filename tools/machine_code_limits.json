@@ -1,4 +1,5 @@
 {
+  "tools/machine_code/__init__.py": {},
   "tools/machine_code/bench.py": {
     "1cc661ac03199f246283d22fb884e5f0df2c3895bfc0f65ac1e02c4b271351cb": {
       "class": "fact",
@@ -24,9 +25,9 @@
     }
   },
   "tools/machine_code/costs.py": {
-    "56b6c6e58b488501140126d93cea86a857b97b1f8fbefc75a2b516e17ee31f74": {
+    "39a0541d1c9f1fc0134c27e4c0b35dca444465c1811b348986ff08bb6fc1c527": {
       "class": "arbitrary-adjustable",
-      "expression": "DEFAULTS = MappingProxyType({'GROUPS': (1, 'One unsplit palette group by default; the API and CLI may select more.'), 'WORKERS': (1, 'One realization process by default; the host affinity is the structural ceiling.'), 'PENDING_PER_WORKER': (2, 'One running job plus one ready job per realization worker by default.'), 'SOLVER_MS': (1000, 'Default time of one checker query; UNKNOWN remains inconclusive.'), 'SEARCH_SOLVER_MS': (500, 'Short per-candidate checks leave time for other candidates.'), 'REPLAY_SOLVER_MS': (10000, 'Replay and secondary checks may spend longer on one query.'), 'REALIZE_SOLVER_MS': (2000, 'CLI default for selector queries; the invocation deadline still applies.'), 'SEARCH_DEADLINE_MS': (5000, 'Default total allowance of an enumerator invocation.'), 'REALIZE_DEADLINE_MS': (60000, 'Default total allowance of realization and state exploration.'), 'CANDIDATES': (10000, 'Default enumerated candidate allowance.'), 'CHECKS': (64, 'Default independent checker invocations per search.'), 'ROUNDS': (64, 'Default counterexample refinement rounds.'), 'DEPENDENCY_CACHE': (200000, 'Cached prefix dependency states; clearing only costs recomputation.'), 'RULE_CACHE': (64, 'Cached pruning tables; eviction only costs recomputation.'), 'FINGERPRINT_SAMPLES': (4, 'Cheap inequality screen; equality always needs the solver.'), 'FINGERPRINT_BYTES': (16, 'SHA-256 prefix used to draw advisory fingerprint values, at most the digest width.'), 'DIAGNOSTIC_SAMPLES': (64, 'Advisory counterexample enrichment; never an acceptance check.'), 'INDEX_PROBES': (64, 'Advisory signature probes; every equal signature still needs checking.'), 'SESSION_EVENTS': (256, \"Refuse before appending when the invocation's event budget is spent.\"), 'SESSION_BYTES': (8 << 20, 'Bound total session intake and refuse before writing.'), 'V4_SESSION_BYTES': (256 << 20, 'Larger v4 sessions hold larger files; total storage is a caller cost, independent of file/profile identity.'), 'LEDGER_BYTES': (2 << 20, 'Bound event ledger intake and append size.'), 'RECORD_BYTES': (8 << 20, 'Bound realization/state/proof JSON intake and output equally.'), 'RETAINED_COUNTEREXAMPLES': (64, 'Recent examples retained as advisory proposal filters.'), 'LIBRARY_ENTRIES': (256, 'Bound library traversal before creating a new entry.'), 'LIBRARY_NAME_CHARS': (63, 'Bound descriptive library identifiers, independent of code semantics.'), 'LIBRARY_SUMMARY_CHARS': (200, 'Bound descriptive library prose.'), 'PROVENANCE_NAME_CHARS': (128, 'Bound descriptive proposer names.'), 'PROVENANCE_NOTE_CHARS': (1024, 'Bound descriptive proposer notes.'), 'NATIVE_EDGE_STATES': (1024, 'Default memory-state edge sampling count.'), 'NATIVE_RANDOM_STATES': (4096, 'Default native random sampling count; agreement is finite evidence.'), 'NATIVE_EDGE_VECTORS': (4096, 'Exhaust small edge products; sample larger products to this count.'), 'NATIVE_TOPUP': (64, 'Additional satisfying sample states under profile-4 preconditions.'), 'NATIVE_TOPUP_MS': (10000, 'Total solver time for advisory precondition sample generation.'), 'NATIVE_TOPUP_BITS': (8, 'Random bit constraints per proposed satisfying sample.'), 'NATIVE_PROCESS_MS': (120000, 'Bound compilation or execution of a native sample harness.'), 'EXTENDED_PROCESS_MS': (600000, 'Default compilation/execution allowance for larger harnesses.'), 'VERSION_PROCESS_MS': (30000, \"Bound the secondary solver's version query.\"), 'SOLVER_PROCESS_GRACE_MS': (30000, 'Secondary solver startup and teardown allowance in addition to its query time.'), 'STATE_LIMIT': (2000000, 'States per search layer; exhaustion stays inconclusive.'), 'ORIGIN_LIMIT': (8, 'Origin planes admitted to the specialized state representation.'), 'POLL_MS': (500, 'Race responsiveness while waiting for reports or an incumbent.'), 'SOLVER_GROWTH': (2, 'Default geometric realization retries; 1 keeps a fixed allowance while the invocation deadline still ends retries.'), 'DRAIN_MS': (200, 'Drain reports after worker termination.'), 'REAP_MS': (5000, 'Wait for killed workers; unreaped processes remain explicitly reported.'), 'PIPE_READ_BYTES': (1 << 16, 'Read chunk size, independent of the u64 report framing format.'), 'BENCH_ITERATIONS': (1000000, 'Calls per timing repeat.'), 'BENCH_REPEATS': (21, 'Paired timing repeats; no fixed upper or lower statistical promise.'), 'BENCH_INPUTS': (1024, 'Generated benchmark input ring size.'), 'BENCH_WARMUP_DIVISOR': (10, 'Fraction of the requested calls used for warmup.'), 'FEEDBACK_EVENTS': (8, 'Recent events included in advisory packets.'), 'STDERR_CHARS': (1500, 'Tail of subprocess errors retained for diagnostics.'), 'STDOUT_CHARS': (500, 'Tail of subprocess output retained for diagnostics.'), 'ERROR_CHARS': (2000, 'Length of advisory exception descriptions.'), 'REPORT_CHARS': (300, 'Length of a race worker error report.'), 'NOTE_CHARS': (200, 'Short race and secondary-solver notes.'), 'NAME_ERROR_CHARS': (32, 'Name prefix retained in profile-4 diagnostics; admission still checks the full name.'), 'WASM_LOCALS': (64, 'Default register allocation pool in generated WebAssembly.'), 'WASM_PAGES': (4, \"Default WebAssembly memory pages; the format's own maximum remains fixed.\")})",
+      "expression": "DEFAULTS = MappingProxyType({'GROUPS': (1, 'One unsplit palette group by default; the API and CLI may select more.'), 'WORKERS': (1, 'One realization process by default; the host affinity is the structural ceiling.'), 'PENDING_PER_WORKER': (2, 'One running job plus one ready job per realization worker by default.'), 'SOLVER_MS': (1000, 'Default time of one checker query; UNKNOWN remains inconclusive.'), 'SEARCH_SOLVER_MS': (500, 'Short per-candidate checks leave time for other candidates.'), 'REPLAY_SOLVER_MS': (10000, 'Replay and secondary checks may spend longer on one query.'), 'REALIZE_SOLVER_MS': (2000, 'CLI default for selector queries; the invocation deadline still applies.'), 'SEARCH_DEADLINE_MS': (5000, 'Default total allowance of an enumerator invocation.'), 'REALIZE_DEADLINE_MS': (60000, 'Default total allowance of realization and state exploration.'), 'CANDIDATES': (10000, 'Default enumerated candidate allowance.'), 'CHECKS': (64, 'Default independent checker invocations per search.'), 'ROUNDS': (64, 'Default counterexample refinement rounds.'), 'DEPENDENCY_CACHE': (200000, 'Cached prefix dependency states; clearing only costs recomputation.'), 'RULE_CACHE': (64, 'Cached pruning tables; eviction only costs recomputation.'), 'FINGERPRINT_SAMPLES': (4, 'Cheap inequality screen; equality always needs the solver.'), 'FINGERPRINT_BYTES': (16, 'SHA-256 prefix used to draw advisory fingerprint values, at most the digest width.'), 'DIAGNOSTIC_SAMPLES': (64, 'Advisory counterexample enrichment; never an acceptance check.'), 'INDEX_PROBES': (64, 'Advisory signature probes; every equal signature still needs checking.'), 'SESSION_EVENTS': (256, \"Refuse before appending when the invocation's event budget is spent.\"), 'SESSION_BYTES': (8 << 20, 'Bound total session intake and refuse before writing.'), 'V4_SESSION_BYTES': (256 << 20, 'Larger v4 sessions hold larger files; total storage is a caller cost, independent of file/profile identity.'), 'LEDGER_BYTES': (2 << 20, 'Bound event ledger intake and append size.'), 'RECORD_BYTES': (8 << 20, 'Bound realization/state/proof JSON intake and output equally.'), 'RETAINED_COUNTEREXAMPLES': (64, 'Recent examples retained as advisory proposal filters.'), 'EXAMPLE_BYTES': (256 << 10, 'Bound the shared entry-state store; the oldest examples are dropped first.'), 'LIBRARY_ENTRIES': (256, 'Bound library traversal before creating a new entry.'), 'LIBRARY_NAME_CHARS': (63, 'Bound descriptive library identifiers, independent of code semantics.'), 'LIBRARY_SUMMARY_CHARS': (200, 'Bound descriptive library prose.'), 'PROVENANCE_NAME_CHARS': (128, 'Bound descriptive proposer names.'), 'PROVENANCE_NOTE_CHARS': (1024, 'Bound descriptive proposer notes.'), 'NATIVE_EDGE_STATES': (1024, 'Default memory-state edge sampling count.'), 'NATIVE_RANDOM_STATES': (4096, 'Default native random sampling count; agreement is finite evidence.'), 'NATIVE_EDGE_VECTORS': (4096, 'Exhaust small edge products; sample larger products to this count.'), 'NATIVE_TOPUP': (64, 'Additional satisfying sample states under profile-4 preconditions.'), 'NATIVE_TOPUP_MS': (10000, 'Total solver time for advisory precondition sample generation.'), 'NATIVE_TOPUP_BITS': (8, 'Random bit constraints per proposed satisfying sample.'), 'NATIVE_PROCESS_MS': (120000, 'Bound compilation or execution of a native sample harness.'), 'EXTENDED_PROCESS_MS': (600000, 'Default compilation/execution allowance for larger harnesses.'), 'VERSION_PROCESS_MS': (30000, \"Bound the secondary solver's version query.\"), 'SOLVER_PROCESS_GRACE_MS': (30000, 'Secondary solver startup and teardown allowance in addition to its query time.'), 'STATE_LIMIT': (2000000, 'States per search layer; exhaustion stays inconclusive.'), 'ORIGIN_LIMIT': (8, 'Origin planes admitted to the specialized state representation.'), 'POLL_MS': (500, 'Race responsiveness while waiting for reports or an incumbent.'), 'SOLVER_GROWTH': (2, 'Default geometric realization retries; 1 keeps a fixed allowance while the invocation deadline still ends retries.'), 'DRAIN_MS': (200, 'Drain reports after worker termination.'), 'REAP_MS': (5000, 'Wait for killed workers; unreaped processes remain explicitly reported.'), 'REWRITE_MS': (1000, 'Checked rewrites of the incumbent before the race; rewrites only propose, so less time proposes less.'), 'EXIT_POLL_MS': (50, \"Look for a stopped worker's exit: short against a worker's stop time, long enough not to spin.\"), 'PIPE_READ_BYTES': (1 << 16, 'Read chunk size, independent of the u64 report framing format.'), 'BENCH_ITERATIONS': (1000000, 'Calls per timing repeat.'), 'BENCH_REPEATS': (21, 'Paired timing repeats; no fixed upper or lower statistical promise.'), 'BENCH_INPUTS': (1024, 'Generated benchmark input ring size.'), 'BENCH_WARMUP_DIVISOR': (10, 'Fraction of the requested calls used for warmup.'), 'FEEDBACK_EVENTS': (8, 'Recent events included in advisory packets.'), 'STDERR_CHARS': (1500, 'Tail of subprocess errors retained for diagnostics.'), 'STDOUT_CHARS': (500, 'Tail of subprocess output retained for diagnostics.'), 'ERROR_CHARS': (2000, 'Length of advisory exception descriptions.'), 'REPORT_CHARS': (300, 'Length of a race worker error report.'), 'NOTE_CHARS': (200, 'Short race and secondary-solver notes.'), 'NAME_ERROR_CHARS': (32, 'Name prefix retained in profile-4 diagnostics; admission still checks the full name.'), 'WASM_LOCALS': (64, 'Default register allocation pool in generated WebAssembly.'), 'WASM_PAGES': (4, \"Default WebAssembly memory pages; the format's own maximum remains fixed.\")})",
       "reason": "Positive caller-selected costs; DEFAULTS records each name, default and reason."
     }
   },
@@ -220,10 +221,10 @@
     }
   },
   "tools/machine_code/portfolio.py": {
-    "13eb6189281a41498b77ec35075815baff68fc0f3567323f59415e9e0fdf60ed": {
+    "0816416f00ffb33c9a35b40c23965f25ca31bdc559478a4aef866665c2277c49": {
       "class": "fact",
-      "expression": "r.get('encoding') == 2",
-      "reason": "Race method set, geometric retry algorithm or u64 pipe framing; polling and read costs are configurable."
+      "expression": "(time.monotonic() - began) * 1000 < deadline_ms",
+      "reason": "Seconds to milliseconds against the caller's deadline."
     },
     "1fa4d577913550afc9d742c71cf0341d96380fa0b921c494439d2c9b478fc0c6": {
       "class": "fact",
@@ -240,10 +241,10 @@
       "expression": "REAP_SECONDS = COSTS['REAP_MS'] / 1000",
       "reason": "Race method set, geometric retry algorithm or u64 pipe framing; polling and read costs are configurable."
     },
-    "6ca047cf69a88e486feb08d5e65f13864678060872dea16acaacc74b158959fd": {
+    "6e78cb5f70f06f6552c89b181e662083f238a4ac1600e17323266c99c18258a2": {
       "class": "fact",
-      "expression": "process.join(timeout=timeout_ms / 1000)",
-      "reason": "Race method set, geometric retry algorithm or u64 pipe framing; polling and read costs are configurable."
+      "expression": "EXIT_POLL_SECONDS = COSTS['EXIT_POLL_MS'] / 1000",
+      "reason": "Milliseconds to seconds; the poll interval is the EXIT_POLL_MS cost."
     }
   },
   "tools/machine_code/profile2.py": {
@@ -404,6 +405,7 @@
       "reason": "Existing identifier lengths in the closed machine-problem profiles; raising requires a distinct admission profile."
     }
   },
+  "tools/machine_code/race_worker.py": {},
   "tools/machine_code/realize.py": {
     "061140f8127d47c2990fece240f430fb4e67a34e33073c5d373a840a8f05a795": {
       "class": "profile",
@@ -424,6 +426,11 @@
       "class": "profile-identity",
       "expression": "_cegis default 2",
       "reason": "Existing machine-realize encoding version 2; this selects record interpretation, not a search allowance."
+    },
+    "4a4d1512c60b12218ab326209d58712e0939dd61666b10ddd6b1fa726691063e": {
+      "class": "arbitrary",
+      "expression": "0 <= part['bound'] <= 1 << 16",
+      "reason": "Record shape check only: replay re-derives each box's byte bound from its query; 65,536 exceeds the largest code-byte limit realize serves (10,244)."
     },
     "4d958b2001754c7527de46bbba5edf0aed38c3ad5a2f5891f540ead91f0525eb": {
       "class": "profile",
@@ -471,6 +478,70 @@
       "reason": "Exact versioned realization-record shape, bit selectors or the unchanged cost-bound precondition."
     }
   },
+  "tools/machine_code/realize_rules.py": {},
+  "tools/machine_code/rewrites.py": {
+    "131a7688976bf42e5f926bf76318b5676127cb3b25947889af5d4c54533c9c46": {
+      "class": "arbitrary",
+      "expression": "prove default 1000",
+      "reason": "Proof-reuse build default, not yet measured; caps pass 2 measures it or makes it a caller-adjustable cost."
+    },
+    "3a4b5fe60f8171f53f6360dc648d9d1765465795b7fd719fe9dfb846ef94d5b8": {
+      "class": "arbitrary",
+      "expression": "len(value['origin']) > 256",
+      "reason": "Proof-reuse build default, not yet measured; caps pass 2 measures it or makes it a caller-adjustable cost."
+    },
+    "6126a2977741e77da2aaf3e22c65e4a9e048abc7ff13c5e137a4598eb2a8a443": {
+      "class": "fact",
+      "expression": "DEFAULT_LIBRARY = Path(__file__).resolve().parents[2] / 'test-data/machine-code/kernels'",
+      "reason": "Repository layout: tools/machine_code is two levels below the repository root."
+    },
+    "6768607cd917e35452409a232a8b8636cf67f320ea3a1fa219ad7b1eacbd68a1": {
+      "class": "arbitrary",
+      "expression": "SOURCE_LIMIT = 16",
+      "reason": "Proof-reuse build default, not yet measured; caps pass 2 measures it or makes it a caller-adjustable cost."
+    },
+    "73cda4845a39f9072e8b525902472ed0509623dd8201c62ea543da737cc8e8fc": {
+      "class": "arbitrary",
+      "expression": "check_sequences default 1000",
+      "reason": "Proof-reuse build default, not yet measured; caps pass 2 measures it or makes it a caller-adjustable cost."
+    },
+    "763d6bf6de72eb04fd1ca0037cceb892bc236533d556739e7bd820f2c234ee69": {
+      "class": "arbitrary",
+      "expression": "replay default 1000",
+      "reason": "Proof-reuse build default, not yet measured; caps pass 2 measures it or makes it a caller-adjustable cost."
+    },
+    "84b3590a1adf4f2a601fcbb76b27b265d282b06c5195c64fec36bfba2e6734cd": {
+      "class": "arbitrary",
+      "expression": "improve default 5000",
+      "reason": "Proof-reuse build default, not yet measured; caps pass 2 measures it or makes it a caller-adjustable cost."
+    },
+    "aa867e77ce8992ccf21072a55ffd2f91523cf8ed6bef64126390e82fab8938a8": {
+      "class": "arbitrary",
+      "expression": "WINDOW = 4",
+      "reason": "Proof-reuse build default, not yet measured; caps pass 2 measures it or makes it a caller-adjustable cost."
+    },
+    "aaeff93adb08650d73a7ff759c8b784c2fd8973e0d7f5bb0cc3d71ea8cf06d2d": {
+      "class": "arbitrary",
+      "expression": "STORE_BYTES = 1 << 20",
+      "reason": "Proof-reuse build default, not yet measured; caps pass 2 measures it or makes it a caller-adjustable cost."
+    },
+    "c03741ae4d26661680aebc4977e0003d648985a3a1e5325b6075612b0225a72e": {
+      "class": "arbitrary",
+      "expression": "improve default 1000",
+      "reason": "Proof-reuse build default, not yet measured; caps pass 2 measures it or makes it a caller-adjustable cost."
+    },
+    "cce3628accda000a9cb4b34f9473fdbb57ab66218f0d2428ec578d048ca7d55c": {
+      "class": "arbitrary",
+      "expression": "LIMIT = 64",
+      "reason": "Proof-reuse build default, not yet measured; caps pass 2 measures it or makes it a caller-adjustable cost."
+    },
+    "d0ec9dde2c41a7ce7fddc9bcaab206f66d69b643760b229be7be2c5b4d6f9687": {
+      "class": "fact",
+      "expression": "incumbent[2]['verification']['cost']['instructions'] == 0",
+      "reason": "An empty program has no cheaper rewrite."
+    }
+  },
+  "tools/machine_code/run.py": {},
   "tools/machine_code/second_solver.py": {
     "69e2514b8f77614164f1c044169935b336c74f9cf28a56ca2842f79df282590a": {
       "class": "arbitrary-adjustable",
@@ -489,15 +560,25 @@
     }
   },
   "tools/machine_code/session.py": {
+    "0042ccdedcfd006ced8405a70c80fc081159a964d4f19bce3ea585b00e419100": {
+      "class": "fact",
+      "expression": "set(initial) <= set(verify3._layout(problem)[2])",
+      "reason": "Index into the fixed layout tuple: its third element names the initial registers."
+    },
     "10f90fd27c044862ae24fae109982eb188437805b6de84d0b6f54a46305cc5da": {
       "class": "profile",
       "expression": "time.monotonic() - began >= deadline_ms / 1000",
       "reason": "Exact receipt/event/file shape, fixed seed recipe or 64-bit packed semantic lanes; intake costs are configurable."
     },
-    "288d1d98f122322f9bc00ff2b005a5eda37e6f96d2cf04c1f30aaf5df3e42c76": {
+    "30a29ee457d1670299b4369fa9c2a0cd672bb8db734acd11fda1ac9a8a5d650d": {
       "class": "profile",
-      "expression": "len(files) > 3 * MAX_EVENTS + 4",
-      "reason": "Exact receipt/event/file shape, fixed seed recipe or 64-bit packed semantic lanes; intake costs are configurable."
+      "expression": "len(files) > 3 * MAX_EVENTS + 4 + len(SIDECARS)",
+      "reason": "Exact session file shape: three files per event, four fixed files and the advisory sidecars."
+    },
+    "44ab13bbdb96cc2d43279b067b28b9c0ac247ced7cbb75ccb26b4817d491c82d": {
+      "class": "fact",
+      "expression": "GENESIS = '0' * (2 * hashlib.sha256().digest_size)",
+      "reason": "Two hex characters per byte of a SHA-256 digest: the ledger's all-zero chain start."
     },
     "6bea19b678e7e045fa88e9e9b8c1c38f3b4149afdce6b1b326a2dd2a494f9e65": {
       "class": "profile",
@@ -525,6 +606,7 @@
       "reason": "Exact receipt/event/file shape, fixed seed recipe or 64-bit packed semantic lanes; intake costs are configurable."
     }
   },
+  "tools/machine_code/slicing.py": {},
   "tools/machine_code/specialize.py": {
     "163172744bb2f7f8e930a20c77c51170b3e4aca78ba46150ba0d71674c9c471f": {
       "class": "profile",

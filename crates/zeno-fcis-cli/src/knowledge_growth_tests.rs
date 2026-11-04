@@ -230,6 +230,15 @@ fn repeated_failure_requires_distinct_subjects_and_never_becomes_advice() {
 
 #[test]
 fn unpublished_work_survives_a_revision_race_without_layer_authority() {
+    // The pre-swap check hashes the running test image, which can exceed the default executable allowance.
+    let image_bytes = std::fs::metadata(std::env::current_exe().unwrap())
+        .unwrap()
+        .len();
+    let selected = crate::loop_input_limits::InputLimits {
+        checker_executable_bytes: std::num::NonZeroU64::new(image_bytes).unwrap(),
+        ..crate::loop_input_limits::current()
+    };
+    let _scope = crate::loop_input_limits::Scope::enter(selected).unwrap();
     let root = std::env::temp_dir().join(format!("kb-unpublished-{}", std::process::id()));
     std::fs::create_dir(&root)
         .unwrap_or_else(|error| panic!("knowledge fixture failed: {error:?}"));

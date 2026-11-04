@@ -64,6 +64,7 @@ Set `ZENO_FCIS_MACHINE_<NAME>` before importing the API or invoking the CLI. Eac
 | `LEDGER_BYTES` | 2,097,152 | Bound event ledger intake and append size. |
 | `RECORD_BYTES` | 8,388,608 | Bound realization/state/proof JSON intake and output equally. |
 | `RETAINED_COUNTEREXAMPLES` | 64 | Recent examples retained as advisory proposal filters. |
+| `EXAMPLE_BYTES` | 262,144 | Bound the shared entry-state store; the oldest examples are dropped first. |
 | `LIBRARY_ENTRIES` | 256 | Bound library traversal before creating a new entry. |
 | `LIBRARY_NAME_CHARS` | 63 | Bound descriptive library identifiers, independent of code semantics. |
 | `LIBRARY_SUMMARY_CHARS` | 200 | Bound descriptive library prose. |
@@ -85,6 +86,8 @@ Set `ZENO_FCIS_MACHINE_<NAME>` before importing the API or invoking the CLI. Eac
 | `SOLVER_GROWTH` | 2 | Default geometric realization retries; 1 keeps a fixed allowance while the invocation deadline still ends retries. |
 | `DRAIN_MS` | 200 | Drain reports after worker termination. |
 | `REAP_MS` | 5,000 | Wait for killed workers; unreaped processes remain explicitly reported. |
+| `REWRITE_MS` | 1,000 | Checked rewrites of the incumbent before the race; rewrites only propose, so less time proposes less. |
+| `EXIT_POLL_MS` | 50 | Look for a stopped worker's exit: short against a worker's stop time, long enough not to spin. |
 | `PIPE_READ_BYTES` | 65,536 | Read chunk size, independent of the u64 report framing format. |
 | `BENCH_ITERATIONS` | 1,000,000 | Calls per timing repeat. |
 | `BENCH_REPEATS` | 21 | Paired timing repeats; no fixed upper or lower statistical promise. |

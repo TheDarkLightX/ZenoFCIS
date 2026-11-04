@@ -254,8 +254,14 @@ class CompactEncoding(unittest.TestCase):
             self.assertEqual(result["status"], "failed", result)
 
 
+def is_problem_file(path):
+    """The directory also holds operator-library evidence under other schemas, some above the problem size bound."""
+    data = json.loads(path.read_text())
+    return isinstance(data, dict) and str(data.get("schema", "")).startswith("zeno-fcis/machine-problem/")
+
+
 def problems():
-    found = [(path.stem, read_json(path)) for path in sorted(DATA.glob("*.json"))]
+    found = [(path.stem, read_json(path)) for path in sorted(DATA.glob("*.json")) if is_problem_file(path)]
     found += [("kernel " + path.stem, read_json(path)["problem"]) for path in sorted((DATA / "kernels").glob("*.json"))]
     found += [("memory " + path.stem, (lambda d: d.get("problem", d))(read_json(path)))
               for path in sorted((DATA / "memory-kernels").glob("*.json"))]

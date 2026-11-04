@@ -38,7 +38,9 @@ def check_sequences(target, before, after, timeout_ms=1000):
         _require(type(target) is str and target in REGISTERS, "UnsupportedTarget")
         _require(type(before) is bytes and type(after) is bytes, "SequencesMustBeBytes")
         _require(type(timeout_ms) is int and timeout_ms >= 1, "TimeoutMustBePositive")
-        first, second = decode(target, before), decode(target, after)
+        # A rule belongs to no problem, so it decodes under the larger registered profile-2 limits; every program a
+        # rule proposes is still decoded and checked under its own problem's limits.
+        first, second = decode(target, before, verify2.BUDGET), decode(target, after, verify2.BUDGET)
         require_defined_flag_reads(target, first)
         require_defined_flag_reads(target, second)
     except (ValueError, TypeError, KeyError, IndexError, OverflowError) as error:
@@ -173,7 +175,7 @@ def _sources(directory, problem, events, directories, donor_sessions):
 def _fingerprint(target, code):
     """Only a rejection screen. Equal samples never accept a rule."""
     try:
-        decoded = verify2.decode(target, code)
+        decoded = verify2.decode(target, code, verify2.BUDGET)
         verify2.require_defined_flag_reads(target, decoded)
         rows = []
         for sample in (0, 1):
@@ -227,8 +229,8 @@ def proposals(problem, code, rules, deadline):
     decoded = verify2.decode(target, code, verify2.BUDGET)
     forms, defined = [i.form() for i in decoded[:-1]], set(verify2.FLAGS)
     admitted = {tuple(f) for f in problem["grammar"]}
-    patterns = [(i, [v.form() for v in verify2.decode(target, bytes.fromhex(r["before_hex"]))[:-1]],
-                 [v.form() for v in verify2.decode(target, bytes.fromhex(r["after_hex"]))[:-1]])
+    patterns = [(i, [v.form() for v in verify2.decode(target, bytes.fromhex(r["before_hex"]), verify2.BUDGET)[:-1]],
+                 [v.form() for v in verify2.decode(target, bytes.fromhex(r["after_hex"]), verify2.BUDGET)[:-1]])
                 for i, r in enumerate(rules) if r["target"] == target and r["objective"] == problem["objective"]]
     for start, instruction in enumerate(decoded[:-1]):
         if time.monotonic() >= deadline:
