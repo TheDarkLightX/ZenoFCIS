@@ -29,14 +29,16 @@
 Realize, for the instruction objective, asks one length at a time from zero upward, only below the best program found
 so far by any method or by itself; a length whose query ran out of solver time is asked again in the next round with
 SOLVER_GROWTH times the solver time. For the byte objective it asks below the best byte count (with no program yet, it
-first looks for one), again retrying with more time while inconclusive. Either way it stops when nothing it could
+first looks for one), again retrying open boxes with more time while inconclusive. Settled leaves are retained before they are reported.
+Either way it stops when nothing it could
 still ask is open, or at the deadline. Which lengths it asks never changes what a proof needs.
 
 Only three things decide that nothing cheaper exists within the palette and length bound, and each is kept as the
 result's `proof`, which `replay_proof` re-establishes:
-- realize records: their unrealizable lengths cover every length below the best program's instruction count
-  (instruction objective), or a record without skipped lengths is unrealizable below the best program's byte count
-  (byte objective). The program may come from another method. Replay re-solves every query.
+- realize records: their settled leaves cover every eligible length below the best program's cost. Byte leaves
+  may come from larger bounds; overlapping records are refined into a disjoint cover. All shorter lengths are still
+  required with footprint rules. The program may come from another method. Replay re-solves every original query
+  and recomputes arithmetic exclusions.
 - a complete search: it exhausted the palette up to the length bound with no inconclusive check, at the best program's
   cost. Replay runs the search again.
 - an exhausted state quotient (`statesearch`) at exactly the best program's cost: no machine state on its examples
@@ -148,11 +150,17 @@ def _best(directory: Path):
     return best[2]["verification"]["cost"], best[3].hex(), proposal["provenance"]["name"]
 
 
+def _owner(directory):
+    owner = directory.parent / "owner.json"
+    return Path(json.loads(owner.read_text())["session"]) if owner.exists() else directory
+
+
 def _realize(problem: dict, deadline_ms: int, timeout_ms: int, directory: Path, report, best, stop=None) -> dict:
     """Realize as the module docstring says. `report(kind, payload)` sends each record as it is made; `best.value` is
     the race's best cost under the problem's objective, or -1 before any program; `stop`, once set, ends it before
     its next question (a question already asked is not interrupted)."""
     began, solver_ms, settled, record, own = time.monotonic(), timeout_ms, set(), None, None
+    retained = _owner(directory)
     stopped = lambda: stop is not None and stop.is_set()
     left = lambda: 0 if stopped() else deadline_ms - int((time.monotonic() - began) * 1000)
 
@@ -163,7 +171,10 @@ def _realize(problem: dict, deadline_ms: int, timeout_ms: int, directory: Path, 
 
     def ask(bound, skip):
         nonlocal record, own
-        record = realize.realize(problem, bound, solver_ms, deadline_ms=left(), rules=True, skip=skip)
+        record = realize.realize(problem, bound, solver_ms, deadline_ms=left(), rules=True, skip=skip,
+                                 workers=1, split_ms=solver_ms, frontier_path=retained / "exclusions.json",
+                                 on_settle=lambda fragment: report("record", fragment),
+                                 example_path=retained / "examples.json")
         report("record", record)
         found = next((e for e in record["lengths"] if e["status"] == "realizable"), None)
         if found:
@@ -238,7 +249,8 @@ def _statesearch(problem: dict, deadline_ms: int, timeout_ms: int, directory: Pa
         if not known:
             time.sleep(WAIT_SECONDS)  # the state search needs a cost to stay below
             continue
-        record = statesearch.search(problem, min(known), timeout_ms, left(), statesearch.STATE_LIMIT)
+        record = statesearch.search(problem, min(known), timeout_ms, left(), statesearch.STATE_LIMIT,
+                                    example_path=_owner(directory) / "examples.json")
         report("record", record)
         if record["status"] != "realizable":
             break
@@ -259,13 +271,16 @@ def _method(name: str, problem: dict, deadline_ms: int, timeout_ms: int, scratch
     def checked(code, verification):
         if verification["status"] == "equivalent":
             report("program", (code.hex(), verification["cost"]))
+        elif verification["status"] == "counterexample":
+            report("example", realize._example_json(session._witness(problem, verification)))
         if stop.is_set():
             raise _Stopped
     session.CHECKED = checked
     try:
         directory = Path(scratch) / name
         (Path(scratch) / f"{name}.json").write_bytes(canonical(problem))
-        session.open_session(Path(scratch) / f"{name}.json", directory)
+        session.open_session(Path(scratch) / f"{name}.json", directory,
+                             examples_from=_owner(directory) / "examples.json")
         if name == "realize":
             report("done", _realize(problem, deadline_ms, timeout_ms, directory, report, best, stop))
             return
@@ -288,13 +303,7 @@ def _method(name: str, problem: dict, deadline_ms: int, timeout_ms: int, scratch
 
 def _covered(problem: dict, records: list, cost: dict) -> bool:
     """Whether the realize records show that nothing cheaper than `cost` exists (see the module docstring)."""
-    records = [r for r in records if not realize.record_shape(r)]  # malformed records cover nothing
-    if problem["objective"] == "instructions":
-        settled = {e["length"] for r in records for e in r["lengths"] if e["status"] == "unrealizable"}
-        settled.update(k for r in records if r.get("encoding") == 2 for k in r["excluded_by_zero_state"])
-        return set(range(cost["instructions"])) <= settled
-    return any(r.get("status") == "unrealizable" and r.get("bound") == cost["bytes"] and not r.get("skipped_lengths")
-               for r in records)
+    return realize.covered(problem, records, cost[problem["objective"]])
 
 
 def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directories=(), seed: int = 0,
@@ -312,6 +321,7 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
     proof, proof_seconds = None, None
     with session._locked(directory):
         problem, _, _ = session._load(directory)
+    records.extend(realize.frontier(directory / "exclusions.json"))
 
     context = multiprocessing.get_context("spawn")
     # The session's best cost under the objective, -1 before any: shared memory without a lock (module docstring).
@@ -337,6 +347,12 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
         stages.append({"stage": "index", "status": lookup["status"], "hits": [h["name"] for h in lookup["hits"]],
                        "submitted": submitted, "seconds": round(time.monotonic() - t0, 2)})
 
+    if shared.value > 0 and (time.monotonic() - began) * 1000 < deadline_ms:
+        from . import rewrites
+        rewritten = rewrites.improve(directory, directories, timeout_ms=timeout_ms,
+                                     deadline_ms=min(1000, left_ms()))
+        best_now("rewrite")
+        stages.append(dict(rewritten, stage="rewrite"))
     end = time.monotonic() + left_ms() / 1000  # the race's deadline
 
     def handle(kind, method, payload, at):
@@ -357,6 +373,8 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
                           "here": checked[code_hex]})
         elif kind == "record":
             (states if payload.get("schema") == statesearch.SCHEMA else records).append(payload)
+        elif kind == "example":
+            session.remember_example(directory / "examples.json", problem, payload)
         elif kind == "done":
             outcomes[method] = dict(payload, seconds=now(), reported_seconds=reported)
         else:
@@ -379,6 +397,9 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
 
     stop = _Flag(context)
     with tempfile.TemporaryDirectory(prefix="zeno-portfolio-") as scratch:
+        # Only realize writes the persistent frontier, before reporting a leaf; even an interrupted report leaves
+        # that leaf available for a later invocation. The other workers do not write this file.
+        session._json(Path(scratch) / "owner.json", {"session": str(directory.resolve())})
         processes, readers, selector = {}, {}, selectors.DefaultSelector()
 
         def pump(seconds):

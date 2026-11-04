@@ -11,7 +11,7 @@ import tempfile
 import time
 import unittest
 
-from machine_code import index, model, portfolio, profile2, realize, session, stochastic, targets, verify, verify2
+from machine_code import index, model, portfolio, profile2, realize, rewrites, session, stochastic, targets, verify, verify2
 from machine_code.run import main
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -728,7 +728,7 @@ class Portfolio(unittest.TestCase):
         class Best:
             value = 3  # another method already found a 3-instruction program
 
-        def fake(problem, bound, timeout_ms, deadline_ms=None, rules=False, skip=()):
+        def fake(problem, bound, timeout_ms, deadline_ms=None, rules=False, skip=(), **kwargs):
             length = bound - 1  # one length per call: lengths below it are skipped
             calls.append((length, timeout_ms))
             open_once = length == 1 and timeout_ms == 1000
@@ -913,6 +913,248 @@ class CommandLine(unittest.TestCase):
         self.assertEqual((code, result["status"]), (0, "replayed"), result)
         code, result = self.run_main(["portfolio", "--session", str(self.root / "session"), "--deadline-ms", "0"])
         self.assertEqual((code, result["status"]), (65, "refused"))
+
+def rare_problem():
+    # None of the default seeds is this word; the lone palette form agrees until the checker finds it.
+    rare = ["const", "2305843009213693989"]
+    return {"schema": profile2.SCHEMA, "target": X86, "inputs": ["x"],
+            "outputs": [["ite", ["eq", X, rare], ["const", "0"], X]],
+            "grammar": [["mov", "rax", "rdi"]], "max_instructions": 1, "objective": "instructions"}
+
+
+class SharedExamples(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix="zeno-shared-examples-")
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.problem = rare_problem()
+        self.path = self.root / "examples.json"
+
+    def test_store_checks_entry_shape_but_not_outputs_and_is_bounded(self):
+        code = targets.encode_program(X86, self.problem["grammar"])
+        verdict = verify2.check(self.problem, code, 2000)
+        self.assertEqual(verdict["status"], "counterexample")
+        example = realize._example_json(session._witness(self.problem, verdict))
+        session.remember_example(self.path, self.problem, example)
+        self.assertEqual(session.example_states(self.path, dict(self.problem, outputs=[X])),
+                         [realize._example(example)])
+        self.assertEqual(session.example_states(self.path, TINY_RV), [])
+        renamed = dict(self.problem, inputs=["y"], outputs=[["input", "y"]])
+        self.assertEqual(session.example_states(self.path, renamed), [])
+        for change in ({"arguments": []}, {"arguments": [str(1 << 64)]}, {"initial_registers": {"rdi": "0"}},
+                       {"initial_flags": {"not_a_flag": 1}}):
+            with self.assertRaises(ValueError):
+                session.remember_example(self.path, self.problem, dict(example, **change))
+        for value in range(session.RETAINED_COUNTEREXAMPLES + 1):
+            session.remember_example(self.path, self.problem, dict(example, arguments=[str(value)]))
+        retained = session.example_states(self.path, self.problem)
+        self.assertEqual(len(retained), session.RETAINED_COUNTEREXAMPLES)
+        self.assertEqual(retained[-1][0], (session.RETAINED_COUNTEREXAMPLES,))
+        self.assertLessEqual(self.path.stat().st_size, session.EXAMPLE_BYTES)
+
+    def test_realize_uses_the_saved_counterexample_and_replay_needs_no_store(self):
+        self.assertIsNone(exhaustive_minimum(self.problem))
+        before = realize.realize(self.problem, timeout_ms=2000, example_path=self.path)
+        after = realize.realize(self.problem, timeout_ms=2000, example_path=self.path)
+        self.assertEqual((before["status"], after["status"]), ("unrealizable", "unrealizable"))
+        rounds = lambda r: sum(e["rounds"] for e in r["lengths"])
+        self.assertLess(rounds(after), rounds(before))
+        saved = json.loads(self.path.read_text())
+        saved["states"][0]["example"]["initial_registers"] = {"rdi": "0"}
+        self.path.write_text(json.dumps(saved))
+        with patch.object(realize, "query", wraps=realize.query) as query:
+            with self.assertRaisesRegex(ValueError, "admissible entry state"):
+                realize.realize(self.problem, example_path=self.path)
+            self.assertEqual(query.call_count, 0)
+        with patch.object(session, "example_states", side_effect=AssertionError("replay read a store")):
+            self.assertEqual(realize.replay(self.problem, after, 2000)["status"], "replayed")
+        print(json.dumps({"control": "realize-shared-example", "rounds_before": rounds(before),
+                          "rounds_after": rounds(after), "invalid_scratch": "refused-before-query"}))
+
+    def test_sessions_record_and_transfer_examples_across_output_expressions(self):
+        (self.root / "p.json").write_bytes(model.canonical(self.problem))
+        first = self.root / "first"
+        session.open_session(self.root / "p.json", first)
+        code = targets.encode_program(X86, self.problem["grammar"])
+        self.assertEqual(portfolio._submit(first, code.hex(), "test/1", "a genuine witness", 2000)["status"],
+                         "counterexample")
+        changed = dict(self.problem, outputs=[["not", X]])
+        (self.root / "other.json").write_bytes(model.canonical(changed))
+        second = self.root / "second"
+        with redirect_stdout(io.StringIO()) as printed:
+            status = main(["open", "--problem", str(self.root / "other.json"), "--session", str(second),
+                           "--examples-from", str(first / "examples.json")])
+        self.assertEqual(status, 0, printed.getvalue())
+        self.assertTrue(session.example_states(second / "examples.json", changed))
+        problem, _, events = session._load(second)
+        seeds, states = session._filters(second, problem, events)
+        self.assertGreater(len(states), len(seeds))
+
+    def test_state_search_uses_a_saved_witness(self):
+        from machine_code import statesearch
+        problem = library_problem("reverse-byte-bits-x86")
+        before = statesearch.search(problem, 54, 2000, 15000, 250000, example_path=self.path)
+        after = statesearch.search(problem, 54, 2000, 15000, 250000, example_path=self.path)
+        self.assertEqual((before["status"], after["status"]), ("unrealizable", "unrealizable"))
+        self.assertEqual((before["rounds"], after["rounds"]), (2, 1))
+        with patch.object(session, "example_states", side_effect=AssertionError("replay read a store")):
+            self.assertEqual(statesearch.replay(problem, after, 15000)["status"], "replayed")
+        print(json.dumps({"control": "state-shared-example", "rounds_before": 2, "rounds_after": 1}))
+
+    def test_the_real_race_reports_examples_through_its_session(self):
+        from types import SimpleNamespace
+        (self.root / "p.json").write_bytes(model.canonical(self.problem))
+        directory = self.root / "session"
+        session.open_session(self.root / "p.json", directory)
+        with patch.object(portfolio, "METHODS", ("realize",)):
+            result = portfolio.portfolio(directory, 30000, 2000)
+        self.assertEqual(result["stages"][-1]["outcomes"]["realize"]["status"], "partial", result)
+        self.assertTrue(realize.covered(self.problem, result["realize_records"], 2))
+        states = session.example_states(directory / "examples.json", self.problem)
+        self.assertTrue(states)
+        records = []
+        portfolio._statesearch(self.problem, 10000, 2000, directory, lambda kind, r: records.append(r),
+                                SimpleNamespace(value=2), SimpleNamespace(is_set=lambda: False))
+        self.assertEqual((records[0]["status"], records[0]["rounds"]), ("unrealizable", 1))
+        self.assertTrue(any(realize._example_json(w) in records[0]["examples"] for w in states))
+        print(json.dumps({"control": "race-session-example-delivery", "examples": len(states),
+                          "consumer_rounds": records[0]["rounds"]}))
+
+
+class CheckedRewrites(unittest.TestCase):
+    def setUp(self):
+        from machine_code import rewrites
+        self.rewrites = rewrites
+        self.temporary = tempfile.TemporaryDirectory(prefix="zeno-rewrites-")
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.problem = {"schema": profile2.SCHEMA, "target": X86, "inputs": ["x"], "outputs": [X],
+                        "grammar": [["mov", "rax", "rdi"]], "max_instructions": 2, "objective": "bytes"}
+        self.long = targets.encode_program(X86, self.problem["grammar"] * 2)
+        self.short = targets.encode_program(X86, self.problem["grammar"])
+
+    def opened(self, name, code=None, problem=None):
+        problem = problem or self.problem
+        path, directory = self.root / (name + ".json"), self.root / name
+        path.write_bytes(model.canonical(problem))
+        session.open_session(path, directory)
+        result = portfolio._submit(directory, (code or self.long).hex(), "test/1", "rewrite donor", 2000)
+        self.assertEqual(result["status"], "equivalent", result)
+        return directory
+
+    def rule(self):
+        rule = self.rewrites.prove(X86, self.long, self.short, "bytes", 2000)
+        self.assertIsNotNone(rule)
+        return rule
+
+    def test_production_command_finds_a_cheaper_checked_program_and_replays(self):
+        directory = self.opened("redundant-copy-x86")
+        with redirect_stdout(io.StringIO()) as printed:
+            status = main(["rewrite", "--session", str(directory), "--solver-ms", "2000", "--deadline-ms", "15000"])
+        result = json.loads(printed.getvalue())
+        self.assertEqual((status, result["status"], result["before"]["bytes"], result["after"]["bytes"]),
+                         (0, "improved", 7, 4), result)
+        self.assertEqual(result["after"], exhaustive_minimum(self.problem))
+        store = json.loads((directory / "rewrites.json").read_text())
+        self.assertTrue(store["rules"])
+        self.assertLessEqual(len(store["rules"]), self.rewrites.LIMIT)
+        self.assertLessEqual((directory / "rewrites.json").stat().st_size, self.rewrites.STORE_BYTES)
+        self.assertEqual(self.rewrites.replay(store, 2000)["status"], "replayed")
+        self.assertEqual(session.resume(directory, 2000)["status"], "replayed")
+        with redirect_stdout(io.StringIO()) as printed:
+            status = main(["rewrite", "--replay", str(directory / "rewrites.json")])
+        self.assertEqual((status, json.loads(printed.getvalue())["status"]), (0, "replayed"))
+        print(json.dumps({"control": "checked-rewrite", "bytes_before": 7, "bytes_after": 4,
+                          "proposals": result["proposals"], "rule_replay": "replayed"}))
+
+    def test_altered_proof_fails_before_proposing_and_unknown_is_not_accepted(self):
+        import z3
+        directory, rule = self.opened("altered"), self.rule()
+        bad = json.loads(json.dumps(rule))
+        bad["proof"]["query_sha256"] = "0" * 64
+        self.assertEqual(self.rewrites.replay(bad, 2000)["status"], "failed")
+        (directory / "rewrites.json").write_bytes(model.canonical({"schema": self.rewrites.STORE, "rules": [bad]}))
+        with patch.object(self.rewrites, "proposals", side_effect=AssertionError("altered rule reached proposals")):
+            self.assertEqual(self.rewrites.improve(directory)["status"], "failed")
+        self.assertEqual(len(session._load(directory)[2]), 1)
+        with patch.object(z3.Solver, "check", return_value=z3.unknown):
+            self.assertIsNone(self.rewrites.prove(X86, self.long, self.short, "bytes", 2000))
+            self.assertEqual(self.rewrites.replay(rule, 2000)["status"], "inconclusive")
+            self.assertEqual(self.rewrites.replay(bad, 2000)["status"], "failed")
+        incomplete = dict(rule)
+        del incomplete["proof"]
+        self.assertEqual(self.rewrites.replay(incomplete)["status"], "failed")
+        print(json.dumps({"control": "altered-rule-proof", "replay": "failed", "new_program_events": 0}))
+
+    def test_rule_equivalence_observes_all_registers_and_flags_and_their_definedness(self):
+        enc = lambda forms: targets.encode_program(X86, forms)
+        # The same RAX result is insufficient: the old sequence also changes RCX.
+        changed_register = rewrites.check_sequences(X86, enc([["mov", "rax", "rdi"], ["mov", "rcx", "rdi"]]),
+                                                 self.short, 2000)
+        # Both produce zero, but only XOR sets flags.
+        changed_flags = rewrites.check_sequences(X86, enc([["xor", "rax", "rax"]]), enc([["mov", "rax", 0]]), 2000)
+        # IMUL by one leaves the registers unchanged, but makes ZF and SF undefined.
+        changed_definedness = rewrites.check_sequences(X86, enc([["mov", "rcx", 1], ["imul", "rax", "rcx"]]),
+                                                    enc([["mov", "rcx", 1]]), 2000)
+        bad_read = rewrites.check_sequences(X86, enc([["imul", "rax", "rdi"], ["cmove", "rax", "rdi"]]),
+                                        self.short, 2000)
+        self.assertEqual([r["status"] for r in (changed_register, changed_flags, changed_definedness, bad_read)],
+                         ["counterexample", "counterexample", "counterexample", "refused"])
+        target = profile2.TARGETS[1]
+        before = targets.encode_program(target, [["xori", "a0", "a0", -1]] * 2)
+        after = targets.encode_program(target, [])
+        rule = self.rewrites.prove(target, before, after, "instructions", 2000)
+        self.assertIsNotNone(rule)
+        self.assertEqual(self.rewrites.replay(rule, 2000)["status"], "replayed")
+
+    def test_match_checks_flag_precondition(self):
+        import time
+        forms = [["imul", "rcx", "rdi"], *self.problem["grammar"] * 2]
+        problem = dict(self.problem, grammar=forms[:2], max_instructions=3)
+        proposed = list(self.rewrites.proposals(problem, targets.encode_program(X86, forms), [self.rule()],
+                                                time.monotonic() + 10))
+        self.assertEqual(proposed, [])
+
+    def test_a_planted_wrong_rewrite_still_goes_to_the_program_checker(self):
+        problem = dict(self.problem, grammar=self.problem["grammar"] + [["xor", "rax", "rax"]])
+        directory, rule = self.opened("wrong-proposal", problem=problem), self.rule()
+        (directory / "rewrites.json").write_bytes(model.canonical({"schema": self.rewrites.STORE, "rules": [rule]}))
+        wrong = targets.encode_program(X86, [["xor", "rax", "rax"]])
+        with patch.object(self.rewrites, "proposals", lambda *args: iter([(wrong, 0)])):
+            result = self.rewrites.improve(directory, timeout_ms=2000)
+        self.assertEqual((result["status"], result["after"]["bytes"]), ("no-improvement", 7), result)
+        self.assertEqual([p["status"] for p in result["proposals"]], ["counterexample"])
+        self.assertEqual(session.resume(directory, 2000)["code_hex"], self.long.hex())
+        print(json.dumps({"control": "wrong-rewrite-proposer", "checker": "counterexample", "incumbent_bytes": 7}))
+
+    def test_mining_reads_library_and_other_session_donors(self):
+        library = self.root / "kernels"
+        library.mkdir()
+        # The incumbent has no repeated copy. The useful (unrelated) rule must come from a donor.
+        problem = dict(self.problem, grammar=self.problem["grammar"] + [["mov", "rcx", "rdi"]], max_instructions=3)
+        donor_code = targets.encode_program(X86, [problem["grammar"][0], problem["grammar"][1], problem["grammar"][1]])
+        (library / "redundant.json").write_bytes(model.canonical({"schema": index.KERNEL_SCHEMA, "name": "redundant",
+            "problem": problem, "code_hex": donor_code.hex()}))
+        donor = self.opened("donor", donor_code, problem)
+        for name, libraries, sessions in (("library-target", [library], []), ("session-target", [], [donor])):
+            directory = self.opened(name, self.short, problem)
+            result = self.rewrites.improve(directory, libraries, sessions, 2000, 15000)
+            self.assertGreater(result["mined"], 0, result)
+            self.assertEqual(result["status"], "no-improvement")
+            self.assertTrue(any(r["status"] == "equivalent" and "session event" not in r["origin"]
+                                for r in result["source_checks"]))
+            self.assertEqual(self.rewrites.replay(json.loads((directory / "rewrites.json").read_text()), 2000)["status"],
+                             "replayed")
+
+    def test_portfolio_runs_checked_rewrites_on_its_incumbent(self):
+        directory = self.opened("portfolio")
+        result = portfolio.portfolio(directory, 15000, 2000)
+        rewrite = next(s for s in result["stages"] if s["stage"] == "rewrite")
+        self.assertEqual((rewrite["status"], rewrite["after"]["bytes"]), ("improved", 4), result)
+        self.assertEqual(result["best_cost"], exhaustive_minimum(self.problem))
+        self.assertTrue(result["nothing_cheaper"])
+        self.assertEqual(portfolio.replay_proof(self.problem, result["proof"], 2000, 15000)["status"], "replayed")
+
 
 if __name__ == "__main__":
     unittest.main()

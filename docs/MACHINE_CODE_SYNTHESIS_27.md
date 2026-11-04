@@ -590,6 +590,79 @@ binding drift and I/O refusal exit 65. Always inspect the JSON status. The tool
 does not call a hosted LLM or require model credentials: coding agents consume
 packets and supply proposals through their existing tool loop.
 
+#### Shared entry examples
+
+Sessions retain at most 64 distinct counterexample states in `examples.json`,
+with a 256 KiB file bound. The key is the profile family, target, inputs and
+regions. Output expressions and palettes can differ: every admissible entry
+state is a necessary constraint on a correct program. Loading a matching state
+checks its word values, arity, scratch registers, flags and region layout.
+
+`open --examples-from FILE` seeds a new session from such a store. Standalone
+`realize` and `statesearch` accept `--examples FILE` to read and retain examples.
+The race sends counterexamples over its existing worker reports to the owning
+session. Realize reads the shared states before each query. State search adds
+one recent shared state per restart to limit the extra width of its quotient;
+local counterexamples remain in both methods. Records include the examples they
+used, and replay never reads the shared store. Missing data only loses filtering
+work; an invalid matching state is refused.
+
+#### Resuming settled exclusions
+
+`realize --frontier FILE` saves each settled palette box before starting another
+job. Repeating the command resumes only space not already excluded. Session
+realize uses `exclusions.json` in the session; the race also keeps each delivered
+leaf there. The race's realize worker uses one process, including adaptive
+splitting, because race workers are daemonic.
+
+A leaf retains its original strict bound and query, even when a later incumbent
+is cheaper. An exclusion below B applies below C when C <= B. Before constructing
+a byte-bound query, realize adds the return size to each slot's cheapest form.
+A total at least the bound is recorded as an arithmetic exclusion. Replay
+recomputes it without a solver.
+
+Inconclusive lengths retain their settled leaves. A complete length needs an
+exact partition; missing results and unvisited space stay open. Proofs can
+combine partial records and different sufficient bounds. Overlapping boxes are
+refined into disjoint pieces, keeping the original query ranges and hash.
+Coverage independently checks disjointness and total volume at every eligible
+length, including all shorter lengths needed by the footprint rules. Replay
+re-solves each original query. Local frontier reuse assumes trusted session
+storage and unchanged source/solver identities; its 8 MiB file limit does not
+replace proof replay. Explicit `reuse` records supplied to the Python API are
+replayed before use. Replay records embed their examples and need no frontier.
+
+#### Checked sequence rewrites
+
+`rewrite --session DIR` mines rules from the session's equivalent programs and
+the library in `test-data/machine-code/kernels`. `--dir DIR` selects another
+library, and `--from-session DIR` adds donor sessions. Every donor is checked
+again before mining. The portfolio also spends up to one second on this step
+when it has an incumbent, before starting the race.
+
+A candidate replaces a window of at most four instructions with a cheaper
+window, palette form or empty sequence. Concrete samples only reject candidates.
+The independent `verify2.check_rewrite` proves equality for every modelled
+register and flag, including matching final flag definedness. On x86 its fixed
+precondition is that all modelled entry flags are defined. Matching checks that
+condition at the replacement position. Rules use the profile-2 register model,
+also for shared profile-1 instructions; memory profiles are unsupported.
+
+Rules record both byte sequences, the objective, checker source hashes, query
+hash, solver version, scope and verdict. The session's `rewrites.json` retains
+at most 64 rules and 1 MiB. `rewrite --replay FILE` rebuilds each equality query;
+an altered proof fails. Stored rules replay before use. Each invocation checks
+at most 16 donor programs, considers 64 distinct windows, asks 64 mining equality
+queries and submits 64 proposals, also subject to its deadline.
+
+An applicable rule proposes a cheaper program within the palette and length
+bound. The ordinary session checker must still accept it. Rules neither accept
+programs nor establish minimality. The repeated-copy test reduces two
+`mov rax,rdi` instructions to one, from 7 to 4 bytes including return. Controls
+reject changes to other registers or flags, an altered rule proof, and a planted
+wrong proposal. These are checks within the registered instruction model, not
+full-ISA or native-execution proofs.
+
 ### A second solver for "equivalent"
 
 `second-solver` rechecks every entry of a library directory. It then gives the
@@ -1986,7 +2059,7 @@ instead of `complete`; its last reports may be lost, but waiting for them never 
 objective `realize` asks one length at a time from zero upward, only below the best cost known when it picks the
 length; a length whose query ran out of solver time is asked again in the next round with twice the time. For the
 byte objective it asks below the best byte count, first looking for a program of its own when there is none, and
-retries a whole bounded record with more time. The doubling bounds the solver time allowed per query (query construction and checking are
+retries only its remaining open boxes with more time. The doubling bounds the solver time allowed per query (query construction and checking are
 extra). Which lengths `realize` asks never changes what a proof needs. A proof
 may combine `realize`'s unrealizable lengths with a program another method found. The run ends around the deadline
 or at a proof. The race never waits on a partial report or on anything a worker holds, and it checks reported programs
@@ -2030,7 +2103,7 @@ library kernels minimal in their palettes in 0.5 and 26 s on one process (x86 by
 16-bit subtraction below 41), which partitioned `realize` had left undecided after 1,800 s; this follows the state
 merging of LENS (Phothilimthana et al., ASPLOS 2016). A `realize` proof is the realize records whose
 unrealizable lengths together cover every length below the best program's instruction count (instruction objective),
-or one record without skipped lengths that is unrealizable below its byte count (byte objective). A `search` proof is
+or leaves from one or more records that cover every eligible length at a sufficient byte bound (byte objective). A `search` proof is
 a search that exhausted the palette up to the length bound with no inconclusive check (its `complete` flag), ending
 at the best program's cost. `python3 -B -m tools.machine_code.run portfolio-replay --problem P.json --proof FILE
 [--solver-ms N] [--deadline-ms N]` re-establishes any of the three. `portfolio --proof-out`, `statesearch --out` and

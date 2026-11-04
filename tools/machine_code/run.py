@@ -22,6 +22,7 @@ def main(argv=None):
     opened = commands.add_parser("open", help="create a source/solver-bound proposal session")
     opened.add_argument("--problem", required=True, type=Path)
     opened.add_argument("--session", required=True, type=Path)
+    opened.add_argument("--examples-from", type=Path, help="seed from a bounded example store of the same entry shape")
     for command in ("packet", "candidate", "search", "split-search", "resume", "emit"):
         sub = commands.add_parser(command)
         sub.add_argument("--session", required=True, type=Path)
@@ -74,6 +75,8 @@ def main(argv=None):
     realized.add_argument("--below", type=int, help="cost bound on the problem's objective; omitted: no bound")
     realized.add_argument("--replay", type=Path, help="rebuild and re-solve a record's unrealizable queries")
     realized.add_argument("--out", type=Path, help="also write the record; never overwrites")
+    realized.add_argument("--frontier", type=Path, help="retain each settled leaf here and resume its open space")
+    realized.add_argument("--examples", type=Path, help="share admissible entry states through this bounded store")
     realized.add_argument("--solver-ms", type=int, default=2000)
     realized.add_argument("--max-rounds", type=int, default=64)
     realized.add_argument("--deadline-ms", type=int, default=60_000)
@@ -84,6 +87,14 @@ def main(argv=None):
                           help="restrict every query to the candidates the exact duplicate, order and dead rules keep")
     realized.add_argument("--split-ms", type=int,
                           help="halve any subspace whose query does not answer within this many milliseconds")
+    rewritten = commands.add_parser("rewrite", help="mine and apply checked sequence rules, or replay a rule store")
+    rewrite_source = rewritten.add_mutually_exclusive_group(required=True)
+    rewrite_source.add_argument("--session", type=Path)
+    rewrite_source.add_argument("--replay", type=Path)
+    rewritten.add_argument("--dir", type=Path, action="append", default=[], help="checked kernel library (repeatable)")
+    rewritten.add_argument("--from-session", type=Path, action="append", default=[], help="donor session (repeatable)")
+    rewritten.add_argument("--solver-ms", type=int, default=1000)
+    rewritten.add_argument("--deadline-ms", type=int, default=5000)
     indexed = commands.add_parser("index", help="look a problem up among checked library kernels; every hit is a "
                                   "checker verdict for the problem's specification")
     indexed.add_argument("--problem", required=True, type=Path)
@@ -103,6 +114,7 @@ def main(argv=None):
     states.add_argument("--below", type=int, help="cost bound on the problem's objective (required unless --replay)")
     states.add_argument("--replay", type=Path, help="explore again with a record's examples and compare its layers")
     states.add_argument("--out", type=Path, help="also write the record; never overwrites")
+    states.add_argument("--examples", type=Path, help="share admissible entry states through this bounded store")
     states.add_argument("--solver-ms", type=int, default=10_000)
     states.add_argument("--deadline-ms", type=int, default=60_000)
     states.add_argument("--max-states", type=int, help="states per layer before stopping inconclusive (default: "
@@ -212,15 +224,23 @@ def main(argv=None):
                 if args.below is not None or args.replay is not None:
                     raise ValueError("--session takes its bound from the session; --below and --replay need --problem")
                 result = realize.realize_session(args.session, args.solver_ms, args.max_rounds, args.deadline_ms,
-                                                 args.groups, args.workers, args.split_ms, args.rules)
+                                                 args.groups, args.workers, args.split_ms, args.rules,
+                                                 frontier_path=args.frontier, example_path=args.examples)
             elif args.replay is not None:
                 result = realize.replay(read_json(args.problem), realize.read_record(args.replay), args.solver_ms)
             else:
                 result = realize.realize(read_json(args.problem), args.below, args.solver_ms, args.max_rounds,
                                          args.deadline_ms, groups=args.groups, workers=args.workers,
-                                         split_ms=args.split_ms, rules=args.rules)
+                                         split_ms=args.split_ms, rules=args.rules, frontier_path=args.frontier,
+                                         example_path=args.examples)
             if args.out is not None:
                 realize.write_record(args.out, result)
+        elif args.command == "rewrite":
+            from . import rewrites
+            from .model import read_json
+            result = (rewrites.replay(read_json(args.replay, rewrites.STORE_BYTES), args.solver_ms)
+                      if args.replay is not None else rewrites.improve(args.session, args.dir, args.from_session,
+                                                                     args.solver_ms, args.deadline_ms))
         elif args.command == "index":
             from . import index
             from .model import read_json
@@ -244,7 +264,8 @@ def main(argv=None):
                 if args.below is None:
                     raise ValueError("statesearch needs --below or --replay")
                 result = statesearch.search(problem, args.below, args.solver_ms, args.deadline_ms,
-                                            statesearch.STATE_LIMIT if args.max_states is None else args.max_states)
+                                            statesearch.STATE_LIMIT if args.max_states is None else args.max_states,
+                                            example_path=args.examples)
                 if args.out is not None:
                     write_record(args.out, result)
         elif args.command == "portfolio-replay":
@@ -254,7 +275,7 @@ def main(argv=None):
             result = runner.replay_proof(read_json(args.problem), read_record(args.proof), args.solver_ms,
                                          args.deadline_ms)
         elif args.command == "open":
-            result = session.open_session(args.problem, args.session)
+            result = session.open_session(args.problem, args.session, examples_from=args.examples_from)
         elif args.command == "packet":
             result = session.packet(args.session)
         elif args.command == "candidate":

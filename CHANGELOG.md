@@ -23,6 +23,19 @@ embedded in ZenoFCIS values.
   56-byte program (the library had 60) proved minimal, with replay, in 2.6 s; six held-out bit permutations were each
   decided in under 1 s; and the RV64 zero-byte detector is proved minimal (nothing below 48 bytes) in 286 s, replay
   173 s.
+- Machine-code sessions can mine bounded sequence rewrites from checked programs
+  and library kernels. A rule needs independent equality checking on every
+  modelled register and flag, and its proof replays before reuse. The portfolio
+  tries these rules on an incumbent; each resulting program still needs the
+  ordinary checker. A repeated-copy test improves from 7 to 4 bytes.
+- Machine-code sessions retain bounded, validated counterexample states and can
+  seed another session with the same entry layout. The race shares its checker
+  witnesses with realize and state search through the session; proof records
+  retain their own examples and replay without the store.
+- Machine-code realize retains settled exclusion leaves across interrupted runs.
+  Partial records can combine at sufficient byte bounds; replay checks every
+  original query and the complete cheaper-space coverage. Per-box byte lower
+  bounds can exclude space without constructing a solver query.
 - Machine-code `statesearch` proves that nothing cheaper exists by exhausting machine states on examples instead
   of instruction strings (profile-2 palettes that read no flag), and races as a fourth method; its exhausted record
   at the best cost is a `state` proof that `portfolio-replay` re-establishes by exploring again. It settled the x86

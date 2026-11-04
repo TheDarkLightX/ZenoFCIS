@@ -354,7 +354,11 @@ class RealizeCrossCheck(unittest.TestCase):
             self.assertTrue(covers(entry, palette), entry)
             for subspace in entry["subspaces"]:
                 self.assertEqual(subspace["status"], "unrealizable")
-                self.assertRegex(subspace["query_sha256"], "^[0-9a-f]{64}$")
+                if subspace.get("exclusion") == "bytes":
+                    self.assertEqual(subspace["minimum_bytes"], realize._minimum_bytes(problem, subspace["ranges"]))
+                    self.assertGreaterEqual(subspace["minimum_bytes"], record["bound"])
+                else:
+                    self.assertRegex(subspace["query_sha256"], "^[0-9a-f]{64}$")
 
     def test_every_small_problem_agrees_with_exhaustive_enumeration(self):
         self.cross_check()
@@ -708,6 +712,123 @@ class RealizeBudget(unittest.TestCase):
                 visited = sum(e.get("subspace_count", 1) for e in record["lengths"])
                 self.assertLess(visited, 1000, visited)
                 self.assertLess(elapsed, 60, elapsed)
+
+
+class ExclusionReuse(unittest.TestCase):
+    def tiny(self):
+        from test_machine_code_index import TINY_RV
+        return dict(TINY_RV, objective="bytes")
+
+    def test_durable_leaf_resume_only_asks_open_boxes(self):
+        from test_machine_code_index import exhaustive_minimum
+        problem = self.tiny()
+        cost = exhaustive_minimum(problem)
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "frontier.json"
+            settled = []
+            def interrupt(record):
+                settled.append(record)
+                if len(settled) == 2:
+                    raise TimeoutError("planted interruption after durable leaf")
+            with self.assertRaises(TimeoutError):
+                realize.realize(problem, cost["bytes"], 2000, groups=2, frontier_path=path, on_settle=interrupt)
+            saved = realize.frontier(path)
+            self.assertEqual(len(saved), 2)
+            self.assertTrue(all(realize.replay(problem, r, 2000, partial=True)["status"] == "replayed" for r in saved))
+            jobs, decide = [], realize._decide
+            def counted(job):
+                jobs.append((job[1], job[3]))
+                return decide(job)
+            with mock.patch.object(realize, "_decide", counted):
+                resumed = realize.realize(problem, cost["bytes"], 2000, groups=2, frontier_path=path)
+            self.assertEqual(resumed["status"], "unrealizable", resumed)
+            for length, box in jobs:
+                for record in saved:
+                    for entry in record["lengths"]:
+                        if entry["length"] == length:
+                            for leaf in entry["subspaces"]:
+                                self.assertEqual(realize._subtract(box, leaf["ranges"]), [box])
+            self.assertEqual(realize.replay(problem, resumed, 2000)["status"], "replayed")
+            print(json.dumps({"control": "interrupted-resume", "persisted": len(saved),
+                              "new_jobs": len(jobs), "repeated_settled_jobs": 0, "minimum": cost}))
+
+    def test_partial_records_combine_and_a_planted_hole_fails(self):
+        from machine_code import portfolio
+        from test_machine_code_index import exhaustive_minimum
+        problem, records = self.tiny(), []
+        cost = exhaustive_minimum(problem)
+        full = realize.realize(problem, cost["bytes"], 2000, groups=2, on_settle=records.append, rules=True)
+        self.assertTrue(portfolio._covered(problem, records, cost))
+        self.assertFalse(portfolio._covered(problem, records[:-1], cost))
+        for r in records:
+            self.assertEqual(realize.replay(problem, r, 2000, partial=True)["status"], "replayed")
+        groups = realize._groups
+        with mock.patch.object(realize, "_groups", lambda p, n: groups(p, n)[:-1]):
+            hole = realize.realize(problem, cost["bytes"], 2000, groups=2)
+        self.assertEqual(hole["status"], "inconclusive")
+        self.assertFalse(portfolio._covered(problem, [hole], cost))
+        full["lengths"][-1]["subspaces"].pop()
+        self.assertEqual(realize.replay(problem, full, 2000)["status"], "failed")
+        print(json.dumps({"control": "production-partitioner-hole", "replay": "failed"}))
+
+    def test_byte_bounds_are_one_way_and_arithmetic_is_recomputed(self):
+        from machine_code import portfolio
+        from test_machine_code_index import exhaustive_minimum
+        problem = dict(CONSTANTS_ONLY, objective="bytes", max_instructions=2,
+                       grammar=[["mov", "rax", "rdi"], ["imm", "rax", "0"]])
+        self.assertIsNone(exhaustive_minimum(problem))
+        low = realize.realize(problem, 20, 2000, groups=2)
+        high = realize.realize(problem, 23, 2000, groups=2)
+        self.assertTrue(portfolio._covered(problem, [high], {"bytes": 20}))
+        self.assertFalse(portfolio._covered(problem, [low], {"bytes": 23}))
+        self.assertEqual(realize.replay(problem, low, 2000)["status"], "replayed")
+        with mock.patch.object(realize, "_sufficient", lambda *args: True):
+            reversed_bound = realize.realize(problem, 23, 2000, reuse=[low])
+        self.assertEqual(realize.replay(problem, reversed_bound, 2000)["status"], "failed")
+        with mock.patch.object(realize, "_minimum_bytes", lambda *args: 999):
+            arithmetic = realize.realize(problem, 23, 2000, groups=2)
+        self.assertEqual(arithmetic["status"], "unrealizable")
+        self.assertEqual(realize.replay(problem, arithmetic, 2000)["status"], "failed")
+        print(json.dumps({"control": "production-bound-and-arithmetic", "23_to_20": True,
+                          "20_to_23": False, "reversed_replay": "failed", "arithmetic_replay": "failed"}))
+
+    def test_arithmetic_never_builds_queries_and_missing_results_stay_open(self):
+        problem = dict(CONSTANTS_ONLY, objective="bytes", max_instructions=1,
+                       grammar=[["mov", "rax", "rdi"], ["imm", "rax", "0"]])
+        query, built = realize.query, []
+        def counted(z, p, k, bound, examples, ranges=None, rules=False, encoding=2):
+            built.append((k, ranges))
+            return query(z, p, k, bound, examples, ranges, rules, encoding)
+        with mock.patch.object(realize, "query", counted):
+            record = realize.realize(problem, 5, 2000, groups=2)
+        self.assertNotIn((1, [(1, 2)]), built)
+        self.assertEqual(record["lengths"][1]["subspaces"][1]["exclusion"], "bytes")
+        self.assertEqual(realize.replay(problem, record, 2000)["status"], "replayed")
+        decide = realize._decide
+        def missing(job):
+            if job[1] == 1 and job[3] == [(0, 1)]:
+                return {"status": "inconclusive", "ranges": [[0, 1]], "rounds": 0, "reason": "lost-result"}
+            return decide(job)
+        with mock.patch.object(realize, "_decide", missing):
+            open_record = realize.realize(problem, 5, 2000, groups=2)
+        self.assertEqual(open_record["status"], "inconclusive")
+        self.assertFalse(realize.covered(problem, [open_record], 5))
+        self.assertEqual(realize.replay(problem, open_record, 2000)["status"], "replayed")
+
+    def test_overlapping_records_and_legacy_queries_replay(self):
+        problem = self.tiny()
+        a, b = [], []
+        realize.realize(problem, 12, 2000, groups=2, on_settle=a.append)
+        realize.realize(problem, 12, 2000, groups=3, on_settle=b.append)
+        # a's first half and b's last two thirds overlap partly, so a reused leaf must be clipped. Encoding 2's
+        # zero-state bound leaves only length 1 to ask here.
+        combined = realize.realize(problem, 12, 2000, reuse=a[:1] + b[1:])
+        self.assertTrue(any(p["ranges"] != p["query_ranges"] for p in combined["lengths"][-1]["subspaces"]))
+        self.assertTrue(all(realize._covers(e, len(problem["grammar"])) for e in combined["lengths"]))
+        self.assertEqual(realize.replay(problem, combined, 2000)["status"], "replayed")
+        legacy = realize.realize(problem, 12, 2000)
+        reused = realize.realize(problem, 12, 2000, reuse=[legacy])
+        self.assertEqual(realize.replay(problem, reused, 2000)["status"], "replayed")
 
 
 if __name__ == "__main__":
