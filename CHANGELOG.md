@@ -14,6 +14,15 @@ embedded in ZenoFCIS values.
   20 bytes) in 3.9 s and S10 and the 105-form comparator step in 16.6 and 16.3 s on one process, all replayed;
   the comparator's length 4 had stayed undecided for 1,800 s with encoding 1. The zero-state bound uses each
   problem profile's own semantics, and packing is used only when it needs no more examples than the default seeds.
+- Machine-code `statesearch` checks a retained successor against the examples as soon as it is generated and sends
+  a matching program to the checker immediately. Exhausted sample searches keep their layer counts and digests.
+  Eligible RV64 `or`/`andi`/`slli`/`srli` palettes can use a bit-origin quotient with a transport distance bound.
+  Its versioned domain field selects replay that derives the transfers and distances again from the problem;
+  records without the field retain the sample search. Candidates still require the independent checker.
+  Registered before it was built (design round 2) and measured on the frozen build: the RV64 byte reversal gets a
+  56-byte program (the library had 60) proved minimal, with replay, in 2.6 s; six held-out bit permutations were each
+  decided in under 1 s; and the RV64 zero-byte detector is proved minimal (nothing below 48 bytes) in 286 s, replay
+  173 s.
 - Machine-code `statesearch` proves that nothing cheaper exists by exhausting machine states on examples instead
   of instruction strings (profile-2 palettes that read no flag), and races as a fourth method; its exhausted record
   at the best cost is a `state` proof that `portfolio-replay` re-establishes by exploring again. It settled the x86

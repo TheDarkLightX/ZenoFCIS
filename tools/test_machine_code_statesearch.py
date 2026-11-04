@@ -7,10 +7,11 @@ import io
 import json
 from pathlib import Path
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
-from machine_code import portfolio, profile2, session, statesearch, targets
+from machine_code import portfolio, profile2, session, statesearch, targets, verify2
 from machine_code.model import BUDGET_SCHEMAS, canonical, digest, limits
 from machine_code.run import main
 from test_machine_code_index import ROOT, X, TINY_RV, exhaustive_minimum
@@ -42,6 +43,154 @@ class Agreement(unittest.TestCase):
     def test_a_state_limit_is_inconclusive(self):
         result = statesearch.search(TINY_RV, 100, 10_000, 60_000, 1)
         self.assertEqual(result["status"], "inconclusive")
+
+
+class EarlyGoal(unittest.TestCase):
+    def test_a_retained_goal_returns_before_the_rest_of_a_mixed_cost_layer(self):
+        problem = dict(X86_AND, inputs=["x"], outputs=[X],
+                       grammar=[["mov", "rax", "rdi"], ["mov", "rax", 127]])
+        with patch.object(statesearch, "_step", wraps=statesearch._step) as step:
+            found = statesearch.explore(problem, [((7,), {}, {})], 100, 1000, time.monotonic() + 60)
+        self.assertEqual((found["status"], found["choices"], found["layers"]), ("goal", [0], [1]))
+        self.assertEqual(step.call_count, 1)
+
+    def test_exhausted_layers_keep_the_previous_digest(self):
+        # Captured from 2aecdaab before the early-return change, with these exact witnesses and bounds.
+        for problem, bound, layers, digest in (
+                (X86_AND, 7, [1, 4, 0], "8d47c96986bd1378ae3feb7f95e728ef3d35a995cfbf4048e341d7784d9e0591"),
+                (TINY_RV, 2, [1, 5, 0], "69e4a33c0ebab8d216f23e4f89534cdb711dc62b70fdc62396ee0403df649783")):
+            with self.subTest(target=problem["target"]):
+                found = statesearch.explore(problem, [((3, 5), {}, None)], bound, 1000, time.monotonic() + 60)
+                self.assertEqual(found, {"status": "exhausted", "layers": layers, "digest": digest})
+
+
+LOW_BIT = ["and", X, ["const", "1"]]
+ORIGIN_SHIFT = dict(TINY_RV, inputs=["x"], outputs=[["shl", LOW_BIT, 1]],
+                    grammar=[["andi", "a0", "a0", 1], ["slli", "a0", "a0", 1]], max_instructions=2)
+SIGNED_COPY = dict(ORIGIN_SHIFT, outputs=[["lshr", X, 63]],
+                   grammar=[["andi", "t0", "a0", -2048], ["srli", "a0", "t0", 63]])
+
+
+class BitOrigins(unittest.TestCase):
+    def search(self, problem, bound):
+        return statesearch.search(problem, bound, 10_000, 60_000, 100_000)
+
+    def test_least_cost_agrees_with_exhaustive_enumeration(self):
+        # Small explicit controls, including a repeated origin in two results, a read-only input, signed ANDI,
+        # and a zero-input constant (whose entry result register is still arbitrary scratch).
+        problems = [ORIGIN_SHIFT, SIGNED_COPY,
+                    dict(ORIGIN_SHIFT, outputs=[["or", LOW_BIT, ["shl", LOW_BIT, 1]]],
+                         grammar=[["andi", "a0", "a0", 1], ["slli", "t0", "a0", 1],
+                                  ["or", "a0", "a0", "t0"]], max_instructions=3),
+                    dict(ORIGIN_SHIFT, outputs=[LOW_BIT, ["shl", LOW_BIT, 1]],
+                         grammar=[["andi", "a0", "a0", 1], ["slli", "a1", "a0", 1]]),
+                    dict(ORIGIN_SHIFT, inputs=["x", "y"], outputs=[["and", ["input", "y"], ["const", "1"]]],
+                         grammar=[["andi", "a0", "a1", 1]], max_instructions=1),
+                    dict(ORIGIN_SHIFT, inputs=[], outputs=[["const", "0"]],
+                         grammar=[["or", "a0", "zero", "zero"]], max_instructions=1)]
+        for original in problems:
+            for objective in ("instructions", "bytes"):
+                problem = dict(original, objective=objective)
+                with self.subTest(outputs=problem["outputs"], objective=objective):
+                    least = exhaustive_minimum(problem)[objective]
+                    for bound in sorted({max(1, least - 1), least}):
+                        below = self.search(problem, bound)
+                        self.assertEqual((below.get("domain"), below["status"]),
+                                         (statesearch.ORIGIN_DOMAIN, "unrealizable"), below)
+                        self.assertEqual(statesearch.replay(problem, below, 60_000)["status"], "replayed")
+                    found = self.search(problem, least + 1)
+                    self.assertEqual((found["status"], found["verification"]["cost"][objective]),
+                                     ("realizable", least), found)
+
+    def test_scratch_unwanted_bits_and_required_zeros_are_not_ignored(self):
+        problems = [dict(ORIGIN_SHIFT, inputs=[], outputs=[["const", "0"]],
+                         grammar=[["or", "a0", "t0", "zero"]], max_instructions=1),
+                    dict(ORIGIN_SHIFT, outputs=[LOW_BIT], grammar=[["or", "a0", "a0", "zero"]],
+                         max_instructions=1),
+                    dict(ORIGIN_SHIFT, outputs=[LOW_BIT],
+                         grammar=[["andi", "t0", "a0", 2], ["or", "a0", "a0", "t0"]])]
+        for problem in problems:
+            with self.subTest(grammar=problem["grammar"]):
+                self.assertIsNone(exhaustive_minimum(problem))
+                record = self.search(problem, 10)
+                self.assertEqual(record["status"], "unrealizable", record)
+                self.assertEqual(statesearch.replay(problem, record, 60_000)["status"], "replayed")
+
+    def test_eligibility_is_derived_and_xor_palette_falls_back(self):
+        for bits in (8, 9):
+            problem = dict(ORIGIN_SHIFT, outputs=[["and", X, ["const", str((1 << bits) - 1)]]])
+            self.assertEqual(statesearch._origin_goal(problem) is not None, bits <= statesearch.ORIGIN_LIMIT)
+        for outputs in ([["const", "1"]], [["add", X, ["const", "1"]]]):
+            self.assertIsNone(statesearch._origin_goal(dict(ORIGIN_SHIFT, outputs=outputs)))
+        problem = dict(ORIGIN_SHIFT, grammar=ORIGIN_SHIFT["grammar"] + [["xor", "a0", "a0", "t0"]])
+        self.assertIsNone(statesearch._origin_goal(problem))
+        record = self.search(problem, 1)
+        self.assertEqual(record["status"], "unrealizable")
+        self.assertNotIn("domain", record)
+        self.assertEqual(statesearch.replay(problem, record, 60_000)["status"], "replayed")
+        forged = dict(record, domain=statesearch.ORIGIN_DOMAIN)
+        self.assertEqual(statesearch.replay(problem, forged, 60_000)["status"], "failed")
+
+    def test_an_omitted_transport_edge_on_a_reachable_goal_fails_replay(self):
+        real = statesearch._transport_graph
+        names = [n for n in verify2.REGISTERS[verify2.RV64] if n in ("a0", "t0")]
+
+        def omitted(transfers, registers):
+            graph = real(transfers, registers)
+            graph[64 * names.index("t0") + 63].remove(64 * names.index("a0") + 63)
+            return graph
+        self.assertEqual(exhaustive_minimum(SIGNED_COPY)["instructions"], 2)
+        with patch.object(statesearch, "_transport_graph", omitted):
+            planted = self.search(SIGNED_COPY, 3)
+        self.assertEqual(planted["status"], "unrealizable", planted)
+        self.assertEqual(statesearch.replay(SIGNED_COPY, planted, 60_000)["status"], "failed")
+
+    def test_unsigned_andi_basis_transfer_fails_replay_and_agreement(self):
+        real = verify2._rv_concrete
+
+        def unsigned(instruction, registers):
+            real(instruction, registers)
+            if instruction.op == "andi":
+                registers[instruction.operands[0]] &= 0xfff
+        self.assertEqual(exhaustive_minimum(SIGNED_COPY)["instructions"], 2)
+        # Mutate exactly the concrete basis semantics the production domain uses. The independent SMT checker
+        # and the unmodified replay do not inherit this bug.
+        with patch.object(verify2, "_rv_concrete", unsigned):
+            planted = self.search(SIGNED_COPY, 3)
+        self.assertEqual(planted["status"], "unrealizable", planted)
+        self.assertEqual(statesearch.replay(SIGNED_COPY, planted, 60_000)["status"], "failed")
+        self.assertEqual(self.search(SIGNED_COPY, 3)["verification"]["cost"]["instructions"], 2)
+
+    def test_altered_domain_and_layers_fail_also_in_portfolio(self):
+        record = self.search(ORIGIN_SHIFT, 2)
+        found = self.search(ORIGIN_SHIFT, 3)
+        proof = {"kind": "state", "best": {"code_hex": found["code_hex"], "cost": found["verification"]["cost"]},
+                 "record": record}
+        self.assertEqual(portfolio.replay_proof(ORIGIN_SHIFT, proof, 10_000, 60_000)["status"], "replayed")
+        changes = [{"domain": v} for v in (None, True, [], "rv64-bit-origins/2")]
+        changes += [{"layers": [n + 1 for n in record["layers"]]}, {"bound": 3}]
+        for change in changes:
+            with self.subTest(change=change):
+                wrong = dict(record, **change)
+                self.assertEqual(statesearch.replay(ORIGIN_SHIFT, wrong, 60_000)["status"], "failed")
+                self.assertEqual(portfolio.replay_proof(ORIGIN_SHIFT, dict(proof, record=wrong),
+                                                        10_000, 60_000)["status"], "failed")
+        wrong = dict(proof, record=dict(record, domain=None))
+        self.assertEqual(portfolio.replay_proof(ORIGIN_SHIFT, wrong, 10_000)["status"], "failed")
+        wrong = dict(record, layers=[2] + record["layers"][1:])
+        self.assertEqual(statesearch.replay(ORIGIN_SHIFT, wrong, 60_000, 1)["status"], "failed")
+
+    def test_legacy_records_on_eligible_problems_keep_the_sample_domain(self):
+        with patch.object(statesearch, "_origin_goal", return_value=None):
+            legacy = self.search(ORIGIN_SHIFT, 2)
+        self.assertNotIn("domain", legacy)
+        self.assertEqual(statesearch.replay(ORIGIN_SHIFT, legacy, 60_000)["status"], "replayed")
+
+    def test_only_the_checker_accepts_a_goal(self):
+        with patch.object(verify2, "check", return_value={"status": "counterexample"}):
+            result = self.search(ORIGIN_SHIFT, 3)
+        self.assertEqual((result["status"], result["reason"]),
+                         ("inconclusive", "the bit-origin candidate disagrees with the checker"))
 
 
 class Replay(unittest.TestCase):

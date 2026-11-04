@@ -2005,8 +2005,20 @@ registers some palette form writes and the result registers, on each example; ev
 value) that some palette program of that length reaches, with the least cost of reaching it, and no state gives the
 specified results on every example, so no program within the length bound and below the cost meets even the
 examples.
-A state that does is turned back into its program and decided by the checker; a counterexample refines the
-examples. It applies to profile-2 palettes that read no flag, races as a fourth method once any method has found a
+A retained successor is checked against the examples immediately and a matching state is turned back into its
+program and decided by the checker; a counterexample refines the examples. Returning early leaves the current
+layer unfinished; exhausted searches keep their layer counts and digests.
+For RV64 palettes containing only `or`, `andi`, `slli` and `srli`, the search uses a bit-origin quotient when every
+specification bit simplifies to zero or an input bit, with at most eight distinct required input bits. Each register
+has one bit plane per required origin and one for contamination; scratch and unwanted input bits start contaminated,
+and required zero output bits are checked too. Instruction transfers come from the checker's concrete basis-state
+executions, including sign extension of `andi`. A palette-derived transport graph supplies a lower bound on remaining
+instructions: the longest nearest-origin distance over all required output occurrences. The search prunes when this
+distance cannot fit the remaining cost or length and keeps the first visit to each state, since these RV64 forms
+have uniform charges. Every candidate still needs the independent checker. Records carry `domain: rv64-bit-origins/1`;
+replay checks eligibility and rebuilds the transfers, graph, distances and costs, then compares layers and digest.
+Records without `domain` keep the example-based replay. Other problems use the existing sample search.
+It applies to profile-2 palettes that read no flag, races as a fourth method once any method has found a
 program, and replays by exploring again and comparing every layer's size and one cumulative digest of the frontiers. Before
 exploring, replay checks every field it reads and that every example is an entry state of the target (an input
 register given as scratch, or flags on RV64, fail); a completed layer that differs from the record's fails even when
