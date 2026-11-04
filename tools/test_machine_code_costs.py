@@ -89,12 +89,14 @@ class Ratchet(unittest.TestCase):
             path = root / "tools/machine_code/targets.py"
             path.write_text(path.read_text().replace("instructions: list, limits)", "instructions: list, limits=BOUNDED_LIMITS)"))
             planted = root / "tools/machine_code/planted.py"
-            planted.write_text("CAP = 7777\ndef check(items, candidates=8888):\n    run(max_candidates=9999)\n    return len(items) <= CAP\n")
+            planted.write_text("CAP = 7777\ndef check(items, candidates=8888):\n    run(max_candidates=9999)\n    return len(items) <= CAP\n"
+                               "parser.add_argument('--solver-ms', type=int, default=6666)\n")
             failures = ratchet.check(root)
             self.assertTrue(any("silently selects a profile" in f for f in failures), failures)
             self.assertTrue(any("unclassified numeric bound" in f and "7777" in f for f in failures), failures)
             self.assertTrue(any("unclassified numeric bound" in f and "8888" in f for f in failures), failures)
             self.assertTrue(any("unclassified numeric bound" in f and "9999" in f for f in failures), failures)
+            self.assertTrue(any("unclassified numeric bound" in f and "6666" in f for f in failures), failures)
 
 
 if __name__ == "__main__":

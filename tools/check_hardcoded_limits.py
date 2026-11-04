@@ -28,6 +28,11 @@ def expressions(path):
                                              and any(isinstance(n, ast.Constant) and type(n.value) in (int, float) for n in ast.walk(k.value))
                                              for k in node.keywords):
             value = node
+        # A command-line default is a limit too when it is a number: name it in costs.py like the API's default.
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "add_argument" \
+                and any(k.arg == "default" and any(isinstance(n, ast.Constant) and type(n.value) in (int, float)
+                                                   for n in ast.walk(k.value)) for k in node.keywords):
+            value = node
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             for default in [*node.args.defaults, *[n for n in node.args.kw_defaults if n is not None]]:
                 if any(isinstance(n, ast.Constant) and type(n.value) in (int, float) and abs(n.value) > 1
