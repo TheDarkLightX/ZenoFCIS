@@ -143,3 +143,26 @@ it measures full JSON I/O, not proof replay of every repeated rule. Growth is
 visible on this ladder; none of the defaults is claimed optimal. Source
 identities, exact observations and generated measurement scripts are retained
 in the builder's `packet/` and `tmp/` evidence.
+
+`RETAINED_COUNTEREXAMPLES` remains a positive advisory filter/cache count.
+`EXAMPLE_BYTES` independently bounds its shared JSON store. The default cache
+holds 64 full-width x86 states with four 16-word regions in 126,581 serialized
+bytes, below its 256 KiB allowance. With independent count headroom, complete
+write/read-and-validate at 256 KiB/1 MiB/4 MiB took
+0.031/0.021, 0.035/0.093 and 0.093/0.378 seconds. These are I/O and entry-state
+checks, not proof checks. Snapshots of 64/256/1,024 distinct states took
+0.011/0.042/0.184 seconds; evaluating 256 candidate filters against them took
+0.389/1.582/6.553 seconds, including snapshot intake. The count already costs
+work at the default, and no measured optimum is claimed. Byte eviction keeps
+the newest complete states. A positive allowance below the empty-store
+encoding refuses without replacing an existing file.
+
+`FRONTIER_BYTES` starts at the former 8 MiB record allowance but is a separate
+positive environment/API cost: a frontier contains many progress records.
+The same selected bound applies to intake and atomic output, and source/solver
+binding and record-shape checks still run. At 8/32/128 MiB, writes took
+0.277/0.773/2.845 seconds and full read/shape checks took
+0.275/1.299/5.478 seconds. Peak process RSS was 729,876 KiB on the largest
+case. The fixture repeats syntactically valid inconclusive records; it does
+not claim exclusion proof replay. One-byte overruns refuse in every size case.
+The separate record/receipt allowance and registered profile bounds stay in force.
