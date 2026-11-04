@@ -1,7 +1,10 @@
 # From ZAL to a checked contract
 
-The file CLI lowers either finite-FSM profile through the existing factory
-lowerer. A destination must be absent or empty:
+The file CLI lowers finite-FSM profiles 1, 2 and 3 through the existing factory
+lowerer. Profile 3 adds source-level bounded arithmetic; native admission of
+an explicit app-binding bundle still admits profile 2 only, as the
+[app profile](../../integrations/zal/APP_PROFILE.md) describes. A destination
+must be absent or empty:
 
 ```sh
 python3 integrations/zal/run.py lower integrations/zal/examples/context_free2.zal --out counter-contract
