@@ -10,7 +10,8 @@ embedded in ZenoFCIS values.
   record that leaves lengths undecided now ends `inconclusive` (it reported `replayed`), and lists those lengths as
   `undecided`; a portfolio proof that covers them with other records still replays. A `search` proof must claim a
   complete search at its own cost, and its replay fails when the search checks a cheaper program (it reported
-  `inconclusive`). After a proof the race checks no further reported program, so `best_cost` stays the proof's.
+  `inconclusive`). After a proof that stops the race (`stop_at_proof`, the default) it checks no further reported
+  program, so `best_cost` stays the proof's.
 - Machine-code `realize` records use encoding 2, with finite-width selectors and byte costs, sparse checker
   transfers, packed Boolean examples for lane-wise register palettes, and a checked zero-state cost bound.
   Replay keeps the original encoding for records without the field and recomputes the new exclusions.
@@ -31,16 +32,20 @@ embedded in ZenoFCIS values.
   173 s.
 - Machine-code sessions can mine bounded sequence rewrites from checked programs
   and library kernels. A rule needs independent equality checking on every
-  modelled register and flag, and its proof replays before reuse. The portfolio
-  tries these rules on an incumbent; each resulting program still needs the
+  modelled register and flag, and its proof replays before reuse. With
+  `portfolio --rewrites` the race tries these rules on an incumbent (off by
+  default; unmeasured on real problems); each resulting program still needs the
   ordinary checker. A repeated-copy test improves from 7 to 4 bytes.
 - Machine-code sessions retain bounded, validated counterexample states and can
-  seed another session with the same entry layout. The race shares its checker
-  witnesses with realize and state search through the session; proof records
-  retain their own examples and replay without the store.
+  seed another session with the same entry layout. With `portfolio --share-examples`
+  the race shares its checker witnesses with realize and state search through the
+  session; it is off by default, because in a registered measurement sharing slowed
+  the state search. Proof records retain their own examples and replay without the
+  store.
 - Machine-code realize retains settled exclusion leaves across interrupted runs.
   Partial records can combine at sufficient byte bounds; replay checks every
-  original query and the complete cheaper-space coverage. Per-box byte lower
+  original query and the complete cheaper-space coverage. Only encoding-2 records
+  are reused; an older record still replays directly. Per-box byte lower
   bounds can exclude space without constructing a solver query.
 - Checked representation macros expand to the exact original canonical program through
   `transform check/replay --macro-package`. Bounded discovery supplies three ordered entries.
@@ -75,8 +80,9 @@ embedded in ZenoFCIS values.
   `multiprocessing` process: the best cost and the stop flag are files only the race writes, so no lock is shared
   (a synchronized value and event could leave the race blocked behind a dead worker; found by an independent
   review). A worker that outlives its stop gets SIGTERM, then SIGKILL, to its whole group, and every group is killed
-  before the workers are reaped, so no process a worker started outlives the race; a worker not exited 5 s after
-  SIGKILL is listed in `unreaped`, and nothing joins it at interpreter exit (Python's `multiprocessing` would have).
+  before the workers are reaped, also when stopping fails or is interrupted, and only workers whose exit is confirmed
+  are reaped (a process that left its group is not reached); a worker not exited 5 s after SIGKILL is listed in
+  `unreaped`, and nothing joins it at interpreter exit (Python's `multiprocessing` would have).
   A checked program cheaper than an assembled proof withdraws it (`contradicted`). Workers start inside the race's
   shutdown guard. `found` carries the session's verdict, the worker's time
   of each report and the race's time once it had handled it, after its check if one ran (programs handled after the deadline are recorded

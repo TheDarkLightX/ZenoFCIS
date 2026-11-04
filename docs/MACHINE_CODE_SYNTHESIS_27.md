@@ -601,8 +601,10 @@ checks its word values, arity, scratch registers, flags and region layout.
 
 `open --examples-from FILE` seeds a new session from such a store. Standalone
 `realize` and `statesearch` accept `--examples FILE` to read and retain examples.
-The race sends counterexamples over its existing worker reports to the owning
-session. Realize reads the shared states before each query. State search adds
+With `portfolio --share-examples`, the race keeps the counterexamples its workers
+report in the owning session's store and starts its workers from it; without the
+flag it does neither, because in one registered measurement sharing slowed the
+state search. Realize reads the shared states before each query. State search adds
 one recent shared state per restart to limit the extra width of its quotient;
 local counterexamples remain in both methods. Records include the examples they
 used, and replay never reads the shared store. Missing data only loses filtering
@@ -613,8 +615,8 @@ work; an invalid matching state is refused.
 `realize --frontier FILE` saves each settled palette box before starting another
 job. Repeating the command resumes only space not already excluded. Session
 realize uses `exclusions.json` in the session; the race also keeps each delivered
-leaf there. The race's realize worker uses one process, including adaptive
-splitting, because race workers are daemonic.
+leaf there. The race configures its realize worker with one process, including adaptive
+splitting; race workers are plain subprocesses.
 
 A leaf retains its original strict bound and query, even when a later incumbent
 is cheaper. An exclusion below B applies below C when C <= B. Before constructing
@@ -629,21 +631,24 @@ refined into disjoint pieces, keeping the original query ranges and hash.
 Coverage independently checks disjointness and total volume at every eligible
 length, including all shorter lengths needed by the footprint rules. Replay
 re-solves each original query. Local frontier reuse assumes trusted session
-storage and unchanged source/solver identities; its 8 MiB file limit does not
-replace proof replay. Explicit `reuse` records supplied to the Python API are
-replayed before use. Replay records embed their examples and need no frontier.
+storage and unchanged source/solver identities; its file limit (`RECORD_BYTES`,
+8 MiB by default) does not replace proof replay. Explicit `reuse` records
+supplied to the Python API are replayed before use. Only encoding-2 records are
+reused, because a reused leaf keeps its box and bound but not its query's
+encoding; an older record still replays directly. Replay records embed their examples and need no frontier.
 
 #### Checked sequence rewrites
 
 `rewrite --session DIR` mines rules from the session's equivalent programs and
 the library in `test-data/machine-code/kernels`. `--dir DIR` selects another
 library, and `--from-session DIR` adds donor sessions. Every donor is checked
-again before mining. The portfolio also spends up to one second on this step
-when it has an incumbent, before starting the race.
+again before mining. With `portfolio --rewrites`, the race first spends up to
+`REWRITE_MS` (one second by default) on this step when it has an incumbent; the
+step is off by default because its benefit on real problems is unmeasured.
 
 A candidate replaces a window of at most four instructions with a cheaper
 window, palette form or empty sequence. Concrete samples only reject candidates.
-The independent `verify2.check_rewrite` proves equality for every modelled
+The independent `rewrites.check_sequences` proves equality for every modelled
 register and flag, including matching final flag definedness. On x86 its fixed
 precondition is that all modelled entry flags are defined. Matching checks that
 condition at the replacement position. Rules use the profile-2 register model,
@@ -2265,8 +2270,9 @@ check of it as equivalent, each `realize` or state-search record, and a final su
 goes to a log, never into the pipe. A report is handled only when all of it has
 arrived, and a worker's exit shows as the end of its pipe; a worker that exits part-way through a report is listed in
 `interrupted`.
-The session checks each distinct program again when the race first handles it before the deadline (a report sent
-before the deadline can be handled after it while the race is busy with another check); a repeated program
+The session checks each distinct program again when the race first handles it before the deadline and before a
+proof that stops the race (a report sent before the deadline can be handled after it while the race is busy with
+another check); a repeated program
 reuses that verdict, a later one is recorded unchecked, and a refusal by the session is recorded. Two values pass the other way, in files only the race writes, replaced atomically: the
 session's best cost, seeded from the session's incumbent before the workers start, which `realize` and the state
 search read each time they choose their next question (a question already running is not cancelled), and the stop
@@ -2275,8 +2281,9 @@ program cheaper than an assembled proof allows withdraws the proof (`contradicte
 proof, so a method's record inside the race approximates, but is not, a standalone run. At a proof or the deadline
 the workers are asked to stop at their next check and given one check's solver time to report and exit. A worker still
 running then gets SIGTERM to its process group, and SIGKILL if it outlives one more check's time (the race's
-`terminated` list); every group then gets SIGKILL, so nothing a worker started outlives the race, and only then are
-the workers reaped, so a group id is never reused before it is signalled. Any worker that did not report done, whether it died,
+`terminated` list); every original process group then gets SIGKILL, also when stopping fails or is interrupted, and
+only workers whose exit is confirmed are reaped, so a group id is never reused before it is signalled. A process that
+left its group, or one that cannot yet exit, is not guaranteed gone. Any worker that did not report done, whether it died,
 was terminated, was interrupted or never got there, is named in `truncated`, and `reports` is then `truncated`
 instead of `complete`; its last reports may be lost, but waiting for them never blocks the race. For the instruction
 objective `realize` asks one length at a time from zero upward, only below the best cost known when it picks the
@@ -2287,8 +2294,8 @@ extra). Which lengths `realize` asks never changes what a proof needs. A proof
 may combine `realize`'s unrealizable lengths with a program another method found. The run ends around the deadline
 or at a proof. The race never waits on a partial report or on anything a worker holds, and it checks a reported program
 only when it handles it before its deadline; one handled later is recorded in `found` as unchecked. Past the deadline it finishes the check
-in progress, reads the reports already sent, stops the workers (a worker that has not exited 5 s after SIGKILL, which only a
-process in uninterruptible kernel I/O does, is listed in `unreaped`) and reads its own session; stopping and closing
+in progress, reads the reports already sent, stops the workers (a worker that has not exited 5 s after SIGKILL, as a process in
+uninterruptible kernel I/O may not have, is listed in `unreaped`) and reads its own session; stopping and closing
 run even if handling a report fails. A worker subprocess is never joined at interpreter exit. Local file I/O,
 starting the worker processes and the solver's own internals are trusted to return, so give unattended runs an outer
 limit.
@@ -2329,8 +2336,9 @@ or leaves from one or more records that cover every eligible length at a suffici
 a search that exhausted the palette up to the length bound with no inconclusive check (its `complete` flag), ending
 at the best program's cost. `python3 -B -m tools.machine_code.run portfolio-replay --problem P.json --proof FILE
 [--solver-ms N] [--deadline-ms N]` re-establishes any of the three. `portfolio --proof-out`, `statesearch --out` and
-`realize --out` refuse a file over 8 MiB, which is the limit their replay commands read (problems and other JSON
-inputs keep 64 KiB), so size never stops a replay of a file they wrote; whether it replays still depends on its kind
+`realize --out` refuse a file over `RECORD_BYTES` (8 MiB by default), the limit their replay commands read (problems
+and other JSON inputs keep 64 KiB), so under one configuration size never stops a replay of a file they wrote
+(lowering `RECORD_BYTES` later can); whether it replays still depends on its kind
 (only an unrealizable state-search record replays), its validity and the time given. It rechecks the program, replays every record (a record that
 skipped lengths replays as `partial`, for the lengths it asked, and each record's queries get at least the solver time
 recorded with it as `solver_ms`) and checks their coverage, or searches or explores again, which needs `--deadline-ms`. The
@@ -2406,11 +2414,11 @@ check and a 120 s deadline):
 
 Palette size alone did not stop three-instruction blocks: both methods settled
 the half adder at 150 forms, and `realize` settled select at 255 forms in 155.5 s,
-while search did not finish there in 120 s. Program length is the steep cost: a five-instruction block settles
-only up to about 54 forms, and the comparator step, two results from four
-inputs, is not settled even at 44. At 105 forms the portfolio's stochastic chain later found a checked
+while search did not finish there in 120 s. Program length is the steep cost: in these runs, with encoding 1, a
+five-instruction block settled only up to about 54 forms, and the comparator
+step, two results from four inputs, was not settled even at 44. At 105 forms the portfolio's stochastic chain later found a checked
 five-instruction comparator step in 600 s; `realize` showed lengths 0 to 3 unrealizable and left length 4
-undecided. The searches therefore take any palette and length their profile admits, and
+undecided. Encoding 2 later settled that length (design round 1, D2). The searches therefore take any palette and length their profile admits, and
 the caller's deadline, applied loosely around preparation and checking, decides how much work is done.
 
 **Use.** Every session command takes a budget problem:

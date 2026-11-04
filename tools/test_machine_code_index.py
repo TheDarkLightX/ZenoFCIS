@@ -607,6 +607,20 @@ def stubborn_group_worker(name, problem, deadline_ms, timeout_ms, scratch, chann
     clock.sleep(600)
 
 
+def stubborn_named_worker(name, problem, deadline_ms, timeout_ms, scratch, channel, seed, best, stop):
+    """stubborn_group_worker with one pid file per method, for a race of several such workers."""
+    import os
+    import signal
+    import time as clock
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    child = os.fork()
+    if child == 0:
+        clock.sleep(600)
+        os._exit(0)
+    Path(f"{os.environ['ZENO_TEST_PIDS']}-{name}").write_text(f"{os.getpid()} {child}")
+    clock.sleep(600)
+
+
 NOT_X = {"schema": profile2.SCHEMA, "target": profile2.TARGETS[1], "inputs": ["x"], "outputs": [["not", X]],
          "grammar": [["xori", "a0", "a0", -1]], "max_instructions": 2, "objective": "instructions"}
 
@@ -736,6 +750,37 @@ class EighthReviewRace(unittest.TestCase):
         race = result["stages"][-1]
         self.assertEqual((race["terminated"], race["unreaped"]), (["search"], []))
         self.assert_gone(map(int, pids.read_text().split()))  # neither the worker nor its child outlives it
+
+
+class TenthReviewRace(unittest.TestCase):
+    """Cleanup bounds the race's exit when writing the stop file fails or the grace wait is interrupted, for every
+    worker and everything each started."""
+    setUp = EighthReviewRace.setUp
+    assert_gone = EighthReviewRace.assert_gone
+
+    def race(self, failure, fault):
+        import contextlib
+        import os
+        import time as clock
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(patch.object(portfolio, "METHODS", ("search", "stochastic")))
+            stack.enter_context(patch.object(portfolio, "WORKER", "test_machine_code_index:stubborn_named_worker"))
+            stack.enter_context(patch.dict(os.environ, {"ZENO_TEST_PIDS": str(self.root / "pids")}))
+            stack.enter_context(fault)
+            began = clock.monotonic()
+            with self.assertRaises(failure):
+                portfolio.portfolio(self.root / "s", 2_000, 500)
+            elapsed = clock.monotonic() - began
+        started = [int(p) for path in sorted(self.root.glob("pids-*")) for p in path.read_text().split()]
+        self.assertEqual(len(started), 4)  # two workers, each with a child of its own
+        self.assertLess(elapsed, 2 + 0.5 + portfolio.REAP_SECONDS)  # deadline, grace and no untimed wait
+        self.assert_gone(started)
+
+    def test_an_unwritable_stop_file_still_stops_every_worker(self):
+        self.race(OSError, patch.object(portfolio.StopFile, "set", side_effect=OSError(28, "No space left on device")))
+
+    def test_an_interrupt_in_the_grace_wait_still_stops_every_worker(self):
+        self.race(KeyboardInterrupt, patch.object(portfolio, "_wait_exit", side_effect=KeyboardInterrupt))
 
 
 class SeventhReviewRace(unittest.TestCase):
@@ -1102,14 +1147,15 @@ class SharedExamples(unittest.TestCase):
         directory = self.root / "session"
         session.open_session(self.root / "p.json", directory)
         with patch.object(portfolio, "METHODS", ("realize",)):
-            result = portfolio.portfolio(directory, 30000, 2000)
+            result = portfolio.portfolio(directory, 30000, 2000, share_examples=True)
         self.assertEqual(result["stages"][-1]["outcomes"]["realize"]["status"], "partial", result)
         self.assertTrue(realize.covered(self.problem, result["realize_records"], 2))
         states = session.example_states(directory / "examples.json", self.problem)
         self.assertTrue(states)
         records = []
         portfolio._statesearch(self.problem, 10000, 2000, directory, lambda kind, r: records.append(r),
-                                SimpleNamespace(value=2), SimpleNamespace(is_set=lambda: False))
+                                SimpleNamespace(value=2), SimpleNamespace(is_set=lambda: False),
+                                example_path=directory / "examples.json")
         self.assertEqual((records[0]["status"], records[0]["rounds"]), ("unrealizable", 1))
         self.assertTrue(any(realize._example_json(w) in records[0]["examples"] for w in states))
         print(json.dumps({"control": "race-session-example-delivery", "examples": len(states),
@@ -1241,9 +1287,15 @@ class CheckedRewrites(unittest.TestCase):
             self.assertEqual(self.rewrites.replay(json.loads((directory / "rewrites.json").read_text()), 2000)["status"],
                              "replayed")
 
+    def test_portfolio_rewrites_and_shares_examples_only_when_asked(self):
+        directory = self.opened("default")
+        result = portfolio.portfolio(directory, 15000, 2000)
+        self.assertFalse(any(stage["stage"] == "rewrite" for stage in result["stages"]), result)
+        self.assertFalse((directory / "examples.json").exists())
+
     def test_portfolio_runs_checked_rewrites_on_its_incumbent(self):
         directory = self.opened("portfolio")
-        result = portfolio.portfolio(directory, 15000, 2000)
+        result = portfolio.portfolio(directory, 15000, 2000, rewrite=True)
         rewrite = next(s for s in result["stages"] if s["stage"] == "rewrite")
         self.assertEqual((rewrite["status"], rewrite["after"]["bytes"]), ("improved", 4), result)
         self.assertEqual(result["best_cost"], exhaustive_minimum(self.problem))

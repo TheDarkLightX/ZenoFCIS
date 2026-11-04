@@ -822,14 +822,19 @@ def realize(problem, bound=None, timeout_ms=COSTS["SOLVER_MS"], max_rounds=MAX_R
     if split_ms is not None:
         positive(split_ms, "split probe")
     reuse = list(reuse)
+    # A reused leaf keeps its box and bound but not its query's encoding, and the resumed record is encoding 2, so only
+    # encoding-2 evidence is reused. An older record still replays directly.
+    if any(not isinstance(r, dict) or r.get("encoding") != 2 for r in reuse):
+        raise ValueError("only encoding-2 records can be reused; replay an older record directly")
     for previous in reuse:
         checked = replay(problem, previous, timeout_ms, partial=True)
         if checked["status"] != "replayed":
             raise ValueError("reuse evidence did not replay: " + checked["status"])
     saved = frontier(frontier_path) if frontier_path is not None else []
     reuse += saved
-    if any(record_shape(r) or r["problem_sha256"] != digest(canonical(problem)) for r in reuse):
-        raise ValueError("reuse records must bind this problem and have valid shapes")
+    if any(record_shape(r) or r["problem_sha256"] != digest(canonical(problem)) or r.get("encoding") != 2
+           for r in reuse):
+        raise ValueError("reuse records must bind this problem, have valid shapes and use encoding 2")
     partitioned = groups > 1 or split_ms is not None or bool(reuse) or frontier_path is not None or on_settle is not None
     began, deadline = time.monotonic(), time.time() + deadline_ms / 1000
     asked, excluded, empty = _lengths(problem, bound)
@@ -1198,7 +1203,7 @@ def replay(problem, record, timeout_ms=COSTS["REPLAY_SOLVER_MS"], partial=False)
                                      "query_hash_matches": True, "answer": "unsat", "exclusion": "bytes"})
                 continue
             try:
-                # Legacy single queries have no range assertions; preserve their exact text on replay and reuse.
+                # Legacy single queries have no range assertions; replay keeps their exact text (reuse refuses them).
                 query_box = original if "ranges" in part or "query_ranges" in part else None
                 solver, _, _ = query(z, problem, length, proved, [_example(e) for e in part["examples"]],
                                      None if query_box is None else [tuple(r) for r in query_box], rules, encoding)

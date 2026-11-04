@@ -462,6 +462,11 @@
       "expression": "MAX_COST_BOUND = 1 << 16",
       "reason": "Exact versioned realization-record shape, bit selectors or the unchanged cost-bound precondition."
     },
+    "c22378d6c7d83434dab747888d6b6163e72bf2b40abdc9936317e4e5dc14ecb2": {
+      "class": "profile",
+      "expression": "r.get('encoding') != 2",
+      "reason": "Reuse accepts only the current record encoding: a reused leaf keeps its box and bound but not its query's encoding."
+    },
     "c25e0b750f0ddcd6e61f60bae2cb86b093cb116cfa81910f09d22708ee4cb67f": {
       "class": "profile-identity",
       "expression": "query default 2",
