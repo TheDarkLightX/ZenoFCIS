@@ -120,6 +120,8 @@ jobs:
         run: |
           python3 tools/check_authority_v2.py --check-sources
           python3 -m unittest discover -s tools -p test_evaluator_identity.py
+          python3 -B tools/test_evaluator_identity_v2_prototype.py
+          python3 -B tools/test_evaluator_identity_v2_candidate.py
           cargo +1.97.1 test --locked -p zeno-fcis-synthesis --test v2_evaluator_identity
 
       - name: Ontology arithmetic handoff and semantic negative controls

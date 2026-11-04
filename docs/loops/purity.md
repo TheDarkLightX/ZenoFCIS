@@ -16,7 +16,7 @@
     "non-Rust sources"
   ],
   "inputs": [
-    "PATH: a Rust file, a directory of Rust files, or a crate directory with Cargo.toml; repeatable. A crate is also checked for confinement: library-only, src/lib.rs root, no_std, forbid(unsafe_code), no include!/#[path], a completely read manifest whose dependencies are the library's semantic crates. Every [patch] section is refused (2.7.0); see docs/FACTORY_GAPS_27.md F27-30."
+    "PATH: a Rust file, a directory of Rust files, or a crate directory with Cargo.toml; repeatable. A crate is also checked for confinement: library-only, src/lib.rs root, no_std, forbid(unsafe_code), no include!/#[path], a completely read manifest whose dependencies are the library's semantic crates. Only the exact generated [patch.crates-io] binding to this CLI build tree is admitted, after checking package paths and library names; every other resolver override is refused."
   ],
   "outputs": [
     "stdout zeno-fcis/purity-report/1 with --format json: status and one row per finding with its rule and location; writes nothing"
@@ -38,7 +38,7 @@
     "other_caps": "unknown"
   },
   "refusals": {
-    "patch-section": "A manifest with any [patch] table is refused, including the binding `new` writes for a generated application; run purity on the Rust files directly until F27-30 lands.",
+    "patch-section": "Regenerate with this CLI and its build tree. Only its exact complete patch is admitted; other paths, names, entries, registries and replace sections remain refused.",
     "symbolic-link": "Replace the link with the file or directory it names."
   },
   "cost": {
@@ -93,7 +93,7 @@ a proof of determinism; runtime behaviour or repeated-execution probing; non-Rus
 
 ## Inputs
 
-PATH: a Rust file, a directory of Rust files, or a crate directory with Cargo.toml; repeatable. A crate is also checked for confinement: library-only, src/lib.rs root, no_std, forbid(unsafe_code), no include!/#[path], a completely read manifest whose dependencies are the library's semantic crates. Every [patch] section is refused (2.7.0); see docs/FACTORY_GAPS_27.md F27-30.
+PATH: a Rust file, a directory of Rust files, or a crate directory with Cargo.toml; repeatable. A crate is also checked for confinement: library-only, src/lib.rs root, no_std, forbid(unsafe_code), no include!/#[path], a completely read manifest whose dependencies are the library's semantic crates. Only the exact generated [patch.crates-io] binding to this CLI build tree is admitted, after checking package paths and library names; every other resolver override is refused.
 
 Engine: Static rule table over parsed Rust source: clocks, environment, files, I/O, network, processes, threads, randomness, hash-map iteration, shared state, raw addresses, unsafe and foreign code; crate directories also get the confinement check.
 
@@ -137,7 +137,7 @@ Run Commons `advise` for the task first. Compute the exact subject digest, take 
 
 A clean result is checked against the rule table only; it is not a proof of determinism. Only error-level rules decide the status, so read warnings too. Read the result scope before revising the input. No report grants runtime or publication authority.
 
-Refusals and remedies: {"patch-section": "A manifest with any [patch] table is refused, including the binding `new` writes for a generated application; run purity on the Rust files directly until F27-30 lands.", "symbolic-link": "Replace the link with the file or directory it names."}
+Refusals and remedies: {"patch-section": "Regenerate with this CLI and its build tree. Only its exact complete patch is admitted; other paths, names, entries, registries and replace sections remain refused.", "symbolic-link": "Replace the link with the file or directory it names."}
 
 ## Worked example
 

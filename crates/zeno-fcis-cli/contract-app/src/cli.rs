@@ -49,6 +49,7 @@ pub const ZENO_FCIS_VERSION: &str = "{zeno_fcis_version}";
 /// The operational commands, by name.
 pub const COMMANDS: &[&str] = &[
     "init", "submit", "decide", "frame", "state", "history", "pending", "deliver", "version",
+    "snapshot", "restore", "health",
 ];
 
 /// The usage text of the operational commands.
@@ -56,7 +57,7 @@ pub const COMMANDS: &[&str] = &[
 pub fn usage() -> String {
     let name = env!("CARGO_PKG_NAME");
     format!(
-        "usage: {name} init DATABASE_PATH [--format human|json]\n       {name} submit DATABASE_PATH NAME=VALUE... [--format human|json]\n       {name} decide DATABASE_PATH NAME=VALUE... [--format human|json]\n       {name} frame NAME=VALUE... [--format json]\n       {name} submit|decide DATABASE_PATH --frame FILE [--format human|json]\n       {name} state DATABASE_PATH [--format human|json]\n       {name} history DATABASE_PATH [--format human|json]\n       {name} pending DATABASE_PATH [--format human|json]\n       {name} deliver DATABASE_PATH (--to FILE | --relay CONFIG) [--format human|json]\n       {name} version [--format human|json]"
+        "usage: {name} init DATABASE_PATH [--format human|json]\n       {name} submit DATABASE_PATH NAME=VALUE... [--format human|json]\n       {name} decide DATABASE_PATH NAME=VALUE... [--format human|json]\n       {name} frame NAME=VALUE... [--format json]\n       {name} submit|decide DATABASE_PATH --frame FILE [--format human|json]\n       {name} state DATABASE_PATH [--format human|json]\n       {name} history DATABASE_PATH [--format human|json]\n       {name} pending DATABASE_PATH [--format human|json]\n       {name} deliver DATABASE_PATH (--to FILE | --relay CONFIG) [--format human|json]\n       {name} version [--format human|json]\n       {name} snapshot DATABASE_PATH --out SNAPSHOT_DIR [--format human|json]\n       {name} restore SNAPSHOT_DIR DATABASE_PATH [--resume] [--format human|json]\n       {name} health DATABASE_PATH [--max-bytes N] [--min-free-bytes N] [--format human|json]"
     )
 }
 
@@ -82,6 +83,9 @@ enum Format {
 #[must_use]
 pub fn run(arguments: &[OsString]) -> Option<Outcome> {
     let (first, rest) = arguments.split_first()?;
+    if matches!(first.to_str(), Some("snapshot" | "restore" | "health")) {
+        return Some(run_operations(first, rest));
+    }
     let command = COMMANDS
         .iter()
         .copied()
@@ -176,6 +180,36 @@ pub fn run(arguments: &[OsString]) -> Option<Outcome> {
             error(format, exit, code, &failure.to_string())
         }
     })
+}
+
+fn run_operations(command: &OsString, arguments: &[OsString]) -> Outcome {
+    let result = std::env::current_exe().and_then(|app| {
+        std::process::Command::new("python3")
+            .arg("-B")
+            .arg("-c")
+            .arg(include_str!("../tools/operations.py"))
+            .arg(app)
+            .arg(command)
+            .args(arguments)
+            .output()
+    });
+    match result {
+        Ok(output) => Outcome {
+            exit: output
+                .status
+                .code()
+                .and_then(|code| u8::try_from(code).ok())
+                .unwrap_or(FAILURE),
+            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+        },
+        Err(cause) => error(
+            Format::Json,
+            FAILURE,
+            "operations-unavailable",
+            &cause.to_string(),
+        ),
+    }
 }
 
 /// A report: the JSON object's members, the human text and the exit code.

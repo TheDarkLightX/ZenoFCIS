@@ -258,7 +258,7 @@
       "commands": [
         "new"
       ],
-      "sha256": "082e880fe7c848c946871cb6ed1e4e532095b7fef74b9cdbf9d2cca0403b4d23"
+      "sha256": "11d54cf982bf62c1eae7fc2f3574ecb74e8a0f1b27c34581ce7d53e3588f7775"
     },
     {
       "name": "program-search",
@@ -283,7 +283,7 @@
       "commands": [
         "purity"
       ],
-      "sha256": "a6a11e15063bd3e4d28d0565b1dfdd7cbe6fb377505f0312cb9ba65791378ecd"
+      "sha256": "c850aeb6f2d43b81588c8812ccac259940b0ac4dbad5eeb344a7ad5321328282"
     },
     {
       "name": "synth",

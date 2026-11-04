@@ -88,6 +88,41 @@ a binding.
 A binding for an undeclared type is refused, and so is a binding that
 changes a declared range; restating it is allowed.
 
+Payload variants currently have one checked contract lowering: an integer
+payload whose complete domain is one value. For example,
+`type 109 int IncrementPayload in 1..=1;` and
+`variant 150 107 Inc 109;` lower to the existing canonical tag for variant 150.
+The inverse restores the sole signed value, 1. An explicit `u128` payload
+with equal lower and upper bounds is also supported, including
+`type 109 u128 IncrementPayload in 340282366920938463463374607431768211455..=340282366920938463463374607431768211455;`.
+That endpoint is 2^128 - 1, the maximum U128 value. The generated
+`SINGLETON_PAYLOADS` (signed) or `SINGLETON_UNSIGNED_PAYLOADS` (unsigned) table
+records owner, variant, payload type and the exact typed value; the
+owner's canonical schema name commits to the versioned complete mapping,
+including payload-free alternatives. Signed commitment bytes retain their
+original encoding; unsigned values use a distinct commitment tag, so identical
+128-bit patterns with different signed meanings cannot alias. The
+`_SingletonPayloads_` name marker is
+reserved, so a payload-free declaration cannot forge that binding. Attaching or removing a payload changes
+the schema binding. Rules, review and bounded program search use the tag, and
+generated applications take the variant's name as before. A payload-bearing
+wire value is refused: the lowered tag is the only admitted encoding.
+
+The payload is not a runtime input or an arithmetic operand. This lowering
+does not require the typed policy/4 path for U128 operands: its runtime input
+is still the scalar variant tag. The unsigned type must be used only by
+checked payload lowering; any root, record or channel use retains normal
+U128 admission. An unused U128 declaration without a checked lowering also
+retains that admission.
+
+This profile does not admit multiple payload values, Boolean or
+compound payloads. They refuse with `PayloadDomainUnsupported` before generation
+writes anything. A general data-carrying command profile remains F27-27.
+`tools/check_singleton_payload_app.py` exercises review, checked program search,
+receipt replay (including a tampered receipt) and separately compiled generated
+apps for signed 1 and unsigned U128 maximum payloads. This is a restricted
+lowering, not general payload-aware authoring or synthesis.
+
 ## Variables
 
 A variable names an expression, so that rules read like the plain-language

@@ -811,7 +811,10 @@ enum Table {
     Unrecognized,
 }
 
+use crate::binding::source as binding_source;
+
 fn manifest_dependencies(manifest: &str) -> ManifestDependencies {
+    let manifest = binding_source::without_generated_patch(manifest).unwrap_or(manifest);
     // Cargo accepts a leading byte-order mark, so it must not hide the first
     // header.
     let manifest = manifest.strip_prefix('\u{feff}').unwrap_or(manifest);
@@ -1670,6 +1673,52 @@ mod tests {
         assert_eq!(crate_rule("rand"), Some("randomness"));
         assert_eq!(crate_rule("async-std"), Some("threads"));
         assert_eq!(crate_rule("zeno-fcis-core"), None);
+    }
+
+    #[test]
+    fn generated_patch_admission_requires_the_complete_build_tree_binding() {
+        let manifest = format!(
+            "[package]\nname = \"decisions\"\n[dependencies]\nzeno-fcis-value = \"={}\"\n",
+            env!("CARGO_PKG_VERSION")
+        );
+        let binding = binding_source::bind(&manifest, None, env!("CARGO_PKG_VERSION"))
+            .unwrap_or_else(|error| panic!("{error:?}"));
+        let bound = format!("{manifest}{}", binding.patch);
+        assert!(manifest_dependencies(&bound).unrecognized.is_empty());
+        for control in [
+            bound.replace("zeno-fcis-value = { path", "renamed = { path"),
+            bound.replace("/crates/zeno-fcis-value", "/other/zeno-fcis-value"),
+            format!("{bound}rand = {{ path = \"/other/rand\" }}\n"),
+            format!("{bound}zeno-fcis-value = {{ path = \"/other/value\" }}\n"),
+            format!("{bound}\n[replace]\n'foo:1.0.0' = {{ path = \"/other/foo\" }}\n"),
+            bound.replace("[patch.crates-io]", "[patch.other-registry]"),
+            format!("{manifest}\n[patch.crates-io]\n"),
+        ] {
+            assert!(
+                !manifest_dependencies(&control).unrecognized.is_empty(),
+                "admitted planted override: {control}"
+            );
+        }
+    }
+
+    #[test]
+    fn generated_binding_checks_package_and_library_names_and_roots() {
+        let manifest = "[package]\nname = \"zeno-fcis-value\"\n";
+        assert!(binding_source::library_identity(
+            "zeno-fcis-value",
+            manifest
+        ));
+        for control in [
+            manifest.replace("zeno-fcis-value", "renamed"),
+            format!("{manifest}[lib]\nname = \"rand\"\n"),
+            format!("{manifest}[lib]\npath = \"outside.rs\"\n"),
+            format!("lib.name = \"rand\"\n{manifest}"),
+        ] {
+            assert!(!binding_source::library_identity(
+                "zeno-fcis-value",
+                &control
+            ));
+        }
     }
 
     #[test]

@@ -1113,7 +1113,9 @@ SCENARIOS: dict[str, AcceptanceScenario] = {
     ),
     "operational-journey": AcceptanceScenario(
         "Operate, deliver, evolve, migrate and replay one live application",
-        (("python3", "tools/test_relay_destination.py"),
+        (("python3", "tools/test_generated_operations.py"),
+         ("python3", "tools/check_generated_operations.py"),
+         ("python3", "tools/test_relay_destination.py"),
          ("python3", "tools/test_check_operational_journey.py"),
          ("cargo", "+1.97.1", "test", "-p", "zeno-fcis-shell-sqlite", "--lib", "--locked",
           "a_shared_simulation_lookup_does_not_wait_for_a_busy_memo"),
@@ -1129,7 +1131,11 @@ SCENARIOS: dict[str, AcceptanceScenario] = {
     ),
     "generated-application": AcceptanceScenario(
         "Run an authored application through durable authorization",
-        (("python3", "tools/test_generated_application.py"),
+        (("python3", "tools/check_generated_purity.py"),
+         ("cargo", "+1.97.1", "test", "-p", "zeno-fcis-contract", "--lib", "--locked", "declarations::payload::tests"),
+         ("cargo", "+1.97.1", "test", "-p", "zeno-fcis-cli", "--bin", "zeno-fcis", "--locked", "singleton_payload_lowering"),
+         ("python3", "tools/check_singleton_payload_app.py"),
+         ("python3", "tools/test_generated_application.py"),
          ("python3", "tools/check_generated_application.py")),
     ),
     "composed-program": AcceptanceScenario(
@@ -1182,6 +1188,7 @@ SCENARIOS: dict[str, AcceptanceScenario] = {
             ("python3", "tools/test_public_docs.py"),
             ("python3", "-B", "tools/test_design_docs_27.py"),
             ("python3", "-B", "tools/test_fuzz_targets_registered.py"),
+            ("python3", "-B", "tools/test_run_decoder_fuzz.py"),
             ("python3", "-B", "tools/binding_register.py", "check"),
             ("python3", "-B", "tools/test_binding_register.py"),
             ("cargo", "+1.97.1", "fmt", "--all", "--", "--check"),

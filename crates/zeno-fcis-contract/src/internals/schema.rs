@@ -3,9 +3,10 @@
 //! The canonical encoding of a schema description is unique: the library's
 //! `canonical_v2::schema::encoding_matches` accepts exactly one byte string
 //! for each description, and catalog binding runs that check on these bytes
-//! before any file is written. They equal what
-//! `zeno_fcis_bootstrap::lower_schema` produces for the same declarations,
-//! as every template's retained schema shows.
+//! before any file is written. Payload-free declarations equal what
+//! `zeno_fcis_bootstrap::lower_schema` produces, as the retained templates
+//! show. Singleton integer payloads use a separately checked lowering to tags;
+//! the owner's schema name commits to its complete inverse map.
 
 use super::ContractError;
 use super::declarations::{Declarations, Form, Leaf, ROOTS};

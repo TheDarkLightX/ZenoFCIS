@@ -8,6 +8,10 @@ import shlex
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
+
+import check_guide_cards as guide_checker
+from check_guide_cards import covers
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,19 +22,6 @@ COVERAGE = ROOT / "docs/loops/coverage.json"
 
 def card_commands():
     return {command for row in json.loads(INVENTORY.read_text())["cards"] for command in row["commands"]}
-
-
-def covers(paths, leaf):
-    """A card or exclusion for a command also covers every command below it."""
-    words = leaf.split()
-    return any(path.split() == words[:len(path.split())] for path in paths)
-
-
-def leaves(command):
-    if not command["subcommands"]:
-        yield " ".join(command["path"])
-    for child in command["subcommands"]:
-        yield from leaves(child)
 
 
 @unittest.skipUnless(os.environ.get("ZENO_FCIS_CLI"), "set ZENO_FCIS_CLI")
@@ -152,18 +143,57 @@ class GuideCli(unittest.TestCase):
             self.assertFalse(session.exists())
 
     def test_every_leaf_command_has_a_card_or_a_stated_exclusion(self):
-        result = self.call("describe")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        tree = json.loads(result.stdout)["command"]
-        excluded = json.loads(COVERAGE.read_text())["excluded"]
-        commands = card_commands()
-        uncovered = [leaf for leaf in leaves(tree)
-                     if not covers(commands, leaf) and not covers(excluded, leaf)]
-        self.assertEqual(uncovered, [], "add a card or a docs/loops/coverage.json entry")
-        all_leaves = list(leaves(tree))
-        stale = [path for path in excluded
-                 if not any(leaf == path or leaf.startswith(path + " ") for leaf in all_leaves)]
-        self.assertEqual(stale, [], "exclusion names a command that no longer exists")
+        guide_checker.check_command_coverage(os.environ["ZENO_FCIS_CLI"])
+
+    def test_checker_detects_planted_missing_card_and_exclusion_against_compiled_tree(self):
+        with tempfile.TemporaryDirectory() as directory:
+            planted = Path(directory) / "inventory.json"
+            inventory = json.loads(INVENTORY.read_text())
+            inventory["cards"] = [row for row in inventory["cards"] if row["name"] != "purity"]
+            planted.write_text(json.dumps(inventory))
+            with mock.patch.object(guide_checker, "INVENTORY", planted):
+                with self.assertRaisesRegex(AssertionError, "purity"):
+                    guide_checker.check_command_coverage(os.environ["ZENO_FCIS_CLI"])
+            table = json.loads(COVERAGE.read_text())
+            del table["excluded"]["construct"]
+            planted.write_text(json.dumps(table))
+            with mock.patch.object(guide_checker, "COVERAGE", planted):
+                with self.assertRaisesRegex(AssertionError, "construct"):
+                    guide_checker.check_command_coverage(os.environ["ZENO_FCIS_CLI"])
+            table["excluded"]["invented-command"] = "planted stale exclusion"
+            table["excluded"]["construct"] = "restored exclusion for control"
+            planted.write_text(json.dumps(table))
+            with mock.patch.object(guide_checker, "COVERAGE", planted):
+                with self.assertRaisesRegex(AssertionError, "invented-command"):
+                    guide_checker.check_command_coverage(os.environ["ZENO_FCIS_CLI"])
+            del table["excluded"]["invented-command"]
+            table["excluded"]["purity"] = "planted duplicate of an existing card"
+            planted.write_text(json.dumps(table))
+            with mock.patch.object(guide_checker, "COVERAGE", planted):
+                with self.assertRaisesRegex(AssertionError, "card already covers exclusion.*purity"):
+                    guide_checker.check_command_coverage(os.environ["ZENO_FCIS_CLI"])
+            del table["excluded"]["purity"]
+            table["excluded"]["construct"] = " "
+            planted.write_text(json.dumps(table))
+            with mock.patch.object(guide_checker, "COVERAGE", planted):
+                with self.assertRaisesRegex(AssertionError, "exclusion needs a stated reason.*construct"):
+                    guide_checker.check_command_coverage(os.environ["ZENO_FCIS_CLI"])
+            table["excluded"]["construct"] = "restored exclusion for the next control"
+            table["excluded"][" "] = "planted empty path must never cover the whole command tree"
+            planted.write_text(json.dumps(table))
+            with mock.patch.object(guide_checker, "COVERAGE", planted):
+                with self.assertRaisesRegex(AssertionError, "exclusion names no compiled command"):
+                    guide_checker.check_command_coverage(os.environ["ZENO_FCIS_CLI"])
+
+    def test_checker_detects_planted_help_drift(self):
+        with tempfile.TemporaryDirectory() as directory:
+            planted = Path(directory) / "help.json"
+            snapshots = json.loads(HELP_SNAPSHOTS.read_text())
+            snapshots["help"]["purity"] += "planted wrong help\n"
+            planted.write_text(json.dumps(snapshots, indent=2) + "\n")
+            with mock.patch.object(guide_checker, "HELP_SNAPSHOTS", planted):
+                with self.assertRaisesRegex(AssertionError, "compiled help differs"):
+                    guide_checker.check_help(Path(os.environ["ZENO_FCIS_CLI"]), False)
 
     def test_unknown_card_has_actionable_refusal(self):
         result = self.call("guide", "show", "missing-card")

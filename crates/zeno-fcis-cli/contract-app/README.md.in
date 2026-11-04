@@ -80,7 +80,58 @@ cargo run --offline -- pending DATABASE_PATH
 cargo run --offline -- deliver DATABASE_PATH --to FILE
 cargo run --offline -- deliver DATABASE_PATH --relay CONFIG.json
 cargo run --offline -- version
+cargo run --offline -- snapshot DATABASE_PATH --out SNAPSHOT_DIR
+cargo run --offline -- restore SNAPSHOT_DIR DATABASE_PATH
+cargo run --offline -- restore SNAPSHOT_DIR DATABASE_PATH --resume
+cargo run --offline -- health DATABASE_PATH --format json
 ```
+
+`snapshot`, `restore` and `health` require Python 3 with SQLite and POSIX
+locking. They are supported by this generated scalar application; assembled,
+collection and numeric applications have separate operations profiles.
+Snapshot takes the existing submission-journal lock and a SQLite write fence,
+backs up the complete database and journal, closes and normalizes only the
+copy to a standalone SQLite file even with an active source WAL, then replays it through this
+application's Authority. The manifest binds file hashes, the audited head and
+a commitment to every delivery ID, content hash and ACK bit.
+
+Restore verifies both the bundle and a fresh copy before publishing. Stop the
+original application and retire its database, journal, WAL and SHM files first,
+retaining them for diagnosis. Restore requires the original absolute path to
+be absent. It refuses another path, any existing target and reuse of a consumed
+snapshot. It publishes the journal before the database. It preserves pending
+delivery IDs; a receiver must still deduplicate retries by the original ID and
+content. A restored backup can have lost an ACK for an effect already applied.
+
+Health checks actual history replay, the current contract version, backlog,
+file quotas and disk headroom. The default per-file quota is 64 MiB to bound
+local copy/replay work; `--max-bytes N` can lower it. The manifest is capped at
+64 KiB. Auditor children have 30 seconds, 768 MiB of address space and 8 MiB
+per report. Health requires at least 1 MiB of free space for SQLite metadata
+headroom; `--min-free-bytes N` can require more. These are admission policies,
+not reservations against other disk users or guarantees for all future writes.
+
+Interrupted snapshot/restore leaves a private `.snapshot-partial-*` or
+`.restore-partial-*` directory for diagnosis. Restore durably consumes the
+bundle before publication and records the exact retained attempt in
+`RESTORED.json`. If that attempt stopped before publishing its database, keep
+the original application stopped and run `restore SNAPSHOT_DIR DATABASE_PATH
+--resume`. Resume locks that marker, verifies the bundle and retained image,
+checks any published journal against its original hash, and replays through
+this application's Authority before publishing the database. It can finish
+cuts before journal publication and between journal and database publication,
+including the journal's link/unlink pair. It never overwrites a database,
+WAL or SHM file. A `RESTORE_COMPLETE.json` marker refuses further resume.
+
+Keep the bundle, partial directory and any target files on failure. Never
+remove a database or either marker to force another attempt. Old consumed
+bundles without a retained-attempt name, changed or missing staging files,
+partial audit copies, and cuts after database publication need operator repair.
+General automatic repair, physical power-loss/disk-full qualification, backup
+authentication and cross-deployment fencing remain open. The fault checks
+inject ENOSPC and publication cuts; they do not simulate physical power loss.
+A self-consistent manifest establishes integrity and replay, not trusted backup
+provenance.
 
 - `init` creates a store at genesis and its submission journal,
   `DATABASE_PATH.submissions`.
@@ -118,7 +169,9 @@ Each command takes `--format json`. Exit codes: 0 done, 1 refused, 2
 rejected by the Authority, 3 a file error, 64 a malformed command line. A
 refused or failed command writes nothing, except that `deliver` keeps the
 deliveries it completed before the failure and names them, and `submit`
-first creates the missing journal of a store at genesis. `submit` locks the
+first creates the missing journal of a store at genesis. Snapshot/restore can
+leave the partial files, consumption markers or published journal described
+above when they fail. `submit` locks the
 journal while it commits, so submissions to one store run one at a time. The
 missing journal of a store with commits is refused: restore it from a
 backup, or create it empty, after which `history` refuses those commits.

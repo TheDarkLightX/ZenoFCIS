@@ -35,6 +35,103 @@ const TEMPLATES: [&str; 8] = [
 ];
 
 #[test]
+fn singleton_payload_lowering_binds_catalog_and_has_one_canonical_wire_form() {
+    for (declaration, inverse, atom) in [
+        (
+            "int IncrementPayload in 1..=1",
+            "(101, 120, 109, 1)",
+            c::Atom::I128(1),
+        ),
+        (
+            "u128 IncrementPayload in 340282366920938463463374607431768211455..=340282366920938463463374607431768211455",
+            "(101, 120, 109, 340282366920938463463374607431768211455)",
+            c::Atom::U128(u128::MAX),
+        ),
+    ] {
+        let mut counter = template("durable-counter");
+        counter
+            .project
+            .push_str(&format!("\ntype 109 {declaration};\n"));
+        counter.project = counter.project.replace(
+            "variant 120 101 Increment none;",
+            "variant 120 101 Increment 109;",
+        );
+        let generated = generate_contract(ContractSources {
+            schema_origin: None,
+            ..counter.sources()
+        })
+        .unwrap_or_else(|e| panic!("{e}"));
+        assert!(
+            generated
+                .source()
+                .contains(if matches!(atom, c::Atom::U128(_)) {
+                    "pub const SINGLETON_UNSIGNED_PAYLOADS:"
+                } else {
+                    "pub const SINGLETON_PAYLOADS:"
+                })
+        );
+        assert!(generated.source().contains(inverse));
+        let declarations = counter.declarations();
+        let rules = counter.rules();
+        let schema = schema::encode(&declarations).unwrap_or_else(|e| panic!("{e}"));
+        let contract = Contract::build(
+            &declarations,
+            &rules,
+            schema_commitment(&schema).unwrap_or_else(|e| panic!("{e}")),
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(
+            increment(&contract, &schema).map(|v| v.0),
+            Ok(c::Class::Accept)
+        );
+        // A generic canonical Sum with even the correct constant payload is not
+        // the lowered tag encoding. Accepting both would lose canonical identity.
+        let mut raw = counter_input(&contract.commitment, 0, 120);
+        let cap = contract.frame_bytes[1] as usize;
+        let mut payload = output::encode_atom(
+            c::Atom::Sum {
+                type_id: 101,
+                variant: 120,
+            },
+            cap,
+        )
+        .unwrap_or_else(|e| panic!("{e:?}"));
+        *payload.last_mut().unwrap_or_else(|| panic!("empty sum")) = 1;
+        let value = output::encode_atom(atom, cap).unwrap_or_else(|e| panic!("{e:?}"));
+        let extended_cap = cap + value.len();
+        payload.extend(value);
+        raw[1] = output::encode_envelope(101, &contract.commitment, &payload, extended_cap)
+            .unwrap_or_else(|e| panic!("{e:?}"));
+        policy::with_authority(&contract, &schema, |authority| {
+            assert!(
+                authority
+                    .evaluate(c::Raw {
+                        state: &raw[0],
+                        command: &raw[1],
+                        context: &raw[2]
+                    })
+                    .result()
+                    .is_err(),
+                "payload-bearing wire form bypassed tag lowering"
+            );
+        })
+        .unwrap_or_else(|e| panic!("{e}"));
+        if matches!(atom, c::Atom::U128(_)) {
+            counter
+                .project
+                .push_str("\nfield 199 100 retained_payload 109;\n");
+            let error = generate_contract(ContractSources {
+                schema_origin: None,
+                ..counter.sources()
+            })
+            .err()
+            .unwrap_or_else(|| panic!("runtime U128 bypassed policy/4 admission"));
+            assert!(error.to_string().contains("U128RequiresPolicy4"));
+        }
+    }
+}
+
+#[test]
 fn genesis_factory_refuses_law_500() {
     let base = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/apps/library-loans");
     let project = fs::read_to_string(base.join("project.zeno")).unwrap_or_else(|e| panic!("{e}"));

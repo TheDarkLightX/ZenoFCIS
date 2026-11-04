@@ -51,7 +51,19 @@ pub struct Field {
 pub struct Variant {
     pub id: u16,
     pub name: String,
+    /// A checked one-value integer payload erased from the scalar wire form.
+    /// The owner's canonical schema name commits to this exact inverse map.
+    pub singleton_payload: Option<(u32, PayloadValue)>,
 }
+
+/// Exact inverse value of a checked singleton payload, without narrowing.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PayloadValue {
+    Signed(i128),
+    Unsigned(u128),
+}
+
+mod payload;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Channel {
@@ -138,8 +150,9 @@ pub struct Notes {
 
 impl Declarations {
     /// Parses and elaborates `project.zeno`, then gives every type exactly one
-    /// form: fields, payload-free variants, a declared `int` range, or a leaf
-    /// binding from the rules file.
+    /// form: fields, scalar variants, a declared `int` range, or a leaf
+    /// binding from the rules file. A variant's one-value integer payload may
+    /// be lowered to its tag after checking its complete domain.
     pub fn read(source: &str, bindings: &BTreeMap<u32, Leaf>) -> Result<Self, ContractError> {
         let invalid = |reason: String| ContractError::new("project.zeno", reason);
         let parsed = parse_project(source, SourceLimits::default())
@@ -168,6 +181,12 @@ impl Declarations {
         for declared in project.types() {
             let id = declared.id().get();
             let place = || format!("project.zeno type {id}");
+            if declared.name().as_str().contains("_SingletonPayloads_") {
+                return Err(ContractError::new(
+                    place(),
+                    "PayloadLoweringReservedName: _SingletonPayloads_ is reserved for checked lowering",
+                ));
+            }
             let fields = project
                 .fields()
                 .iter()
@@ -185,15 +204,13 @@ impl Declarations {
                 .iter()
                 .filter(|variant| variant.owner() == declared.id())
                 .map(|variant| {
-                    if variant.payload_type().is_some() {
-                        return Err(ContractError::new(
-                            place(),
-                            "variants with payloads have no contract form",
-                        ));
-                    }
                     Ok(Variant {
                         id: small_id(variant.id().get(), &place)?,
                         name: variant.name().as_str().to_owned(),
+                        singleton_payload: variant
+                            .payload_type()
+                            .map(|id| payload::singleton(&project, bindings, id.get()))
+                            .transpose()?,
                     })
                 })
                 .collect::<Result<Vec<_>, ContractError>>()?;
@@ -264,6 +281,7 @@ impl Declarations {
                 },
             );
         }
+        payload::bind_names(&mut types);
         if types.values().any(|t| t.quantity.is_some()) {
             use zeno_fcis_codec::CommitmentHasher;
             for declared in types.values_mut() {
@@ -378,15 +396,16 @@ impl Declarations {
         })
     }
 
-    /// Full unsigned subjects require the typed core path.
+    /// Runtime unsigned subjects require the typed core path. A checked
+    /// singleton used only by erased payloads contributes no runtime value.
     pub fn unsigned(&self) -> bool {
-        self.types
-            .values()
-            .any(|t| matches!(t.form, Form::Leaf(Leaf::U128 { .. })))
-            || self
-                .laws
-                .iter()
-                .any(|law| super::expr::uses_unsigned(&law.formula))
+        self.types.iter().any(|(id, t)| {
+            matches!(t.form, Form::Leaf(Leaf::U128 { .. }))
+                && !payload::unsigned_is_erased(self, *id)
+        }) || self
+            .laws
+            .iter()
+            .any(|law| super::expr::uses_unsigned(&law.formula))
             || self.notes.claims.iter().any(|claim| match claim.formula() {
                 zeno_fcis_spec::ClaimFormula::Relational(v) => v.uses_u128(),
                 zeno_fcis_spec::ClaimFormula::Temporal(v) => v.uses_u128(),
