@@ -45,6 +45,24 @@ Use plain, purpose-based names for folders and types. Prefer names such as
 Keep existing public names compatible when renaming types, and preserve
 versioned identifiers and canonical formats.
 
+Every limit needs a reason. A bound, budget, timeout, size cap, retry count or
+state count is admitted only with one of:
+
+- a recorded measurement, with its command, machine and date;
+- a theoretical explanation, such as a type width, a format, a proof
+  precondition or a complexity argument;
+- an outside definition.
+
+Write each limit once as a named constant, with that reason beside it, and
+import it everywhere else; never copy a limit literal. A limit without such a
+reason is a magic number, which is not best practice. Make it caller-adjustable
+behind a fail-closed positive check, or measure it and record the result.
+
+A function must never default silently to a smaller profile's limits: pass the
+caller's own limits explicitly. Raising a limit that receipts, ABIs or proofs
+depend on is a versioned change, with the affected checks rerun.
+`tools/check_hardcoded_limits.py` gates new limit literals.
+
 In Code Mode, within each bounded stage, run independent, `functions.exec`-available tool calls concurrently in one `functions.exec` call. Use `await Promise.allSettled([...])` when partial results are useful, and inspect every result; use `await Promise.all([...])` only when any failure should abort the batch. Keep dependencies, waits/resumes, approvals, conflicting or interdependent mutations, and adaptive investigations where each result may change the next step sequential. Do not split otherwise batchable inspections across outer tool calls.
 
 Keep combined output bounded. Set a useful per-call output limit, return only the fields needed for the stage, and split a batch when its combined evidence may exceed the shared output limit.
