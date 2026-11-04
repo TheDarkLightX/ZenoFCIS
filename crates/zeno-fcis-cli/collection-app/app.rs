@@ -528,6 +528,63 @@ pub fn receipt(commit: &Commit) -> Value {
     json!({"format":"zeno-fcis/collection-receipt/2","sequence":commit.sequence.to_string(),"pre_scalars":submission["pre_scalars"],"post_scalars":hex(&commit.scalars),"pre_roots":roots(&commit.pre_roots),"post_roots":roots(&commit.post_roots),"chain":hex(&commit.chain)})
 }
 impl Endpoint for Application<'_, '_> {
+    fn page(&mut self, request: &Command) -> Result<Vec<u8>, Refusal> {
+        use zeno_fcis_shell_sqlite::collections::{Error, PageCursor, PageLimits};
+        self.context(request.principal())?;
+        let query: Value =
+            serde_json::from_slice(request.bytes()).map_err(|_| Refusal::Malformed)?;
+        if !query.as_object().is_some_and(|o| {
+            o.len() == 4
+                && ["map", "items", "bytes", "cursor"]
+                    .iter()
+                    .all(|k| o.contains_key(*k))
+        }) {
+            return Err(Refusal::Malformed);
+        }
+        let map = query["map"]
+            .as_u64()
+            .and_then(|v| u32::try_from(v).ok())
+            .ok_or(Refusal::Malformed)?;
+        let items = query["items"]
+            .as_u64()
+            .and_then(|v| u32::try_from(v).ok())
+            .ok_or(Refusal::Malformed)?;
+        let bytes = query["bytes"]
+            .as_u64()
+            .and_then(|v| usize::try_from(v).ok())
+            .ok_or(Refusal::Malformed)?;
+        let cursor = if query["cursor"].is_null() {
+            None
+        } else {
+            Some(
+                PageCursor::from_bytes(&unhex(
+                    query["cursor"].as_str().ok_or(Refusal::Malformed)?,
+                )?)
+                .map_err(|_| Refusal::Binding)?,
+            )
+        };
+        let page = self
+            .store
+            .page(
+                map,
+                request.expected(),
+                cursor.as_ref(),
+                PageLimits { items, bytes },
+            )
+            .map_err(|e| match e {
+                Error::Conflict => Refusal::Conflict,
+                Error::Cursor => Refusal::Binding,
+                Error::PageLimit => Refusal::Size,
+                _ => Refusal::Unavailable,
+            })?;
+        let response = encoded(&json!({"revision":page.revision.to_string(),"map":map,
+            "entries":page.entries.iter().map(|(key,record)|json!({"key":hex(key),"record":hex(record)})).collect::<Vec<_>>(),
+            "next":page.next.as_ref().map(|c|hex(c.as_bytes()))}))?;
+        if response.len() > bytes {
+            return Err(Refusal::Size);
+        }
+        Ok(response)
+    }
     fn snapshot(&mut self, principal: Hash32) -> Result<Vec<u8>, Refusal> {
         let context = self.context(principal)?;
         encoded(

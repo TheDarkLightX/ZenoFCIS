@@ -542,8 +542,12 @@ choose a deployment's permissions or make an external service idempotent.
 
 The backend supports the flat, finite, standalone scalar contracts supported
 by ZenoUI M2, with an enum command discriminator and at most 2,000,000 input
-tuples. Integers remain decimal strings in the UI. Evolved contracts,
-tables and unsupported descriptors refuse. The generated journey fixtures
+tuples. Integers remain decimal strings in the UI. Fixed tables expand into
+scalar fields and have a qualified [six-copy library journey](../examples/contract-tables/library-limits/README.md).
+Dynamic collection apps use a separate keyed runtime with authenticated,
+revision-bound pages and original-key command selection; see the
+[collection library](../examples/collections/library/README.md). Evolved
+contracts and unsupported descriptors still refuse. The generated journey fixtures
 cover withdrawal queue, inventory reservation, the wide counter and the
 three-party escrow example. The counter declares no deliveries, so its
 journey checks an empty outbox.

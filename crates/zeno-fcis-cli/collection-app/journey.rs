@@ -403,6 +403,126 @@ fn collection_app_http_journey() {
     assert_eq!(ok(app.store().version()), revision);
 }
 #[test]
+fn collection_pages_http_restart_and_selected_key() {
+    if fixture()["pages"] != true {
+        return;
+    }
+    let contract = application::v2_contract::Contract::new();
+    let descriptor = contract.descriptor();
+    let authority = ok(application::authority(&descriptor));
+    let directory = configuration_directory();
+    let path = directory.join("pages.sqlite");
+    let (_, parties) = server_configuration(&authority);
+    let app = ok(Application::open(&authority, &path, parties));
+    let mut server = configured_server(&authority, app);
+    let secret = "ab".repeat(32);
+    let query = |revision, cursor: Value, bytes| {
+        encode_command(
+            identity(&authority),
+            Hash32::new([90; 32]),
+            revision,
+            &ok(serde_json::to_vec(
+                &serde_json::json!({"map":115,"items":1,"bytes":bytes,"cursor":cursor}),
+            )),
+        )
+    };
+    for (i, k) in [3u8, 1, 2].iter().enumerate() {
+        let cmd = vec![
+            "151".to_owned(),
+            "44".repeat(32),
+            format!("{k:02x}").repeat(32),
+        ];
+        let wire = encode_command(
+            identity(&authority),
+            Hash32::new([i as u8 + 1; 32]),
+            i as u64,
+            &ok(serde_json::to_vec(&cmd)),
+        );
+        assert_eq!(http(&mut server, "/command", &wire, &secret).0, 200);
+    }
+    let first = http(&mut server, "/page", &query(3, Value::Null, 4096), &secret);
+    assert_eq!(first.0, 200);
+    let first: Value = ok(serde_json::from_slice(&first.1));
+    assert_eq!(
+        first["entries"][0]["key"],
+        "01".repeat(32),
+        "page original key changed"
+    );
+    assert_eq!(
+        http(&mut server, "/page", &query(3, Value::Null, 1), &secret).0,
+        413
+    );
+    assert_eq!(
+        http(
+            &mut server,
+            "/page",
+            &query(3, Value::Null, 4096),
+            &"00".repeat(32)
+        )
+        .0,
+        401
+    );
+    let (app, _) = server.into_parts();
+    let audited = ok(app.store().entries(115));
+    assert_eq!(ok(app.store().version()), 3, "page published a mutation");
+    drop(app);
+    let (_, parties) = server_configuration(&authority);
+    let app = ok(Application::open(&authority, &path, parties));
+    let mut server = configured_server(&authority, app);
+    let mut entries = first["entries"].as_array().unwrap().clone();
+    let mut next = first["next"].clone();
+    while !next.is_null() {
+        let reply = http(&mut server, "/page", &query(3, next, 4096), &secret);
+        assert_eq!(reply.0, 200, "cursor failed after restart");
+        let page: Value = ok(serde_json::from_slice(&reply.1));
+        entries.extend(page["entries"].as_array().unwrap().iter().cloned());
+        next = page["next"].clone();
+    }
+    let expected: Vec<_> = audited.iter().map(|(k,r)|serde_json::json!({"key":application::app::hex(k),"record":application::app::hex(r)})).collect();
+    assert_eq!(entries, expected, "page omitted or repeated original key");
+    let cmd = vec!["151".to_owned(), "44".repeat(32), "05".repeat(32)];
+    let wire = encode_command(
+        identity(&authority),
+        Hash32::new([80; 32]),
+        3,
+        &ok(serde_json::to_vec(&cmd)),
+    );
+    assert_eq!(http(&mut server, "/command", &wire, &secret).0, 200);
+    assert_eq!(
+        http(
+            &mut server,
+            "/page",
+            &query(3, first["next"].clone(), 4096),
+            &secret
+        )
+        .0,
+        409,
+        "stale page accepted"
+    );
+    let selected = vec![
+        "151".to_owned(),
+        "44".repeat(32),
+        first["entries"][0]["key"].as_str().unwrap().to_owned(),
+    ];
+    let stale = encode_command(
+        identity(&authority),
+        Hash32::new([81; 32]),
+        3,
+        &ok(serde_json::to_vec(&selected)),
+    );
+    assert_eq!(
+        http(&mut server, "/command", &stale, &secret).0,
+        409,
+        "stale selected-key command committed"
+    );
+    let retry = http(&mut server, "/command", &wire, &secret);
+    assert_eq!(retry.0, 200);
+    let (app, _) = server.into_parts();
+    assert_eq!(ok(app.store().version()), 4);
+    drop(app);
+    ok(std::fs::remove_dir_all(directory));
+}
+#[test]
 fn malformed_keys_are_ingress_refusals() {
     let contract = application::v2_contract::Contract::new();
     let descriptor = contract.descriptor();

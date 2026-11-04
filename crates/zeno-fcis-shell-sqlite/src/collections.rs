@@ -31,6 +31,9 @@ use zeno_fcis_codec::collection_merkle::{
 pub use zeno_fcis_codec::collection_merkle::{leaf_hash, rebuild_root};
 use zeno_fcis_crypto::RustCryptoSha256;
 
+mod pages;
+pub use pages::{Page, PageCursor, PageLimits};
+
 /// An opaque 32-byte map key.
 pub type Key = [u8; 32];
 /// A SHA-256 digest.
@@ -45,6 +48,10 @@ pub enum Error {
     Conflict,
     /// A retry key already names a committed request.
     Replay,
+    /// Malformed, foreign, tampered or query-mismatched page cursor.
+    Cursor,
+    /// A caller's explicit page item or byte budget cannot hold the result.
+    PageLimit,
     /// A configured map would exceed its declared capacity.
     Capacity {
         /// Map at its resource limit.
@@ -67,6 +74,8 @@ impl fmt::Display for Error {
             Self::Sqlite(error) => write!(f, "collection store: {error}"),
             Self::Conflict => write!(f, "collection store revision conflict"),
             Self::Replay => write!(f, "collection retry key already committed"),
+            Self::Cursor => write!(f, "collection page cursor binding"),
+            Self::PageLimit => write!(f, "collection page budget exceeded"),
             Self::Capacity { map } => write!(f, "collection map {map} capacity exceeded"),
             Self::Framing { map, key } => write!(
                 f,
@@ -137,6 +146,9 @@ CREATE TABLE IF NOT EXISTS collection_nodes (
     PRIMARY KEY (map, depth, prefix)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS collection_binding (
     singleton INTEGER PRIMARY KEY CHECK(singleton = 1), identity BLOB NOT NULL, genesis BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS collection_page_identity (
+    singleton INTEGER PRIMARY KEY CHECK(singleton = 1), identity BLOB NOT NULL, secret BLOB NOT NULL);
+INSERT OR IGNORE INTO collection_page_identity VALUES (1,randomblob(32),randomblob(32));
 CREATE TABLE IF NOT EXISTS collection_limits (
     map INTEGER PRIMARY KEY, capacity INTEGER NOT NULL, entries INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS collection_requests (
@@ -913,5 +925,9 @@ fn hex(bytes: &[u8]) -> String {
 
 /// Exact compiled storage source for application binding, not a publication capability.
 pub fn source_digest() -> Digest {
-    sha256(include_bytes!("collections.rs"))
+    *RustCryptoSha256::hash_parts(&[
+        include_bytes!("collections.rs"),
+        include_bytes!("collections/pages.rs"),
+    ])
+    .as_bytes()
 }

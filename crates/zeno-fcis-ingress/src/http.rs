@@ -111,9 +111,9 @@ impl<B: Endpoint, S: TraceSink> Server<B, S> {
                 .iter()
                 .enumerate()
                 .any(|(i, asset)| assets[..i].iter().any(|old| old.route == asset.route))
-            || assets
-                .iter()
-                .any(|asset| ["/state", "/preview", "/command"].contains(&asset.route.as_str()))
+            || assets.iter().any(|asset| {
+                ["/state", "/preview", "/command", "/page"].contains(&asset.route.as_str())
+            })
         {
             return Err(Refusal::Malformed);
         }
@@ -228,7 +228,9 @@ async fn handle<B: Endpoint, S: TraceSink>(
         Ok(command) => {
             let trace = Trace::request(&command);
             sink.record(trace);
-            let result = if path == "/preview" {
+            let result = if path == "/page" {
+                backend.page(&command)
+            } else if path == "/preview" {
                 backend.preview(&command)
             } else {
                 backend.execute(&command, sink)
@@ -297,7 +299,7 @@ fn response(
 
 async fn admit(config: &Config, request: Request<Incoming>) -> Result<Command, Refusal> {
     if request.method() != Method::POST
-        || !["/command", "/preview"].contains(&request.uri().path())
+        || !["/command", "/preview", "/page"].contains(&request.uri().path())
         || request.uri().query().is_some()
         || request.uri().authority().is_some()
     {
