@@ -14,6 +14,10 @@ expected final contents (`profile3.expected`), and read-only words must come bac
 
 from __future__ import annotations
 
+from .profile_bounds import WORD_BITS
+
+from .costs import VALUES as COSTS
+
 from itertools import product
 from pathlib import Path
 import platform
@@ -28,10 +32,10 @@ from .targets import elf_object
 
 MEMORY_X86 = profile3.TARGETS[0]
 X86_TARGETS = ("x86_64-sysv-register/1", "x86_64-sysv-register/2", MEMORY_X86)
-EDGE_STATES = 1024
+EDGE_STATES = COSTS["NATIVE_EDGE_STATES"]
 EDGE = (0, 1, 2, MASK, 1 << 63, (1 << 63) - 1, MASK - 1, 195)
-RANDOM_VECTORS = 4096
-MAX_EDGE_VECTORS = 4096
+RANDOM_VECTORS = COSTS["NATIVE_RANDOM_STATES"]
+MAX_EDGE_VECTORS = COSTS["NATIVE_EDGE_VECTORS"]
 NOT_RV64I = {"status": "not-run", "reason": "needs RV64I execution"}
 SCOPE = ("Native results compare every result word of each x86 kernel, run on this processor, with the problem's "
          "integer reference on the listed vectors; for memory kernels also every region word, on aligned, disjoint "
@@ -83,14 +87,14 @@ def vectors(arity: int, seed: str) -> tuple:
         picker = random.Random("edge:" + seed)
         edge = [tuple(picker.choice(EDGE) for _ in range(arity)) for _ in range(MAX_EDGE_VECTORS)]
     rng = random.Random("random:" + seed)
-    return edge, [tuple(rng.getrandbits(64) for _ in range(arity)) for _ in range(RANDOM_VECTORS)]
+    return edge, [tuple(rng.getrandbits(WORD_BITS) for _ in range(arity)) for _ in range(RANDOM_VECTORS)]
 
 
 def _run(arguments, cwd):
-    result = subprocess.run(arguments, cwd=cwd, capture_output=True, text=True, timeout=120, check=False,
+    result = subprocess.run(arguments, cwd=cwd, capture_output=True, text=True, timeout=COSTS["NATIVE_PROCESS_MS"] / 1000, check=False,
                             env={"PATH": "/usr/bin:/bin", "LANG": "C", "LC_ALL": "C"})
     if result.returncode:
-        raise ValueError(f"{Path(arguments[0]).name} exited {result.returncode}: {result.stderr[-1500:]}")
+        raise ValueError(f"{Path(arguments[0]).name} exited {result.returncode}: {result.stderr[-COSTS["STDERR_CHARS"]:]}")
 
 
 def memory_states(problem: dict, seed: str) -> tuple:
@@ -109,7 +113,7 @@ def memory_states(problem: dict, seed: str) -> tuple:
 
     picker, rng = random.Random("edge:" + seed), random.Random("random:" + seed)
     edge = [state(lambda: picker.choice(EDGE)) for _ in range(EDGE_STATES)]
-    return seeds, edge, [state(lambda: rng.getrandbits(64)) for _ in range(RANDOM_VECTORS)]
+    return seeds, edge, [state(lambda: rng.getrandbits(WORD_BITS)) for _ in range(RANDOM_VECTORS)]
 
 
 def _memory_runner(problem: dict) -> str:
@@ -168,7 +172,7 @@ def _execute_memory(problem: dict, code: bytes, work: Path, seed: str) -> dict:
               "runner.c", "kernel.o", "-o", "runner"], work)
         _run([str(work / "runner")], work)
     except (ValueError, OSError, subprocess.TimeoutExpired) as error:
-        return {"status": "error", "reason": str(error)[:2000], "vectors": len(rows)}
+        return {"status": "error", "reason": str(error)[:COSTS["ERROR_CHARS"]], "vectors": len(rows)}
     outputs = len(problem["outputs"])
     width = outputs + sum(region["words"] for region in problem["regions"])
     data = (work / "results.bin").read_bytes()
@@ -232,7 +236,7 @@ def execute(problem: dict, code: bytes, work: Path, seed: str) -> dict:
               "runner.c", "kernel.o", "-o", "runner"], work)
         _run([str(work / "runner")], work)
     except (ValueError, OSError, subprocess.TimeoutExpired) as error:
-        return {"status": "error", "reason": str(error)[:2000], "vectors": len(rows)}
+        return {"status": "error", "reason": str(error)[:COSTS["ERROR_CHARS"]], "vectors": len(rows)}
     data = (work / "results.bin").read_bytes()
     if len(data) != 8 * outputs * len(rows):
         return {"status": "error", "reason": "runner wrote a short result file", "vectors": len(rows)}

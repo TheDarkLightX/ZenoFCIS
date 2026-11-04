@@ -6,6 +6,12 @@ the hardware ISA, native conformance, timing, or an unrestricted ABI.
 """
 from __future__ import annotations
 
+from .profile_bounds import WORD_DECIMAL_DIGITS
+
+from .profile_bounds import WORD_BITS, WORD_SHIFT_MAX
+
+from .costs import VALUES as COSTS
+
 from dataclasses import dataclass
 
 MASK = (1 << 64) - 1
@@ -22,12 +28,10 @@ _SCRATCH = {X86: ("rax", "rcx", "rdx", "r8", "r9", "r10", "r11"),
 #
 # Profiles 1-3: body instructions in one admitted kernel, the final return not counted, and code bytes, the return
 # included. Chosen in 2.7 to bound search and query size; not measured; unchanged.
-MAX_BODY_INSTRUCTIONS = 16
-MAX_CODE_BYTES = 256
+from .profile_bounds import (MAX_BODY_INSTRUCTIONS, MAX_CODE_BYTES, BUDGET_MAX_BODY_INSTRUCTIONS,
+                             BUDGET_MAX_CODE_BYTES)
 # Budget profiles (model.py, "Budget profiles", which gives the measured basis): fail-closed bounds on untrusted
 # input, not checking limits; the caller's solver budget decides how long a kernel can be checked.
-BUDGET_MAX_BODY_INSTRUCTIONS = 1024
-BUDGET_MAX_CODE_BYTES = 10 * BUDGET_MAX_BODY_INSTRUCTIONS + 4
 BUDGET_SCHEMAS = ("zeno-fcis/machine-problem/1-budget", "zeno-fcis/machine-problem/2-budget",
                   "zeno-fcis/machine-problem/3-budget")
 
@@ -97,12 +101,12 @@ def _palette(target, grammar):
             valid = len(args) == 2 and type(args[0]) is str and args[0] in registers
             if valid:
                 text = args[1]
-                valid = (type(text) is str and 1 <= len(text) <= 20 and text.isascii()
+                valid = (type(text) is str and 1 <= len(text) <= WORD_DECIMAL_DIGITS and text.isascii()
                          and text.isdecimal() and (text == "0" or not text.startswith("0"))
                          and int(text) <= MASK)
         elif target == X86 and op in ("shl", "shr"):
             valid = (len(args) == 2 and type(args[0]) is str and args[0] in registers
-                     and type(args[1]) is int and 0 <= args[1] <= 63)
+                     and type(args[1]) is int and 0 <= args[1] <= WORD_SHIFT_MAX)
         elif target == X86 and op == "lea":
             valid = (len(args) == 4 and all(type(x) is str and x in registers for x in args[:3])
                      and type(args[3]) is int and args[3] in (1, 2, 4, 8))
@@ -113,7 +117,7 @@ def _palette(target, grammar):
             valid = (len(args) == 3 and type(args[0]) is str and args[0] in writable
                      and type(args[1]) is str and args[1] in registers and type(args[2]) is int)
             if valid:
-                valid = -2048 <= args[2] <= 2047 if op == "addi" else 0 <= args[2] <= 63
+                valid = -2048 <= args[2] <= 2047 if op == "addi" else 0 <= args[2] <= WORD_SHIFT_MAX
         else:
             valid = False
         _require(valid, "InvalidDeclaredInstruction")
@@ -172,7 +176,7 @@ def _decode_x86(code, body):
             _require(extension in (4, 5), "UnsupportedShift")
             dst = _reg(_XREG, (modrm & 7) + 8 * rex_b)
             amount = 1 if opcode == 0xD1 else take(1)[0]
-            _require(0 <= amount <= 63, "ShiftOutsideProfile")
+            _require(0 <= amount <= WORD_SHIFT_MAX, "ShiftOutsideProfile")
             _require(opcode != 0xC1 or amount != 1, "OneBitShiftRequiresD1")
             op, operands = ("shl" if extension == 4 else "shr"), (dst, amount)
         elif opcode == 0x8D:
@@ -223,7 +227,7 @@ def _decode_rv64(code, body):
         elif funct3 in (1, 5):
             _require(word >> 26 == 0, "UnsupportedShiftEncoding")
             op = "slli" if funct3 == 1 else "srli"
-            operands = (dst, a, (word >> 20) & 63)
+            operands = (dst, a, (word >> 20) & WORD_SHIFT_MAX)
         else:
             raise ValueError("UnsupportedImmediateInstruction")
         result.append(Instruction(op, operands, at, 4))
@@ -322,7 +326,7 @@ def _ast_concrete(node, inputs):
 def _ast_smt(z, node, inputs):
     op = node[0]
     if op == "input": return inputs[node[1]]
-    if op == "const": return z.BitVecVal(int(node[1]), 64, ctx=inputs["x"].ctx)
+    if op == "const": return z.BitVecVal(int(node[1]), WORD_BITS, ctx=inputs["x"].ctx)
     a = _ast_smt(z, node[1], inputs)
     if op == "not": return ~a
     if op == "shl": return a << node[2]
@@ -342,13 +346,13 @@ def _machine_smt(z, target, instructions, inputs, scratch):
     if target == X86:
         r.update(rdi=inputs["x"], rsi=inputs["y"])
     else:
-        r.update(a0=inputs["x"], a1=inputs["y"], zero=z.BitVecVal(0, 64, ctx=inputs["x"].ctx))
+        r.update(a0=inputs["x"], a1=inputs["y"], zero=z.BitVecVal(0, WORD_BITS, ctx=inputs["x"].ctx))
     for ins in instructions[:-1]:
         op, a = ins.op, ins.operands
         if op == "nop": continue
         dst = a[0]
         if target == X86:
-            if op == "imm": value = z.BitVecVal(a[1], 64, ctx=inputs["x"].ctx)
+            if op == "imm": value = z.BitVecVal(a[1], WORD_BITS, ctx=inputs["x"].ctx)
             elif op == "mov": value = r[a[1]]
             elif op == "lea": value = r[a[1]] + r[a[2]] * a[3]
             elif op == "shl": value = r[dst] << a[1]
@@ -374,13 +378,13 @@ def _machine_smt(z, target, instructions, inputs, scratch):
                 elif op == "and": value = left & right
                 elif op == "or": value = left | right
                 elif op == "xor": value = left ^ right
-                elif op == "sltu": value = z.If(z.ULT(left, right), z.BitVecVal(1, 64, ctx=inputs["x"].ctx), z.BitVecVal(0, 64, ctx=inputs["x"].ctx))
+                elif op == "sltu": value = z.If(z.ULT(left, right), z.BitVecVal(1, WORD_BITS, ctx=inputs["x"].ctx), z.BitVecVal(0, WORD_BITS, ctx=inputs["x"].ctx))
                 else: raise ValueError("InternalSmtOpcode")
         r[dst] = value
     return r["rax" if target == X86 else "a0"]
 
 
-def check(problem, code, timeout_ms=1000):
+def check(problem, code, timeout_ms=COSTS["SOLVER_MS"]):
     """Refute a full-64 mismatch, including arbitrary entry scratch state."""
     try:
         from .model import validate_problem
@@ -398,7 +402,7 @@ def check(problem, code, timeout_ms=1000):
     except (ValueError, TypeError, KeyError, IndexError, OverflowError, RecursionError) as error:
         return {"status": "refused", "reason": str(error) or type(error).__name__}
     cost = {"bytes": len(code), "instructions": len(instructions) - 1}
-    scope = {"word_bits": 64, "inputs": "all 2^128 unsigned x,y pairs",
+    scope = {"word_bits": WORD_BITS, "inputs": "all 2^128 unsigned x,y pairs",
              "initial_registers": "all 64-bit assignments to " + ",".join(_SCRATCH[p["target"]]),
              "target": p["target"], "nonclaims": "Not full ISA, native conformance, timing or global optimality."}
     if bounds is BUDGET:
@@ -411,8 +415,8 @@ def check(problem, code, timeout_ms=1000):
     try:
         details["z3_version"] = z.get_version_string()
         context = z.Context()
-        inputs = {n: z.BitVec("mc_input_" + n, 64, ctx=context) for n in ("x", "y")}
-        scratch = {n: z.BitVec("mc_initial_" + n, 64, ctx=context) for n in _SCRATCH[p["target"]]}
+        inputs = {n: z.BitVec("mc_input_" + n, WORD_BITS, ctx=context) for n in ("x", "y")}
+        scratch = {n: z.BitVec("mc_initial_" + n, WORD_BITS, ctx=context) for n in _SCRATCH[p["target"]]}
         expected = _ast_smt(z, p["expression"], inputs)
         actual = _machine_smt(z, p["target"], instructions, inputs, scratch)
         solver = z.Solver(ctx=context)

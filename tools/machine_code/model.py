@@ -2,13 +2,22 @@
 
 from __future__ import annotations
 
+from .profile_bounds import MAX_INSTRUCTION_ITEMS, MAX_GRAMMAR_TOKEN_CHARS
+
+from .profile_bounds import WORD_BITS, WORD_SHIFT_MAX, WORD_DECIMAL_DIGITS
+
+from .costs import VALUES as COSTS
+
+from .profile_bounds import (MAX_BODY_INSTRUCTIONS, MAX_CODE_BYTES, BUDGET_MAX_BODY_INSTRUCTIONS,
+                             BUDGET_MAX_CODE_BYTES, V4_MAX_BODY_INSTRUCTIONS, V4_MAX_CODE_BYTES)
+
 from dataclasses import dataclass
 import hashlib
 import json
 import re
 from pathlib import Path
 
-MASK = (1 << 64) - 1
+MASK = (1 << WORD_BITS) - 1
 SCHEMA = "zeno-fcis/machine-problem/1"
 TARGETS = ("x86_64-sysv-register/1", "rv64i-register/1")
 MAX_JSON_BYTES = 65_536
@@ -16,11 +25,10 @@ MAX_JSON_BYTES = 65_536
 # Proposal-side limits of profiles 1, 2 and 3, shared by the encoder, receipt validation, specialization and the
 # tools outside this package. Each was chosen in 2.7 to bound search and query size; none was measured, and they stay
 # exactly as they are: the budget profiles below are the versions without a fixed instruction count. The independent
-# decoders keep their own copy of the body and code-byte limits (`verify.MAX_BODY_INSTRUCTIONS`,
-# `verify.MAX_CODE_BYTES`) rather than taking them from here; a test checks that the copies are equal.
+# decoders import immutable body/code admission data from profile_bounds, which imports no proposer code.
+# This names each profile bound once; the decoder and its ISA semantics remain independently implemented.
 #
 # Body instructions in one kernel, the final return not counted: the most a problem's `max_instructions` may be.
-MAX_BODY_INSTRUCTIONS = 16
 # Nodes in one specification expression (in profiles 2 and 3, in each result or memory word expression).
 MAX_EXPRESSION_NODES = 64
 # Nesting depth of one specification expression; the root is at depth 0.
@@ -29,7 +37,6 @@ MAX_EXPRESSION_DEPTH = 16
 MAX_GRAMMAR_FORMS = 32
 # Code bytes in one kernel, the return included: room for the body limit at the longest admitted x86 encoding
 # (MOV r64, imm64, 10 bytes) plus the return. Chosen in 2.7.
-MAX_CODE_BYTES = 256
 
 # Budget profiles (2.8, owner decision 2026-11-02). Each keeps the instruction model, calling contract, admission
 # rules and specification language of the profile it extends; only the limits differ. Checking has no fixed small
@@ -50,10 +57,8 @@ BASE_SCHEMAS = {budget: base for base, budget in BUDGET_SCHEMAS.items()}
 # 146 s), and decoding, validation and query building took at most 0.1 s per kernel. It is the largest power of two
 # at which every session, receipt and artifact file of such a kernel stays within its 64 KiB limit: a receipt for
 # 1,024 ten-byte instructions is 36 KB and its assembly listing 51 KB.
-BUDGET_MAX_BODY_INSTRUCTIONS = 1024
 # Code bytes a budget kernel may have, the return included: the instruction bound at the longest admitted encoding
 # (x86 MOV r64, imm64, 10 bytes) plus the longest return (RV64I, 4 bytes), so the instruction bound always decides.
-BUDGET_MAX_CODE_BYTES = 10 * BUDGET_MAX_BODY_INSTRUCTIONS + 4
 # Distinct subterms in one specification expression: a subterm written more than once counts once, and the problem
 # file bound (MAX_JSON_BYTES) still bounds the written tree. Measured in 2.8: an expression whose subterms are all
 # distinct meets the file bound at about this size (3,073 distinct subterms took 47 KB), and validating it and
@@ -87,10 +92,8 @@ V4_FRONT_END_SECONDS = 5
 # compression on RV64 is estimated at about 5,600, Keccak-f[1600] at about 5,100), and 8,192 is the next power of two.
 # Measured (front-end ladder, five families, both targets): at most 2.0 s at 8,192, and 4.4 s at 16,384 (x86 division;
 # 5.7 s in an earlier run under more load), at the edge of the budget.
-V4_MAX_BODY_INSTRUCTIONS = 8192
 # Code bytes, the return included: the body bound at the longest admitted x86 encoding (MOVABS, 10 bytes) plus the
 # longest return (RV64, 4 bytes), so the instruction bound always decides first.
-V4_MAX_CODE_BYTES = 10 * V4_MAX_BODY_INSTRUCTIONS + 4
 # Distinct nodes of the canonical specification DAG. Measured on one let chain as deep as the bound: 1.3 s at 32,768
 # nodes (2.6 s at 65,536, whose file passes V4_MAX_FILE_BYTES); the families' DAGs at the body bound have at most 8,203.
 V4_MAX_DAG_NODES = 32768
@@ -118,13 +121,12 @@ V4_MAX_IMAGE_BYTES = 8 * V4_MAX_SELECT_WORDS
 # the largest file of the front-end ladder at the bounds (a 32,768-node let chain, 974,515 bytes; the families at the
 # body bound stay under 240,000 bytes). Wider constants or longer names can pass it, and are then refused by name.
 V4_MAX_FILE_BYTES = 1 << 20
-# Bytes of a whole v4 session: room for 64 events at the file bound, rather than MAX_EVENTS of them (a stated smaller
-# count, as the budget profiles state 121).
-V4_MAX_SESSION_BYTES = 64 * 4 * V4_MAX_FILE_BYTES
+# Total v4 session storage is a caller cost; it does not change per-file profile admission.
+V4_MAX_SESSION_BYTES = COSTS["V4_SESSION_BYTES"]
 # Native sampling under a precondition: at most this many solver models top up the filtered edge and random states,
 # within this many milliseconds, which keeps sampling under a minute. They change how many states run, never a verdict.
-V4_NATIVE_TOPUP = 64
-V4_NATIVE_TOPUP_MS = 10_000
+V4_NATIVE_TOPUP = COSTS["NATIVE_TOPUP"]
+V4_NATIVE_TOPUP_MS = COSTS["NATIVE_TOPUP_MS"]
 
 
 
@@ -232,7 +234,7 @@ def integer(value: object, low: int, high: int, name: str) -> int:
 
 
 def word(value: object) -> int:
-    if not isinstance(value, str) or not re.fullmatch(r"0|[1-9][0-9]{0,19}", value):
+    if not isinstance(value, str) or not re.fullmatch(rf"0|[1-9][0-9]{{0,{WORD_DECIMAL_DIGITS - 1}}}", value):
         raise ValueError("word literals must be canonical unsigned decimal strings")
     result = int(value)
     if result > MASK:
@@ -305,11 +307,11 @@ def validate_problem(problem: dict) -> dict:
     require_grammar_size(problem, "grammar must contain at most32 instruction arrays")
     grammar = problem["grammar"]
     for instruction in grammar:
-        if not isinstance(instruction, list) or not 1 <= len(instruction) <= 5:
+        if not isinstance(instruction, list) or not 1 <= len(instruction) <= MAX_INSTRUCTION_ITEMS:
             raise ValueError("grammar instruction must be an array of at most5 atoms")
         if any(type(value) not in (str, int) for value in instruction):
             raise ValueError("instruction atoms must be strings or integers")
-        if any(isinstance(value, str) and len(value) > 32 for value in instruction):
+        if any(isinstance(value, str) and len(value) > MAX_GRAMMAR_TOKEN_CHARS for value in instruction):
             raise ValueError("instruction atom exceeds32 characters")
     nodes = 0
     def visit(expr, depth=0):
@@ -327,7 +329,7 @@ def validate_problem(problem: dict) -> dict:
             visit(expr[1], depth + 1); return
         if op in ("shl", "lshr") and len(expr) == 3:
             visit(expr[1], depth + 1)
-            integer(expr[2], 0, 63, "shift")
+            integer(expr[2], 0, WORD_SHIFT_MAX, "shift")
             return
         if op in ("add", "sub", "mul", "xor", "and", "or") and len(expr) == 3:
             visit(expr[1], depth + 1); visit(expr[2], depth + 1); return

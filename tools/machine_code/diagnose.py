@@ -23,6 +23,10 @@ with the instruction that last wrote it. Subterms are matched against registers 
 
 from __future__ import annotations
 
+from .profile_bounds import WORD_BITS
+
+from .costs import VALUES as COSTS
+
 import random
 
 from . import profile2, profile3, verify2
@@ -73,9 +77,9 @@ def _generic_failure(problem, code, scratch_names):
     """A deterministic pseudo-random input on which the candidate also disagrees with the expression, if any."""
     rng = random.Random(0x5EED)
     limits = limits_for(problem["schema"])
-    for _ in range(64):
-        inputs = {"x": rng.getrandbits(64), "y": rng.getrandbits(64)}
-        initial = {name: rng.getrandbits(64) for name in scratch_names}
+    for _ in range(COSTS["DIAGNOSTIC_SAMPLES"]):
+        inputs = {"x": rng.getrandbits(WORD_BITS), "y": rng.getrandbits(WORD_BITS)}
+        initial = {name: rng.getrandbits(WORD_BITS) for name in scratch_names}
         if (run_concrete(problem["target"], code, inputs, initial, limits=limits)
                 != evaluate(problem["expression"], inputs["x"], inputs["y"])):
             return inputs, initial
@@ -135,9 +139,9 @@ def _diagnose_profile2(problem: dict, code: bytes, verification: dict) -> dict:
     solver = _one_profile2(problem, code, arguments, initial, flags)
     rng = random.Random(0x5EED)
     generic_report = None
-    for _ in range(64):
-        values = [rng.getrandbits(64) for _ in names]
-        scratch = {name: rng.getrandbits(64) for name in initial}
+    for _ in range(COSTS["DIAGNOSTIC_SAMPLES"]):
+        values = [rng.getrandbits(WORD_BITS) for _ in names]
+        scratch = {name: rng.getrandbits(WORD_BITS) for name in initial}
         entry = {name: rng.getrandbits(1) for name in verify2.FLAGS} if target == verify2.X86 else None
         env = dict(zip(names, values))
         if (verify2.run_concrete(target, code, values, scratch, entry, len(problem["outputs"]),
@@ -193,12 +197,12 @@ def _diagnose_profile3(problem: dict, code: bytes, verification: dict) -> dict:
     solver = _one_profile3(problem, code, inputs, bases, initial, verification.get("initial_flags"), memory)
     rng = random.Random(0x5EED)
     generic_report = None
-    for _ in range(64):
-        values = {name: rng.getrandbits(64) for name in problem["inputs"]}
-        pointers = {region["name"]: rng.getrandbits(64) for region in regions}
-        scratch = {name: rng.getrandbits(64) for name in initial}
+    for _ in range(COSTS["DIAGNOSTIC_SAMPLES"]):
+        values = {name: rng.getrandbits(WORD_BITS) for name in problem["inputs"]}
+        pointers = {region["name"]: rng.getrandbits(WORD_BITS) for region in regions}
+        scratch = {name: rng.getrandbits(WORD_BITS) for name in initial}
         entry = {name: rng.getrandbits(1) for name in verify3.FLAGS} if x86 else None
-        words = {region["name"]: [rng.getrandbits(64) for _ in range(region["words"])] for region in regions}
+        words = {region["name"]: [rng.getrandbits(WORD_BITS) for _ in range(region["words"])] for region in regions}
         actual, final = verify3.run_concrete(problem, code, values, pointers, words, scratch, entry)
         results, writable = profile3.expected(problem, values, words)
         if actual != results or any(final[name] != expected for name, expected in writable.items()):

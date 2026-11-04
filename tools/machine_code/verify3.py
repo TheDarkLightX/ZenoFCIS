@@ -15,6 +15,12 @@ ISA, of the disjointness assumption, of native conformance or timing.
 """
 from __future__ import annotations
 
+from .profile_bounds import MAX_INSTRUCTION_BYTES
+
+from .profile_bounds import WORD_BITS
+
+from .costs import VALUES as COSTS
+
 from . import profile3, verify2
 from .verify import BOUNDED, BUDGET, Instruction, _reg, _require, limits_for, registered
 
@@ -76,7 +82,7 @@ def _rv_memory_form(code, at):
 
 def _register_form(target, code, at, limits):
     """One profile-2 instruction at `at`: the shortest slice that verify2 decodes as exactly it and a return."""
-    for size in range(1, min(10, len(code) - at) + 1) if target == X86 else (4,):
+    for size in range(1, min(MAX_INSTRUCTION_BYTES, len(code) - at) + 1) if target == X86 else (4,):
         try:
             decoded = verify2.decode(PROFILE2[target], code[at:at + size] + RETURN[target], limits=limits)
         except ValueError:
@@ -233,7 +239,7 @@ def _step_smt(z, target, ins, r, f, m, regions, context):
         verify2._rv_smt(z, ins, r, context)
 
 
-def check(problem, code, timeout_ms=1000):
+def check(problem, code, timeout_ms=COSTS["SOLVER_MS"]):
     """Refute a mismatch on any result or read-write region word over every admitted entry state."""
     try:
         p = profile3.validate_problem(problem)
@@ -253,7 +259,7 @@ def check(problem, code, timeout_ms=1000):
     target = p["target"]
     results = RESULTS[target][:len(p["outputs"])]
     cost = {"bytes": len(code), "instructions": len(instructions) - 1}
-    scope = {"word_bits": 64, "inputs": ",".join(f"{n}={r}" for n, r in input_registers.items()) or "none",
+    scope = {"word_bits": WORD_BITS, "inputs": ",".join(f"{n}={r}" for n, r in input_registers.items()) or "none",
              "regions": ";".join(f"{r['name']}: base {r['base']}, {r['words']} words, {r['access']}"
                                  for r in p["regions"]),
              "results": ",".join(results) or "none",
@@ -273,7 +279,7 @@ def check(problem, code, timeout_ms=1000):
     try:
         details["z3_version"] = z.get_version_string()
         context = z.Context()
-        word = lambda name: z.BitVec(name, 64, ctx=context)
+        word = lambda name: z.BitVec(name, WORD_BITS, ctx=context)
         inputs = {n: word("mc_input_" + n) for n in input_registers}
         bases = {n: word("mc_base_" + n) for n in base_registers}
         initial = {n: word("mc_initial_" + n) for n in scratch}
@@ -283,7 +289,7 @@ def check(problem, code, timeout_ms=1000):
                      **{base_registers[n]: v for n, v in bases.items()}}
         r, f, m = dict(registers), dict(flags), {name: list(values) for name, values in memory.items()}
         if target == RV64:
-            r["zero"] = z.BitVecVal(0, 64, ctx=context)
+            r["zero"] = z.BitVecVal(0, WORD_BITS, ctx=context)
         for ins in instructions[:-1]:
             _step_smt(z, target, ins, r, f, m, regions, context)
         env = {**inputs, **{profile3.slot(n, i): v for n, values in memory.items() for i, v in enumerate(values)}}

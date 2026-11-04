@@ -22,6 +22,10 @@ Nothing here is a claim of global optimality.
 
 from __future__ import annotations
 
+from .profile_bounds import WORD_BITS
+
+from .costs import VALUES as COSTS
+
 import os
 import time
 
@@ -37,13 +41,15 @@ RULES_STATEMENT = ("no program of length {length} with {objective} cost below {b
                    "below {bound} exists")
 STATEMENT = ("no admitted program of length {length} with {objective} cost below {bound} exists "
              "under the stated model and palette")
-MAX_ROUNDS = 64
+MAX_ROUNDS = COSTS["ROUNDS"]
+# Existing machine-realize/1 proof-record precondition; raising needs proof-schema qualification.
+MAX_COST_BOUND = 1 << 16
 # One byte limit for every file written to be replayed (a realize or state-search record, a portfolio proof), kept by
 # `write_record` and `read_record` alike, so that every file `--out` or `--proof-out` writes is one `--replay` or
 # `portfolio-replay` reads. A partitioned record carries a query hash and examples for every subspace, and a proof every
 # delivered record, so either can outgrow the 64 KiB limit that a problem and every other JSON input keep
 # (`model.MAX_JSON_BYTES`).
-MAX_RECORD_BYTES = 8 << 20
+MAX_RECORD_BYTES = COSTS["RECORD_BYTES"]
 
 
 class _Profile1:
@@ -57,7 +63,7 @@ class _Profile1:
         self.locations = list(verify._SCRATCH[self.target]) + list(self.arguments)
         self.result = "rax" if x86 else "a0"
         self.flags = ()
-        entry = {name: z.BitVec("realize_entry_" + name, 64, ctx=context) for name in self.locations}
+        entry = {name: z.BitVec("realize_entry_" + name, WORD_BITS, ctx=context) for name in self.locations}
         inputs = {"x": entry[self.arguments[0]], "y": entry[self.arguments[1]]}
         scratch = {name: entry[name] for name in verify._SCRATCH[self.target]}
         self.entry, self.transfers, self.reads = entry, [], []
@@ -77,7 +83,7 @@ class _Profile1:
     def start(self, z, context, example):
         arguments, initial, _ = example
         registers = self.verify._arguments(self.target, {"x": arguments[0], "y": arguments[1]}, initial)
-        return {name: z.BitVecVal(registers[name], 64, ctx=context) for name in self.locations}, {}, {}
+        return {name: z.BitVecVal(registers[name], WORD_BITS, ctx=context) for name in self.locations}, {}, {}
 
     def step(self, z, context, index, registers, flags, memory):
         pairs = [(self.entry[name], registers[name]) for name in self.locations]
@@ -113,7 +119,7 @@ class _Profile2:
     def start(self, z, context, example):
         arguments, initial, flags = example
         registers, entry_flags = self.verify2.entry_state(self.target, list(arguments), initial, flags)
-        return ({name: z.BitVecVal(registers[name], 64, ctx=context) for name in self.locations},
+        return ({name: z.BitVecVal(registers[name], WORD_BITS, ctx=context) for name in self.locations},
                 {name: z.BoolVal(bool(entry_flags[name]), ctx=context) for name in self.flags}, {})
 
     def step(self, z, context, index, registers, flags, memory):
@@ -167,7 +173,7 @@ class _Profile3:
 
     def start(self, z, context, example):
         inputs, bases, initial, flags, memory = example
-        word = lambda value: z.BitVecVal(value, 64, ctx=context)
+        word = lambda value: z.BitVecVal(value, WORD_BITS, ctx=context)
         registers = {name: word(initial.get(name, 0)) for name in self.scratch}
         registers.update({self.inputs[n]: word(v) for n, v in zip(self.problem["inputs"], inputs)})
         registers.update({self.base_of[r["name"]]: word(v) for r, v in zip(self.problem["regions"], bases)})
@@ -177,7 +183,7 @@ class _Profile3:
     def step(self, z, context, index, registers, flags, memory):
         r, f, m = dict(registers), dict(flags), {name: list(words) for name, words in memory.items()}
         if not self.x86:
-            r["zero"] = z.BitVecVal(0, 64, ctx=context)
+            r["zero"] = z.BitVecVal(0, WORD_BITS, ctx=context)
         self.verify3._step_smt(z, self.target, self.decoded[index], r, f, m, self.regions, context)
         r.pop("zero", None)
         placeholder = z.BoolVal(False, ctx=context)
@@ -246,9 +252,9 @@ def _templates(z, context, profile, problem):
     flag value can reach an observation. Otherwise retain all flag values; query's admission tracks definedness.
     """
     keep_flags = any(profile.flag_effects(i)[0] for i in range(len(problem["grammar"])))
-    registers = {n: z.BitVec("realize_entry_" + n, 64, ctx=context) for n in profile.locations}
+    registers = {n: z.BitVec("realize_entry_" + n, WORD_BITS, ctx=context) for n in profile.locations}
     flags = {n: z.Bool("realize_entry_flag_" + n, ctx=context) for n in profile.flags}
-    memory = {r["name"]: [z.BitVec(f"realize_entry_memory_{r['name']}_{i}", 64, ctx=context)
+    memory = {r["name"]: [z.BitVec(f"realize_entry_memory_{r['name']}_{i}", WORD_BITS, ctx=context)
                            for i in range(r["words"])] for r in problem.get("regions", [])}
 
     def flatten(registers, flags, memory):
@@ -380,7 +386,7 @@ def query(z, problem, length, bound, examples, ranges=None, rules=False, encodin
             registers = {n: state[n] for n in registers}
             memory = {n: [state[f"memory_{n}_{i}"] for i in range(len(words))] for n, words in memory.items()}
             for actual, value in profile.pairs(registers, memory, example):
-                solver.add(actual == z.BitVecVal(value, 64, ctx=context))
+                solver.add(actual == z.BitVecVal(value, WORD_BITS, ctx=context))
             continue
         for selector, forms in zip(selectors, slots):
             steps = [profile.step(z, context, index, registers, flags, memory) for index in forms]
@@ -389,7 +395,7 @@ def query(z, problem, length, bound, examples, ranges=None, rules=False, encodin
             memory = {name: [_select(z, selector, [s[2][name][i] for s in steps], forms) for i in range(len(words))]
                       for name, words in memory.items()}
         for actual, value in profile.pairs(registers, memory, example):
-            solver.add(actual == z.BitVecVal(value, 64, ctx=context))
+            solver.add(actual == z.BitVecVal(value, WORD_BITS, ctx=context))
     return solver, selectors, profile
 
 
@@ -549,7 +555,7 @@ def _halve(ranges):
 
 
 def _partitioned(problem, length, bound, examples, initial, timeout_ms, split_ms, max_rounds, deadline, pool,
-                 workers=1, rules=False):
+                 workers=COSTS["WORKERS"], rules=False):
     """Decide every subspace of one length. `initial` partitions the space and is consumed lazily; with `split_ms`, a
     subspace whose query does not answer in time is halved and its two children are decided next. Unsat needs every
     final subspace unsat; any checked solution makes the length realizable; anything undecided, or left unvisited
@@ -596,7 +602,7 @@ def _partitioned(problem, length, bound, examples, initial, timeout_ms, split_ms
         running = set()
         try:
             while not found:
-                while len(running) < 2 * workers and not expired():
+                while len(running) < COSTS["PENDING_PER_WORKER"] * workers and not expired():
                     item = take()
                     if item is None:
                         break
@@ -630,8 +636,8 @@ def _partitioned(problem, length, bound, examples, initial, timeout_ms, split_ms
     return entry
 
 
-def realize(problem, bound=None, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadline_ms=60_000, seeds=None,
-            groups=1, workers=1, split_ms=None, rules=False, skip=()):
+def realize(problem, bound=None, timeout_ms=COSTS["SOLVER_MS"], max_rounds=MAX_ROUNDS, deadline_ms=COSTS["REALIZE_DEADLINE_MS"], seeds=None,
+            groups=COSTS["GROUPS"], workers=COSTS["WORKERS"], split_ms=None, rules=False, skip=()):
     """One record: for every length whose cost can be below `bound` (None = no bound), unrealizable, realizable or
     inconclusive. A realizable length carries checked bytes; the first one found stops the run.
 
@@ -657,7 +663,7 @@ def realize(problem, bound=None, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadlin
     if family(problem) not in (profile2.SCHEMA, profile3.SCHEMA, SCHEMA1):
         raise ValueError("realize supports profiles 1, 2 and 3 only")
     if bound is not None:
-        integer(bound, 0, 1 << 16, "cost bound")
+        integer(bound, 0, MAX_COST_BOUND, "cost bound")
     positive(timeout_ms, "solver timeout")
     positive(max_rounds, "round budget")
     positive(deadline_ms, "deadline")
@@ -841,7 +847,7 @@ def record_shape(record) -> list:
         failures.append("the record's status is unknown")
     if record.get("objective") not in ("instructions", "bytes"):
         failures.append("the record's objective is unknown")
-    if record.get("bound") is not None and not (_exact_int(record["bound"]) and 0 <= record["bound"] <= 1 << 16):
+    if record.get("bound") is not None and not (_exact_int(record["bound"]) and 0 <= record["bound"] <= MAX_COST_BOUND):
         failures.append("the record's bound is not an integer cost")
     if not ints(record.get("excluded_by_cost")) or not ints(record.get("excluded_by_empty_palette", [])) \
             or not ints(record.get("skipped_lengths", [])):
@@ -881,7 +887,7 @@ def record_shape(record) -> list:
     return failures
 
 
-def replay(problem, record, timeout_ms=10_000, partial=False):
+def replay(problem, record, timeout_ms=COSTS["REPLAY_SOLVER_MS"], partial=False):
     """Re-establish a record's whole claim, not only its queries.
 
     A record that skipped lengths covers only the lengths it asked; it replays only with `partial`, and then claims
@@ -1022,7 +1028,7 @@ def outcome(failures, unsettled) -> str:
     return "failed" if failures else "inconclusive" if unsettled else "replayed"
 
 
-def realize_session(directory, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadline_ms=60_000, groups=1, workers=1,
+def realize_session(directory, timeout_ms=COSTS["SOLVER_MS"], max_rounds=MAX_ROUNDS, deadline_ms=COSTS["REALIZE_DEADLINE_MS"], groups=COSTS["GROUPS"], workers=COSTS["WORKERS"],
                     split_ms=None, rules=False, skip=()):
     """Ask below the session's best checked candidate, after rechecking it now."""
     from .session import _best, _checker, _load, _locked, _rank

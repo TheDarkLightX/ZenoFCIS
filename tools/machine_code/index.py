@@ -22,6 +22,8 @@ Indexed: profiles 1 and 2 and their budget versions (register kernels). Memory k
 """
 from __future__ import annotations
 
+from .costs import VALUES as COSTS
+
 import hashlib
 import json
 from pathlib import Path
@@ -39,7 +41,7 @@ EDGE_WORDS = (0, 1, 2, 3, 7, 63, 64, (1 << 63) - 1, 1 << 63, (1 << 63) + 1, MASK
 MIDDLE_WORD = 0x0123456789ABCDEF
 # Pseudo-random vectors beyond the edges. The count only changes how many candidates reach the checker, never a
 # verdict; the cost of evaluating a specification on every probe grows with the specification's size.
-RANDOM_VECTORS = 64
+RANDOM_VECTORS = COSTS["INDEX_PROBES"]
 RANDOM_SEED = 0x9E3779B97F4A7C15
 
 
@@ -96,7 +98,7 @@ def entries(directories) -> list:
     return found
 
 
-def lookup(problem: dict, directories, timeout_ms: int = 1000) -> dict:
+def lookup(problem: dict, directories, timeout_ms: int =COSTS["SOLVER_MS"]) -> dict:
     """Hits for `problem` among the kernels in `directories`; every hit is a checker verdict.
 
     Status `in-palette` when some hit is equivalent under the query's own palette and length; `specification-only`

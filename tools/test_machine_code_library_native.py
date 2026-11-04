@@ -168,7 +168,7 @@ class LibraryNative(unittest.TestCase):
                               "--iterations", "20000", "--repeats", "3"])
         self.assertEqual((code, printed["status"]), (0, "measured"))
         code, printed = main(["library", "bench", "--dir", str(directory), "--out", str(self.root / "other"),
-                              "--iterations", "10", "--repeats", "3"])
+                              "--iterations", "0", "--repeats", "3"])
         self.assertEqual((code, printed["status"]), (65, "refused"))
         self.assertFalse((self.root / "other").exists())
 

@@ -18,6 +18,10 @@ the rewritten kernel or any authority.
 
 from __future__ import annotations
 
+from .profile_bounds import WORD_BITS, WORD_SHIFT_MAX
+
+from .costs import VALUES as COSTS
+
 from . import model as profile_model
 
 from pathlib import Path
@@ -108,12 +112,12 @@ def specialized_problem(problem: dict, fixed: dict) -> dict:
     return profile2.validate_problem(result)
 
 
-def prove(original: dict, fixed: dict, specialized: dict, timeout_ms: int = 1000) -> dict:
+def prove(original: dict, fixed: dict, specialized: dict, timeout_ms: int =COSTS["SOLVER_MS"]) -> dict:
     """Z3 query asserting some output differs; unsat proves the specialization for all remaining inputs."""
     import z3 as z
     context = z.Context()
-    remaining = {name: z.BitVec("spec_input_" + name, 64, ctx=context) for name in specialized["inputs"]}
-    fixed_terms = {name: z.BitVecVal(value, 64, ctx=context) for name, value in fixed.items()}
+    remaining = {name: z.BitVec("spec_input_" + name, WORD_BITS, ctx=context) for name in specialized["inputs"]}
+    fixed_terms = {name: z.BitVecVal(value, WORD_BITS, ctx=context) for name, value in fixed.items()}
     before = [verify2._ast_smt(z, output, {**remaining, **fixed_terms}, context) for output in original["outputs"]]
     after = [verify2._ast_smt(z, output, remaining, context) for output in specialized["outputs"]]
     solver = z.Solver(ctx=context)
@@ -132,7 +136,7 @@ def prove(original: dict, fixed: dict, specialized: dict, timeout_ms: int = 1000
     return result
 
 
-def recheck_proof(query: str, timeout_ms: int = 1000) -> str:
+def recheck_proof(query: str, timeout_ms: int =COSTS["SOLVER_MS"]) -> str:
     """Re-run a stored proof query with the installed Z3; returns its answer."""
     import z3 as z
     context = z.Context()
@@ -208,7 +212,7 @@ def fold(target, form, registers: dict, flags: dict):
 
 def materialize(target, register: str, value: int) -> list:
     """Forms that set one register to a constant without touching flags."""
-    signed = value - (1 << 64) if value >> 63 else value
+    signed = value - (1 << WORD_BITS) if value >> WORD_SHIFT_MAX else value
     if target == verify2.X86:
         if verify2.IMMEDIATE_RANGE[0] <= signed <= verify2.IMMEDIATE_RANGE[1]:
             return [["mov", register, signed]]  # 7 bytes, sign-extended
@@ -219,7 +223,7 @@ def materialize(target, register: str, value: int) -> list:
             return [["addi", register, "zero", constant]]
         low = ((constant & 0xFFF) ^ 0x800) - 0x800
         high, shift = (constant - low) >> 12, 12
-        while high and not high & 1 and shift < 63:
+        while high and not high & 1 and shift < WORD_SHIFT_MAX:
             high, shift = high >> 1, shift + 1
         forms = build(high) + [["slli", register, register, shift]]
         return forms + ([["addi", register, register, low]] if low else [])
@@ -302,7 +306,7 @@ def _fits_immediate(item):
     """The signed 32-bit immediate whose sign extension is this constant value, or None."""
     if item[0] != "c":
         return None
-    value = item[1] - (1 << 64) if item[1] >> 63 else item[1]
+    value = item[1] - (1 << WORD_BITS) if item[1] >> WORD_SHIFT_MAX else item[1]
     return value if verify2.IMMEDIATE_RANGE[0] <= value <= verify2.IMMEDIATE_RANGE[1] else None
 
 
@@ -614,13 +618,13 @@ def _grammar(problem: dict, forms: list) -> list:
     for form in forms:
         if form not in grammar:
             grammar.append(list(form))
-    _require(len(grammar) <= 32, "SpecializedGrammarExceeds32Forms")
+    _require(len(grammar) <= profile_model.limits(problem).grammar_forms, "SpecializedGrammarExceeds32Forms")
     return grammar
 
 
 # --- Command ----------------------------------------------------------------------------------------------------
 
-def specialize(problem: dict, fixes, out: Path | None, code: bytes | None = None, timeout_ms: int = 1000) -> dict:
+def specialize(problem: dict, fixes, out: Path | None, code: bytes | None = None, timeout_ms: int =COSTS["SOLVER_MS"]) -> dict:
     """Specialize a problem (and optionally a checked kernel); write `out` only after every check passes."""
     from .session import _json, _write
     _require(not (isinstance(problem, dict) and problem.get("schema") == V4_SCHEMA), "NotAvailableForProfile4")
@@ -676,7 +680,7 @@ def specialize(problem: dict, fixes, out: Path | None, code: bytes | None = None
     return result
 
 
-def replay(directory: Path, timeout_ms: int = 1000) -> dict:
+def replay(directory: Path, timeout_ms: int =COSTS["SOLVER_MS"]) -> dict:
     """Recompute a written specialization from its original inputs and recheck its proof and kernel."""
     from .session import _code
     _require(not directory.is_symlink() and directory.is_dir(), "SpecializationMustBeADirectory")

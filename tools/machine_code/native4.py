@@ -20,6 +20,10 @@ hardware; without it they are not-run.
 
 from __future__ import annotations
 
+from .profile_bounds import WORD_BITS
+
+from .costs import VALUES as COSTS
+
 import os
 from pathlib import Path
 import random
@@ -34,8 +38,8 @@ from .targets import elf_object
 
 EDGE = (0, 1, 2, MASK, 1 << 63, (1 << 63) - 1, MASK - 1, 195)
 # The same state counts as the profiles 1-3 native runs (native.py): edge states, then pseudo-random states.
-EDGE_STATES = 1024
-RANDOM_STATES = 4096
+EDGE_STATES = COSTS["NATIVE_EDGE_STATES"]
+RANDOM_STATES = COSTS["NATIVE_RANDOM_STATES"]
 FEATURE_FLAGS = {"adx": "adx", "bmi1": "bmi1", "bmi2": "bmi2", "lzcnt": "abm", "popcnt": "popcnt"}
 SCOPE = ("Profile-4 native results compare every result word and every caller-region word with the problem's integer "
          "reference, on states that satisfy requires, with constant tables loaded from their entries; x86 on this "
@@ -66,8 +70,8 @@ def _topup(problem, dag, have, seed):
     import z3 as z
     context = z.Context()
     caller, _ = _layout(problem)
-    variables = {n: z.BitVec("in_" + n, 64, ctx=context) for n in problem["inputs"]}
-    words = {r["name"]: [z.BitVec(f"w_{r['name']}_{j}", 64, ctx=context) for j in range(r["words"])] for r in caller}
+    variables = {n: z.BitVec("in_" + n, WORD_BITS, ctx=context) for n in problem["inputs"]}
+    words = {r["name"]: [z.BitVec(f"w_{r['name']}_{j}", WORD_BITS, ctx=context) for j in range(r["words"])] for r in caller}
     env = dict(variables)
     env.update({("initial", n, j): t for n, ws in words.items() for j, t in enumerate(ws)})
     terms, _ = verify4.specification(z, context, dag, env, problem)
@@ -79,8 +83,8 @@ def _topup(problem, dag, have, seed):
         solver = z.Solver(ctx=context)
         solver.set(timeout=max(1, int((deadline - time.monotonic()) * 1000)))
         solver.add(requires)
-        for _ in range(8):
-            term, bit = rng.choice(pool), rng.randrange(64)
+        for _ in range(COSTS["NATIVE_TOPUP_BITS"]):
+            term, bit = rng.choice(pool), rng.randrange(WORD_BITS)
             solver.add(z.Extract(bit, bit, term) == z.BitVecVal(rng.getrandbits(1), 1, ctx=context))
         if solver.check() != z.sat:
             continue
@@ -97,7 +101,7 @@ def states(problem, dag, instructions, accesses, seed):
     caller, _ = _layout(problem)
     picker, rng = random.Random("edge:" + seed), random.Random("random:" + seed)
     drawn = ([_draw(problem, caller, lambda: picker.choice(EDGE)) for _ in range(EDGE_STATES)],
-             [_draw(problem, caller, lambda: rng.getrandbits(64)) for _ in range(RANDOM_STATES)])
+             [_draw(problem, caller, lambda: rng.getrandbits(WORD_BITS)) for _ in range(RANDOM_STATES)])
     counts = {"edge_vectors": 0, "random_vectors": 0, "solver_vectors": 0, "filtered_by_requires": 0,
               "skipped_unsafe": 0, "skipped_undefined": 0}
     kept = []
@@ -237,12 +241,12 @@ def _rv64_program(problem, code, rows) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _run(arguments, cwd, env=None, timeout=600):
+def _run(arguments, cwd, env=None, timeout=COSTS["EXTENDED_PROCESS_MS"] / 1000):
     result = subprocess.run(arguments, cwd=cwd, capture_output=True, timeout=timeout, check=False,
                             env=env or {"PATH": "/usr/bin:/bin", "LANG": "C", "LC_ALL": "C"})
     if result.returncode:
         raise ValueError(f"{Path(arguments[0]).name} exited {result.returncode}: "
-                         f"{result.stderr.decode(errors='replace')[-1500:]}")
+                         f"{result.stderr.decode(errors='replace')[-COSTS["STDERR_CHARS"]:]}")
     return result.stdout
 
 
@@ -325,5 +329,5 @@ def execute(problem: dict, code: bytes, work: Path, seed: str) -> dict:
             features = ",".join(["zbb=true" if "zbb" in problem["features"] else "zbb=false"])
             data = _run([str(root / "usr/bin/qemu-riscv64-static"), "-cpu", "rv64," + features, "./program"], work, env)
     except (ValueError, OSError, subprocess.TimeoutExpired) as error:
-        return dict(summary, status="error", reason=str(error)[:2000])
+        return dict(summary, status="error", reason=str(error)[:COSTS["ERROR_CHARS"]])
     return dict(summary, **_compare(problem, rows, data))

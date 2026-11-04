@@ -14,6 +14,8 @@ the only cost it lowers. The chain is a proposer: it claims neither equivalence 
 """
 from __future__ import annotations
 
+from .costs import VALUES as COSTS
+
 import json
 import math
 from pathlib import Path
@@ -93,7 +95,7 @@ def _move(rng, program, palette_size, max_length):
     return program
 
 
-def stochastic(directory: Path, deadline_ms: int, timeout_ms: int = 1000, seed: int = 0, beta: float = BETA,
+def stochastic(directory: Path, deadline_ms: int, timeout_ms: int =COSTS["SOLVER_MS"], seed: int = 0, beta: float = BETA,
                start=None) -> dict:
     """Run the chain on the session at `directory` until `deadline_ms`, from the program `start` (palette indices)
     or from the empty program; returns what it proposed and the program it stopped at, to resume from."""

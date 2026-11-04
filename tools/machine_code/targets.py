@@ -5,6 +5,8 @@ The independent verifier decodes actual bytes without importing this module.
 
 from __future__ import annotations
 
+from .profile_bounds import WORD_BITS, WORD_SHIFT_MAX
+
 import struct
 
 from .model import MAX_BODY_INSTRUCTIONS, TARGETS, integer, word
@@ -80,7 +82,7 @@ def _encode_x86_profile2(insn: list) -> bytes:
         dst = X86[args[0]]
         return bytes([0x48 | (dst >> 3), 0xF7, 0xD8 | (dst & 7)])
     if op == "sar" and len(args) == 2:
-        dst = X86[args[0]]; shift = integer(args[1], 0, 63, "shift")
+        dst = X86[args[0]]; shift = integer(args[1], 0, WORD_SHIFT_MAX, "shift")
         prefix = 0x48 | (dst >> 3)
         return bytes([prefix, 0xD1, 0xF8 | (dst & 7)]) if shift == 1 else bytes([prefix, 0xC1, 0xF8 | (dst & 7), shift])
     return encode_instruction(TARGETS[0], insn)
@@ -120,7 +122,7 @@ def _encode_rv_profile2(insn: list) -> bytes:
         value, funct3 = integer(args[2], -2048, 2047, "immediate") & 0xFFF, immediate[op]
     else:
         high, funct3 = shift[op]
-        value = (high << 6) | integer(args[2], 0, 63, "shift")
+        value = (high << 6) | integer(args[2], 0, WORD_SHIFT_MAX, "shift")
     return struct.pack("<I", (value << 20) | (left << 15) | (funct3 << 12) | (dst << 7) | 0x13)
 
 
@@ -166,7 +168,7 @@ def encode_instruction(target: str, insn: list) -> bytes:
                 dst = X86[args[0]]
                 return bytes([0x48 | (dst >> 3), 0xB8 + (dst & 7)]) + struct.pack("<Q", word(args[1]))
             if op in ("shl", "shr") and len(args) == 2:
-                dst = X86[args[0]]; shift = integer(args[1], 0, 63, "shift")
+                dst = X86[args[0]]; shift = integer(args[1], 0, WORD_SHIFT_MAX, "shift")
                 prefix = 0x48 | (dst >> 3)
                 modrm = 0xC0 | ((4 if op == "shl" else 5) << 3) | (dst & 7)
                 return bytes([prefix, 0xD1, modrm]) if shift == 1 else bytes([prefix, 0xC1, modrm, shift])
@@ -190,7 +192,7 @@ def encode_instruction(target: str, insn: list) -> bytes:
                 dst, source = RV[args[0]], RV[args[1]]
                 if dst == 0:
                     raise ValueError("only the exact NOP may write zero")
-                immediate = integer(args[2], -2048, 2047, "ADDI immediate") if op == "addi" else integer(args[2], 0, 63, "shift")
+                immediate = integer(args[2], -2048, 2047, "ADDI immediate") if op == "addi" else integer(args[2], 0, WORD_SHIFT_MAX, "shift")
                 funct3 = {"addi": 0, "slli": 1, "srli": 5}[op]
                 code = ((immediate & 0xFFF) << 20) | (source << 15) | (funct3 << 12) | (dst << 7) | 0x13
                 return struct.pack("<I", code)
@@ -387,7 +389,7 @@ def _encode_rv_v4(insn: list) -> bytes:
         return pack((immediate << 20) | (src << 15) | (funct3 << 12) | (dst << 7) | 0x13)
     if op in ("rori", "roriw", "slliw", "srliw", "sraiw"):
         dst, src = RV2[args[0]], RV2[args[1]]
-        amount = integer(args[2], 0, 63 if op == "rori" else 31, "shift")
+        amount = integer(args[2], 0, WORD_SHIFT_MAX if op == "rori" else 31, "shift")
         top = {"rori": 0x18 << 6, "roriw": 0x30 << 5, "slliw": 0, "srliw": 0, "sraiw": 0x20 << 5}[op]
         funct3 = 1 if op == "slliw" else 5
         return pack(((top | amount) << 20) | (src << 15) | (funct3 << 12) | (dst << 7)

@@ -18,7 +18,10 @@ results.
 
 from __future__ import annotations
 
+from .costs import VALUES as COSTS
+
 import json
+import ctypes
 import os
 from pathlib import Path
 import platform
@@ -35,7 +38,7 @@ typedef RESULT (*fn_t)(PARAMETERS);
 extern RESULT zeno_kernel(PARAMETERS);
 extern RESULT zeno_baseline(PARAMETERS);
 static fn_t volatile kernel_ptr = zeno_kernel, baseline_ptr = zeno_baseline;
-static uint64_t inputs[1024];
+static uint64_t inputs[BENCH_INPUTS];
 static inline uint64_t fold(RESULT r) { return FOLD; }
 static uint64_t ticks(void) { _mm_lfence(); uint64_t t = __rdtsc(); _mm_lfence(); return t; }
 static double latency(fn_t f, unsigned long n) {
@@ -49,14 +52,16 @@ static double throughput(fn_t f, unsigned long n) {
     uint64_t t1 = ticks(); if (sum == 42) puts(""); return (double)(t1 - t0) / n;
 }
 int main(int argc, char **argv) {
-    unsigned long n = 1000000UL, repeats = 21;
-    if (argc > 2) { n = strtoul(argv[1], 0, 10); repeats = strtoul(argv[2], 0, 10); }
+    if (argc != 3) return 2;
+    unsigned long n = strtoul(argv[1], 0, 10), repeats = strtoul(argv[2], 0, 10);
+    if (!n || !repeats) return 2;
     uint64_t s = 0x9e3779b97f4a7c15ULL;
-    for (int i = 0; i < 1024; i++) { s = s * 6364136223846793005ULL + 1442695040888963407ULL; inputs[i] = s; }
-    for (int i = 0; i < 1024; i++) {
+    for (int i = 0; i < BENCH_INPUTS; i++) { s = s * 6364136223846793005ULL + 1442695040888963407ULL; inputs[i] = s; }
+    for (int i = 0; i < BENCH_INPUTS; i++) {
         RESULT a = kernel_ptr(CHECK_ARGUMENTS), b = baseline_ptr(CHECK_ARGUMENTS);
         if (!(SAME)) { printf("{\"error\": \"kernel and baseline disagree\"}\n"); return 3; } }
-    latency(kernel_ptr, n / 10); latency(baseline_ptr, n / 10);
+    unsigned long warmup = n / WARMUP_DIVISOR;
+    latency(kernel_ptr, warmup ? warmup : 1); latency(baseline_ptr, warmup ? warmup : 1);
     printf("{\"rows\": [");
     for (unsigned long r = 0; r < repeats; r++) {
         double kl = latency(kernel_ptr, n), bl = latency(baseline_ptr, n);
@@ -98,6 +103,8 @@ def _sources(problem) -> tuple:
     """(baseline C source, harness C source, baseline return expression) for a profile-1 or profile-2 problem."""
     baseline, fields, expression = baseline_and_fields(problem)
     harness = HARNESS.replace("#include <stdio.h>", "#include <stdio.h>\n#include <stdlib.h>")
+    harness = harness.replace("BENCH_INPUTS", str(COSTS["BENCH_INPUTS"]))
+    harness = harness.replace("WARMUP_DIVISOR", str(COSTS["BENCH_WARMUP_DIVISOR"]))
     for key in sorted(fields, key=len, reverse=True):
         harness = harness.replace(key, fields[key])
     return baseline, harness, expression
@@ -122,21 +129,22 @@ def baseline_and_fields(problem) -> tuple:
                 f"{result} zeno_baseline({parameters}) {{ " + " ".join(f"(void){n};" for n in names)
                 + f" return {expression}; }}\n")
     count = len(names)
-    check = ["inputs[i]", "inputs[1023 - i]"] + [f"inputs[(i + {101 * k}) & 1023]" for k in range(2, count)]
+    samples = COSTS["BENCH_INPUTS"]
+    check = ["inputs[i]", f"inputs[{samples - 1} - i]"] + [f"inputs[(i + {101 * k}) % {samples}]" for k in range(2, count)]
     fields = {"RESULT": result, "PARAMETERS": ", ".join(["uint64_t"] * count),
               "FOLD": "r.r0 ^ r.r1" if pair else "r", "SAME": "a.r0 == b.r0 && a.r1 == b.r1" if pair else "a == b",
-              "LATENCY_SETUP": "".join(f"uint64_t y{k} = inputs[{k}]; " for k in range(1, count)),
+              "LATENCY_SETUP": "".join(f"uint64_t y{k} = inputs[{k % samples}]; " for k in range(1, count)),
               "LATENCY_ARGUMENTS": ", ".join(["x"] + [f"y{k}" for k in range(1, count)]),
-              "THROUGHPUT_ARGUMENTS": ", ".join(f"inputs[(i + {7 * k}) & 1023]" for k in range(count)),
+              "THROUGHPUT_ARGUMENTS": ", ".join(f"inputs[(i + {7 * k}) % {samples}]" for k in range(count)),
               "CHECK_ARGUMENTS": ", ".join(check[:count])}
     return baseline, fields, expression
 
 
 def _run(arguments, cwd):
-    result = subprocess.run(arguments, cwd=cwd, capture_output=True, text=True, timeout=600, check=False,
+    result = subprocess.run(arguments, cwd=cwd, capture_output=True, text=True, timeout=COSTS["EXTENDED_PROCESS_MS"] / 1000, check=False,
                             env={"PATH": "/usr/bin:/bin", "LANG": "C", "LC_ALL": "C"})
     if result.returncode:
-        raise ValueError(f"{Path(arguments[0]).name} failed: {result.stderr[-1500:] or result.stdout[-500:]}")
+        raise ValueError(f"{Path(arguments[0]).name} failed: {result.stderr[-COSTS["STDERR_CHARS"]:] or result.stdout[-COSTS["STDOUT_CHARS"]:]}")
     return result.stdout
 
 
@@ -159,11 +167,16 @@ def compiler() -> tuple:
 
 
 def budget(iterations: int, repeats: int):
-    if not (1_000 <= iterations <= 100_000_000 and 3 <= repeats <= 101):
-        raise ValueError("iterations must be 1,000..100,000,000 and repeats 3..101")
+    from .costs import positive
+    positive(iterations, "iterations")
+    positive(repeats, "repeats")
+    # The generated harness uses C unsigned long counters, whose width is a host ABI fact.
+    counter_max = ctypes.c_ulong(-1).value
+    if iterations > counter_max or repeats > counter_max:
+        raise ValueError("benchmark counters exceed the host unsigned-long width")
 
 
-def bench(artifact: Path, output: Path, iterations=1_000_000, repeats=21, timeout_ms=1000) -> dict:
+def bench(artifact: Path, output: Path, iterations=COSTS["BENCH_ITERATIONS"], repeats=COSTS["BENCH_REPEATS"], timeout_ms=COSTS["SOLVER_MS"]) -> dict:
     from .session import replay_artifact
     from .model import is_v4, read_json_profiled
     refused = unsupported_host()

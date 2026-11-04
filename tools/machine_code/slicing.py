@@ -13,6 +13,8 @@ The claims hold under the registered ISA model; they do not establish native con
 
 from __future__ import annotations
 
+from .costs import VALUES as COSTS
+
 from . import model as profile_model
 
 from pathlib import Path
@@ -48,7 +50,7 @@ def instruction_footprints(problem: dict, forms: list) -> list:
     return prints
 
 
-def slices(problem: dict, code: bytes, timeout_ms: int = 1000) -> dict:
+def slices(problem: dict, code: bytes, timeout_ms: int =COSTS["SOLVER_MS"]) -> dict:
     """Slice every result of a kernel that checks equivalent to its problem, and check each slice."""
     _require(not (isinstance(problem, dict) and problem.get("schema") == V4_SCHEMA), "NotAvailableForProfile4")
     _require(isinstance(problem, dict) and problem.get("schema") == profile2.SCHEMA, "SlicingSupportsProfile2Only")

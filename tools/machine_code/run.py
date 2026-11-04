@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .costs import VALUES as COSTS
+
 from . import model as profile_model
 
 import argparse
@@ -20,7 +22,7 @@ def main(argv=None):
                                         "independent checker for its profile; writes nothing")
     checked_bytes.add_argument("--problem", required=True, type=Path)
     checked_bytes.add_argument("--code", required=True, type=Path)
-    checked_bytes.add_argument("--solver-ms", type=int, default=1000)
+    checked_bytes.add_argument("--solver-ms", type=int, default=COSTS["SOLVER_MS"])
     opened = commands.add_parser("open", help="create a source/solver-bound proposal session")
     opened.add_argument("--problem", required=True, type=Path)
     opened.add_argument("--session", required=True, type=Path)
@@ -28,15 +30,15 @@ def main(argv=None):
         sub = commands.add_parser(command)
         sub.add_argument("--session", required=True, type=Path)
         if command in ("candidate", "resume", "emit", "search", "split-search"):
-            sub.add_argument("--solver-ms", type=int, default=1000)
+            sub.add_argument("--solver-ms", type=int, default=COSTS["SOLVER_MS"])
         if command == "candidate":
             sub.add_argument("--proposal", required=True, type=Path)
         if command == "emit":
             sub.add_argument("--out", required=True, type=Path)
         if command in ("search", "split-search"):
-            sub.add_argument("--max-candidates", type=int, default=10_000)
-            sub.add_argument("--max-checks", type=int, default=64)
-            sub.add_argument("--deadline-ms", type=int, default=5000)
+            sub.add_argument("--max-candidates", type=int, default=COSTS["CANDIDATES"])
+            sub.add_argument("--max-checks", type=int, default=COSTS["CHECKS"])
+            sub.add_argument("--deadline-ms", type=int, default=COSTS["SEARCH_DEADLINE_MS"])
         if command == "search":
             sub.add_argument("--no-prune", action="store_true",
                              help="enumerate every sequence (the exact footprint pruning is on by default)")
@@ -45,12 +47,12 @@ def main(argv=None):
     bench = commands.add_parser("bench", help="paired timing of a replayed x86 artifact against gcc -O2 for the same expression")
     bench.add_argument("--artifact", required=True, type=Path)
     bench.add_argument("--out", required=True, type=Path)
-    bench.add_argument("--iterations", type=int, default=1_000_000)
-    bench.add_argument("--repeats", type=int, default=21)
-    bench.add_argument("--solver-ms", type=int, default=1000)
+    bench.add_argument("--iterations", type=int, default=COSTS["BENCH_ITERATIONS"])
+    bench.add_argument("--repeats", type=int, default=COSTS["BENCH_REPEATS"])
+    bench.add_argument("--solver-ms", type=int, default=COSTS["SOLVER_MS"])
     replay = commands.add_parser("replay", help="recheck exact emitted machine bytes and bindings")
     replay.add_argument("--artifact", required=True, type=Path)
-    replay.add_argument("--solver-ms", type=int, default=1000)
+    replay.add_argument("--solver-ms", type=int, default=COSTS["SOLVER_MS"])
     library = commands.add_parser("library", help="recheck, run, time or add to a checked kernel library")
     actions = library.add_subparsers(dest="action", required=True)
     checked = actions.add_parser("check", help="recheck every entry; exit 0 only if all are equivalent; also list "
@@ -59,12 +61,12 @@ def main(argv=None):
                          help="also run every x86 entry on this processor against the integer reference")
     timed = actions.add_parser("bench", help="recheck, then time every x86 entry against gcc -O2 in one table")
     timed.add_argument("--out", required=True, type=Path)
-    timed.add_argument("--iterations", type=int, default=1_000_000)
-    timed.add_argument("--repeats", type=int, default=21)
+    timed.add_argument("--iterations", type=int, default=COSTS["BENCH_ITERATIONS"])
+    timed.add_argument("--repeats", type=int, default=COSTS["BENCH_REPEATS"])
     added = actions.add_parser("add", help="add an emitted artifact that replays here; never overwrites")
     for sub in (checked, timed, added):
         sub.add_argument("--dir", required=True, type=Path)
-        sub.add_argument("--solver-ms", type=int, default=1000)
+        sub.add_argument("--solver-ms", type=int, default=COSTS["SOLVER_MS"])
     added.add_argument("--artifact", required=True, type=Path)
     added.add_argument("--name", required=True)
     added.add_argument("--summary", required=True)
@@ -76,12 +78,12 @@ def main(argv=None):
     realized.add_argument("--below", type=int, help="cost bound on the problem's objective; omitted: no bound")
     realized.add_argument("--replay", type=Path, help="rebuild and re-solve a record's unrealizable queries")
     realized.add_argument("--out", type=Path, help="also write the record; never overwrites")
-    realized.add_argument("--solver-ms", type=int, default=2000)
-    realized.add_argument("--max-rounds", type=int, default=64)
-    realized.add_argument("--deadline-ms", type=int, default=60_000)
-    realized.add_argument("--groups", type=int, default=1,
+    realized.add_argument("--solver-ms", type=int, default=COSTS["REALIZE_SOLVER_MS"])
+    realized.add_argument("--max-rounds", type=int, default=COSTS["ROUNDS"])
+    realized.add_argument("--deadline-ms", type=int, default=COSTS["REALIZE_DEADLINE_MS"])
+    realized.add_argument("--groups", type=int, default=COSTS["GROUPS"],
                           help="split each slot's palette into this many groups and decide every subspace alone")
-    realized.add_argument("--workers", type=int, default=1, help="processes deciding subspaces")
+    realized.add_argument("--workers", type=int, default=COSTS["WORKERS"], help="processes deciding subspaces")
     realized.add_argument("--rules", action="store_true",
                           help="restrict every query to the candidates the exact duplicate, order and dead rules keep")
     realized.add_argument("--split-ms", type=int,
@@ -90,12 +92,12 @@ def main(argv=None):
                                   "checker verdict for the problem's specification")
     indexed.add_argument("--problem", required=True, type=Path)
     indexed.add_argument("--dir", required=True, action="append", type=Path, help="a kernel library (repeatable)")
-    indexed.add_argument("--solver-ms", type=int, default=1000)
+    indexed.add_argument("--solver-ms", type=int, default=COSTS["SOLVER_MS"])
     portfolio = commands.add_parser("portfolio", help="run the index, then search, stochastic search, realize and "
                                     "the state search at once on one session; keeps a replayable proof when one exists")
     portfolio.add_argument("--session", required=True, type=Path)
     portfolio.add_argument("--deadline-ms", required=True, type=int)
-    portfolio.add_argument("--solver-ms", type=int, default=1000)
+    portfolio.add_argument("--solver-ms", type=int, default=COSTS["SOLVER_MS"])
     portfolio.add_argument("--dir", action="append", type=Path, default=[], help="a kernel library (repeatable)")
     portfolio.add_argument("--seed", type=int, default=0, help="the stochastic chain's seed")
     portfolio.add_argument("--proof-out", type=Path, help="also write the proof, when there is one; never overwrites")
@@ -105,14 +107,14 @@ def main(argv=None):
     states.add_argument("--below", type=int, help="cost bound on the problem's objective (required unless --replay)")
     states.add_argument("--replay", type=Path, help="explore again with a record's examples and compare its layers")
     states.add_argument("--out", type=Path, help="also write the record; never overwrites")
-    states.add_argument("--solver-ms", type=int, default=10_000)
-    states.add_argument("--deadline-ms", type=int, default=60_000)
+    states.add_argument("--solver-ms", type=int, default=COSTS["REPLAY_SOLVER_MS"])
+    states.add_argument("--deadline-ms", type=int, default=COSTS["REALIZE_DEADLINE_MS"])
     states.add_argument("--max-states", type=int, help="states per layer before stopping inconclusive (default: "
                         "statesearch.STATE_LIMIT for a search, the record's own largest layer for a replay)")
     proofs = commands.add_parser("portfolio-replay", help="re-establish a portfolio proof against its problem")
     proofs.add_argument("--problem", required=True, type=Path)
     proofs.add_argument("--proof", required=True, type=Path)
-    proofs.add_argument("--solver-ms", type=int, default=10_000)
+    proofs.add_argument("--solver-ms", type=int, default=COSTS["REPLAY_SOLVER_MS"])
     proofs.add_argument("--deadline-ms", type=int, help="needed to replay a search proof, which searches again")
     contract = commands.add_parser("contract", help="lower an arithmetic contract to profile 2, or check bytes against it")
     contract_actions = contract.add_subparsers(dest="action", required=True)
@@ -120,7 +122,7 @@ def main(argv=None):
     lowered.add_argument("--problem-out", type=Path, help="also write the lowered problem; never overwrites")
     against = contract_actions.add_parser("check", help="check exact bytes against the lowered problem")
     against.add_argument("--code", required=True, type=Path)
-    against.add_argument("--solver-ms", type=int, default=1000)
+    against.add_argument("--solver-ms", type=int, default=COSTS["SOLVER_MS"])
     for sub in (lowered, against):
         sub.add_argument("--contract", required=True, type=Path)
     special = commands.add_parser("specialize", help="fix some inputs of a profile-2 problem with a Z3 proof; "
@@ -131,22 +133,22 @@ def main(argv=None):
     special.add_argument("--fix", action="append", required=True, metavar="NAME=VALUE",
                          help="input name and canonical unsigned decimal word; repeatable")
     special.add_argument("--out", required=True, type=Path, help="new directory; never overwrites")
-    special.add_argument("--solver-ms", type=int, default=1000)
+    special.add_argument("--solver-ms", type=int, default=COSTS["SOLVER_MS"])
     sliced = commands.add_parser("slice", help="per-result backward slices of a checked profile-2 kernel, each "
                                  "checked as a one-result kernel; writes nothing unless all are equivalent")
     sliced.add_argument("--problem", type=Path, help="profile-2 problem (or use --kernel)")
     sliced.add_argument("--code", type=Path, help="kernel bytes for --problem")
     sliced.add_argument("--kernel", type=Path, help="checked-library entry; its problem and bytes are used")
     sliced.add_argument("--out", required=True, type=Path, help="new directory; never overwrites")
-    sliced.add_argument("--solver-ms", type=int, default=1000)
+    sliced.add_argument("--solver-ms", type=int, default=COSTS["SOLVER_MS"])
     replayed = commands.add_parser("specialize-replay", help="recompute a written specialization and recheck it")
     replayed.add_argument("--dir", required=True, type=Path)
-    replayed.add_argument("--solver-ms", type=int, default=1000)
+    replayed.add_argument("--solver-ms", type=int, default=COSTS["SOLVER_MS"])
     confirmed = commands.add_parser("second-solver",
                                     help="recheck every library entry and confirm each equivalent verdict with the pinned cvc5")
     confirmed.add_argument("--dir", required=True, type=Path)
     confirmed.add_argument("--cvc5", required=True, type=Path)
-    confirmed.add_argument("--solver-ms", type=int, default=10_000)
+    confirmed.add_argument("--solver-ms", type=int, default=COSTS["REPLAY_SOLVER_MS"])
     args = parser.parse_args(argv)
     try:
         if args.command == "check":

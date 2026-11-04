@@ -2082,8 +2082,7 @@ The study is small: register problems only, up to 72 forms and 5 instructions.
 <a id="caller-adjustable-costs"></a>**Caller-adjustable costs.** The solver time of a check
 (`--solver-ms`), the deadline of a search or `realize` run (`--deadline-ms`),
 and its round, group, worker, candidate, checker and retained-counterexample
-counts are costs the caller chooses. Each takes any positive integer (retained
-counterexamples any non-negative one); none has a chosen upper bound. `realize
+counts are costs the caller chooses. Each takes any positive integer; none has a chosen upper bound. `realize
 --workers` may not exceed the processors the process may use, a fact of the
 machine. A larger value only lets the command spend more time or memory. A
 checker timeout is inconclusive, never a pass; a search that stops early returns

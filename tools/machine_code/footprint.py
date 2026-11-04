@@ -40,6 +40,10 @@ that cannot be derived is never pruned against.
 
 from __future__ import annotations
 
+from .profile_bounds import WORD_BITS
+
+from .costs import VALUES as COSTS
+
 from . import model as profile_model
 
 from dataclasses import dataclass
@@ -103,8 +107,8 @@ def _profile1(z, context, problem: dict, form: list) -> Footprint:
     target = problem["target"]
     x86 = target == verify.X86
     arguments = ("rdi", "rsi") if x86 else ("a0", "a1")
-    inputs = {key: z.BitVec("loc_" + name, 64, ctx=context) for key, name in zip(("x", "y"), arguments)}
-    scratch = {name: z.BitVec("loc_" + name, 64, ctx=context) for name in verify._SCRATCH[target]}
+    inputs = {key: z.BitVec("loc_" + name, WORD_BITS, ctx=context) for key, name in zip(("x", "y"), arguments)}
+    scratch = {name: z.BitVec("loc_" + name, WORD_BITS, ctx=context) for name in verify._SCRATCH[target]}
     entry = {**scratch, **{name: inputs[key] for key, name in zip(("x", "y"), arguments)}}
     decoded = verify.decode(target, encode_program(target, [form], profile_model.limits(problem)),
                             verify.limits_for(problem["schema"]))
@@ -122,7 +126,7 @@ def _profile1(z, context, problem: dict, form: list) -> Footprint:
 def _profile2(z, context, problem: dict, form: list) -> Footprint:
     from . import verify2
     target = problem["target"]
-    entry = {name: z.BitVec("loc_" + name, 64, ctx=context) for name in verify2.REGISTERS[target]}
+    entry = {name: z.BitVec("loc_" + name, WORD_BITS, ctx=context) for name in verify2.REGISTERS[target]}
     flags = ({name: z.Bool("loc_" + name, ctx=context) for name in verify2.FLAGS}
              if target == verify2.X86 else {})
     decoded = verify2.decode(target, encode_program(target, [form], profile_model.limits(problem)),
@@ -147,7 +151,7 @@ def _same(z, context, first: dict, second: dict) -> bool:
     if not differences:
         return True
     solver = z.Solver(ctx=context)
-    solver.set(timeout=1000)
+    solver.set(timeout=COSTS["SOLVER_MS"])
     solver.add(z.Or(differences))
     return solver.check() == z.unsat
 
@@ -158,7 +162,7 @@ def _same(z, context, first: dict, second: dict) -> bool:
 # so no pair reached Z3 and preparation fell from 19.6, 27.7, 67.8 and 88.1 s to 1.6, 1.7, 2.9 and 3.2 s with the
 # same dominated sets. The screen skips only pairs whose fingerprints differ, which can never be equal; every
 # dominance still needs Z3's exact equality, so a solver timeout can still leave a true dominance unfound.
-FINGERPRINT_SAMPLES = 4
+FINGERPRINT_SAMPLES = COSTS["FINGERPRINT_SAMPLES"]
 
 
 def _fingerprint(z, context, final: dict):
@@ -185,7 +189,7 @@ def _fingerprint(z, context, final: dict):
     for sample in range(FINGERPRINT_SAMPLES):
         pairs = []
         for name, node in variables.items():
-            word = int.from_bytes(hashlib.sha256(f"{name}:{sample}".encode()).digest()[:16], "big")
+            word = int.from_bytes(hashlib.sha256(f"{name}:{sample}".encode()).digest()[:COSTS["FINGERPRINT_BYTES"]], "big")
             if z.is_bv(node):
                 pairs.append((node, z.BitVecVal(word % (1 << node.size()), node.size(), context)))
             elif z.is_bool(node):
@@ -226,12 +230,12 @@ def _required(z, context, problem: dict) -> frozenset:
         registers = ("rdi", "rsi") if problem["target"] == verify.X86 else ("a0", "a1")
         smt = lambda node, inputs: verify._ast_smt(z, node, inputs)
         outputs = [problem["expression"]]
-    inputs = {name: z.BitVec("spec_" + name, 64, ctx=context) for name in names}
+    inputs = {name: z.BitVec("spec_" + name, WORD_BITS, ctx=context) for name in names}
     required = set()
     for name, register in zip(names, registers):
-        changed = dict(inputs, **{name: z.BitVec("spec_other_" + name, 64, ctx=context)})
+        changed = dict(inputs, **{name: z.BitVec("spec_other_" + name, WORD_BITS, ctx=context)})
         solver = z.Solver(ctx=context)
-        solver.set(timeout=1000)
+        solver.set(timeout=COSTS["SOLVER_MS"])
         solver.add(z.Or([smt(output, inputs) != smt(output, changed) for output in outputs]))
         if solver.check() == z.sat:
             required.add(register)
@@ -312,7 +316,7 @@ def _admitted(form: list) -> str:
 def _profile3(z, context, problem: dict, form: list) -> Footprint:
     from . import verify2, verify3
     target = problem["target"]
-    word = lambda name: z.BitVec("loc_" + name, 64, ctx=context)
+    word = lambda name: z.BitVec("loc_" + name, WORD_BITS, ctx=context)
     entry = {name: word(name) for name in verify3.REGISTERS[target]}
     flags = {name: z.Bool("loc_" + name, ctx=context) for name in verify3.FLAGS} if target == verify3.X86 else {}
     memory = {r["name"]: [word(_word(r["name"], i)) for i in range(r["words"])] for r in problem["regions"]}
@@ -321,7 +325,7 @@ def _profile3(z, context, problem: dict, form: list) -> Footprint:
         raise ValueError("grammar entry did not decode to one instruction")
     registers, final_flags = dict(entry), dict(flags)
     if target == verify3.RV64:
-        registers["zero"] = z.BitVecVal(0, 64, ctx=context)
+        registers["zero"] = z.BitVecVal(0, WORD_BITS, ctx=context)
     final_memory = {name: list(words) for name, words in memory.items()}
     regions = {r["base"]: r["name"] for r in problem["regions"]}
     verify3._step_smt(z, target, decoded[0], registers, final_flags, final_memory, regions, context)
@@ -436,7 +440,7 @@ class Pruner:
             for location in footprint.writes:
                 update.setdefault(location, frozenset())  # left undefined
             state = {**parent, **update}
-        if len(self._states) > 200_000:
+        if len(self._states) >= COSTS["DEPENDENCY_CACHE"]:
             self._states.clear()
         self._states[key] = state
         return state
