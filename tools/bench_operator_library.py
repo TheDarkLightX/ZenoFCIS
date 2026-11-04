@@ -14,7 +14,9 @@ import struct
 import subprocess
 import sys
 
-from build_operator_library import Commands, ROOT, packet_modules, sha, write
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools.build_operator_library import Commands, ROOT, packet_modules, sha, write
 from tools.machine_code import native4, profile4
 
 # Each small harness should finish quickly; this allows compiler startup and

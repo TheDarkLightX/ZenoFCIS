@@ -1,0 +1,638 @@
+{
+ "authority": "none",
+ "benchmarks": [
+  {
+   "entry": "op-and-legacy-x86",
+   "full_report_sha256": "810ef967008801dc82d73343501e86f6fe290c19349354758e5b543cc6d46e3f",
+   "report": {
+    "artifact_code_hex": "488b074883f001488b4f084809c80f94c0480fb6c0488b57104883f2014c8b47184c09c20f94c2480fb6d24821d048890631c948894e0848894e10c3",
+    "artifact_manifest_sha256": "14b8ee5da774aba29e7fc8c1b1737763f60df99046fc6c07c08bf135e52b54e0",
+    "authority": "none",
+    "baseline_compiler": "rustc 1.97.1 (8bab26f4f 2026-07-14)\nbinary: rustc\ncommit-hash: 8bab26f4f68e0e26f0bb7960be334d5b520ea452\ncommit-date: 2026-07-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.97.1\nLLVM version: 22.1.6\n",
+    "baseline_compiler_sha256": "d3a664c970a9fd8361b64194861bebc1ae37b9054e5ee3400dc1c9e691797eea",
+    "baseline_function_bytes": 54,
+    "baseline_object_sha256": "92d81e85987a997f14c5eae7e8a92eb91774cf1db46a20db5761756870280f64",
+    "baseline_source": "benchmark-references/and-legacy.rs",
+    "baseline_source_sha256": "5aa968db63df712fc3a437116b7abc14bb11007fd588cf19814c9cdd4350969b",
+    "chain_vectors": 2048,
+    "environment": {
+     "affinity": [
+      0
+     ],
+     "cpu": "AMD Ryzen Threadripper 1950X 16-Core Processor",
+     "load_end": [
+      2.2001953125,
+      2.43701171875,
+      2.65283203125
+     ],
+     "load_start": [
+      2.2001953125,
+      2.43701171875,
+      2.65283203125
+     ]
+    },
+    "executable_sha256": "59ef2d9d97c5703a8b5852992f8686ee9b0445c7b714ef5cae093dc3301cbafd",
+    "harness_compiler": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "harness_compiler_sha256": "1b99826121ae6682a634e5efe09bd3e3df58ce58e0b28f849114ab5b89139c26",
+    "interface": "memory",
+    "iterations": 100000,
+    "measurement_sources_sha256": {
+     "harness.c": "61dbafa16908d1057d0f46f9ca1f58dea67c6d9b76de034d5e168075a9f17e88",
+     "machine_bench_rust.py": "9087b53413af7dbf0a0ae8a005de6fe730db35836ba629a8843031fd1b519f59",
+     "wrappers.c": "f2611f9b93ada2adbd73e915d7595bce679d369b127d1cd29c36023ce1f3136e"
+    },
+    "median_ticks": [
+     29.65718,
+     17.46546,
+     24.52862,
+     25.4558
+    ],
+    "paired_ratio_range": {
+     "latency": [
+      1.5734105506242333,
+      1.7306945600063393
+     ],
+     "throughput": [
+      0.9513202419333351,
+      0.9761483979763912
+     ]
+    },
+    "ratio_kernel_over_baseline": {
+     "latency": 1.6980474605306703,
+     "throughput": 0.9635768665687191
+    },
+    "repeats": 11,
+    "rows": [
+     [
+      29.76598,
+      17.45798,
+      24.27838,
+      25.4558
+     ],
+     [
+      29.4083,
+      17.52088,
+      24.53372,
+      25.67374
+     ],
+     [
+      29.69628,
+      17.17374,
+      24.52862,
+      25.44084
+     ],
+     [
+      29.70308,
+      17.16252,
+      24.51434,
+      25.46872
+     ],
+     [
+      29.40728,
+      17.49266,
+      24.60138,
+      25.2025
+     ],
+     [
+      29.98494,
+      17.46546,
+      24.27872,
+      25.52108
+     ],
+     [
+      29.65548,
+      18.26242,
+      24.28756,
+      25.44866
+     ],
+     [
+      29.65072,
+      17.46308,
+      24.5191,
+      25.23344
+     ],
+     [
+      29.65174,
+      18.84552,
+      24.5939,
+      25.48572
+     ],
+     [
+      29.65718,
+      17.1751,
+      24.57996,
+      25.56596
+     ],
+     [
+      29.68268,
+      18.8071,
+      24.59322,
+      25.42758
+     ]
+    ],
+    "schema": "zeno-fcis/machine-rust-bench/1",
+    "scope": "Exact artifact replay precedes this measurement. Supplied Rust reference passes finite integer-reference and feedback checks, not a proof. Paired RDTSC call costs include wrappers, input selection and output reads on this CPU and load; no portable speedup or global optimality.",
+    "status": "measured",
+    "vector_counts": {
+     "edge_vectors": 1024,
+     "filtered_by_requires": 0,
+     "random_vectors": 4096,
+     "skipped_undefined": 0,
+     "skipped_unsafe": 0,
+     "solver_vectors": 0
+    },
+    "vectors": 5120
+   }
+  },
+  {
+   "entry": "bswap-u64-x86",
+   "full_report_sha256": "91105118f391ff84afe67f4ff0a81008d9717bfe5795d6fc9bf1610809ca88e4",
+   "report": {
+    "artifact_code_hex": "4889f8480fc8c3",
+    "artifact_manifest_sha256": "184391b1d76e503ac7ac01774664de6ace3e00f9f1f65d02b8ab4062839637b6",
+    "authority": "none",
+    "baseline_compiler": "rustc 1.97.1 (8bab26f4f 2026-07-14)\nbinary: rustc\ncommit-hash: 8bab26f4f68e0e26f0bb7960be334d5b520ea452\ncommit-date: 2026-07-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.97.1\nLLVM version: 22.1.6\n",
+    "baseline_compiler_sha256": "d3a664c970a9fd8361b64194861bebc1ae37b9054e5ee3400dc1c9e691797eea",
+    "baseline_function_bytes": 7,
+    "baseline_object_sha256": "d9656151a46ee67934b78c1002b58834c32e9495bac2aa49175a04b44ce44dcc",
+    "baseline_source": "benchmark-references/bswap-u64.rs",
+    "baseline_source_sha256": "7df770f90b7daf3a1f53ec1702e77443ecd9c1ae2fb75674c211b34e8085ba1d",
+    "chain_vectors": 2048,
+    "environment": {
+     "affinity": [
+      0
+     ],
+     "cpu": "AMD Ryzen Threadripper 1950X 16-Core Processor",
+     "load_end": [
+      2.2001953125,
+      2.43701171875,
+      2.65283203125
+     ],
+     "load_start": [
+      2.2001953125,
+      2.43701171875,
+      2.65283203125
+     ]
+    },
+    "executable_sha256": "c3caa5d032f9c4a1b265463f4d188a36eb788299ec37ed7ed7765bed54ef581c",
+    "harness_compiler": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "harness_compiler_sha256": "1b99826121ae6682a634e5efe09bd3e3df58ce58e0b28f849114ab5b89139c26",
+    "interface": "word",
+    "iterations": 100000,
+    "measurement_sources_sha256": {
+     "harness.c": "17ee8cce2f3cf28d6aca1f0ba109170e3dea6505a546a0ca91ae97883c2747f3",
+     "machine_bench_rust.py": "9087b53413af7dbf0a0ae8a005de6fe730db35836ba629a8843031fd1b519f59",
+     "wrappers.c": "322841708b1a531f1e4c1e18b03066e988a544a4b2c854ea9cd0ba3f6c8d84ea"
+    },
+    "median_ticks": [
+     23.45558,
+     23.45252,
+     23.67386,
+     23.71262
+    ],
+    "paired_ratio_range": {
+     "latency": [
+      0.9869895193350199,
+      1.0174201456485688
+     ],
+     "throughput": [
+      0.9811532612248959,
+      1.0182938131835226
+     ]
+    },
+    "ratio_kernel_over_baseline": {
+     "latency": 1.0001304763837746,
+     "throughput": 0.9983654273547166
+    },
+    "repeats": 11,
+    "rows": [
+     [
+      23.5773,
+      23.56336,
+      23.71976,
+      23.4685
+     ],
+     [
+      23.44368,
+      23.45252,
+      23.46884,
+      23.6844
+     ],
+     [
+      23.45558,
+      23.45592,
+      23.4685,
+      23.90166
+     ],
+     [
+      23.2135,
+      23.5195,
+      23.7167,
+      23.6895
+     ],
+     [
+      23.21248,
+      23.45252,
+      23.67386,
+      23.72248
+     ],
+     [
+      23.43484,
+      23.20806,
+      23.47054,
+      23.92138
+     ],
+     [
+      23.46612,
+      23.41886,
+      23.47088,
+      23.68508
+     ],
+     [
+      23.2118,
+      23.44232,
+      23.7864,
+      23.75716
+     ],
+     [
+      23.98802,
+      23.5773,
+      24.28144,
+      23.84522
+     ],
+     [
+      23.49502,
+      23.20908,
+      23.47054,
+      23.71262
+     ],
+     [
+      23.45592,
+      23.4974,
+      23.77212,
+      23.47054
+     ]
+    ],
+    "schema": "zeno-fcis/machine-rust-bench/1",
+    "scope": "Exact artifact replay precedes this measurement. Supplied Rust reference passes finite integer-reference and feedback checks, not a proof. Paired RDTSC call costs include wrappers, input selection and output reads on this CPU and load; no portable speedup or global optimality.",
+    "status": "measured",
+    "vector_counts": {
+     "edge_vectors": 1024,
+     "filtered_by_requires": 0,
+     "random_vectors": 4096,
+     "skipped_undefined": 0,
+     "skipped_unsafe": 0,
+     "solver_vectors": 0
+    },
+    "vectors": 5120
+   }
+  },
+  {
+   "entry": "popcount-u64-x86",
+   "full_report_sha256": "37d84ffc7d573e2b2d34d7dca2cb65e16ec54651b3c5eaa5fe748d8f064d428d",
+   "report": {
+    "artifact_code_hex": "f3480fb8c7c3",
+    "artifact_manifest_sha256": "1d3e5623f2838f21a44304693d5c8ff2636bd35519d4064cb2ce3db5e69dc2fc",
+    "authority": "none",
+    "baseline_compiler": "rustc 1.97.1 (8bab26f4f 2026-07-14)\nbinary: rustc\ncommit-hash: 8bab26f4f68e0e26f0bb7960be334d5b520ea452\ncommit-date: 2026-07-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.97.1\nLLVM version: 22.1.6\n",
+    "baseline_compiler_sha256": "d3a664c970a9fd8361b64194861bebc1ae37b9054e5ee3400dc1c9e691797eea",
+    "baseline_function_bytes": 6,
+    "baseline_object_sha256": "96108b3e79b021b82f40cb7c171ea89819fe8adedbb29b74397ad3f0f4ef5c02",
+    "baseline_source": "benchmark-references/popcount-u64.rs",
+    "baseline_source_sha256": "cd80a9563a1af44202671e93cdb70ffa33c9936d359cb901e3bbda3b8653ba17",
+    "chain_vectors": 2048,
+    "environment": {
+     "affinity": [
+      0
+     ],
+     "cpu": "AMD Ryzen Threadripper 1950X 16-Core Processor",
+     "load_end": [
+      2.2001953125,
+      2.43701171875,
+      2.65283203125
+     ],
+     "load_start": [
+      2.2001953125,
+      2.43701171875,
+      2.65283203125
+     ]
+    },
+    "executable_sha256": "0158986e79fe224589097dcd6632f0c746a92fd8f5d406764dbb87465f9f6a5a",
+    "harness_compiler": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "harness_compiler_sha256": "1b99826121ae6682a634e5efe09bd3e3df58ce58e0b28f849114ab5b89139c26",
+    "interface": "word",
+    "iterations": 100000,
+    "measurement_sources_sha256": {
+     "harness.c": "17ee8cce2f3cf28d6aca1f0ba109170e3dea6505a546a0ca91ae97883c2747f3",
+     "machine_bench_rust.py": "9087b53413af7dbf0a0ae8a005de6fe730db35836ba629a8843031fd1b519f59",
+     "wrappers.c": "322841708b1a531f1e4c1e18b03066e988a544a4b2c854ea9cd0ba3f6c8d84ea"
+    },
+    "median_ticks": [
+     13.9536,
+     13.79686,
+     13.96278,
+     13.97094
+    ],
+    "paired_ratio_range": {
+     "latency": [
+      0.9250323136579061,
+      1.0170063835555665
+     ],
+     "throughput": [
+      0.9466486033159152,
+      1.0164756272663114
+     ]
+    },
+    "ratio_kernel_over_baseline": {
+     "latency": 1.0113605559525862,
+     "throughput": 0.999415930495729
+    },
+    "repeats": 11,
+    "rows": [
+     [
+      16.05956,
+      17.36108,
+      14.96748,
+      15.81102
+     ],
+     [
+      13.79822,
+      13.79924,
+      13.96074,
+      14.25688
+     ],
+     [
+      13.99406,
+      13.7955,
+      13.96278,
+      14.13278
+     ],
+     [
+      14.02942,
+      13.79482,
+      14.20112,
+      13.97094
+     ],
+     [
+      13.79516,
+      13.7955,
+      14.14876,
+      13.95428
+     ],
+     [
+      13.79584,
+      13.94272,
+      14.15148,
+      13.95632
+     ],
+     [
+      13.79482,
+      13.96516,
+      13.95326,
+      13.95462
+     ],
+     [
+      13.79414,
+      13.95938,
+      13.95496,
+      14.09844
+     ],
+     [
+      13.9536,
+      13.79346,
+      13.95496,
+      14.32964
+     ],
+     [
+      13.95734,
+      13.79516,
+      13.95292,
+      13.95462
+     ],
+     [
+      13.95394,
+      13.79686,
+      14.09164,
+      13.95564
+     ]
+    ],
+    "schema": "zeno-fcis/machine-rust-bench/1",
+    "scope": "Exact artifact replay precedes this measurement. Supplied Rust reference passes finite integer-reference and feedback checks, not a proof. Paired RDTSC call costs include wrappers, input selection and output reads on this CPU and load; no portable speedup or global optimality.",
+    "status": "measured",
+    "vector_counts": {
+     "edge_vectors": 1024,
+     "filtered_by_requires": 0,
+     "random_vectors": 4096,
+     "skipped_undefined": 0,
+     "skipped_unsafe": 0,
+     "solver_vectors": 0
+    },
+    "vectors": 5120
+   }
+  },
+  {
+   "entry": "rotl13-u64-x86",
+   "full_report_sha256": "5840b441db5dc97a499256c238eedd4e8d46c4aef9e82e49fa47deac123585e4",
+   "report": {
+    "artifact_code_hex": "4889f848c1c00dc3",
+    "artifact_manifest_sha256": "86d0495a2ad97b21261b2ac08403ddb27fbf5694e99ecff6ae0892b9002c5af4",
+    "authority": "none",
+    "baseline_compiler": "rustc 1.97.1 (8bab26f4f 2026-07-14)\nbinary: rustc\ncommit-hash: 8bab26f4f68e0e26f0bb7960be334d5b520ea452\ncommit-date: 2026-07-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.97.1\nLLVM version: 22.1.6\n",
+    "baseline_compiler_sha256": "d3a664c970a9fd8361b64194861bebc1ae37b9054e5ee3400dc1c9e691797eea",
+    "baseline_function_bytes": 8,
+    "baseline_object_sha256": "9373ada29f55544ba4d4355ad517c1101a78f588bd3b22bd72a0ef0a65f88822",
+    "baseline_source": "benchmark-references/rotl13-u64.rs",
+    "baseline_source_sha256": "6388f99b64c01a8803f9e01800d0c43bd8c66aaa209983bd531617341c5d5b70",
+    "chain_vectors": 2048,
+    "environment": {
+     "affinity": [
+      0
+     ],
+     "cpu": "AMD Ryzen Threadripper 1950X 16-Core Processor",
+     "load_end": [
+      2.10400390625,
+      2.4130859375,
+      2.6435546875
+     ],
+     "load_start": [
+      2.10400390625,
+      2.4130859375,
+      2.6435546875
+     ]
+    },
+    "executable_sha256": "e9a6db6f4c0d76825f1714c24088cd1e2f594b173322fa6b9f8fed1a833a8234",
+    "harness_compiler": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "harness_compiler_sha256": "1b99826121ae6682a634e5efe09bd3e3df58ce58e0b28f849114ab5b89139c26",
+    "interface": "word",
+    "iterations": 100000,
+    "measurement_sources_sha256": {
+     "harness.c": "17ee8cce2f3cf28d6aca1f0ba109170e3dea6505a546a0ca91ae97883c2747f3",
+     "machine_bench_rust.py": "9087b53413af7dbf0a0ae8a005de6fe730db35836ba629a8843031fd1b519f59",
+     "wrappers.c": "322841708b1a531f1e4c1e18b03066e988a544a4b2c854ea9cd0ba3f6c8d84ea"
+    },
+    "median_ticks": [
+     13.95326,
+     13.95054,
+     14.10184,
+     13.957
+    ],
+    "paired_ratio_range": {
+     "latency": [
+      0.9355746172292935,
+      1.015158497247217
+     ],
+     "throughput": [
+      0.9677578897786152,
+      1.0156900962358388
+     ]
+    },
+    "ratio_kernel_over_baseline": {
+     "latency": 1.0001949745314518,
+     "throughput": 1.0103775883069426
+    },
+    "repeats": 11,
+    "rows": [
+     [
+      13.7972,
+      14.03792,
+      13.9536,
+      14.17256
+     ],
+     [
+      13.95496,
+      13.79584,
+      13.9536,
+      13.95292
+     ],
+     [
+      13.97638,
+      13.79958,
+      14.17426,
+      13.9553
+     ],
+     [
+      14.00188,
+      13.79346,
+      14.11068,
+      13.95462
+     ],
+     [
+      13.79278,
+      13.79482,
+      14.12496,
+      13.9536
+     ],
+     [
+      13.79346,
+      13.95054,
+      14.10184,
+      13.957
+     ],
+     [
+      13.79516,
+      13.96176,
+      13.97094,
+      14.4364
+     ],
+     [
+      14.01888,
+      14.01344,
+      13.96992,
+      14.32386
+     ],
+     [
+      14.23104,
+      14.01854,
+      13.9553,
+      14.1372
+     ],
+     [
+      13.95326,
+      13.79516,
+      14.1525,
+      13.97196
+     ],
+     [
+      13.79516,
+      14.74512,
+      14.14298,
+      13.95496
+     ]
+    ],
+    "schema": "zeno-fcis/machine-rust-bench/1",
+    "scope": "Exact artifact replay precedes this measurement. Supplied Rust reference passes finite integer-reference and feedback checks, not a proof. Paired RDTSC call costs include wrappers, input selection and output reads on this CPU and load; no portable speedup or global optimality.",
+    "status": "measured",
+    "vector_counts": {
+     "edge_vectors": 1024,
+     "filtered_by_requires": 0,
+     "random_vectors": 4096,
+     "skipped_undefined": 0,
+     "skipped_unsafe": 0,
+     "solver_vectors": 0
+    },
+    "vectors": 5120
+   }
+  }
+ ],
+ "qualification": {
+  "commands": 213,
+  "expected_negative_exit_one": "popcount-original-zero-recheck",
+  "fresh_artifact_replays": 50,
+  "identity": {
+   "loader_premise": "trusted Python/package loader and host; hashes are not authenticated origin",
+   "python": "3.12.3",
+   "python_sha256": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f",
+   "schema": "zeno-fcis/machine-checker-identity/1",
+   "sources": {
+    "__init__.py": "4c482c7fb0828e2b363313b9e0976c2855bad30d1a3d52f1051f7c05567f614a",
+    "bench.py": "dd6b7f361070c1ec7c8ab46a535236a7c3476151726fd11d85e731c96ece96de",
+    "contracts.py": "93a36df628a904a206472a33783823cbef7ba7fb677c3ba4efbc0dbe8c1c0caa",
+    "diagnose.py": "79dc9517bffbbe095923820316450f5ad7baf7c67e07ca2e35ce424a9277d6db",
+    "footprint.py": "d3fa6d17fe5f9f74de154ef54b908525ab05cc6b44b7cd3f07a5d1bbdca15801",
+    "index.py": "b45b55bc740bdda72073f342ae260561e2e2d3645b9a1e483212a66944507fcc",
+    "library.py": "f9fdcb6c7221ac3147b912dd42838957a9e6ca02f9b4f5d4655de2e54a77754a",
+    "model.py": "1657c7ca190b4f0cddcc77efb7bd62c15ff22c9c8993f84af494e1a15f868522",
+    "native.py": "1bc6df956865dc73405fc3d7746b2c0811bbbfe503bbc7723fd8c7568de3ea74",
+    "native4.py": "bde842a259b9275ffe9578edf599ea65ce5659857ee3c0bbdb5f7bcbe7b377b3",
+    "portfolio.py": "b1c13ef7aa6daf7c552ab3dfcdb3e2eeccf11afa0fdab93adaa7a624998ef9a2",
+    "profile2.py": "f4bc35991ece07675e475e330ffe25b821654b3c1ed4a4c41c1b2bce8ff90c88",
+    "profile3.py": "53c57a1c07e5f2cfc3f49519433587cc2053360c76c38c790631adff278651fd",
+    "profile4.py": "041f169ee5731c6ad576ec7de73f0e2554bcdbac6b77dc882d443a91aa1e769f",
+    "realize.py": "9d0792fc905e6c357c5734e7eb361dc9eb2b50560a9e1cf81100ee549123425a",
+    "realize_rules.py": "64c43046657fd64d2a998ea73f7c6bc48893adc12fedac1bbaa96f05e530489a",
+    "run.py": "b1362144c9a299cb0d370a2977b88ed9b32d14d06db0c164f398719729bfe465",
+    "second_solver.py": "185129cbbf48f6a1170db0a5dcc18efcffce55d9ed05a1bbf198cb313b5534c9",
+    "session.py": "2936b97f84941e4d27534fdda9d9dec22e70699b65cb992478c6e1ce7bf85412",
+    "slicing.py": "e4334927f35064e55da5cab0ef9e5b454bb2b52d1f1913d9bcde7b2831d4ae82",
+    "specialize.py": "262cf45203b5844eb77edbab2a252577def8975438e66ee42e8f855d77546d52",
+    "statesearch.py": "12288e566a62e52c1f745fa3b9753bb9e5455f83eb77ac0982f93e0bccb9025c",
+    "stochastic.py": "456363468d3266911cfaff3adffc7bc2ee2df07f3dbd628ca68eef53dbf8bcac",
+    "tables.py": "7c7d6cb9ed60b19524990e789bfb74971c55ad8e12e6111727d6150012c2c37d",
+    "targets.py": "1be6507cee3e5e464ead0744e5996b027e88af2a7640cc2048235dea23161a71",
+    "verify.py": "930ff24fd1ae17288d74d441b08cf59e4f75dd187dfd6c9ad5cc9bfafee0100b",
+    "verify2.py": "091b7f4e3bdfdc8b1335d68a6dd81abd70879f29f96aa5f77e7a2005c7635600",
+    "verify3.py": "4942dc25eb9d6eaf0f02c431976982d98722f7e7ee0f034e55493ce18c09b3b8",
+    "verify4.py": "c1fe5347b73a5391b7acdf97144a1131f1ea3b8d78fa52b90b9cf57366f72c9e"
+   },
+   "z3_inputs": {
+    "__init__.py": "53c4529a01f38e7c0d593b7548c79e0d7398aa09f7d7cbd1773470859ee2febd",
+    "lib/libz3.so": "56d9977b9276bcb8cda9973a14058fcaa9f3bfee14ed57408b9faacd76d4d8f3",
+    "lib/libz3.so.4.15": "56d9977b9276bcb8cda9973a14058fcaa9f3bfee14ed57408b9faacd76d4d8f3",
+    "z3.py": "928428b680721433616cd2ca6662c1ada979f4f322ccdd3825b09b5237dc7f26",
+    "z3consts.py": "59737a55612e9bddb33f7ec4a27db9fbc880a92053fa8a88919fcc934e1f7573",
+    "z3core.py": "801867d32d0eb6525c00a3dfeff2a877590c74fc0cb776d6cde1d4e7b8aa6d7f",
+    "z3num.py": "d7ad7cceb560867f55dcbd87c5866e1c365fddec92faa22321bf91b60c431dee",
+    "z3poly.py": "fd06029418e5899b300fe3b3a300d110c8e174e633cba8b751314f22a583394e",
+    "z3printer.py": "714f9fa34a1da9281bdc1a98d8e89d650daca6e99cd1839d325c4d3605a99730",
+    "z3rcf.py": "504e0339b1bb06075c19ca52e51457716671218a2f2191d0c9754e0b75bede87",
+    "z3types.py": "ba728354b4a9ee40bcfbd899f405d904bc4bb023e41807044c06c318548c3080",
+    "z3util.py": "7087f1bbb0119e0e8f545d70cba9a21446ff267cda1289e55b3c2e4e644effd9"
+   },
+   "z3_version": "4.15.4.0"
+  },
+  "status": "passed",
+  "unit_controls": 10
+ },
+ "schema": "operator-rust-bench-continuation/1",
+ "scope": "Four remaining x86 timings through run bench after fresh emitted-artifact replay. These supplement, not replace, the first-run 22 timings. Rust references are finite-checked baselines; no portable speedup or production authority."
+}

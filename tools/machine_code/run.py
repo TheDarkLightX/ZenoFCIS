@@ -40,12 +40,14 @@ def main(argv=None):
                              help="enumerate every sequence (the exact footprint pruning is on by default)")
             sub.add_argument("--retained", type=int, default=session.RETAINED_COUNTEREXAMPLES,
                              help="counterexample states kept as filters beside the seed states")
-    bench = commands.add_parser("bench", help="paired timing of a replayed x86 artifact against gcc -O2 for the same expression")
+    bench = commands.add_parser("bench", help="paired timing of a replayed x86 artifact against gcc -O2, or an explicit profile-4 Rust reference")
     bench.add_argument("--artifact", required=True, type=Path)
     bench.add_argument("--out", required=True, type=Path)
     bench.add_argument("--iterations", type=int, default=1_000_000)
     bench.add_argument("--repeats", type=int, default=21)
     bench.add_argument("--solver-ms", type=int, default=1000)
+    bench.add_argument("--rustc-source", type=Path, help="profile-4 Rust reference exporting zeno_baseline; requires --rustc")
+    bench.add_argument("--rustc", type=Path, help="Rust compiler executable for --rustc-source")
     replay = commands.add_parser("replay", help="recheck exact emitted machine bytes and bindings")
     replay.add_argument("--artifact", required=True, type=Path)
     replay.add_argument("--solver-ms", type=int, default=1000)
@@ -272,7 +274,8 @@ def main(argv=None):
             result = session.emit(args.session, args.out, args.solver_ms)
         elif args.command == "bench":
             from .bench import bench
-            result = bench(args.artifact, args.out, args.iterations, args.repeats, args.solver_ms)
+            result = bench(args.artifact, args.out, args.iterations, args.repeats, args.solver_ms,
+                           args.rustc_source, args.rustc)
         elif args.command == "library":
             from . import library
             if args.action == "check":
