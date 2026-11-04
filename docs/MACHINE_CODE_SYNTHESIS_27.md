@@ -1960,8 +1960,10 @@ registers some palette form writes and the result registers, on each example; ev
 value) that some palette program of that length reaches, with the least cost of reaching it, and no state gives the
 specified results on every example, so no program within the length bound and below the cost meets even the
 examples.
-A state that does is turned back into its program and decided by the checker; a counterexample refines the
-examples. It applies to profile-2 palettes that read no flag, races as a fourth method once any method has found a
+A retained successor is checked against the examples immediately and a matching state is turned back into its
+program and decided by the checker; a counterexample refines the examples. Returning early leaves the current
+layer unfinished; exhausted searches keep their layer counts and digests.
+It applies to profile-2 palettes that read no flag, races as a fourth method once any method has found a
 program, and replays by exploring again and comparing every layer's size and one cumulative digest of the frontiers. Before
 exploring, replay checks every field it reads and that every example is an entry state of the target (an input
 register given as scratch, or flags on RV64, fail); a completed layer that differs from the record's fails even when

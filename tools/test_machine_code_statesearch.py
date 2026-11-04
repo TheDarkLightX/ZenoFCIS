@@ -7,6 +7,7 @@ import io
 import json
 from pathlib import Path
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -42,6 +43,25 @@ class Agreement(unittest.TestCase):
     def test_a_state_limit_is_inconclusive(self):
         result = statesearch.search(TINY_RV, 100, 10_000, 60_000, 1)
         self.assertEqual(result["status"], "inconclusive")
+
+
+class EarlyGoal(unittest.TestCase):
+    def test_a_retained_goal_returns_before_the_rest_of_a_mixed_cost_layer(self):
+        problem = dict(X86_AND, inputs=["x"], outputs=[X],
+                       grammar=[["mov", "rax", "rdi"], ["mov", "rax", 127]])
+        with patch.object(statesearch, "_step", wraps=statesearch._step) as step:
+            found = statesearch.explore(problem, [((7,), {}, {})], 100, 1000, time.monotonic() + 60)
+        self.assertEqual((found["status"], found["choices"], found["layers"]), ("goal", [0], [1]))
+        self.assertEqual(step.call_count, 1)
+
+    def test_exhausted_layers_keep_the_previous_digest(self):
+        # Captured from 2aecdaab before the early-return change, with these exact witnesses and bounds.
+        for problem, bound, layers, digest in (
+                (X86_AND, 7, [1, 4, 0], "8d47c96986bd1378ae3feb7f95e728ef3d35a995cfbf4048e341d7784d9e0591"),
+                (TINY_RV, 2, [1, 5, 0], "69e4a33c0ebab8d216f23e4f89534cdb711dc62b70fdc62396ee0403df649783")):
+            with self.subTest(target=problem["target"]):
+                found = statesearch.explore(problem, [((3, 5), {}, None)], bound, 1000, time.monotonic() + 60)
+                self.assertEqual(found, {"status": "exhausted", "layers": layers, "digest": digest})
 
 
 class Replay(unittest.TestCase):

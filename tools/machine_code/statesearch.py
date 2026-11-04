@@ -122,6 +122,13 @@ def explore(problem: dict, witnesses: list, bound: int, max_states: int, deadlin
                 if successor not in following or cost + charge < following[successor]:
                     following[successor] = cost + charge
                     back[successor] = (state, index)
+                    if reached(successor):
+                        choices, previous = [index], state
+                        for earlier in reversed(parents):
+                            previous, choice = earlier[previous]
+                            choices.append(choice)
+                        # This layer is unfinished. Exhaustions still visit and hash exactly the old frontiers.
+                        return {"status": "goal", "choices": choices[::-1], "layers": layers}
             if len(following) > max_states:
                 return {"status": "capped", "layers": layers, "capped_at": len(following)}
         frontier = following
