@@ -9,6 +9,7 @@ import shutil
 import tempfile
 import unittest
 
+from machine_code import model as profile_model
 from machine_code import library, model, session, targets
 from machine_code.run import main as cli
 
@@ -57,7 +58,7 @@ class KernelLibrary(unittest.TestCase):
         directory = self.copy("abs-x86", "add128-x86")
         wrong = entry("abs-x86")
         # Drop the CMOVS: NEG alone is wrong for every non-negative x except 0.
-        code = targets.encode_program(wrong["problem"]["target"], [["mov", "rax", "rdi"], ["neg", "rax"]])
+        code = targets.encode_program(wrong["problem"]["target"], [["mov", "rax", "rdi"], ["neg", "rax"]], limits=profile_model.limits(wrong['problem']))
         wrong["code_hex"], wrong["cost"] = code.hex(), {"bytes": len(code), "instructions": 2}
         self.write(directory, wrong)
         report = library.check(directory)
@@ -224,7 +225,7 @@ class DominatedEntries(unittest.TestCase):
         directory = self.copy("saturating-add-x86")
         wrong = entry("saturating-add-x86")
         # Without the SBB/OR pair the sum wraps instead of saturating; it is cheaper in both measures.
-        code = targets.encode_program(wrong["problem"]["target"], [["mov", "rax", "rdi"], ["add", "rax", "rsi"]])
+        code = targets.encode_program(wrong["problem"]["target"], [["mov", "rax", "rdi"], ["add", "rax", "rsi"]], limits=profile_model.limits(wrong['problem']))
         wrong.update(name="saturating-add-wrapping-x86", code_hex=code.hex(), cost=cost(len(code), 2))
         self.assertTrue(library._dominates(wrong["cost"], entry("saturating-add-x86")["cost"]))
         (directory / "saturating-add-wrapping-x86.json").write_bytes(model.canonical(wrong) + b"\n")

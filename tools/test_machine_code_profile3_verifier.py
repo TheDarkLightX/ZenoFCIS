@@ -60,7 +60,7 @@ def problem(regions, memory, outputs=(), inputs=(), grammar=None, bound=8, targe
 
 
 def forms(text, target=X):
-    return [i.form() for i in v.decode(target, code(text))[:-1]]
+    return [i.form() for i in v.decode(target, code(text), limits=v.BOUNDED)[:-1]]
 
 
 def swap():
@@ -160,13 +160,13 @@ class Profile3VerifierTests(unittest.TestCase):
         p["grammar"] = []
         self.assertEqual(v.check(p, code(text))["reason"], "InstructionOutsideGrammar")
         with self.assertRaisesRegex(ValueError, "MisalignedAccess"):
-            v.admit(p, v.decode(X, code(text)))
+            v.admit(p, v.decode(X, code(text), limits=v.BOUNDED))
 
     def test_out_of_region_displacements_refuse(self):
         p = problem([region("p", "rdi", 2, "read-write")], {"p": [initial("p", 0), initial("p", 1)]})
         for text in ("488b4710" + "c3", "488b47f8" + "c3"):    # [rdi+16] and [rdi-8]
             with self.subTest(text=text), self.assertRaisesRegex(ValueError, "DisplacementOutsideRegion"):
-                v.admit(p, v.decode(X, code(text)))
+                v.admit(p, v.decode(X, code(text), limits=v.BOUNDED))
         with self.assertRaisesRegex(ValueError, "DisplacementOutsideRegion"):
             v._palette({**p, "grammar": [["store", "rdi", 16, "rax"]]})
 
@@ -174,19 +174,19 @@ class Profile3VerifierTests(unittest.TestCase):
         p = problem([region("p", "rdi", 1, "read-only")], {}, outputs=[initial("p", 0)], inputs=["x"])
         for text in ("4889f7" + LOAD_RAX_P0 + "c3", "488b3f" + LOAD_RAX_P0 + "c3"):  # mov rdi,rsi / mov rdi,[rdi]
             with self.subTest(text=text), self.assertRaisesRegex(ValueError, "RedefinedRegionBase"):
-                v.admit(p, v.decode(X, code(text)))
+                v.admit(p, v.decode(X, code(text), limits=v.BOUNDED))
         # Writing the base after its last access is admitted.
-        v.admit(p, v.decode(X, code(LOAD_RAX_P0 + "4889f7" + "c3")))
+        v.admit(p, v.decode(X, code(LOAD_RAX_P0 + "4889f7" + "c3"), limits=v.BOUNDED))
 
     def test_other_addressing_and_bases_refuse(self):
         p = problem([region("p", "rdi", 1, "read-only")], {}, outputs=[initial("p", 0)], inputs=["x"])
         with self.assertRaisesRegex(ValueError, "MemoryBaseNotARegion"):
-            v.admit(p, v.decode(X, code("488b06" + "c3")))        # mov rax,[rsi]; rsi holds x
+            v.admit(p, v.decode(X, code("488b06" + "c3"), limits=v.BOUNDED))        # mov rax,[rsi]; rsi holds x
         for text, reason in (("488b0424c3", "UnsupportedAddressing"), ("488b0500000000c3", "UnsupportedAddressing"),
                              ("488b8708000000c3", "UnsupportedAddressing"), ("488b4700c3", "NonCanonicalDisplacement"),
                              ("4a8b07c3", "UnusedRexBits"), ("488b07", "MissingTerminalReturn")):
             with self.subTest(text=text), self.assertRaisesRegex(ValueError, reason):
-                v.decode(X, code(text))
+                v.decode(X, code(text), limits=v.BOUNDED)
 
     def test_problem_schema_refusals(self):
         good = swap()
@@ -260,7 +260,7 @@ class Profile3VerifierTests(unittest.TestCase):
         text = sd("a1", "a0", 40) + RET_R                      # imm[11:5] = 1, imm[4:0] = 8
         memory = [initial("p", i) for i in range(5)] + [["input", "x"]]
         p = problem([region("p", "a0", 6, "read-write")], {"p": memory}, inputs=["x"], grammar=forms(text, R), target=R)
-        self.assertEqual(v.decode(R, code(text))[0].form(), ["store", "a0", 40, "a1"])
+        self.assertEqual(v.decode(R, code(text), limits=v.BOUNDED)[0].form(), ["store", "a0", 40, "a1"])
         self.assertEqual(v.check(p, code(text))["status"], "equivalent")
         text = sd("zero", "a0", 0) + RET_R                     # the zero register stores 0
         p = problem([region("p", "a0", 1, "read-write")], {"p": [["const", "0"]]}, grammar=forms(text, R), target=R)
@@ -272,7 +272,7 @@ class Profile3VerifierTests(unittest.TestCase):
                              (sd("t0", "a0", 0, funct3=2) + RET_R, "UnsupportedMemoryWidth"),
                              (ld("zero", "a0", 0) + RET_R, "ZeroWriteHintRefused")):
             with self.subTest(text=text), self.assertRaisesRegex(ValueError, reason):
-                v.decode(R, code(text))
+                v.decode(R, code(text), limits=v.BOUNDED)
         for text, reason in ((ld("t0", "a0", 4) + RET_R, "MisalignedAccess"),
                              (ld("t0", "a0", 16) + RET_R, "DisplacementOutsideRegion"),
                              (ld("t0", "a0", -8) + RET_R, "DisplacementOutsideRegion"),
@@ -280,7 +280,7 @@ class Profile3VerifierTests(unittest.TestCase):
                              (ld("t0", "a1", 0) + RET_R, "MemoryBaseNotARegion"),
                              (add("a0", "a0", "a1") + ld("t0", "a0", 0) + RET_R, "RedefinedRegionBase")):
             with self.subTest(text=text), self.assertRaisesRegex(ValueError, reason):
-                v.admit(p, v.decode(R, code(text)))
+                v.admit(p, v.decode(R, code(text), limits=v.BOUNDED))
 
     def test_refused_problem_or_palette_is_never_checked(self):
         p = copy.deepcopy(swap())

@@ -278,7 +278,7 @@ def execute(problem: dict, code: bytes, work: Path, seed: str) -> dict:
     problem = profile4.validate_problem(problem)
     target = problem["target"]
     try:
-        instructions = verify4.decode(target, code)
+        instructions = verify4.decode(target, code, limits=verify4.V4)
         accesses = verify4.admit(problem, instructions)
     except ValueError as error:
         return {"status": "not-run", "reason": "kernel not admitted: " + str(error)}

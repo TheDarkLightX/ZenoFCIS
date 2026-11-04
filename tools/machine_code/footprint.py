@@ -40,6 +40,8 @@ that cannot be derived is never pruned against.
 
 from __future__ import annotations
 
+from . import model as profile_model
+
 from dataclasses import dataclass
 import hashlib
 
@@ -96,14 +98,16 @@ def _effects(z, entry: dict, final: dict, declared_reads=()):
     return Footprint(frozenset(reads), frozenset(writes), frozenset(overwrites), tuple(sorted(sources))), values
 
 
-def _profile1(z, context, target: str, form: list) -> Footprint:
+def _profile1(z, context, problem: dict, form: list) -> Footprint:
     from . import verify
+    target = problem["target"]
     x86 = target == verify.X86
     arguments = ("rdi", "rsi") if x86 else ("a0", "a1")
     inputs = {key: z.BitVec("loc_" + name, 64, ctx=context) for key, name in zip(("x", "y"), arguments)}
     scratch = {name: z.BitVec("loc_" + name, 64, ctx=context) for name in verify._SCRATCH[target]}
     entry = {**scratch, **{name: inputs[key] for key, name in zip(("x", "y"), arguments)}}
-    decoded = verify.decode(target, encode_program(target, [form]))
+    decoded = verify.decode(target, encode_program(target, [form], profile_model.limits(problem)),
+                            verify.limits_for(problem["schema"]))
     if len(decoded) != 2:
         raise ValueError("grammar entry did not decode to one instruction")
     final = {}
@@ -115,12 +119,14 @@ def _profile1(z, context, target: str, form: list) -> Footprint:
     return (*_effects(z, entry, final), ())
 
 
-def _profile2(z, context, target: str, form: list) -> Footprint:
+def _profile2(z, context, problem: dict, form: list) -> Footprint:
     from . import verify2
+    target = problem["target"]
     entry = {name: z.BitVec("loc_" + name, 64, ctx=context) for name in verify2.REGISTERS[target]}
     flags = ({name: z.Bool("loc_" + name, ctx=context) for name in verify2.FLAGS}
              if target == verify2.X86 else {})
-    decoded = verify2.decode(target, encode_program(target, [form]))
+    decoded = verify2.decode(target, encode_program(target, [form], profile_model.limits(problem)),
+                             verify2.limits_for(problem["schema"]))
     if len(decoded) != 2:
         raise ValueError("grammar entry did not decode to one instruction")
     final, final_flags = verify2.machine_smt(z, target, decoded, entry, flags, context)
@@ -235,13 +241,13 @@ def _required(z, context, problem: dict) -> frozenset:
 def _derive(z, context, problem: dict):
     """(footprints, final states, declared flag reads, encodings), one per grammar form; None where underivable."""
     if family(problem) == "zeno-fcis/machine-problem/3":
-        derive = lambda z, context, target, form: _profile3(z, context, problem, form)
+        derive = _profile3
     else:
         derive = _profile2 if family(problem) == profile2.SCHEMA else _profile1
     prints, values, declared, encoded = [], [], [], []
     for form in problem["grammar"]:
         try:
-            footprint, final, reads = derive(z, context, problem["target"], form)
+            footprint, final, reads = derive(z, context, problem, form)
             code = encode_instruction(problem["target"], form)
         except (ValueError, KeyError, TypeError, IndexError):
             footprint = final = reads = code = None
@@ -310,7 +316,7 @@ def _profile3(z, context, problem: dict, form: list) -> Footprint:
     entry = {name: word(name) for name in verify3.REGISTERS[target]}
     flags = {name: z.Bool("loc_" + name, ctx=context) for name in verify3.FLAGS} if target == verify3.X86 else {}
     memory = {r["name"]: [word(_word(r["name"], i)) for i in range(r["words"])] for r in problem["regions"]}
-    decoded = verify3.decode(target, encode_program(target, [form]))
+    decoded = verify3.decode(target, encode_program(target, [form], limits=profile_model.limits(problem)), limits=verify3.limits_for(problem["schema"]))
     if len(decoded) != 2:
         raise ValueError("grammar entry did not decode to one instruction")
     registers, final_flags = dict(entry), dict(flags)

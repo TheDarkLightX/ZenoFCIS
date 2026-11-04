@@ -363,12 +363,12 @@ def _profile2_slice(target, code, at):
     """One profile-2 instruction at `at`: the shortest slice that verify2 decodes as exactly it and a return."""
     for size in range(1, min(10, len(code) - at) + 1) if target == X86 else (4,):
         try:
-            decoded = verify2.decode(verify2.X86 if target == X86 else verify2.RV64, code[at:at + size] + RETURN[target])
+            decoded = verify2.decode(verify2.X86 if target == X86 else verify2.RV64, code[at:at + size] + RETURN[target], limits=verify2.BUDGET)
         except ValueError:
             continue
         if len(decoded) == 2 and decoded[0].size == size:
             return Instruction(decoded[0].op, decoded[0].operands, at, size)
-    verify2.decode(verify2.X86 if target == X86 else verify2.RV64, code[at:])  # the profile-2 reason
+    verify2.decode(verify2.X86 if target == X86 else verify2.RV64, code[at:], limits=verify2.BUDGET)  # the profile-2 reason
     raise ValueError("UnsupportedOpcode")
 
 
@@ -420,7 +420,7 @@ def _rv_new(word, at):
     return None
 
 
-def decode(target, code, limits=V4):
+def decode(target, code, limits):
     """Consume an entire admitted profile-4 function, including its unique exact return."""
     _require(type(target) is str and target in REGISTERS, "UnsupportedTarget")
     _require(limits is V4, "UnregisteredDecoderLimits")
@@ -1440,7 +1440,7 @@ def _check(problem, code, timeout_ms, keep):
     try:
         p = profile4.validate_problem(problem)
         _require(type(timeout_ms) is int and timeout_ms >= 1, "TimeoutMustBePositive")
-        instructions = decode(p["target"], code)
+        instructions = decode(p["target"], code, limits=V4)
         _require(len(instructions) - 1 <= p["max_instructions"], "ProblemInstructionBound")
         accesses = admit(p, instructions)
         secret = secret_addresses(p, instructions, accesses)
@@ -1597,7 +1597,7 @@ def execute(problem, instructions, accesses, state):
 def run_concrete(problem, code, inputs, bases, regions, initial=None, flags=None):
     """(results, final caller regions) for one sample after full admission; omitted scratch and flags are zero."""
     p = profile4.validate_problem(problem)
-    instructions = decode(p["target"], code)
+    instructions = decode(p["target"], code, limits=V4)
     accesses = admit(p, instructions)
     final = execute(p, instructions, accesses, {"inputs": inputs, "bases": bases, "registers": initial or {},
                                                  "flags": flags or {}, "regions": regions})

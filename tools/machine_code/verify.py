@@ -231,7 +231,7 @@ def _decode_rv64(code, body):
     raise ValueError("MissingTerminalReturn")
 
 
-def decode(target, code, limits=BOUNDED):
+def decode(target, code, limits):
     """Consume an entire admitted function, including its unique exact return."""
     _require(type(target) is str and target in _SCRATCH, "UnsupportedTarget")
     limits = registered(limits)
@@ -256,7 +256,7 @@ def _arguments(target, inputs, initial):
     return registers
 
 
-def run_concrete(target, code, inputs, initial=None, limits=BOUNDED):
+def run_concrete(target, code, inputs, initial=None, *, limits):
     """Concrete sample; omitted scratch defaults to zero ONLY for this sample."""
     instructions = decode(target, code, limits)
     r = _arguments(target, inputs, initial)
@@ -428,7 +428,7 @@ def check(problem, code, timeout_ms=1000):
         initial = {n: model.eval(v, model_completion=True).as_long() for n, v in scratch.items()}
         e = model.eval(expected, model_completion=True).as_long()
         a = model.eval(actual, model_completion=True).as_long()
-        replayed = run_concrete(p["target"], code, values, initial, bounds)
+        replayed = run_concrete(p["target"], code, values, initial, limits=bounds)
         if e != _ast_concrete(p["expression"], values) or a != replayed or e == a:
             return {"status": "inconclusive", "reason": "CounterexampleReplayMismatch", **details}
         return {"status": "counterexample", "reason": "Full64Mismatch", "inputs": {k: str(v) for k, v in values.items()},

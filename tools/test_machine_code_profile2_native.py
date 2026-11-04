@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 import unittest
 
+from machine_code import model as profile_model
 from machine_code import model, profile2, session, targets
 from machine_code import verify2
 
@@ -165,7 +166,7 @@ class NativeProfile2Tests(unittest.TestCase):
                                    timeout_ms=5000)
             self.assertEqual(found["status"], "checked-candidate", found)
         else:
-            code = targets.encode_program(X86, body)
+            code = targets.encode_program(X86, body, limits=profile_model.BOUNDED_LIMITS)
             (out / "proposal.json").write_bytes(model.canonical({
                 "schema": "zeno-fcis/machine-proposal/1", "code_hex": code.hex(),
                 "provenance": {"kind": "human", "name": "native-test", "note": "known flag-based kernel"}}))
@@ -181,7 +182,7 @@ class NativeProfile2Tests(unittest.TestCase):
                 out = self.root / name; out.mkdir()
                 artifact = self.emitted(out, inputs, outputs, body)
                 code = (artifact / "kernel.bin").read_bytes()
-                forms = [ins.form() for ins in verify2.decode(X86, code)[:-1]]
+                forms = [ins.form() for ins in verify2.decode(X86, code, limits=verify2.BOUNDED)[:-1]]
                 (out / "gold.S").write_text(".intel_syntax noprefix\n.text\n"
                                             + "\n".join(asm_instruction(form) for form in forms) + "\nret\n")
                 self.run_tool([self.commands["as"], "--64", "gold.S", "-o", "gold.o"], out)
@@ -248,8 +249,8 @@ class NativeProfile2Tests(unittest.TestCase):
     def test_rv64i_two_result_object_has_independent_elf_identification(self):
         out = self.root / "rv64i"; out.mkdir()
         code = targets.encode_program(profile2.TARGETS[1], [["add", "a0", "a0", "a2"], ["sltu", "t0", "a0", "a2"],
-                                                            ["add", "a1", "a1", "a3"], ["add", "a1", "a1", "t0"]])
-        (out / "kernel.o").write_bytes(targets.elf_object(profile2.TARGETS[1], code))
+                                                            ["add", "a1", "a1", "a3"], ["add", "a1", "a1", "t0"]], limits=profile_model.BOUNDED_LIMITS)
+        (out / "kernel.o").write_bytes(targets.elf_object(profile2.TARGETS[1], code, limits=profile_model.BOUNDED_LIMITS))
         text = self.run_tool([self.commands["readelf"], "-h", "-S", "-s", "-x", ".text", "kernel.o"], out)
         for needle in ("RISC-V", "ELF64", "zeno_kernel", "3305c500", "b332c500", "67800000"):
             self.assertIn(needle, text)

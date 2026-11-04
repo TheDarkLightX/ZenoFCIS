@@ -141,10 +141,10 @@ class Limits(Base):
                           (v.MAX_BODY_INSTRUCTIONS + 1, False)):
             body = b"\x90" * count + b"\xc3"
             if ok:
-                self.assertEqual(len(v.decode(X, body)), count + 1)
+                self.assertEqual(len(v.decode(X, body, limits=v.V4)), count + 1)
             else:
                 with self.assertRaisesRegex(ValueError, "TooManyBodyInstructions"):
-                    v.decode(X, body)
+                    v.decode(X, body, limits=v.V4)
 
     def test_code_byte_bound_at_limit_minus_one_limit_and_plus_one(self):
         # The instruction bound decides first inside the byte bound; one byte past it the byte bound refuses.
@@ -152,7 +152,7 @@ class Limits(Base):
                              (v.MAX_CODE_BYTES, "TooManyBodyInstructions"),
                              (v.MAX_CODE_BYTES + 1, "CodeBytesOutsideProfileBound")):
             with self.assertRaisesRegex(ValueError, reason):
-                v.decode(X, b"\x90" * (size - 1) + b"\xc3")
+                v.decode(X, b"\x90" * (size - 1) + b"\xc3", limits=v.V4)
 
     def test_machine_selection_at_limit_minus_one_limit_and_plus_one(self):
         """Loads at a computed offset select through their region's words: a 4,096-word and a 1-word region."""
@@ -163,7 +163,7 @@ class Limits(Base):
         def admitted(total):
             many, few = divmod(total, 4096)
             loads = ["488b0cfe"] * many + ["488b0cfa"] * few  # mov rcx,[rsi+rdi*8]; mov rcx,[rdx+rdi*8]
-            return v.admit(p, v.decode(X, code("".join(loads) + "c3")))
+            return v.admit(p, v.decode(X, code("".join(loads) + "c3"), limits=v.V4))
         admitted(bound - 1)
         admitted(bound)
         with self.assertRaisesRegex(ValueError, "SelectionBoundExceeded"):
@@ -176,7 +176,7 @@ class Limits(Base):
 
 class Decoder(Base):
     def decoded(self, target, text):
-        return [(i.op, i.operands) for i in v.decode(target, code(text))[:-1]]
+        return [(i.op, i.operands) for i in v.decode(target, code(text), limits=v.V4)[:-1]]
 
     def test_new_x86_forms_decode_with_their_operands(self):
         self.assertEqual(self.decoded(X, X86["MULX_HI"])[1], ("mulx", ("rax", "rcx", "rsi")))
@@ -198,7 +198,7 @@ class Decoder(Base):
         for text, reason in cases.items():
             with self.subTest(text=text):
                 with self.assertRaisesRegex(ValueError, reason):
-                    v.decode(X, code(text))
+                    v.decode(X, code(text), limits=v.V4)
 
     def test_new_rv64_forms_decode(self):
         self.assertEqual(self.decoded(R, RV["MULHSU"]), [("mulhsu", ("a0", "a0", "a1"))])
@@ -209,7 +209,7 @@ class Decoder(Base):
     def test_rv64_sign_extending_loads_refuse(self):
         for word in ("03050500", "03150500", "03250500"):  # lb, lh, lw a0, 0(a0)
             with self.assertRaisesRegex(ValueError, "UnsupportedMemoryWidth"):
-                v.decode(R, code(word + "67800000"))
+                v.decode(R, code(word + "67800000"), limits=v.V4)
 
 
 class Admission(Base):
@@ -311,7 +311,7 @@ class Semantics(Base):
         stub = {"target": X, "regions": [], "tables": []}
         for text in ("4801c8", "4811c8", "4829c8", "4819c8", "4883c0ff", "4883d805", "4883d0f9", "482d00000080"):
             with self.subTest(code=text):
-                ins = v.decode(X, code(text + "c3"))
+                ins = v.decode(X, code(text + "c3"), limits=v.V4)
                 registers = {name: z3.BitVec(name, 64, ctx=context) for name in v.REGISTERS[X]}
                 flags = {name: z3.Bool(name, ctx=context) for name in v.FLAGS}
                 final = v.run(alg, stub, ins, {}, registers, flags, {}, {})

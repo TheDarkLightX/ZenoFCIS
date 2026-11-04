@@ -35,7 +35,7 @@ class VerifierTests(unittest.TestCase):
         self.assertEqual(p, before)
         self.assertIn("z3_version", answer)
         self.assertEqual(answer["cost"]["bytes"], len(code(raw)))
-        self.assertEqual(answer["cost"]["instructions"], len(v.decode(target, code(raw))) - 1)
+        self.assertEqual(answer["cost"]["instructions"], len(v.decode(target, code(raw), limits=v.BOUNDED)) - 1)
         return answer
 
     def counterexample(self, target, expression, grammar, raw, bound=16):
@@ -43,7 +43,7 @@ class VerifierTests(unittest.TestCase):
         self.assertEqual(answer["status"], "counterexample", answer)
         values = {k: int(x) for k, x in answer["inputs"].items()}
         initial = {k: int(x) for k, x in answer["initial_registers"].items()}
-        self.assertEqual(v.run_concrete(target, code(raw), values, initial), int(answer["actual"]))
+        self.assertEqual(v.run_concrete(target, code(raw), values, initial, limits=v.BOUNDED), int(answer["actual"]))
         self.assertNotEqual(answer["expected"], answer["actual"])
         return answer
 
@@ -51,7 +51,7 @@ class VerifierTests(unittest.TestCase):
         for raw in cases:
             with self.subTest(raw=raw):
                 with self.assertRaises(ValueError):
-                    v.decode(target, code(raw))
+                    v.decode(target, code(raw), limits=v.BOUNDED)
 
     def test_x86_add_sub_bitwise_and_full_width_imul(self):
         for name, opcode, ast in [("add", "01", "add"), ("sub", "29", "sub"),
@@ -61,20 +61,20 @@ class VerifierTests(unittest.TestCase):
                 self.equivalent(X, [ast, ["input", "x"], ["input", "y"]],
                                 [["mov", "rax", "rdi"], [name, "rax", "rsi"]],
                                 "4889f848" + opcode + "c6c3" if name == "imul" else "4889f848" + opcode + "f0c3")
-        self.assertEqual(v.run_concrete(X, code("4889f8480fafc6c3"), {"x": MASK, "y": 2}), MASK - 1)
+        self.assertEqual(v.run_concrete(X, code("4889f8480fafc6c3"), {"x": MASK, "y": 2}, limits=v.BOUNDED), MASK - 1)
 
     def test_x86_literal_lea_reads_inputs_and_scale(self):
         answer = self.equivalent(X, ["add", ["input", "x"], ["shl", ["input", "y"], 1]],
                                  [["lea", "rax", "rdi", "rsi", 2]], "488d0477c3")
         self.assertEqual(answer["cost"], {"bytes": 5, "instructions": 1})
-        self.assertEqual(v.run_concrete(X, code("488d0477c3"), {"x": MASK, "y": MASK}), MASK - 2)
+        self.assertEqual(v.run_concrete(X, code("488d0477c3"), {"x": MASK, "y": MASK}, limits=v.BOUNDED), MASK - 2)
 
     def test_x86_rex_source_destination_and_sib_extension_bits(self):
         self.equivalent(X, ["input", "x"], [["mov", "r8", "rdi"], ["mov", "rax", "r8"]], "4989f84c89c0c3")
         raw = code("4f8d04484c89c0c3")
-        self.assertEqual(v.decode(X, raw)[0].form(), ["lea", "r8", "r8", "r9", 2])
-        self.assertEqual(v.run_concrete(X, raw, {"x": 0, "y": 0}, {"r8": 3, "r9": 4}), 11)
-        self.assertEqual(v.run_concrete(X, code("4a8d04d7c3"), {"x": 2, "y": 0}, {"r10": 3}), 26)
+        self.assertEqual(v.decode(X, raw, limits=v.BOUNDED)[0].form(), ["lea", "r8", "r8", "r9", 2])
+        self.assertEqual(v.run_concrete(X, raw, {"x": 0, "y": 0}, {"r8": 3, "r9": 4}, limits=v.BOUNDED), 11)
+        self.assertEqual(v.run_concrete(X, code("4a8d04d7c3"), {"x": 2, "y": 0}, {"r10": 3}, limits=v.BOUNDED), 26)
 
     def test_x86_shifts_are_64_bit_logical_and_counts_zero_one_63(self):
         for op, rawop, amount in [("shl", "48c1e000", 0), ("shl", "48d1e0", 1),
@@ -82,12 +82,12 @@ class VerifierTests(unittest.TestCase):
                                    ("lshr", "48c1e83f", 63)]:
             form = "shl" if op == "shl" else "shr"
             self.equivalent(X, [op, ["input", "x"], amount], [["mov", "rax", "rdi"], [form, "rax", amount]], "4889f8" + rawop + "c3")
-        self.assertEqual(v.run_concrete(X, code("4889f848d1e8c3"), {"x": 1 << 63, "y": 0}), 1 << 62)
+        self.assertEqual(v.run_concrete(X, code("4889f848d1e8c3"), {"x": 1 << 63, "y": 0}, limits=v.BOUNDED), 1 << 62)
 
     def test_x86_ret_byte_inside_immediate_is_not_a_return(self):
         raw = "48b8c300000000000000c3"
         self.equivalent(X, ["const", "195"], [["imm", "rax", "195"]], raw)
-        d = v.decode(X, code(raw))
+        d = v.decode(X, code(raw), limits=v.BOUNDED)
         self.assertEqual([(i.offset, i.size) for i in d], [(0, 10), (10, 1)])
         self.equivalent(X, ["const", str(MASK)], [["imm", "rax", str(MASK)]], "48b8ffffffffffffffffc3")
 
@@ -121,10 +121,10 @@ class VerifierTests(unittest.TestCase):
         for byte in range(256):
             raw = bytes([byte, 0xC3])
             if byte == 0x90:
-                self.assertEqual(v.decode(X, raw)[0].op, "nop")
+                self.assertEqual(v.decode(X, raw, limits=v.BOUNDED)[0].op, "nop")
             else:
                 with self.assertRaises(ValueError, msg=hex(byte)):
-                    v.decode(X, raw)
+                    v.decode(X, raw, limits=v.BOUNDED)
 
     def test_rv_add_sub_xor_and_or_literal_words(self):
         for name, raw in [("add", "3305b500"), ("sub", "3305b540"),
@@ -141,15 +141,15 @@ class VerifierTests(unittest.TestCase):
         self.equivalent(R, ["shl", ["input", "x"], 63], [["slli", "a0", "a0", 63]], "1315f503" + RET_R)
         self.equivalent(R, ["lshr", ["input", "x"], 63], [["srli", "a0", "a0", 63]], "1355f503" + RET_R)
         self.equivalent(R, ["input", "x"], [["slli", "a0", "a0", 0]], "13150500" + RET_R)
-        self.assertEqual(v.run_concrete(R, code("13551500" + RET_R), {"x": MASK, "y": 0}), MASK >> 1)
+        self.assertEqual(v.run_concrete(R, code("13551500" + RET_R), {"x": MASK, "y": 0}, limits=v.BOUNDED), MASK >> 1)
 
     def test_rv_not_composed_with_literal_scratch_and_xor(self):
         self.equivalent(R, ["not", ["input", "x"]], [["addi", "t1", "zero", -1], ["xor", "a0", "a0", "t1"]], "1303f0ff33456500" + RET_R)
 
     def test_rv_sltu_uses_unsigned_order_and_can_be_checked(self):
         raw = code("3335b500" + RET_R)
-        self.assertEqual(v.run_concrete(R, raw, {"x": MASK, "y": 0}), 0)
-        self.assertEqual(v.run_concrete(R, raw, {"x": 0, "y": MASK}), 1)
+        self.assertEqual(v.run_concrete(R, raw, {"x": MASK, "y": 0}, limits=v.BOUNDED), 0)
+        self.assertEqual(v.run_concrete(R, raw, {"x": 0, "y": MASK}, limits=v.BOUNDED), 1)
         self.equivalent(R, ["const", "0"], [["sltu", "a0", "a0", "a0"]], "3335a500" + RET_R)
         self.counterexample(R, ["const", "0"], [["sltu", "a0", "a0", "a1"]], "3335b500" + RET_R)
 
@@ -172,12 +172,12 @@ class VerifierTests(unittest.TestCase):
 
     def test_sixteen_body_limit_and_complete_consumption(self):
         for target, nop, ret in [(X, code("90"), code("c3")), (R, code("13000000"), code(RET_R))]:
-            self.assertEqual(len(v.decode(target, nop * 16 + ret)), 17)
-            with self.assertRaises(ValueError): v.decode(target, nop * 17 + ret)
-            with self.assertRaises(ValueError): v.decode(target, nop)
-            with self.assertRaises(ValueError): v.decode(target, b"")
-            with self.assertRaises(ValueError): v.decode(target, b"\x90" * 257)
-            with self.assertRaises(ValueError): v.decode(target, bytearray(ret))
+            self.assertEqual(len(v.decode(target, nop * 16 + ret, limits=v.BOUNDED)), 17)
+            with self.assertRaises(ValueError): v.decode(target, nop * 17 + ret, limits=v.BOUNDED)
+            with self.assertRaises(ValueError): v.decode(target, nop, limits=v.BOUNDED)
+            with self.assertRaises(ValueError): v.decode(target, b"", limits=v.BOUNDED)
+            with self.assertRaises(ValueError): v.decode(target, b"\x90" * 257, limits=v.BOUNDED)
+            with self.assertRaises(ValueError): v.decode(target, bytearray(ret), limits=v.BOUNDED)
 
     def test_problem_body_bound_and_exact_palette_are_enforced(self):
         raw = code("4889f8c3")
@@ -220,7 +220,7 @@ class VerifierTests(unittest.TestCase):
                                 ({"x": 0, "y": MASK + 1}, None), ({"x": 0}, None),
                                 ({"x": 0, "y": 0}, {"rdi": 9}),
                                 ({"x": 0, "y": 0}, {"rax": True})]:
-            with self.assertRaises(ValueError): v.run_concrete(X, code("c3"), values, initial)
+            with self.assertRaises(ValueError): v.run_concrete(X, code("c3"), values, initial, limits=v.BOUNDED)
 
     def test_solver_absent_is_inconclusive(self):
         with patch.dict(sys.modules, {"z3": None}):
@@ -245,7 +245,7 @@ class VerifierTests(unittest.TestCase):
 
     def test_intended_decoder_and_semantic_mutants_are_distinguished(self):
         raw = code("4889f848d1e8c3")
-        proper = v.run_concrete(X, raw, {"x": 1 << 63, "y": 0})
+        proper = v.run_concrete(X, raw, {"x": 1 << 63, "y": 0}, limits=v.BOUNDED)
         arithmetic_shift_mutant = ((1 << 63) - (1 << 64)) >> 1 & MASK
         width32_mutant = ((1 << 63) & 0xFFFFFFFF) >> 1
         self.assertNotEqual(proper, arithmetic_shift_mutant)

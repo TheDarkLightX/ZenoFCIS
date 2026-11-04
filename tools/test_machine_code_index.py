@@ -11,6 +11,7 @@ import tempfile
 import time
 import unittest
 
+from machine_code import model as profile_model
 from machine_code import index, model, portfolio, profile2, realize, session, stochastic, targets, verify, verify2
 from machine_code.run import main
 
@@ -222,7 +223,7 @@ class ReplayMatrix(unittest.TestCase):
         (self.root / "hook.json").write_bytes(model.canonical(TINY_RV))
         session.open_session(self.root / "hook.json", self.root / "hook")
         with patch.object(session, "CHECKED", lambda code, verification: reported.append(verification["status"])):
-            portfolio._submit(self.root / "hook", targets.encode_program(TINY_RV["target"], []).hex(), "t/1", "x",
+            portfolio._submit(self.root / "hook", targets.encode_program(TINY_RV["target"], [], limits=profile_model.limits(TINY_RV)).hex(), "t/1", "x",
                               10_000)
         self.assertEqual(reported, ["counterexample"])
         result = self.proved(adder_problem(), "log")
@@ -242,7 +243,7 @@ class ReplayBoundaries(unittest.TestCase):
         self.root = Path(self.temporary.name)
 
     def padded(self, problem):  # also used without an instance
-        code = targets.encode_program(problem["target"], problem["grammar"])
+        code = targets.encode_program(problem["target"], problem["grammar"], limits=profile_model.limits(problem))
         return code, verify2.check(problem, code, 10_000)["cost"]
 
     def test_legacy_zero_exclusions_do_not_supply_proof_coverage(self):
@@ -255,7 +256,7 @@ class ReplayBoundaries(unittest.TestCase):
                   "problem_sha256": model.digest(model.canonical(problem)), "lengths": [entry],
                   "excluded_by_cost": [1, 2], "excluded_by_empty_palette": [], "excluded_by_zero_state": [1]}
         self.assertEqual(realize.replay(problem, legacy, 10_000)["status"], "replayed")
-        code = targets.encode_program(problem["target"], problem["grammar"])
+        code = targets.encode_program(problem["target"], problem["grammar"], limits=profile_model.limits(problem))
         verdict = verify2.check(problem, code, 10_000)
         self.assertEqual(verdict["status"], "equivalent")
         proof = {"kind": "realize", "best": {"code_hex": code.hex(), "cost": verdict["cost"]}, "records": [legacy]}
@@ -297,7 +298,7 @@ class ReplayBoundaries(unittest.TestCase):
             self.assertEqual(portfolio.replay_proof(IDENTITY, claimed, 10_000)["status"], "failed")
             self.assertEqual(realize.replay(IDENTITY, record, 10_000)["status"], "failed")
             # A true claim (the empty program; nothing is cheaper than zero instructions) is only unsettled.
-            empty = targets.encode_program(IDENTITY["target"], [])
+            empty = targets.encode_program(IDENTITY["target"], [], limits=profile_model.limits(IDENTITY))
             honest = dict(claimed, best={"code_hex": empty.hex(), "cost": {"bytes": 4, "instructions": 0}})
             self.assertEqual(portfolio.replay_proof(IDENTITY, honest, 10_000)["status"], "inconclusive")
         self.assertEqual(portfolio.replay_proof(IDENTITY, honest, 10_000)["status"], "replayed")
@@ -348,7 +349,7 @@ def lock_holding_worker(name, problem, deadline_ms, timeout_ms, scratch, channel
             shared.get_lock().acquire()
         if hasattr(shared, "_cond"):  # a multiprocessing.Event
             shared._cond.acquire()
-    code = targets.encode_program(problem["target"], [])
+    code = targets.encode_program(problem["target"], [], limits=profile_model.limits(problem))
     verdict = session._checker(problem).check(problem, code, 10_000)
     portfolio._send(channel.fileno(), ["program", name, [code.hex(), verdict["cost"]], clock.monotonic()])
     os._exit(23)
@@ -371,7 +372,7 @@ def reordered_worker(name, problem, deadline_ms, timeout_ms, scratch, channel, s
         clock.sleep(0.01)
     (root / "p.json").write_bytes(model.canonical(problem))
     session.open_session(root / "p.json", root / "s")
-    code = targets.encode_program(problem["target"], problem["grammar"])
+    code = targets.encode_program(problem["target"], problem["grammar"], limits=profile_model.limits(problem))
     verdict = portfolio._submit(root / "s", code.hex(), "test/1", "timing control", 10_000)
     portfolio._send(channel.fileno(), ["program", name, [code.hex(), verdict["verification"]["cost"]],
                                        clock.monotonic()])
@@ -383,7 +384,7 @@ def late_worker(name, problem, deadline_ms, timeout_ms, scratch, channel, seed, 
     import time as clock
     clock.sleep(deadline_ms / 1000 + 0.5)
     for form in problem["grammar"]:
-        code = targets.encode_program(problem["target"], [form])
+        code = targets.encode_program(problem["target"], [form], limits=profile_model.limits(problem))
         portfolio._send(channel.fileno(), ["program", name, [code.hex(), {"bytes": 8, "instructions": 1}],
                                            clock.monotonic()])
 
@@ -414,7 +415,7 @@ class NestedShapes(unittest.TestCase):
                 self.assertEqual((code, json.loads(out.getvalue())["status"]), (1, "failed"))
                 (self.root / "p.json").unlink(); (self.root / "r.json").unlink()
         # Malformed data beside an established failure and an unknown answer: still failed.
-        code = targets.encode_program(problem["target"], problem["grammar"])
+        code = targets.encode_program(problem["target"], problem["grammar"], limits=profile_model.limits(problem))
         real = verify2.check
         unknown = lambda problem, code, timeout_ms=1000: dict(real(problem, code, timeout_ms), status="inconclusive")
         bad = json.loads(json.dumps(record))
@@ -446,7 +447,7 @@ class NestedShapes(unittest.TestCase):
                 # Beside an unknown answer from the checker: still failed, never an exception.
                 real = verify.check
                 unknown = lambda problem, code, timeout_ms=1000: dict(real(problem, code, timeout_ms), status="inconclusive")
-                empty = targets.encode_program(problem["target"], [])
+                empty = targets.encode_program(problem["target"], [], limits=profile_model.limits(problem))
                 proof = {"kind": "realize", "best": {"code_hex": empty.hex(), "cost": {"bytes": 1, "instructions": 0}},
                          "records": [tampered]}
                 with patch.object(verify, "check", unknown):
@@ -565,7 +566,7 @@ def failing_after_stop_worker(name, problem, deadline_ms, timeout_ms, scratch, c
 def program_worker(name, problem, deadline_ms, timeout_ms, scratch, channel, seed, best, stop):
     """A race worker that reports one program, then exits."""
     import time as clock
-    code = targets.encode_program(problem["target"], [problem["grammar"][0]])
+    code = targets.encode_program(problem["target"], [problem["grammar"][0]], limits=profile_model.limits(problem))
     portfolio._send(channel.fileno(), ["program", name, [code.hex(), {"bytes": 8, "instructions": 1}],
                                        clock.monotonic()])
 
@@ -799,7 +800,7 @@ class Stochastic(unittest.TestCase):
 IDENTITY = {"schema": model.BUDGET_SCHEMAS[profile2.SCHEMA], "target": profile2.TARGETS[1], "inputs": ["x"],
             "outputs": [["input", "x"]], "grammar": [["addi", "a0", "a0", 0]], "max_instructions": 1,
             "objective": "instructions"}
-EMPTY = targets.encode_program(IDENTITY["target"], [])
+EMPTY = targets.encode_program(IDENTITY["target"], [], limits=profile_model.limits(IDENTITY))
 CHECK = verify2.check
 
 
@@ -839,7 +840,7 @@ class ReviewRegressions(unittest.TestCase):
         self.assertEqual(result["best_cost"]["instructions"], 17, result)
 
     def test_an_inconclusive_cheaper_check_blocks_every_minimality_claim(self):
-        padded = targets.encode_program(IDENTITY["target"], IDENTITY["grammar"])
+        padded = targets.encode_program(IDENTITY["target"], IDENTITY["grammar"], limits=profile_model.limits(IDENTITY))
         with patch.object(verify2, "check", unsettled):
             result = session.search(self.opened(IDENTITY, "search", padded), 10_000, 1000, 5000, 1000)
         self.assertEqual((result["unresolved_checks"], result["complete"]), (1, False), result)

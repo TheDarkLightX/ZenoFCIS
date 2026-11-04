@@ -15,6 +15,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from machine_code import model as profile_model
 from machine_code import library, model, native, session, targets
 from machine_code.run import main as cli
 
@@ -35,7 +36,7 @@ def entry(name):
 def rewritten(name, instructions):
     """The named entry with different bytes and their true cost: a planted wrong kernel."""
     value = entry(name)
-    code = targets.encode_program(value["problem"]["target"], instructions)
+    code = targets.encode_program(value["problem"]["target"], instructions, limits=profile_model.limits(value['problem']))
     value["code_hex"], value["cost"] = code.hex(), {"bytes": len(code), "instructions": len(instructions)}
     return value
 

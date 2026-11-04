@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import struct
 
-from .model import BOUNDED_LIMITS, MAX_BODY_INSTRUCTIONS, TARGETS, integer, word
+from .model import MAX_BODY_INSTRUCTIONS, TARGETS, integer, word
 from .profile2 import TARGETS as TARGETS2
 from .profile3 import TARGETS as TARGETS3
 
@@ -199,7 +199,7 @@ def encode_instruction(target: str, insn: list) -> bytes:
     raise ValueError("instruction is outside the registered proposal grammar")
 
 
-def encode_program(target: str, instructions: list, limits=BOUNDED_LIMITS) -> bytes:
+def encode_program(target: str, instructions: list, limits) -> bytes:
     """`limits` is the problem profile's `model.limits(problem)`; profiles 1-3 keep their refusal text."""
     if not isinstance(instructions, list) or len(instructions) > limits.body_instructions:
         raise ValueError("program exceeds the profile's body-instruction bound" if limits.budget
@@ -215,7 +215,7 @@ def assembly_source(code: bytes) -> bytes:
     return text.encode("ascii")
 
 
-def elf_object(target: str, code: bytes, limits=BOUNDED_LIMITS) -> bytes:
+def elf_object(target: str, code: bytes, limits) -> bytes:
     """ELF64 little-endian relocatable function; no relocations or dependencies. `limits` as for encode_program."""
     if (target not in TARGETS + TARGETS2 + TARGETS3 + TARGETS4 or not isinstance(code, bytes)
             or not 1 <= len(code) <= limits.code_bytes):

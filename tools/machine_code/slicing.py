@@ -13,6 +13,8 @@ The claims hold under the registered ISA model; they do not establish native con
 
 from __future__ import annotations
 
+from . import model as profile_model
+
 from pathlib import Path
 
 from . import footprint, profile2, verify2
@@ -55,7 +57,7 @@ def slices(problem: dict, code: bytes, timeout_ms: int = 1000) -> dict:
     if before["status"] != "equivalent":
         return {"status": "refused", "reason": "KernelDidNotCheck", "verification": before}
     target = problem["target"]
-    forms = [ins.form() for ins in verify2.decode(target, code)[:-1]]
+    forms = [ins.form() for ins in verify2.decode(target, code, limits=verify2.limits_for(problem["schema"]))[:-1]]
     prints = instruction_footprints(problem, forms)
     first = verify2.RESULTS[target][0]
     rows = []
@@ -65,7 +67,7 @@ def slices(problem: dict, code: bytes, timeout_ms: int = 1000) -> dict:
         body = [forms[index] for index in kept]
         if register != first:
             body.append(["mov", first, register] if target == verify2.X86 else ["addi", first, register, 0])
-        sliced = encode_program(target, body)
+        sliced = encode_program(target, body, limits=profile_model.limits(problem))
         grammar = [list(form) for form in problem["grammar"]]
         grammar += [form for form in body if form not in grammar]
         one = profile2.validate_problem({**problem, "outputs": [output], "grammar": grammar,

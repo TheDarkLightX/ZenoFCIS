@@ -46,6 +46,7 @@ from typing import Callable
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
+from machine_code import model as profile_model
 from machine_code import verify as v1, verify2 as v2, verify3 as v3  # noqa: E402
 from machine_code.targets import encode_instruction, encode_program  # noqa: E402
 
@@ -154,7 +155,7 @@ def writable(problem: dict | None) -> list:
 
 
 def code(target: str, forms: tuple) -> bytes:
-    return encode_program(target, [list(form) for form in forms])
+    return encode_program(target, [list(form) for form in forms], limits=profile_model.BOUNDED_LIMITS)
 
 
 def cost(target: str, forms: tuple) -> tuple[int, int]:
@@ -168,9 +169,9 @@ def refused(target: str, forms: tuple, problem: dict | None = None) -> bool:
         return False
     try:
         if profile3(target):
-            v3.admit(problem, v3.decode(target, code(target, forms)))
+            v3.admit(problem, v3.decode(target, code(target, forms), limits=v3.BOUNDED))
         else:
-            v2.require_defined_flag_reads(target, v2.decode(target, code(target, forms)))
+            v2.require_defined_flag_reads(target, v2.decode(target, code(target, forms), limits=v2.BOUNDED))
     except ValueError:
         return True
     return False
@@ -203,11 +204,11 @@ def concrete(target: str, forms: tuple, state: dict, flags: dict | None, count: 
         return tuple(final[name] for name in results(target, count)) + tuple(words[n][i] for n, i in
                                                                              writable(problem))
     if profile2(target):
-        final, _ = v2.execute(target, raw, dict(state), dict(flags) if flags is not None else None)
+        final, _ = v2.execute(target, raw, dict(state), dict(flags) if flags is not None else None, limits=v2.BOUNDED)
         return tuple(final[name] for name in results(target, count))
     arguments = ("rdi", "rsi") if target == v1.X86 else ("a0", "a1")
     initial = {name: value for name, value in state.items() if name not in arguments}
-    return (v1.run_concrete(target, raw, {"x": state[arguments[0]], "y": state[arguments[1]]}, initial),)
+    return (v1.run_concrete(target, raw, {"x": state[arguments[0]], "y": state[arguments[1]]}, initial, limits=v1.BOUNDED),)
 
 
 def samples(target: str, problem: dict | None = None) -> list:
@@ -245,18 +246,18 @@ def proved_equal(target: str, left: tuple, right: tuple, count: int, timeout_ms:
             m = {region["name"]: [z3.BitVec(f"entry_{region['name']}_{i}", 64, ctx=context)
                                   for i in range(region["words"])] for region in problem["regions"]}
             bases = {region["base"]: region["name"] for region in problem["regions"]}
-            for instruction in v3.decode(target, raw)[:-1]:
+            for instruction in v3.decode(target, raw, limits=v3.BOUNDED)[:-1]:
                 v3._step_smt(z3, target, instruction, r, f, m, bases, context)
             observed.append([r[name] for name in results(target, count)] + [m[n][i] for n, i in writable(problem)])
         elif profile2(target):
             flags = {name: z3.Bool("entry_" + name, ctx=context) for name in v2.FLAGS} if target == v2.X86 else {}
-            final, _ = v2.machine_smt(z3, target, v2.decode(target, raw), state, flags, context)
+            final, _ = v2.machine_smt(z3, target, v2.decode(target, raw, limits=v2.BOUNDED), state, flags, context)
             observed.append([final[name] for name in results(target, count)])
         else:
             arguments = ("rdi", "rsi") if target == v1.X86 else ("a0", "a1")
             inputs = {"x": state[arguments[0]], "y": state[arguments[1]]}
             scratch = {name: state[name] for name in v1._SCRATCH[target]}
-            observed.append([v1._machine_smt(z3, target, v1.decode(target, raw), inputs, scratch)])
+            observed.append([v1._machine_smt(z3, target, v1.decode(target, raw, limits=v1.BOUNDED), inputs, scratch)])
     solver = z3.Solver(ctx=context)
     solver.set(timeout=timeout_ms)
     solver.add(z3.Or([a != b for a, b in zip(*observed)]))

@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import unittest
 
+from machine_code import model as profile_model
 from machine_code.model import canonical, digest, TARGETS
 from machine_code.targets import encode_program, elf_object
 from machine_code.verify import check
@@ -98,13 +99,13 @@ class NativeMachineTests(unittest.TestCase):
                 out = self.root / name; out.mkdir()
                 problem = {"schema": "zeno-fcis/machine-problem/1", "target": TARGETS[0], "inputs": ["x", "y"],
                            "expression": expression, "grammar": instructions, "max_instructions": len(instructions), "objective": "bytes"}
-                code = encode_program(TARGETS[0], instructions)
+                code = encode_program(TARGETS[0], instructions, limits=profile_model.BOUNDED_LIMITS)
                 verified = check(problem, code)
                 self.assertEqual(verified["status"], "equivalent", verified)
                 (out / "problem.json").write_bytes(canonical(problem))
                 (out / "verification.json").write_bytes(canonical(verified))
                 (out / "kernel.bin").write_bytes(code)
-                (out / "kernel.o").write_bytes(elf_object(TARGETS[0], code))
+                (out / "kernel.o").write_bytes(elf_object(TARGETS[0], code, limits=profile_model.BOUNDED_LIMITS))
                 assembly = ".intel_syntax noprefix\n.text\n.globl gold\ngold:\n"
                 assembly += "\n".join(asm_instruction(item) for item in instructions) + "\nret\n"
                 (out / "gold.S").write_text(assembly)
@@ -150,8 +151,8 @@ class NativeMachineTests(unittest.TestCase):
 
     def test_rv64i_object_has_independent_elf_identification(self):
         out = self.root / "rv64i"; out.mkdir()
-        code = encode_program(TARGETS[1], [["add", "a0", "a0", "a1"]])
-        (out / "kernel.o").write_bytes(elf_object(TARGETS[1], code))
+        code = encode_program(TARGETS[1], [["add", "a0", "a0", "a1"]], limits=profile_model.BOUNDED_LIMITS)
+        (out / "kernel.o").write_bytes(elf_object(TARGETS[1], code, limits=profile_model.BOUNDED_LIMITS))
         text = self.run_tool([self.commands["readelf"], "-h", "-S", "-s", "-x", ".text", "kernel.o"], out)
         self.assertIn("RISC-V", text)
         self.assertIn("ELF64", text)

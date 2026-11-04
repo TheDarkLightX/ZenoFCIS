@@ -45,7 +45,7 @@ CHECKED = None
 ASSURANCE = "SMT check under the registered ISA model, not a kernel proof or deployment grant"
 
 
-def _cost(cost, bound=BOUNDED_LIMITS):
+def _cost(cost, bound):
     """A receipt or artifact cost within the problem profile's limits (`model.limits`)."""
     if not isinstance(cost, dict) or set(cost) != {"bytes", "instructions"}:
         raise ValueError("invalid receipt or artifact cost")
@@ -57,7 +57,7 @@ def _cost(cost, bound=BOUNDED_LIMITS):
         raise ValueError("receipt cost outside the profile's bounds")
 
 
-def _receipt(receipt, bound=BOUNDED_LIMITS):
+def _receipt(receipt, bound):
     fields = {"schema", "authority", "problem_sha256", "code_sha256", "identity", "verification", "assurance"}
     if (not isinstance(receipt, dict) or set(receipt) != fields
             or receipt["schema"] != "zeno-fcis/machine-receipt/1" or receipt["authority"] != "none"
@@ -158,7 +158,7 @@ def _json(path: Path, value: object):
     _write(path, canonical(value) + b"\n")
 
 
-def _code(path: Path, bound=BOUNDED_LIMITS) -> bytes:
+def _code(path: Path, bound) -> bytes:
     """Kernel bytes within the problem profile's code-byte limit (`model.limits`)."""
     limit = bound.code_bytes
     if path.is_symlink() or not path.is_file() or not 1 <= path.stat().st_size <= limit:
@@ -293,7 +293,7 @@ def _best(directory, problem, events):
     return min(accepted, key=lambda row: row[0]) if accepted else None
 
 
-def _proposal(value, bound=BOUNDED_LIMITS):
+def _proposal(value, bound):
     if not isinstance(value, dict) or set(value) != {"schema", "code_hex", "provenance"}:
         raise ValueError("proposal fields differ from the closed version1 schema")
     if value["schema"] != "zeno-fcis/machine-proposal/1":
@@ -479,7 +479,7 @@ def _packed_seeds(problem):
     results = verify2.RESULTS[target][:len(problem["outputs"]) if family(problem) == profile2.SCHEMA else 1]
     participating = set(arguments) | set(results)
     for form in problem["grammar"]:
-        ins = verify2.decode(target, encode_program(problem["target"], [form]))[0]
+        ins = verify2.decode(target, encode_program(problem["target"], [form], limits=limits(problem)), limits=verify2.limits_for(problem["schema"]))[0]
         op, operands = ins.op, ins.operands
         if x86:
             lane_wise = (op in ("and", "or", "xor", "mov") and
@@ -554,7 +554,7 @@ def _agrees(problem, code, witness):
             return False
         try:
             actual = run_concrete(problem["target"], code, {"x": arguments[0], "y": arguments[1]}, initial,
-                                  limits_for(problem["schema"]))
+                                  limits=limits_for(problem["schema"]))
         except ValueError:
             return True
         return actual == evaluate(problem["expression"], *arguments)
@@ -647,7 +647,7 @@ def search(directory: Path, max_candidates=10_000, max_checks=64, deadline_ms=50
             current_checks[code] = fresh
             bound = _rank(problem, fresh, code)
         grammar = _grammar(problem)
-        terminal = encode_program(problem["target"], [])
+        terminal = encode_program(problem["target"], [], limits=limits(problem))
         pruner = footprint.Pruner(problem, grammar) if prune else None
         skipped = {}
         expired = lambda: time.monotonic() - began >= deadline_ms / 1000
@@ -783,7 +783,7 @@ def split_search(directory: Path, max_candidates=10_000, max_checks=64, deadline
         from .verify2 import RESULTS
         results = RESULTS[problem["target"]][:2]
         grammar = _grammar(problem)
-        terminal = encode_program(problem["target"], [])
+        terminal = encode_program(problem["target"], [], limits=limits(problem))
         seed_states, witnesses = _filters(directory, problem, events)
         limit = problem["max_instructions"]
         expired = lambda: time.monotonic() - began >= deadline_ms / 1000

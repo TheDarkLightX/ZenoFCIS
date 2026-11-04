@@ -62,7 +62,7 @@ class _Profile1:
         scratch = {name: entry[name] for name in verify._SCRATCH[self.target]}
         self.entry, self.transfers, self.reads = entry, [], []
         for form in problem["grammar"]:
-            decoded = verify.decode(self.target, encode_program(self.target, [form]))
+            decoded = verify.decode(self.target, encode_program(self.target, [form], limits=limits(problem)), limits=verify.limits_for(problem["schema"]))
             if len(decoded) != 2:
                 raise ValueError("grammar entry did not decode to one instruction")
             final = {}
@@ -104,7 +104,7 @@ class _Profile2:
         self.results_names = verify2.RESULTS[self.target][:len(problem["outputs"])]
         self.decoded, self.effects = [], []
         for form in problem["grammar"]:
-            decoded = verify2.decode(self.target, encode_program(self.target, [form]))
+            decoded = verify2.decode(self.target, encode_program(self.target, [form], limits=limits(problem)), limits=verify2.limits_for(problem["schema"]))
             if len(decoded) != 2:
                 raise ValueError("grammar entry did not decode to one instruction")
             self.decoded.append(decoded)
@@ -151,7 +151,7 @@ class _Profile3:
         self.results_names = verify3.RESULTS[self.target][:len(problem["outputs"])]
         self.decoded, self.effects, self.bases = [], [], sorted(self.regions)
         for form in problem["grammar"]:
-            decoded = verify3.decode(self.target, encode_program(self.target, [form]))
+            decoded = verify3.decode(self.target, encode_program(self.target, [form], limits=limits(problem)), limits=verify3.limits_for(problem["schema"]))
             if len(decoded) != 2:
                 raise ValueError("grammar entry did not decode to one instruction")
             ins = decoded[0]
@@ -290,7 +290,7 @@ def query(z, problem, length, bound, examples, ranges=None, rules=False, encodin
     profile = _profile(z, context, problem)
     grammar = problem["grammar"]
     sizes = [len(encode_instruction(problem["target"], form)) for form in grammar]
-    terminal = len(encode_program(problem["target"], []))
+    terminal = len(encode_program(problem["target"], [], limits=limits(problem)))
     solver = z.Solver(ctx=context)
     palette = len(grammar)
     selectors = [(z.BitVec(f"realize_slot_{j}", max(1, (palette - 1).bit_length()), ctx=context) if encoding == 2
@@ -399,7 +399,7 @@ def _zero_exclusions(problem, bound):
         return []
     from . import verify2
     target = verify2.X86 if problem["target"].startswith("x86_") else verify2.RV64
-    decoded = [verify2.decode(target, encode_program(problem["target"], [f]))[0] for f in problem["grammar"]]
+    decoded = [verify2.decode(target, encode_program(problem["target"], [f], limits=limits(problem)), limits=verify2.limits_for(problem["schema"]))[0] for f in problem["grammar"]]
     if any(verify2.flag_effects(ins)[0] for ins in decoded):
         return []
     # Each profile's own specification semantics, at the all-zero inputs.
@@ -418,7 +418,7 @@ def _zero_exclusions(problem, bound):
         if any(registers.values()):
             outside.append(i)
     sizes = [len(encode_instruction(problem["target"], f)) for f in problem["grammar"]]
-    terminal = len(encode_program(problem["target"], []))
+    terminal = len(encode_program(problem["target"], [], limits=limits(problem)))
     excluded = [0]
     for k in range(1, problem["max_instructions"] + 1):
         if sizes and problem["objective"] == "bytes" and (not outside or (bound is not None and
@@ -435,7 +435,7 @@ def _lengths(problem, bound, encoding=2):
     original arithmetic and empty-palette handling.
     """
     sizes = [len(encode_instruction(problem["target"], form)) for form in problem["grammar"]]
-    terminal = len(encode_program(problem["target"], []))
+    terminal = len(encode_program(problem["target"], [], limits=limits(problem)))
     zero = _zero_exclusions(problem, bound) if encoding == 2 else []
     asked, excluded, empty = [], [], []
     for length in range(problem["max_instructions"] + 1):
@@ -508,7 +508,7 @@ def _cegis(problem, length, bound, examples, ranges, timeout_ms, max_rounds, dea
             return entry
         model = solver.model()
         choice = [model.eval(s, model_completion=True).as_long() for s in selectors]
-        code = encode_program(problem["target"], [problem["grammar"][i] for i in choice])
+        code = encode_program(problem["target"], [problem["grammar"][i] for i in choice], limits=limits(problem))
         if not all(_agrees(problem, code, e) for e in examples):
             raise ValueError("encoding disagrees with the checker's concrete model on an example state")
         if rules:

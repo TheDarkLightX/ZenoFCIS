@@ -18,6 +18,8 @@ the rewritten kernel or any authority.
 
 from __future__ import annotations
 
+from . import model as profile_model
+
 from pathlib import Path
 
 from . import profile2, verify2
@@ -391,7 +393,7 @@ def specialize_kernel(problem: dict, code: bytes, fixed: dict, results: int) -> 
     registers = verify2.REGISTERS[target]
     arguments, inputs = verify2.ARGUMENTS[target], problem["inputs"]
     remaining = [name for name in inputs if name not in fixed]
-    body = [ins.form() for ins in verify2.decode(target, code)[:-1] if ins.op != "nop"]
+    body = [ins.form() for ins in verify2.decode(target, code, limits=verify2.limits_for(problem["schema"]))[:-1] if ins.op != "nop"]
     # Phase 1: the value of every register and flag in the original program with the fixed inputs set.
     value = {name: ("s", "entry:" + name) for name in registers}
     for index, name in enumerate(inputs):
@@ -603,7 +605,7 @@ def specialize_kernel(problem: dict, code: bytes, fixed: dict, results: int) -> 
         live_flags = (live_flags - set(defined) - set(undefined)) | set(flag_reads)
     final = _zero_idioms(target, final[::-1])
     _require(len(final) <= MAX_BODY_INSTRUCTIONS, "SpecializedKernelExceeds16Instructions")  # reason code unchanged
-    return {"forms": final, "code": encode_program(target, final), "original_instructions": len(body),
+    return {"forms": final, "code": encode_program(target, final, limits=profile_model.limits(problem)), "original_instructions": len(body),
             "folded": sum(1 for step in steps if not step["kept"])}
 
 
@@ -647,7 +649,7 @@ def specialize(problem: dict, fixes, out: Path | None, code: bytes | None = None
             return {"status": "refused", "reason": "OriginalKernelDidNotCheck", "verification": before,
                     "written": False}
         rewrite = specialize_kernel(original, code, fixed, len(original["outputs"]))
-        forms = [ins.form() for ins in verify2.decode(original["target"], rewrite["code"])[:-1]]
+        forms = [ins.form() for ins in verify2.decode(original["target"], rewrite["code"], limits=verify2.limits_for(original["schema"]))[:-1]]
         specialized = profile2.validate_problem({**specialized, "grammar": _grammar(specialized, forms),
                                                  "max_instructions": max(specialized["max_instructions"], len(forms))})
         verdict = verify2.check(specialized, rewrite["code"], timeout_ms)
@@ -681,7 +683,7 @@ def replay(directory: Path, timeout_ms: int = 1000) -> dict:
     record = read_json(directory / "specialization.json")
     original = read_json(directory / "original.json")
     fixes = [f"{name}={value}" for name, value in record.get("fixed", {}).items()]
-    code = _code(directory / "original.bin") if (directory / "original.bin").exists() else None
+    code = _code(directory / "original.bin", profile_model.limits(original)) if (directory / "original.bin").exists() else None
     fresh = specialize(original, fixes, None, code, timeout_ms)
     if fresh["status"] != "specialized":
         return {"status": "inconclusive", "reason": "SpecializationDidNotRecompute", "detail": fresh}
@@ -689,7 +691,7 @@ def replay(directory: Path, timeout_ms: int = 1000) -> dict:
     _require(canonical(fresh["problem"]) + b"\n" == (directory / "problem.json").read_bytes(),
              "SpecializedProblemChanged")
     if code is not None:
-        _require(fresh["code_hex"] == _code(directory / "kernel.bin").hex(), "SpecializedKernelChanged")
+        _require(fresh["code_hex"] == _code(directory / "kernel.bin", profile_model.limits(fresh["problem"])).hex(), "SpecializedKernelChanged")
     query = (directory / "proof.smt2").read_text("ascii")
     _require(digest(query.encode("ascii")) == record["proof"]["query_sha256"], "ProofQueryChanged")
     answer = recheck_proof(query, timeout_ms)

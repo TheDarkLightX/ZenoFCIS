@@ -49,7 +49,7 @@ def qualifies(problem: dict):
     if is_v4(problem) or family(problem) != profile2.SCHEMA:
         return "the state quotient needs a profile-2 register problem"
     for form in problem["grammar"]:
-        instruction = verify2.decode(problem["target"], encode_program(problem["target"], [form], limits(problem)))[0]
+        instruction = verify2.decode(problem["target"], encode_program(problem["target"], [form], limits(problem)), limits=verify2.limits_for(problem["schema"]))[0]
         if verify2.flag_effects(instruction)[0]:
             return "a palette form reads a flag"
     return None
@@ -64,7 +64,7 @@ def _setup(problem):
     written = set().union(*(fp.writes for fp in prints)) if all(fp is not None for fp in prints) else None
     outputs = set(verify2.RESULTS[target][:len(problem["outputs"])])
     names = tuple(n for n in verify2.REGISTERS[target] if written is None or n in written or n in outputs)
-    forms = [verify2.decode(target, encode_program(target, [form], limits(problem))) for form in problem["grammar"]]
+    forms = [verify2.decode(target, encode_program(target, [form], limits(problem)), limits=verify2.limits_for(problem["schema"])) for form in problem["grammar"]]
     if problem["objective"] == "bytes":
         costs = [len(encode_instruction(target, form)) for form in problem["grammar"]]
         terminal = len(encode_program(target, [], limits(problem)))

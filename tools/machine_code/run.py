@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from . import model as profile_model
+
 import argparse
 import json
 import os
@@ -174,7 +176,8 @@ def main(argv=None):
                 from .library import _validate
                 problem, code = _validate(read_json(args.kernel))
             else:
-                problem, code = read_json(args.problem), session._code(args.code)
+                problem = read_json(args.problem)
+                code = session._code(args.code, profile_model.limits(problem))
             result = slicing.slices(problem, code, args.solver_ms)
             if result["status"] == "sliced":
                 result["record"] = slicing.write(result, args.out, problem, code)
@@ -193,7 +196,7 @@ def main(argv=None):
                     problem, code = _validate(read_json(args.kernel))
                 else:
                     problem = read_json(args.problem)
-                    code = session._code(args.code) if args.code is not None else None
+                    code = session._code(args.code, profile_model.limits(problem)) if args.code is not None else None
                 result = specialize.specialize(problem, args.fix, args.out, code, args.solver_ms)
                 result.pop("problem", None)
         elif args.command == "contract":
@@ -204,7 +207,10 @@ def main(argv=None):
                 if args.problem_out is not None and result["status"] == "lowered":
                     session._json(args.problem_out, result["problem"])
             else:
-                result = contracts.check(read_json(args.contract), session._code(args.code), args.solver_ms)
+                # Contract lowering has one explicit output profile: profile 2.
+                from . import profile2
+                result = contracts.check(read_json(args.contract),
+                                         session._code(args.code, profile_model.limits(profile2.SCHEMA)), args.solver_ms)
         elif args.command == "realize":
             from . import realize
             from .model import read_json

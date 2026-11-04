@@ -23,6 +23,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
+from machine_code import model as profile_model
 from machine_code import model, realize, run, session  # noqa: E402
 from machine_code import profile2, targets, verify2  # noqa: E402
 from machine_code.model import read_json  # noqa: E402
@@ -109,7 +110,7 @@ class CompactEncoding(unittest.TestCase):
         for k in range(problem["max_instructions"] + 1):
             row = []
             for forms in itertools.product(problem["grammar"], repeat=k):
-                code = targets.encode_program(problem["target"], list(forms))
+                code = targets.encode_program(problem["target"], list(forms), limits=profile_model.limits(problem))
                 verdict = session._checker(problem).check(problem, code, QUERY_MS)
                 self.assertIn(verdict["status"], ("equivalent", "counterexample", "refused"), verdict)
                 if verdict["status"] == "equivalent":
@@ -124,7 +125,7 @@ class CompactEncoding(unittest.TestCase):
                  constant_p1)
         for original in cases:
             costs = self.enumerated(original)
-            maximum = len(targets.encode_program(original["target"], [])) + original["max_instructions"] * max(
+            maximum = len(targets.encode_program(original["target"], [], limits=profile_model.limits(original))) + original["max_instructions"] * max(
                 len(targets.encode_instruction(original["target"], f)) for f in original["grammar"])
             for objective in ("bytes", "instructions"):
                 p = session._validated(dict(original, objective=objective))
@@ -404,13 +405,13 @@ class RealizeCrossCheck(unittest.TestCase):
                             False, ctx=solver.ctx))
                     admitted = set()
                     for choice in product(range(len(problem["grammar"])), repeat=length):
-                        code = encode_program(problem["target"], [problem["grammar"][i] for i in choice])
+                        code = encode_program(problem["target"], [problem["grammar"][i] for i in choice], limits=profile_model.limits(problem))
                         try:
                             if memory:
-                                verify3.admit(problem, verify3.decode(problem["target"], code))
+                                verify3.admit(problem, verify3.decode(problem["target"], code, limits=verify3.limits_for(problem["schema"])))
                             else:
                                 verify2.require_defined_flag_reads(problem["target"],
-                                                                   verify2.decode(problem["target"], code))
+                                                                   verify2.decode(problem["target"], code, limits=verify2.limits_for(problem["schema"])))
                         except ValueError:
                             continue
                         admitted.add(choice)

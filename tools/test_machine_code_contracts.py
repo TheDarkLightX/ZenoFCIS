@@ -8,6 +8,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from machine_code import model as profile_model
 from machine_code import contracts, model, profile2, session, targets, verify2
 from machine_code.run import main
 
@@ -167,7 +168,7 @@ class Kernels(unittest.TestCase):
         self.root = Path(temporary.name)
 
     def code(self, *instructions):
-        return targets.encode_program(X86, list(instructions))
+        return targets.encode_program(X86, list(instructions), limits=profile_model.BOUNDED_LIMITS)
 
     def run_cli(self, *argv):
         output = io.StringIO()
@@ -182,12 +183,12 @@ class Kernels(unittest.TestCase):
         failed = contracts.check(contract("checked"), kernel)
         self.assertEqual(failed["status"], "counterexample")
         self.assertEqual([failed["expected"][1], failed["actual"][1]], ["1", "0"])
-        self.assertEqual(verify2.run_concrete(X86, kernel, [TOP, 1], results=2), [0, 0])
+        self.assertEqual(verify2.run_concrete(X86, kernel, [TOP, 1], results=2, limits=verify2.BOUNDED), [0, 0])
         self.assertEqual(results("checked", TOP, 1), [0, 1])
         self.assertEqual(contracts.check(contract("saturating"), kernel)["status"], "counterexample")
         carry = self.code(*PALETTE)
         self.assertEqual(contracts.check(contract("checked"), carry)["status"], "equivalent")
-        self.assertEqual(verify2.run_concrete(X86, carry, [TOP, 1], results=2), [0, 1])
+        self.assertEqual(verify2.run_concrete(X86, carry, [TOP, 1], results=2, limits=verify2.BOUNDED), [0, 1])
 
     def test_cli_lowers_refuses_and_checks(self):
         paths = {}

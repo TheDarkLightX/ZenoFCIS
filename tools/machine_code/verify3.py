@@ -74,11 +74,11 @@ def _rv_memory_form(code, at):
     return Instruction("store", (base, displacement, _reg(verify2._RREG, (word >> 20) & 31)), at, 4)
 
 
-def _register_form(target, code, at, limits=BOUNDED):
+def _register_form(target, code, at, limits):
     """One profile-2 instruction at `at`: the shortest slice that verify2 decodes as exactly it and a return."""
     for size in range(1, min(10, len(code) - at) + 1) if target == X86 else (4,):
         try:
-            decoded = verify2.decode(PROFILE2[target], code[at:at + size] + RETURN[target])
+            decoded = verify2.decode(PROFILE2[target], code[at:at + size] + RETURN[target], limits=limits)
         except ValueError:
             continue
         if len(decoded) == 2 and decoded[0].size == size:
@@ -87,7 +87,7 @@ def _register_form(target, code, at, limits=BOUNDED):
     raise ValueError("UnsupportedOpcode")
 
 
-def decode(target, code, limits=BOUNDED):
+def decode(target, code, limits):
     """Consume an entire admitted function, including its unique exact return."""
     _require(type(target) is str and target in PROFILE2, "UnsupportedTarget")
     limits = registered(limits)

@@ -87,8 +87,8 @@ class Specialization(unittest.TestCase):
                     env = dict(zip(special["inputs"], rest))
                     full = [values.get(n, env.get(n)) for n in original["inputs"]]
                     self.assertEqual(
-                        verify2.run_concrete(special["target"], special_code, rest, results=len(special["outputs"])),
-                        verify2.run_concrete(original["target"], code, full, results=len(original["outputs"])))
+                        verify2.run_concrete(special["target"], special_code, rest, results=len(special["outputs"]), limits=verify2.limits_for(special["schema"])),
+                        verify2.run_concrete(original["target"], code, full, results=len(original["outputs"]), limits=verify2.limits_for(original["schema"])))
 
     def test_fixing_every_input_gives_a_constant_kernel(self):
         problem, _ = kernel("add128-x86")
@@ -100,11 +100,11 @@ class Specialization(unittest.TestCase):
         special = json.loads((out / "problem.json").read_text())
         self.assertEqual(special["inputs"], [])
         self.assertEqual(special["outputs"], [["const", "0"], ["const", "17"]])
-        forms = [i.form() for i in verify2.decode(special["target"], (out / "kernel.bin").read_bytes())[:-1]]
+        forms = [i.form() for i in verify2.decode(special["target"], (out / "kernel.bin").read_bytes(), limits=verify2.limits_for(special["schema"]))[:-1]]
         # Only constant loads remain: the zero idiom and MOV with a 32-bit immediate (MOVABS for wider values).
         self.assertEqual(forms, [["xor", "rax", "rax"], ["mov", "rdx", 17]])
         self.assertEqual(verify2.check(special, (out / "kernel.bin").read_bytes(), timeout_ms=SOLVER_MS)["status"], "equivalent")
-        self.assertEqual(verify2.run_concrete(special["target"], (out / "kernel.bin").read_bytes(), [], results=2),
+        self.assertEqual(verify2.run_concrete(special["target"], (out / "kernel.bin").read_bytes(), [], results=2, limits=verify2.limits_for(special["schema"])),
                          [0, 17])
 
     def test_a_planted_wrong_constant_fold_is_caught_by_the_checker(self):
@@ -175,7 +175,7 @@ class Specialization(unittest.TestCase):
             with self.subTest(kernel=name):
                 result = specialize.specialize(problem, fixes, None, code, timeout_ms=SOLVER_MS)
                 self.assertEqual(result["status"], "specialized", result)
-                forms = [i.form() for i in verify2.decode(problem["target"], bytes.fromhex(result["code_hex"]))[:-1]]
+                forms = [i.form() for i in verify2.decode(problem["target"], bytes.fromhex(result["code_hex"]), limits=verify2.limits_for(problem["schema"]))[:-1]]
                 idioms = [form for form in forms if form[0] == "sbb"]
                 self.assertTrue(all(form[1] == form[2] for form in idioms), forms)
                 self.assertEqual(len(idioms), 1 if name.endswith("unsigned-x86") else 0, forms)
@@ -184,21 +184,21 @@ class Specialization(unittest.TestCase):
         # b_lo = 0: the low ADD becomes a copy that clears CF, so ADC becomes ADD and the moves disappear.
         problem, code = kernel("add128-x86")
         result = specialize.specialize(problem, ["b_lo=0"], None, code, timeout_ms=SOLVER_MS)
-        forms = [i.form() for i in verify2.decode(problem["target"], bytes.fromhex(result["code_hex"]))[:-1]]
+        forms = [i.form() for i in verify2.decode(problem["target"], bytes.fromhex(result["code_hex"]), limits=verify2.limits_for(problem["schema"]))[:-1]]
         self.assertEqual(result["status"], "specialized")
         self.assertNotIn("adc", [form[0] for form in forms])
         self.assertLess(len(forms), 4, forms)
         # x86 immediates: y = 1 in a saturating add needs no register for the constant.
         problem, code = kernel("saturating-add-x86")
         result = specialize.specialize(problem, ["y=1"], None, code, timeout_ms=SOLVER_MS)
-        forms = [i.form() for i in verify2.decode(problem["target"], bytes.fromhex(result["code_hex"]))[:-1]]
+        forms = [i.form() for i in verify2.decode(problem["target"], bytes.fromhex(result["code_hex"]), limits=verify2.limits_for(problem["schema"]))[:-1]]
         self.assertEqual(result["status"], "specialized")
         self.assertIn(["add", "rax", 1], forms)
         self.assertNotIn("imm", [form[0] for form in forms])
         # RV64I: both high words zero leaves the low sum and its carry.
         problem, code = kernel("add128-rv64i")
         result = specialize.specialize(problem, ["a_hi=0", "b_hi=0"], None, code, timeout_ms=SOLVER_MS)
-        forms = [i.form() for i in verify2.decode(problem["target"], bytes.fromhex(result["code_hex"]))[:-1]]
+        forms = [i.form() for i in verify2.decode(problem["target"], bytes.fromhex(result["code_hex"]), limits=verify2.limits_for(problem["schema"]))[:-1]]
         self.assertEqual([form[0] for form in forms], ["add", "sltu"])
 
     def test_a_rewrite_past_the_body_limit_is_refused_with_its_own_reason(self):

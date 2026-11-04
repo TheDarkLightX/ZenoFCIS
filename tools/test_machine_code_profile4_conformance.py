@@ -168,7 +168,7 @@ def stub():
 
 def model_run(alg, form, kind, code, registers, flags, words, buffer_address):
     """Run one form through verify4's semantics from a whole state; memory forms address the buffer."""
-    instructions = v.decode(X, code + b"\xc3")
+    instructions = v.decode(X, code + b"\xc3", limits=v.V4)
     accesses = {}
     registers = dict(registers)
     if kind in ("load", "store"):
@@ -317,7 +317,7 @@ class X86Profile4Conformance(unittest.TestCase):
         differing = [f for i, (f, _) in enumerate(self.forms) if gnu[symbols[f"t{i}"]:ends[i]] != self.code[i]]
         self.assertEqual(differing[:5], [])
         for (form, _), code in zip(self.forms, self.code):
-            self.assertEqual([i.form() for i in v.decode(X, code + b"\xc3")[:-1]], [form])
+            self.assertEqual([i.form() for i in v.decode(X, code + b"\xc3", limits=v.V4)[:-1]], [form])
 
     def test_hardware_matches_the_concrete_model(self):
         self.assertEqual(self.compare(self.concrete)[:5], [])
@@ -408,7 +408,7 @@ class DecoderAcceptance(unittest.TestCase):
                 if not mutant or mutant in accepted:
                     continue
                 try:
-                    decoded = v.decode(X, mutant + b"\xc3")[:-1]
+                    decoded = v.decode(X, mutant + b"\xc3", limits=v.V4)[:-1]
                 except ValueError:
                     continue
                 forms = [i.form() for i in decoded]
@@ -451,7 +451,7 @@ class Coverage(unittest.TestCase):
             for group, text, encoded, _ in rows:
                 data = bytes.fromhex(encoded) if target == X else int(encoded, 16).to_bytes(4, "little")
                 try:
-                    for ins in v.decode(target, data + v.RETURN[target])[:-1]:
+                    for ins in v.decode(target, data + v.RETURN[target], limits=v.V4)[:-1]:
                         seen.setdefault(ins.op, group)
                 except ValueError:
                     continue

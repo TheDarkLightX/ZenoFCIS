@@ -245,7 +245,7 @@ def _decode_rv64(code, body):
     raise ValueError("MissingTerminalReturn")
 
 
-def decode(target, code, limits=BOUNDED):
+def decode(target, code, limits):
     """Consume an entire admitted function, including its unique exact return."""
     _require(type(target) is str and target in REGISTERS, "UnsupportedTarget")
     limits = registered(limits)
@@ -400,7 +400,7 @@ def _rv_concrete(ins, r):
     r[a[0]] = value & MASK
 
 
-def execute(target, code, registers, flags=None, limits=BOUNDED):
+def execute(target, code, registers, flags=None, *, limits):
     """Concrete whole-state step: every admitted register and, for x86, every modelled entry flag.
 
     Returns the final registers and flags; a flag an instruction left undefined is None.
@@ -455,12 +455,12 @@ def entry_state(target, arguments, initial=None, flags=None):
     return registers, {name: flags.get(name, 0) for name in FLAGS}
 
 
-def run_concrete(target, code, arguments, initial=None, flags=None, results=1, limits=BOUNDED):
+def run_concrete(target, code, arguments, initial=None, flags=None, results=1, *, limits):
     """Concrete sample; omitted scratch registers and flags default to zero ONLY for this sample."""
     _require(type(results) is int and results in (1, 2), "ResultsMustBe1Or2")
     _require(type(target) is str and target in REGISTERS, "UnsupportedTarget")
     registers, entry_flags = entry_state(target, arguments, initial, flags)
-    final, _ = execute(target, code, registers, entry_flags, limits)
+    final, _ = execute(target, code, registers, entry_flags, limits=limits)
     return [final[name] for name in RESULTS[target][:results]]
 
 
@@ -710,7 +710,7 @@ def check(problem, code, timeout_ms=1000):
         e = [value(term).as_long() for term in expected]
         a = [value(term).as_long() for term in actual]
         replayed = run_concrete(target, code, [values[n] for n in names], entry,
-                                entry_flags if target == X86 else None, len(results), bounds)
+                                entry_flags if target == X86 else None, len(results), limits=bounds)
         if e != [_ast_concrete(output, values) for output in p["outputs"]] or a != replayed or e == a:
             return {"status": "inconclusive", "reason": "CounterexampleReplayMismatch", **details}
         witness = {"inputs": {k: str(v) for k, v in values.items()},

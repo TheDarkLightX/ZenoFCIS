@@ -56,7 +56,7 @@ def smt_point(target, raw, registers, flags=None):
     context = z3.Context()
     symbolic = {name: z3.BitVecVal(value, 64, context) for name, value in registers.items()}
     truth = {name: z3.BoolVal(bool(value), context) for name, value in (flags or {}).items()}
-    after, after_flags = v.machine_smt(z3, target, v.decode(target, code(raw)), symbolic, truth, context)
+    after, after_flags = v.machine_smt(z3, target, v.decode(target, code(raw), limits=v.BOUNDED), symbolic, truth, context)
     return ({name: z3.simplify(value).as_long() for name, value in after.items()},
             {name: None if value is None else int(z3.is_true(z3.simplify(value))) for name, value in after_flags.items()})
 
@@ -81,7 +81,7 @@ CARRY = [["add", i("x"), i("y")], ["ult", ["add", i("x"), i("y")], i("x")]]
 
 class Profile2VerifierTests(unittest.TestCase):
     def check(self, target, inputs, outputs, raw, grammar=None, bound=16):
-        grammar = grammar if grammar is not None else [i.form() for i in v.decode(target, code(raw))[:-1]]
+        grammar = grammar if grammar is not None else [i.form() for i in v.decode(target, code(raw), limits=v.BOUNDED)[:-1]]
         p = problem(target, inputs, outputs, grammar, bound)
         before = copy.deepcopy(p)
         answer = v.check(p, code(raw), timeout_ms=5000)
@@ -101,7 +101,7 @@ class Profile2VerifierTests(unittest.TestCase):
         arguments = [int(answer["inputs"][n]) for n in inputs]
         initial = {k: int(x) for k, x in answer["initial_registers"].items()}
         flags = answer.get("initial_flags")
-        self.assertEqual(v.run_concrete(target, code(raw), arguments, initial, flags, len(outputs)),
+        self.assertEqual(v.run_concrete(target, code(raw), arguments, initial, flags, len(outputs), limits=v.BOUNDED),
                          [int(x) for x in answer["actual"]])
         self.assertNotEqual(answer["expected"], answer["actual"])
         return answer
@@ -109,7 +109,7 @@ class Profile2VerifierTests(unittest.TestCase):
     def refused(self, target, cases):
         for raw in cases:
             with self.subTest(raw=raw), self.assertRaises(ValueError):
-                v.decode(target, code(raw))
+                v.decode(target, code(raw), limits=v.BOUNDED)
 
     def test_x86_128_bit_add_and_sub_carry_through_adc_and_sbb(self):
         answer = self.equivalent(X, WORDS4, ADD128, "4889f84801d04889f24811cac3")
@@ -120,7 +120,7 @@ class Profile2VerifierTests(unittest.TestCase):
         lost = self.counterexample(X, WORDS4, ADD128, "4889f84801d04889f24801cac3")
         self.assertEqual(lost["expected"][0], lost["actual"][0])
         self.assertEqual((int(lost["expected"][1]) - int(lost["actual"][1])) & MASK, 1)
-        self.assertEqual(v.run_concrete(X, code("4889f84801d04889f24811cac3"), [MASK, 0, 1, 0], results=2), [0, 1])
+        self.assertEqual(v.run_concrete(X, code("4889f84801d04889f24811cac3"), [MASK, 0, 1, 0], results=2, limits=v.BOUNDED), [0, 1])
 
     def test_x86_compare_and_select_min_max_and_their_swapped_mutants(self):
         self.equivalent(X, ["x", "y"], [UMIN], "4889f84839f7480f47c6c3")
@@ -138,14 +138,14 @@ class Profile2VerifierTests(unittest.TestCase):
         self.equivalent(X, ["x", "y"], [["eq", ["and", i("x"), i("y")], c(0)]], "4885f70f94c0480fb6c0c3")
         self.equivalent(X, ["x", "y"], [["slt", i("x"), i("y")]], "4839f70f9cc0480fb6c0c3")
         final, _ = v.execute(X, code("400f92c6410f92c0400f90c7c3"),
-                             dict.fromkeys(v.REGISTERS[X], MASK), {"cf": 0, "zf": 0, "sf": 0, "of": 1})
+                             dict.fromkeys(v.REGISTERS[X], MASK), {"cf": 0, "zf": 0, "sf": 0, "of": 1}, limits=v.BOUNDED)
         self.assertEqual((final["rsi"], final["r8"], final["rdi"]), (MASK - 255, MASK - 255, MASK - 254))
 
     def test_x86_entry_flags_are_universally_quantified(self):
         witness = self.counterexample(X, ["x", "y"], [["add", i("x"), i("y")]], "4889f84811f0c3")
         self.assertEqual(witness["initial_flags"]["cf"], 1)
         self.assertEqual(set(witness["initial_flags"]), {"cf", "zf", "sf", "of"})
-        self.assertEqual(v.run_concrete(X, code("4889f84811f0c3"), [2, 3], flags={"cf": 1}), [6])
+        self.assertEqual(v.run_concrete(X, code("4889f84811f0c3"), [2, 3], flags={"cf": 1}, limits=v.BOUNDED), [6])
 
     def test_x86_saturating_add_absolute_value_and_signed_saturation(self):
         self.equivalent(X, ["x", "y"], [SATURATING], "4889f84801f04819d24809d0c3")
@@ -157,7 +157,7 @@ class Profile2VerifierTests(unittest.TestCase):
         # mov rdx,rdi; sar rdx,63; movabs rcx,MAX; xor rdx,rcx; mov rax,rdi; add rax,rsi; cmovo rax,rdx
         self.equivalent(X, ["x", "y"], [signed],
                         "4889fa48c1fa3f48b9ffffffffffffff7f4831ca4889f84801f0480f40c2c3")
-        self.assertEqual(v.run_concrete(X, code("4889f848f7d8480f48c7c3"), [MIN]), [MIN])
+        self.assertEqual(v.run_concrete(X, code("4889f848f7d8480f48c7c3"), [MIN], limits=v.BOUNDED), [MIN])
 
     def test_x86_reading_a_flag_left_undefined_refuses(self):
         for raw, why in [("4889f8480fafc60f94c1c3", "ZF after IMUL"), ("4889f848c1e0020f90c1c3", "OF after SHL 2")]:
@@ -165,14 +165,14 @@ class Profile2VerifierTests(unittest.TestCase):
                 result = self.check(X, ["x", "y"], [["mul", i("x"), i("y")]], raw)
                 self.assertEqual((result["status"], result["reason"]), ("refused", "ReadsUndefinedFlag"))
                 with self.assertRaisesRegex(ValueError, "ReadsUndefinedFlag"):
-                    v.run_concrete(X, code(raw), [1, 2])
+                    v.run_concrete(X, code(raw), [1, 2], limits=v.BOUNDED)
         # IMUL defines OF, and a one-bit SHL defines OF as the result's top bit XOR CF.
         self.equivalent(X, ["x", "y"], [["mul", i("x"), i("y")]], "4889f8480fafc60f90c1c3")
         state = dict.fromkeys(v.REGISTERS[X], 0); state["rdi"] = MIN
-        final, flags = v.execute(X, code("4889f848d1e00f90c1c3"), state, dict.fromkeys(v.FLAGS, 0))
+        final, flags = v.execute(X, code("4889f848d1e00f90c1c3"), state, dict.fromkeys(v.FLAGS, 0), limits=v.BOUNDED)
         self.assertEqual((final["rax"], final["rcx"], flags), (0, 1, {"cf": 1, "zf": 1, "sf": 0, "of": 1}))
         final, flags = v.execute(X, code("48c1f900c3"), dict.fromkeys(v.REGISTERS[X], 5),
-                                 {"cf": 1, "zf": 0, "sf": 1, "of": 0})
+                                 {"cf": 1, "zf": 0, "sf": 1, "of": 0}, limits=v.BOUNDED)
         self.assertEqual((final["rcx"], flags), (5, {"cf": 1, "zf": 0, "sf": 1, "of": 0}))
 
     def test_x86_sign_flag_is_bit_63_of_the_result(self):
@@ -182,7 +182,7 @@ class Profile2VerifierTests(unittest.TestCase):
         for left, right, sign in ((MIN, 0, 1), (1 << 62, 0, 0), (MAX, 1, 1), (MASK, 1, 0), (3 << 62, 0, 1)):
             registers = state(X, rax=left, rcx=right)
             with self.subTest(left=hex(left), right=right):
-                self.assertEqual(v.execute(X, code(raw), registers, flags)[1]["sf"], sign)
+                self.assertEqual(v.execute(X, code(raw), registers, flags, limits=v.BOUNDED)[1]["sf"], sign)
                 self.assertEqual(smt_point(X, raw, registers, flags)[1]["sf"], sign)
 
     def test_x86_le_holds_on_equal_values_through_the_zero_flag(self):
@@ -192,7 +192,7 @@ class Profile2VerifierTests(unittest.TestCase):
         for value in (0, 5, MIN, MASK):
             registers = state(X, rdi=value, rsi=value, rax=1, rdx=2)
             with self.subTest(value=hex(value)):
-                final, after = v.execute(X, code(move), registers, flags)
+                final, after = v.execute(X, code(move), registers, flags, limits=v.BOUNDED)
                 self.assertEqual((final["rax"], after["zf"], after["sf"], after["of"]), (2, 1, 0, 0))
                 self.assertEqual(smt_point(X, move, registers, flags)[0]["rax"], 2)
         # cmp rdi, rsi; setle al; movzx rax, al computes x <= y, equal values included.
@@ -241,7 +241,7 @@ class Profile2VerifierTests(unittest.TestCase):
                                    ("4881ff18fcffffc3", MAX, {"cf": 1, "zf": 0, "sf": 1, "of": 1})]:
             with self.subTest(raw=raw, rdi=rdi):
                 registers = state(X, rdi=rdi)
-                final, flags = v.execute(X, code(raw), registers, dict.fromkeys(v.FLAGS, 0))
+                final, flags = v.execute(X, code(raw), registers, dict.fromkeys(v.FLAGS, 0), limits=v.BOUNDED)
                 self.assertEqual((final, flags), (registers, expected))
                 self.assertEqual(smt_point(X, raw, registers, dict.fromkeys(v.FLAGS, 0)), (registers, expected))
 
@@ -253,7 +253,7 @@ class Profile2VerifierTests(unittest.TestCase):
                             ("4c83c005c3", "UnusedRexBits"), ("4905e8030000c3", "UnusedRexBits"),
                             ("48830005c3", "MemoryOperandRefused"), ("4883c0c3", "MissingTerminalReturn")]:
             with self.subTest(raw=raw), self.assertRaisesRegex(ValueError, reason):
-                v.decode(X, code(raw))
+                v.decode(X, code(raw), limits=v.BOUNDED)
         for form in (["add", "rax", 1 << 31], ["add", "rax", -(1 << 31) - 1], ["sbb", "rax", 1 << 31],
                      ["mov", "rax", 1 << 31], ["mov", "rax", -(1 << 31) - 1], ["mov", "rax", "5"],
                      ["test", "rax", 1], ["add", "rbx", 1]):
@@ -283,7 +283,7 @@ class Profile2VerifierTests(unittest.TestCase):
                  (state(X, r9=MAX), {"cf": 0, "zf": 0, "sf": 0, "of": 1}))]:
             with self.subTest(raw=raw):
                 carry = dict.fromkeys(v.FLAGS, 0) | {"cf": 1}
-                self.assertEqual(v.execute(X, code(raw), registers, carry), expected)
+                self.assertEqual(v.execute(X, code(raw), registers, carry, limits=v.BOUNDED), expected)
                 self.assertEqual(smt_point(X, raw, registers, carry), expected)
 
     def test_x86_mov_imm32_sign_extends_and_refuses_other_encodings(self):
@@ -292,16 +292,16 @@ class Profile2VerifierTests(unittest.TestCase):
         self.counterexample(X, ["x"], [c(0xFFFFFFFF)], "48c7c0ffffffffc3")
         # mov r11,0x7fffffff; mov rax,r11; mov rdx,-2^31.
         self.equivalent(X, [], [c(0x7FFFFFFF), c(MASK + 1 - (1 << 31))], "49c7c3ffffff7f4c89d848c7c200000080c3")
-        self.assertEqual(v.decode(X, code("48c7c005000000c3"))[0].form(), ["mov", "rax", 5])
+        self.assertEqual(v.decode(X, code("48c7c005000000c3"), limits=v.BOUNDED)[0].form(), ["mov", "rax", 5])
         # MOV flags are unchanged: the entry carry survives.
-        self.assertEqual(v.execute(X, code("48c7c005000000c3"), state(X), dict.fromkeys(v.FLAGS, 1)),
+        self.assertEqual(v.execute(X, code("48c7c005000000c3"), state(X), dict.fromkeys(v.FLAGS, 1), limits=v.BOUNDED),
                          (state(X, rax=5), dict.fromkeys(v.FLAGS, 1)))
         for raw, reason in [("48c7c805000000c3", "UnsupportedMovImmediate"), ("48c70005000000c3", "MemoryOperandRefused"),
                             ("c7c005000000c3", "UnsupportedPrefixOrOpcode"), ("40c7c005000000c3", "UnsupportedPrefixOrOpcode"),
                             ("b805000000c3", "UnsupportedPrefixOrOpcode"), ("4cc7c005000000c3", "UnusedRexBits"),
                             ("4ac7c005000000c3", "UnusedRexBits"), ("48c7c0050000c3", "MissingTerminalReturn")]:
             with self.subTest(raw=raw), self.assertRaisesRegex(ValueError, reason):
-                v.decode(X, code(raw))
+                v.decode(X, code(raw), limits=v.BOUNDED)
 
     def test_rv_comparisons_immediates_and_arithmetic_shifts(self):
         ret = RET_R
@@ -316,7 +316,7 @@ class Profile2VerifierTests(unittest.TestCase):
         self.equivalent(R, ["x", "y"], [["ashr", i("x"), 7]],
                         itype(7, "a1", "zero", 0) + rtype(0x20, "a0", "a0", "a1", 5) + ret)
         sra = code(rtype(0x20, "a0", "a0", "a1", 5) + ret)
-        self.assertEqual(v.run_concrete(R, sra, [MIN, 64 + 1]), [MIN | (MIN >> 1)])
+        self.assertEqual(v.run_concrete(R, sra, [MIN, 64 + 1], limits=v.BOUNDED), [MIN | (MIN >> 1)])
         self.counterexample(R, ["x"], [["lshr", i("x"), 1]], itype((0x10 << 6) | 1, "a0", "a0", 5) + ret)
 
     def test_rv_sra_uses_six_count_bits_on_negative_values(self):
@@ -326,7 +326,7 @@ class Profile2VerifierTests(unittest.TestCase):
         for count in (32, 40, 63, 64 + 40):
             expected = (signed(value) >> (count & 63)) & MASK
             with self.subTest(count=count):
-                self.assertEqual(v.run_concrete(R, code(raw), [value, count]), [expected])
+                self.assertEqual(v.run_concrete(R, code(raw), [value, count], limits=v.BOUNDED), [expected])
                 self.assertEqual(smt_point(R, raw, state(R, a0=value, a1=count))[0]["a0"], expected)
 
     def test_rv_two_results_and_abs_without_branches(self):
@@ -396,13 +396,13 @@ class Profile2VerifierTests(unittest.TestCase):
                                           ([0], {"rax": True}, None), ([0], None, {"pf": 1}), ([0], None, {"cf": 2}),
                                           ([0], None, {"cf": True})]:
             with self.subTest(arguments=arguments, initial=initial, flags=flags), self.assertRaises(ValueError):
-                v.run_concrete(X, code("c3"), arguments, initial, flags)
+                v.run_concrete(X, code("c3"), arguments, initial, flags, limits=v.BOUNDED)
         # A constant problem has no arguments; every argument register is then scratch.
-        self.assertEqual(v.run_concrete(X, code("c3"), [], {"rax": 5}), [5])
+        self.assertEqual(v.run_concrete(X, code("c3"), [], {"rax": 5}, limits=v.BOUNDED), [5])
         with self.assertRaises(ValueError):
-            v.run_concrete(R, code(RET_R), [0], None, {"cf": 0})
+            v.run_concrete(R, code(RET_R), [0], None, {"cf": 0}, limits=v.BOUNDED)
         with self.assertRaises(ValueError):
-            v.run_concrete(X, code("c3"), [0], results=3)
+            v.run_concrete(X, code("c3"), [0], results=3, limits=v.BOUNDED)
 
     def test_solver_absent_unknown_and_replay_mismatch_are_never_equivalent(self):
         p = problem(R, ["x"], [i("x")], [], 0)

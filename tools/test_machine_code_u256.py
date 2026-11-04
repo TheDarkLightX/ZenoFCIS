@@ -15,6 +15,7 @@ import unittest
 
 import z3
 
+from machine_code import model as profile_model
 from machine_code import library, profile3, targets, verify2, verify3
 from machine_qualification import abi
 
@@ -92,15 +93,15 @@ class U256Kernels(unittest.TestCase):
 
     def test_dropped_carry_and_unsigned_flag_are_refuted(self):
         add, slt = entry("u256-add-x86"), entry("u256-slt-x86")
-        body = [ins.form() for ins in verify3.decode(verify3.X86, bytes.fromhex(add["code_hex"]))[:-1]]
+        body = [ins.form() for ins in verify3.decode(verify3.X86, bytes.fromhex(add["code_hex"]), limits=verify3.BOUNDED)[:-1]]
         body[6] = ["add", "rax", "rcx"]  # limb 1 without the carry
         problem = dict(add["problem"], grammar=add["problem"]["grammar"] + [["add", "rax", "rcx"]])
-        result = verify3.check(problem, targets.encode_program(verify3.X86, body), timeout_ms=10_000)
+        result = verify3.check(problem, targets.encode_program(verify3.X86, body, limits=profile_model.BOUNDED_LIMITS), timeout_ms=10_000)
         self.assertEqual(result["status"], "counterexample")
-        body = [ins.form() for ins in verify3.decode(verify3.X86, bytes.fromhex(slt["code_hex"]))[:-1]]
+        body = [ins.form() for ins in verify3.decode(verify3.X86, bytes.fromhex(slt["code_hex"]), limits=verify3.BOUNDED)[:-1]]
         body[-2] = ["setb", "rcx"]  # unsigned less instead of signed
         problem = dict(slt["problem"], grammar=slt["problem"]["grammar"] + [["setb", "rcx"]])
-        result = verify3.check(problem, targets.encode_program(verify3.X86, body), timeout_ms=10_000)
+        result = verify3.check(problem, targets.encode_program(verify3.X86, body, limits=profile_model.BOUNDED_LIMITS), timeout_ms=10_000)
         self.assertEqual(result["status"], "counterexample")
 
     @unittest.skipUnless(NATIVE, "actual Linux x86-64 host with gcc required")
