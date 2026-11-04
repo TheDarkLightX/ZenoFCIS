@@ -493,6 +493,8 @@ def _packed_seeds(problem):
             return None
         participating.update(v for v in operands if type(v) is str and v in verify2.REGISTERS[target])
     names = sorted(participating)
+    if -(-(1 << len(names)) // 64) > len(_seeds(problem)):
+        return None  # packing would need more examples than the default seeds, and each one widens every query
     examples = []
     for start in range(0, 1 << len(names), 64):
         words = {name: sum((((start + lane) >> bit) & 1) << lane

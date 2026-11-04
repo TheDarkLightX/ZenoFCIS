@@ -10,7 +10,10 @@ embedded in ZenoFCIS values.
   transfers, packed Boolean examples for lane-wise register palettes, and a checked zero-state cost bound.
   Replay keeps the original encoding for records without the field and recomputes the new exclusions.
   Tests compare both encodings with unpruned enumeration on small x86 and RV64 palettes, including mixed byte
-  sizes, scratch dependencies and flag reads.
+  sizes, scratch dependencies and flag reads. Registered before it was built, it proved S9 minimal (nothing below
+  20 bytes) in 3.9 s and S10 and the 105-form comparator step in 16.6 and 16.3 s on one process, all replayed;
+  the comparator's length 4 had stayed undecided for 1,800 s with encoding 1. The zero-state bound uses each
+  problem profile's own semantics, and packing is used only when it needs no more examples than the default seeds.
 - Machine-code `statesearch` proves that nothing cheaper exists by exhausting machine states on examples instead
   of instruction strings (profile-2 palettes that read no flag), and races as a fourth method; its exhausted record
   at the best cost is a `state` proof that `portfolio-replay` re-establishes by exploring again. It settled the x86

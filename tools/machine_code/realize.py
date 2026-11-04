@@ -26,7 +26,7 @@ import os
 import time
 
 from . import profile2, profile3
-from .model import (SCHEMA as SCHEMA1, canonical, digest, family, integer, is_v4, limits,
+from .model import (SCHEMA as SCHEMA1, canonical, digest, evaluate as model_evaluate, family, integer, is_v4, limits,
                     positive, read_json)
 from .targets import encode_instruction, encode_program
 
@@ -402,8 +402,10 @@ def _zero_exclusions(problem, bound):
     decoded = [verify2.decode(target, encode_program(problem["target"], [f]))[0] for f in problem["grammar"]]
     if any(verify2.flag_effects(ins)[0] for ins in decoded):
         return []
-    outputs = problem["outputs"] if family(problem) == profile2.SCHEMA else [problem["expression"]]
-    if not any(profile2.evaluate(output, dict.fromkeys(problem["inputs"], 0)) for output in outputs):
+    # Each profile's own specification semantics, at the all-zero inputs.
+    at_zero = ([profile2.evaluate(output, dict.fromkeys(problem["inputs"], 0)) for output in problem["outputs"]]
+               if family(problem) == profile2.SCHEMA else [model_evaluate(problem["expression"], 0, 0)])
+    if not any(at_zero):
         return []
     outside = []
     for i, ins in enumerate(decoded):

@@ -337,17 +337,23 @@ undefined-flag admission are retained. These profiles never observe final flags.
 For register palettes consisting of bitwise AND, OR, XOR and moves with register
 or uniform constant operands, the initial examples pack all Boolean assignments
 to participating input, scratch and result registers into 64-bit lanes. Other
-palettes keep the existing examples. These are concrete admissible entry states:
+palettes keep the existing examples, and so does a palette whose packing would need more examples than the default
+seeds. These are concrete admissible entry states:
 unsat on them excludes every program regardless of the whitelist, and a
 satisfying program still needs the independent checker.
 
 On register palettes that read no flag, a nonzero specification result at the
-all-zero entry state needs at least one form that does not preserve the zero
+all-zero entry state (evaluated with the problem profile's own specification semantics) needs at least one form that does not preserve the zero
 register file. Each form is classified with the checker's concrete single step.
 Length 0 is excluded; for the byte objective, if no such form exists, every
 length is excluded. Otherwise, a length k is excluded when the return plus the cheapest such
 form plus k-1 cheapest forms costs at least the strict bound. This adds no
 positive-length instruction-cost restriction.
+
+Encoding 2 was registered with a prediction before it was built (design round 1, D2) and passed it on one process:
+S9 unrealizable below 20 bytes in 3.9 s (limit 60 s), S10 below 23 bytes in 16.6 s and the comparator step below 5
+instructions in 16.3 s (limit 180 s each), every record replayed. With encoding 1 the comparator step's length 4 had
+stayed undecided for 1,800 s as one query. The zero-state bound excluded S9's length 6 and S10's length 7.
 `excluded_by_cost` includes these exclusions, and `excluded_by_zero_state` lists
 them separately. Replay recomputes both from the problem. Empty-palette handling
 and the footprint rules' obligation to cover every cheaper length still apply.
