@@ -6,6 +6,9 @@ assessment describes what exists. Nothing in the design is implemented. The
 design records what a qualified bridge must prove, assume and refuse before a
 release can claim it.
 
+The route table also records additive adapters present in this checkout.
+Quoted command observations retain their original source pin.
+
 ## The user story
 
 An owner writes a small workflow in ZAL: a refund request that a desk approves,
@@ -48,7 +51,8 @@ emitter. A missing, repeated or altered row fails the test.
 | `zal/typed-fsm/1` | None. `run.py lower` refuses with "The lower command does not support zal/typed-fsm/1 sources", observed on `examples/relay_typed.zal`. | The [typed machine](EFFECTS.md#typed-machines) elaborates to a profile-2 machine for checking only. |
 | `zal/effects/1` | Lowered to the shell's effect-port record, byte for byte. | It describes shell ports such as Commit and ReadState, not the messages an application sends. |
 | Temporal properties (`next`, `within`, eventuality, until, fairness) | Refused by name. On `examples/withdrawal2.zal` the refusal is "unsupported lowering: temporal property never_freezes". | No monitor or history variable is introduced. |
-| Observation contracts, the finite library, notation, ontology, relational and category profiles, abstraction ladders | None. | Analysis and explanation. A classification certifies no behavior and no application. |
+| Restricted finite semantic-library reservation tables | `semantic_library.admit` emits and checks a profile-1 model that can use `factory.lower`. | Complete deterministic tables only; the adapter reports native FCIS qualification as not performed. |
+| Observation contracts, general library entries, notation, ontology, relational and category profiles, abstraction ladders | No general application route. | Analysis and explanation. Temporal ladder lowering emits inert claims, separately from applications. A classification certifies no behavior and no application. |
 
 In the review workspace used for this assessment, which held a finite
 profile-1 model, a `zal_trace` step reported class, successor, reason and rule,
@@ -89,8 +93,9 @@ The application side needs no new delivery machinery for a first bridge.
 ### What is missing
 
 - **F27-05: general meaning.**
-  - Only finite profiles 1 to 3 have a lowering, and native app admission covers
-    `/2` only.
+  - Finite profiles 1 to 3 have contract lowering; the restricted reservation
+    adapter can first produce a profile-1 model. Native provenance admission
+    for explicit app-binding bundles covers `/2` only.
   - The typed profile has no lowering, although each typed variable has at most
     64 finite values, and each value could be declared as a contract variant.
   - The analysis representations have no route and no recorded route status,
@@ -345,8 +350,10 @@ The order of work is:
 4. **Observation contracts.** Use them as review evidence attached to a
    bridged model, never as an application route of their own.
 
-Temporal properties stay refused until a monitor design states its own
-meaning.
+Safety properties `always(P)` and `never(P)` already lower when P is a step
+formula and the goal holds on every admissible step. Other temporal properties
+stay refused by the application lowerer until a monitor design states its own
+meaning; see [lowering](LOWERING.md#safety-properties).
 
 ## Next steps and required evidence
 

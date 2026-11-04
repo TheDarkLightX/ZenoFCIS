@@ -37,6 +37,29 @@ that choice in its versioned profile. It must not silently inherit precedence.
 `crates/zeno-fcis-cli/contract-app/tests/decisions.rs` tests each independent
 decision example against the real Authority, genesis and a persistent journey.
 
+## Current profile routes
+
+The inspection table above is historical. The current checkout has several
+separate ZAL profiles; a limit of one profile is not a limit of ZAL as a whole.
+Description, checking and executable lowering are separate operations:
+
+| Profile or adapter | Description and checker | Lowering or generation |
+| --- | --- | --- |
+| `zal/finite-fsm/1` | Boolean control machines; `behavior.check` checks determinism and finite safety. | `run.py export` or `lower` emits a contract and independent reference examples. |
+| `zal/finite-fsm/2` | Bounded variables and inputs, transition requirements, supported temporal properties, fairness and finite games; `behavior2.check` checks their declared finite semantics. | `factory.lower_machine` emits contract cases and laws. Eligible `always(P)` and `never(P)` properties lower; other temporal properties and fairness refuse. Games have a separate `export-game` route. |
+| `zal/finite-fsm/3` | Opt-in third numeric input and chained bounded add/sub terms, in `behavior2.py`. | Pure contract export exists. The native provenance gate for `zal/app-binding/1` bundles still admits profile 2 only; see the [app profile](../integrations/zal/APP_PROFILE.md). |
+| `zal/finite-types/1` and `zal/typed-fsm/1` | `adt.py` admits nonrecursive finite types. `typed2.py` enumerates typed values and checks the elaborated profile-2 machine. | Types support the typed-machine and effects profiles. The file CLI does not export typed machines as applications. |
+| `zal/effects/1` | `effects.check` checks typed ports, answer frames, capabilities, footprints, law references and V2 mappings. It describes I/O interfaces; law bodies remain handler obligations. | `run.py lower` emits canonical `zeno-fcis/shell-effects/1` registry bytes. It does not generate handler implementations or application sends. |
+| `zal/ladder/0` and `zal/ladder-temporal/1` | `ladder.py` parses and renders first-order or temporal formulas under explicit theories. Fixture evaluation is separate from machine reachability. | `temporal_lowering.py` emits supported inert native claims, retaining model and observation obligations; this is separate from application lowering. |
+| Explicit app binding | `app_profile.py` binds each observation to command intent or server context, with labels, units and exact model revision. | Emits contract files, UI metadata, retained sources and correspondence fixtures. Host authentication and actual generated execution remain separate checks. |
+| Finite semantic library | `semantic_library.admit` checks complete deterministic reservation tables against a profile-1 model. | That restricted model can use `factory.lower`; the adapter reports native FCIS qualification as not performed. It is not general library-to-app compilation. |
+| `zal/word-kernel/1` and `/2` | `word_kernel.py` and `word_kernel2.py` describe modular-word kernels and bind them to the independent machine-code checkers. | Source-bound proposal, emission and replay routes target x86-64 and RV64I kernels; see [machine-code synthesis](MACHINE_CODE_SYNTHESIS_27.md). |
+
+The [types and effects guide](zal/EFFECTS.md), [lowering guide](zal/LOWERING.md)
+and [application bridge assessment](zal/APPLICATION_BRIDGE.md) give the route
+boundaries. None of these checks authenticates an external observation or
+grants publication authority.
+
 ## Later releases
 
 This inspection predates the public V2.2 and V2.3 release candidates. They add,
@@ -48,7 +71,7 @@ this map does not re-inspect them.
 
 ## Additive prototype implemented for review
 
-`integrations/zal/` contains a standard-library Python research prototype,
+`integrations/zal/` contains a Python research authoring layer,
 outside the verified core and root Cargo manifest. `behavior.py` parses two
 deterministic surfaces into one bounded, owned typed model; `workflow.py`
 separates proposals, evidence and human agreement. `shared.py`, `terminal.py`
@@ -114,20 +137,22 @@ fairness, with fair lasso counterexamples. `behavior2.py:check`, `:explain`,
 `:trace_properties` and `:semantic_diff` are deterministic and use no
 language model. `run.py` selects the profile by its header. `factory.py`
 lowers variables, inputs, invariants and requirements to state and context
-fields, cases and laws over the admissible reference domain; temporal
-properties and fairness refuse as unsupported lowering.
+fields, cases and laws over the admissible reference domain. Safety properties
+`always(P)` and `never(P)` lower when their step goals also hold on every
+admissible step, including unreachable pre-states. Other temporal properties
+and fairness refuse as unsupported lowering; see [lowering](zal/LOWERING.md).
 `oracles/temporal_oracle.py` compares machine verdicts with brute-force lassos
 and finite words; `check_behavior2.py planted` runs nine planted defects.
 
 The 2.6 checker identity `zal/checker/3` hashes one source closure for all
-three packages: `behavior.py`, `behavior2.py`, `workflow.py`, `factory.py`,
+three packages: `behavior.py`, `behavior2.py`, `symmetry2.py`, `workflow.py`, `factory.py`,
 `shared.py`, `terminal.py`, `mcp.py`, `workspace.py`, `server.py` and
 `workspace.html`; the explanation and ladder tool modules `explain.py`,
 `explain2.py`, `constructs.py`, `ladder_tools.py`, `ladder.py`, `ladder_en.json` and
 `temporal_lowering.py`; the withdrawal pilot's `withdrawal_pilot.py`,
 `withdrawal_pilot.lean` and `withdrawal_pilot_refutation.lean`; and the finite
 types, typed-machine and effects modules `adt.py`, `typed2.py`, `effects.py` and
-`effects_guide.py`. Changing any of them changes the identity and makes earlier
+`effects_guide.py`, `diagnostics.py` and `run.py`. Changing any of them changes the identity and makes earlier
 evidence stale.
 
 The factory-qualified subset requires at least two states to satisfy the
