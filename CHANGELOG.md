@@ -59,7 +59,7 @@ embedded in ZenoFCIS values.
   at the best cost is a `state` proof that `portfolio-replay` re-establishes by exploring again. It settled the x86
   byte reversal (below 54 bytes, 0.5 s) and packed 16-bit subtraction (below 41 bytes, 26 s), which `realize` had
   left undecided after 1,800 s. Proposed by an independent designer and measured against a registered prediction.
-  A layer past 2,000,000 states stops a search inconclusive; `statesearch --replay` without `--max-states` explores
+  A layer past `STATE_LIMIT` states (2,000,000 by default) stops a search inconclusive; `statesearch --replay` without `--max-states` explores
   up to the record's own largest layer (it had defaulted to 250,000). Replay of a state record, directly or in a
   proof, first checks every field and that each example is an entry state of the target, so a malformed record
   fails instead of raising or, in a proof without a deadline, passing as unsettled; a completed layer that differs
@@ -72,7 +72,7 @@ embedded in ZenoFCIS values.
 - The machine-code portfolio's race is search, stochastic search, `realize` and the state search. Split search left it: in a held-out
   study of 14 problems (42 runs) it was never the only finder of a best program nor the source of a proof before the
   race ended (full removal comparisons were not run); the `split-search` command remains. `realize` asks a length
-  whose query ran out of solver time again with twice the time; the instruction objective skips settled lengths and
+  whose query ran out of solver time again with `SOLVER_GROWTH` times the time (2 by default); the instruction objective skips settled lengths and
   the byte objective retried a whole bounded record (it now retries only the open boxes). Each worker reports its checked programs, its `realize` records
   and its summary as length-prefixed JSON frames on its own pipe, which the race reads without ever blocking (an
   incomplete frame at end of file is listed in `interrupted`); the file polling is gone. Each race worker
@@ -82,7 +82,7 @@ embedded in ZenoFCIS values.
   review). A worker that outlives its stop gets SIGTERM, then SIGKILL, to its whole group, and one finalization
   rule, on every path, attempts SIGKILL on every original group, also of a worker that has exited, before any worker
   is reaped, reports a denied signal after every worker's cleanup has been attempted, and reaps only confirmed exits
-  (a process that left its group is not reached, and SIGKILL can stay pending); a worker not exited 5 s after SIGKILL is listed in
+  (a process that left its group is not reached, and SIGKILL can stay pending); a worker not exited `REAP_MS` (5,000 ms by default) after SIGKILL is listed in
   `unreaped`, and nothing joins it at interpreter exit (Python's `multiprocessing` would have).
   A checked program cheaper than an assembled proof withdraws it (`contradicted`). Workers start inside the race's
   shutdown guard. `found` carries the session's verdict, the worker's time

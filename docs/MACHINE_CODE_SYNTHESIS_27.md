@@ -2290,14 +2290,14 @@ not guaranteed gone. Any worker that did not report done, whether it died,
 was terminated, was interrupted or never got there, is named in `truncated`, and `reports` is then `truncated`
 instead of `complete`; its last reports may be lost, but waiting for them never blocks the race. For the instruction
 objective `realize` asks one length at a time from zero upward, only below the best cost known when it picks the
-length; a length whose query ran out of solver time is asked again in the next round with twice the time. For the
+length; a length whose query ran out of solver time is asked again in the next round with `SOLVER_GROWTH` times the time (2 by default). For the
 byte objective it asks below the best byte count, first looking for a program of its own when there is none, and
-retries only its remaining open boxes with more time. The doubling bounds the solver time allowed per query (query construction and checking are
-extra). Which lengths `realize` asks never changes what a proof needs. A proof
+retries only its remaining open boxes with more time. With the default factor 2, a query's retry allowances sum to less than twice its last allowance;
+total time also includes query construction and checking, and assumes host operations return. Which lengths `realize` asks never changes what a proof needs. A proof
 may combine `realize`'s unrealizable lengths with a program another method found. The run ends around the deadline
 or at a proof. The race never waits on a partial report or on anything a worker holds, and it checks a reported program
 only when it handles it before its deadline; one handled later is recorded in `found` as unchecked. Past the deadline it finishes the check
-in progress, reads the reports already sent, stops the workers (a worker that has not exited 5 s after SIGKILL, as a process in
+in progress, reads the reports already sent, stops the workers (a worker that has not exited `REAP_MS` after SIGKILL, 5,000 ms by default, as a process in
 uninterruptible kernel I/O may not have, is listed in `unreaped`) and reads its own session; stopping and closing
 run even if handling a report fails. A worker subprocess is never joined at interpreter exit. Local file I/O,
 starting the worker processes and the solver's own internals are trusted to return, so give unattended runs an outer
