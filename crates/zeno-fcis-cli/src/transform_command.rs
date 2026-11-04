@@ -23,14 +23,17 @@ mod certificates;
 pub(super) enum Command {
     /// Discover the three reviewed ordered macro bodies in supplied programs.
     Discover {
-        /// Canonical development programs; repeated, at most sixteen.
+        /// Canonical development programs; repeat this option for each path.
         #[arg(long = "program", required = true)]
         programs: Vec<PathBuf>,
         /// Create this new directory with checked packages, originals and receipts.
         #[arg(long)]
         out: PathBuf,
-        /// Deterministic opcode/operand work ceiling.
-        #[arg(long, default_value_t = zeno_fcis_program_search::macros::MAX_WORK)]
+        /// Maximum programs retained for discovery; independent package bounds still apply.
+        #[arg(long, default_value_t = std::num::NonZeroUsize::new(zeno_fcis_program_search::macros::DEFAULT_MAX_PROGRAMS).unwrap())]
+        max_programs: std::num::NonZeroUsize,
+        /// Deterministic opcode/operand work ceiling; exhaustion produces no packages.
+        #[arg(long, default_value_t = zeno_fcis_program_search::macros::DEFAULT_MAX_WORK, value_parser = clap::value_parser!(u64).range(1..))]
         work_units: u64,
     },
     /// Independently check complete certificates for every regenerated symbolic piece.
@@ -159,8 +162,9 @@ pub(super) fn run(command: Command) -> u8 {
         Command::Discover {
             programs,
             out,
+            max_programs,
             work_units,
-        } => macro_discover(&programs, &out, work_units),
+        } => macro_discover(&programs, &out, work_units, max_programs.get()),
         Command::CheckCertificates {
             original,
             candidate,
@@ -1027,12 +1031,14 @@ mod terminal_io_tests {
         std::fs::remove_dir_all(directory).unwrap_or_else(|error| panic!("{error:?}"));
     }
 }
-fn macro_discover(programs: &[PathBuf], out: &Path, work: u64) -> (u8, Value) {
+fn macro_discover(programs: &[PathBuf], out: &Path, work: u64, max_programs: usize) -> (u8, Value) {
     use crate::transform_macros as macros;
     use std::io::Write;
     use zeno_fcis_program_search::macros as search;
     if programs.is_empty()
-        || programs.len() > search::MAX_PROGRAMS
+        || max_programs == 0
+        || work == 0
+        || programs.len() > max_programs
         || out.symlink_metadata().is_ok()
     {
         return result(
@@ -1069,7 +1075,7 @@ fn macro_discover(programs: &[PathBuf], out: &Path, work: u64) -> (u8, Value) {
         .iter()
         .map(|bytes| (bytes.as_slice(), transform::sha256_hex(bytes)))
         .collect::<Vec<_>>();
-    let discovery = match search::discover(&sources, work) {
+    let discovery = match search::discover_with_program_limit(&sources, work, max_programs) {
         Ok(d) => d,
         Err(e) => {
             return result(

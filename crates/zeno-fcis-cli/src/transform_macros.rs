@@ -12,13 +12,15 @@ use zeno_fcis_synthesis::finite::{
 pub(crate) const SCHEMA: &str = "zeno-fcis/checked-macros/1";
 pub(crate) const RECEIPT_SCHEMA: &str = "zeno-fcis/macro-receipt/1";
 pub(crate) const CHECKER: &str = "zeno-fcis/exact-macro-check/1";
-/// Enough for a package and its per-instruction mapping, identities and witnesses.
+/// Existing macro-receipt/1 envelope. Both creation and replay refuse larger
+/// bytes; the factor is an admission policy, not a proven size bound for every
+/// otherwise valid package. Raising it requires a reviewed format change.
 pub(crate) const RECEIPT_BYTES: usize = 4 * MAX_BYTES;
-/// Bound parser stack before serde builds any tree.
+/// Existing checked-macros/1 JSON depth envelope, checked before serde allocation.
 const PARSER_DEPTH: usize = 16;
-/// Bound JSON tree allocations independently of source bytes.
+/// Existing checked-macros/1 token envelope, independent of source bytes.
 const PARSER_TOKENS: usize = 8192;
-/// Keep names suitable for a one-line display and deterministic artifact names.
+/// Existing checked-macros/1 ASCII name envelope; entry definitions appear in receipts.
 const NAME_BYTES: usize = 80;
 
 /// Preflight counts every punctuation, string and scalar token. JSON numbers
@@ -174,7 +176,7 @@ fn integer(v: &Value) -> Result<i128, Refusal> {
 }
 fn digest(v: &Value) -> Result<String, Refusal> {
     let s = string(v)?;
-    if s.len() != 64
+    if s.len() != SHA256_HEX_CHARS
         || !s
             .bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))

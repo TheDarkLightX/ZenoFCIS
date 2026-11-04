@@ -7,24 +7,30 @@ use super::{Domain, Op, PROFILE, Program, V2Resource, v2_zero_limits};
 use alloc::{string::String, vec::Vec};
 use zeno_fcis_codec::CanonicalEncode;
 
-/// A package must fit the canonical program admission envelope.
+// These are the existing ordered-macro-expander/1 admission bounds. They
+// enter receipt bounds, source mappings and replay identity. Raising them is
+// a reviewed profile change, not a discovery cost adjustment. No optimum is
+// claimed for the small format choices below.
+/// Version-1 canonical program and package envelope, shared with CLI intake.
 pub const MAX_BYTES: usize = 64 * 1024;
 /// Match profile 1's graph ceiling, including charged constants and Inputs.
-pub const MAX_NODES: usize = 256;
+pub const MAX_NODES: usize = super::MAX_NODES;
 /// Match profile 1's ABI, not the larger profiles.
-pub const MAX_INPUTS: usize = 32;
+pub const MAX_INPUTS: usize = 2 * super::MAX_FIELDS;
 /// Match profile 1's complete output tuple.
-pub const MAX_OUTPUTS: usize = 16;
-/// Small, reviewable libraries; nesting is absent from the body grammar.
+pub const MAX_OUTPUTS: usize = super::MAX_FIELDS;
+/// Version-1 library admission: eight entries; nesting is absent from the grammar.
 pub const MAX_ENTRIES: usize = 8;
-/// Bound parameter substitution and each call's result map.
+/// Version-1 parameter/result arity: four slots in each call's port/range map.
 pub const MAX_PORTS: usize = 4;
-/// A useful definition replaces at least two charged instructions.
+/// Version-1 definitions replace at least two charged instructions; a one-node body saves none.
 pub const MIN_BODY: usize = 2;
-/// Bound straight-line template work independently of the caller.
+/// Version-1 body envelope: eight nodes, also reflected in receipt template-map slots.
 pub const MAX_BODY: usize = 8;
-/// Keep successful diagnostics small; witnesses are not equivalence proofs.
+/// Version-1 witness envelope: four successful observations recorded in entry receipts.
 pub const MAX_WITNESSES: usize = 4;
+/// Two hexadecimal characters per SHA-256 digest byte, independent of scalar word widths.
+pub const SHA256_HEX_CHARS: usize = 2 * zeno_fcis_codec::Hash32::ZERO.as_bytes().len();
 /// Version of the structural checker and expansion rules.
 pub const EXPANDER: &str = "zeno-fcis/ordered-macro-expander/1";
 /// Exact source binding, separate from unchanged scalar evaluator identities.
@@ -375,7 +381,7 @@ pub fn check_entry(e: &Entry) -> Result<Vec<Witness>, Refusal> {
         if s.start >= s.end
             || s.end > MAX_NODES
             || s.end - s.start != e.body.len()
-            || s.original_sha256.len() != 64
+            || s.original_sha256.len() != SHA256_HEX_CHARS
             || !s
                 .original_sha256
                 .bytes()
