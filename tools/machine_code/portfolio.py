@@ -21,10 +21,11 @@
      what a proof needs.
    - Stopping: at a proof or the deadline the workers are asked to stop at their next check and get one check's
      solver time to report and exit. One still running gets SIGTERM to its process group, then SIGKILL
-     (`terminated`); one still not exited REAP_SECONDS after that is `unreaped`. Every original process group then
-     gets SIGKILL, also when stopping fails or is interrupted, and the race reaps only workers whose exit it has
-     confirmed, so a group id is never reused before it is signalled. A process that left its group, or one that
-     cannot yet exit, is not guaranteed gone. Any worker that did not report done is named in `truncated`.
+     (`terminated`); one still not exited REAP_SECONDS after that is `unreaped`. Then one finalization rule runs on
+     every path, also when stopping fails or is interrupted: every original process group, also of a worker that has
+     exited, is sent SIGKILL first, and the race reaps only workers whose exit it has confirmed, so a group id is
+     never reused before it is signalled. A process that left its group, or one that cannot yet exit, is not
+     guaranteed gone. Any worker that did not report done is named in `truncated`.
    - Bounds: past the deadline the race starts no new check; it finishes the check in progress, reads reports, stops
      the workers and reads its own session. Stopping and closing run even if handling a report fails. Nothing it waits
      on is held by a worker, and a subprocess is never joined at interpreter exit. Local file I/O, process start and
@@ -93,8 +94,8 @@ WAIT_SECONDS = COSTS["POLL_MS"] / 1000
 # bounds the drain's polling, not the handling of what it reads; a program first read after a proof that stops the
 # race is recorded unchecked.
 DRAIN_SECONDS = COSTS["DRAIN_MS"] / 1000
-# How long the race waits for a killed worker to exit. SIGKILL takes effect at once except for a process in
-# uninterruptible kernel I/O; one that outlives this is listed in `unreaped`.
+# How long the race waits for a killed worker to exit. SIGKILL can stay pending, for example while a process is in
+# uninterruptible kernel I/O; a worker that outlives this is listed in `unreaped`.
 REAP_SECONDS = COSTS["REAP_MS"] / 1000
 # How often the race looks whether a stopped worker has exited.
 EXIT_POLL_SECONDS = COSTS["EXIT_POLL_MS"] / 1000
@@ -117,7 +118,8 @@ def _send(fd: int, message) -> None:
 
 class _Reader:
     """The race's end of one worker's pipe. Reading never blocks: bytes are buffered and only complete frames are
-    returned. End of file means the worker has exited; bytes left over then are an interrupted report."""
+    returned. End of file means every write end is closed, the worker's and any a process it started inherited; the
+    race confirms a worker's exit separately. Bytes left over at end of file are an interrupted report."""
 
     def __init__(self, connection):
         self.connection, self.buffer, self.closed = connection, bytearray(), False
@@ -307,6 +309,38 @@ def _signal_group(process: subprocess.Popen, signum: int) -> None:
         os.killpg(process.pid, signum)
     except (ProcessLookupError, PermissionError):  # the group is already empty
         pass
+
+
+def _close(process: subprocess.Popen) -> None:
+    process.stdout.close()
+
+
+def _reap(name: str, process: subprocess.Popen, unreaped: list) -> None:
+    if _exited(process):
+        process.wait()  # it has exited, so this only reaps it
+    elif name not in unreaped:
+        unreaped.append(name)
+
+
+def _finalize(processes: dict, unreaped: list) -> None:
+    """The race's one finalization rule, on every path: first SIGKILL every worker's original process group, also a
+    worker that has exited (it is not yet reaped, so its group id still names only what it started); then close each
+    report pipe and reap a worker only once its exit is confirmed. Any other stays in `unreaped` and is never waited
+    on. Every step is attempted for every worker even when one fails; the first failure is raised afterwards."""
+    failures = []
+
+    def attempt(step, *args):
+        try:
+            step(*args)
+        except BaseException as error:  # an interrupt too: finish the rule for every worker first
+            failures.append(error)
+    for process in processes.values():
+        attempt(_signal_group, process, signal.SIGKILL)
+    for name, process in processes.items():
+        attempt(_close, process)
+        attempt(_reap, name, process, unreaped)
+    if failures:
+        raise failures[0]
 
 
 class _Stopped(BaseException):
@@ -524,7 +558,7 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int =COSTS["SOLVER_
         try:
             for name in METHODS:
                 processes[name] = _start(name, scratch, left_ms(), timeout_ms, seed)
-                readers[name] = _Reader(processes[name].stdout)  # the worker holds the write end: exit is end of file
+                readers[name] = _Reader(processes[name].stdout)  # the worker holds the write end
                 selector.register(processes[name].stdout.fileno(), selectors.EVENT_READ, name)
             receive(end)
         finally:
@@ -549,24 +583,15 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int =COSTS["SOLVER_
                             _wait_exit(process, REAP_SECONDS)
                         if not _exited(process):
                             unreaped.append(name)
-                        _signal_group(process, signal.SIGKILL)  # whatever the worker started; the group id is still its
                     drained = time.monotonic() + DRAIN_SECONDS
                     while not all(reader.closed for name, reader in readers.items() if name not in unreaped) \
                             and time.monotonic() < drained:
                         pump(drained - time.monotonic())
                 finally:
-                    # One invariant on every path: reap only a worker whose exit is confirmed; any other gets a final
-                    # group SIGKILL and is listed in `unreaped`, never waited on. An error or interrupt in the loop
-                    # above can leave workers unsignalled or unconfirmed, and this still bounds the exit.
-                    selector.close()
-                    for name, process in processes.items():
-                        process.stdout.close()
-                        if _exited(process):
-                            process.wait()  # it has exited, so this only reaps it
-                        else:
-                            _signal_group(process, signal.SIGKILL)
-                            if name not in unreaped:
-                                unreaped.append(name)
+                    try:
+                        selector.close()
+                    finally:
+                        _finalize(processes, unreaped)  # the one finalization rule, on every path
     interrupted = [name for name in METHODS if name in readers and readers[name].interrupted]
     # Reports are complete only if every expected worker reported done; a worker that died or was terminated first
     # may have lost its last reports.

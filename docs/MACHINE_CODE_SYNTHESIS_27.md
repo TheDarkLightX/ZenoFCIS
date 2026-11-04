@@ -593,8 +593,8 @@ packets and supply proposals through their existing tool loop.
 
 #### Shared entry examples
 
-Sessions retain at most 64 distinct counterexample states in `examples.json`,
-with a 256 KiB file bound. The key is the profile family, target, inputs and
+Sessions retain at most `RETAINED_COUNTEREXAMPLES` distinct counterexample states
+(64 by default) in `examples.json`, within `EXAMPLE_BYTES` (256 KiB by default). The key is the profile family, target, inputs and
 regions. Output expressions and palettes can differ: every admissible entry
 state is a necessary constraint on a correct program. Loading a matching state
 checks its word values, arity, scratch registers, flags and region layout.
@@ -631,7 +631,7 @@ refined into disjoint pieces, keeping the original query ranges and hash.
 Coverage independently checks disjointness and total volume at every eligible
 length, including all shorter lengths needed by the footprint rules. Replay
 re-solves each original query. Local frontier reuse assumes trusted session
-storage and unchanged source/solver identities; its file limit (`RECORD_BYTES`,
+storage and unchanged source/solver identities; its file limit (`FRONTIER_BYTES`,
 8 MiB by default) does not replace proof replay. Explicit `reuse` records
 supplied to the Python API are replayed before use. Only encoding-2 records are
 reused, because a reused leaf keeps its box and bound but not its query's
@@ -646,8 +646,8 @@ again before mining. With `portfolio --rewrites`, the race first spends up to
 `REWRITE_MS` (one second by default) on this step when it has an incumbent; the
 step is off by default because its benefit on real problems is unmeasured.
 
-A candidate replaces a window of at most four instructions with a cheaper
-window, palette form or empty sequence. Concrete samples only reject candidates.
+A candidate replaces a window of at most `REWRITE_WINDOW` instructions (four by
+default) with a cheaper window, palette form or empty sequence. Concrete samples only reject candidates.
 The independent `rewrites.check_sequences` proves equality for every modelled
 register and flag, including matching final flag definedness. On x86 its fixed
 precondition is that all modelled entry flags are defined. Matching checks that
@@ -656,10 +656,11 @@ also for shared profile-1 instructions; memory profiles are unsupported.
 
 Rules record both byte sequences, the objective, checker source hashes, query
 hash, solver version, scope and verdict. The session's `rewrites.json` retains
-at most 64 rules and 1 MiB. `rewrite --replay FILE` rebuilds each equality query;
+at most `REWRITE_ITEMS` rules (64 by default) within `REWRITE_BYTES` (1 MiB by default). `rewrite --replay FILE` rebuilds each equality query;
 an altered proof fails. Stored rules replay before use. Each invocation checks
-at most 16 donor programs, considers 64 distinct windows, asks 64 mining equality
-queries and submits 64 proposals, also subject to its deadline.
+at most `REWRITE_SOURCES` donor programs (16 by default) and at most `REWRITE_ITEMS`
+distinct windows, mining equality queries and proposals each (64 by default), also
+subject to its deadline. All are caller-adjustable costs.
 
 An applicable rule proposes a cheaper program within the palette and length
 bound. The ordinary session checker must still accept it. Rules neither accept
@@ -2268,7 +2269,7 @@ methods the operating system shares them; no method is stopped and started again
 length-prefixed JSON frames that the race reads without ever blocking: each program once its session has recorded a
 check of it as equivalent, each `realize` or state-search record, and a final summary; anything else a worker prints
 goes to a log, never into the pipe. A report is handled only when all of it has
-arrived, and a worker's exit shows as the end of its pipe; a worker that exits part-way through a report is listed in
+arrived; end of file on a pipe means every write end is closed, and the race confirms each worker's exit separately; a worker that exits part-way through a report is listed in
 `interrupted`.
 The session checks each distinct program again when the race first handles it before the deadline and before a
 proof that stops the race (a report sent before the deadline can be handled after it while the race is busy with
@@ -2281,8 +2282,9 @@ program cheaper than an assembled proof allows withdraws the proof (`contradicte
 proof, so a method's record inside the race approximates, but is not, a standalone run. At a proof or the deadline
 the workers are asked to stop at their next check and given one check's solver time to report and exit. A worker still
 running then gets SIGTERM to its process group, and SIGKILL if it outlives one more check's time (the race's
-`terminated` list); every original process group then gets SIGKILL, also when stopping fails or is interrupted, and
-only workers whose exit is confirmed are reaped, so a group id is never reused before it is signalled. A process that
+`terminated` list). Then one finalization rule runs on every path, also when stopping fails or is interrupted: every
+original process group, also of a worker that has exited, is sent SIGKILL first, and only workers whose exit is
+confirmed are reaped, so a group id is never reused before it is signalled. A process that
 left its group, or one that cannot yet exit, is not guaranteed gone. Any worker that did not report done, whether it died,
 was terminated, was interrupted or never got there, is named in `truncated`, and `reports` is then `truncated`
 instead of `complete`; its last reports may be lost, but waiting for them never blocks the race. For the instruction

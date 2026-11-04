@@ -79,9 +79,9 @@ embedded in ZenoFCIS values.
   is a plain subprocess (`machine_code.race_worker`) in its own session and process group, instead of a
   `multiprocessing` process: the best cost and the stop flag are files only the race writes, so no lock is shared
   (a synchronized value and event could leave the race blocked behind a dead worker; found by an independent
-  review). A worker that outlives its stop gets SIGTERM, then SIGKILL, to its whole group, and every group is killed
-  before the workers are reaped, also when stopping fails or is interrupted, and only workers whose exit is confirmed
-  are reaped (a process that left its group is not reached); a worker not exited 5 s after SIGKILL is listed in
+  review). A worker that outlives its stop gets SIGTERM, then SIGKILL, to its whole group, and one finalization
+  rule, on every path, sends SIGKILL to every original group, also of a worker that has exited, before any worker is
+  reaped, and reaps only confirmed exits (a process that left its group is not reached, and SIGKILL can stay pending); a worker not exited 5 s after SIGKILL is listed in
   `unreaped`, and nothing joins it at interpreter exit (Python's `multiprocessing` would have).
   A checked program cheaper than an assembled proof withdraws it (`contradicted`). Workers start inside the race's
   shutdown guard. `found` carries the session's verdict, the worker's time
@@ -124,8 +124,8 @@ embedded in ZenoFCIS values.
 - Machine-code costs are caller-adjustable, with no ceilings: the solver time
   of a check, the deadline of a search or `realize` run, and its round, group,
   worker, candidate, checker and retained-counterexample counts take any
-  positive integer (retained counterexamples any non-negative one; `realize
-  --workers` at most the processors the process may use). A checker timeout
+  positive integer (`realize --workers` at most the processors the process may
+  use). A checker timeout
   is inconclusive, never a pass; a stopped search can return a checked
   incumbent without claiming minimality. The 2.7 ceilings
   (60,000 ms per check, 5,000 ms per session check, 300,000 ms on budget
