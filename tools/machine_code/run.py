@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 from pathlib import Path
 import sys
 
@@ -248,8 +247,6 @@ def main(argv=None):
         elif args.command == "portfolio":
             from . import portfolio as runner
             result = runner.portfolio(args.session, args.deadline_ms, args.solver_ms, args.dir, args.seed)
-            global _UNREAPED
-            _UNREAPED = bool(result["stages"][-1].get("unreaped")) if result.get("stages") else False
             if args.proof_out is not None and result["proof"] is not None:
                 from .realize import write_record
                 write_record(args.proof_out, result["proof"])
@@ -316,19 +313,5 @@ def main(argv=None):
         return 65
 
 
-# Set when a race left a worker it could not reap; `exit_with` then skips Python's exit handlers.
-_UNREAPED = False
-
-
-def exit_with(code: int):
-    """Exit the command line with `code`. After a race that left a worker it could not reap (`unreaped`), exit at once
-    with `os._exit`: Python's exit handlers would join that worker without a timeout."""
-    if _UNREAPED:
-        sys.stdout.flush()
-        sys.stderr.flush()
-        os._exit(code)
-    sys.exit(code)
-
-
 if __name__ == "__main__":
-    exit_with(main())
+    sys.exit(main())

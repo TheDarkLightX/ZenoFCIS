@@ -57,12 +57,15 @@ embedded in ZenoFCIS values.
   whose query ran out of solver time again with twice the time; the instruction objective skips settled lengths and
   the byte objective retries a whole bounded record. Each worker reports its checked programs, its `realize` records
   and its summary as length-prefixed JSON frames on its own pipe, which the race reads without ever blocking (a
-  worker that exits part-way through a report is listed in `interrupted`); the file polling is gone. The race shares
-  the best cost and the stop flag with its workers in shared memory without a lock, so a worker that dies while
-  reading either cannot leave the race blocked (a synchronized value and event could; found by an independent
-  review), and a worker that outlives termination is killed; one still not reaped 5 s later is listed in
-  `unreaped`; the race stops waiting for it, and the command line exits without Python's exit-time join of it (a
-  library caller must do the same or be supervised). Workers start inside the race's shutdown guard. `found` carries the session's verdict, the worker's time
+  worker that exits part-way through a report is listed in `interrupted`); the file polling is gone. Each race worker
+  is a plain subprocess (`machine_code.race_worker`) in its own session and process group, instead of a
+  `multiprocessing` process: the best cost and the stop flag are files only the race writes, so no lock is shared
+  (a synchronized value and event could leave the race blocked behind a dead worker; found by an independent
+  review). A worker that outlives its stop gets SIGTERM, then SIGKILL, to its whole group, and every group is killed
+  before the workers are reaped, so no process a worker started outlives the race; a worker not exited 5 s after
+  SIGKILL is listed in `unreaped`, and nothing joins it at interpreter exit (Python's `multiprocessing` would have).
+  A checked program cheaper than an assembled proof withdraws it (`contradicted`). Workers start inside the race's
+  shutdown guard. `found` carries the session's verdict, the worker's time
   of each report and the race's time once it had checked it (programs reported after the deadline are recorded
   unchecked: the race starts no new check of a worker's report after its deadline, though a check already running
   may finish later); `events` and `proof_seconds` use the race's clock, so a

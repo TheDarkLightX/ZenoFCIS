@@ -2,29 +2,32 @@
 
 1. Index: the specification is looked up among checked library kernels (`index.lookup`); every hit inside the
    session's palette and length is submitted as a candidate.
-2. Race: search, stochastic search, realize and the state search run at once, one process each on its own copy of
-   the session, until the deadline or a proof. With fewer processors than methods the operating system shares them; no method is
-   stopped and started again. Each worker reports on its own pipe, as length-prefixed JSON frames read without
-   blocking: each program once its session has recorded a check of it as equivalent, each realize or state-search
-   record, and a final summary. A report is handled only once all of it has arrived; a worker that exits mid-report is
-   `interrupted`. Each distinct program first reported before the deadline is submitted to this session, whose
-   checker decides it again (a refusal by the session is recorded, not raised); a repeated program reuses that
-   verdict, and one first reported after the deadline is recorded unchecked. Two
-   words pass the other way, in shared memory without a lock (only the race writes them, so a worker that dies while
-   reading leaves nothing held for the race to wait on): the session's best cost (seeded from this session's incumbent
-   before the workers start), which realize and the state search read when they pick their next question, and the
-   stop flag. A stale or torn read of either changes only what a worker asks next, never what a proof needs. At a
-   proof or the deadline the workers are asked to stop at their next check and get one check's solver time to report
-   and exit; one still running is terminated, and killed if it outlives that (`terminated`); one still not reaped
-   REAP_SECONDS after the kill is `unreaped`; any worker that did not report done, alive or not, is named in
-   `truncated`. Past the deadline the race starts no new check, so it finishes the check in progress, reads reports,
-   stops and reaps workers and reads its own session; stopping and closing run even if handling a report fails.
-   Nothing it waits on is held by a worker; local file I/O, process start and the solver's own internals are trusted
-   to return, so give unattended runs an outer limit. Its bound ends when it returns: Python still tracks an
-   `unreaped` worker and joins it without a timeout at interpreter exit, so a caller that sees one should exit with
-   `os._exit` (the command line does, `run.exit_with`) or be supervised. The workers share the machine and stop together at a proof, so
-   a method's record inside the race is not a measured standalone run (`stop_at_proof=False` keeps them running to
-   the deadline).
+2. Race: search, stochastic search, realize and the state search run at once until the deadline or a proof. Each
+   is a separate process (`race_worker`) on its own copy of the session, in its own session and process group. With
+   fewer processors than methods the operating system shares them; no method is stopped and started again.
+   - Reports: each worker writes length-prefixed JSON frames to its own pipe, which the race reads without blocking:
+     each program once its session has recorded a check of it as equivalent, each realize or state-search record,
+     and a final summary. A report is handled only once all of it has arrived; a worker that exits mid-report is
+     `interrupted`. Anything else a worker prints goes to a log, never into the pipe.
+   - Checks: each distinct program first reported before the deadline is submitted to this session, whose checker
+     decides it again (a refusal by the session is recorded, not raised); a repeated program reuses that verdict, and
+     one first reported after the deadline is recorded unchecked. A checked program cheaper than an assembled proof
+     allows withdraws the proof and is listed in `contradicted` (never expected).
+   - Shared values: two files that only the race writes, replaced atomically, pass the other way: the session's best
+     cost (seeded from this session's incumbent), which realize and the state search read when they pick their next
+     question, and the stop flag. No lock is shared, and a stale read changes only what a worker asks next, never
+     what a proof needs.
+   - Stopping: at a proof or the deadline the workers are asked to stop at their next check and get one check's
+     solver time to report and exit. One still running gets SIGTERM to its process group, then SIGKILL
+     (`terminated`); one still not exited REAP_SECONDS after that is `unreaped`. Every group then gets SIGKILL, so no
+     process a worker started outlives the race, and the race only then reaps the workers, so a group id is never
+     reused before it is signalled. Any worker that did not report done is named in `truncated`.
+   - Bounds: past the deadline the race starts no new check; it finishes the check in progress, reads reports, stops
+     the workers and reads its own session. Stopping and closing run even if handling a report fails. Nothing it waits
+     on is held by a worker, and a subprocess is never joined at interpreter exit. Local file I/O, process start and
+     the solver's own internals are trusted to return, so give unattended runs an outer limit.
+   The workers share the machine and stop together at a proof, so a method's record inside the race is not a
+   measured standalone run (`stop_at_proof=False` keeps them running to the deadline).
 
 Realize, for the instruction objective, asks one length at a time from zero upward, only below the best program found
 so far by any method or by itself; a length whose query ran out of solver time is asked again in the next round with
@@ -59,11 +62,12 @@ workers can arrive in another order than they were sent.
 from __future__ import annotations
 
 import json
-import multiprocessing
 import os
 from pathlib import Path
 import selectors
+import signal
 import struct
+import subprocess
 import sys
 import tempfile
 import time
@@ -85,9 +89,16 @@ WAIT_SECONDS = 0.5
 # bounds the drain's polling, not the handling of what it reads: after an early proof, before the deadline, a new
 # program read then is still checked.
 DRAIN_SECONDS = 0.2
-# How long the race waits for a killed worker to be reaped. SIGKILL takes effect at once except for a process in
-# uninterruptible kernel I/O; one that outlives this is listed in `unreaped` (see the module docstring for exit).
+# How long the race waits for a killed worker to exit. SIGKILL takes effect at once except for a process in
+# uninterruptible kernel I/O; one that outlives this is listed in `unreaped`.
 REAP_SECONDS = 5
+# How often the race looks whether a stopped worker has exited: short against the solver time a worker gets to stop,
+# long enough not to spin.
+EXIT_POLL_SECONDS = 0.05
+# The worker function each race process runs, as `module:function`; a test names another with the same signature.
+WORKER = "machine_code.portfolio:_method"
+# The directory from which `machine_code` imports, the workers' working directory.
+TOOLS = Path(__file__).resolve().parents[1]
 # Each report is one frame on the worker's own pipe: an 8-byte big-endian length, then that many bytes of JSON.
 _FRAME = struct.Struct(">Q")
 _READ_BYTES = 1 << 16
@@ -217,18 +228,82 @@ def _realize(problem: dict, deadline_ms: int, timeout_ms: int, directory: Path, 
     return {"status": status, "solver_ms": solver_ms}
 
 
-class _Flag:
-    """The race's stop flag, one byte of shared memory without a lock. A `multiprocessing.Event` takes a lock on every
-    read, so a worker that died while reading it could leave the race blocked on setting it."""
+class Channel:
+    """A worker's end of its report pipe: the descriptor `_send` writes frames to."""
 
-    def __init__(self, context):
-        self._byte = context.RawValue("b", 0)
+    def __init__(self, descriptor: int):
+        self.descriptor = descriptor
+
+    def fileno(self) -> int:
+        return self.descriptor
+
+
+class SharedWord:
+    """A number only the race writes, in a file it replaces atomically; workers read it without any lock. A missing or
+    unreadable file reads as `default`, which changes only what a worker asks next, never what a proof needs."""
+
+    def __init__(self, path: Path, default: int):
+        self.path, self.default = Path(path), default
+
+    @property
+    def value(self) -> int:
+        try:
+            return int(self.path.read_text())
+        except (OSError, ValueError):
+            return self.default
+
+    @value.setter
+    def value(self, number: int) -> None:
+        staged = self.path.with_name(self.path.name + ".next")
+        staged.write_text(str(number))
+        os.replace(staged, self.path)
+
+
+class StopFile:
+    """The race's stop flag: a file that exists once the race asks its workers to stop."""
+
+    def __init__(self, path: Path):
+        self.path = Path(path)
 
     def is_set(self) -> bool:
-        return bool(self._byte.value)
+        return self.path.exists()
 
     def set(self) -> None:
-        self._byte.value = 1
+        self.path.touch()
+
+
+def _start(name: str, scratch: Path, deadline_ms: int, timeout_ms: int, seed: int) -> subprocess.Popen:
+    """Start one worker in its own session and process group, so that signalling the group reaches every process it
+    started. Its standard error goes to a log in the scratch directory."""
+    with open(scratch / f"{name}.stderr", "wb") as log:
+        return subprocess.Popen([sys.executable, "-B", "-m", "machine_code.race_worker", WORKER, name, str(scratch),
+                                 str(deadline_ms), str(timeout_ms), str(seed)], cwd=TOOLS, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=log, start_new_session=True)
+
+
+def _exited(process: subprocess.Popen) -> bool:
+    """Whether the worker has exited, without reaping it: until it is reaped its process-group id cannot be reused, so
+    signalling that group reaches only processes the worker started."""
+    try:
+        return os.waitid(os.P_PID, process.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT) is not None
+    except ChildProcessError:
+        return True
+
+
+def _wait_exit(process: subprocess.Popen, seconds: float) -> bool:
+    end = time.monotonic() + seconds
+    while not _exited(process):
+        if time.monotonic() >= end:
+            return False
+        time.sleep(EXIT_POLL_SECONDS)
+    return True
+
+
+def _signal_group(process: subprocess.Popen, signum: int) -> None:
+    try:
+        os.killpg(process.pid, signum)
+    except (ProcessLookupError, PermissionError):  # the group is already empty
+        pass
 
 
 class _Stopped(BaseException):
@@ -262,9 +337,9 @@ def _statesearch(problem: dict, deadline_ms: int, timeout_ms: int, directory: Pa
 
 def _method(name: str, problem: dict, deadline_ms: int, timeout_ms: int, scratch: str, channel, seed: int,
             best, stop) -> None:
-    """One method in its own process and session. Writes frames [kind, method, payload, monotonic time] to `channel`,
-    its own pipe: ("program", name, [code hex, cost]) once its session has recorded a check of a program as
-    equivalent, ("record", name, record) for each realize or state-search record, then ("done", name, summary)
+    """One method in its own worker process and session (`race_worker` calls it there; tests also call it directly).
+    Writes frames [kind, method, payload, monotonic time] to `channel`, its own pipe: ("program", name, [code hex,
+    cost]) once its session has recorded a check of a program as equivalent, ("record", name, record) for each realize or state-search record, then ("done", name, summary)
     exactly once, also when `stop` was set (status "stopped")."""
     report = lambda kind, payload: _send(channel.fileno(), [kind, name, payload, time.monotonic()])
 
@@ -323,16 +398,16 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
         problem, _, _ = session._load(directory)
     records.extend(realize.frontier(directory / "exclusions.json"))
 
-    context = multiprocessing.get_context("spawn")
-    # The session's best cost under the objective, -1 before any: shared memory without a lock (module docstring).
-    shared = context.RawValue("q", -1)
+    shared = None  # the workers' copy of the best cost under the objective (`SharedWord`), once the race starts
+    contradicted = []
 
     def best_now(method):
         """This session's best; an improvement is recorded with the race's time and the method that caused it."""
         cost, code_hex, source = _best(directory)
         if cost is not None and (not improvements or improvements[-1]["cost"] != cost):
             improvements.append({"seconds": now(), "cost": cost, "from": source, "method": method})
-            shared.value = cost[problem["objective"]]
+            if shared is not None:
+                shared.value = cost[problem["objective"]]
         return cost, code_hex
 
     best_now("session")  # an incumbent the session already holds bounds realize from the start
@@ -347,7 +422,7 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
         stages.append({"stage": "index", "status": lookup["status"], "hits": [h["name"] for h in lookup["hits"]],
                        "submitted": submitted, "seconds": round(time.monotonic() - t0, 2)})
 
-    if shared.value > 0 and (time.monotonic() - began) * 1000 < deadline_ms:
+    if improvements and (time.monotonic() - began) * 1000 < deadline_ms:  # an incumbent to rewrite
         from . import rewrites
         rewritten = rewrites.improve(directory, directories, timeout_ms=timeout_ms,
                                      deadline_ms=min(1000, left_ms()))
@@ -380,6 +455,12 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
         else:
             raise ValueError(f"unknown worker report {kind!r}")
         cost, code_hex = best_now(method)
+        if proof is not None and cost is not None \
+                and cost[problem["objective"]] < proof["best"]["cost"][problem["objective"]]:
+            # A checked program cheaper than the proof allows: never expected, so the proof is withdrawn, not kept.
+            contradicted.append({"proof": proof, "cheaper": {"code_hex": code_hex, "cost": cost}, "seconds": now()})
+            proof, proof_seconds = None, None
+            return
         if proof is not None or cost is None:
             return
         search = outcomes.get("search", {})
@@ -395,11 +476,15 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
         if proof is not None:
             proof_seconds = now()
 
-    stop = _Flag(context)
     with tempfile.TemporaryDirectory(prefix="zeno-portfolio-") as scratch:
+        scratch = Path(scratch)
+        (scratch / "problem.json").write_bytes(canonical(problem))
+        shared, stop = SharedWord(scratch / "best", -1), StopFile(scratch / "stop")
+        if improvements:
+            shared.value = improvements[-1]["cost"][problem["objective"]]
         # Only realize writes the persistent frontier, before reporting a leaf; even an interrupted report leaves
         # that leaf available for a later invocation. The other workers do not write this file.
-        session._json(Path(scratch) / "owner.json", {"session": str(directory.resolve())})
+        session._json(scratch / "owner.json", {"session": str(directory.resolve())})
         processes, readers, selector = {}, {}, selectors.DefaultSelector()
 
         def pump(seconds):
@@ -422,21 +507,15 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
         terminated, unreaped = [], []
         try:
             for name in METHODS:
-                reading, writing = context.Pipe(duplex=False)
-                processes[name] = context.Process(target=_method, args=(name, problem, left_ms(), timeout_ms,
-                                                                        scratch, writing, seed, shared, stop),
-                                                  daemon=True)
-                readers[name] = _Reader(reading)
-                selector.register(reading.fileno(), selectors.EVENT_READ, name)
-                try:
-                    processes[name].start()
-                finally:
-                    writing.close()  # the worker holds the only write end, so its exit is end of file here
+                processes[name] = _start(name, scratch, left_ms(), timeout_ms, seed)
+                readers[name] = _Reader(processes[name].stdout)  # the worker holds the write end: exit is end of file
+                selector.register(processes[name].stdout.fileno(), selectors.EVENT_READ, name)
             receive(end)
         finally:
             # Ask the workers to stop at their next check and give them one check's solver time to report and exit.
-            # A worker still running then is terminated, and killed if it outlives that; reading stays safe, because
-            # a partial report is buffered, never waited for, and nothing a worker holds is waited on.
+            # A worker still running then gets SIGTERM to its process group, then SIGKILL; finally every group gets
+            # SIGKILL, so nothing a worker started outlives the race. Reading stays safe, because a partial report is
+            # buffered, never waited for, and nothing a worker holds is waited on.
             stop.set()
             try:
                 receive(time.monotonic() + timeout_ms / 1000)
@@ -444,30 +523,33 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
                 try:
                     for name, process in processes.items():
                         if name in outcomes:  # its last report is in: it is exiting
-                            process.join(timeout=timeout_ms / 1000)
-                        if process.is_alive():
+                            _wait_exit(process, timeout_ms / 1000)
+                        if not _exited(process):
                             terminated.append(name)
-                            process.terminate()
-                            process.join(timeout=timeout_ms / 1000)
-                        if process.is_alive():
-                            process.kill()
-                            process.join(timeout=REAP_SECONDS)
-                        if process.is_alive():
+                            _signal_group(process, signal.SIGTERM)
+                            _wait_exit(process, timeout_ms / 1000)
+                        if not _exited(process):
+                            _signal_group(process, signal.SIGKILL)
+                            _wait_exit(process, REAP_SECONDS)
+                        if not _exited(process):
                             unreaped.append(name)
+                        _signal_group(process, signal.SIGKILL)  # whatever the worker started; the group id is still its
                     drained = time.monotonic() + DRAIN_SECONDS
                     while not all(reader.closed for name, reader in readers.items() if name not in unreaped) \
                             and time.monotonic() < drained:
                         pump(drained - time.monotonic())
                 finally:
                     selector.close()
-                    for reader in readers.values():
-                        reader.connection.close()
+                    for name, process in processes.items():
+                        process.stdout.close()
+                        if name not in unreaped:
+                            process.wait()  # it has exited, so this only reaps it
     interrupted = [name for name in METHODS if name in readers and readers[name].interrupted]
     # Reports are complete only if every expected worker reported done; a worker that died or was terminated first
     # may have lost its last reports.
     truncated = [name for name in METHODS if name not in outcomes]
     stages.append({"stage": "race", "outcomes": outcomes, "truncated": truncated, "terminated": terminated,
-                   "interrupted": interrupted, "unreaped": unreaped})
+                   "interrupted": interrupted, "unreaped": unreaped, "contradicted": contradicted})
     cost, _, source = _best(directory)
     return {"status": "checked-candidate" if cost else "no-checked-candidate", "best_cost": cost,
             "best_from": source, "nothing_cheaper": proof is not None, "proof": proof, "proof_seconds": proof_seconds,
