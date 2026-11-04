@@ -325,6 +325,41 @@ bound:
   bytes, and the run stops there. A solver `unknown`, a spent budget or an
   inconclusive check is `inconclusive`, never unrealizable.
 
+New records carry `"encoding": 2`. Selectors are bit vectors of width
+`max(1, ceil(log2 F))`, with unsigned guards covering all F palette forms.
+Byte cost uses size classes and enough bits for the return plus the largest
+possible body, without wraparound. The profile's byte limit still applies.
+Each form's checker transfer is compiled once per query; only changed locations
+are substituted, and states between slots have names. Flag values are omitted
+when no palette form reads them. Otherwise their values and the checker's
+undefined-flag admission are retained. These profiles never observe final flags.
+
+For register palettes consisting of bitwise AND, OR, XOR and moves with register
+or uniform constant operands, the initial examples pack all Boolean assignments
+to participating input, scratch and result registers into 64-bit lanes. Other
+palettes keep the existing examples. These are concrete admissible entry states:
+unsat on them excludes every program regardless of the whitelist, and a
+satisfying program still needs the independent checker.
+
+On register palettes that read no flag, a nonzero specification result at the
+all-zero entry state needs at least one form that does not preserve the zero
+register file. Each form is classified with the checker's concrete single step.
+Length 0 is excluded; for the byte objective, if no such form exists, every
+length is excluded. Otherwise, a length k is excluded when the return plus the cheapest such
+form plus k-1 cheapest forms costs at least the strict bound. This adds no
+positive-length instruction-cost restriction.
+`excluded_by_cost` includes these exclusions, and `excluded_by_zero_state` lists
+them separately. Replay recomputes both from the problem. Empty-palette handling
+and the footprint rules' obligation to cover every cheaper length still apply.
+
+Replay uses the original encoding and length arithmetic for records without an
+`encoding` field. Any explicit value other than the integer 2 is malformed.
+Encoding 2 serializes only the assertions in a fresh context for its query hash,
+so solver preparation cannot change the text's aliases.
+The tests retain original-encoding records and compare both encodings against
+unpruned enumeration on small palettes with 3-, 4- and 10-byte x86 forms, RV64,
+scratch dependencies and flag reads, at each tested length and bound.
+
 `--replay` re-establishes the record's whole claim, not only its queries.
 
 - **Lengths:** it recomputes which lengths the problem, objective and bound make
@@ -488,8 +523,8 @@ python3 -B -m tools.machine_code.run realize --problem test-data/machine-code/um
   each slot's ranges are contiguous and cover the palette. It also checks that
   the subspaces are exactly their product. Then it rebuilds and re-solves every
   subspace query.
-- **Unchanged default:** without `--groups`, the query is byte-for-byte the one
-  above, and older records still replay.
+- **Encoding:** partitioned queries use the record's encoding too. Older records
+  without the version field retain their original query reconstruction.
 
 `--split-ms P` makes the decomposition adaptive and hierarchical. A subspace
 whose query does not answer within P ms is halved on its widest slot. Its two

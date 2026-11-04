@@ -18,8 +18,8 @@ import sys
 import time
 
 from . import footprint, profile2, profile3, profile4
-from .model import (BOUNDED_LIMITS, MASK, MAX_BODY_INSTRUCTIONS, MAX_CODE_BYTES, MAX_JSON_BYTES, canonical, digest,
-                    evaluate, family, integer, is_v4, limits, positive, read_json, read_json_profiled,
+from .model import (SCHEMA as SCHEMA1, BOUNDED_LIMITS, MASK, MAX_BODY_INSTRUCTIONS, MAX_CODE_BYTES, MAX_JSON_BYTES,
+                    canonical, digest, evaluate, family, integer, is_v4, limits, positive, read_json, read_json_profiled,
                     validate_problem)
 from .targets import assembly_source, elf_object, encode_instruction, encode_program
 
@@ -461,6 +461,46 @@ def _seeds(problem):
     scratch = {name: MASK for name in REGISTERS[problem["target"]]
                if name not in ARGUMENTS[problem["target"]][:count]}
     return seeds + [(tuple(rows[1][:count]), scratch, dict.fromkeys(FLAGS, 1) if x86 else None)]
+
+
+def _packed_seeds(problem):
+    """Concrete bit lanes covering every Boolean assignment to participating entry registers, or None.
+
+    This whitelist chooses examples, never an acceptance or exclusion rule. Even if it is too broad, each row is
+    still an admissible word state; only the independent checker can accept a program fitting those states.
+    """
+    if family(problem) not in (SCHEMA1, profile2.SCHEMA):
+        return None
+    from . import verify2
+    x86 = problem["target"].startswith("x86_")
+    target = verify2.X86 if x86 else verify2.RV64
+    count = len(problem["inputs"])
+    arguments = verify2.ARGUMENTS[target][:count]
+    results = verify2.RESULTS[target][:len(problem["outputs"]) if family(problem) == profile2.SCHEMA else 1]
+    participating = set(arguments) | set(results)
+    for form in problem["grammar"]:
+        ins = verify2.decode(target, encode_program(problem["target"], [form]))[0]
+        op, operands = ins.op, ins.operands
+        if x86:
+            lane_wise = (op in ("and", "or", "xor", "mov") and
+                         (type(operands[-1]) is str or operands[-1] in (0, -1)))
+            lane_wise |= op == "imm" and operands[-1] in (0, MASK)
+        else:
+            lane_wise = (op in ("and", "or", "xor") or
+                         op in ("andi", "ori", "xori") and operands[-1] in (0, -1) or
+                         op == "addi" and operands[-1] == 0)
+        if not lane_wise:
+            return None
+        participating.update(v for v in operands if type(v) is str and v in verify2.REGISTERS[target])
+    names = sorted(participating)
+    examples = []
+    for start in range(0, 1 << len(names), 64):
+        words = {name: sum((((start + lane) >> bit) & 1) << lane
+                           for lane in range(min(64, (1 << len(names)) - start)))
+                 for bit, name in enumerate(names)}
+        examples.append((tuple(words[n] for n in arguments),
+                         {n: v for n, v in words.items() if n not in arguments}, {} if x86 else None))
+    return examples
 
 
 def _profile2_results(problem, code, witness):

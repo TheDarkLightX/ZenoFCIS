@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import itertools
 import json
 from pathlib import Path
 import shutil
@@ -23,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
 from machine_code import model, realize, run, session  # noqa: E402
+from machine_code import profile2, targets, verify2  # noqa: E402
 from machine_code.model import read_json  # noqa: E402
 
 DATA = ROOT / "test-data/machine-code"
@@ -81,6 +83,174 @@ ZERO_COST = {"schema": "zeno-fcis/machine-problem/2", "target": "rv64i-register/
              "outputs": [["input", "x"]], "grammar": [], "max_instructions": 0, "objective": "instructions"}
 EMPTY_PALETTE = {"schema": "zeno-fcis/machine-problem/2", "target": "x86_64-sysv-register/2", "inputs": [],
                  "outputs": [["const", "0"]], "grammar": [], "max_instructions": 1, "objective": "bytes"}
+
+
+X = ["input", "x"]
+MIXED_X86 = {"schema": profile2.SCHEMA, "target": verify2.X86, "inputs": ["x"],
+             "outputs": [["xor", X, ["const", "1"]]],
+             "grammar": [["mov", "rax", "rdi"], ["xor", "rax", "rcx"], ["xor", "rax", -1],
+                         ["imm", "rcx", "1"]], "max_instructions": 3, "objective": "bytes"}
+SCRATCH_X86 = dict(MIXED_X86, outputs=[["not", X]], grammar=MIXED_X86["grammar"][:3], max_instructions=2)
+LANES_RV = {"schema": profile2.SCHEMA, "target": verify2.RV64, "inputs": ["x", "y"],
+            "outputs": [["not", ["xor", X, ["input", "y"]]]],
+            "grammar": [["xor", "a0", "a0", "a1"], ["and", "a0", "a0", "a1"],
+                        ["xori", "a0", "a0", -1]], "max_instructions": 2, "objective": "bytes"}
+ARITHMETIC_RV = dict(LANES_RV, outputs=[["add", ["add", X, ["input", "y"]], ["const", "1"]]],
+                     grammar=[["add", "a0", "a0", "a1"], ["addi", "a0", "a0", 1]])
+ZERO_BOUND = dict(MIXED_X86, outputs=[["const", str(model.MASK)]], max_instructions=3,
+                  grammar=[["xor", "rax", "rax"], ["mov", "rax", "rdi"], ["xor", "rax", -1]])
+PRESERVES_ZERO = dict(ZERO_BOUND, grammar=ZERO_BOUND["grammar"][:2], max_instructions=2)
+
+
+class CompactEncoding(unittest.TestCase):
+    def enumerated(self, problem):
+        """Every palette program, without search or footprint pruning, grouped by its exact body length."""
+        costs = []
+        for k in range(problem["max_instructions"] + 1):
+            row = []
+            for forms in itertools.product(problem["grammar"], repeat=k):
+                code = targets.encode_program(problem["target"], list(forms))
+                verdict = session._checker(problem).check(problem, code, QUERY_MS)
+                self.assertIn(verdict["status"], ("equivalent", "counterexample", "refused"), verdict)
+                if verdict["status"] == "equivalent":
+                    row.append(verdict["cost"])
+            costs.append(row)
+        return costs
+
+    def test_every_length_and_bound_matches_unpruned_enumeration(self):
+        constant_p1 = dict(LAST_FORM_NEEDED, expression=["const", "1"],
+                           grammar=[["imm", "rcx", "1"], ["mov", "rax", "rcx"], ["xor", "rax", "rax"]])
+        cases = (MIXED_X86, SCRATCH_X86, LANES_RV, ARITHMETIC_RV, FLAG_READS, PRESERVES_ZERO, LAST_FORM_NEEDED,
+                 constant_p1)
+        for original in cases:
+            costs = self.enumerated(original)
+            maximum = len(targets.encode_program(original["target"], [])) + original["max_instructions"] * max(
+                len(targets.encode_instruction(original["target"], f)) for f in original["grammar"])
+            for objective in ("bytes", "instructions"):
+                p = session._validated(dict(original, objective=objective))
+                bounds = [None, *range((maximum if objective == "bytes" else p["max_instructions"]) + 2), 65536]
+                for bound in bounds:
+                    asked, excluded, empty = realize._lengths(p, bound)
+                    self.assertEqual(sorted(asked + excluded + empty), list(range(p["max_instructions"] + 1)))
+                    for k, row in enumerate(costs):
+                        expected = any(bound is None or cost[objective] < bound for cost in row)
+                        with self.subTest(target=p["target"], forms=p["grammar"], objective=objective,
+                                          length=k, bound=bound):
+                            if k not in asked:
+                                self.assertFalse(expected, "a checked program was excluded without a query")
+                            if objective == "instructions" and bound is not None and k >= bound:
+                                continue  # instruction bounds select lengths, not a constraint inside query
+                            for encoding in (1, 2):
+                                examples = ((session._packed_seeds(p) if encoding == 2 else None)
+                                            or session._seeds(p))
+                                entry = realize._cegis(p, k, bound, examples, None, QUERY_MS, 64,
+                                                       time.time() + 60, encoding=encoding)
+                                self.assertEqual(entry["status"], "realizable" if expected else "unrealizable",
+                                                 (encoding, entry))
+                                if expected:
+                                    self.assertEqual(entry["verification"]["cost"]["instructions"], k)
+                                    if bound is not None:
+                                        self.assertLess(entry["verification"]["cost"][objective], bound)
+
+    def test_packed_lanes_cover_inputs_scratch_and_multiple_words(self):
+        for p, names in ((SCRATCH_X86, ["rax", "rcx", "rdi"]),
+                         (dict(MIXED_X86, inputs=["a", "b", "c", "d", "e", "f"], outputs=[["const", "0"]],
+                               grammar=[["xor", "r10", "r11"]]),
+                          ["rax", "rcx", "rdi", "rdx", "rsi", "r8", "r9", "r10", "r11"])):
+            examples = session._packed_seeds(p)
+            self.assertEqual(len(examples), ((1 << len(names)) + 63) // 64)
+            assignments = set()
+            for arguments, initial, flags in examples:
+                registers, _ = verify2.entry_state(p["target"], list(arguments), initial, flags)
+                assignments.update(tuple((registers[n] >> lane) & 1 for n in names) for lane in range(64))
+            self.assertEqual(assignments, set(itertools.product((0, 1), repeat=len(names))))
+        for p in (MIXED_X86, ARITHMETIC_RV, FLAG_READS, BASE_WRITES):
+            self.assertIsNone(session._packed_seeds(p))
+        record = realize.realize(SCRATCH_X86, 7, QUERY_MS)
+        self.assertEqual(record["lengths"][0]["examples"],
+                         [realize._example_json(e) for e in session._packed_seeds(SCRATCH_X86)])
+        fallback = realize.realize(FLAG_READS, 7, QUERY_MS)
+        self.assertEqual(fallback["lengths"][0]["examples"],
+                         [realize._example_json(e) for e in session._seeds(FLAG_READS)])
+
+    def test_selectors_sparse_transfers_and_profile_byte_limit(self):
+        import z3 as z
+        for count in (1, 2, 3, 4):
+            p = dict(MIXED_X86, grammar=MIXED_X86["grammar"][:count])
+            solver, selectors, _ = realize.query(z, p, 1, None, [])
+            self.assertEqual(selectors[0].size(), max(1, (count - 1).bit_length()))
+            choices = set()
+            while solver.check() == z.sat:
+                value = solver.model().eval(selectors[0], model_completion=True).as_long()
+                choices.add(value)
+                solver.add(selectors[0] != value)
+            self.assertEqual(choices, set(range(count)))
+        solver, _, _ = realize.query(z, SCRATCH_X86, 2, None, session._packed_seeds(SCRATCH_X86))
+        self.assertIn("realize_e0_slot0_rax", solver.to_smt2())
+        self.assertNotIn("flag_", solver.to_smt2())
+        self.assertNotIn("slot0_rdi", solver.to_smt2())  # never written
+        solver, _, _ = realize.query(z, FLAG_READS, 2, None, session._seeds(FLAG_READS))
+        self.assertIn("flag_", solver.to_smt2())
+        before = realize._query_hash(solver)
+        solver.set(timeout=QUERY_MS)
+        self.assertEqual(solver.check(), z.sat)
+        self.assertEqual(realize._query_hash(solver), before)
+        rebuilt, _, _ = realize.query(z, FLAG_READS, 2, None, session._seeds(FLAG_READS))
+        self.assertEqual(realize._query_hash(rebuilt), before)
+        # A smaller profile byte limit exercises the same production guard even without a byte objective/bound.
+        p = dict(MIXED_X86, objective="instructions")
+        from dataclasses import replace
+        with mock.patch.object(realize, "limits", return_value=replace(model.limits(p), code_bytes=10)):
+            solver, selectors, _ = realize.query(z, p, 1, None, [])
+            solver.add(selectors[0] == 3)  # 10-byte form plus return: refused by the profile limit
+            self.assertEqual(solver.check(), z.unsat)
+
+    def test_zero_state_exclusions_and_strict_byte_boundary(self):
+        self.assertEqual([len(targets.encode_instruction(verify2.X86, f)) for f in MIXED_X86["grammar"]],
+                         [3, 3, 4, 10])
+        self.assertFalse(any(self.enumerated(PRESERVES_ZERO)))
+        for objective in ("bytes", "instructions"):
+            p = dict(PRESERVES_ZERO, objective=objective)
+            r = realize.realize(p, None, QUERY_MS)
+            self.assertEqual((r["excluded_by_zero_state"], r["status"]),
+                             ([0, 1, 2] if objective == "bytes" else [0], "unrealizable"))
+            if objective == "bytes":
+                self.assertEqual(r["lengths"], [])
+            self.assertEqual(realize.replay(p, r, QUERY_MS)["status"], "replayed")
+        r = realize.realize(ZERO_BOUND, 8, QUERY_MS)
+        self.assertEqual(r["excluded_by_zero_state"], [0, 2, 3])
+        self.assertEqual(r["status"], "unrealizable")
+        r = realize.realize(ZERO_BOUND, 9, QUERY_MS)
+        self.assertEqual(r["excluded_by_zero_state"], [0, 3])
+        self.assertEqual((r["status"], r["lengths"][-1]["verification"]["cost"]["bytes"]), ("realizable", 8))
+        no_cut = dict(MIXED_X86, outputs=[X])
+        self.assertEqual(realize._zero_exclusions(no_cut, None), [])
+        self.assertEqual(realize._lengths(no_cut, None), realize._lengths(no_cut, None, encoding=1))
+        self.assertEqual(realize._zero_exclusions(dict(ZERO_BOUND, objective="instructions"), 2), [0])
+        self.assertEqual(realize._zero_exclusions(dict(FLAG_READS, outputs=[["const", "1"]]), 100), [])
+
+    def test_versioned_records_replay_and_legacy_queries_stay_identical(self):
+        for item in json.loads((DATA / "realize/encoding1.json").read_text()):
+            self.assertNotIn("encoding", item["record"])
+            self.assertEqual(realize.replay(item["problem"], item["record"], QUERY_MS)["status"], "replayed")
+        for p in (MIXED_X86, SCRATCH_X86, LANES_RV, FLAG_READS, PRESERVES_ZERO, EMPTY_PALETTE):
+            for objective in ("bytes", "instructions"):
+                p = dict(p, objective=objective)
+                for mode in ({}, {"groups": 2, "rules": True}):
+                    for bound in (None, 0, 8):
+                        r = realize.realize(p, bound, QUERY_MS, **mode)
+                        self.assertEqual(r["encoding"], 2)
+                        self.assertEqual(realize.replay(p, r, QUERY_MS)["status"], "replayed", r)
+        r = realize.realize(ZERO_BOUND, 8, QUERY_MS)
+        for encoding in (1, 3, "2", True, None, 2.0):
+            with self.subTest(encoding=encoding):
+                result = realize.replay(ZERO_BOUND, dict(r, encoding=encoding), QUERY_MS)
+                self.assertEqual(result["status"], "failed")
+                self.assertIn("the record's encoding is malformed or unknown", result["failures"])
+                self.assertEqual(result["replayed"], [])
+        for exclusions in ([], [0, 1, 2, 3], [False, 2, 3], None):
+            result = realize.replay(ZERO_BOUND, dict(r, excluded_by_zero_state=exclusions), QUERY_MS)
+            self.assertEqual(result["status"], "failed", result)
 
 
 def problems():
