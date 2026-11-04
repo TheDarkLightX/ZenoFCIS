@@ -438,6 +438,8 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
             if code_hex not in checked:  # each distinct program is checked here once, and only before the deadline
                 if time.monotonic() >= end:
                     checked[code_hex] = "unchecked: after the deadline"
+                elif proof is not None and stop_at_proof:  # the race is ending: the proof's program stays the best
+                    checked[code_hex] = "unchecked: after the proof"
                 else:
                     try:
                         checked[code_hex] = _submit(directory, code_hex, f"portfolio-{method}/1",
@@ -621,7 +623,10 @@ def replay_proof(problem: dict, proof: dict, timeout_ms: int = 10_000, deadline_
             failures += replayed["failures"]
             unsettled += replayed["unsettled"]
     else:  # search
-        if deadline_ms is None:
+        summary = proof.get("summary")
+        if not isinstance(summary, dict) or summary.get("complete") is not True or summary.get("cost") != cost:
+            failures.append("the search proof's summary does not claim a complete search at the proof's cost")
+        elif deadline_ms is None:
             unsettled.append("a search proof replays by searching again, which needs a deadline")
         elif not failures:
             with tempfile.TemporaryDirectory(prefix="zeno-replay-") as scratch:
@@ -630,7 +635,11 @@ def replay_proof(problem: dict, proof: dict, timeout_ms: int = 10_000, deadline_
                 session.open_session(path, Path(scratch) / "s")
                 _submit(Path(scratch) / "s", best["code_hex"], "replay/1", "the proof's program", timeout_ms)
                 again = session.search(Path(scratch) / "s", sys.maxsize, sys.maxsize, deadline_ms, timeout_ms)
-            if again.get("complete") and again.get("cost") == cost:
+            found = again.get("cost")
+            if isinstance(found, dict) and found.get(problem["objective"], cost[problem["objective"]]) \
+                    < cost[problem["objective"]]:
+                failures.append("the search again checks a program cheaper than the proof's")  # refuted outright
+            elif again.get("complete") and again.get("cost") == cost:
                 pass
             elif again.get("stop_reason") == "grammar-exhausted" and not again.get("unresolved_checks") \
                     and again.get("status") == "checked-candidate":

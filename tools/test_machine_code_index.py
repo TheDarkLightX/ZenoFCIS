@@ -597,6 +597,67 @@ def stubborn_group_worker(name, problem, deadline_ms, timeout_ms, scratch, chann
     clock.sleep(600)
 
 
+NOT_X = {"schema": profile2.SCHEMA, "target": profile2.TARGETS[1], "inputs": ["x"], "outputs": [["not", X]],
+         "grammar": [["xori", "a0", "a0", -1]], "max_instructions": 2, "objective": "instructions"}
+
+
+def after_proof_worker(name, problem, deadline_ms, timeout_ms, scratch, channel, seed, best, stop):
+    """Realize settles length 0 at once; search reports the one-instruction program, then another program once
+    the proof can have been assembled."""
+    import time as clock
+    if name == "realize":
+        record = realize.realize(problem, 1, 10_000, deadline_ms=30_000, rules=True)
+        portfolio._send(channel.fileno(), ["record", name, record, clock.monotonic()])
+        portfolio._send(channel.fileno(), ["done", name, {"status": record["status"]}, clock.monotonic()])
+        return
+    for forms in ([problem["grammar"][0]], [problem["grammar"][0]] * 2):
+        code = targets.encode_program(problem["target"], forms, model.limits(problem))
+        portfolio._send(channel.fileno(), ["program", name, [code.hex(), {"bytes": 4 * len(forms) + 4,
+                                                                        "instructions": len(forms)}],
+                                           clock.monotonic()])
+        clock.sleep(1.5)
+    portfolio._send(channel.fileno(), ["done", name, {"status": "checked-candidate"}, clock.monotonic()])
+
+
+class GeminiReview(unittest.TestCase):
+    """The independent Gemini review's contract findings: an inconclusive record is not a settled replay, a search
+    proof that a cheaper program refutes fails, and nothing is checked after a proof."""
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix="zeno-gemini-")
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+
+    def test_an_inconclusive_record_does_not_replay_as_settled(self):
+        undecided = realize.realize(NOT_X, 2, 10_000, deadline_ms=1, rules=True)
+        self.assertEqual(undecided["status"], "inconclusive", undecided)
+        replayed = realize.replay(NOT_X, undecided, 10_000)
+        self.assertEqual((replayed["status"], replayed["undecided"] != []), ("inconclusive", True), replayed)
+        settled = realize.realize(NOT_X, 1, 10_000, deadline_ms=30_000, rules=True)
+        code = targets.encode_program(NOT_X["target"], NOT_X["grammar"], model.limits(NOT_X))
+        cost = session._checker(NOT_X).check(NOT_X, code, 10_000)["cost"]
+        proof = {"kind": "realize", "best": {"code_hex": code.hex(), "cost": cost}, "records": [undecided, settled]}
+        self.assertEqual(portfolio.replay_proof(NOT_X, proof, 10_000)["status"], "replayed")
+
+    def test_a_search_proof_refuted_by_a_cheaper_program_fails(self):
+        padded = targets.encode_program(IDENTITY["target"], IDENTITY["grammar"], model.limits(IDENTITY))
+        cost = session._checker(IDENTITY).check(IDENTITY, padded, 10_000)["cost"]
+        proof = {"kind": "search", "best": {"code_hex": padded.hex(), "cost": cost},
+                 "summary": {"complete": True, "cost": cost}}
+        self.assertEqual(portfolio.replay_proof(IDENTITY, proof, 10_000, 30_000)["status"], "failed")
+        unclaimed = dict(proof, summary={"complete": False, "cost": "not-even-checked"})
+        self.assertEqual(portfolio.replay_proof(IDENTITY, unclaimed, 10_000, 30_000)["status"], "failed")
+
+    def test_nothing_is_checked_after_a_proof(self):
+        (self.root / "p.json").write_bytes(model.canonical(NOT_X))
+        session.open_session(self.root / "p.json", self.root / "s")
+        with patch.object(portfolio, "METHODS", ("search", "realize")), \
+                patch.object(portfolio, "WORKER", "test_machine_code_index:after_proof_worker"):
+            result = portfolio.portfolio(self.root / "s", 30_000, 5_000)
+        self.assertEqual(result["proof"]["kind"], "realize", result)
+        self.assertEqual(result["best_cost"], result["proof"]["best"]["cost"])
+        self.assertIn("unchecked: after the proof", [f["here"] for f in result["found"]], result["found"])
+
+
 class EighthReviewRace(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="zeno-review8-race-")

@@ -6,6 +6,11 @@ embedded in ZenoFCIS values.
 
 ## Unreleased: 2.8.0 development
 
+- Machine-code replay contracts, found by an independent review from a second model family: `realize --replay` of a
+  record that leaves lengths undecided now ends `inconclusive` (it reported `replayed`), and lists those lengths as
+  `undecided`; a portfolio proof that covers them with other records still replays. A `search` proof must claim a
+  complete search at its own cost, and its replay fails when the search checks a cheaper program (it reported
+  `inconclusive`). After a proof the race checks no further reported program, so `best_cost` stays the proof's.
 - Machine-code `realize` records use encoding 2, with finite-width selectors and byte costs, sparse checker
   transfers, packed Boolean examples for lane-wise register palettes, and a checked zero-state cost bound.
   Replay keeps the original encoding for records without the field and recomputes the new exclusions.

@@ -1131,10 +1131,13 @@ def replay(problem, record, timeout_ms=10_000, partial=False):
     rules = "rules" in record
     if rules and record["rules"] != footprint_scheme():
         failures.append("rules scheme differs from this source's")
+    undecided = []  # lengths the record itself leaves open: they settle nothing, so the record alone is unsettled
     for entry in entries:
         length = entry["length"]
         if length not in asked:
             continue  # already a failure above: a label the bound or problem does not ask
+        if entry.get("status") == "inconclusive":
+            undecided.append(length)
         if entry.get("status") == "realizable":
             try:
                 code = bytes.fromhex(entry.get("code_hex", ""))
@@ -1210,9 +1213,12 @@ def replay(problem, record, timeout_ms=10_000, partial=False):
                             f"replay")
         elif r["answer"] != "unsat":  # out of solver time: settles nothing either way
             unsettled.append(f"{where}: the query was not decided in {timeout_ms} ms")
-    return {"schema": SCHEMA, "status": outcome(failures, unsettled), "claim": record.get("status"),
-            "failures": failures, "unsettled": unsettled, "replayed": replayed, "z3_version": z.get_version_string(),
-            "authority": "none"}
+    # A record that leaves lengths undecided is itself unsettled, though its settled parts may still serve a proof
+    # that covers those lengths with other records (`portfolio.replay_proof` reads `unsettled`, not `undecided`).
+    return {"schema": SCHEMA, "status": outcome(failures, unsettled + [f"length {k}: the record leaves it undecided"
+                                                                      for k in undecided]),
+            "claim": record.get("status"), "failures": failures, "unsettled": unsettled, "undecided": undecided,
+            "replayed": replayed, "z3_version": z.get_version_string(), "authority": "none"}
 
 
 def outcome(failures, unsettled) -> str:
