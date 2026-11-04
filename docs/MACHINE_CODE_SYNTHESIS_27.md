@@ -950,6 +950,42 @@ forms remain refused; admitted multiplication/division/product templates
 still need a successful full-width equivalence proof. Whole decision-program
 composition and native qualification remain separate work.
 
+### Additional compiler copies
+
+After operator qualification, a small offline batch copied byte swap,
+population count and rotate by 13 from rustc 1.97.1 and GCC 13.3 (x86),
+and GCC 13.2 (RV64IM), at both `-O2` and `-Os`. Of 18 copies, eight proved
+and four were retained, choosing fewer instructions then fewer bytes among
+proved copies of the same specification. The two optimization levels tied
+in each retained case. These are generated wrappers around scalar compiler
+operations, not newly invented algorithms.
+
+The x86 GCC copies contain `ENDBR64`; RV64 byte swap and population count
+call `__bswapdi2` and `__popcountdi2` using a stack frame. These copies remain
+refused. No bytes were stripped to admit them. The retained x86 population
+count declares the required POPCNT feature.
+
+| Operation | Type | Target | Source | Bytes | Checked | Minimal | Benchmark ratio |
+| --- | --- | --- | --- | ---: | --- | --- | --- |
+| byte swap | U64 | x86 | rustc O2 | 7 | yes | no | unmeasured |
+| byte swap | U64 | rv64 | GCC O2/Os | 28 | refused | no | unmeasured |
+| population count | U64 | x86 + POPCNT | rustc O2 | 6 | yes | no | unmeasured |
+| population count | U64 | rv64 | GCC O2/Os | 32 | refused | no | unmeasured |
+| rotate left 13 | U64 | x86 | rustc O2 | 8 | yes | no | unmeasured |
+| rotate left 13 | U64 | rv64 | GCC O2 | 16 | yes | no | unmeasured |
+
+All four retained entries were added through `library add` and replayed.
+The three x86 entries agreed on 15,360 native vectors; RV64 execution was
+not run. [Compiler identities, generated reference sources, commands and
+every copy](../test-data/machine-code/compiler-copy-provenance.json) are
+retained. `tools/copy_word_kernels.py` reproduces this batch offline under
+the task's heavy-run lock. Check the selected entries with:
+
+```sh
+python3 -B -m tools.machine_code.run library check --native \
+  --dir test-data/machine-code/compiler-kernels --solver-ms 5000
+```
+
 ## Qualification and costs
 
 ```sh
