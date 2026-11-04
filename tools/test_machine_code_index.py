@@ -359,6 +359,16 @@ def reordered_worker(name, problem, deadline_ms, timeout_ms, scratch, channel, s
     portfolio._send(channel.fileno(), ["done", name, {"status": "checked-candidate"}, clock.monotonic()])
 
 
+def late_worker(name, problem, deadline_ms, timeout_ms, scratch, channel, seed, best, stop):
+    """A race worker that reports several distinct programs only after the race's deadline, then exits."""
+    import time as clock
+    clock.sleep(deadline_ms / 1000 + 0.5)
+    for form in problem["grammar"]:
+        code = targets.encode_program(problem["target"], [form])
+        portfolio._send(channel.fileno(), ["program", name, [code.hex(), {"bytes": 8, "instructions": 1}],
+                                           clock.monotonic()])
+
+
 class NestedShapes(unittest.TestCase):
     """The fourth review's cases: malformed nested examples, non-canonical hex, and every worker accounted for."""
     def setUp(self):
@@ -521,6 +531,19 @@ class SixthReview(unittest.TestCase):
         code, replayed = command(["portfolio-replay", "--problem", str(self.root / "p.json"), "--proof",
                                   str(self.root / "proof.json")])
         self.assertEqual((code, replayed["status"]), (0, "replayed"), replayed)
+
+
+class SeventhReviewRace(unittest.TestCase):
+    def test_programs_reported_after_the_deadline_are_recorded_unchecked(self):
+        with tempfile.TemporaryDirectory(prefix="zeno-review7-race-") as scratch:
+            root = Path(scratch)
+            (root / "p.json").write_bytes(model.canonical(adder_problem()))
+            session.open_session(root / "p.json", root / "s")
+            with patch.object(portfolio, "METHODS", ("search",)), patch.object(portfolio, "_method", late_worker):
+                result = portfolio.portfolio(root / "s", 1_000, 2_000)
+        self.assertEqual(len(result["found"]), len(adder_problem()["grammar"]))
+        self.assertTrue(all(f["here"] == "unchecked: after the deadline" for f in result["found"]), result["found"])
+        self.assertEqual(result["stages"][-1]["unreaped"], [])
 
 
 class Shutdown(unittest.TestCase):

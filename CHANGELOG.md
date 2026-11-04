@@ -12,7 +12,11 @@ embedded in ZenoFCIS values.
   byte reversal (below 54 bytes, 0.5 s) and packed 16-bit subtraction (below 41 bytes, 26 s), which `realize` had
   left undecided after 1,800 s. Proposed by an independent designer and measured against a registered prediction.
   A layer past 2,000,000 states stops a search inconclusive; `statesearch --replay` without `--max-states` explores
-  up to the record's own largest layer (it had defaulted to 250,000).
+  up to the record's own largest layer (it had defaulted to 250,000). Replay of a state record, directly or in a
+  proof, first checks every field and that each example is an entry state of the target, so a malformed record
+  fails instead of raising or, in a proof without a deadline, passing as unsettled; a completed layer that differs
+  from the record's fails even when a limit then stops the exploration (found by an independent review). Each
+  instruction is now stepped once per example instead of once per kept register.
 - In the machine-code race, `realize` reads the session's best cost (seeded from the session's incumbent) whenever it
   picks its next question, and asks only what could beat it: for the instruction objective one length at a time, for
   the byte objective below the best byte count; a question already running is not cancelled. On the full subtractor this gave a replayed minimality proof in 74 s, against 402 s
@@ -26,8 +30,10 @@ embedded in ZenoFCIS values.
   worker that exits part-way through a report is listed in `interrupted`); the file polling is gone. The race shares
   the best cost and the stop flag with its workers in shared memory without a lock, so a worker that dies while
   reading either cannot leave the race blocked (a synchronized value and event could; found by an independent
-  review), and a worker that outlives termination is killed. `found` carries the session's verdict, the worker's time
-  of each report and the race's time once it had checked it; `events` and `proof_seconds` use the race's clock, so a
+  review), and a worker that outlives termination is killed; one still not reaped 5 s later is listed in
+  `unreaped` instead of being waited for. Workers start inside the race's shutdown guard. `found` carries the session's verdict, the worker's time
+  of each report and the race's time once it had checked it (programs reported after the deadline are recorded
+  unchecked, so the race no longer checks past its deadline); `events` and `proof_seconds` use the race's clock, so a
   proof is never dated before a report it needs (it could be, when reports arrived out of order; found by an
   independent review). `realize_records` and `state_records` keep every delivered record. At a proof or the deadline the
   workers are asked to stop at their next check and given one check's solver time; a worker still running is

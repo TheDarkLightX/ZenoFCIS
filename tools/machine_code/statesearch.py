@@ -1,20 +1,23 @@
 """State-quotient search: decide whether any palette program cheaper than a bound exists by exhausting machine states
 on finite examples, instead of instruction strings (design round 1, D1).
 
-At depth k the frontier holds every machine state (each example's whole register file) that some palette program of
-exactly k instructions reaches, with the least cost of reaching it. Two programs that reach the same state on every
-example continue identically, so only the cheaper is kept. By induction on depth, every program of cost below the
-bound leaves a frontier state at each depth with a cost no greater than its own prefix. So if no frontier state, at
-any depth up to the length bound, gives the specified results on every example, no program meets even the examples,
-and no program below the bound meets the specification: nothing cheaper exists in the palette and length bound.
+At depth k the frontier holds every machine state that some palette program of exactly k instructions reaches below
+the bound, with the least cost of reaching it. A state is the tuple of the registers some palette form writes, and the
+result registers, on each example; every other register keeps its entry value. Two programs that reach the same state
+on every example continue identically, so only the cheaper is kept. By induction on depth, every program of cost below
+the bound leaves a frontier state at each depth with a cost no greater than its own prefix. So if no frontier state, at
+any depth up to the length bound, gives the specified results on every example, no program within the length bound
+and below the cost meets even the examples, and so none meets the specification: nothing cheaper exists in the
+palette and length bound.
 
 A state that does give them is turned back into its program and decided by the independent checker. An equivalent
 program is a cheaper candidate; a counterexample becomes one more example and the search starts again; anything else
-is inconclusive. A frontier over the caller's state limit, or the deadline, is inconclusive, never a pass.
+is inconclusive. A frontier over the state limit, or the deadline, is inconclusive, never a pass.
 
 Applies to profile-2 register problems whose palette never reads a flag: flags then never reach a register, so a
 state is the register file alone. The record replays by exploring again with its examples and comparing every
-layer's size and digest (`replay`).
+layer's size and one cumulative digest of the frontier sequence (`replay`), after `validate` has checked every field
+it reads.
 """
 from __future__ import annotations
 
@@ -29,8 +32,8 @@ SCHEMA = "zeno-fcis/machine-statesearch/1"
 MASK = (1 << 64) - 1
 MIXED = 0x9E3779B97F4A7C15  # the golden-ratio word the session's pseudo-random seed uses
 # States per layer at which a search stops inconclusive unless the caller gives another limit. The largest layer of a
-# completed exploration so far was 1,302,967 states (the comparator step, 721 MB peak); the RV64 byte reversal passed
-# 2,000,000 at 1.3 GB, so this keeps one exploration well inside a worker's share of an 8 GB cap.
+# completed exploration so far was 1,302,967 states (the comparator step, 721 MB peak). It limits states, not memory,
+# which also grows with the examples, the registers kept and the predecessor layers retained.
 STATE_LIMIT = 2_000_000
 
 
@@ -78,8 +81,10 @@ def _step(target, instruction, registers, flags):
 
 
 def explore(problem: dict, witnesses: list, bound: int, max_states: int, deadline: float) -> dict:
-    """Exhaust the states of `witnesses` (session witness tuples) below `bound`. Status `exhausted` (no state gives the
-    specified results), `goal` (with the palette choices of a program that does), `capped` or `deadline`."""
+    """Exhaust the states of `witnesses` (session witness tuples) below `bound`, by the monotonic `deadline`. Status
+    `exhausted` (no state gives the specified results), `goal` (with the palette choices of a program that does),
+    `capped` (with `capped_at`, the size the unfinished layer had reached) or `deadline`. `layers` holds the sizes of
+    the completed layers only."""
     target, names, forms, costs, terminal, results, flags = _setup(problem)
     rows, expected, bases = [], [], []
     for arguments, initial, _ in witnesses:
@@ -106,19 +111,19 @@ def explore(problem: dict, witnesses: list, bound: int, max_states: int, deadlin
             break
         following, back = {}, {}
         for state, cost in frontier.items():
-            if time.time() > deadline:
+            if time.monotonic() > deadline:
                 return {"status": "deadline", "layers": layers}
             files = [dict(base, **dict(zip(names, row))) for base, row in zip(bases, state)]
             for index, (instructions, charge) in enumerate(zip(forms, costs)):
                 if cost + charge >= bound:
                     continue
-                successor = tuple(tuple(_step(target, instructions[0], registers, flags)[n] for n in names)
-                                  for registers in files)
+                stepped = [_step(target, instructions[0], registers, flags) for registers in files]
+                successor = tuple(tuple(after[n] for n in names) for after in stepped)
                 if successor not in following or cost + charge < following[successor]:
                     following[successor] = cost + charge
                     back[successor] = (state, index)
             if len(following) > max_states:
-                return {"status": "capped", "layers": layers + [len(following)]}
+                return {"status": "capped", "layers": layers, "capped_at": len(following)}
         frontier = following
         parents.append(back)
     return {"status": "exhausted", "layers": layers, "digest": hasher.hexdigest()}
@@ -134,7 +139,8 @@ def search(problem: dict, bound: int, timeout_ms: int, deadline_ms: int, max_sta
     for name, value in (("cost bound", bound), ("solver timeout", timeout_ms), ("deadline", deadline_ms),
                         ("state limit", max_states)):
         positive(value, name)
-    began, deadline = time.monotonic(), time.time() + deadline_ms / 1000
+    began = time.monotonic()
+    deadline = began + deadline_ms / 1000
     # Start from one example and let the checker's counterexamples add more: fewer examples merge more states, and a
     # quotient on fewer examples is equally sound (no program meeting even them means none meets the specification).
     # The first has mixed-bit arguments, the session's pseudo-random seed words, and zero scratch.
@@ -150,7 +156,7 @@ def search(problem: dict, bound: int, timeout_ms: int, deadline_ms: int, max_sta
             break
         program = [problem["grammar"][i] for i in found["choices"]]
         code = encode_program(problem["target"], program, limits(problem))
-        left = int((deadline - time.time()) * 1000)
+        left = int((deadline - time.monotonic()) * 1000)
         if left <= 0:
             found = {"status": "deadline", "layers": found["layers"]}
             break
@@ -176,35 +182,53 @@ def search(problem: dict, bound: int, timeout_ms: int, deadline_ms: int, max_sta
     return record
 
 
-def replay(problem: dict, record, deadline_ms: int, max_states: int | None = None) -> dict:
-    """Explore again with the record's examples: `replayed` when the exploration is exhausted with the same layer
-    sizes and digest; `failed` when the record is malformed, does not bind the problem, or a state reaches the
-    specified results (the claim is false); `inconclusive` at the state limit or the deadline."""
-    problem = session._validated(problem)
-    result = lambda status, failures=(): {"schema": SCHEMA, "status": status, "failures": list(failures),
-                                          "authority": "none"}
+def validate(problem: dict, record) -> list:
+    """Every way `record` is not an unrealizable state-search record of this validated problem, checked without
+    exploring: its fields with their exact types, its binding to the problem, and every example as an entry state of
+    the problem's target. Empty when replay may explore."""
     if not isinstance(record, dict) or record.get("schema") != SCHEMA or record.get("status") != "unrealizable":
-        return result("failed", ["the record is not an unrealizable state-search record"])
-    bound, examples, layers = record.get("bound"), record.get("examples"), record.get("layers")
+        return ["the record is not an unrealizable state-search record"]
     if record.get("problem_sha256") != digest(canonical(problem)) or record.get("objective") != problem["objective"]:
-        return result("failed", ["the record does not bind this problem"])
-    if not (type(bound) is int and bound >= 1) or not isinstance(layers, list) \
-            or not all(type(n) is int for n in layers) or type(record.get("digest")) is not str \
+        return ["the record does not bind this problem"]
+    bound, examples, layers = record.get("bound"), record.get("examples"), record.get("layers")
+    if not (type(bound) is int and bound >= 1) or not isinstance(layers, list) or not layers \
+            or not all(type(n) is int and n >= 0 for n in layers) or type(record.get("digest")) is not str \
             or not isinstance(examples, list) or not examples \
             or not all(realize._example_shape(e) and realize._example_fits(problem, e) for e in examples):
-        return result("failed", ["the record is malformed"])
-    if qualifies(problem):
-        return result("failed", [qualifies(problem)])
-    limit = max_states if max_states is not None else max(layers + [1])
-    again = explore(problem, [realize._example(e) for e in examples], bound, limit,
-                    time.time() + deadline_ms / 1000)
+        return ["the record is malformed"]
+    for k, example in enumerate(examples):
+        arguments, initial, flags = realize._example(example)
+        try:
+            verify2.entry_state(problem["target"], list(arguments), initial, flags)
+        except ValueError as error:
+            return [f"example {k} is not an entry state of the target: {error}"]
+    reason = qualifies(problem)
+    return [reason] if reason else []
+
+
+def replay(problem: dict, record, deadline_ms: int, max_states: int | None = None) -> dict:
+    """Explore again with the record's examples, after `validate`. The outcome follows `realize.outcome`: `failed` when
+    something established contradicts the record (it is invalid, a state reaches the specified results, a completed
+    layer differs from the record's, or the exploration outgrows the record's own largest layer when no limit is
+    given), otherwise `inconclusive` when the deadline or the caller's state limit stopped it, otherwise `replayed`."""
+    problem = session._validated(problem)
+    failures, unsettled = validate(problem, record), []
+    result = lambda: {"schema": SCHEMA, "status": realize.outcome(failures, unsettled), "failures": failures,
+                      "unsettled": unsettled, "authority": "none"}
+    if failures:
+        return result()
+    layers = record["layers"]
+    limit = max(layers) if max_states is None else max_states
+    again = explore(problem, [realize._example(e) for e in record["examples"]], record["bound"], max(1, limit),
+                    time.monotonic() + deadline_ms / 1000)
     if again["status"] == "goal":
-        return result("failed", ["a state reaches the specified results: a program meets the recorded examples"])
-    if again["status"] == "capped" and max_states is None:
-        # The limit was the record's own largest layer: an exploration that outgrows it has other layers.
-        return result("failed", ["the exploration's layers differ from the record's"])
-    if again["status"] != "exhausted":
-        return result("inconclusive", [f"the exploration stopped: {again['status']}"])
-    if again["layers"] != layers or again["digest"] != record["digest"]:
-        return result("failed", ["the exploration's layers differ from the record's"])
-    return result("replayed")
+        failures.append("a state reaches the specified results: a program meets the recorded examples")
+    elif again["layers"] != layers[:len(again["layers"])]:
+        failures.append("a completed layer differs from the record's")
+    elif again["status"] == "capped" and max_states is None:
+        failures.append("the exploration outgrows the record's own largest layer")  # so its layers differ
+    elif again["status"] != "exhausted":
+        unsettled.append(f"the exploration stopped: {again['status']}")
+    elif again["layers"] != layers or again["digest"] != record["digest"]:
+        failures.append("the exploration's layers differ from the record's")
+    return result()

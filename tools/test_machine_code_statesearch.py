@@ -2,6 +2,7 @@
 record whose exploration was incomplete or altered."""
 
 from contextlib import redirect_stdout
+import copy
 import io
 import json
 from pathlib import Path
@@ -9,7 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from machine_code import portfolio, profile2, statesearch, targets
+from machine_code import portfolio, profile2, session, statesearch, targets
 from machine_code.model import BUDGET_SCHEMAS, canonical, limits
 from machine_code.run import main
 from test_machine_code_index import X, TINY_RV, exhaustive_minimum
@@ -96,6 +97,52 @@ class Replay(unittest.TestCase):
                     redirect_stdout(io.StringIO()):
                 main(["statesearch", "--problem", str(root / "p.json"), "--replay", str(root / "r.json")])
             self.assertIsNone(replayed.call_args.args[3])
+
+
+class SeventhReview(unittest.TestCase):
+    """The seventh review's controls: a malformed state record fails, also in a proof without a deadline and through
+    the command line, and a completed layer that contradicts the record fails even when a limit stops the replay."""
+    def setUp(self):
+        self.problem = dict(TINY_RV, objective="bytes")
+        self.record = statesearch.search(self.problem, 12, 10_000, 60_000, 100_000)
+        self.assertEqual(self.record["status"], "unrealizable")
+        code = targets.encode_program(self.problem["target"], self.problem["grammar"][:2])
+        cost = session._checker(self.problem).check(self.problem, code, 10_000)["cost"]
+        self.proof = {"kind": "state", "best": {"code_hex": code.hex(), "cost": cost}, "record": self.record}
+
+    def altered_example(self, **fields):
+        record = copy.deepcopy(self.record)
+        record["examples"][0].update(fields)
+        return record
+
+    def test_an_example_that_is_not_an_entry_state_fails(self):
+        for record in (self.altered_example(initial_registers={"a0": "0"}),  # an input given as scratch
+                       self.altered_example(initial_flags={"not_a_riscv_flag": 1})):
+            with self.subTest(example=record["examples"][0]):
+                self.assertEqual(statesearch.replay(self.problem, record, 60_000)["status"], "failed")
+                self.assertEqual(portfolio.replay_proof(self.problem, dict(self.proof, record=record), 10_000,
+                                                        60_000)["status"], "failed")
+                with tempfile.TemporaryDirectory(prefix="zeno-review7-") as scratch:
+                    root = Path(scratch)
+                    (root / "p.json").write_bytes(canonical(self.problem))
+                    (root / "r.json").write_text(json.dumps(record))
+                    with redirect_stdout(io.StringIO()) as out:
+                        code = main(["statesearch", "--problem", str(root / "p.json"), "--replay",
+                                     str(root / "r.json")])
+                    self.assertEqual((code, json.loads(out.getvalue())["status"]), (1, "failed"))
+
+    def test_a_malformed_record_fails_in_a_proof_without_a_deadline(self):
+        for field, value in (("schema", "wrong"), ("problem_sha256", "0" * 64), ("objective", "instructions"),
+                             ("examples", []), ("bound", 12.0)):
+            with self.subTest(field=field):
+                proof = dict(self.proof, record=dict(self.record, **{field: value}))
+                self.assertEqual(portfolio.replay_proof(self.problem, proof, 10_000)["status"], "failed")
+        self.assertEqual(portfolio.replay_proof(self.problem, self.proof, 10_000)["status"], "inconclusive")
+
+    def test_a_contradicted_completed_layer_fails_under_a_state_limit(self):
+        wrong = dict(self.record, layers=[2] + self.record["layers"][1:])
+        self.assertEqual(statesearch.replay(self.problem, wrong, 60_000, 1)["status"], "failed")
+        self.assertEqual(statesearch.replay(self.problem, self.record, 60_000, 1)["status"], "inconclusive")
 
 
 class InTheRace(unittest.TestCase):

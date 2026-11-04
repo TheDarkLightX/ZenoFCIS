@@ -13,8 +13,12 @@
    before the workers start), which realize and the state search read when they pick their next question, and the
    stop flag. A stale or torn read of either changes only what a worker asks next, never what a proof needs. At a
    proof or the deadline the workers are asked to stop at their next check and get one check's solver time to report
-   and exit; one still running is terminated, and killed if it outlives that (`terminated`); any worker that did not
-   report done, alive or not, is named in `truncated`. The workers share the machine and stop together at a proof, so
+   and exit; one still running is terminated, and killed if it outlives that (`terminated`); one still not reaped
+   REAP_SECONDS after the kill is `unreaped`; any worker that did not report done, alive or not, is named in
+   `truncated`. The race checks reported programs only before its deadline (a later one is recorded as unchecked),
+   so past the deadline it finishes the check in progress, reads reports, stops and reaps workers and reads its own
+   session. Nothing it waits on is held by a worker; local file I/O, process start and the solver's own internals
+   are trusted to return, so give unattended runs an outer limit. The workers share the machine and stop together at a proof, so
    a method's record inside the race is not a measured standalone run (`stop_at_proof=False` keeps them running to
    the deadline).
 
@@ -71,9 +75,12 @@ SOLVER_GROWTH = 2
 # Longest wait for report bytes before the race looks at its deadline and stop conditions again; short against
 # checks that take seconds.
 WAIT_SECONDS = 0.5
-# After a worker is terminated, how long the race keeps starting reads of its pipe for bytes it wrote before (handling
-# a report read by then can take one check longer).
+# After a worker is terminated, how long the race keeps starting reads of its pipe for bytes it wrote before. Reports
+# read then are past the deadline, so handling them checks no program and only reads this session.
 DRAIN_SECONDS = 0.2
+# How long the race waits for a killed worker to be reaped. SIGKILL takes effect at once except for a process in
+# uninterruptible kernel I/O; one that outlives this is listed in `unreaped` and left to the operating system.
+REAP_SECONDS = 5
 # Each report is one frame on the worker's own pipe: an 8-byte big-endian length, then that many bytes of JSON.
 _FRAME = struct.Struct(">Q")
 _READ_BYTES = 1 << 16
@@ -323,14 +330,17 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
         stages.append({"stage": "index", "status": lookup["status"], "hits": [h["name"] for h in lookup["hits"]],
                        "submitted": submitted, "seconds": round(time.monotonic() - t0, 2)})
 
+    end = time.monotonic() + left_ms() / 1000  # the race's deadline
+
     def handle(kind, method, payload, at):
         nonlocal proof, proof_seconds
         reported = round(at - began, 2)  # the worker's clock when it sent the report
         if kind == "program":
             code_hex, cost = payload
-            if code_hex not in checked:  # each distinct program is checked here once
-                checked[code_hex] = _submit(directory, code_hex, f"portfolio-{method}/1", f"found by {method}",
-                                            timeout_ms)["status"]
+            if code_hex not in checked:  # each distinct program is checked here once, and only before the deadline
+                checked[code_hex] = ("unchecked: after the deadline" if time.monotonic() >= end else
+                                     _submit(directory, code_hex, f"portfolio-{method}/1", f"found by {method}",
+                                             timeout_ms)["status"])
             found.append({"seconds": now(), "reported_seconds": reported, "method": method, "cost": cost,
                           "here": checked[code_hex]})
         elif kind == "record":
@@ -356,19 +366,8 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
             proof_seconds = now()
 
     stop = _Flag(context)
-    end = time.monotonic() + left_ms() / 1000
     with tempfile.TemporaryDirectory(prefix="zeno-portfolio-") as scratch:
-        processes, readers = {}, {}
-        for name in METHODS:
-            reading, writing = context.Pipe(duplex=False)
-            processes[name] = context.Process(target=_method, args=(name, problem, left_ms(), timeout_ms, scratch,
-                                                                    writing, seed, shared, stop), daemon=True)
-            processes[name].start()
-            writing.close()  # the worker holds the only write end, so its exit is end of file here
-            readers[name] = _Reader(reading)
-        selector = selectors.DefaultSelector()
-        for name, reader in readers.items():
-            selector.register(reader.connection.fileno(), selectors.EVENT_READ, name)
+        processes, readers, selector = {}, {}, selectors.DefaultSelector()
 
         def pump(seconds):
             """Handle every complete report that arrives within `seconds`; never blocks on a partial one."""
@@ -379,16 +378,27 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
                 if reader.closed:
                     selector.unregister(key.fd)
 
-        # A worker is accounted for once it has reported done, or once its pipe is closed (it exited).
-        accounted = lambda: all(name in outcomes or readers[name].closed for name in METHODS)
+        # A worker is accounted for once it has reported done, or once its pipe is closed (it exited or never started).
+        accounted = lambda: all(name in outcomes or name not in readers or readers[name].closed for name in METHODS)
 
         def receive(until):
             while not accounted() and time.monotonic() < until:
                 if proof and stop_at_proof and not stop.is_set():
                     break
                 pump(min(WAIT_SECONDS, until - time.monotonic()))
-        terminated = []
+        terminated, unreaped = [], []
         try:
+            for name in METHODS:
+                reading, writing = context.Pipe(duplex=False)
+                processes[name] = context.Process(target=_method, args=(name, problem, left_ms(), timeout_ms,
+                                                                        scratch, writing, seed, shared, stop),
+                                                  daemon=True)
+                readers[name] = _Reader(reading)
+                selector.register(reading.fileno(), selectors.EVENT_READ, name)
+                try:
+                    processes[name].start()
+                finally:
+                    writing.close()  # the worker holds the only write end, so its exit is end of file here
             receive(end)
         finally:
             # Ask the workers to stop at their next check and give them one check's solver time to report and exit.
@@ -405,19 +415,22 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
                     process.join(timeout=timeout_ms / 1000)
                 if process.is_alive():
                     process.kill()
-                process.join()
+                    process.join(timeout=REAP_SECONDS)
+                if process.is_alive():
+                    unreaped.append(name)
             drained = time.monotonic() + DRAIN_SECONDS
-            while not all(reader.closed for reader in readers.values()) and time.monotonic() < drained:
+            while not all(reader.closed for name, reader in readers.items() if name not in unreaped) \
+                    and time.monotonic() < drained:
                 pump(drained - time.monotonic())
             selector.close()
             for reader in readers.values():
                 reader.connection.close()
-    interrupted = [name for name in METHODS if readers[name].interrupted]
+    interrupted = [name for name in METHODS if name in readers and readers[name].interrupted]
     # Reports are complete only if every expected worker reported done; a worker that died or was terminated first
     # may have lost its last reports.
     truncated = [name for name in METHODS if name not in outcomes]
     stages.append({"stage": "race", "outcomes": outcomes, "truncated": truncated, "terminated": terminated,
-                   "interrupted": interrupted})
+                   "interrupted": interrupted, "unreaped": unreaped})
     cost, _, source = _best(directory)
     return {"status": "checked-candidate" if cost else "no-checked-candidate", "best_cost": cost,
             "best_from": source, "nothing_cheaper": proof is not None, "proof": proof, "proof_seconds": proof_seconds,
@@ -477,14 +490,17 @@ def replay_proof(problem: dict, proof: dict, timeout_ms: int = 10_000, deadline_
             failures.append("the records do not cover every cheaper length")
     elif kind == "state":  # an exhausted state quotient at exactly the proof's cost bound
         record = proof.get("record")
-        if not isinstance(record, dict) or record.get("bound") != cost[problem["objective"]]:
+        invalid = statesearch.validate(problem, record)  # decidable without exploring, so checked first
+        if invalid:
+            failures += invalid
+        elif record["bound"] != cost[problem["objective"]]:
             failures.append("the state-search record is not at the proof's cost bound")
         elif deadline_ms is None:
             unsettled.append("a state-search proof replays by exploring again, which needs a deadline")
         else:
             replayed = statesearch.replay(problem, record, deadline_ms)
-            failures += replayed["failures"] if replayed["status"] == "failed" else []
-            unsettled += replayed["failures"] if replayed["status"] == "inconclusive" else []
+            failures += replayed["failures"]
+            unsettled += replayed["unsettled"]
     else:  # search
         if deadline_ms is None:
             unsettled.append("a search proof replays by searching again, which needs a deadline")

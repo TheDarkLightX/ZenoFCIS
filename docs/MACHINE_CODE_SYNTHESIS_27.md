@@ -1947,18 +1947,25 @@ byte objective it asks below the best byte count, first looking for a program of
 retries a whole bounded record with more time. The doubling bounds the solver time allowed per query (query construction and checking are
 extra). Which lengths `realize` asks never changes what a proof needs. A proof
 may combine `realize`'s unrealizable lengths with a program another method found. The run ends around the deadline
-or at a proof. The race never waits on a partial report or on anything a worker holds, but its own checks of reported
-programs, each up to one solver time, and preparation can overrun the deadline, so give unattended runs an outer
-limit.
+or at a proof. The race never waits on a partial report or on anything a worker holds, and it checks reported programs
+only before its deadline; a later report is recorded in `found` as unchecked. Past the deadline it finishes the check
+in progress, reads the reports already sent, stops the workers (a worker not reaped 5 s after it was killed is listed
+in `unreaped`) and reads its own session. Local file I/O, starting the worker processes and the solver's own
+internals are trusted to return, so give unattended runs an outer limit.
 
 `nothing_cheaper` holds only with a `proof`, of one of three kinds. A `state` proof is an exhausted state quotient
 (`python3 -B -m tools.machine_code.run statesearch --problem P.json --below COST [--deadline-ms N] [--max-states N]
-[--out FILE]`, and `--replay FILE`) at exactly the best program's cost: at each depth it keeps every machine state (the
-written registers on each example) that some palette program of that length reaches, with the least cost of reaching
-it, and no state below the cost gives the specified results on every example, so no program meets even the examples.
+[--out FILE]`, and `--replay FILE`) at exactly the best program's cost: at each depth it keeps, below the cost, every machine state (the
+registers some palette form writes and the result registers, on each example; every other register keeps its entry
+value) that some palette program of that length reaches, with the least cost of reaching it, and no state gives the
+specified results on every example, so no program within the length bound and below the cost meets even the
+examples.
 A state that does is turned back into its program and decided by the checker; a counterexample refines the
 examples. It applies to profile-2 palettes that read no flag, races as a fourth method once any method has found a
-program, and replays by exploring again and comparing every layer's size and digest. A search stops inconclusive
+program, and replays by exploring again and comparing every layer's size and one cumulative digest of the frontiers. Before
+exploring, replay checks every field it reads and that every example is an entry state of the target (an input
+register given as scratch, or flags on RV64, fail); a completed layer that differs from the record's fails even when
+the deadline or a state limit then stops the exploration. A search stops inconclusive
 when a layer passes `--max-states` (default 2,000,000, about 1.3 GB); a replay defaults to the record's own largest
 layer. It proved two byte-objective
 library kernels minimal in their palettes in 0.5 and 26 s on one process (x86 byte reversal below 54 bytes, packed
@@ -1970,7 +1977,8 @@ a search that exhausted the palette up to the length bound with no inconclusive 
 at the best program's cost. `python3 -B -m tools.machine_code.run portfolio-replay --problem P.json --proof FILE
 [--solver-ms N] [--deadline-ms N]` re-establishes any of the three. `portfolio --proof-out`, `statesearch --out` and
 `realize --out` refuse a file over 8 MiB, which is the limit their replay commands read (problems and other JSON
-inputs keep 64 KiB), so every file they write can be replayed. It rechecks the program, replays every record (a record that
+inputs keep 64 KiB), so size never stops a replay of a file they wrote; whether it replays still depends on its kind
+(only an unrealizable state-search record replays), its validity and the time given. It rechecks the program, replays every record (a record that
 skipped lengths replays as `partial`, for the lengths it asked, and each record's queries get at least the solver time
 recorded with it as `solver_ms`) and checks their coverage, or searches or explores again, which needs `--deadline-ms`. The
 decision-bearing fields of every record and proof are first checked with exact types, nested examples included (a length must be an integer, not
