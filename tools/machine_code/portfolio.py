@@ -386,7 +386,7 @@ def replay_proof(problem: dict, proof: dict, timeout_ms: int = 10_000, deadline_
         code = None
     kind = proof.get("kind") if isinstance(proof, dict) else None
     if code is None or not isinstance(cost, dict) or set(cost) != {"bytes", "instructions"} \
-            or not all(type(v) is int for v in cost.values()) or kind not in ("realize", "search"):
+            or not all(type(v) is int for v in cost.values()) or kind not in ("realize", "search", "state"):
         failures.append("the proof is malformed (kind, canonical lowercase code hex and integer cost are required)")
         return result()
     verdict = session._checker(problem).check(problem, code, timeout_ms)
@@ -410,6 +410,17 @@ def replay_proof(problem: dict, proof: dict, timeout_ms: int = 10_000, deadline_
             unsettled += [f"record {k}: {reason}" for reason in replayed.get("unsettled", [])]
         if not _covered(problem, records, cost):  # empty only where nothing is cheaper anyway: zero instructions
             failures.append("the records do not cover every cheaper length")
+    elif kind == "state":  # an exhausted state quotient at exactly the proof's cost bound
+        from . import statesearch
+        record = proof.get("record")
+        if not isinstance(record, dict) or record.get("bound") != cost[problem["objective"]]:
+            failures.append("the state-search record is not at the proof's cost bound")
+        elif deadline_ms is None:
+            unsettled.append("a state-search proof replays by exploring again, which needs a deadline")
+        else:
+            replayed = statesearch.replay(problem, record, deadline_ms)
+            failures += replayed["failures"] if replayed["status"] == "failed" else []
+            unsettled += replayed["failures"] if replayed["status"] == "inconclusive" else []
     else:  # search
         if deadline_ms is None:
             unsettled.append("a search proof replays by searching again, which needs a deadline")

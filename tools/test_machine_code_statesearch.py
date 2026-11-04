@@ -1,0 +1,97 @@
+"""State-quotient search: its verdicts agree with exhaustive enumeration, its records replay, and replay refuses a
+record whose exploration was incomplete or altered."""
+
+from contextlib import redirect_stdout
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from machine_code import portfolio, profile2, statesearch, targets
+from machine_code.model import BUDGET_SCHEMAS, canonical, limits
+from machine_code.run import main
+from test_machine_code_index import X, TINY_RV, exhaustive_minimum
+
+X86_AND = {"schema": profile2.SCHEMA, "target": profile2.TARGETS[0], "inputs": ["x", "y"],
+           "outputs": [["and", X, ["input", "y"]]],
+           "grammar": [["mov", "rax", "rdi"], ["and", "rax", "rsi"], ["xor", "rax", "rax"], ["sub", "rax", "rax"],
+                       ["or", "rax", "rsi"], ["mov", "rdx", "rsi"]], "max_instructions": 3, "objective": "bytes"}
+PROBLEMS = {"rv64-instructions": TINY_RV, "rv64-bytes": dict(TINY_RV, objective="bytes"), "x86-bytes": X86_AND,
+            "x86-instructions": dict(X86_AND, objective="instructions")}
+
+
+class Agreement(unittest.TestCase):
+    def test_verdicts_agree_with_exhaustive_enumeration(self):
+        for name, problem in PROBLEMS.items():
+            with self.subTest(problem=name):
+                least = exhaustive_minimum(problem)[problem["objective"]]
+                below = statesearch.search(problem, least, 10_000, 60_000, 100_000)
+                self.assertEqual(below["status"], "unrealizable", below)
+                self.assertEqual(statesearch.replay(problem, below, 60_000)["status"], "replayed")
+                above = statesearch.search(problem, least + 1, 10_000, 60_000, 100_000)
+                self.assertEqual((above["status"], above["verification"]["cost"][problem["objective"]]),
+                                 ("realizable", least), above)
+
+    def test_a_palette_that_reads_flags_does_not_qualify(self):
+        problem = dict(X86_AND, grammar=X86_AND["grammar"] + [["adc", "rax", "rsi"]])
+        self.assertEqual(statesearch.search(problem, 5, 10_000, 60_000, 1000)["status"], "not-applicable")
+
+    def test_a_state_limit_is_inconclusive(self):
+        result = statesearch.search(TINY_RV, 100, 10_000, 60_000, 1)
+        self.assertEqual(result["status"], "inconclusive")
+
+
+class Replay(unittest.TestCase):
+    def setUp(self):
+        self.problem = dict(TINY_RV, objective="bytes")
+        self.least = exhaustive_minimum(self.problem)["bytes"]
+        self.record = statesearch.search(self.problem, self.least, 10_000, 60_000, 100_000)
+        self.assertEqual(self.record["status"], "unrealizable")
+
+    def test_an_exploration_that_skipped_a_form_does_not_replay(self):
+        real = statesearch._setup
+
+        def omitting(problem):
+            target, names, forms, costs, terminal, results, flags = real(problem)
+            return target, names, forms[:-1], costs[:-1], terminal, results, flags
+        with patch.object(statesearch, "_setup", omitting):
+            planted = statesearch.search(self.problem, self.least, 10_000, 60_000, 100_000)
+        self.assertEqual(planted["status"], "unrealizable")
+        self.assertEqual(statesearch.replay(self.problem, planted, 60_000)["status"], "failed")
+
+    def test_altered_records_fail(self):
+        for change in ({"layers": self.record["layers"][:-1] + [self.record["layers"][-1] + 1]},
+                       {"digest": "0" * 64}, {"bound": self.least + 4}, {"bound": True}, {"examples": []},
+                       {"examples": [dict(self.record["examples"][0], arguments=["1"])]}, {"status": "partial"}):
+            with self.subTest(change=list(change)):
+                self.assertEqual(statesearch.replay(self.problem, dict(self.record, **change), 60_000)["status"],
+                                 "failed")
+        other = dict(self.problem, outputs=[["xor", X, ["input", "y"]]])
+        self.assertEqual(statesearch.replay(other, self.record, 60_000)["status"], "failed")
+
+    def test_a_state_proof_replays_and_needs_its_own_bound(self):
+        found = statesearch.search(self.problem, self.least + 1, 10_000, 60_000, 100_000)
+        best = {"code_hex": found["code_hex"], "cost": found["verification"]["cost"]}
+        proof = {"kind": "state", "best": best, "record": self.record}
+        self.assertEqual(portfolio.replay_proof(self.problem, proof, 10_000, 60_000)["status"], "replayed")
+        self.assertEqual(portfolio.replay_proof(self.problem, proof, 10_000)["status"], "inconclusive")
+        wrong = dict(proof, record=dict(self.record, bound=self.least + 4))
+        self.assertEqual(portfolio.replay_proof(self.problem, wrong, 10_000, 60_000)["status"], "failed")
+
+    def test_command_line(self):
+        with tempfile.TemporaryDirectory(prefix="zeno-statesearch-") as scratch:
+            root = Path(scratch)
+            (root / "p.json").write_bytes(canonical(self.problem))
+            with redirect_stdout(io.StringIO()) as out:
+                code = main(["statesearch", "--problem", str(root / "p.json"), "--below", str(self.least),
+                             "--out", str(root / "r.json")])
+            self.assertEqual((code, json.loads(out.getvalue())["status"]), (0, "unrealizable"))
+            with redirect_stdout(io.StringIO()) as out:
+                code = main(["statesearch", "--problem", str(root / "p.json"), "--replay", str(root / "r.json")])
+            self.assertEqual((code, json.loads(out.getvalue())["status"]), (0, "replayed"))
+
+
+if __name__ == "__main__":
+    unittest.main()
