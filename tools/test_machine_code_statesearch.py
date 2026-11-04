@@ -93,5 +93,39 @@ class Replay(unittest.TestCase):
             self.assertEqual((code, json.loads(out.getvalue())["status"]), (0, "replayed"))
 
 
+class InTheRace(unittest.TestCase):
+    def run_worker(self, problem, best):
+        import multiprocessing
+
+        class Best:
+            value = best
+        context = multiprocessing.get_context("spawn")
+        stop = context.Event()
+        reading, writing = context.Pipe(duplex=False)
+        with tempfile.TemporaryDirectory(prefix="zeno-statesearch-race-") as scratch:
+            portfolio._method("statesearch", problem, 60_000, 10_000, scratch, writing, 0, Best, stop)
+        reader, frames = portfolio._Reader(reading), []
+        while True:
+            more = reader.read()
+            if not more:
+                break
+            frames += more
+        reading.close(); writing.close()
+        return frames
+
+    def test_the_worker_reports_an_exhausted_record_below_the_race_best(self):
+        problem = dict(TINY_RV, objective="bytes")
+        least = exhaustive_minimum(problem)["bytes"]
+        frames = self.run_worker(problem, least)
+        records = [f[2] for f in frames if f[0] == "record"]
+        self.assertEqual([(r["status"], r["bound"]) for r in records], [("unrealizable", least)])
+        self.assertEqual((frames[-1][0], frames[-1][2]["status"]), ("done", "unrealizable"))
+
+    def test_a_palette_that_reads_flags_is_not_applicable_in_the_race(self):
+        problem = dict(X86_AND, grammar=X86_AND["grammar"] + [["adc", "rax", "rsi"]])
+        frames = self.run_worker(problem, 5)
+        self.assertEqual([(f[0], f[2]["status"]) for f in frames], [("done", "not-applicable")])
+
+
 if __name__ == "__main__":
     unittest.main()

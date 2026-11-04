@@ -6,6 +6,11 @@ embedded in ZenoFCIS values.
 
 ## Unreleased: 2.8.0 development
 
+- Machine-code `statesearch` proves that nothing cheaper exists by exhausting machine states on examples instead
+  of instruction strings (profile-2 palettes that read no flag), and races as a fourth method; its exhausted record
+  at the best cost is a `state` proof that `portfolio-replay` re-establishes by exploring again. It settled the x86
+  byte reversal (below 54 bytes, 0.5 s) and packed 16-bit subtraction (below 41 bytes, 26 s), which `realize` had
+  left undecided after 1,800 s. Proposed by an independent designer and measured against a registered prediction.
 - In the machine-code race, `realize` reads the session's best cost (seeded from the session's incumbent) whenever it
   picks its next question, and asks only what could beat it: for the instruction objective one length at a time, for
   the byte objective below the best byte count; a question already running is not cancelled. On the full subtractor this gave a replayed minimality proof in 74 s, against 402 s

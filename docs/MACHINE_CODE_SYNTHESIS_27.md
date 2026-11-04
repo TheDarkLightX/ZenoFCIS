@@ -1947,7 +1947,17 @@ extra). Which lengths `realize` asks never changes what a proof needs. A proof
 may combine `realize`'s unrealizable lengths with a program another method found. The run ends around the deadline
 (preparation and checking can overrun it, so give unattended runs an outer limit) or at a proof.
 
-`nothing_cheaper` holds only with a `proof`, of one of two kinds. A `realize` proof is the realize records whose
+`nothing_cheaper` holds only with a `proof`, of one of three kinds. A `state` proof is an exhausted state quotient
+(`python3 -B -m tools.machine_code.run statesearch --problem P.json --below COST [--deadline-ms N] [--max-states N]
+[--out FILE]`, and `--replay FILE`) at exactly the best program's cost: at each depth it keeps every machine state (the
+written registers on each example) that some palette program of that length reaches, with the least cost of reaching
+it, and no state below the cost gives the specified results on every example, so no program meets even the examples.
+A state that does is turned back into its program and decided by the checker; a counterexample refines the
+examples. It applies to profile-2 palettes that read no flag, races as a fourth method once any method has found a
+program, and replays by exploring again and comparing every layer's size and digest. It proved two byte-objective
+library kernels minimal in their palettes in 0.5 and 26 s on one process (x86 byte reversal below 54 bytes, packed
+16-bit subtraction below 41), which partitioned `realize` had left undecided after 1,800 s; this follows the state
+merging of LENS (Phothilimthana et al., ASPLOS 2016). A `realize` proof is the realize records whose
 unrealizable lengths together cover every length below the best program's instruction count (instruction objective),
 or one record without skipped lengths that is unrealizable below its byte count (byte objective). A `search` proof is
 a search that exhausted the palette up to the length bound with no inconclusive check (its `complete` flag), ending

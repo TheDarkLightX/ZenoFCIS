@@ -474,7 +474,7 @@ class Portfolio(unittest.TestCase):
         result = portfolio.portfolio(self.opened(problem), 120_000, 10_000)
         self.assertEqual((result["best_cost"]["instructions"], result["nothing_cheaper"]), (3, True), result)
         self.assertEqual(result["events"][-1]["cost"], result["best_cost"])
-        self.assertIn(result["proof"]["kind"], ("realize", "search"))
+        self.assertIn(result["proof"]["kind"], ("realize", "search", "state"))
         self.assertIn(portfolio.replay_proof(problem, result["proof"], 10_000, 120_000)["status"], ("replayed",))
         self.assertTrue(result["found"] and {f["method"] for f in result["found"]} <= set(portfolio.METHODS), result)
         self.assertEqual(min(f["cost"]["instructions"] for f in result["found"]), 3)

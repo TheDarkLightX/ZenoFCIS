@@ -2,8 +2,8 @@
 
 1. Index: the specification is looked up among checked library kernels (`index.lookup`); every hit inside the
    session's palette and length is submitted as a candidate.
-2. Race: search, stochastic search and realize run at once, one process each on its own copy of the session, until
-   the deadline or a proof. With fewer processors than methods the operating system shares them; no method is
+2. Race: search, stochastic search, realize and the state search run at once, one process each on its own copy of
+   the session, until the deadline or a proof. With fewer processors than methods the operating system shares them; no method is
    stopped and started again. Each worker reports on its own pipe, as length-prefixed JSON frames read without
    blocking: each program once its session has recorded a check of it as equivalent, each realize record, and a final
    summary. A report is handled only once all of it has arrived; a worker that exits mid-report is `interrupted`. The portfolio submits each reported program to this
@@ -20,13 +20,16 @@ SOLVER_GROWTH times the solver time. For the byte objective it asks below the be
 first looks for one), again retrying with more time while inconclusive. Either way it stops when nothing it could
 still ask is open, or at the deadline. Which lengths it asks never changes what a proof needs.
 
-Only two things decide that nothing cheaper exists within the palette and length bound, and either is kept as the
+Only three things decide that nothing cheaper exists within the palette and length bound, and each is kept as the
 result's `proof`, which `replay_proof` re-establishes:
 - realize records: their unrealizable lengths cover every length below the best program's instruction count
   (instruction objective), or a record without skipped lengths is unrealizable below the best program's byte count
   (byte objective). The program may come from another method. Replay re-solves every query.
 - a complete search: it exhausted the palette up to the length bound with no inconclusive check, at the best program's
   cost. Replay runs the search again.
+- an exhausted state quotient (`statesearch`) at exactly the best program's cost: no machine state on its examples
+  gives the specified results below that cost. It applies to profile-2 palettes that read no flag; it waits for a
+  first program from any method. Replay explores again and compares every layer.
 For the instruction objective, nothing cheaper means no program with fewer instructions; ties in bytes are not
 decided. The portfolio decides nothing itself: the independent checker decides equivalence, realize or search
 exhaustion decides minimality.
@@ -48,16 +51,19 @@ import sys
 import tempfile
 import time
 
-from . import index, realize, session, stochastic
+from . import index, realize, session, statesearch, stochastic
 from .model import canonical, positive
 
 # Split search left the race after a held-out study in which it was never the only finder of a best program nor
 # the source of a proof before the race ended (2.8); the command remains.
-METHODS = ("search", "stochastic", "realize")
+METHODS = ("search", "stochastic", "realize", "statesearch")
 # Each retry of an inconclusive realize length multiplies the solver time allowed per query by this, so the
 # allowances of all attempts at a length sum to less than twice the last one (query construction and checking are
 # extra); the deadline ends the retries.
 SOLVER_GROWTH = 2
+# States per layer at which the race's state search stops inconclusive: packed 16-bit subtraction peaked at 231,589
+# states and 318 MB with two examples, so this keeps a few examples within about a gigabyte.
+STATE_LIMIT = 250_000
 # Longest wait for report bytes before the race looks at its deadline and stop conditions again; short against
 # checks that take seconds.
 WAIT_SECONDS = 0.5
@@ -188,6 +194,29 @@ class _Stopped(BaseException):
     own error handling takes it for a failure of the method."""
 
 
+def _statesearch(problem: dict, deadline_ms: int, timeout_ms: int, directory: Path, report, best, stop) -> dict:
+    """The state quotient below the race's best cost: it waits for a first program from any method (or finds none),
+    searches below the best, and searches again below each cheaper program it finds. Each record is reported."""
+    reason = statesearch.qualifies(problem)
+    if reason:
+        return {"status": "not-applicable", "reason": reason}
+    began, own, record = time.monotonic(), None, None
+    left = lambda: 0 if stop.is_set() else deadline_ms - int((time.monotonic() - began) * 1000)
+    while left() > 0:
+        known = [c for c in (None if best.value < 0 else best.value, own) if c is not None]
+        if not known:
+            time.sleep(WAIT_SECONDS)  # the state search needs a cost to stay below
+            continue
+        record = statesearch.search(problem, min(known), timeout_ms, left(), STATE_LIMIT)
+        report("record", record)
+        if record["status"] != "realizable":
+            break
+        _submit(directory, record["code_hex"], "statesearch/1", "a program the state search found", timeout_ms)
+        own = record["verification"]["cost"][problem["objective"]]
+    status = "stopped" if stop.is_set() else record["status"] if record else "inconclusive"
+    return {"status": status}
+
+
 def _method(name: str, problem: dict, deadline_ms: int, timeout_ms: int, scratch: str, channel, seed: int,
             best, stop) -> None:
     """One method in its own process and session. Writes frames [kind, method, payload, monotonic time] to `channel`,
@@ -208,6 +237,9 @@ def _method(name: str, problem: dict, deadline_ms: int, timeout_ms: int, scratch
         session.open_session(Path(scratch) / f"{name}.json", directory)
         if name == "realize":
             report("done", _realize(problem, deadline_ms, timeout_ms, directory, report, best, stop))
+            return
+        if name == "statesearch":
+            report("done", _statesearch(problem, deadline_ms, timeout_ms, directory, report, best, stop))
             return
         budget = sys.maxsize  # the deadline bounds the searches, not a candidate or check count
         result = (session.search(directory, budget, budget, deadline_ms, timeout_ms) if name == "search"
@@ -242,7 +274,7 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
     positive(timeout_ms, "solver timeout")
     began = time.monotonic()
     left_ms = lambda: max(1, int(deadline_ms - (time.monotonic() - began) * 1000))
-    stages, improvements, found, records, outcomes, checked = [], [], [], [], {}, {}
+    stages, improvements, found, records, states, outcomes, checked = [], [], [], [], [], {}, {}
     proof, proof_seconds = None, None
     with session._locked(directory):
         problem, _, _ = session._load(directory)
@@ -280,7 +312,7 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
                                             timeout_ms)["status"]
             found.append({"seconds": seconds, "method": method, "cost": cost, "here": checked[code_hex]})
         elif kind == "record":
-            records.append(payload)
+            (states if payload.get("schema") == statesearch.SCHEMA else records).append(payload)
         elif kind == "done":
             outcomes[method] = dict(payload, seconds=seconds)
         else:
@@ -293,6 +325,11 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
             proof = {"kind": "search", "best": {"code_hex": code_hex, "cost": cost}, "summary": search}
         elif _covered(problem, records, cost):
             proof = {"kind": "realize", "best": {"code_hex": code_hex, "cost": cost}, "records": list(records)}
+        else:
+            exhausted = next((r for r in states if r.get("status") == "unrealizable"
+                              and r.get("bound") == cost[problem["objective"]]), None)
+            if exhausted is not None:
+                proof = {"kind": "state", "best": {"code_hex": code_hex, "cost": cost}, "record": exhausted}
         if proof is not None:
             proof_seconds = seconds
 
@@ -359,7 +396,8 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
     cost, _, source = _best(directory)
     return {"status": "checked-candidate" if cost else "no-checked-candidate", "best_cost": cost,
             "best_from": source, "nothing_cheaper": proof is not None, "proof": proof, "proof_seconds": proof_seconds,
-            "events": improvements, "found": found, "realize_records": records, "stages": stages,
+            "events": improvements, "found": found, "realize_records": records, "state_records": states,
+            "stages": stages,
             "reports": "complete" if not truncated else "truncated",
             "seconds": round(time.monotonic() - began, 2),
             "scope": "best_cost is the session's best checked candidate; nothing_cheaper holds within the palette and "
