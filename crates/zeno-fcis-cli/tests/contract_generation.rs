@@ -288,7 +288,7 @@ fn invalid_rules_and_missing_files_are_reported() {
 
 /// What `new --contract` writes: the contract, its generated files, the
 /// shared application source and the binding to this source tree.
-const APPLICATION_FILES: [&str; 18] = [
+const APPLICATION_FILES: [&str; 19] = [
     "Cargo.toml",
     "Cargo.lock",
     "rust-toolchain.toml",
@@ -304,6 +304,7 @@ const APPLICATION_FILES: [&str; 18] = [
     "src/session.rs",
     "src/relay.rs",
     "tools/relay.py",
+    "tools/operations.py",
     "src/main.rs",
     "tests/decisions.rs",
     "tests/decision-examples.txt",

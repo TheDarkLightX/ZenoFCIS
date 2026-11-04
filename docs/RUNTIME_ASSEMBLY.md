@@ -121,7 +121,10 @@ remains visible and cannot be retried as though it were failure.
 - Migration: no implicit schema upgrade or re-adoption. A stored assembly binding
   mismatch or unbound existing data refuses. Stop and retain the original
   executable/configuration; an explicit qualified migration is future work.
-- Backup/restore: no qualified export/restore command. Do not clone a live store
+- Backup/restore: this assembled profile has no qualified export/restore command.
+  Generated scalar CLI applications separately provide snapshot, verified
+  original-path restore and health (F27-28); that qualification does not cover
+  this assembly. Do not clone a live store
   or reuse its effect identity for another deployment. Consistent audited backups
   preserving pending delivery IDs, interruption recovery and corruption controls
   remain required before operational use.

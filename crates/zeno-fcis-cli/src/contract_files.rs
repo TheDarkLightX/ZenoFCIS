@@ -55,6 +55,10 @@ const APPLICATION: &[(&str, &str)] = &[
         include_str!("../contract-app/tools/relay.py"),
     ),
     (
+        "tools/operations.py",
+        include_str!("../contract-app/tools/operations.py"),
+    ),
+    (
         "src/examples.rs",
         include_str!("../contract-app/src/examples.rs"),
     ),

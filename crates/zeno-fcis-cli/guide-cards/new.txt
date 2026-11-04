@@ -7,17 +7,22 @@
   "use_when": [
     "start a new project",
     "scaffold a minimal specification",
-    "create an application template"
+    "create an application template",
+    "snapshot a generated scalar application",
+    "restore a verified snapshot",
+    "check generated application health"
   ],
   "not_for": [
     "overwriting an existing application",
     "runtime qualification by scaffolding alone"
   ],
   "inputs": [
-    "DIR must be absent or empty; application templates require a matching source tree and Cargo.lock. File caps: unknown."
+    "DIR must be absent or empty; application templates require a matching source tree and Cargo.lock. File caps: unknown.",
+    "Generated scalar APP commands: APP snapshot DB --out DIR; APP restore DIR DB; APP health DB --format json. Python 3, SQLite and POSIX locking required. Restore is single-use, to the original absent path; retain retired files and partial directories for operator repair."
   ],
   "outputs": [
-    "human created/binding lines; project files written under DIR; stdout JSON schema: none"
+    "human created/binding lines; project files written under DIR; stdout JSON schema: none",
+    "Generated APP operations JSON: snapshot/restored/healthy or error; health includes ready, audited head, backlog and disk/file observations. These are local operational checks, not production-readiness evidence."
   ],
   "exit_codes": {
     "0": "requested result completed",
@@ -31,11 +36,21 @@
     "refused": "Preserve existing target; choose a fresh directory or explicit matching --source."
   },
   "limits": {
-    "other_caps": "unknown"
+    "other_caps": "unknown",
+    "generated_operations": {
+      "file_bytes": 67108864,
+      "manifest_bytes": 65536,
+      "auditor_seconds": 30,
+      "auditor_address_space_bytes": 805306368,
+      "auditor_report_bytes": 8388608,
+      "minimum_free_bytes": 1048576,
+      "reason": "bounded local copy/replay work and SQLite metadata headroom; see the generated README"
+    }
   },
   "refusals": {
     "nonempty-target": "Choose a fresh DIR.",
-    "source-unavailable": "Pass a matching extracted source tree with --source."
+    "source-unavailable": "Pass a matching extracted source tree with --source.",
+    "snapshot-restore": "Other paths, existing targets, consumed snapshots, hash/replay mismatches and quota/headroom failures refuse. Interrupted restore needs operator repair; never erase RESTORED.json to retry automatically."
   },
   "cost": {
     "measured_units": "unknown",
@@ -89,6 +104,8 @@ overwriting an existing application; runtime qualification by scaffolding alone.
 
 ## Inputs
 
+Generated scalar APP commands: APP snapshot DB --out DIR; APP restore DIR DB; APP health DB --format json. Python 3, SQLite and POSIX locking required. Restore is single-use, to the original absent path; retain retired files and partial directories for operator repair.
+
 DIR must be absent or empty; application templates require a matching source tree and Cargo.lock. File caps: unknown.
 
 Engine: Copy a bounded template; application templates bind exact package versions to a supplied source tree.
@@ -126,6 +143,8 @@ Limits: {"other_caps": "unknown"}
 Run Commons `advise` for the task first. Compute the exact subject digest, take an exclusive lease `loop:<subject digest>`, and respect existing leases. After checking, add a result record with the command, subject, verdict, scope and retained evidence; release the lease. Telemetry and advice grant no checker authority.
 
 ## Pitfalls
+
+Generated operations cover the scalar SQLite profile. They preserve pending IDs, but receivers must still deduplicate a lost-ACK retry. Assembled/numeric/collection profiles and automatic interrupted-restore repair remain open.
 
 Read the result scope before revising the input. No report grants runtime or publication authority.
 

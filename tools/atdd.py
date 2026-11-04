@@ -1099,7 +1099,9 @@ SCENARIOS: dict[str, AcceptanceScenario] = {
     ),
     "operational-journey": AcceptanceScenario(
         "Operate, deliver, evolve, migrate and replay one live application",
-        (("python3", "tools/test_relay_destination.py"),
+        (("python3", "tools/test_generated_operations.py"),
+         ("python3", "tools/check_generated_operations.py"),
+         ("python3", "tools/test_relay_destination.py"),
          ("python3", "tools/test_check_operational_journey.py"),
          ("cargo", "+1.97.1", "test", "-p", "zeno-fcis-shell-sqlite", "--lib", "--locked",
           "a_shared_simulation_lookup_does_not_wait_for_a_busy_memo"),
