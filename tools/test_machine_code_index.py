@@ -886,5 +886,140 @@ class SharedExamples(unittest.TestCase):
                           "consumer_rounds": records[0]["rounds"]}))
 
 
+class CheckedRewrites(unittest.TestCase):
+    def setUp(self):
+        from machine_code import rewrites
+        self.rewrites = rewrites
+        self.temporary = tempfile.TemporaryDirectory(prefix="zeno-rewrites-")
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.problem = {"schema": profile2.SCHEMA, "target": X86, "inputs": ["x"], "outputs": [X],
+                        "grammar": [["mov", "rax", "rdi"]], "max_instructions": 2, "objective": "bytes"}
+        self.long = targets.encode_program(X86, self.problem["grammar"] * 2)
+        self.short = targets.encode_program(X86, self.problem["grammar"])
+
+    def opened(self, name, code=None, problem=None):
+        problem = problem or self.problem
+        path, directory = self.root / (name + ".json"), self.root / name
+        path.write_bytes(model.canonical(problem))
+        session.open_session(path, directory)
+        result = portfolio._submit(directory, (code or self.long).hex(), "test/1", "rewrite donor", 2000)
+        self.assertEqual(result["status"], "equivalent", result)
+        return directory
+
+    def rule(self):
+        rule = self.rewrites.prove(X86, self.long, self.short, "bytes", 2000)
+        self.assertIsNotNone(rule)
+        return rule
+
+    def test_production_command_finds_a_cheaper_checked_program_and_replays(self):
+        directory = self.opened("redundant-copy-x86")
+        with redirect_stdout(io.StringIO()) as printed:
+            status = main(["rewrite", "--session", str(directory), "--solver-ms", "2000", "--deadline-ms", "15000"])
+        result = json.loads(printed.getvalue())
+        self.assertEqual((status, result["status"], result["before"]["bytes"], result["after"]["bytes"]),
+                         (0, "improved", 7, 4), result)
+        self.assertEqual(result["after"], exhaustive_minimum(self.problem))
+        store = json.loads((directory / "rewrites.json").read_text())
+        self.assertTrue(store["rules"])
+        self.assertLessEqual(len(store["rules"]), self.rewrites.LIMIT)
+        self.assertLessEqual((directory / "rewrites.json").stat().st_size, self.rewrites.STORE_BYTES)
+        self.assertEqual(self.rewrites.replay(store, 2000)["status"], "replayed")
+        self.assertEqual(session.resume(directory, 2000)["status"], "replayed")
+        with redirect_stdout(io.StringIO()) as printed:
+            status = main(["rewrite", "--replay", str(directory / "rewrites.json")])
+        self.assertEqual((status, json.loads(printed.getvalue())["status"]), (0, "replayed"))
+        print(json.dumps({"control": "checked-rewrite", "bytes_before": 7, "bytes_after": 4,
+                          "proposals": result["proposals"], "rule_replay": "replayed"}))
+
+    def test_altered_proof_fails_before_proposing_and_unknown_is_not_accepted(self):
+        import z3
+        directory, rule = self.opened("altered"), self.rule()
+        bad = json.loads(json.dumps(rule))
+        bad["proof"]["query_sha256"] = "0" * 64
+        self.assertEqual(self.rewrites.replay(bad, 2000)["status"], "failed")
+        (directory / "rewrites.json").write_bytes(model.canonical({"schema": self.rewrites.STORE, "rules": [bad]}))
+        with patch.object(self.rewrites, "proposals", side_effect=AssertionError("altered rule reached proposals")):
+            self.assertEqual(self.rewrites.improve(directory)["status"], "failed")
+        self.assertEqual(len(session._load(directory)[2]), 1)
+        with patch.object(z3.Solver, "check", return_value=z3.unknown):
+            self.assertIsNone(self.rewrites.prove(X86, self.long, self.short, "bytes", 2000))
+            self.assertEqual(self.rewrites.replay(rule, 2000)["status"], "inconclusive")
+            self.assertEqual(self.rewrites.replay(bad, 2000)["status"], "failed")
+        incomplete = dict(rule)
+        del incomplete["proof"]
+        self.assertEqual(self.rewrites.replay(incomplete)["status"], "failed")
+        print(json.dumps({"control": "altered-rule-proof", "replay": "failed", "new_program_events": 0}))
+
+    def test_rule_equivalence_observes_all_registers_and_flags_and_their_definedness(self):
+        enc = lambda forms: targets.encode_program(X86, forms)
+        # The same RAX result is insufficient: the old sequence also changes RCX.
+        changed_register = verify2.check_rewrite(X86, enc([["mov", "rax", "rdi"], ["mov", "rcx", "rdi"]]),
+                                                 self.short, 2000)
+        # Both produce zero, but only XOR sets flags.
+        changed_flags = verify2.check_rewrite(X86, enc([["xor", "rax", "rax"]]), enc([["mov", "rax", 0]]), 2000)
+        # IMUL by one leaves the registers unchanged, but makes ZF and SF undefined.
+        changed_definedness = verify2.check_rewrite(X86, enc([["mov", "rcx", 1], ["imul", "rax", "rcx"]]),
+                                                    enc([["mov", "rcx", 1]]), 2000)
+        bad_read = verify2.check_rewrite(X86, enc([["imul", "rax", "rdi"], ["cmove", "rax", "rdi"]]),
+                                        self.short, 2000)
+        self.assertEqual([r["status"] for r in (changed_register, changed_flags, changed_definedness, bad_read)],
+                         ["counterexample", "counterexample", "counterexample", "refused"])
+        target = profile2.TARGETS[1]
+        before = targets.encode_program(target, [["xori", "a0", "a0", -1]] * 2)
+        after = targets.encode_program(target, [])
+        rule = self.rewrites.prove(target, before, after, "instructions", 2000)
+        self.assertIsNotNone(rule)
+        self.assertEqual(self.rewrites.replay(rule, 2000)["status"], "replayed")
+
+    def test_match_checks_flag_precondition(self):
+        import time
+        forms = [["imul", "rcx", "rdi"], *self.problem["grammar"] * 2]
+        problem = dict(self.problem, grammar=forms[:2], max_instructions=3)
+        proposed = list(self.rewrites.proposals(problem, targets.encode_program(X86, forms), [self.rule()],
+                                                time.monotonic() + 10))
+        self.assertEqual(proposed, [])
+
+    def test_a_planted_wrong_rewrite_still_goes_to_the_program_checker(self):
+        problem = dict(self.problem, grammar=self.problem["grammar"] + [["xor", "rax", "rax"]])
+        directory, rule = self.opened("wrong-proposal", problem=problem), self.rule()
+        (directory / "rewrites.json").write_bytes(model.canonical({"schema": self.rewrites.STORE, "rules": [rule]}))
+        wrong = targets.encode_program(X86, [["xor", "rax", "rax"]])
+        with patch.object(self.rewrites, "proposals", lambda *args: iter([(wrong, 0)])):
+            result = self.rewrites.improve(directory, timeout_ms=2000)
+        self.assertEqual((result["status"], result["after"]["bytes"]), ("no-improvement", 7), result)
+        self.assertEqual([p["status"] for p in result["proposals"]], ["counterexample"])
+        self.assertEqual(session.resume(directory, 2000)["code_hex"], self.long.hex())
+        print(json.dumps({"control": "wrong-rewrite-proposer", "checker": "counterexample", "incumbent_bytes": 7}))
+
+    def test_mining_reads_library_and_other_session_donors(self):
+        library = self.root / "kernels"
+        library.mkdir()
+        # The incumbent has no repeated copy. The useful (unrelated) rule must come from a donor.
+        problem = dict(self.problem, grammar=self.problem["grammar"] + [["mov", "rcx", "rdi"]], max_instructions=3)
+        donor_code = targets.encode_program(X86, [problem["grammar"][0], problem["grammar"][1], problem["grammar"][1]])
+        (library / "redundant.json").write_bytes(model.canonical({"schema": index.KERNEL_SCHEMA, "name": "redundant",
+            "problem": problem, "code_hex": donor_code.hex()}))
+        donor = self.opened("donor", donor_code, problem)
+        for name, libraries, sessions in (("library-target", [library], []), ("session-target", [], [donor])):
+            directory = self.opened(name, self.short, problem)
+            result = self.rewrites.improve(directory, libraries, sessions, 2000, 15000)
+            self.assertGreater(result["mined"], 0, result)
+            self.assertEqual(result["status"], "no-improvement")
+            self.assertTrue(any(r["status"] == "equivalent" and "session event" not in r["origin"]
+                                for r in result["source_checks"]))
+            self.assertEqual(self.rewrites.replay(json.loads((directory / "rewrites.json").read_text()), 2000)["status"],
+                             "replayed")
+
+    def test_portfolio_runs_checked_rewrites_on_its_incumbent(self):
+        directory = self.opened("portfolio")
+        result = portfolio.portfolio(directory, 15000, 2000)
+        rewrite = next(s for s in result["stages"] if s["stage"] == "rewrite")
+        self.assertEqual((rewrite["status"], rewrite["after"]["bytes"]), ("improved", 4), result)
+        self.assertEqual(result["best_cost"], exhaustive_minimum(self.problem))
+        self.assertTrue(result["nothing_cheaper"])
+        self.assertEqual(portfolio.replay_proof(self.problem, result["proof"], 2000, 15000)["status"], "replayed")
+
+
 if __name__ == "__main__":
     unittest.main()

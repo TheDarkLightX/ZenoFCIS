@@ -6,6 +6,12 @@ embedded in ZenoFCIS values.
 
 ## Unreleased: 2.8.0 development
 
+- Machine-code sessions can mine bounded sequence rewrites from checked programs
+  and library kernels. A rule needs independent equality checking on every
+  modelled register and flag, and its proof replays before reuse. The portfolio
+  tries these rules on an incumbent; each resulting program still needs the
+  ordinary checker. A repeated-copy test improves from 7 to 4 bytes.
+
 - Machine-code sessions retain bounded, validated counterexample states and can
   seed another session with the same entry layout. The race shares its checker
   witnesses with realize and state search through the session; proof records

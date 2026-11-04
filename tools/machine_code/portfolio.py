@@ -334,6 +334,13 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
         stages.append({"stage": "index", "status": lookup["status"], "hits": [h["name"] for h in lookup["hits"]],
                        "submitted": submitted, "seconds": round(time.monotonic() - t0, 2)})
 
+    if shared.value > 0 and (time.monotonic() - began) * 1000 < deadline_ms:
+        from . import rewrites
+        rewritten = rewrites.improve(directory, directories, timeout_ms=timeout_ms,
+                                     deadline_ms=min(1000, left_ms()))
+        best_now("rewrite")
+        stages.append(dict(rewritten, stage="rewrite"))
+
     def handle(kind, method, payload, at):
         nonlocal proof, proof_seconds
         reported = round(at - began, 2)  # the worker's clock when it sent the report

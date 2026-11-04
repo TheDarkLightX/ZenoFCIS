@@ -40,7 +40,7 @@ MAX_LOCK_BYTES = len(str((1 << 64) - 1))
 # argument, adjustable by the caller (a caller-adjustable cost, model.py): it bounds filtering work and changes only
 # how many candidates reach the checker, never a verdict. It is the 2.7 value; no measurement favours another.
 RETAINED_COUNTEREXAMPLES = 64
-SIDECARS = {"exclusions.json", "examples.json"}  # advisory data; never an accepted program or receipt
+SIDECARS = {"exclusions.json", "examples.json", "rewrites.json"}  # advisory data; never an accepted program or receipt
 EXAMPLE_SCHEMA = "zeno-fcis/machine-examples/1"
 EXAMPLE_BYTES = 256 << 10
 # Called with (code, verification) after every check this process records; set only by the portfolio in its worker

@@ -721,3 +721,66 @@ def check(problem, code, timeout_ms=1000):
         return {"status": "counterexample", "reason": "Full64Mismatch", **witness, **details}
     except Exception as error:
         return {"status": "inconclusive", "reason": "SolverOrReplayError:" + str(error), **details}
+
+
+def check_rewrite(target, before, after, timeout_ms=1000):
+    """Compare two decoded sequences on every register and modelled flag, with all entry flags defined.
+
+    Both functions include their canonical return, whose control/ABI effects remain outside this model. Equal
+    final flag definedness is required as well as equal values. This proves a rule, never a whole-program proposal.
+    No encoder, miner or session is imported here.
+    """
+    import hashlib
+    from pathlib import Path
+    try:
+        _require(type(target) is str and target in REGISTERS, "UnsupportedTarget")
+        _require(type(before) is bytes and type(after) is bytes, "SequencesMustBeBytes")
+        _require(type(timeout_ms) is int and timeout_ms >= 1, "TimeoutMustBePositive")
+        first, second = decode(target, before), decode(target, after)
+        require_defined_flag_reads(target, first)
+        require_defined_flag_reads(target, second)
+    except (ValueError, TypeError, KeyError, IndexError, OverflowError) as error:
+        return {"status": "refused", "reason": str(error)}
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    details = {"schema": "zeno-fcis/machine-sequence-check/1", "target": target,
+               "before_sha256": sha(before), "after_sha256": sha(after),
+               "costs": {"before": {"bytes": len(before), "instructions": len(first) - 1},
+                         "after": {"bytes": len(after), "instructions": len(second) - 1}},
+               "preconditions": ["all modelled entry flags defined"] if target == X86 else [],
+               "registers": list(REGISTERS[target]), "flags": list(FLAGS) if target == X86 else [],
+               "checker_sources": {name: sha(Path(__file__).with_name(name).read_bytes())
+                                   for name in ("verify.py", "verify2.py")}, "authority": "none"}
+    try:
+        import z3 as z
+        details["z3_version"] = z.get_version_string()
+        context = z.Context()
+        registers = {n: z.BitVec("rewrite_" + n, 64, ctx=context) for n in REGISTERS[target]}
+        flags = {n: z.Bool("rewrite_" + n, ctx=context) for n in FLAGS} if target == X86 else {}
+        a, af = machine_smt(z, target, first, registers, flags, context)
+        b, bf = machine_smt(z, target, second, registers, flags, context)
+        differences = [a[n] != b[n] for n in registers]
+        for name in flags:
+            if (af[name] is None) != (bf[name] is None):
+                differences.append(z.BoolVal(True, ctx=context))
+            elif af[name] is not None:
+                differences.append(af[name] != bf[name])
+        solver = z.Solver(ctx=context)
+        solver.add(z.Or(differences))
+        details["query_sha256"] = sha(solver.to_smt2().encode())
+        solver.set(timeout=timeout_ms)
+        answer = solver.check()
+        if answer == z.unsat:
+            return {"status": "equivalent", **details}
+        if answer != z.sat:
+            return {"status": "inconclusive", "reason": "SolverUnknown:" + solver.reason_unknown(), **details}
+        model = solver.model()
+        values = {n: model.eval(v, model_completion=True).as_long() for n, v in registers.items()}
+        initial_flags = {n: int(z.is_true(model.eval(v, model_completion=True))) for n, v in flags.items()}
+        av = run_decoded(target, first, values, initial_flags if target == X86 else None)
+        bv = run_decoded(target, second, values, initial_flags if target == X86 else None)
+        if av == bv:
+            return {"status": "inconclusive", "reason": "CounterexampleReplayMismatch", **details}
+        return {"status": "counterexample", "initial_registers": {n: str(v) for n, v in values.items()},
+                "initial_flags": initial_flags if target == X86 else None, **details}
+    except Exception as error:
+        return {"status": "inconclusive", "reason": "SolverOrReplayError:" + str(error), **details}

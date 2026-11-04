@@ -86,6 +86,14 @@ def main(argv=None):
                           help="restrict every query to the candidates the exact duplicate, order and dead rules keep")
     realized.add_argument("--split-ms", type=int,
                           help="halve any subspace whose query does not answer within this many milliseconds")
+    rewritten = commands.add_parser("rewrite", help="mine and apply checked sequence rules, or replay a rule store")
+    rewrite_source = rewritten.add_mutually_exclusive_group(required=True)
+    rewrite_source.add_argument("--session", type=Path)
+    rewrite_source.add_argument("--replay", type=Path)
+    rewritten.add_argument("--dir", type=Path, action="append", default=[], help="checked kernel library (repeatable)")
+    rewritten.add_argument("--from-session", type=Path, action="append", default=[], help="donor session (repeatable)")
+    rewritten.add_argument("--solver-ms", type=int, default=1000)
+    rewritten.add_argument("--deadline-ms", type=int, default=5000)
     indexed = commands.add_parser("index", help="look a problem up among checked library kernels; every hit is a "
                                   "checker verdict for the problem's specification")
     indexed.add_argument("--problem", required=True, type=Path)
@@ -226,6 +234,12 @@ def main(argv=None):
                                          example_path=args.examples)
             if args.out is not None:
                 realize.write_record(args.out, result)
+        elif args.command == "rewrite":
+            from . import rewrites
+            from .model import read_json
+            result = (rewrites.replay(read_json(args.replay, rewrites.STORE_BYTES), args.solver_ms)
+                      if args.replay is not None else rewrites.improve(args.session, args.dir, args.from_session,
+                                                                     args.solver_ms, args.deadline_ms))
         elif args.command == "index":
             from . import index
             from .model import read_json

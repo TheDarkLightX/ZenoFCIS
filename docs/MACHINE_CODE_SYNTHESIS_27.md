@@ -591,6 +591,37 @@ storage and unchanged source/solver identities; its 8 MiB file limit does not
 replace proof replay. Explicit `reuse` records supplied to the Python API are
 replayed before use. Replay records embed their examples and need no frontier.
 
+#### Checked sequence rewrites
+
+`rewrite --session DIR` mines rules from the session's equivalent programs and
+the library in `test-data/machine-code/kernels`. `--dir DIR` selects another
+library, and `--from-session DIR` adds donor sessions. Every donor is checked
+again before mining. The portfolio also spends up to one second on this step
+when it has an incumbent, before starting the race.
+
+A candidate replaces a window of at most four instructions with a cheaper
+window, palette form or empty sequence. Concrete samples only reject candidates.
+The independent `verify2.check_rewrite` proves equality for every modelled
+register and flag, including matching final flag definedness. On x86 its fixed
+precondition is that all modelled entry flags are defined. Matching checks that
+condition at the replacement position. Rules use the profile-2 register model,
+also for shared profile-1 instructions; memory profiles are unsupported.
+
+Rules record both byte sequences, the objective, checker source hashes, query
+hash, solver version, scope and verdict. The session's `rewrites.json` retains
+at most 64 rules and 1 MiB. `rewrite --replay FILE` rebuilds each equality query;
+an altered proof fails. Stored rules replay before use. Each invocation checks
+at most 16 donor programs, considers 64 distinct windows, asks 64 equality
+queries and submits 64 proposals, also subject to its deadline.
+
+An applicable rule proposes a cheaper program within the palette and length
+bound. The ordinary session checker must still accept it. Rules neither accept
+programs nor establish minimality. The repeated-copy test reduces two
+`mov rax,rdi` instructions to one, from 7 to 4 bytes including return. Controls
+reject changes to other registers or flags, an altered rule proof, and a planted
+wrong proposal. These are checks within the registered instruction model, not
+full-ISA or native-execution proofs.
+
 ### A second solver for "equivalent"
 
 `second-solver` rechecks every entry of a library directory. It then gives the
