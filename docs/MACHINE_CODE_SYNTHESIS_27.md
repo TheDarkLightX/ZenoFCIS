@@ -869,6 +869,198 @@ that a planted wrong entry fails natively, including a wrong second result that
 a stubbed model check accepts. It also checks that an unsupported host is
 inconclusive and that the table keeps its scope.
 
+## Operator-library coverage
+
+The two 2026-11-04 runs retain **50 checked kernels**: 23 of 43 supplied
+evaluator cases on x86, 23 of 43 on RV64, and four additional compiler
+copies. Every retained kernel entered through `library add`. Fresh artifacts
+for every entry replayed after the continuation's benchmark CLI change. The
+instruction decoders, semantics and equivalence checkers remain unchanged.
+The value, refusal flag, zero-on-refusal convention, I64 projection range
+checks and legacy integer Boolean encoding are the supplied contracts.
+
+The continuation retried all **40 inconclusive operation/target pairs** with
+the cheapest previously admitted candidate, ordered by body instructions then
+bytes. Every pair received 30,000 ms per query; the two shortest multiplication
+candidates (I64 projections on both targets) also received 300,000 ms.
+**0 pairs newly settled by equivalence; 40 remain inconclusive.**
+Timeouts are not passes, counterexamples or impossibility proofs. The following
+search attempts refused `NotAvailableForProfile4`. The original 68 five-second
+attempts remain separate. [Retry records](../test-data/machine-code/operator-retries.json)
+retain each budget, query hash, result and command-log hash.
+
+Timeout rows describe attempted candidates, **not library entries**. Bytes
+include the return; the reference column normally names the original inlined
+rustc body, with helpers and relocations in [copy provenance](../test-data/machine-code/operator-copies.json).
+For `and_legacy` it names the new standalone Rust reference used for its timing.
+Explicit scratch word counts, initially arbitrary and returned zero, remain in
+[the coverage record](../test-data/machine-code/operator-coverage.json).
+
+All 26 retained x86 kernels now have rustc comparisons: 22 first-run pairs and
+four continuation pairs measured with `run bench`, each after artifact replay.
+The first-run code, inputs and C harness are unchanged; those measurements are
+retained evidence, not fresh timings. The four new pairs use explicit Rust
+references compiled with rustc 1.97.1, `opt-level=3`, and the artifact's declared
+CPU features. The legacy AND reference implements the original contract
+directly and links a complete object, including constants. It is a different
+baseline from the original inlined evaluator copy. The three word references
+retain their first-run Rust expressions.
+
+Ratios are kernel/reference ticks per call, latency/throughput. Both harnesses
+use 100,000 calls and 11 repeats; the new harness alternates function order,
+uses caller regions outside the stack, and checks 5,120 integer-reference
+vectors plus 2,048 feedback steps per pair before timing. These are finite
+checks of the compiler baseline, not an SMT proof of that baseline. CPU,
+affinity, load, compiler hashes, baseline sizes and raw samples are retained in
+[first-run timings](../test-data/machine-code/operator-bench.json) and
+[continuation timings](../test-data/machine-code/operator-bench-continuation.json).
+Call, wrapper, input-selection and output-read costs are included. A latency
+chain can settle at a fixed value. Close ratios establish no speed advantage;
+the first-run add/subtract latency regressions of 1.216–1.479 remain recorded.
+There is no RV64 execution or timing claim: the pinned oracle is unavailable.
+
+| Operation | Type | Target | Source | Bytes candidate/reference | Checked | Minimal | Ratio L/T |
+| --- | --- | --- | --- | ---: | --- | --- | --- |
+| and | Bool | x86 | template | 21/32 | yes | no | 0.846/0.992 |
+| and | Bool | rv64 | copied | 32/32 | yes | no | — |
+| eq | Bool | x86 | template | 28/32 | yes | no | 0.969/1.001 |
+| eq | Bool | rv64 | copied | 32/32 | yes | no | — |
+| eq | I128 | x86 | template | 42/35 | yes | no | 1.080/1.021 |
+| eq | I128 | rv64 | copied | 44/44 | yes | no | — |
+| eq | U128 | x86 | template | 42/35 | yes | no | 1.077/1.011 |
+| eq | U128 | rv64 | copied | 44/44 | yes | no | — |
+| lt | I128 | x86 | template | 39/33 | yes | no | 0.984/1.001 |
+| lt | I128 | rv64 | template | 52/52 | yes | no | — |
+| lt | U128 | x86 | template | 39/33 | yes | no | 0.964/0.993 |
+| lt | U128 | rv64 | template | 52/52 | yes | no | — |
+| not | Bool | x86 | template | 18/21 | yes | no | 0.955/0.993 |
+| not | Bool | rv64 | copied | 20/20 | yes | no | — |
+| select | Bool | x86 | template | 29/32 | yes | no | 0.715/0.958 |
+| select | Bool | rv64 | template | 40/64 | yes | no | — |
+| select | I128 | x86 | template | 44/63 | yes | no | 0.719/1.010 |
+| select | I128 | rv64 | template | 64/88 | yes | no | — |
+| select | U128 | x86 | template | 44/63 | yes | no | 0.728/0.994 |
+| select | U128 | rv64 | template | 64/88 | yes | no | — |
+| to | U128→I128 | x86 | copied | 36/36 | yes | no | 1.000/1.005 |
+| to | U128→I128 | rv64 | copied | 48/48 | yes | no | — |
+| to | I128→U128 | x86 | copied | 36/36 | yes | no | 1.000/0.998 |
+| to | I128→U128 | rv64 | copied | 48/48 | yes | no | — |
+| add | I128 | x86 | template | 62/41 | yes | no | 1.461/0.894 |
+| add | I128 | rv64 | copied | 80/80 | yes | no | — |
+| add | I64 projection | x86 | template | 92/126 | yes | no | 1.385/0.807 |
+| add | I64 projection | rv64 | template | 96/124 | yes | no | — |
+| add | U128 | x86 | template | 62/41 | yes | no | 1.479/0.809 |
+| add | U128 | rv64 | template | 76/68 | yes | no | — |
+| sub | I128 | x86 | template | 62/41 | yes | no | 1.477/0.896 |
+| sub | I128 | rv64 | copied | 76/76 | yes | no | — |
+| sub | I64 projection | x86 | template | 92/126 | yes | no | 1.372/0.820 |
+| sub | I64 projection | rv64 | template | 96/124 | yes | no | — |
+| sub | U128 | x86 | template | 62/45 | yes | no | 1.216/1.070 |
+| sub | U128 | rv64 | template | 76/72 | yes | no | — |
+| and | legacy I128 | x86 | template | 60/54 | yes | no | 1.698/0.964 |
+| and | legacy I128 | rv64 | copied | 56/56 | yes | no | — |
+| eq | legacy I128 | x86 | template | 45/34 | yes | no | 1.070/0.980 |
+| eq | legacy I128 | rv64 | copied | 48/48 | yes | no | — |
+| lt | legacy I128 | x86 | template | 42/32 | yes | no | 0.992/0.930 |
+| lt | legacy I128 | rv64 | template | 56/60 | yes | no | — |
+| not | legacy I128 | x86 | template | 31/23 | yes | no | 1.066/1.011 |
+| not | legacy I128 | rv64 | copied | 32/32 | yes | no | — |
+| select | legacy I128 | x86 | template | 55/70 | yes | no | 0.745/0.996 |
+| select | legacy I128 | rv64 | template | 80/100 | yes | no | — |
+| mul | I128 | x86 | template | 274/170 | timeout 30 s | no | — |
+| mul | I128 | rv64 | copied | 160/160 | timeout 30 s | no | — |
+| mul | I64 projection | x86 | template | 93/132 | timeout 30/300 s | no | — |
+| mul | I64 projection | rv64 | template | 88/164 | timeout 30/300 s | no | — |
+| mul | U128 | x86 | template | 112/98 | timeout 30 s | no | — |
+| mul | U128 | rv64 | copied | 112/112 | timeout 30 s | no | — |
+| div_ceil | I128 | x86 | template | 544/367 | timeout 30 s | no | — |
+| div_ceil | I128 | rv64 | template | 2372/464 | timeout 30 s | no | — |
+| div_ceil | I64 projection | x86 | template | 183/309 | timeout 30 s | no | — |
+| div_ceil | I64 projection | rv64 | template | 144/372 | timeout 30 s | no | — |
+| div_ceil | U128 | x86 | template | 374/148 | timeout 30 s | no | — |
+| div_ceil | U128 | rv64 | template | 2196/228 | timeout 30 s | no | — |
+| div_floor | I128 | x86 | template | 541/346 | timeout 30 s | no | — |
+| div_floor | I128 | rv64 | template | 2368/460 | timeout 30 s | no | — |
+| div_floor | I64 projection | x86 | template | 179/293 | timeout 30 s | no | — |
+| div_floor | I64 projection | rv64 | template | 140/368 | timeout 30 s | no | — |
+| div_floor | U128 | x86 | template | 377/62 | timeout 30 s | no | — |
+| div_floor | U128 | rv64 | template | 2200/100 | timeout 30 s | no | — |
+| mul_div_ceil | I128 | x86 | template | 853/133 | timeout 30 s | no | — |
+| mul_div_ceil | I128 | rv64 | template | 2344/180 | timeout 30 s | no | — |
+| mul_div_ceil | I64 projection | x86 | template | 909/213 | timeout 30 s | no | — |
+| mul_div_ceil | I64 projection | rv64 | template | 2408/260 | timeout 30 s | no | — |
+| mul_div_ceil | U128 | x86 | template | 791/94 | timeout 30 s | no | — |
+| mul_div_ceil | U128 | rv64 | template | 2288/120 | timeout 30 s | no | — |
+| mul_div_floor | I128 | x86 | template | 856/133 | timeout 30 s | no | — |
+| mul_div_floor | I128 | rv64 | template | 2348/180 | timeout 30 s | no | — |
+| mul_div_floor | I64 projection | x86 | template | 912/213 | timeout 30 s | no | — |
+| mul_div_floor | I64 projection | rv64 | template | 2412/260 | timeout 30 s | no | — |
+| mul_div_floor | U128 | x86 | template | 794/94 | timeout 30 s | no | — |
+| mul_div_floor | U128 | rv64 | template | 2292/120 | timeout 30 s | no | — |
+| signed_mul_div_floor | I128 | x86 | template | 971/347 | timeout 30 s | no | — |
+| signed_mul_div_floor | I128 | rv64 | template | 2468/416 | timeout 30 s | no | — |
+| products_ge4 | I128 | x86 | template | 279/275 | timeout 30 s | no | — |
+| products_ge4 | I128 | rv64 | template | 400/312 | timeout 30 s | no | — |
+| products_ge4 | U128 | x86 | template | 232/242 | timeout 30 s | no | — |
+| products_ge4 | U128 | rv64 | template | 356/276 | timeout 30 s | no | — |
+| products_ge | I128 | x86 | template | 1473/314 | timeout 30 s | no | — |
+| products_ge | I128 | rv64 | template | 2072/344 | timeout 30 s | no | — |
+| products_ge | U128 | x86 | template | 1412/269 | timeout 30 s | no | — |
+| products_ge | U128 | rv64 | template | 2012/300 | timeout 30 s | no | — |
+
+### Additional compiler copies and minimality
+
+All additional copies compute unsigned 64-bit word functions. The x86 GCC
+copies containing `ENDBR64`, and the RV64 byte-swap/population-count copies with
+stack frames and unresolved helper calls, remain refused. No bytes were stripped.
+[Compiler-copy provenance](../test-data/machine-code/compiler-copy-provenance.json)
+retains all 18 original attempts. POPCNT requires the declared CPU feature.
+
+| Operation | Target | Source | Bytes | Checked | Minimal | Ratio L/T |
+| --- | --- | --- | ---: | --- | --- | --- |
+| bswap-u64 | x86 | rustc-O2 | 7 | yes | no | 1.000/0.998 |
+| bswap-u64 | rv64 | rv-gcc O2/Os | 28 | refused | no | — |
+| popcount-u64 | x86 | rustc-O2 | 6 | yes | 1, admitted palette | 1.011/0.999 |
+| popcount-u64 | rv64 | rv-gcc O2/Os | 32 | refused | no | — |
+| rotl13-u64 | x86 | rustc-O2 | 8 | yes | no | 1.000/1.010 |
+| rotl13-u64 | rv64 | rv-gcc-O2 | 16 | yes | 3, P512 only | — |
+
+| Kernel | Minimum body instructions | Palette and evidence |
+| --- | ---: | --- |
+| `popcount-u64-x86` | 1 | Original profile-4 admitted palette with POPCNT. Its only zero-instruction program, RET, returns a counterexample under the original contract. The one-instruction artifact replays. Existing `realize` also excludes length zero for a companion word expression, and its record replays. |
+| `rotl13-u64-rv64` | 3 | P512: the compiler copy's `a0` and `a5`, every placement of OR and immediate left/right shifts by 1–63. Existing state search exhausted the lower-cost states; independent replay agreed. This does not prove minimality in the original profile-4 admitted palette. |
+| Remaining 48 retained kernels | unproved | No original finite search palettes were declared; direct profile-4 `realize` refuses and state search requires profile 2. |
+
+P512 comes from closing the compiler copy's operation kinds and registers over
+all their source/destination placements and all legal nonzero immediate shift
+counts. Counts 1–63 come from the 64-bit word width; zero-count copies already
+occur at the same cost as `or dst, src, src`. The state proof retained layers
+1, 255, 40,084, 0 and took 2.73 seconds;
+the earlier 30-second-per-query `realize` attempt stayed inconclusive. The
+zero-length POPCNT result does not depend on which nonempty instruction palette
+is supplied to `realize`, since no instruction is selected below cost one.
+Both lower-bound records and the rotate companion candidate were checked again
+after the final CLI changes. [Minimality records and palette origins](../test-data/machine-code/compiler-minimality.json)
+link the exact problems and replayable records. These are instruction-count
+results under their named models, not runtime or unrestricted ISA optimality.
+
+```sh
+python3 -B -m tools.machine_code.run library check --dir test-data/machine-code/operators --solver-ms 30000
+python3 -B -m tools.machine_code.run library check --dir test-data/machine-code/compiler-kernels --solver-ms 30000
+python3 -B -m tools.machine_code.run statesearch \
+  --problem test-data/machine-code/compiler-minimality/rotl13-rv64-problem.json \
+  --replay test-data/machine-code/compiler-minimality/rotl13-rv64-states.json --deadline-ms 60000
+python3 -B -m tools.machine_code.run realize \
+  --problem test-data/machine-code/compiler-minimality/popcount-x86-problem.json \
+  --replay test-data/machine-code/compiler-minimality/popcount-x86-realize.json --solver-ms 30000
+```
+
+The task packet retains every session, emitted artifact, failure and command
+result. Full-width multiplication, division, MulDiv and ProductsGe still lack
+equivalence results at the recorded budgets. Unsupported compiler instructions,
+branches, stack use and calls remain refused. Complete decision-program
+lowering and production qualification remain separate obligations.
+
 ## Qualification and costs
 
 ```sh
@@ -923,10 +1115,35 @@ python3 -B -m tools.machine_code.run bench --artifact ARTIFACT --out NEW_DIR [--
 
 - **Replay first:** a kernel is timed only after its artifact replays. A changed artifact is refused before
   any timing.
-- **Baseline:** generated from the problem's expression as C and compiled with `gcc -O2`.
+- **Default baseline:** generated from the problem's expression as C and compiled with `gcc -O2` for the supported register profiles.
 - **Harness:** both functions go through the same function-pointer harness, in a latency mode (dependent calls)
   and a throughput mode (independent inputs). Repeats alternate kernel and baseline, with RDTSC between LFENCEs.
 - **Report:** median ticks per call and the kernel/baseline ratios, with the CPU, load and compiler.
+
+For profile-4 x86 artifacts, supply an explicit Rust reference and compiler:
+
+```sh
+python3 -B -m tools.machine_code.run bench --artifact ARTIFACT --out NEW_DIR \
+  --rustc-source REFERENCE.rs --rustc /path/to/rustc \
+  --solver-ms 30000 --iterations 100000 --repeats 11
+```
+
+The source must export `zeno_baseline` with the artifact's C calling contract.
+This path supports `u64(u64)`, or a memory kernel with no word inputs/results,
+a read-only region in `rdi` and a read-write region in `rsi`. It refuses
+preconditions, constant tables and specifications that read the initial output
+region; those cases need a different harness. Both flags are required together.
+The original artifact replay gate remains mandatory, and declared CPU features
+must be present. The complete Rust object is linked, preserving its constants
+and relocations. [Example references](../test-data/machine-code/benchmark-references/)
+show both calling contracts.
+
+Before any timing, both functions must agree with the integer reference on
+the retained native vectors and with each other on a feedback chain. A wrong
+reference produces no timing report. The report keeps compiler and source
+hashes, the baseline function size, raw alternating samples, CPU affinity and
+load. This finite comparison does not prove the compiler baseline. Without
+these Rust flags, profile 4 still refuses; the default GCC route is unchanged.
 
 Example: the searched 64-bit sum (`lea rax,[rdi+rsi]; ret`, 5 bytes) against GCC's `endbr64; lea; ret`
 (9 bytes), on an AMD Ryzen Threadripper 1950X under load, measured latency ratio 0.999 and throughput ratio
@@ -2422,8 +2639,11 @@ claims nothing about caches beyond addresses, speculation or other timing.
 
 Open, candidate, packet, resume, emit, replay, library check, add and
 `--native`, second-solver and `check --problem P --code C` take profile 4.
-Search, split search, realize, specialize, slice and bench refuse it with
-`NotAvailableForProfile4`; the advisory diagnosis is not available.
+Search, split search, realize, specialize and slice refuse it with
+`NotAvailableForProfile4`; the advisory diagnosis is not available. `bench`
+supports the explicit Rust-reference x86 interfaces described under
+[qualification and costs](#qualification-and-costs); other profile-4 timing
+interfaces remain unavailable.
 `library check --native` runs x86 entries on this processor and RV64 entries
 under the pinned QEMU, only on states that satisfy `requires`, with tables
 loaded from their entries.

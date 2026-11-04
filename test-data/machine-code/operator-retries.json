@@ -1,0 +1,1831 @@
+{
+ "attempts": [
+  {
+   "arch": "x86",
+   "candidate": "template-regmul",
+   "candidate_exit": 2,
+   "code_sha256": "0aa088f8472c9e3aad6316764e12e56dc314e71b9684c9f52ac4885f192a2400",
+   "command_log_sha256": {
+    "commands/0001.json": "d536f1b414b0a185ba75b9c788d748c61e656bad6b2f829b35d422736e629d19",
+    "commands/0002.json": "57d89d429c1e7e81064a2fbe3d53a749f91b3eb756947a105580bdd56a26abfb",
+    "commands/0003.json": "35f636b38bf720b3063c8d5f1d0257c66ca57aaa27e512e7dfc9622bb6c9d6d6"
+   },
+   "cost": {
+    "bytes": 274,
+    "instructions": 81
+   },
+   "evidence_batch": "retry-30s",
+   "operation": "mul_i128",
+   "problem_file_sha256": "e57c8a51507ee97519f739bdc66ee42005509bcdf0d928dbc1081a6608ff4b02",
+   "scratch_words": 5,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 274,
+     "instructions": 81
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "7aacb02057964e8dcfe58da1e15493017fdaeaffb21d27f38d1ae9b869342782",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "rv64",
+   "candidate": "copied-release",
+   "candidate_exit": 2,
+   "code_sha256": "eeb6814930a51823a82a6f6178b3aa3e4f562b5852a11e74cb71332fd14dcc76",
+   "command_log_sha256": {
+    "commands/0001.json": "0ba113eb65c11b59a68f3d1aed3694b3b7ff43d58e9bd7e21f55b623622cba0a",
+    "commands/0002.json": "a05c106499d0e19f4f8ce3a31a5c70a1665466559ca4163bd28a4f95b1cd9aa4",
+    "commands/0003.json": "3d67d9cf3dde529b7169ee1f72ff9f045aa92cde5d93fe2eccf771456da12b74"
+   },
+   "cost": {
+    "bytes": 160,
+    "instructions": 39
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "mul_i128",
+   "problem_file_sha256": "d038345531e5a371c11434c39186b9cfc9dca2e75e40e20a6b64733e89e75322",
+   "scratch_words": 0,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 160,
+     "instructions": 39
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "2c7454aa3f9e2ce554f213a3861812a52fce22e3d2ff42967d34f5c9677fc575",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "x86",
+   "candidate": "template",
+   "candidate_exit": 2,
+   "code_sha256": "881d87af3a183a0fa300ba65a401b04297d6b3cbecf98c8d2c367e4cee541469",
+   "command_log_sha256": {
+    "commands/0004.json": "bf2ced3544f5b1ec07094aff581414dd3aa7019a0566b316a9513b5e1736d197",
+    "commands/0005.json": "356a3a274304e7a2400557462f6302c78d0a49f98412cc2d46291bb5984d91fe",
+    "commands/0006.json": "68bbac3ab697087aa1b8564c04c030dd51c6ef682ef34048f2a1cff3c6e94c6f"
+   },
+   "cost": {
+    "bytes": 93,
+    "instructions": 27
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "mul_i64",
+   "problem_file_sha256": "bacfa314d0575f6f25a0be32a0b4cbcd78c09d6266b708602f11297ca7e34c83",
+   "scratch_words": 0,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 93,
+     "instructions": 27
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "62d66b2a781a93b16bba0632d10b9db6012af6e463db024d42046557d5a71efa",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "rv64",
+   "candidate": "template",
+   "candidate_exit": 2,
+   "code_sha256": "2993a9f7746d6286cec097f6274cfa45794c9b98354731a8a5f40e88c2388531",
+   "command_log_sha256": {
+    "commands/0007.json": "d741277fb99d9498a486d380591b68ea043b904e0cc3360c9cdaf3dfe96708a8",
+    "commands/0008.json": "5591d9fdc112105f13c247f3bfe9c31c0ca18cd72adfe5e77f01c0fb9077e189",
+    "commands/0009.json": "49e1aaa18b231af552114d83bcde7ea988d3fa8a948501ddb922a5e4cd9ba370"
+   },
+   "cost": {
+    "bytes": 88,
+    "instructions": 21
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "mul_i64",
+   "problem_file_sha256": "d03c4db1496c26abab6be9bad57999f3789642e4dfb3ef6fbe9dce6c2c7708cb",
+   "scratch_words": 0,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 88,
+     "instructions": 21
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "838dbef4aa4db5baf976478f734c4c9a27755cfe8ead02144053accf88fd0543",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "x86",
+   "candidate": "template-regmul",
+   "candidate_exit": 2,
+   "code_sha256": "6f6291a77b9766f8950b598c7d41283418edd383014ef23101263c534b696b14",
+   "command_log_sha256": {
+    "commands/0010.json": "092004e1867bb3dc0b8bf097d7fd2faf782adc688aaaf26ab0d86cb681180654",
+    "commands/0011.json": "a3c4862e494c495aad3ccdf7634ca0c97cd23ec5154bc7790f2293cb7ce37a8c",
+    "commands/0012.json": "226bec422638c9da9883a094ff18996af6f66f39040d8eb606a87fb58da3bb57"
+   },
+   "cost": {
+    "bytes": 112,
+    "instructions": 34
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "mul_u128",
+   "problem_file_sha256": "048f1a3a415b8d27cc2d8b38a217feda2bbfbe7763cbc93f0f3ad08fdc075a00",
+   "scratch_words": 0,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 112,
+     "instructions": 34
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "e3aa0bb1f27be326fdd9499f96f59fb54b9e293a51aa53e9f5e6d85015147616",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "rv64",
+   "candidate": "copied-release",
+   "candidate_exit": 2,
+   "code_sha256": "6bb4b9116b360e2c5ec51c9811818fbe77d45fe17f378c915888fe0de06a01d2",
+   "command_log_sha256": {
+    "commands/0013.json": "47a8eaddf1cf0e7d94b9508f5d35dae160452d79f20105a401d1389679799d32",
+    "commands/0014.json": "0cb05af1af833525f00916c1bd72cb9f782f1a84a0f5b2eca2a70df082f928b0",
+    "commands/0015.json": "7d2be04f899aaa86fe961c9cafbd5a4da9736dbe2d960f094840611eb746ce92"
+   },
+   "cost": {
+    "bytes": 112,
+    "instructions": 27
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "mul_u128",
+   "problem_file_sha256": "ba52f695ff41ad8c92fa501241db815869e46c02f0210648ac95e08f498aa076",
+   "scratch_words": 0,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 112,
+     "instructions": 27
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "1318e49fe205d1dc8dea0cf494b9584da76840f898929963351fa6e3ae8a0910",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "x86",
+   "candidate": "template",
+   "candidate_exit": 2,
+   "code_sha256": "c62be090a91c366c68a6a23929b6a3f7d6784ae72f913a53fbad16b343e52265",
+   "command_log_sha256": {
+    "commands/0016.json": "3921b218661828d28c293d2bb4a75d89070f6e8a4dbee6701c450f22e097873e",
+    "commands/0017.json": "11249650cf6dfcfc400eb973f7b58606c297c6261a68a66ef7f647e760d62955",
+    "commands/0018.json": "59ac01bb7c72ce2f67bf4ac3ce6434ee1afa1e3c1048bf2e31939142537f4f90"
+   },
+   "cost": {
+    "bytes": 544,
+    "instructions": 155
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "div_ceil_i128",
+   "problem_file_sha256": "5d2acc5e97f28c068d3cad4eda4d6d74b41cb28aa4cc9680e6cae5911795863b",
+   "scratch_words": 12,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 544,
+     "instructions": 155
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "dedbd804a98667a2000d696e9927629212e35819f4161c2dea4cfbf642856b0f",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "rv64",
+   "candidate": "template",
+   "candidate_exit": 2,
+   "code_sha256": "390772eec0920f8349b579e3dfc62e74d027182c3a7c2353d3c31b68eeca69be",
+   "command_log_sha256": {
+    "commands/0019.json": "85957886e2a216f69cb95e5000f78990257eeb8520826d31da95980848456bc2",
+    "commands/0020.json": "1c6aa9de389cd7c22c2c94e0d42b1cea436eccefb87c2a2fe4820f9393213125",
+    "commands/0021.json": "add46342a58594e064a2c1efef71e7c50301d77fc28275616d22cd9ec4f76752"
+   },
+   "cost": {
+    "bytes": 2372,
+    "instructions": 592
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "div_ceil_i128",
+   "problem_file_sha256": "9548532c973596cc6c59c1623bb91aa8c91a35cf4bb1d80ea982c916566487f3",
+   "scratch_words": 27,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 2372,
+     "instructions": 592
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "63470506b63b58c24c86e16ce42ca297cbdcadfbeae8bf994c2fdde0a6c594e3",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "x86",
+   "candidate": "template",
+   "candidate_exit": 2,
+   "code_sha256": "58f69cf68e34eec27662698d68f492c8ebc6351c7ca55b93739adcb90aaf90e0",
+   "command_log_sha256": {
+    "commands/0022.json": "757186881af3e42ffd030b5c0fb2210fc965030a09a35082d1bfa66ec307f644",
+    "commands/0023.json": "cc1a1d400ba8529c163bf387e2d40b1c44892049b675ed0aaf2aeb247eacb23c",
+    "commands/0024.json": "4117b76f875f54846d4797b89efe499b844e60d3a01e1370da00e059ae54fe88"
+   },
+   "cost": {
+    "bytes": 183,
+    "instructions": 54
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "div_ceil_i64",
+   "problem_file_sha256": "53fa972451f2bad42d68d09b4d2f6d3f675be760625cafb36c98e90af2f65b3e",
+   "scratch_words": 0,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 183,
+     "instructions": 54
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "78e217fb24dc1c701c603fe51591fc56515bfb9bc39c992c2123c881cb51dce2",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "rv64",
+   "candidate": "template",
+   "candidate_exit": 2,
+   "code_sha256": "645edd598ae5463d46a9808e7a7f1a6d352090df17d603f95277301c26256256",
+   "command_log_sha256": {
+    "commands/0025.json": "11b298d66b05bc0d97fb1d08e5de802ea70b922d7106abdfa02d269c068121b1",
+    "commands/0026.json": "997de4e5f674302a23f98ac34bd6b90962b1b136b7820800ab84e7b1fc749eed",
+    "commands/0027.json": "f38cf600ceabeada3917096786c4e69d11a43787e3fcf92d66fd6864e7dcec7c"
+   },
+   "cost": {
+    "bytes": 144,
+    "instructions": 35
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "div_ceil_i64",
+   "problem_file_sha256": "38470a499b7ea1ed2c78ac577632d595f4653886690153a73336099e114ddf0b",
+   "scratch_words": 0,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 144,
+     "instructions": 35
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "b2aadfecd33a5e1386480ab293205ff25b174c8b07212d2c2b2e3d00606c2908",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "x86",
+   "candidate": "template",
+   "candidate_exit": 2,
+   "code_sha256": "220325bc98d44b6eca678290629519a0da102cf4476f82a54fce5c5d5f0472e2",
+   "command_log_sha256": {
+    "commands/0028.json": "ec8e98b82579b20d91e4a15e21c20d61066ca8095e2a74b86d90e1083e516d40",
+    "commands/0029.json": "1a9d4938f8585b6e08654a27afa1bccef8d1146041f3b532963bdcf592541741",
+    "commands/0030.json": "da805c3d698207fb1097262edfaaafa12200bf41226c19ee237f3dd509ce9626"
+   },
+   "cost": {
+    "bytes": 374,
+    "instructions": 106
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "div_ceil_u128",
+   "problem_file_sha256": "60a10f44b57038a56dc82bf65d67ffed9bfe52fff17257709b2d9026ae0f1b6a",
+   "scratch_words": 7,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 374,
+     "instructions": 106
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "8c1f5dd690b5311106b0e110dd4c01c8c3d1a497390d82be31ed51eb6afb0507",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "rv64",
+   "candidate": "template",
+   "candidate_exit": 2,
+   "code_sha256": "fe44f1d683caf94645164a444953262c34afcc59b132f48336c4c569f0e3ac59",
+   "command_log_sha256": {
+    "commands/0031.json": "a714320af1ddd9ab683e7c3cadf3d47f9edc68a776cb9c892753f041e48ed49d",
+    "commands/0032.json": "6c04b4abfc01e2cb704ed4d98c77a43c31afb79951bf8a2a3665e583fc999916",
+    "commands/0033.json": "4b866fc4a34a1719ecdf0a964675dce246b11c5b70e3ff1b595f5f0fc06265cd"
+   },
+   "cost": {
+    "bytes": 2196,
+    "instructions": 548
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "div_ceil_u128",
+   "problem_file_sha256": "23d347e67c184c46e35768a693334bfc3094f16100ed3d87b76194d144f28a10",
+   "scratch_words": 22,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 2196,
+     "instructions": 548
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "2731b18bb01c9cc40b834ae68ffdeffaa7054a403f2b91507d3386f678ca175f",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "x86",
+   "candidate": "template",
+   "candidate_exit": 2,
+   "code_sha256": "d190755623ac63b66fae7c41da4e4050c48a60d87cd50f9f84c376a7d063fb98",
+   "command_log_sha256": {
+    "commands/0034.json": "62dfa024db249a4a6c0876abd8eb191dc88bc404bcdae54d584da900d39c98d6",
+    "commands/0035.json": "130fc2ba5522a472713265c63cede901ab85aa3a31c5eabb2e08412481964b8e",
+    "commands/0036.json": "49268286a5c849779b577b1502ba0f663d8873c9e9dee75fefa047f808951114"
+   },
+   "cost": {
+    "bytes": 541,
+    "instructions": 154
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "div_floor_i128",
+   "problem_file_sha256": "8f741e1e8ec776f4a449ba6c14427d41459629a38ebe0d5964cd59d8bc9e92fe",
+   "scratch_words": 12,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 541,
+     "instructions": 154
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "b34f017ff9363ba106e491ce2a09d2d70a5af5f0ae5b932ec6da51fb71dce343",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "rv64",
+   "candidate": "template",
+   "candidate_exit": 2,
+   "code_sha256": "1b5303544b0d255de12d5a9692cf9ff68464eb0cf09230f8306ce4d6629f809d",
+   "command_log_sha256": {
+    "commands/0037.json": "66e83485dd4b3798b6caf9441063f9550889a20ff739cf9beb9f37a2b61e95cc",
+    "commands/0038.json": "445ab6870f72f1691a201cdeba29d0dc1f7e6598e50cbebc2a72b7e1663e14bf",
+    "commands/0039.json": "65a552b0c7de6369134f8bae807fc6252a0eabb43293b25fb10e686a7dbc4d07"
+   },
+   "cost": {
+    "bytes": 2368,
+    "instructions": 591
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "div_floor_i128",
+   "problem_file_sha256": "b215e73f50fe857a9f45559e96e096dc84855b1e53a34871eea3391413528cf4",
+   "scratch_words": 27,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 2368,
+     "instructions": 591
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "ef005132b56fc238435344937489f5ed4c0d64d2eb3369e763a2bc0b747d38f5",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "x86",
+   "candidate": "template",
+   "candidate_exit": 2,
+   "code_sha256": "c7a4164d7c1009f1479396c4c0c7d81ce7cb7a5dc69b0ec99f5a7a43c6f3089d",
+   "command_log_sha256": {
+    "commands/0040.json": "1519abf3143443d8d52ffec5192865d48755014771398dbc54fa4667e2231e76",
+    "commands/0041.json": "d25f56c6f50fe2b74953d14164b245382fdda1f5d5a432e8d5dbab01afa69b2c",
+    "commands/0042.json": "505776bfa850e14695094b129f8f31ca737de21b00f3da0c89d72cc202f75455"
+   },
+   "cost": {
+    "bytes": 179,
+    "instructions": 53
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "div_floor_i64",
+   "problem_file_sha256": "761659960bdb2630e994232c12427b79067e6e146084f7d40060fd67598af6cd",
+   "scratch_words": 0,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 179,
+     "instructions": 53
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "ca3fe67945f05e0018c0ff1f92838b4a8755ca8c24a8e1e51fc368948bcb5dc6",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "rv64",
+   "candidate": "template",
+   "candidate_exit": 2,
+   "code_sha256": "9fcfe96fced42d7d6ae06844f9ee5b22b6ad9effed7b32bf414cb89089d0e1b6",
+   "command_log_sha256": {
+    "commands/0043.json": "72fb1ad24c029c4f4726ad2a0a053be414a4ad636a5ec519843ab185577c23a2",
+    "commands/0044.json": "2c891369f033cc0ab3b393710eb7b886375043118500cf1800642b20c8e9fba2",
+    "commands/0045.json": "f6467cf30d507939515e50066b7638e0ab5d2fbf9713f48a7902efbdbb96afe0"
+   },
+   "cost": {
+    "bytes": 140,
+    "instructions": 34
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "div_floor_i64",
+   "problem_file_sha256": "142a36192b6620524c3dcc47bf480748bafd59fe2efb4d1e6bd713209e70be73",
+   "scratch_words": 0,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 140,
+     "instructions": 34
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "0172c99704121ff2a47a820517aec5a54bf671e3632cf5e7beda4f6b03aa7798",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "x86",
+   "candidate": "template",
+   "candidate_exit": 2,
+   "code_sha256": "4db81bc73c990fc1d89823c0f3bc5b141950a3ff36e0e5bd1533f35d00d3a6d5",
+   "command_log_sha256": {
+    "commands/0046.json": "0543eaebdd7676d5572dda0ccf9f398fc5729d7448b6f3827092c0d3a977be03",
+    "commands/0047.json": "0a7e5301c01dc2d9c2adf6a7520576fdeb640fde88af7e62be1a66508680c54b",
+    "commands/0048.json": "88ed9c22601b2cfcc3253e0b2cd433aa595748f47a44006204cb4237219df731"
+   },
+   "cost": {
+    "bytes": 377,
+    "instructions": 107
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "div_floor_u128",
+   "problem_file_sha256": "3ec7aa73a2e21c82eeb70ff9e98cb0dbe1df726b775e3c99e6919f5c6c90d196",
+   "scratch_words": 7,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 377,
+     "instructions": 107
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "d509eecf374ff1962ab3c889771bcfa7ec9849f805bd704fa28100aa52eec8b7",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "rv64",
+   "candidate": "template",
+   "candidate_exit": 2,
+   "code_sha256": "e418d648b1b8574797cdb18b7fd642e9145e32b5e1d8a191ba632ff0b3a9857a",
+   "command_log_sha256": {
+    "commands/0049.json": "1c894ddc7cdea54b594977aa7953e35e692d9b259b358f9071732015a2acd699",
+    "commands/0050.json": "2b803ca0e2c18843270d9dbd3e7688f897c81214cdf7b600dbf9404f6ed7207f",
+    "commands/0051.json": "011b6e2fd8020443061909ad20c097fc3b6d11fd5bc4c914257dd163e1530713"
+   },
+   "cost": {
+    "bytes": 2200,
+    "instructions": 549
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "div_floor_u128",
+   "problem_file_sha256": "47d4e3812cfcb70632037d61c9ce88aae2c437401350ce625c74ba76bc6ec309",
+   "scratch_words": 22,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 2200,
+     "instructions": 549
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "5ec6aac98224d6ffd4701828641430a91b59a8d59853428221ba46118ab766fe",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "x86",
+   "candidate": "template-knuth",
+   "candidate_exit": 2,
+   "code_sha256": "10fe2dd67ef20719bc68e82f82a19ff328dc1c1974729e089a69245e878330b1",
+   "command_log_sha256": {
+    "commands/0052.json": "195824a78788e381e3d924062e257ad5db6c120cf8850ec8fe7c3a7e6109fb9c",
+    "commands/0053.json": "b36bc4cec2871eef08bdf715bff0434f01cd3d581b6b2259b84c81faaacfdb10",
+    "commands/0054.json": "745772b6b6366808cc6d4ea18bf173ecf49f723cb386a6a56481c05c29fc9c09"
+   },
+   "cost": {
+    "bytes": 853,
+    "instructions": 226
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "mul_div_ceil_i128",
+   "problem_file_sha256": "7be0bd9eb1554c2599a324e3e5032416da94b7801f4ebd02a680546737d2bc18",
+   "scratch_words": 17,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 853,
+     "instructions": 226
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "cb3755a3b1dd9770f135189821745860f3659104aed644cf9393a7460bdd0745",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "rv64",
+   "candidate": "template-knuth",
+   "candidate_exit": 2,
+   "code_sha256": "08a9bcf1feeb6de9d61dd7b477cd4d73307b5c55c2182c22525dc2e308466940",
+   "command_log_sha256": {
+    "commands/0055.json": "53df3ba1e170a7dcbd348de0fe755b6af59ff34c26be3eaf2adccbd367d99829",
+    "commands/0056.json": "6ebaa9b535fe7495853e03e5726c55bb2954eee589f7c0640ae0d56624b12e14",
+    "commands/0057.json": "2b614afd1eabe543f17901b22fc4848d5389d2c255c5c8de7660aacfeff0eddd"
+   },
+   "cost": {
+    "bytes": 2344,
+    "instructions": 585
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "mul_div_ceil_i128",
+   "problem_file_sha256": "2a58d0e78c826536f84699609999e9a790c01b9d4098d94de063a89d21e894ad",
+   "scratch_words": 30,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 2344,
+     "instructions": 585
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "2f729da187e3ab11714151ee5fc420feb1fa3f168dd7910e796450d517276130",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "x86",
+   "candidate": "template-knuth",
+   "candidate_exit": 2,
+   "code_sha256": "4f4c18632baa3c241b925d641f5e18178294597a8bcfcf797d716665447bbb67",
+   "command_log_sha256": {
+    "commands/0058.json": "e3363e1fe9693993b44b799caef9de4dd06d1f23d92e000511dcbf481d263184",
+    "commands/0059.json": "9c910623539b1f10680d9000e3cbc309529590f106b69d7122ceece6e7580044",
+    "commands/0060.json": "5a8b4d63e31ba5c32b0acb6f0128d64817d2defeb10326640b0f2211fb4292d1"
+   },
+   "cost": {
+    "bytes": 909,
+    "instructions": 242
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "mul_div_ceil_i64",
+   "problem_file_sha256": "db805e929f1afb240b7232deff408c2c792bda1981d881484dccc45af2c3b265",
+   "scratch_words": 17,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 909,
+     "instructions": 242
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "8eec2abf4c6351a30d410ea7cbd69ac906156327a2297319d9775207de9dce86",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "rv64",
+   "candidate": "template-knuth",
+   "candidate_exit": 2,
+   "code_sha256": "520f66883b7e3be399d21fd534813bceb10d04491348ba7b7087dba16002c86a",
+   "command_log_sha256": {
+    "commands/0061.json": "8f41d18c3f5cbe7eab4bc173e091e6703e30fde2c5ba209a437d762a8b387c10",
+    "commands/0062.json": "220ff461fbd59449f891eb01f41208d7a7f980667fc112ff5fd71ea00026227c",
+    "commands/0063.json": "eab65e2ea70988468a5e55ff9caccbd37ffccc52d6b674118ebc541ee0be46f2"
+   },
+   "cost": {
+    "bytes": 2408,
+    "instructions": 601
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "mul_div_ceil_i64",
+   "problem_file_sha256": "06aea4ef9958550f0ed30f5679b53fbf984295303148ee2b1fd018b52186762d",
+   "scratch_words": 30,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 2408,
+     "instructions": 601
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "5b8ba6f8b74595b524f0288fd21e5b2951e7a3782449ce27d71ffb9ff2dd1188",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "x86",
+   "candidate": "template-knuth",
+   "candidate_exit": 2,
+   "code_sha256": "f42394c7c7413fe9ee219540a788e320379a270d38024f6a704f9f2468a683f0",
+   "command_log_sha256": {
+    "commands/0064.json": "25300fafbcd1b73a47b517a598e17cd29157132b4796ee5a558f60ffa05d99cd",
+    "commands/0065.json": "badb7523903819536fa4ff2d8e791cfa2b474ded98b50c83249cdd76c62e0119",
+    "commands/0066.json": "23ec0ac7c437d37af043da97aee9b3cdaefd63e7b37db19ed2ca0361834cfb05"
+   },
+   "cost": {
+    "bytes": 791,
+    "instructions": 208
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "mul_div_ceil_u128",
+   "problem_file_sha256": "9c0a4b0ffa7879f1eacc5b0da1e49c8d4d062996d8766af0ff595db5315028a4",
+   "scratch_words": 17,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 791,
+     "instructions": 208
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "ad1e7d7bbe8da7ae16696068b131b64b588cb6a987ea232ac986ea79b79c21c3",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "rv64",
+   "candidate": "template-knuth",
+   "candidate_exit": 2,
+   "code_sha256": "27a3e74cb8c56c00c2f08b87dc3678e44db49dd3cbc72dddde098c50633806cb",
+   "command_log_sha256": {
+    "commands/0067.json": "0d6cb4bf4c0ed642cde4b19e8963c5a7c7159c764269565181c1adc5f38d7476",
+    "commands/0068.json": "cce959bf4fb8ecdb851d32e281ace6dad0a39e29d328f30b0228d464fe8babb8",
+    "commands/0069.json": "f7e13fd93f375216ec084678988f6be7d5ca240e8abccd9e5a691927b5570fed"
+   },
+   "cost": {
+    "bytes": 2288,
+    "instructions": 571
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "mul_div_ceil_u128",
+   "problem_file_sha256": "c0ecd29d228e02948516b744006537bae502c1ee12d510469e4d01a9cd702159",
+   "scratch_words": 30,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 2288,
+     "instructions": 571
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "319bd4c85d376de337aabcd4e2c7409e4eeeb40b3cfefd3f7b90b85cce4177a1",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "x86",
+   "candidate": "template-knuth",
+   "candidate_exit": 2,
+   "code_sha256": "036d47a94a544687770400a10d7af433935187280d00616fc98068052806d41d",
+   "command_log_sha256": {
+    "commands/0070.json": "9f9e908d510d2bbc05a0a3a13750eb4b554711812fe8a2a7248b852412b103a7",
+    "commands/0071.json": "9233210b06d8c0b425a75b4a880753f7667ef8c3c1b663afe0648b7b3097451c",
+    "commands/0072.json": "29f5159ee2d7ef2b53500d90cb9e8081354112a8c369d80731a519010e8de842"
+   },
+   "cost": {
+    "bytes": 856,
+    "instructions": 227
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "mul_div_floor_i128",
+   "problem_file_sha256": "4ce35af529874225aebf8c1cf63fb2245a1a8f0522a27bb0e13f8f7f7ebfce0e",
+   "scratch_words": 17,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 856,
+     "instructions": 227
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "767b6caccdd6b29a2fc4635f6f0c2137dae527d266e45ca029d714a2724f99b9",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "rv64",
+   "candidate": "template-knuth",
+   "candidate_exit": 2,
+   "code_sha256": "e4beb0ac7079b442760a86aa076d3d1c57aba80c4fc0273a3f40ae24e1876bf4",
+   "command_log_sha256": {
+    "commands/0073.json": "d239787c3372cd1adfdd2a1912448fb7728b293472bbda7abb3b206e46e55d9a",
+    "commands/0074.json": "c8f39f59e66f283e1b818023ecef29e0d6ab0f4073473bb353d106863f6922ce",
+    "commands/0075.json": "a601ab94cb303f7e3f19ed87358e29ec60e4433995fc385fd62e459c566fb138"
+   },
+   "cost": {
+    "bytes": 2348,
+    "instructions": 586
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "mul_div_floor_i128",
+   "problem_file_sha256": "ebb7f7dd65140e7f768e4473b1cfa0090e536a0e18d043547be09d3f7123a2c7",
+   "scratch_words": 30,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 2348,
+     "instructions": 586
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "2153d0d96431a24102afed9a12e636d8d0cabe4879fdc3aeedab08bd4392acc6",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "x86",
+   "candidate": "template-knuth",
+   "candidate_exit": 2,
+   "code_sha256": "669639d3e9a400cbb617f905aa3c99a542ee272b36cacd9ed9e356ab535fc2a0",
+   "command_log_sha256": {
+    "commands/0076.json": "53249978bdd7829bcf63b509f712db1b66675cbe31d81868bba38e9e6a0eba21",
+    "commands/0077.json": "e761cf41b9d370b4a7cdac99fc1a41a567156c5b51ffe2b03e3345d3c3044415",
+    "commands/0078.json": "78c98949ae4273967dcf58100da41466b820db9e2ecffea2d565a9f985a0fe52"
+   },
+   "cost": {
+    "bytes": 912,
+    "instructions": 243
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "mul_div_floor_i64",
+   "problem_file_sha256": "ff25bf35152df6a7b954550436622fd41a6614e51d40375314fcb5958294a0e9",
+   "scratch_words": 17,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 912,
+     "instructions": 243
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "3531cd5430eda8dbbc2e7629a2fca666120c69b9d5f0b0fd33c77117ec620594",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "rv64",
+   "candidate": "template-knuth",
+   "candidate_exit": 2,
+   "code_sha256": "64ca20e5857fe4e4015b029d400462125c2efee56423b00230ece79f9088f8ff",
+   "command_log_sha256": {
+    "commands/0079.json": "2dbeb50872ba75c670b6abe082d5559a1b873aa4f968f2abf2797b6e53c466df",
+    "commands/0080.json": "242ab0f7750a54c1f83a81a4900e20b7cfebe8b6d4e7febbe2b1f47868982cfb",
+    "commands/0081.json": "ac285522026a679bb1cca5f372e9a4d21ec4b18a5c2a8601b5f04984d09b2d5f"
+   },
+   "cost": {
+    "bytes": 2412,
+    "instructions": 602
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "mul_div_floor_i64",
+   "problem_file_sha256": "80859445152468451c0a799d44b5ed86787e35d740f36ca374d8935a5742e6fc",
+   "scratch_words": 30,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 2412,
+     "instructions": 602
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "e5d71dae6ffafe9bbfa1c7ffc83e74d89cb2d789c98e0e16b971012951fd3929",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "x86",
+   "candidate": "template-knuth",
+   "candidate_exit": 2,
+   "code_sha256": "2d7266c3d12ac31ae21a069fc65a8e288d65d9c1570098dcb5c95482557bfc99",
+   "command_log_sha256": {
+    "commands/0082.json": "af5a750be5c5db256bdc0adf87f4a0e4a01539c8d4593ce2df82220b24d517a5",
+    "commands/0083.json": "2e81d3bd4fe65e8dfb95a9c87542ebb7fbc42cc241b9aa889df605a204ddaea7",
+    "commands/0084.json": "7f75651266ca56dd2f44f135c2e9c6bf02cf1b8e049adb728cb7f9603d298367"
+   },
+   "cost": {
+    "bytes": 794,
+    "instructions": 209
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "mul_div_floor_u128",
+   "problem_file_sha256": "913e5eeee4e6c270cc224830e353285653950f6144b6813a7bf8d1e690519ae9",
+   "scratch_words": 17,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 794,
+     "instructions": 209
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "019282cb63bd9a8a295b5c76d8c42d75d6fc8aace6e7a335746ec12901db0691",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "rv64",
+   "candidate": "template-knuth",
+   "candidate_exit": 2,
+   "code_sha256": "be28d23fcb3933c186c24f2d5e8c2072a57e309dfabeb040fb9137f9e5384b1d",
+   "command_log_sha256": {
+    "commands/0085.json": "3c604d85a2407486e7dbd9590cf56170303607770cd86b1b469a5e46d9350226",
+    "commands/0086.json": "56c39a28e7b14376a298a1a176b5eb205bb0163c53d9b1c4b2d92f24584546e8",
+    "commands/0087.json": "54b35cdcd8de8515bfea8bb0aabfa3917b801ef2014d7d0fd0a1ca0edda109fa"
+   },
+   "cost": {
+    "bytes": 2292,
+    "instructions": 572
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "mul_div_floor_u128",
+   "problem_file_sha256": "49982eee44252d1fd612ef86ea837adfa4089da6a8ba95f71fe3c96e3496a2f0",
+   "scratch_words": 30,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 2292,
+     "instructions": 572
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "7582a240750298b0d09bd39fbce7b82a4663c89961a862269adc59043cfb3f7d",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "x86",
+   "candidate": "template-knuth",
+   "candidate_exit": 2,
+   "code_sha256": "b157342937fd261ad62c8266219d75f0a30d4faddad187db434d41ee6047fd88",
+   "command_log_sha256": {
+    "commands/0088.json": "39a78c0d27c174898fb4d27f1f37bb9bd8805f10c5438c3a28ee6bdb2a6afc27",
+    "commands/0089.json": "07f2d42d77705c3eb97c1ec1c8309755605eb90f7c4fcd7eafb2b8bedc1cf9d6",
+    "commands/0090.json": "795466cba009e49316312e72dbbe97104061d08701f5dc67a33a8524fe87b50e"
+   },
+   "cost": {
+    "bytes": 971,
+    "instructions": 261
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "signed_mul_div_floor_i128",
+   "problem_file_sha256": "17d2a97e3cfacb7dd4f6218baba36d15df048180165a058228aaa23eec655bff",
+   "scratch_words": 17,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 971,
+     "instructions": 261
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "170d12013e1175dd6d73987ae4246b5ee41c3f73f981c4c8323295214b59ad5f",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "rv64",
+   "candidate": "template-knuth",
+   "candidate_exit": 2,
+   "code_sha256": "3ab55e7624309088837705cd4b438f54658aa022979909dea0509f2417adf9cb",
+   "command_log_sha256": {
+    "commands/0091.json": "5e4b7b809856b05e844a1e59f75898e8909b79bad7111abaf9cf6091e7db83be",
+    "commands/0092.json": "4a197681ddc4184e06b9f7ca88a5ad6870f44c06aa8ab401c438016214a9d835",
+    "commands/0093.json": "8fefb21195a7b8bc9b9e5d36d4bb3ab7d00dec69594918c93727941f57d3d396"
+   },
+   "cost": {
+    "bytes": 2468,
+    "instructions": 616
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "signed_mul_div_floor_i128",
+   "problem_file_sha256": "c97a13c393ff85cf6ec7253548cafed77b4c7bca8054a5f3ccf5bdb8e8650026",
+   "scratch_words": 30,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 2468,
+     "instructions": 616
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "4cf0adc032051251e5aab840fc4581cff98eba8d4f1491dd93f0a345ae4e54b3",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "x86",
+   "candidate": "template-regmul",
+   "candidate_exit": 2,
+   "code_sha256": "a34c1e77f214a5056829e10ac9550b005e7095ee8f924604d245aa20fa72217f",
+   "command_log_sha256": {
+    "commands/0094.json": "fa09cc52d3201f7b030e94b3c733af41d0645eeec7680889b97347387cd74971",
+    "commands/0095.json": "7cc819b9e461cd0071b100875306391092dcff6ad8e742567f5e51ec9c6577fc",
+    "commands/0096.json": "a15e87989253d4053c4e82371cf01db0945f52478dfb9cb71535307b84a9d6e2"
+   },
+   "cost": {
+    "bytes": 279,
+    "instructions": 81
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "products_ge4_i128",
+   "problem_file_sha256": "7de7b0bcbd234e89fd1e418cc763bf0412bcf72c8e5dbe22e8b14534a2c55220",
+   "scratch_words": 4,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 279,
+     "instructions": 81
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "11325b7668ffb775750ae3bd6391af835ecc90c810e82b71e7fc86171384ebfe",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "rv64",
+   "candidate": "template-regmul",
+   "candidate_exit": 2,
+   "code_sha256": "b299c75afc8f772f9a8fe59390e999dc0295637478267566f183a4812b461213",
+   "command_log_sha256": {
+    "commands/0097.json": "072f5dd7aa5953770b0c1339f2b1c8aaebd16fc83de83f9c4ed8a11b3b413180",
+    "commands/0098.json": "382a2373851a73bc1ce45412063973c42439d665c0beb8b9a9174e9e5e0beef3",
+    "commands/0099.json": "2f98f6965a07cb92a3aa4f826e8306ff4f5bb151f22f165f7653ffa30aade17d"
+   },
+   "cost": {
+    "bytes": 400,
+    "instructions": 99
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "products_ge4_i128",
+   "problem_file_sha256": "41495430d4607438fb64e95dd37463d2281023e565df89572c7d9540074364fc",
+   "scratch_words": 4,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 400,
+     "instructions": 99
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "0c3f19135ffeecb3b9934b7be59fdbe3a1a6f5ae3a4e31749a220452fbb27021",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "x86",
+   "candidate": "template-regmul",
+   "candidate_exit": 2,
+   "code_sha256": "fee34aeebcfbacf385fd90abbc71109480581283882d090aecb9a22cbd769b17",
+   "command_log_sha256": {
+    "commands/0100.json": "cd77b91212d12d116f7091e1c0905493b7b0a1aa364d70fbf53ded1f4825df3b",
+    "commands/0101.json": "9fcda875165cd5b72f552ad9f515098b45755601175aefb67b1c9191cdd4ed0d",
+    "commands/0102.json": "eba56dd1a57a5264b39297e40e7b2779cca6640e35c1e520c65da45326e3344c"
+   },
+   "cost": {
+    "bytes": 232,
+    "instructions": 67
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "products_ge4_u128",
+   "problem_file_sha256": "509baf544e04010b18f8b87d44e60dedf2fe256bc4faa424ed0bb5d571ff13b9",
+   "scratch_words": 4,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 232,
+     "instructions": 67
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "77d3e3fb4fed1f988f2e670790a3ab699937308bce55aba5128612f5c09bab8f",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "rv64",
+   "candidate": "template-regmul",
+   "candidate_exit": 2,
+   "code_sha256": "be41d5a8e13fcb6daa1c0183e73d0d64a574b488db564531cce637ee903ca542",
+   "command_log_sha256": {
+    "commands/0103.json": "cca19ec7031102dca926f750cb05701bc806db532174e93e95b1cb9373bdb360",
+    "commands/0104.json": "49fcc475bd27a0999d920f60c50e7506c45ff7a7ab8e7eeebeb34698875cc444",
+    "commands/0105.json": "1098ef33067194c04ed0a7cfec2ba298bfca5e5eb14ed3ddd0ad5f492131d822"
+   },
+   "cost": {
+    "bytes": 356,
+    "instructions": 88
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "products_ge4_u128",
+   "problem_file_sha256": "015a18ed06497143e1f1a59b4c8c1e829aa2228a94ada3bdb1f0c6ed8f2e4d4c",
+   "scratch_words": 4,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 356,
+     "instructions": 88
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "82c1ae32df0bfaa43fcaafd10f121c56737a47bb93bd1aee908b0954a03baf22",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "x86",
+   "candidate": "template-regmul",
+   "candidate_exit": 2,
+   "code_sha256": "33e62aefe0089f354b70dfefeed8dab3242b3c4334c6a2b9780f354afbde78b7",
+   "command_log_sha256": {
+    "commands/0106.json": "11c8bb263e08ede1ecc790aafce31bf9d657cd2ca04f0d651e2329afde2f9af6",
+    "commands/0107.json": "10003f841bb940afa79b21a4e3c204dfccd6179e09b4168adebdf14f51d77719",
+    "commands/0108.json": "7b1838dac7a83c056841e5b837102d83c585bf9e07a5c46faddf715300f619e9"
+   },
+   "cost": {
+    "bytes": 1473,
+    "instructions": 365
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "products_ge_i128",
+   "problem_file_sha256": "bd23fa1594cceb9901d00a373dcf5ac06f46970ecd34b6fa68700a932fba9b47",
+   "scratch_words": 16,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 1473,
+     "instructions": 365
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "0c4c9acfc55dc23cb8009fe4da866a1b9a2ca04604131f13979d4598f5c99e2c",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "rv64",
+   "candidate": "template-regmul",
+   "candidate_exit": 2,
+   "code_sha256": "09d3708a60283e669bbacf4a97445a579dda2787b78a84c8c62fc3c44c943159",
+   "command_log_sha256": {
+    "commands/0109.json": "d1933d7bee5ae661f628b44362728567938f3a245354b10a3b280d8e679d7356",
+    "commands/0110.json": "9731a51e2ea1072031873ebe6f646b4dc65eb73b11a7f06be4ac9127f585c912",
+    "commands/0111.json": "f589d0498beb00bdc945e4619f212e231d760b20f2bd69d2632fd1ebc8bf179e"
+   },
+   "cost": {
+    "bytes": 2072,
+    "instructions": 517
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "products_ge_i128",
+   "problem_file_sha256": "cdb043830b2ae599f3f947b450108b9eaeb32b951f8eb8e0bcc7577d8f61c0e5",
+   "scratch_words": 16,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 2072,
+     "instructions": 517
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "32764f351d29befcdbf126837fc3450c43cfb2575ff4060b1bc07bc5cdbf346f",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "x86",
+   "candidate": "template-regmul",
+   "candidate_exit": 2,
+   "code_sha256": "296c46e230b033ac9970fb981fa190e0b1a66431c3733c59bba3cb0c9db6a443",
+   "command_log_sha256": {
+    "commands/0112.json": "38a0e604f01c32ab63a99b09917f3fd4014881be1cc9946576f2d82beb460d8b",
+    "commands/0113.json": "0a05258853afb0576292cbad208c690aabd27cf4b3cd120377cfed4ab9bcfaa1",
+    "commands/0114.json": "de4bef1dc86491aba010b804329379b90a916d64d36b76d259ced58eb49474fe"
+   },
+   "cost": {
+    "bytes": 1412,
+    "instructions": 347
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "products_ge_u128",
+   "problem_file_sha256": "cfb214dceb4568be0b0d42deeb2ae59793c199c4b1bb3f0f6a57565bc781cb3e",
+   "scratch_words": 16,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 1412,
+     "instructions": 347
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "b785e406fd06e96cbf6a3eec7a6d70be29aac1dba8da3a2f465d9eafc19a0c03",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "rv64",
+   "candidate": "template-regmul",
+   "candidate_exit": 2,
+   "code_sha256": "f7a1c8945f37b48e6b7980f89c2952fa9ee175b9857f84086a4439c7e5c98016",
+   "command_log_sha256": {
+    "commands/0115.json": "034ef31ebaa63fc38d7977afc0d812282a74a0af1ece71eb8e1bc46cdc5a6c74",
+    "commands/0116.json": "88b0065bd1ce43ba72a780b95c7b56a804c97b84cdfca6952d09e21a48d1644d",
+    "commands/0117.json": "b64a10480242f6a6136115a291e93a729ee43b573a892f455e97e874061cfeea"
+   },
+   "cost": {
+    "bytes": 2012,
+    "instructions": 502
+   },
+   "evidence_batch": "retry-30s-batch",
+   "operation": "products_ge_u128",
+   "problem_file_sha256": "04a2112a3f4b30e4b7b9845bb14a5319a124d6fa2c4045769cdb1e335933aa0f",
+   "scratch_words": 16,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 30000,
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 2012,
+     "instructions": 502
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "c9a4da5642740b128339f5febe04bf03638b4a0076ff3a059d388f45320a7ecd",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "x86",
+   "candidate": "template",
+   "candidate_exit": 2,
+   "code_sha256": "881d87af3a183a0fa300ba65a401b04297d6b3cbecf98c8d2c367e4cee541469",
+   "command_log_sha256": {
+    "commands/0001.json": "c68be99d137d01294064582f80046f88ca3104f9e94c3ae2b972391f9597aa2f",
+    "commands/0002.json": "ffa86414435f9c9907ed0ea460f794b18e45390dd1d7c359556c8c6685f95b83",
+    "commands/0003.json": "16c9c8a575ff87ae4dd4eadf31c6e2b576288a29b9465d36705ddcb524a16dc1"
+   },
+   "cost": {
+    "bytes": 93,
+    "instructions": 27
+   },
+   "evidence_batch": "retry-300s",
+   "operation": "mul_i64",
+   "problem_file_sha256": "bacfa314d0575f6f25a0be32a0b4cbcd78c09d6266b708602f11297ca7e34c83",
+   "scratch_words": 0,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 300000,
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 93,
+     "instructions": 27
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "62d66b2a781a93b16bba0632d10b9db6012af6e463db024d42046557d5a71efa",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  },
+  {
+   "arch": "rv64",
+   "candidate": "template",
+   "candidate_exit": 2,
+   "code_sha256": "2993a9f7746d6286cec097f6274cfa45794c9b98354731a8a5f40e88c2388531",
+   "command_log_sha256": {
+    "commands/0004.json": "1700ec44143bdf3d87fa63b424b71af5b6e3b2f79445b208d7ae73da52baf1dd",
+    "commands/0005.json": "e3dfda24479db96545e9ba5de82842a278bf8e814cda072916335c5fb6117b4f",
+    "commands/0006.json": "325a607de4ad4f83a41fe9d4566ef92f556e1a63e625dcb1a7e1ed6e35e50170"
+   },
+   "cost": {
+    "bytes": 88,
+    "instructions": 21
+   },
+   "evidence_batch": "retry-300s",
+   "operation": "mul_i64",
+   "problem_file_sha256": "d03c4db1496c26abab6be9bad57999f3789642e4dfb3ef6fbe9dce6c2c7708cb",
+   "scratch_words": 0,
+   "search": {
+    "exit": 65,
+    "result": {
+     "authority": "none",
+     "reason": "NotAvailableForProfile4",
+     "status": "refused"
+    }
+   },
+   "solver_ms_per_query": 300000,
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "verification": {
+    "cost": {
+     "bytes": 88,
+     "instructions": 21
+    },
+    "queries": [
+     "failure"
+    ],
+    "query_sha256": "838dbef4aa4db5baf976478f734c4c9a27755cfe8ead02144053accf88fd0543",
+    "reason": "SolverUnknown:timeout",
+    "status": "inconclusive"
+   }
+  }
+ ],
+ "authority": "none",
+ "checker_identity": {
+  "loader_premise": "trusted Python/package loader and host; hashes are not authenticated origin",
+  "python": "3.12.3",
+  "python_sha256": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f",
+  "schema": "zeno-fcis/machine-checker-identity/1",
+  "sources": {
+   "__init__.py": "4c482c7fb0828e2b363313b9e0976c2855bad30d1a3d52f1051f7c05567f614a",
+   "bench.py": "4cc759613591d84850e37c1a30c10c8b3923435d3dddb3333fa6bbb10a421815",
+   "contracts.py": "93a36df628a904a206472a33783823cbef7ba7fb677c3ba4efbc0dbe8c1c0caa",
+   "diagnose.py": "79dc9517bffbbe095923820316450f5ad7baf7c67e07ca2e35ce424a9277d6db",
+   "footprint.py": "d3fa6d17fe5f9f74de154ef54b908525ab05cc6b44b7cd3f07a5d1bbdca15801",
+   "index.py": "b45b55bc740bdda72073f342ae260561e2e2d3645b9a1e483212a66944507fcc",
+   "library.py": "f9fdcb6c7221ac3147b912dd42838957a9e6ca02f9b4f5d4655de2e54a77754a",
+   "model.py": "1657c7ca190b4f0cddcc77efb7bd62c15ff22c9c8993f84af494e1a15f868522",
+   "native.py": "1bc6df956865dc73405fc3d7746b2c0811bbbfe503bbc7723fd8c7568de3ea74",
+   "native4.py": "bde842a259b9275ffe9578edf599ea65ce5659857ee3c0bbdb5f7bcbe7b377b3",
+   "portfolio.py": "b1c13ef7aa6daf7c552ab3dfcdb3e2eeccf11afa0fdab93adaa7a624998ef9a2",
+   "profile2.py": "f4bc35991ece07675e475e330ffe25b821654b3c1ed4a4c41c1b2bce8ff90c88",
+   "profile3.py": "53c57a1c07e5f2cfc3f49519433587cc2053360c76c38c790631adff278651fd",
+   "profile4.py": "041f169ee5731c6ad576ec7de73f0e2554bcdbac6b77dc882d443a91aa1e769f",
+   "realize.py": "9d0792fc905e6c357c5734e7eb361dc9eb2b50560a9e1cf81100ee549123425a",
+   "realize_rules.py": "64c43046657fd64d2a998ea73f7c6bc48893adc12fedac1bbaa96f05e530489a",
+   "run.py": "e5ed1b61ca33a3593554fdc3a77667590a35775628e3f8f3b7ab5bf26ad5f4e0",
+   "second_solver.py": "185129cbbf48f6a1170db0a5dcc18efcffce55d9ed05a1bbf198cb313b5534c9",
+   "session.py": "2936b97f84941e4d27534fdda9d9dec22e70699b65cb992478c6e1ce7bf85412",
+   "slicing.py": "e4334927f35064e55da5cab0ef9e5b454bb2b52d1f1913d9bcde7b2831d4ae82",
+   "specialize.py": "262cf45203b5844eb77edbab2a252577def8975438e66ee42e8f855d77546d52",
+   "statesearch.py": "12288e566a62e52c1f745fa3b9753bb9e5455f83eb77ac0982f93e0bccb9025c",
+   "stochastic.py": "456363468d3266911cfaff3adffc7bc2ee2df07f3dbd628ca68eef53dbf8bcac",
+   "tables.py": "7c7d6cb9ed60b19524990e789bfb74971c55ad8e12e6111727d6150012c2c37d",
+   "targets.py": "1be6507cee3e5e464ead0744e5996b027e88af2a7640cc2048235dea23161a71",
+   "verify.py": "930ff24fd1ae17288d74d441b08cf59e4f75dd187dfd6c9ad5cc9bfafee0100b",
+   "verify2.py": "091b7f4e3bdfdc8b1335d68a6dd81abd70879f29f96aa5f77e7a2005c7635600",
+   "verify3.py": "4942dc25eb9d6eaf0f02c431976982d98722f7e7ee0f034e55493ce18c09b3b8",
+   "verify4.py": "c1fe5347b73a5391b7acdf97144a1131f1ea3b8d78fa52b90b9cf57366f72c9e"
+  },
+  "z3_inputs": {
+   "__init__.py": "53c4529a01f38e7c0d593b7548c79e0d7398aa09f7d7cbd1773470859ee2febd",
+   "lib/libz3.so": "56d9977b9276bcb8cda9973a14058fcaa9f3bfee14ed57408b9faacd76d4d8f3",
+   "lib/libz3.so.4.15": "56d9977b9276bcb8cda9973a14058fcaa9f3bfee14ed57408b9faacd76d4d8f3",
+   "z3.py": "928428b680721433616cd2ca6662c1ada979f4f322ccdd3825b09b5237dc7f26",
+   "z3consts.py": "59737a55612e9bddb33f7ec4a27db9fbc880a92053fa8a88919fcc934e1f7573",
+   "z3core.py": "801867d32d0eb6525c00a3dfeff2a877590c74fc0cb776d6cde1d4e7b8aa6d7f",
+   "z3num.py": "d7ad7cceb560867f55dcbd87c5866e1c365fddec92faa22321bf91b60c431dee",
+   "z3poly.py": "fd06029418e5899b300fe3b3a300d110c8e174e633cba8b751314f22a583394e",
+   "z3printer.py": "714f9fa34a1da9281bdc1a98d8e89d650daca6e99cd1839d325c4d3605a99730",
+   "z3rcf.py": "504e0339b1bb06075c19ca52e51457716671218a2f2191d0c9754e0b75bede87",
+   "z3types.py": "ba728354b4a9ee40bcfbd899f405d904bc4bb023e41807044c06c318548c3080",
+   "z3util.py": "7087f1bbb0119e0e8f545d70cba9a21446ff267cda1289e55b3c2e4e644effd9"
+  },
+  "z3_version": "4.15.4.0"
+ },
+ "new_checked_pairs": 0,
+ "prior_query_budget_ms": 5000,
+ "prior_source_head": "ddcc337c6b7ef044c001341597952253618ca55d",
+ "remaining_inconclusive_pairs": 40,
+ "remaining_unchecked_pairs": 40,
+ "retried_pairs": 40,
+ "schema": "operator-library-retries/1",
+ "scope": "Only checked means a new library entry: candidate, emit, replay and library add all succeeded. Inconclusive and search refusal never count as proof. Original contracts and checker are unchanged.",
+ "selection": "Cheapest prior admitted candidate by body instructions then bytes, before search. The two shortest unresolved multiplication candidates also receive 300 seconds per query.",
+ "source_head": "bb4f9690c59cbb0c06ef0e832f485295ddc332c0"
+}

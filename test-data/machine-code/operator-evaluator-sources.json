@@ -1,0 +1,37 @@
+[
+ {
+  "file": "crates/zeno-fcis-synthesis/src/finite/value/mod.rs",
+  "copied_git_blob": "1787e9f7d572067719b717b61b94c3661ae090f5",
+  "current_git_blob": "1787e9f7d572067719b717b61b94c3661ae090f5",
+  "same_blob": true,
+  "same_sha256": true
+ },
+ {
+  "file": "crates/zeno-fcis-synthesis/src/finite/value/scalar.rs",
+  "copied_git_blob": "0f7a7bc3fc0c281d697cf99671a289d163da9e83",
+  "current_git_blob": "0f7a7bc3fc0c281d697cf99671a289d163da9e83",
+  "same_blob": true,
+  "same_sha256": true
+ },
+ {
+  "file": "crates/zeno-fcis-synthesis/src/finite/value/wide.rs",
+  "copied_git_blob": "90d414a2f44934dbc664f4a1ce54cf48e32b4755",
+  "current_git_blob": "90d414a2f44934dbc664f4a1ce54cf48e32b4755",
+  "same_blob": true,
+  "same_sha256": true
+ },
+ {
+  "file": "crates/zeno-fcis-synthesis/src/finite/evaluation/typed.rs",
+  "copied_git_blob": "2206287f3e08a50e35e2a7d58cd62e6d4feffc1a",
+  "current_git_blob": "2206287f3e08a50e35e2a7d58cd62e6d4feffc1a",
+  "same_blob": true,
+  "same_sha256": true
+ },
+ {
+  "file": "crates/zeno-fcis-synthesis/src/finite/evaluation/mod.rs",
+  "copied_git_blob": "402dffe13ed9a319c6814e1278163570af784973",
+  "current_git_blob": "402dffe13ed9a319c6814e1278163570af784973",
+  "same_blob": true,
+  "same_sha256": null
+ }
+]
