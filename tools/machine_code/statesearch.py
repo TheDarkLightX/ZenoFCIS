@@ -26,6 +26,8 @@ from .model import canonical, digest, family, is_v4, limits, positive
 from .targets import encode_instruction, encode_program
 
 SCHEMA = "zeno-fcis/machine-statesearch/1"
+MASK = (1 << 64) - 1
+MIXED = 0x9E3779B97F4A7C15  # the golden-ratio word the session's pseudo-random seed uses
 
 
 def qualifies(problem: dict):
@@ -111,7 +113,12 @@ def search(problem: dict, bound: int, timeout_ms: int, deadline_ms: int, max_sta
                         ("state limit", max_states)):
         positive(value, name)
     began, deadline = time.monotonic(), time.time() + deadline_ms / 1000
-    witnesses, rounds = list(session._seeds(problem)), 0
+    # Start from one example and let the checker's counterexamples add more: fewer examples merge more states, and a
+    # quotient on fewer examples is equally sound (no program meeting even them means none meets the specification).
+    # The first has mixed-bit arguments, the session's pseudo-random seed words, and zero scratch.
+    mixed = tuple((MIXED * (i + 1)) & MASK for i in range(len(problem["inputs"])))
+    witnesses = [(mixed, {}, {} if problem["target"] == verify2.X86 else None)]
+    rounds = 0
     record = {"schema": SCHEMA, "problem_sha256": digest(canonical(problem)), "objective": problem["objective"],
               "bound": bound, "max_states": max_states, "authority": "none"}
     while True:
