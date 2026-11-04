@@ -56,6 +56,7 @@ mod tau_command;
 mod telemetry;
 mod transform;
 mod transform_command;
+mod transform_macros;
 mod transform_parallel;
 mod transform_plan;
 mod withdrawal_queue;
@@ -2295,9 +2296,16 @@ mod tests {
                 }
                 ["transform", "check", ..] => {
                     let mut arguments = line.clone();
+                    // Candidate is now conditionally required with macro-package.
+                    arguments.extend(["--candidate", "candidate.zcve"]);
                     assert!(checker_process::contained_profile(&parsed(&arguments)).is_none());
                     arguments.push("--offline-parallel");
                     (parsed(&arguments), true)
+                }
+                ["transform", "replay", ..] => {
+                    let mut arguments = line.clone();
+                    arguments.extend(["--candidate", "candidate.zcve"]);
+                    (parsed(&arguments), false)
                 }
                 _ => match Cli::try_parse_from(std::iter::once("zeno-fcis").chain(line.clone())) {
                     Ok(cli) => (cli.command, false),

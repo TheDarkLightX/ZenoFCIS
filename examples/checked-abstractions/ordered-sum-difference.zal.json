@@ -1,0 +1,247 @@
+{
+  "schema": "zal.finite-macro-view/1",
+  "interpretation": "zal/finite-macro-display/1",
+  "entry_digest": "09254d5bcf9039b20e928309c41ebbaa4417311cadb73b65ec1c4b4a8d976e0e",
+  "receipt_digest": "1081fd3c6e0a30dbcfb3d7ccdaf1ca9ab48b5d48028a27710c47f9351449ed60",
+  "reading": "Compute the sum of a and b, then their difference; refuse on the first overflow. Entry 09254d5bcf9039b20e928309c41ebbaa4417311cadb73b65ec1c4b4a8d976e0e; arguments [[6,0],[7,0]].",
+  "arguments": [
+    [
+      6,
+      0
+    ],
+    [
+      7,
+      0
+    ]
+  ],
+  "abstraction": {
+    "schema": "zal.abstraction/1",
+    "id": "ordered-sum-difference",
+    "title": "ordered-sum-difference",
+    "purpose": "Read and bind an exact ordered representation macro.",
+    "story": "Compute the sum of a and b, then their difference; refuse on the first overflow. Entry 09254d5bcf9039b20e928309c41ebbaa4417311cadb73b65ec1c4b4a8d976e0e; arguments [[6,0],[7,0]].",
+    "discussion": {
+      "schema": "zal.discussion/1",
+      "title": "ordered-sum-difference",
+      "context": {
+        "schema": "zal.context/1",
+        "grammar": {
+          "schema": "zal.grammar/1",
+          "id": "zal/finite-macro-display/1",
+          "version": 1,
+          "kind": "term",
+          "root": "Call",
+          "constructors": {
+            "Call": {
+              "result": "Call",
+              "fields": {
+                "entry_digest": "str",
+                "arguments": "str"
+              },
+              "children": []
+            }
+          }
+        },
+        "model": {
+          "schema": "zal.model/1",
+          "grammar": {
+            "id": "zal/finite-macro-display/1",
+            "version": 1
+          },
+          "kind": "term",
+          "body": {
+            "tag": "Call",
+            "fields": {
+              "entry_digest": "09254d5bcf9039b20e928309c41ebbaa4417311cadb73b65ec1c4b4a8d976e0e",
+              "arguments": "[[6,0],[7,0]]"
+            },
+            "children": []
+          }
+        },
+        "semantics": {
+          "profile": "zal/finite-macro-display/1",
+          "parameters": {
+            "definition": {
+              "body": [
+                [
+                  "Add",
+                  0,
+                  1
+                ],
+                [
+                  "Sub",
+                  0,
+                  1
+                ]
+              ],
+              "bounds": {
+                "steps": 2,
+                "template_locals": 2
+              },
+              "checker": "zeno-fcis/exact-macro-check/1",
+              "expander": "zeno-fcis/ordered-macro-expander/1",
+              "frame": {
+                "effects": [],
+                "private_locals": [],
+                "writes": []
+              },
+              "name": "ordered-sum-difference",
+              "parameters": [
+                {
+                  "kind": "Int",
+                  "max": "170141183460469231731687303715884105727",
+                  "min": "-170141183460469231731687303715884105728"
+                },
+                {
+                  "kind": "Int",
+                  "max": "170141183460469231731687303715884105727",
+                  "min": "-170141183460469231731687303715884105728"
+                }
+              ],
+              "precondition": "parameter-domains",
+              "profile": "zeno-fcis/finite-i128/1",
+              "results": [
+                {
+                  "kind": "Int",
+                  "max": "170141183460469231731687303715884105727",
+                  "min": "-170141183460469231731687303715884105728"
+                },
+                {
+                  "kind": "Int",
+                  "max": "170141183460469231731687303715884105727",
+                  "min": "-170141183460469231731687303715884105728"
+                }
+              ],
+              "roots": [
+                0,
+                1
+              ],
+              "source_spans": [
+                {
+                  "end": 23,
+                  "original_sha256": "388affcd1b87419028978f0f85f223d5d28d89ab36f7071818f58359ce7aa39f",
+                  "start": 21
+                },
+                {
+                  "end": 23,
+                  "original_sha256": "e118df3fb976c2e5bc30c39d02fb192f6adca48fc2c1d0772279d3a637b63f1e",
+                  "start": 21
+                },
+                {
+                  "end": 23,
+                  "original_sha256": "04270561ad3b395c9c1252b7216092c70b406333c9a0438085c2e8f159c25aed",
+                  "start": 21
+                },
+                {
+                  "end": 23,
+                  "original_sha256": "55c6ae082b8e096b3a31be430ac3edfec23104f8f9bf03dc0d34a52e7de0e169",
+                  "start": 21
+                },
+                {
+                  "end": 24,
+                  "original_sha256": "48e4b237ce1d41dfa80cadfefc36582c8c7e656f904cfada243a904fe6b03520",
+                  "start": 22
+                },
+                {
+                  "end": 24,
+                  "original_sha256": "aeff1ea8cba833ab35240ca2db19c7a86d37439ebed3979f084a3717a5aea435",
+                  "start": 22
+                },
+                {
+                  "end": 24,
+                  "original_sha256": "62108dc11247a3d79e1be7d1d384d49eabbee43d40c0143a8b6b47605f26e880",
+                  "start": 22
+                },
+                {
+                  "end": 24,
+                  "original_sha256": "655160153a3c7121d4d3b61a5dc0e8917d9aab4012154072adf94f679c247dcd",
+                  "start": 22
+                }
+              ],
+              "witnesses": [
+                [
+                  "0",
+                  "0"
+                ]
+              ]
+            },
+            "receipt_sha256": "1081fd3c6e0a30dbcfb3d7ccdaf1ca9ab48b5d48028a27710c47f9351449ed60"
+          },
+          "description": "Digest and port binding only. Native transform check/replay establishes exact expansion."
+        },
+        "assumptions": [
+          "The receipt is supplied evidence; this display has not replayed it.",
+          "The complete definition and its precondition are bound by the entry digest."
+        ],
+        "observation": {
+          "id": "exact-call-binding",
+          "description": "Display identity, ordered body and argument ports.",
+          "keeps": [
+            "entry_digest",
+            "arguments"
+          ],
+          "omits": [
+            "execution",
+            "equivalence_verdict"
+          ]
+        }
+      },
+      "context_digest": "5875c7160a848e1e8623087c8ab660109ebf0f556a2434eb05d595a14e19ba39",
+      "notation": {
+        "schema": "zal.notation/1",
+        "id": "zal/generic/fe7a7b54895a",
+        "version": 1,
+        "grammar": {
+          "id": "zal/finite-macro-display/1",
+          "version": 1
+        },
+        "layout": "tree",
+        "glyphs": {
+          "Call": {
+            "primitives": [
+              {
+                "kind": "rect",
+                "x": 8,
+                "y": 20,
+                "width": 84,
+                "height": 60,
+                "stroke": "ink",
+                "fill": "paper"
+              }
+            ],
+            "label": "{_tag}: {entry_digest}, {arguments}",
+            "anchors": {}
+          }
+        },
+        "description": "Generic structural view. Semantic interpretation is supplied separately."
+      },
+      "notes": [],
+      "acknowledgements": [],
+      "reasoning": [],
+      "presentation": {
+        "folded": []
+      }
+    },
+    "requirements": [
+      {
+        "id": "binding",
+        "statement": "The reading parses to this digest and these ports.",
+        "anchors": [
+          "root"
+        ]
+      }
+    ],
+    "open_questions": [],
+    "aliases": [],
+    "tags": [
+      "finite-macro",
+      "display"
+    ],
+    "laws": [],
+    "examples": [],
+    "dependencies": []
+  },
+  "evidence_status": "supplied; replay with transform replay --macro-package",
+  "authority": "none",
+  "example_package": "program-02.macro.json"
+}

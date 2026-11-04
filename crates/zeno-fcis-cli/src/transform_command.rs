@@ -21,6 +21,18 @@ mod certificates;
 
 #[derive(Subcommand)]
 pub(super) enum Command {
+    /// Discover the three reviewed ordered macro bodies in supplied programs.
+    Discover {
+        /// Canonical development programs; repeated, at most sixteen.
+        #[arg(long = "program", required = true)]
+        programs: Vec<PathBuf>,
+        /// Create this new directory with checked packages, originals and receipts.
+        #[arg(long)]
+        out: PathBuf,
+        /// Deterministic opcode/operand work ceiling.
+        #[arg(long, default_value_t = zeno_fcis_program_search::macros::MAX_WORK)]
+        work_units: u64,
+    },
     /// Independently check complete certificates for every regenerated symbolic piece.
     CheckCertificates {
         #[arg(long)]
@@ -69,8 +81,14 @@ pub(super) enum Command {
         #[arg(long)]
         original: PathBuf,
         /// Canonical candidate program with the same input and output ABI.
-        #[arg(long)]
-        candidate: PathBuf,
+        #[arg(long, required_unless_present = "macro_package")]
+        candidate: Option<PathBuf>,
+        /// Check exact ordered expansion, preserving every budget by byte identity.
+        #[arg(long, conflicts_with_all = ["candidate", "symbolic", "offline_parallel", "step_limit", "max_input_tuples"])]
+        macro_package: Option<PathBuf>,
+        /// Emit the selected entry's structural receipt after checking its package.
+        #[arg(long, requires = "macro_package")]
+        macro_entry: Option<usize>,
         /// Declared Step limit. The default equals the largest admitted node
         /// count, so it never binds.
         #[arg(long, default_value_t = transform::DEFAULT_STEP_LIMIT)]
@@ -122,8 +140,13 @@ pub(super) enum Command {
         #[arg(long)]
         original: PathBuf,
         /// Canonical candidate program the receipt names.
-        #[arg(long)]
-        candidate: PathBuf,
+        #[arg(long, required_unless_present = "macro_package")]
+        candidate: Option<PathBuf>,
+        /// Recompute the macro receipt from immutable package and original bytes.
+        #[arg(long, conflicts_with_all = ["candidate", "max_input_tuples"])]
+        macro_package: Option<PathBuf>,
+        #[arg(long, requires = "macro_package")]
+        macro_entry: Option<usize>,
         /// Largest input domain this replay may enumerate, whatever the
         /// receipt records.
         #[arg(long, default_value_t = transform::DEFAULT_MAX_INPUT_TUPLES)]
@@ -133,6 +156,11 @@ pub(super) enum Command {
 
 pub(super) fn run(command: Command) -> u8 {
     let (exit, report) = match command {
+        Command::Discover {
+            programs,
+            out,
+            work_units,
+        } => macro_discover(&programs, &out, work_units),
         Command::CheckCertificates {
             original,
             candidate,
@@ -176,6 +204,8 @@ pub(super) fn run(command: Command) -> u8 {
         Command::Check {
             original,
             candidate,
+            macro_package,
+            macro_entry,
             step_limit,
             max_input_tuples,
             receipt,
@@ -190,6 +220,15 @@ pub(super) fn run(command: Command) -> u8 {
             work_units,
             deadline_ms,
         } => {
+            if let Some(package) = macro_package {
+                let (exit, report) =
+                    macro_check(&original, &package, receipt.as_deref(), None, macro_entry);
+                crate::print_json(&report);
+                return exit;
+            }
+            let Some(candidate) = candidate else {
+                return crate::INVALID;
+            };
             let limits = Limits {
                 steps: step_limit,
                 input_tuples: max_input_tuples,
@@ -220,11 +259,80 @@ pub(super) fn run(command: Command) -> u8 {
             receipt,
             original,
             candidate,
+            macro_package,
+            macro_entry,
             max_input_tuples,
-        } => replay(&receipt, &original, &candidate, max_input_tuples),
+        } => match (macro_package, candidate) {
+            (Some(package), None) => {
+                macro_check(&original, &package, None, Some(&receipt), macro_entry)
+            }
+            (None, Some(candidate)) => replay(&receipt, &original, &candidate, max_input_tuples),
+            _ => result(
+                crate::INVALID,
+                "refused",
+                json!({"reason":"exclusive-candidate-required"}),
+            ),
+        },
     };
     crate::print_json(&report);
     exit
+}
+
+fn macro_check(
+    original: &Path,
+    package: &Path,
+    output: Option<&Path>,
+    recorded: Option<&Path>,
+    entry: Option<usize>,
+) -> (u8, Value) {
+    use crate::transform_macros as macros;
+    let read = |path, limit| read_bounded(path, limit).map_err(|error| io_failure(&error));
+    let original = match read(original, PROGRAM_LIMIT) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
+    let package = match read(package, PROGRAM_LIMIT) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
+    let checked = if let Some(recorded) = recorded {
+        let receipt = match read(recorded, macros::RECEIPT_BYTES as u64) {
+            Ok(v) => v,
+            Err(e) => return e,
+        };
+        macros::replay(&original, &package, &receipt, entry)
+    } else {
+        macros::check(&original, &package, entry)
+    };
+    match checked {
+        Err(reason) => result(
+            crate::INVALID,
+            "refused",
+            json!({"reason":format!("{reason:?}")}),
+        ),
+        Ok(checked) => {
+            if let Some(path) = output {
+                let staged =
+                    match crate::checker_process::StagedReceipt::new(path, checked.receipt()) {
+                        Ok(s) => s,
+                        Err(e) => return io_failure(&e),
+                    };
+                if let Err(e) = staged.publish_after_supervision() {
+                    return io_failure(&e);
+                }
+            }
+            result(
+                crate::OK,
+                if recorded.is_some() {
+                    "replayed"
+                } else {
+                    "equivalent"
+                },
+                json!({"claim":"exact-ordered-canonical-expansion","expanded_nodes":checked.expansion.program().nodes().len(),
+                    "receipt_sha256":transform::sha256_hex(checked.receipt())}),
+            )
+        }
+    }
 }
 
 fn without_receipt(value: (u8, Value)) -> (u8, Value, Option<Vec<u8>>) {
@@ -918,4 +1026,139 @@ mod terminal_io_tests {
         );
         std::fs::remove_dir_all(directory).unwrap_or_else(|error| panic!("{error:?}"));
     }
+}
+fn macro_discover(programs: &[PathBuf], out: &Path, work: u64) -> (u8, Value) {
+    use crate::transform_macros as macros;
+    use std::io::Write;
+    use zeno_fcis_program_search::macros as search;
+    if programs.is_empty()
+        || programs.len() > search::MAX_PROGRAMS
+        || out.symlink_metadata().is_ok()
+    {
+        return result(
+            crate::INVALID,
+            "refused",
+            json!({"reason":"manifest-limit-or-output-exists"}),
+        );
+    }
+    let mut paths = programs.to_vec();
+    paths.sort();
+    if paths.windows(2).any(|w| w[0] == w[1]) {
+        return result(
+            crate::INVALID,
+            "refused",
+            json!({"reason":"duplicate-program"}),
+        );
+    }
+    let mut inputs = Vec::new();
+    for path in &paths {
+        let bytes = match read_bounded(path, PROGRAM_LIMIT) {
+            Ok(v) => v,
+            Err(e) => return io_failure(&e),
+        };
+        if over(&bytes, PROGRAM_LIMIT) {
+            return result(
+                crate::INVALID,
+                "refused",
+                json!({"reason":"program-byte-limit"}),
+            );
+        }
+        inputs.push(bytes);
+    }
+    let sources = inputs
+        .iter()
+        .map(|bytes| (bytes.as_slice(), transform::sha256_hex(bytes)))
+        .collect::<Vec<_>>();
+    let discovery = match search::discover(&sources, work) {
+        Ok(d) => d,
+        Err(e) => {
+            return result(
+                crate::INVALID,
+                "refused",
+                json!({"reason":format!("{e:?}")}),
+            );
+        }
+    };
+    // Collect all independently checked artifacts before creating any directory.
+    let mut artifacts: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut rows = Vec::new();
+    for (i, (original, package)) in inputs.iter().zip(&discovery.packages).enumerate() {
+        let bytes =
+            transform::canonical_json(&macros::package_json(package, original)).into_bytes();
+        let checked = match macros::check(original, &bytes, None) {
+            Ok(c) => c,
+            Err(e) => {
+                return result(
+                    crate::INVALID,
+                    "refused",
+                    json!({"reason":format!("{e:?}")}),
+                );
+            }
+        };
+        let stem = format!("program-{i:02}");
+        rows.push(json!({"index":i,"source":paths[i].display().to_string(),"original_sha256":sources[i].1,
+            "expanded_nodes":checked.expansion.program().nodes().len(),"surface_nodes":package.surface.len(),
+            "original":format!("{stem}.zcve"),"package":format!("{stem}.macro.json"),"receipt":format!("{stem}.receipt.json")}));
+        artifacts.push((format!("{stem}.zcve"), original.clone()));
+        artifacts.push((format!("{stem}.receipt.json"), checked.receipt().to_vec()));
+        if i == 0 {
+            for (j, entry) in discovery.entries.iter().enumerate() {
+                let checked = match macros::check(original, &bytes, Some(j)) {
+                    Ok(c) => c,
+                    Err(e) => {
+                        return result(
+                            crate::INVALID,
+                            "refused",
+                            json!({"reason":format!("{e:?}")}),
+                        );
+                    }
+                };
+                artifacts.push((
+                    format!("{}.entry.json", entry.name),
+                    transform::canonical_json(&macros::entry_json(entry)).into_bytes(),
+                ));
+                artifacts.push((
+                    format!("{}.entry.receipt.json", entry.name),
+                    checked.receipt().to_vec(),
+                ));
+            }
+        }
+        artifacts.push((format!("{stem}.macro.json"), bytes));
+    }
+    let expanded: usize = rows
+        .iter()
+        .map(|r| r["expanded_nodes"].as_u64().unwrap_or(0) as usize)
+        .sum();
+    let surface: usize = discovery.packages.iter().map(|p| p.surface.len()).sum();
+    let definitions: usize = discovery.entries.iter().map(|e| e.body.len()).sum();
+    let shrunk = rows
+        .iter()
+        .filter(|r| r["surface_nodes"].as_u64() < r["expanded_nodes"].as_u64())
+        .count();
+    let report = json!({"schema":"zeno-fcis/macro-discovery/1","authority":"none","work":discovery.work,"work_limit":work,
+        "candidates":discovery.candidates,"expanded_nodes":expanded,"surface_nodes":surface,"definition_nodes":definitions,
+        "surface_plus_definitions":surface+definitions,"programs_shrunk":shrunk,"programs":rows,
+        "entries":discovery.entries.iter().enumerate().map(|(i,e)|json!({"index":i,"name":e.name,"uses":discovery.uses[i],
+            "programs":discovery.programs[i],"body_nodes":e.body.len(),"entry_sha256":transform::sha256_hex(transform::canonical_json(&macros::entry_json(e)).as_bytes())})).collect::<Vec<_>>()});
+    artifacts.push((
+        "manifest.json".into(),
+        transform::canonical_json(&report).into_bytes(),
+    ));
+    if let Err(e) = std::fs::create_dir(out) {
+        return io_failure(&e);
+    }
+    for (name, bytes) in artifacts {
+        let write = || -> std::io::Result<()> {
+            let mut file = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(out.join(name))?;
+            file.write_all(&bytes)?;
+            file.sync_all()
+        };
+        if let Err(e) = write() {
+            return io_failure(&e);
+        }
+    }
+    result(crate::OK, "discovered", report)
 }

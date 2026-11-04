@@ -472,6 +472,45 @@ replace one.
 
 ## Checked program transform
 
+### Checked representation macros
+
+`transform check --original P.zcve --macro-package P.macro.json --receipt R.json`
+accepts a `zeno-fcis/checked-macros/1` package only when its ordered expansion
+is byte-identical to the original canonical program. Replay with
+`transform replay --original P.zcve --macro-package P.macro.json --receipt R.json`.
+Add `--macro-entry INDEX` to both commands for an entry receipt. The macro input
+is exclusive with `--candidate` and enumeration or solver options. Its receipt
+schema is `zeno-fcis/macro-receipt/1`; existing functional receipts keep their format.
+
+`transform discover --program A.zcve --program B.zcve --out NEWDIR` proposes the
+three reviewed ordered definitions, checks each package, and writes originals,
+packages, receipts and a manifest. Discovery accepts at most 16 programs and
+1,000,000 opcode/operand work units. It searches contiguous windows of two to
+eight instructions and orders ties deterministically. The example library is
+in [checked-abstractions](../examples/checked-abstractions/README.md).
+
+Only `zeno-fcis/finite-i128/1` is admitted: 32 inputs, 16 outputs, 256 expanded
+nodes and 64 KiB of canonical bytes. Packages have at most eight entries, four
+parameters and four results per entry, 256 surface instructions, 64 KiB of
+JSON, parser depth 16 and 8,192 tokens. Body references name parameters first,
+then earlier locals; surface references are `[instruction, port]`. There is no
+nesting. Integer constants and domain bounds use canonical decimal strings. The
+precondition is the conjunction of parameter domains. Inputs and constants
+provide ranges, selection joins them, and arithmetic yields the full integer
+range. An unproved premise refuses. Entry result domains must be full scalar
+kinds, and frame fields must be empty.
+
+Calls preserve every original instruction, including unused instructions,
+constants and both selection arms. A call's expansion keeps the existing Step
+charges. Byte identity supplies the preservation argument for every admitted
+input and budget; successful entry witnesses are additional diagnostics.
+Receipts bind source identities, the dependency lock, domains, bounds, mappings
+and native observations. Source changes require fresh receipts. The ZAL adapter
+displays the digest and parses fixed readings back to the same argument ports;
+it does not decide equivalence or replay evidence.
+
+### Functional comparison
+
 `transform check` compares a supplied candidate with an original finite scalar
 program. Both files use the canonical `program.zcve` encoding, at most 64 KiB,
 and must pass the library importer. Their input and output domains must match

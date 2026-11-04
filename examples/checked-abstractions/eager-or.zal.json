@@ -1,0 +1,287 @@
+{
+  "schema": "zal.finite-macro-view/1",
+  "interpretation": "zal/finite-macro-display/1",
+  "entry_digest": "54030325bc955897aed321ee10daf8837f5d6dadc57abd1f6f90fd4e919beb28",
+  "receipt_digest": "5df0e6e5433ceab4276e32aff05132254fa9a6b133b4b62b619c5c4bbbd05221",
+  "reading": "Negate a, then b, conjoin those results, then negate that result. Entry 54030325bc955897aed321ee10daf8837f5d6dadc57abd1f6f90fd4e919beb28; arguments [[13,0],[17,0]].",
+  "arguments": [
+    [
+      13,
+      0
+    ],
+    [
+      17,
+      0
+    ]
+  ],
+  "abstraction": {
+    "schema": "zal.abstraction/1",
+    "id": "eager-or",
+    "title": "eager-or",
+    "purpose": "Read and bind an exact ordered representation macro.",
+    "story": "Negate a, then b, conjoin those results, then negate that result. Entry 54030325bc955897aed321ee10daf8837f5d6dadc57abd1f6f90fd4e919beb28; arguments [[13,0],[17,0]].",
+    "discussion": {
+      "schema": "zal.discussion/1",
+      "title": "eager-or",
+      "context": {
+        "schema": "zal.context/1",
+        "grammar": {
+          "schema": "zal.grammar/1",
+          "id": "zal/finite-macro-display/1",
+          "version": 1,
+          "kind": "term",
+          "root": "Call",
+          "constructors": {
+            "Call": {
+              "result": "Call",
+              "fields": {
+                "entry_digest": "str",
+                "arguments": "str"
+              },
+              "children": []
+            }
+          }
+        },
+        "model": {
+          "schema": "zal.model/1",
+          "grammar": {
+            "id": "zal/finite-macro-display/1",
+            "version": 1
+          },
+          "kind": "term",
+          "body": {
+            "tag": "Call",
+            "fields": {
+              "entry_digest": "54030325bc955897aed321ee10daf8837f5d6dadc57abd1f6f90fd4e919beb28",
+              "arguments": "[[13,0],[17,0]]"
+            },
+            "children": []
+          }
+        },
+        "semantics": {
+          "profile": "zal/finite-macro-display/1",
+          "parameters": {
+            "definition": {
+              "body": [
+                [
+                  "Not",
+                  0
+                ],
+                [
+                  "Not",
+                  1
+                ],
+                [
+                  "And",
+                  2,
+                  3
+                ],
+                [
+                  "Not",
+                  4
+                ]
+              ],
+              "bounds": {
+                "steps": 4,
+                "template_locals": 4
+              },
+              "checker": "zeno-fcis/exact-macro-check/1",
+              "expander": "zeno-fcis/ordered-macro-expander/1",
+              "frame": {
+                "effects": [],
+                "private_locals": [],
+                "writes": []
+              },
+              "name": "eager-or",
+              "parameters": [
+                {
+                  "kind": "Bool"
+                },
+                {
+                  "kind": "Bool"
+                }
+              ],
+              "precondition": "parameter-domains",
+              "profile": "zeno-fcis/finite-i128/1",
+              "results": [
+                {
+                  "kind": "Bool"
+                }
+              ],
+              "roots": [
+                3
+              ],
+              "source_spans": [
+                {
+                  "end": 24,
+                  "original_sha256": "f78ddf1c98ba366a7a318fb5856da2128f73cef3a3c69f50791a5d62a84753d8",
+                  "start": 20
+                },
+                {
+                  "end": 35,
+                  "original_sha256": "f78ddf1c98ba366a7a318fb5856da2128f73cef3a3c69f50791a5d62a84753d8",
+                  "start": 31
+                },
+                {
+                  "end": 44,
+                  "original_sha256": "f78ddf1c98ba366a7a318fb5856da2128f73cef3a3c69f50791a5d62a84753d8",
+                  "start": 40
+                },
+                {
+                  "end": 56,
+                  "original_sha256": "f78ddf1c98ba366a7a318fb5856da2128f73cef3a3c69f50791a5d62a84753d8",
+                  "start": 52
+                },
+                {
+                  "end": 62,
+                  "original_sha256": "f78ddf1c98ba366a7a318fb5856da2128f73cef3a3c69f50791a5d62a84753d8",
+                  "start": 58
+                },
+                {
+                  "end": 82,
+                  "original_sha256": "f78ddf1c98ba366a7a318fb5856da2128f73cef3a3c69f50791a5d62a84753d8",
+                  "start": 78
+                },
+                {
+                  "end": 86,
+                  "original_sha256": "f78ddf1c98ba366a7a318fb5856da2128f73cef3a3c69f50791a5d62a84753d8",
+                  "start": 82
+                },
+                {
+                  "end": 90,
+                  "original_sha256": "f78ddf1c98ba366a7a318fb5856da2128f73cef3a3c69f50791a5d62a84753d8",
+                  "start": 86
+                },
+                {
+                  "end": 25,
+                  "original_sha256": "fce7bba2814fff2206c6a0a630e1e09b19373a5cb99696aa8720e6f74026f840",
+                  "start": 21
+                },
+                {
+                  "end": 36,
+                  "original_sha256": "fce7bba2814fff2206c6a0a630e1e09b19373a5cb99696aa8720e6f74026f840",
+                  "start": 32
+                },
+                {
+                  "end": 45,
+                  "original_sha256": "fce7bba2814fff2206c6a0a630e1e09b19373a5cb99696aa8720e6f74026f840",
+                  "start": 41
+                },
+                {
+                  "end": 56,
+                  "original_sha256": "fce7bba2814fff2206c6a0a630e1e09b19373a5cb99696aa8720e6f74026f840",
+                  "start": 52
+                },
+                {
+                  "end": 62,
+                  "original_sha256": "fce7bba2814fff2206c6a0a630e1e09b19373a5cb99696aa8720e6f74026f840",
+                  "start": 58
+                },
+                {
+                  "end": 82,
+                  "original_sha256": "fce7bba2814fff2206c6a0a630e1e09b19373a5cb99696aa8720e6f74026f840",
+                  "start": 78
+                },
+                {
+                  "end": 86,
+                  "original_sha256": "fce7bba2814fff2206c6a0a630e1e09b19373a5cb99696aa8720e6f74026f840",
+                  "start": 82
+                },
+                {
+                  "end": 90,
+                  "original_sha256": "fce7bba2814fff2206c6a0a630e1e09b19373a5cb99696aa8720e6f74026f840",
+                  "start": 86
+                },
+                {
+                  "end": 23,
+                  "original_sha256": "cf561f98efe6550d6eebc14331f0c36d2562dc3f376d79b2b4b5591d22d30987",
+                  "start": 19
+                }
+              ],
+              "witnesses": [
+                [
+                  "0",
+                  "0"
+                ]
+              ]
+            },
+            "receipt_sha256": "5df0e6e5433ceab4276e32aff05132254fa9a6b133b4b62b619c5c4bbbd05221"
+          },
+          "description": "Digest and port binding only. Native transform check/replay establishes exact expansion."
+        },
+        "assumptions": [
+          "The receipt is supplied evidence; this display has not replayed it.",
+          "The complete definition and its precondition are bound by the entry digest."
+        ],
+        "observation": {
+          "id": "exact-call-binding",
+          "description": "Display identity, ordered body and argument ports.",
+          "keeps": [
+            "entry_digest",
+            "arguments"
+          ],
+          "omits": [
+            "execution",
+            "equivalence_verdict"
+          ]
+        }
+      },
+      "context_digest": "40837ac08eb6469452f3f180b592ebd296a8cb34766cf333842a7b5c51ec5d52",
+      "notation": {
+        "schema": "zal.notation/1",
+        "id": "zal/generic/fe7a7b54895a",
+        "version": 1,
+        "grammar": {
+          "id": "zal/finite-macro-display/1",
+          "version": 1
+        },
+        "layout": "tree",
+        "glyphs": {
+          "Call": {
+            "primitives": [
+              {
+                "kind": "rect",
+                "x": 8,
+                "y": 20,
+                "width": 84,
+                "height": 60,
+                "stroke": "ink",
+                "fill": "paper"
+              }
+            ],
+            "label": "{_tag}: {entry_digest}, {arguments}",
+            "anchors": {}
+          }
+        },
+        "description": "Generic structural view. Semantic interpretation is supplied separately."
+      },
+      "notes": [],
+      "acknowledgements": [],
+      "reasoning": [],
+      "presentation": {
+        "folded": []
+      }
+    },
+    "requirements": [
+      {
+        "id": "binding",
+        "statement": "The reading parses to this digest and these ports.",
+        "anchors": [
+          "root"
+        ]
+      }
+    ],
+    "open_questions": [],
+    "aliases": [],
+    "tags": [
+      "finite-macro",
+      "display"
+    ],
+    "laws": [],
+    "examples": [],
+    "dependencies": []
+  },
+  "evidence_status": "supplied; replay with transform replay --macro-package",
+  "authority": "none",
+  "example_package": "program-00.macro.json"
+}

@@ -6,6 +6,8 @@
 
 /// Verified integer byte primitives; schema admission remains a separate stage.
 pub mod canonical_v2;
+/// Exact ordered representation macros; no new scalar execution semantics.
+pub mod checked_macros;
 /// Finite exit-path search and independent decreasing-rank verification.
 pub mod completion;
 pub mod emit;
