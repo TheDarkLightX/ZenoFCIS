@@ -234,6 +234,9 @@ class CompactEncoding(unittest.TestCase):
         for item in json.loads((DATA / "realize/encoding1.json").read_text()):
             self.assertNotIn("encoding", item["record"])
             self.assertEqual(realize.replay(item["problem"], item["record"], QUERY_MS)["status"], "replayed")
+            # Its leaves would lose their encoding in a resumed encoding-2 record, so reuse refuses it.
+            with self.assertRaisesRegex(ValueError, "only encoding-2 records can be reused"):
+                realize.realize(item["problem"], None, QUERY_MS, reuse=[item["record"]])
         for p in (MIXED_X86, SCRATCH_X86, LANES_RV, FLAG_READS, PRESERVES_ZERO, EMPTY_PALETTE):
             for objective in ("bytes", "instructions"):
                 p = dict(p, objective=objective)

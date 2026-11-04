@@ -1,6 +1,6 @@
 # Machine-code numeric limits
 
-This inventory is for `tools/machine_code/` on the caps sweep. Facts describe encodings and mathematical operation shapes. Identity bounds describe existing closed problem/admission or proof-record profiles: none is a claimed optimum. Operational bounds are positive caller costs. The original audit report and hardcoded-limit checker were absent in the supplied tree; this change adds a machine-code ratchet.
+This inventory is for `tools/machine_code/` on the caps sweep. Facts describe encodings and mathematical operation shapes. Identity bounds describe existing closed problem/admission or proof-record profiles: none is a claimed optimum. Operational bounds are positive caller costs, except those the ratchet's inventory (`tools/machine_code_limits.json`) marks arbitrary, which are still to be measured or made adjustable. The original audit report and hardcoded-limit checker were absent in the supplied tree; this change adds a machine-code ratchet.
 
 ## Facts and existing profile identity
 

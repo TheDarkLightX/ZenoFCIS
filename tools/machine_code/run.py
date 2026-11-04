@@ -113,6 +113,10 @@ def main(argv=None):
     portfolio.add_argument("--dir", action="append", type=Path, default=[], help="a kernel library (repeatable)")
     portfolio.add_argument("--seed", type=int, default=0, help="the stochastic chain's seed")
     portfolio.add_argument("--proof-out", type=Path, help="also write the proof, when there is one; never overwrites")
+    portfolio.add_argument("--share-examples", action="store_true",
+                           help="keep checker counterexamples in the session and start the methods from them")
+    portfolio.add_argument("--rewrites", action="store_true",
+                           help="first try checked rewrites on the incumbent; every result is checked again")
     states = commands.add_parser("statesearch", help="decide whether any palette program below a cost exists by "
                                  "exhausting machine states on examples (register problems whose palette reads no flag)")
     states.add_argument("--problem", required=True, type=Path)
@@ -258,7 +262,8 @@ def main(argv=None):
             result = index.lookup(read_json(args.problem), args.dir, args.solver_ms)
         elif args.command == "portfolio":
             from . import portfolio as runner
-            result = runner.portfolio(args.session, args.deadline_ms, args.solver_ms, args.dir, args.seed)
+            result = runner.portfolio(args.session, args.deadline_ms, args.solver_ms, args.dir, args.seed,
+                                      share_examples=args.share_examples, rewrite=args.rewrites)
             if args.proof_out is not None and result["proof"] is not None:
                 from .realize import write_record
                 write_record(args.proof_out, result["proof"])

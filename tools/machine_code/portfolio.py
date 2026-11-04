@@ -9,20 +9,22 @@
      each program once its session has recorded a check of it as equivalent, each realize or state-search record,
      and a final summary. A report is handled only once all of it has arrived; a worker that exits mid-report is
      `interrupted`. Anything else a worker prints goes to a log, never into the pipe.
-   - Checks: each distinct program the race first handles before the deadline is submitted to this session, whose
-     checker decides it again (a refusal by the session is recorded, not raised); a repeated program reuses that
-     verdict, and one first handled after the deadline is recorded unchecked (a report sent before the deadline can
-     be handled after it while the race is busy with another check). A checked program cheaper than an assembled
-     proof allows withdraws the proof and is listed in `contradicted` (never expected).
+   - Checks: each distinct program the race first handles before the deadline, and before a proof that stops the
+     race, is submitted to this session, whose checker decides it again (a refusal by the session is recorded, not
+     raised); a repeated program reuses that verdict, and one first handled after the deadline is recorded unchecked
+     (a report sent before the deadline can be handled after it while the race is busy with another check). A checked
+     program cheaper than an assembled proof allows withdraws the proof and is listed in `contradicted` (never
+     expected).
    - Shared values: two files that only the race writes, replaced atomically, pass the other way: the session's best
      cost (seeded from this session's incumbent), which realize and the state search read when they pick their next
      question, and the stop flag. No lock is shared, and a stale read changes only what a worker asks next, never
      what a proof needs.
    - Stopping: at a proof or the deadline the workers are asked to stop at their next check and get one check's
      solver time to report and exit. One still running gets SIGTERM to its process group, then SIGKILL
-     (`terminated`); one still not exited REAP_SECONDS after that is `unreaped`. Every group then gets SIGKILL, so no
-     process a worker started outlives the race, and the race only then reaps the workers, so a group id is never
-     reused before it is signalled. Any worker that did not report done is named in `truncated`.
+     (`terminated`); one still not exited REAP_SECONDS after that is `unreaped`. Every original process group then
+     gets SIGKILL, also when stopping fails or is interrupted, and the race reaps only workers whose exit it has
+     confirmed, so a group id is never reused before it is signalled. A process that left its group, or one that
+     cannot yet exit, is not guaranteed gone. Any worker that did not report done is named in `truncated`.
    - Bounds: past the deadline the race starts no new check; it finishes the check in progress, reads reports, stops
      the workers and reads its own session. Stopping and closing run even if handling a report fails. Nothing it waits
      on is held by a worker, and a subprocess is never joined at interpreter exit. Local file I/O, process start and
@@ -88,8 +90,8 @@ SOLVER_GROWTH = COSTS["SOLVER_GROWTH"]
 # checks that take seconds.
 WAIT_SECONDS = COSTS["POLL_MS"] / 1000
 # After the workers are stopped, how long the race keeps starting reads of their pipes for bytes written before. This
-# bounds the drain's polling, not the handling of what it reads: after an early proof, before the deadline, a new
-# program read then is still checked.
+# bounds the drain's polling, not the handling of what it reads; a program first read after a proof that stops the
+# race is recorded unchecked.
 DRAIN_SECONDS = COSTS["DRAIN_MS"] / 1000
 # How long the race waits for a killed worker to exit. SIGKILL takes effect at once except for a process in
 # uninterruptible kernel I/O; one that outlives this is listed in `unreaped`.
@@ -167,7 +169,8 @@ def _owner(directory):
     return Path(json.loads(owner.read_text())["session"]) if owner.exists() else directory
 
 
-def _realize(problem: dict, deadline_ms: int, timeout_ms: int, directory: Path, report, best, stop=None) -> dict:
+def _realize(problem: dict, deadline_ms: int, timeout_ms: int, directory: Path, report, best, stop=None,
+             example_path=None) -> dict:
     """Realize as the module docstring says. `report(kind, payload)` sends each record as it is made; `best.value` is
     the race's best cost under the problem's objective, or -1 before any program; `stop`, once set, ends it before
     its next question (a question already asked is not interrupted)."""
@@ -185,8 +188,7 @@ def _realize(problem: dict, deadline_ms: int, timeout_ms: int, directory: Path, 
         nonlocal record, own
         record = realize.realize(problem, bound, solver_ms, deadline_ms=left(), rules=True, skip=skip,
                                  workers=1, split_ms=solver_ms, frontier_path=retained / "exclusions.json",
-                                 on_settle=lambda fragment: report("record", fragment),
-                                 example_path=retained / "examples.json")
+                                 on_settle=lambda fragment: report("record", fragment), example_path=example_path)
         report("record", record)
         found = next((e for e in record["lengths"] if e["status"] == "realizable"), None)
         if found:
@@ -312,7 +314,8 @@ class _Stopped(BaseException):
     own error handling takes it for a failure of the method."""
 
 
-def _statesearch(problem: dict, deadline_ms: int, timeout_ms: int, directory: Path, report, best, stop) -> dict:
+def _statesearch(problem: dict, deadline_ms: int, timeout_ms: int, directory: Path, report, best, stop,
+                 example_path=None) -> dict:
     """The state quotient below the race's best cost: it waits for a first program from any method (or finds none),
     searches below the best, and searches again below each cheaper program it finds. Each record is reported."""
     reason = statesearch.qualifies(problem)
@@ -326,7 +329,7 @@ def _statesearch(problem: dict, deadline_ms: int, timeout_ms: int, directory: Pa
             time.sleep(WAIT_SECONDS)  # the state search needs a cost to stay below
             continue
         record = statesearch.search(problem, min(known), timeout_ms, left(), statesearch.STATE_LIMIT,
-                                    example_path=_owner(directory) / "examples.json")
+                                    example_path=example_path)
         report("record", record)
         if record["status"] != "realizable":
             break
@@ -340,8 +343,9 @@ def _method(name: str, problem: dict, deadline_ms: int, timeout_ms: int, scratch
             best, stop) -> None:
     """One method in its own worker process and session (`race_worker` calls it there; tests also call it directly).
     Writes frames [kind, method, payload, monotonic time] to `channel`, its own pipe: ("program", name, [code hex,
-    cost]) once its session has recorded a check of a program as equivalent, ("record", name, record) for each realize or state-search record, then ("done", name, summary)
-    exactly once, also when `stop` was set (status "stopped")."""
+    cost]) once its session has recorded a check of a program as equivalent, ("example", name, state) for each checker
+    counterexample, ("record", name, record) for each realize or state-search record, then ("done", name, summary)
+    exactly once, also when `stop` was set (status "stopped"). The race keeps examples only with `share_examples`."""
     report = lambda kind, payload: _send(channel.fileno(), [kind, name, payload, time.monotonic()])
 
     def checked(code, verification):
@@ -354,14 +358,16 @@ def _method(name: str, problem: dict, deadline_ms: int, timeout_ms: int, scratch
     session.CHECKED = checked
     try:
         directory = Path(scratch) / name
+        options = Path(scratch) / "race.json"  # absent when a test calls a method directly
+        shared = json.loads(options.read_text()).get("share_examples") if options.exists() else False
+        examples = _owner(directory) / "examples.json" if shared else None
         (Path(scratch) / f"{name}.json").write_bytes(canonical(problem))
-        session.open_session(Path(scratch) / f"{name}.json", directory,
-                             examples_from=_owner(directory) / "examples.json")
+        session.open_session(Path(scratch) / f"{name}.json", directory, examples_from=examples)
         if name == "realize":
-            report("done", _realize(problem, deadline_ms, timeout_ms, directory, report, best, stop))
+            report("done", _realize(problem, deadline_ms, timeout_ms, directory, report, best, stop, examples))
             return
         if name == "statesearch":
-            report("done", _statesearch(problem, deadline_ms, timeout_ms, directory, report, best, stop))
+            report("done", _statesearch(problem, deadline_ms, timeout_ms, directory, report, best, stop, examples))
             return
         budget = sys.maxsize  # the deadline bounds the searches, not a candidate or check count
         result = (session.search(directory, budget, budget, deadline_ms, timeout_ms) if name == "search"
@@ -383,11 +389,16 @@ def _covered(problem: dict, records: list, cost: dict) -> bool:
 
 
 def portfolio(directory: Path, deadline_ms: int, timeout_ms: int =COSTS["SOLVER_MS"], directories=(), seed: int = 0,
-              stop_at_proof: bool = True) -> dict:
+              stop_at_proof: bool = True, share_examples: bool = False, rewrite: bool = False) -> dict:
     """Run the index and the race on the session at `directory`, with a race deadline of `deadline_ms` (index lookup,
     preparation and cleanup can overrun it, so it is not a wall-time bound); `directories` are kernel libraries,
     `seed` the stochastic chain's seed. With `stop_at_proof` false the methods run to the deadline even
-    after a proof (for measurements)."""
+    after a proof (for measurements).
+
+    Two policies whose benefit is not established are off unless asked for. `share_examples` keeps the checker's
+    counterexamples in the session's `examples.json` and starts the workers from them; in one registered measurement
+    it slowed the state search. `rewrite` first tries checked rewrites on the incumbent; it is unmeasured on real
+    problems. Neither can stand in for a check."""
     positive(deadline_ms, "deadline")
     positive(timeout_ms, "solver timeout")
     began = time.monotonic()
@@ -423,7 +434,7 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int =COSTS["SOLVER_
         stages.append({"stage": "index", "status": lookup["status"], "hits": [h["name"] for h in lookup["hits"]],
                        "submitted": submitted, "seconds": round(time.monotonic() - t0, 2)})
 
-    if improvements and (time.monotonic() - began) * 1000 < deadline_ms:  # an incumbent to rewrite
+    if rewrite and improvements and (time.monotonic() - began) * 1000 < deadline_ms:  # an incumbent to rewrite
         from . import rewrites
         rewritten = rewrites.improve(directory, directories, timeout_ms=timeout_ms,
                                      deadline_ms=min(COSTS["REWRITE_MS"], left_ms()))
@@ -452,7 +463,8 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int =COSTS["SOLVER_
         elif kind == "record":
             (states if payload.get("schema") == statesearch.SCHEMA else records).append(payload)
         elif kind == "example":
-            session.remember_example(directory / "examples.json", problem, payload)
+            if share_examples:
+                session.remember_example(directory / "examples.json", problem, payload)
         elif kind == "done":
             outcomes[method] = dict(payload, seconds=now(), reported_seconds=reported)
         else:
@@ -482,6 +494,7 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int =COSTS["SOLVER_
     with tempfile.TemporaryDirectory(prefix="zeno-portfolio-") as scratch:
         scratch = Path(scratch)
         (scratch / "problem.json").write_bytes(canonical(problem))
+        (scratch / "race.json").write_text(json.dumps({"share_examples": share_examples}))
         shared, stop = SharedWord(scratch / "best", -1), StopFile(scratch / "stop")
         if improvements:
             shared.value = improvements[-1]["cost"][problem["objective"]]
@@ -517,10 +530,10 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int =COSTS["SOLVER_
         finally:
             # Ask the workers to stop at their next check and give them one check's solver time to report and exit.
             # A worker still running then gets SIGTERM to its process group, then SIGKILL; finally every group gets
-            # SIGKILL, so nothing a worker started outlives the race. Reading stays safe, because a partial report is
+            # SIGKILL (a process that left its group is not reached). Reading stays safe, because a partial report is
             # buffered, never waited for, and nothing a worker holds is waited on.
-            stop.set()
             try:
+                stop.set()  # inside the guard: an I/O error writing the stop file must not skip termination
                 receive(time.monotonic() + timeout_ms / 1000)
             finally:  # stopping and closing run even if handling a report failed; that failure is raised after
                 try:
@@ -542,11 +555,18 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int =COSTS["SOLVER_
                             and time.monotonic() < drained:
                         pump(drained - time.monotonic())
                 finally:
+                    # One invariant on every path: reap only a worker whose exit is confirmed; any other gets a final
+                    # group SIGKILL and is listed in `unreaped`, never waited on. An error or interrupt in the loop
+                    # above can leave workers unsignalled or unconfirmed, and this still bounds the exit.
                     selector.close()
                     for name, process in processes.items():
                         process.stdout.close()
-                        if name not in unreaped:
+                        if _exited(process):
                             process.wait()  # it has exited, so this only reaps it
+                        else:
+                            _signal_group(process, signal.SIGKILL)
+                            if name not in unreaped:
+                                unreaped.append(name)
     interrupted = [name for name in METHODS if name in readers and readers[name].interrupted]
     # Reports are complete only if every expected worker reported done; a worker that died or was terminated first
     # may have lost its last reports.
