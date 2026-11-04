@@ -14,7 +14,7 @@ use std::{
 use zeno_fcis_codec::{CanonicalEncode, CommitmentHasher, Hash32};
 use zeno_fcis_crypto::RustCryptoSha256;
 use zeno_fcis_synthesis::finite::emit::{
-    JavaScriptEmitter, PythonEmitter, RustEmitter, TargetEmitter,
+    HaskellEmitter, JavaScriptEmitter, PythonEmitter, RustEmitter, TargetEmitter,
 };
 use zeno_fcis_synthesis::finite::{
     Budget, Case, Contract, Error, Outcome, PROFILE, Program, Witness, synthesize,
@@ -54,7 +54,8 @@ pub(super) enum Command {
 pub(super) struct Selection {
     #[arg(default_value = "synthesis.json")]
     problem: PathBuf,
-    /// Registered target language; `synth discover` lists each ABI and runner.
+    /// Target language: rust, python, javascript, or haskell.
+    /// `synth discover` lists each ABI and runner.
     #[arg(long, default_value = "rust")]
     target: String,
     #[arg(long)]
@@ -71,7 +72,7 @@ struct Target {
 }
 /// Trusted registration. Each entry pairs a reviewed pure emitter with the
 /// runner that executes it; both stay outside the semantic kernel.
-fn targets() -> [Target; 3] {
+fn targets() -> [Target; 4] {
     [
         Target {
             emitter: &RustEmitter,
@@ -84,6 +85,10 @@ fn targets() -> [Target; 3] {
         Target {
             emitter: &JavaScriptEmitter,
             runner: &runner::JavaScriptRunner,
+        },
+        Target {
+            emitter: &HaskellEmitter,
+            runner: &runner::HaskellRunner,
         },
     ]
 }
@@ -411,5 +416,7 @@ pub(super) fn sha(bytes: &[u8]) -> String {
     hex(RustCryptoSha256::hash(bytes))
 }
 
+#[cfg(test)]
+mod haskell_tests;
 #[cfg(test)]
 mod tests;

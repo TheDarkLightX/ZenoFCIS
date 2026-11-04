@@ -115,6 +115,18 @@ pub(super) trait TargetRunner {
 pub(super) struct RustRunner;
 pub(super) struct PythonRunner;
 pub(super) struct JavaScriptRunner;
+pub(super) struct HaskellRunner;
+
+const HASKELL_FIXTURE: &str = r#"module Main where
+import Transition (transition)
+
+render :: Either a [Integer] -> String
+render (Left _) = "trap"
+render (Right values) = unwords (map show values)
+
+main :: IO ()
+main = interact (unlines . map (render . transition . map read . words) . lines)
+"#;
 
 const RUST_FIXTURE: &str = r#"mod target { include!("transition.rs"); }
 fn main() {
@@ -325,6 +337,85 @@ impl TargetRunner for JavaScriptRunner {
         })
     }
 }
+impl TargetRunner for HaskellRunner {
+    fn tool_requirement(&self) -> &'static str {
+        "GHC (base only; tested with 9.4.7)"
+    }
+    fn invocation(&self) -> &'static str {
+        "ghc -O2 -v0 -fforce-recomp -hide-all-packages -package base -no-user-package-db \
+         -package-env - fixture.hs transition.hs -o fixture, then ./fixture with one \
+         whitespace-separated input tuple per stdin line; fixture.hs imports Transition, \
+         calls transition :: [Integer] -> Either Refusal [Integer], and prints the output \
+         tuple or `trap` per line"
+    }
+    fn run(
+        &self,
+        source: &str,
+        cases: &[Case],
+        tool: Option<&Path>,
+    ) -> Result<Observation, RunError> {
+        run_haskell(source, cases, tool, HASKELL_FIXTURE)
+    }
+}
+
+// The differential gate uses this same compiler/execution path with a harness
+// that also renders refusal details. Neither harness decides acceptance.
+pub(super) fn run_haskell(
+    source: &str,
+    cases: &[Case],
+    tool: Option<&Path>,
+    fixture: &str,
+) -> Result<Observation, RunError> {
+    let temp = Temp::new()?;
+    let compiler = match tool {
+        Some(path) => fs::canonicalize(path).map_err(|e| error("tool-missing", e))?,
+        None => find("ghc")?,
+    };
+    let identity = identify(
+        &compiler,
+        &temp.0,
+        "The Glorious Glasgow Haskell Compilation System, version ",
+    )?;
+    write_source(&temp.0.join("transition.hs"), source)?;
+    write_source(&temp.0.join("fixture.hs"), fixture)?;
+    execute(
+        &compiler,
+        &[
+            "-O2".into(),
+            "-v0".into(),
+            "-fforce-recomp".into(),
+            "-hide-all-packages".into(),
+            "-package".into(),
+            "base".into(),
+            "-no-user-package-db".into(),
+            "-package-env".into(),
+            "-".into(),
+            "fixture.hs".into(),
+            "transition.hs".into(),
+            "-o".into(),
+            "fixture".into(),
+        ],
+        b"",
+        &temp.0,
+    )?;
+    let executable = temp.0.join("fixture");
+    let execution_artifact_sha256 = binary_hash(&executable)?;
+    let stdout = execute(&executable, &[], &inputs(cases), &temp.0)?;
+    if binary_hash(&executable)? != execution_artifact_sha256 {
+        return Err(error(
+            "execution-artifact-drift",
+            "compiled fixture changed",
+        ));
+    }
+    recheck(&compiler, &identity)?;
+    Ok(Observation {
+        stdout,
+        tool: identity,
+        fixture_sha256: sha(fixture.as_bytes()),
+        execution_artifact_sha256,
+    })
+}
+
 fn inputs(cases: &[Case]) -> Vec<u8> {
     let mut wire = String::new();
     for case in cases {
@@ -451,7 +542,10 @@ const SCRUBBED: [&str; 7] = [
 ))]
 fn scrubbed(key: &OsStr) -> bool {
     let key = key.as_encoded_bytes();
-    key.starts_with(b"NODE_") || SCRUBBED.iter().any(|name| name.as_bytes() == key)
+    key.starts_with(b"NODE_")
+        || key.starts_with(b"GHC_")
+        || key == b"GHCRTS"
+        || SCRUBBED.iter().any(|name| name.as_bytes() == key)
 }
 
 fn write_source(path: &Path, source: &str) -> Result<(), RunError> {
@@ -1036,6 +1130,9 @@ mod macos_tests {
             "NODE_COMPILE_CACHE",
             "RUSTC_WRAPPER",
             "PYTHONPATH",
+            "GHC_PACKAGE_PATH",
+            "GHC_ENVIRONMENT",
+            "GHCRTS",
             "PYTHONHOME",
         ] {
             assert!(scrubbed(OsStr::new(key)));

@@ -395,7 +395,7 @@ solver evidence classes.
 ## Finite synthesis
 
 `zeno-fcis synth discover` describes the shared finite profile, current Rust,
-Python and JavaScript adapters, and their callable interfaces.
+Python, JavaScript and Haskell adapters, and their callable interfaces.
 `synth run PROBLEM --target LANGUAGE --out DIR` performs
 complete bounded semantic checking and emission; add `--check` for read-only
 regeneration comparison. `synth verify PROBLEM --target LANGUAGE --out DIR`
@@ -405,6 +405,13 @@ separate new receipt file outside DIR. Both commands accept
 `--max-assignments` and `--max-steps`. See
 [language-neutral synthesis](LANGUAGE_NEUTRAL_SYNTHESIS.md) for the JSON
 contract, distinct failure outcomes, and target-conformance boundary.
+
+For Haskell emission, use `synth run PROBLEM --target haskell --out DIR`.
+The generated `transition.hs` uses only GHC base and exposes
+`Transition.transition :: [Integer] -> Either Refusal [Integer]`, with ordered
+arithmetic refusals and checked i128 values. `synth verify --target haskell`
+requires an installed GHC; missing GHC leaves conformance unknown. See the
+[Haskell call interface](LANGUAGE_NEUTRAL_SYNTHESIS.md#haskell-emission).
 
 
 ## Contract program export

@@ -102,9 +102,9 @@ verdict. Adding a language requires an emitter, a runner, trusted CLI
 registration, review of its closed pure target subset, and the common
 conformance tests. Output comparison alone cannot establish absence of I/O in a
 new emitter. The relation and search stay unchanged. Rust and Python were the
-initial implemented targets; JavaScript is the third, added as a language
-adapter only. It introduces no arithmetic semantics, no temporal profile, and
-no change to the Rust or Python ABI.
+initial implemented targets; JavaScript and Haskell use the same adapter seam.
+They introduce no arithmetic semantics, temporal profile, or change to the
+Rust or Python ABI.
 
 ```mermaid
 flowchart LR
@@ -146,6 +146,9 @@ zeno-fcis synth verify counter/synthesis.json --target python --out counter-pyth
 zeno-fcis synth run counter/synthesis.json --target javascript --out counter-js
 zeno-fcis synth verify counter/synthesis.json --target javascript --out counter-js \
   --receipt counter-javascript-conformance.json
+zeno-fcis synth run counter/synthesis.json --target haskell --out counter-haskell
+zeno-fcis synth verify counter/synthesis.json --target haskell --out counter-haskell \
+  --receipt counter-haskell-conformance.json
 ```
 
 `run` requires an empty/new output directory. `--check` is read-only. `verify`
@@ -210,6 +213,52 @@ The counter's six outputs are a decision tag (0 denied, 1 capacity, 2 accept,
 3 committed failure), post-count, post-failures, notification presence, and both
 notification payload fields. The fixed reviewed adapter supplies the channel,
 ordinal, and destination; the independent law checker validates them.
+
+## Haskell emission
+
+`synth run PROBLEM --target haskell --out DIR` generates `transition.hs`, a
+base-only module named `Transition`. The library adapter is
+`zeno_fcis_synthesis::finite::emit::HaskellEmitter`.
+
+```haskell
+transition :: [Integer] -> Either Refusal [Integer]
+data Refusal = InputDomain | Arithmetic Int | OutputDomain
+```
+
+Pass a finite, fully defined list of fully defined integers in input order;
+Boolean wires are exactly 0 and 1. A successful call returns the complete output
+list. `Arithmetic node` names the zero-based first failing instruction.
+Wrong arity or an input outside its declared domain returns `InputDomain`;
+an output outside its domain returns `OutputDomain`. Infinite lists, bottoms,
+and exceptions supplied by the caller are outside this value ABI.
+
+Every generated node is bound in order through `Either`, and its successful
+integer is forced with `seq`. Dead nodes and both `Select` arms therefore run
+before output checks. Arithmetic checks each required i128 range, even though
+Haskell `Integer` is unbounded. Fused multiply-divide checks the final quotient;
+three-factor comparison retains the exact product. Sign and divisor checks
+precede division. This is the unmetered `Program::evaluate` interface, as with
+Rust and Python emission; it does not export V2 Step charging or execution
+budgets. The CLI's search budgets still apply before emission.
+
+`synth verify --target haskell` locates an installed `ghc`, or uses `--tool PATH`.
+The runner compiles a separate I/O harness with `-O2 -hide-all-packages -package
+base -no-user-package-db -package-env -`; the generated module itself has no
+I/O. It retains the common 30-second operation timeout, 32-MiB output bound,
+process supervision and independent result validation. It removes inherited
+`GHC_*` and `GHCRTS` settings. Tool absence is `conformance-unknown`, never a
+pass. GHC 9.4.7 is the tested compiler; compiler and runtime correctness remain
+external premises. Generated source is neither semantic evidence nor authority.
+
+Run `python3 -B tools/check_haskell_adapter.py` for the offline differential
+gate. It enumerates every tuple of the 16 i128 door fixtures and eight selector
+fixtures, checks i128 edge cases and ordered refusals, and requires generated
+source controls for an incorrect overflow bound, a lazy `Select`, and reordered
+failures to disagree with the canonical evaluator. Each per-program test table
+is capped at 65,536 tuples to bound memory; exceeding that cap fails rather than
+sampling. The gate exits 77 with `SKIP` if GHC is missing. Its GHC-dependent
+Rust tests are ignored by default, so ordinary Cargo runs do not report them
+as passing without execution.
 
 ## JavaScript adapter
 
@@ -289,7 +338,7 @@ use lexicographic numeric order; assignments retain canonical ZCVE-byte order.
 | `io-error` | 3 | Resolve the filesystem failure |
 
 Artifacts are `problem.json`, `program.zcve`, the target source
-(`transition.rs`, `transition.py`, or `transition.mjs`),
+(`transition.rs`, `transition.py`, `transition.mjs`, or `transition.hs`),
 `vectors.json`, and `manifest.json`. The manifest binds exact source bytes,
 field names/order, schema/contract, grammar/search certificate, checker source,
 emitter identity, and exhaustive vectors. Emitter identity hashes the profile,
