@@ -57,6 +57,32 @@ Authority owns complete declarative decisions and laws
 Observed time and authorization values enter as data; clock access itself
 stays in the shell. The library does not authenticate callers.
 
+## Current authoring and generation routes
+
+- ZAL has separate finite-machine profiles 1, 2 and 3, finite types, typed
+  machines, effect signatures, formula ladders and explicit app bindings.
+  Effect signatures describe I/O ports, types, capabilities and footprints;
+  they lower to canonical shell-effects registry bytes. Their structural
+  checker leaves law statements as handler obligations. Eligible finite
+  safety properties lower to contract laws; other temporal properties and
+  fairness have separate checking and lowering limits. See
+  docs/ZAL_SOURCE_MAP.md, docs/zal/EFFECTS.md and docs/zal/LOWERING.md.
+- zeno-fcis new DIR --contract CONTRACT generates a Rust application with a
+  SQLite store, CLI and delivery relay. Adding --app explicitly runs the
+  pinned app factory for an authenticated ingress server, a ZenoUI browser
+  interface, Wasm runtime and app-manifest.json. Shell generation uses fixed
+  templates and existing library effect programs. UI search selects trees of
+  existing components. See docs/BUILD_AN_APP.md and docs/SHELL_EFFECTS.md.
+- zeno-fcis synth discover lists the registered finite decision emitters:
+  Rust, Python and JavaScript. synth run searches the declared finite grammar
+  and emits a pure function; synth verify replays the emitted function on
+  every admitted input using the target tool. These targets are distinct from
+  Rust/Python schema adapters and from complete application generation. See
+  docs/LANGUAGE_NEUTRAL_SYNTHESIS.md and docs/CODEGEN_TYPED_ADAPTERS.md.
+- The experimental machine-code route emits checked x86-64 and RV64I kernels
+  and linkable objects. Its profiles, decoder scope and ABI assumptions are
+  separate from app generation. See docs/MACHINE_CODE_SYNTHESIS_27.md.
+
 ## Historical V1 golden path (crates.io 1.1.0)
 
 Retained for adopters of the published 1.1.0 API. For current work, use the
