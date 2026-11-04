@@ -266,8 +266,104 @@ def verified(app, bundle, cap):
     return manifest
 
 
-def restore(app, bundle, database, cap):
-    if os.path.lexists(bundle / "RESTORED.json"):
+def finish_restore(app, bundle, database, staging, manifest, cap):
+    """Finish only the retained, consumed attempt while its marker is locked.
+
+    An existing database is never replaced. Once the staging image has been
+    detached, this attempt cannot publish again. Operators must preserve any
+    published database and journal, even when a later step reports failure.
+    """
+    journal = Path(str(database) + ".submissions")
+    for path in (database, Path(str(database) + "-wal"), Path(str(database) + "-shm")):
+        if os.path.lexists(path):
+            raise Refused(f"RestoreTargetExists: cannot resume over a store or sidecar: {path}")
+    if staging.is_symlink() or not staging.is_dir():
+        raise Refused("RestoreResumeStaging: retained attempt directory is missing or aliased")
+    image, staged_journal = (staging / name for name in FILES)
+    regular(image, cap)
+    if digest(image, cap) != manifest["files"][FILES[0]]["sha256"]:
+        raise Refused("RestoreResumeStaging: database differs from consumed attempt")
+    if os.path.lexists(journal):
+        if os.path.lexists(staged_journal):
+            # A crash can cut the link/unlink pair. Admit only this exact pair
+            # of links, then finish detaching the retained staging name.
+            source, target = staged_journal.lstat(), journal.lstat()
+            if (stat.S_ISREG(source.st_mode) and stat.S_ISREG(target.st_mode)
+                    and source.st_nlink == 2 and target.st_nlink == 2
+                    and (source.st_dev, source.st_ino) == (target.st_dev, target.st_ino)):
+                staged_journal.unlink()
+            else:
+                # A prior replay refusal can retain its separate audit copy.
+                regular(staged_journal, cap)
+                if digest(staged_journal, cap) != manifest["files"][FILES[1]]["sha256"]:
+                    raise Refused("RestoreResumeJournal: retained audit journal differs")
+        regular(journal, cap)
+    else:
+        regular(staged_journal, cap)
+        if digest(staged_journal, cap) != manifest["files"][FILES[1]]["sha256"]:
+            raise Refused("RestoreResumeJournal: retained journal differs")
+        os.link(staged_journal, journal)
+        staged_journal.unlink()
+    with journal.open("rb") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if digest(journal, cap) != manifest["files"][FILES[1]]["sha256"]:
+            raise Refused("RestoreResumeJournal: published journal differs")
+        # Audit needs the journal beside the staged image. Copy it temporarily;
+        # it is the already checked exact bytes, not a new publication identity.
+        if not staged_journal.exists():
+            copy_new(journal, staged_journal, cap)
+        description = describe(app, image)
+        if description != {key: manifest[key] for key in ("head", "deliveries")}:
+            raise Refused("SnapshotChangedDuringRestore")
+        staged_journal.unlink()
+        # No overwrite: a competing publication makes this link fail closed.
+        os.link(image, database)
+        image.unlink()
+        sync_directory(database.parent)
+        write_new(bundle / "RESTORE_COMPLETE.json", b'{"status":"restored"}\n')
+        sync_directory(bundle)
+    staging.rmdir()
+    sync_directory(database.parent)
+    return {"status": "restored", "path": str(database),
+            **{key: manifest[key] for key in ("head", "deliveries")}}
+
+
+def resume_restore(app, bundle, database, cap):
+    if os.path.lexists(bundle / "RESTORE_COMPLETE.json"):
+        raise Refused("SnapshotConsumed: the restore already completed")
+    manifest = verified(app, bundle, cap)
+    database = database.resolve(strict=False)
+    if str(database) != manifest["source"]:
+        raise Refused("RestorePathMismatch: resume only the original deployment path")
+    marker = bundle / "RESTORED.json"
+    try:
+        regular(marker, MANIFEST_BYTES)
+    except FileNotFoundError as error:
+        raise Refused("RestoreResumeMetadata: no consumed attempt marker") from error
+    with marker.open("rb") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            attempt = json.loads(lock.read(MANIFEST_BYTES).decode(), object_pairs_hook=unique_object)
+        except (UnicodeError, json.JSONDecodeError, RecursionError) as error:
+            raise Refused("RestoreResumeMetadata: malformed attempt marker") from error
+        if (type(attempt) is not dict or set(attempt) != {"source", "snapshot_sha256", "staging"}
+                or attempt["source"] != str(database)
+                or attempt["snapshot_sha256"] != digest(bundle / "snapshot.json", MANIFEST_BYTES)
+                or type(attempt["staging"]) is not str
+                or not attempt["staging"].startswith(".restore-partial-")
+                or Path(attempt["staging"]).name != attempt["staging"]):
+            raise Refused("RestoreResumeMetadata: marker does not bind a retained attempt")
+        if os.path.lexists(bundle / "RESTORE_COMPLETE.json"):
+            raise Refused("SnapshotConsumed: the restore already completed")
+        return finish_restore(app, bundle, database, database.parent / attempt["staging"], manifest, cap)
+
+
+def restore(app, bundle, database, cap, *, resume=False):
+    if fcntl is None:
+        raise Refused("PlatformUnsupported: POSIX journal locking is required")
+    if resume:
+        return resume_restore(app, bundle, database, cap)
+    if os.path.lexists(bundle / "RESTORED.json") or os.path.lexists(bundle / "RESTORE_COMPLETE.json"):
         raise Refused("SnapshotConsumed: this snapshot has already been used for restore")
     manifest = verified(app, bundle, cap)
     database = database.resolve(strict=False)
@@ -277,8 +373,6 @@ def restore(app, bundle, database, cap):
     for path in (database, journal, Path(str(database) + "-wal"), Path(str(database) + "-shm")):
         if os.path.lexists(path):
             raise Refused(f"RestoreTargetExists: retire the original store and sidecars first: {path}")
-    if fcntl is None:
-        raise Refused("PlatformUnsupported: POSIX journal locking is required")
     if shutil.disk_usage(database.parent).free < sum(item["bytes"] for item in manifest["files"].values()) + MIN_FREE_BYTES:
         raise Refused("DiskSpaceBelowPolicy: insufficient restore copy headroom")
     staging = Path(tempfile.mkdtemp(prefix=".restore-partial-", dir=database.parent))
@@ -290,22 +384,15 @@ def restore(app, bundle, database, cap):
             raise Refused("SnapshotChangedDuringRestore")
     if describe(app, staging / FILES[0]) != {key: manifest[key] for key in ("head", "deliveries")}:
         raise Refused("SnapshotChangedDuringRestore")
-    # Single-use consumption is durable before any store is published. A crash
-    # after this point requires operator repair; automatic reuse would risk a fork.
+    # Persist the exact retained attempt before consumption, so --resume can
+    # finish this attempt without recreating a consumed snapshot or a live DB.
+    sync_directory(staging)
+    sync_directory(database.parent)
     write_new(bundle / "RESTORED.json", (json.dumps({"source": str(database),
-              "snapshot_sha256": digest(bundle / "snapshot.json", MANIFEST_BYTES)}, sort_keys=True) + "\n").encode())
+              "snapshot_sha256": digest(bundle / "snapshot.json", MANIFEST_BYTES),
+              "staging": staging.name}, sort_keys=True) + "\n").encode())
     sync_directory(bundle)
-    os.link(staging / FILES[1], journal)
-    (staging / FILES[1]).unlink()
-    with journal.open("rb") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        # Database last: readers never see a restored database without its journal.
-        os.link(staging / FILES[0], database)
-        (staging / FILES[0]).unlink()
-        sync_directory(database.parent)
-    staging.rmdir()
-    return {"status": "restored", "path": str(database),
-            **{key: manifest[key] for key in ("head", "deliveries")}}
+    return resume_restore(app, bundle, database, cap)
 
 
 def health(app, database, cap, min_free):
@@ -335,6 +422,7 @@ def main():
     parser.add_argument("command", choices=("snapshot", "restore", "health"))
     parser.add_argument("paths", nargs="+", type=Path)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--resume", action="store_true", help="finish only a consumed restore whose database is still absent")
     parser.add_argument("--max-bytes", type=int, default=MAX_BYTES)
     parser.add_argument("--min-free-bytes", type=int, default=0)
     parser.add_argument("--format", choices=("json", "human"), default="human")
@@ -344,14 +432,14 @@ def main():
             raise Refused("PlatformUnsupported: POSIX operations are required")
         if not 0 < args.max_bytes <= MAX_BYTES or args.min_free_bytes < 0:
             raise Refused(f"Usage: --max-bytes must be in 1..={MAX_BYTES}; free-byte policy is nonnegative")
-        if args.command == "snapshot" and len(args.paths) == 1 and args.out and not args.min_free_bytes:
+        if args.command == "snapshot" and len(args.paths) == 1 and args.out and not args.min_free_bytes and not args.resume:
             report = snapshot(args.app, args.paths[0], args.out, args.max_bytes)
         elif args.command == "restore" and len(args.paths) == 2 and args.out is None and not args.min_free_bytes:
-            report = restore(args.app, args.paths[0], args.paths[1], args.max_bytes)
-        elif args.command == "health" and len(args.paths) == 1 and args.out is None:
+            report = restore(args.app, args.paths[0], args.paths[1], args.max_bytes, resume=args.resume)
+        elif args.command == "health" and len(args.paths) == 1 and args.out is None and not args.resume:
             report = health(args.app, args.paths[0], args.max_bytes, args.min_free_bytes)
         else:
-            raise Refused("Usage: snapshot DB --out DIR | restore DIR DB | health DB")
+            raise Refused("Usage: snapshot DB --out DIR | restore DIR DB [--resume] | health DB")
         print(json.dumps(report, sort_keys=True) if args.format == "json" else
               f"{report['status']}: contract version {report['head']['contract_version']}, "
               f"{report['head']['commits']} commits, {report['head']['pending']} pending deliveries")

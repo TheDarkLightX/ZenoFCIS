@@ -10,6 +10,7 @@
     "create an application template",
     "snapshot a generated scalar application",
     "restore a verified snapshot",
+    "resume a consumed restore before database publication",
     "check generated application health"
   ],
   "not_for": [
@@ -18,7 +19,7 @@
   ],
   "inputs": [
     "DIR must be absent or empty; application templates require a matching source tree and Cargo.lock. File caps: unknown.",
-    "Generated scalar APP commands: APP snapshot DB --out DIR; APP restore DIR DB; APP health DB --format json. Python 3, SQLite and POSIX locking required. Restore is single-use, to the original absent path; retain retired files and partial directories for operator repair."
+    "Generated scalar APP commands: APP snapshot DB --out DIR; APP restore DIR DB [--resume]; APP health DB --format json. Python 3, SQLite and POSIX locking required. Restore is single-use, to the original absent path. Resume only its retained consumed attempt while the database is absent; preserve any target files and markers."
   ],
   "outputs": [
     "human created/binding lines; project files written under DIR; stdout JSON schema: none",
@@ -50,7 +51,7 @@
   "refusals": {
     "nonempty-target": "Choose a fresh DIR.",
     "source-unavailable": "Pass a matching extracted source tree with --source.",
-    "snapshot-restore": "Other paths, existing targets, consumed snapshots, hash/replay mismatches and quota/headroom failures refuse. Interrupted restore needs operator repair; never erase RESTORED.json to retry automatically."
+    "snapshot-restore": "Other paths, existing targets, consumed snapshots, hash/replay mismatches and quota/headroom failures refuse. --resume accepts only the exact retained consumed attempt before database publication, with the marker locked and journal rechecked. Never remove a database or either restore marker to force a retry."
   },
   "cost": {
     "measured_units": "unknown",
@@ -96,7 +97,7 @@
 
 ## Use when
 
-start a new project; scaffold a minimal specification; create an application template.
+start a new project; scaffold a minimal specification; create an application template; snapshot, restore, resume or check the health of a generated scalar application.
 
 ## Not for
 
@@ -104,7 +105,7 @@ overwriting an existing application; runtime qualification by scaffolding alone.
 
 ## Inputs
 
-Generated scalar APP commands: APP snapshot DB --out DIR; APP restore DIR DB; APP health DB --format json. Python 3, SQLite and POSIX locking required. Restore is single-use, to the original absent path; retain retired files and partial directories for operator repair.
+Generated scalar APP commands: APP snapshot DB --out DIR; APP restore DIR DB [--resume]; APP health DB --format json. Python 3, SQLite and POSIX locking required. Restore is single-use, to the original absent path. Resume only its retained consumed attempt while the database is absent; preserve any target files and markers.
 
 DIR must be absent or empty; application templates require a matching source tree and Cargo.lock. File caps: unknown.
 
@@ -144,7 +145,7 @@ Run Commons `advise` for the task first. Compute the exact subject digest, take 
 
 ## Pitfalls
 
-Generated operations cover the scalar SQLite profile. They preserve pending IDs, but receivers must still deduplicate a lost-ACK retry. Assembled/numeric/collection profiles and automatic interrupted-restore repair remain open.
+Generated operations cover the scalar SQLite profile and preserve pending IDs; receivers must still deduplicate lost-ACK retries. Resume covers retained cuts before database publication. Other cuts, old consumed bundles, partial audit copies and assembled/numeric/collection profiles remain open.
 
 Read the result scope before revising the input. No report grants runtime or publication authority.
 

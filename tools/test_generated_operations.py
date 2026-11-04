@@ -60,6 +60,97 @@ class OperationsFaults(unittest.TestCase):
         self.assertTrue(self.journal.exists())
         with self.assertRaisesRegex(ops.Refused, "SnapshotConsumed"):
             ops.restore(self.app, self.bundle, self.database, ops.MAX_BYTES)
+        restored = ops.restore(self.app, self.bundle, self.database, ops.MAX_BYTES, resume=True)
+        self.assertEqual(restored["status"], "restored")
+        self.assertEqual(ops.audit(self.app, self.database)["commits"], 0)
+        with self.assertRaisesRegex(ops.Refused, "SnapshotConsumed"):
+            ops.restore(self.app, self.bundle, self.database, ops.MAX_BYTES, resume=True)
+
+    def consumed_attempt(self, *, before_journal=False):
+        self.snapshot()
+        self.database.rename(self.root / "retired.sqlite")
+        self.journal.rename(self.root / "retired.submissions")
+        real_link = ops.os.link
+        def interrupt(source, destination):
+            if destination == (self.journal if before_journal else self.database):
+                raise OSError(errno.ENOSPC, "planted publication cut")
+            return real_link(source, destination)
+        with mock.patch.object(ops.os, "link", side_effect=interrupt):
+            with self.assertRaises(OSError):
+                ops.restore(self.app, self.bundle, self.database, ops.MAX_BYTES)
+        marker = self.bundle / "RESTORED.json"
+        return marker, self.database.parent / json.loads(marker.read_text())["staging"]
+
+    def test_resume_finishes_a_cut_before_journal_publication(self):
+        self.consumed_attempt(before_journal=True)
+        self.assertFalse(self.journal.exists())
+        self.assertEqual(ops.restore(self.app, self.bundle, self.database, ops.MAX_BYTES, resume=True)["status"], "restored")
+
+    def test_resume_refuses_forged_marker_and_staged_database_without_publishing(self):
+        marker, stage = self.consumed_attempt()
+        original = marker.read_bytes()
+        for changed in ({**json.loads(original), "staging": "../outside"},
+                        {**json.loads(original), "snapshot_sha256": "0" * 64}):
+            marker.write_text(json.dumps(changed))
+            with self.assertRaisesRegex(ops.Refused, "RestoreResumeMetadata"):
+                ops.restore(self.app, self.bundle, self.database, ops.MAX_BYTES, resume=True)
+            self.assertFalse(self.database.exists())
+        marker.write_text("[" * 1200 + "0" + "]" * 1200)
+        with self.assertRaisesRegex(ops.Refused, "RestoreResumeMetadata"):
+            ops.restore(self.app, self.bundle, self.database, ops.MAX_BYTES, resume=True)
+        marker.write_bytes(original)
+        with (stage / ops.FILES[0]).open("ab") as stream:
+            stream.write(b"changed")
+        with self.assertRaisesRegex(ops.Refused, "RestoreResumeStaging"):
+            ops.restore(self.app, self.bundle, self.database, ops.MAX_BYTES, resume=True)
+        self.assertFalse(self.database.exists())
+
+    def test_resume_refuses_changed_or_busy_published_journal(self):
+        self.consumed_attempt()
+        with self.journal.open("rb") as lock:
+            ops.fcntl.flock(lock, ops.fcntl.LOCK_EX | ops.fcntl.LOCK_NB)
+            with self.assertRaises(BlockingIOError):
+                ops.restore(self.app, self.bundle, self.database, ops.MAX_BYTES, resume=True)
+        self.journal.write_bytes(b"changed")
+        with self.assertRaisesRegex(ops.Refused, "RestoreResumeJournal"):
+            ops.restore(self.app, self.bundle, self.database, ops.MAX_BYTES, resume=True)
+        self.assertEqual(self.journal.read_bytes(), b"changed")
+        self.assertFalse(self.database.exists())
+
+    def test_resume_serializes_on_the_consumption_marker(self):
+        marker, _ = self.consumed_attempt()
+        with marker.open("rb") as lock:
+            ops.fcntl.flock(lock, ops.fcntl.LOCK_EX | ops.fcntl.LOCK_NB)
+            with self.assertRaises(BlockingIOError):
+                ops.restore(self.app, self.bundle, self.database, ops.MAX_BYTES, resume=True)
+        self.assertFalse(self.database.exists())
+
+    def test_resume_recovers_the_journal_link_unlink_cut(self):
+        marker, stage = self.consumed_attempt(before_journal=True)
+        ops.os.link(stage / ops.FILES[1], self.journal)
+        self.assertEqual(self.journal.stat().st_nlink, 2)
+        self.assertEqual(ops.restore(self.app, self.bundle, self.database, ops.MAX_BYTES, resume=True)["status"], "restored")
+        self.assertEqual(self.journal.stat().st_nlink, 1)
+
+    def test_resume_never_replaces_a_database_published_before_a_later_failure(self):
+        self.consumed_attempt()
+        real_write = ops.write_new
+        def interrupt_complete(path, data):
+            if path.name == "RESTORE_COMPLETE.json":
+                raise OSError(errno.ENOSPC, "planted completion-marker cut")
+            return real_write(path, data)
+        with mock.patch.object(ops, "write_new", side_effect=interrupt_complete):
+            with self.assertRaises(OSError):
+                ops.restore(self.app, self.bundle, self.database, ops.MAX_BYTES, resume=True)
+        before = self.database.read_bytes(), self.journal.read_bytes()
+        with self.assertRaisesRegex(ops.Refused, "RestoreTargetExists"):
+            ops.restore(self.app, self.bundle, self.database, ops.MAX_BYTES, resume=True)
+        self.assertEqual((self.database.read_bytes(), self.journal.read_bytes()), before)
+        self.database.rename(self.root / "second-retirement.sqlite")
+        self.journal.rename(self.root / "second-retirement.submissions")
+        with self.assertRaises((ops.Refused, FileNotFoundError)):
+            ops.restore(self.app, self.bundle, self.database, ops.MAX_BYTES, resume=True)
+        self.assertFalse(self.database.exists())
 
     def test_boolean_and_duplicate_metadata_are_refused_before_replay(self):
         self.snapshot()

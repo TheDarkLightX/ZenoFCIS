@@ -6,6 +6,7 @@ actual generated CLI, SQLite store, Authority replay and file destination.
 """
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,7 @@ import sqlite3
 import subprocess
 import tempfile
 import tomllib
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -74,6 +76,7 @@ def check(directory):
     if healthy["head"]["pending"] != 1 or healthy["ready"] is not True:
         raise RuntimeError(f"backlog not reported: {healthy}")
     original = {str(p): file_hash(p) for p in (database, journal)}
+    call(binary, "health", database, "--resume", code=64, contains="Usage")
     call(binary, "health", database, "--max-bytes", 1, code=1, contains="ResourceLimit")
     call(binary, "health", database, "--min-free-bytes", 2**64 - 1, code=1, contains="DiskSpaceBelowPolicy")
     call(binary, "snapshot", database, "--out", directory / "too-small", "--max-bytes", 1,
@@ -84,9 +87,11 @@ def check(directory):
     if original != {str(p): file_hash(p) for p in (database, journal)}:
         raise RuntimeError("health or snapshot changed store/journal bytes")
     live.close()
+    call(binary, "restore", bundle, database, "--resume", code=1, contains="RestoreResumeMetadata")
     call(binary, "restore", bundle, database, code=1, contains="RestoreTargetExists")
     call(binary, "restore", bundle, directory / "clone.sqlite", code=1, contains="RestorePathMismatch")
-    controls = ["auditor-override", "active-wal", "quota", "disk-policy", "existing-target", "clone-path"]
+    controls = ["auditor-override", "active-wal", "quota", "disk-policy", "existing-target", "clone-path",
+                "resume-without-attempt", "resume-wrong-command"]
     for label in ("tampered-hash", "tampered-replay", "missing-journal", "boolean-count", "deep-json"):
         damaged = directory / label
         shutil.copytree(bundle, damaged)
@@ -129,7 +134,34 @@ def check(directory):
     for path in (database, journal, Path(str(database) + "-wal"), Path(str(database) + "-shm")):
         if path.exists():
             path.rename(retired / path.name)
-    restored = call(binary, "restore", bundle, database)
+    # Plant ENOSPC in the generated helper at database publication. Its auditor
+    # remains the actual application. Repair through the ordinary compiled CLI.
+    spec = importlib.util.spec_from_file_location("generated_ops", app / "tools/operations.py")
+    operations = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(operations)
+    real_link = operations.os.link
+    def interrupt_database(source, target):
+        if target == database:
+            raise OSError(28, "planted disk full before database publication")
+        return real_link(source, target)
+    with mock.patch.object(operations.os, "link", side_effect=interrupt_database):
+        try:
+            operations.restore(binary, bundle, database, operations.MAX_BYTES)
+        except OSError as error:
+            if error.errno != 28:
+                raise
+        else:
+            raise RuntimeError("restore publication cut did not fire")
+    if database.exists() or not journal.exists() or not (bundle / "RESTORED.json").exists():
+        raise RuntimeError("interrupted native restore published the wrong files")
+    call(binary, "restore", bundle, database, code=1, contains="SnapshotConsumed")
+    call(binary, "restore", bundle, directory / "clone.sqlite", "--resume", code=1, contains="RestorePathMismatch")
+    original_journal = journal.read_bytes()
+    journal.write_bytes(original_journal + b"changed")
+    call(binary, "restore", bundle, database, "--resume", code=1, contains="RestoreResumeJournal")
+    journal.write_bytes(original_journal)
+    restored = call(binary, "restore", bundle, database, "--resume")
+    controls += ["interrupted-publication", "resume-clone-path", "resume-changed-journal"]
     if restored["deliveries"] != saved["deliveries"] or restored["head"] != saved["head"]:
         raise RuntimeError("restore changed retained delivery identities or ACK state")
     waiting = call(binary, "pending", database)
@@ -140,6 +172,7 @@ def check(directory):
         raise RuntimeError("restore duplicated receiver effect identity/content")
     call(binary, "restore", bundle, database, code=1, contains="SnapshotConsumed")
     controls.append("single-use")
+    call(binary, "restore", bundle, database, "--resume", code=1, contains="SnapshotConsumed")
     final = call(binary, "health", database)
     if final["head"]["commits"] != 4 or final["head"]["pending"] != 0:
         raise RuntimeError(f"restored store not ready: {final}")
