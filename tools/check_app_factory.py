@@ -43,7 +43,7 @@ def main():
     cargo=['cargo','+1.97.1']
     run([*cargo,'build','--locked','--offline','-p','zeno-fcis-cli'])
     cli=target/'debug/zeno-fcis'
-    for template,source in [('wide-counter','site/zenoui/test-projects/wide-counter'),('inventory-reservation','crates/zeno-fcis-cli/templates/inventory-reservation'),('withdrawal-queue','crates/zeno-fcis-cli/templates/withdrawal-queue'),('clock-counter','site/zenoui/test-projects/clock-counter')]:
+    for template,source in [('wide-counter','site/zenoui/test-projects/wide-counter'),('inventory-reservation','crates/zeno-fcis-cli/templates/inventory-reservation'),('withdrawal-queue','crates/zeno-fcis-cli/templates/withdrawal-queue'),('clock-counter','site/zenoui/test-projects/clock-counter'),('library-limits','examples/contract-tables/library-limits')]:
         app=out/template
         run([cli,'new',app,'--contract',ROOT/source/'project.zeno','--app'])
         # Copied packages must not reuse another app's absolute Cargo dep-info.
@@ -70,6 +70,10 @@ def main():
                 raise RuntimeError(f'{template}: a parties template wrote a single-party report')
         else:
             run(['node','--experimental-vm-modules',ROOT/'site/tests/app-durable.test.mjs',out/f'{template}.json'])
+        if template == 'library-limits':
+            run(['node', '--test', ROOT/'site/tests/zenoui-fixed-table-native.test.mjs'],
+                env={**app_environment, 'ZENO_FIXED_TABLE_APP': str(app)})
+            run(['node', '--experimental-vm-modules', ROOT/'site/tests/app-fixed-table.test.mjs', out/f'{template}.json'])
     # One server for three parties: buyer, seller and operator each act with their own credential.
     app = out/'escrow-deal'
     run([cli,'new',app,'--contract',ROOT/'examples/apps/escrow-deal/project.zeno','--app'])

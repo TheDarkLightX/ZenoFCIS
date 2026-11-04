@@ -259,6 +259,15 @@ fn app_factory_journey() {
                 assert_eq!(status, 200);
                 preview = ok(serde_json::from_slice::<Value>(&bytes));
                 assert_eq!(preview["reply"]["class"], step["class"]);
+                if let Some(reason) = step.get("reason") {
+                    assert_eq!(
+                        &preview["reply"]["reason"], reason,
+                        "authored refusal reason"
+                    );
+                }
+                if let Some(post) = step.get("post") {
+                    assert_eq!(&preview["reply"]["post"], post, "authored successor state");
+                }
                 assert_eq!(preview["command"], application::app::hex(&frames[1]));
             }
             let (status, bytes) = exchange(&mut server, "/command", &original);
@@ -277,11 +286,28 @@ fn app_factory_journey() {
                 let (status, snapshot) = exchange(&mut server, "/state", &[]);
                 assert_eq!(status, 200);
                 let snapshot: Value = ok(serde_json::from_slice(&snapshot));
-                assert_eq!(snapshot["values"], result["reply"]["post"]);
+                assert_eq!(
+                    snapshot["values"], result["reply"]["post"],
+                    "snapshot changed row identity"
+                );
                 assert_eq!(snapshot["pending"], "0");
                 if attempt == 0 {
-                    observations.push(json!({"before":input_strings,"preview":preview["reply"],"result":result["reply"],"response":result,"command":preview["command"],"key":application::app::hex(key.as_bytes()),"revision":before.head.commits.to_string(),"principal":application::app::hex(principal.as_bytes()),"contract":application::app::hex(hash.as_bytes())}));
+                    observations.push(json!({"step":index,"snapshot":snapshot,"before":input_strings,"preview":preview["reply"],"result":result["reply"],"response":result,"command":preview["command"],"key":application::app::hex(key.as_bytes()),"revision":before.head.commits.to_string(),"principal":application::app::hex(principal.as_bytes()),"contract":application::app::hex(hash.as_bytes())}));
                 }
+            }
+            if let Some(expected) = step.get("state") {
+                let current = ok(application::current(&path));
+                let actual: Vec<String> = current.state.iter().map(ToString::to_string).collect();
+                assert_eq!(
+                    json!(actual),
+                    *expected,
+                    "authored durable state after request/replay"
+                );
+                assert_eq!(
+                    current.head.commits,
+                    before.head.commits + u64::from(step["class"] != "Reject"),
+                    "request/replay changed the commit count"
+                );
             }
             let (_, sink) = server.into_parts();
             for t in &sink.0 {

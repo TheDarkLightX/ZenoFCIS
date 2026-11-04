@@ -26,7 +26,11 @@ fn model<T>(
         return Err("UiSourceFields".into());
     }
     let project = source["project"].as_str().ok_or("UiMissingProject")?;
-    let rules = checked(Rules::read(
+    // Use the same project-bound table expansion as contract review and
+    // generation. Bare rule parsing has no declarations for indexed reads,
+    // writes or aggregates. Both native and Wasm callers share this path.
+    let rules = checked(Rules::read_for_project(
+        project,
         source["policy"].as_str().ok_or("UiMissingPolicy")?,
     ))?;
     if !rules.adoptions.is_empty() || !rules.evolutions.is_empty() {
@@ -114,7 +118,8 @@ fn fixed_tables(project: &str, positions: &[Position]) -> Result<Option<Value>> 
         tables.push(json!({"id":table.id.to_string(),"owner":table.owner.to_string(),
             "name":table.name,"fieldType":table.field_type.to_string(),"size":table.size,"entries":entries}));
     }
-    Ok((!tables.is_empty()).then(|| json!({"format":"zenoui/native-fixed-tables/1","tables":tables})))
+    Ok((!tables.is_empty())
+        .then(|| json!({"format":"zenoui/native-fixed-tables/1","tables":tables})))
 }
 
 /// Inspects exact schema domains and authored names; never guesses presentation metadata.
@@ -175,7 +180,10 @@ pub fn describe(source: &Value) -> Result<Value> {
             })
             .collect();
         let mut descriptor = json!({"fields":fields,"reasons":d.notes.reasons.iter().map(|(id,(name,_))| json!({"id":id.to_string(),"name":name})).collect::<Vec<_>>(),"domain":domain::domain_size(positions).map(|v|v.to_string()),"enablement":enablement_hole()?});
-        if let Some(tables) = fixed_tables(source["project"].as_str().ok_or("UiMissingProject")?, positions)? {
+        if let Some(tables) = fixed_tables(
+            source["project"].as_str().ok_or("UiMissingProject")?,
+            positions,
+        )? {
             descriptor["nativeTables"] = tables;
         }
         Ok(descriptor)
@@ -382,7 +390,10 @@ mod tests {
         let descriptor = describe(&source).unwrap();
         let fields = descriptor["fields"].as_array().unwrap();
         let tables = descriptor["nativeTables"]["tables"].as_array().unwrap();
-        assert_eq!(descriptor["nativeTables"]["format"], "zenoui/native-fixed-tables/1");
+        assert_eq!(
+            descriptor["nativeTables"]["format"],
+            "zenoui/native-fixed-tables/1"
+        );
         assert_eq!(tables.len(), 1);
         assert_eq!(tables[0]["id"], "110");
         assert_eq!(tables[0]["owner"], "100");
@@ -392,7 +403,10 @@ mod tests {
             let index = entry["index"].as_u64().unwrap() as usize;
             assert_eq!(fields[index]["source"], "state");
             assert_eq!(fields[index]["path"], entry["path"]);
-            assert_eq!(fields[index]["field"].as_u64().unwrap().to_string(), entry["field"]);
+            assert_eq!(
+                fields[index]["field"].as_u64().unwrap().to_string(),
+                entry["field"]
+            );
             assert_eq!(fields[index]["type"], 105);
         }
         let mut input: Vec<Value> = fields.iter().map(|f| f["initial"].clone()).collect();
@@ -401,7 +415,11 @@ mod tests {
         input[position("command.101.121")] = json!("0");
         input[position("command.101.122")] = json!("1");
         input[position("context.102")] = json!("130");
-        let before: Vec<_> = fields.iter().filter(|f| f["source"] == "state").map(|f| f["initial"].clone()).collect();
+        let before: Vec<_> = fields
+            .iter()
+            .filter(|f| f["source"] == "state")
+            .map(|f| f["initial"].clone())
+            .collect();
         let borrowed = decide(&source, &json!(input)).unwrap();
         assert_eq!(borrowed["class"], "Accept");
         let mut at = 0;
