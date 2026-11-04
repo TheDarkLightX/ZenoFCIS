@@ -10,7 +10,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from machine_code import index, model, portfolio, profile2, realize, session, stochastic, targets, verify2
+from machine_code import index, model, portfolio, profile2, realize, session, stochastic, targets, verify, verify2
 from machine_code.run import main
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -299,17 +299,24 @@ class ReplayBoundaries(unittest.TestCase):
             self.assertEqual(portfolio.replay_proof(IDENTITY, proof, 10_000)["status"], "failed")
 
 
-def dying_worker(name, problem, deadline_ms, timeout_ms, scratch, events, seed, best, stop):
+def dying_worker(name, problem, deadline_ms, timeout_ms, scratch, channel, seed, best, stop):
     """A race worker that exits before reporting anything."""
     import os
     os._exit(23)
 
 
-def lingering_worker(name, problem, deadline_ms, timeout_ms, scratch, events, seed, best, stop):
+def lingering_worker(name, problem, deadline_ms, timeout_ms, scratch, channel, seed, best, stop):
     """A race worker that reports done, then keeps running."""
     import time as clock
-    events.put(("done", name, {"status": "checked-candidate"}, clock.monotonic()))
+    portfolio._send(channel.fileno(), ["done", name, {"status": "checked-candidate"}, clock.monotonic()])
     clock.sleep(600)
+
+
+def interrupted_worker(name, problem, deadline_ms, timeout_ms, scratch, channel, seed, best, stop):
+    """A race worker that dies after writing only the header of a large report."""
+    import os
+    os.write(channel.fileno(), portfolio._FRAME.pack(1 << 20))
+    os._exit(23)
 
 
 class NestedShapes(unittest.TestCase):
@@ -347,6 +354,34 @@ class NestedShapes(unittest.TestCase):
         with patch.object(verify2, "check", unknown):
             self.assertEqual(portfolio.replay_proof(problem, proof, 10_000)["status"], "failed")
 
+    def test_an_example_must_fit_the_problem_and_words_stay_short(self):
+        profile1 = dict(json.loads((ROOT / "test-data" / "machine-code" / "add64-x86.json").read_text()),
+                        objective="instructions")
+        record = realize.realize(profile1, 1, 10_000, deadline_ms=60_000)
+        self.assertEqual(record["status"], "unrealizable", record)
+        example = record["lengths"][0]["examples"][0]
+        cases = {"profile-1 arguments": (profile1, record, dict(example, arguments=[])),
+                 "a 5,000-digit word": (profile1, record, dict(example, arguments=["9" * 5000, "0"]))}
+        for name, (problem, good, bad) in cases.items():
+            with self.subTest(case=name):
+                tampered = json.loads(json.dumps(good))
+                tampered["lengths"][0]["examples"][0] = bad
+                self.assertEqual(realize.replay(problem, tampered, 10_000)["status"], "failed")
+                (self.root / "p.json").write_bytes(model.canonical(problem))
+                (self.root / "r.json").write_text(json.dumps(tampered))
+                with redirect_stdout(io.StringIO()) as out:
+                    code = main(["realize", "--problem", str(self.root / "p.json"), "--replay", str(self.root / "r.json")])
+                self.assertEqual((code, json.loads(out.getvalue())["status"]), (1, "failed"))
+                (self.root / "p.json").unlink(); (self.root / "r.json").unlink()
+                # Beside an unknown answer from the checker: still failed, never an exception.
+                real = verify.check
+                unknown = lambda problem, code, timeout_ms=1000: dict(real(problem, code, timeout_ms), status="inconclusive")
+                empty = targets.encode_program(problem["target"], [])
+                proof = {"kind": "realize", "best": {"code_hex": empty.hex(), "cost": {"bytes": 1, "instructions": 0}},
+                         "records": [tampered]}
+                with patch.object(verify, "check", unknown):
+                    self.assertEqual(portfolio.replay_proof(problem, proof, 10_000)["status"], "failed")
+
     def test_proof_code_must_be_canonical_lowercase_hex(self):
         code, cost = ReplayBoundaries.padded(None, IDENTITY)
         for spelling in (code.hex().upper(), code.hex() + " ", "0x" + code.hex()):
@@ -370,6 +405,15 @@ class NestedShapes(unittest.TestCase):
         race = result["stages"][-1]
         self.assertEqual((result["reports"], race["truncated"], race["terminated"]), ("complete", [], ["search"]))
 
+    def test_an_interrupted_report_ends_the_race_in_bounded_time(self):
+        (self.root / "p.json").write_bytes(model.canonical(adder_problem()))
+        session.open_session(self.root / "p.json", self.root / "s")
+        with patch.object(portfolio, "METHODS", ("search",)), patch.object(portfolio, "_method", interrupted_worker):
+            result = portfolio.portfolio(self.root / "s", 1_000, 100)
+        race = result["stages"][-1]
+        self.assertEqual((result["reports"], race["truncated"], race["interrupted"]), ("truncated", ["search"], ["search"]))
+        self.assertLess(result["seconds"], 10)
+
 
 class Shutdown(unittest.TestCase):
     def setUp(self):
@@ -380,21 +424,23 @@ class Shutdown(unittest.TestCase):
     def test_a_stopped_worker_reports_done_and_its_programs(self):
         import multiprocessing
 
-        class Sink(list):
-            put = list.append
-
         class Best:
             value = -1
-        stop = multiprocessing.get_context("spawn").Event()
+        context = multiprocessing.get_context("spawn")
+        stop = context.Event()
         stop.set()
-        sink = Sink()
-        portfolio._method("search", adder_problem(), 60_000, 10_000, str(self.root), sink, 0, Best, stop)
-        kinds = [item[0] for item in sink]
-        self.assertEqual(kinds[-1], "done")
-        self.assertEqual(sink[-1][2]["status"], "stopped")
-        sink2 = Sink()
-        portfolio._method("realize", adder_problem(), 60_000, 10_000, str(self.root / "r"), sink2, 0, Best, stop)
-        self.assertEqual([item[0] for item in sink2], ["done"])
+
+        def run(name, directory):
+            reading, writing = context.Pipe(duplex=False)
+            portfolio._method(name, adder_problem(), 60_000, 10_000, str(directory), writing, 0, Best, stop)
+            frames = portfolio._Reader(reading).read()
+            reading.close(); writing.close()
+            return frames
+        frames = run("search", self.root)
+        self.assertEqual((frames[-1][0], frames[-1][2]["status"]), ("done", "stopped"))
+        (self.root / "r").mkdir()
+        frames = run("realize", self.root / "r")
+        self.assertEqual([(f[0], f[2]["status"]) for f in frames], [("done", "stopped")])
 
     def test_the_race_accounts_for_every_worker_and_starts_from_the_session_best(self):
         problem = adder_problem()

@@ -1926,16 +1926,19 @@ stochastic search (a Metropolis chain over palette programs scored on the sessio
 `--seed` is its seed) and `realize`, one process each on its own session copy. (Split search left the race after a
 held-out study in which it was never the only finder of a best program nor the source of a proof before the race
 ended; full removal comparisons were not run, and the `split-search` command remains.) With fewer processors than
-methods the operating system shares them; no method is stopped and started again. Each worker reports on one queue:
-each program once its session has recorded a check of it as equivalent, each `realize` record, and a final summary.
+methods the operating system shares them; no method is stopped and started again. Each worker reports on its own pipe, as
+length-prefixed JSON frames that the race reads without ever blocking: each program once its session has recorded a
+check of it as equivalent, each `realize` record, and a final summary. A report is handled only when all of it has
+arrived, and a worker's exit shows as the end of its pipe; a worker that exits part-way through a report is listed in
+`interrupted`.
 The session checks each reported program again. One number passes the other way: the session's best cost, seeded from
 the session's incumbent before the workers start, which `realize` reads each time it chooses its next question (a
 question already running is not cancelled). The methods also share the machine and stop together at a
 proof, so a method's record inside the race approximates, but is not, a standalone run. At a proof or the deadline
 the workers are asked to stop at their next check and given one check's solver time to report and exit. A worker still
 running then is terminated (the race's `terminated` list). Any worker that did not report done, whether it died,
-was terminated or never got there, is named in `truncated`, and `reports` is then `truncated` instead of `complete`;
-its last reports may be lost. For the instruction
+was terminated, was interrupted or never got there, is named in `truncated`, and `reports` is then `truncated`
+instead of `complete`; its last reports may be lost, but waiting for them never blocks the race. For the instruction
 objective `realize` asks one length at a time from zero upward, only below the best cost known when it picks the
 length; a length whose query ran out of solver time is asked again in the next round with twice the time. For the
 byte objective it asks below the best byte count, first looking for a program of its own when there is none, and
@@ -1953,8 +1956,9 @@ at the best program's cost. `python3 -B -m tools.machine_code.run portfolio-repl
 skipped lengths replays as `partial`, for the lengths it asked, and each record's queries get at least the solver time
 recorded with it as `solver_ms`) and checks their coverage, or searches again, which needs `--deadline-ms`. Every
 record is first checked field by field with exact types, nested examples included (a length must be an integer, not
-`false` or `0.0`; words are canonical decimal; code is canonical lowercase hex, also in the proof itself); a malformed
-record or proof fails without being replayed, and so does a query that cannot be rebuilt. The outcome is `failed` when something established
+`false` or `0.0`; words are canonical decimal; code is canonical lowercase hex, also in the proof itself; at most 20 digits per
+word; every example has the problem's own argument count and regions); a malformed record or proof fails without
+being replayed, and so does a query that cannot be rebuilt. The outcome is `failed` when something established
 contradicts the proof (a decoded cost differs from the claimed one counts even if the solver did not answer),
 otherwise `inconclusive` when a check, query or search ran out of time (or a search proof has no deadline), otherwise
 `replayed`. For the instruction objective,

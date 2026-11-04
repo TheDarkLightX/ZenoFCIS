@@ -645,12 +645,13 @@ def read_record(path):
 
 _exact_int = lambda value: type(value) is int  # bool is not int here: False and 0.0 are not lengths
 _WORD_LIMIT = 1 << 64
+_WORD_DIGITS = len(str(_WORD_LIMIT - 1))  # 20: checked before converting, so a huge string is never parsed
 
 
 def _word(value) -> bool:
     """A canonical unsigned 64-bit decimal word, as `_example_json` writes it."""
-    return (type(value) is str and value.isascii() and value.isdecimal() and (value == "0" or value[0] != "0")
-            and int(value) < _WORD_LIMIT)
+    return (type(value) is str and value.isascii() and value.isdecimal() and len(value) <= _WORD_DIGITS
+            and (value == "0" or value[0] != "0") and int(value) < _WORD_LIMIT)
 
 
 def canonical_hex(value) -> bool:
@@ -677,6 +678,19 @@ def _example_shape(example) -> bool:
                 and flags(example["initial_flags"]) and isinstance(example["initial_regions"], dict)
                 and all(type(k) is str and words(v) for k, v in example["initial_regions"].items()))
     return False
+
+
+def _example_fits(problem, example) -> bool:
+    """Whether a well-shaped example (`_example_shape`) has the arity and regions of this problem: two arguments for
+    profile 1, one per input for profile 2, and for profile 3 one per input, one base per region and every region's
+    words."""
+    if family(problem) == profile3.SCHEMA:
+        regions = {r["name"]: r["words"] for r in problem["regions"]}
+        return ("initial_regions" in example and len(example["inputs"]) == len(problem["inputs"])
+                and len(example["bases"]) == len(regions) and set(example["initial_regions"]) == set(regions)
+                and all(len(words) == regions[name] for name, words in example["initial_regions"].items()))
+    count = 2 if family(problem) == SCHEMA1 else len(problem["inputs"])
+    return "arguments" in example and len(example["arguments"]) == count
 
 
 def record_shape(record) -> list:
@@ -755,6 +769,10 @@ def replay(problem, record, timeout_ms=10_000, partial=False):
         return refused(malformed)
     if record["problem_sha256"] != digest(canonical(problem)):
         return refused(["the record does not bind this problem"])
+    examples = [e for entry in record["lengths"] if entry["status"] == "unrealizable"  # shapes record_shape checked
+                for part in (entry["subspaces"] if "subspaces" in entry else [entry]) for e in part["examples"]]
+    if not all(_example_fits(problem, e) for e in examples):
+        return refused(["an example does not have this problem's arguments or regions"])
     bound = record.get("bound")
     failures, unsettled, replayed = [], [], []
     if record.get("objective") != problem["objective"]:
@@ -836,8 +854,9 @@ def replay(problem, record, timeout_ms=10_000, partial=False):
             try:
                 solver, _, _ = query(z, problem, length, bound, [_example(e) for e in examples],
                                      None if ranges is None else [tuple(r) for r in ranges], rules)
-            except (KeyError, TypeError, ValueError) as error:
-                failures.append(f"length {length}: a query cannot be rebuilt ({error})"[:200])
+            except (AttributeError, IndexError, KeyError, OverflowError, TypeError, ValueError) as error:
+                # Untrusted record data that passed the shape checks but still cannot be decoded: a failure.
+                failures.append(f"length {length}: a query cannot be rebuilt ({type(error).__name__})")
                 continue
             same = _query_hash(solver) == recorded
             solver.set(timeout=timeout_ms)

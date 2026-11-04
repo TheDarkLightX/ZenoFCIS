@@ -15,13 +15,14 @@ embedded in ZenoFCIS values.
   race ended (full removal comparisons were not run); the `split-search` command remains. `realize` asks a length
   whose query ran out of solver time again with twice the time; the instruction objective skips settled lengths and
   the byte objective retries a whole bounded record. Each worker reports its checked programs, its `realize` records
-  and its summary on one queue; the file polling is gone, `found` carries the time the worker's session recorded each
+  and its summary as length-prefixed JSON frames on its own pipe, which the race reads without ever blocking (a
+  worker that exits part-way through a report is listed in `interrupted`); the file polling is gone, `found` carries the time the worker's session recorded each
   check and the session's verdict, and `realize_records` keeps every delivered record. At a proof or the deadline the
   workers are asked to stop at their next check and given one check's solver time; a worker still running is
   terminated (`terminated`), and any worker that did not report done, alive or not, is named in `truncated`
   (`reports` is `complete` only when every worker reported done). A `realize` record keeps the solver time its queries had (`solver_ms`).
-  Replay checks every record field by field with exact types first, nested examples and canonical lowercase code
-  hex included (a length labelled `false` or `0.0` had let a fabricated record replay; found by an independent
+  Replay checks every record field by field with exact types first, nested examples (with the problem's own argument counts and
+  regions, words of at most 20 digits) and canonical lowercase code hex included (a length labelled `false` or `0.0` had let a fabricated record replay; found by an independent
   review) and has one rule for every outcome: `failed` when
   something established contradicts the claim, including a decoded cost that differs even when the solver did not
   answer, otherwise `inconclusive` when a check, query or search ran out of time, otherwise `replayed`; a malformed or

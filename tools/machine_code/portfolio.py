@@ -4,8 +4,9 @@
    session's palette and length is submitted as a candidate.
 2. Race: search, stochastic search and realize run at once, one process each on its own copy of the session, until
    the deadline or a proof. With fewer processors than methods the operating system shares them; no method is
-   stopped and started again. Each worker reports on one queue: each program once its session has recorded a check of
-   it as equivalent, each realize record, and a final summary. The portfolio submits each reported program to this
+   stopped and started again. Each worker reports on its own pipe, as length-prefixed JSON frames read without
+   blocking: each program once its session has recorded a check of it as equivalent, each realize record, and a final
+   summary. A report is handled only once all of it has arrived; a worker that exits mid-report is `interrupted`. The portfolio submits each reported program to this
    session, whose checker decides it again. One number passes the other way: the session's best cost (seeded from this
    session's incumbent before the workers start), which realize reads when it picks its next question. At a proof or
    the deadline the workers are asked to stop at their next check and get one check's solver time to report and exit;
@@ -39,8 +40,10 @@ from __future__ import annotations
 
 import json
 import multiprocessing
+import os
 from pathlib import Path
-import queue
+import selectors
+import struct
 import sys
 import tempfile
 import time
@@ -55,11 +58,52 @@ METHODS = ("search", "stochastic", "realize")
 # allowances of all attempts at a length sum to less than twice the last one (query construction and checking are
 # extra); the deadline ends the retries.
 SOLVER_GROWTH = 2
-# While waiting for reports, how often the race checks that each worker is still alive, so that one that died without
-# reporting is noticed; short against checks that take seconds.
-LIVENESS_SECONDS = 0.5
-# After every worker is accounted for, how long to wait for reports already sent but not yet read.
-QUEUE_SETTLE_SECONDS = 0.2
+# Longest wait for report bytes before the race looks at its deadline and stop conditions again; short against
+# checks that take seconds.
+WAIT_SECONDS = 0.5
+# After a worker is terminated, how long the race keeps reading its pipe for bytes it wrote before.
+DRAIN_SECONDS = 0.2
+# Each report is one frame on the worker's own pipe: an 8-byte big-endian length, then that many bytes of JSON.
+_FRAME = struct.Struct(">Q")
+_READ_BYTES = 1 << 16
+
+
+def _send(fd: int, message) -> None:
+    """Write one whole frame to a worker's pipe, however many writes it takes."""
+    data = json.dumps(message).encode()
+    view = memoryview(_FRAME.pack(len(data)) + data)
+    while view:
+        view = view[os.write(fd, view):]
+
+
+class _Reader:
+    """The race's end of one worker's pipe. Reading never blocks: bytes are buffered and only complete frames are
+    returned. End of file means the worker has exited; bytes left over then are an interrupted report."""
+
+    def __init__(self, connection):
+        self.connection, self.buffer, self.closed = connection, bytearray(), False
+        os.set_blocking(connection.fileno(), False)
+
+    def read(self) -> list:
+        try:
+            chunk = os.read(self.connection.fileno(), _READ_BYTES)
+        except BlockingIOError:
+            return []
+        if not chunk:
+            self.closed = True
+        self.buffer += chunk
+        frames = []
+        while len(self.buffer) >= _FRAME.size:
+            (size,) = _FRAME.unpack_from(self.buffer)
+            if len(self.buffer) < _FRAME.size + size:
+                break
+            frames.append(json.loads(bytes(self.buffer[_FRAME.size:_FRAME.size + size])))
+            del self.buffer[:_FRAME.size + size]
+        return frames
+
+    @property
+    def interrupted(self) -> bool:
+        return self.closed and bool(self.buffer)
 
 
 def _submit(directory: Path, code_hex: str, name: str, note: str, timeout_ms: int) -> dict:
@@ -144,13 +188,13 @@ class _Stopped(BaseException):
     own error handling takes it for a failure of the method."""
 
 
-def _method(name: str, problem: dict, deadline_ms: int, timeout_ms: int, scratch: str, events, seed: int,
+def _method(name: str, problem: dict, deadline_ms: int, timeout_ms: int, scratch: str, channel, seed: int,
             best, stop) -> None:
-    """One method in its own process and session. Puts (kind, method, payload, monotonic time) on `events`:
-    ("program", name, (code hex, cost)) once its session has recorded a check of a program as equivalent,
-    ("record", name, record) for each realize record, then ("done", name, summary) exactly once, also when `stop` was
-    set (status "stopped"). The process then exits normally, which flushes everything it put."""
-    report = lambda kind, payload: events.put((kind, name, payload, time.monotonic()))
+    """One method in its own process and session. Writes frames [kind, method, payload, monotonic time] to `channel`,
+    its own pipe: ("program", name, [code hex, cost]) once its session has recorded a check of a program as
+    equivalent, ("record", name, record) for each realize record, then ("done", name, summary) exactly once, also
+    when `stop` was set (status "stopped")."""
+    report = lambda kind, payload: _send(channel.fileno(), [kind, name, payload, time.monotonic()])
 
     def checked(code, verification):
         if verification["status"] == "equivalent":
@@ -252,37 +296,45 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
         if proof is not None:
             proof_seconds = seconds
 
-    events, stop = context.Queue(), context.Event()
+    stop = context.Event()
     end = time.monotonic() + left_ms() / 1000
     with tempfile.TemporaryDirectory(prefix="zeno-portfolio-") as scratch:
-        processes = {name: context.Process(target=_method, args=(name, problem, left_ms(), timeout_ms, scratch,
-                                                                 events, seed, shared, stop), daemon=True)
-                     for name in METHODS}
-        for process in processes.values():
-            process.start()
-        # A worker is accounted for once it has reported done, or once it is no longer alive.
-        accounted = lambda: all(name in outcomes or not process.is_alive() for name, process in processes.items())
+        processes, readers = {}, {}
+        for name in METHODS:
+            reading, writing = context.Pipe(duplex=False)
+            processes[name] = context.Process(target=_method, args=(name, problem, left_ms(), timeout_ms, scratch,
+                                                                    writing, seed, shared, stop), daemon=True)
+            processes[name].start()
+            writing.close()  # the worker holds the only write end, so its exit is end of file here
+            readers[name] = _Reader(reading)
+        selector = selectors.DefaultSelector()
+        for name, reader in readers.items():
+            selector.register(reader.connection.fileno(), selectors.EVENT_READ, name)
+
+        def pump(seconds):
+            """Handle every complete report that arrives within `seconds`; never blocks on a partial one."""
+            for key, _ in selector.select(timeout=max(0.0, seconds)):
+                reader = readers[key.data]
+                for frame in reader.read():
+                    handle(*frame)
+                if reader.closed:
+                    selector.unregister(key.fd)
+
+        # A worker is accounted for once it has reported done, or once its pipe is closed (it exited).
+        accounted = lambda: all(name in outcomes or readers[name].closed for name in METHODS)
 
         def receive(until):
-            """Handle reports until every worker is accounted for, or `until` passes."""
             while not accounted() and time.monotonic() < until:
                 if proof and stop_at_proof and not stop.is_set():
                     break
-                try:
-                    handle(*events.get(timeout=max(0.01, min(LIVENESS_SECONDS, until - time.monotonic()))))
-                except queue.Empty:
-                    pass
-            while accounted():  # what was sent before every worker was accounted for; nothing more can come
-                try:
-                    handle(*events.get(timeout=QUEUE_SETTLE_SECONDS))
-                except queue.Empty:
-                    break
+                pump(min(WAIT_SECONDS, until - time.monotonic()))
         terminated = []
         try:
             receive(end)
         finally:
             # Ask the workers to stop at their next check and give them one check's solver time to report and exit.
-            # A worker still running then is terminated, without reading the queue again.
+            # A worker still running then is terminated; reading stays safe, because a partial report is buffered,
+            # never waited for.
             stop.set()
             receive(time.monotonic() + timeout_ms / 1000)
             for name, process in processes.items():
@@ -292,10 +344,18 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
                     terminated.append(name)
                     process.terminate()
                 process.join()
+            drained = time.monotonic() + DRAIN_SECONDS
+            while not all(reader.closed for reader in readers.values()) and time.monotonic() < drained:
+                pump(drained - time.monotonic())
+            selector.close()
+            for reader in readers.values():
+                reader.connection.close()
+    interrupted = [name for name in METHODS if readers[name].interrupted]
     # Reports are complete only if every expected worker reported done; a worker that died or was terminated first
     # may have lost its last reports.
     truncated = [name for name in METHODS if name not in outcomes]
-    stages.append({"stage": "race", "outcomes": outcomes, "truncated": truncated, "terminated": terminated})
+    stages.append({"stage": "race", "outcomes": outcomes, "truncated": truncated, "terminated": terminated,
+                   "interrupted": interrupted})
     cost, _, source = _best(directory)
     return {"status": "checked-candidate" if cost else "no-checked-candidate", "best_cost": cost,
             "best_from": source, "nothing_cheaper": proof is not None, "proof": proof, "proof_seconds": proof_seconds,
