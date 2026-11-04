@@ -55,6 +55,7 @@ mod table_expansion;
 mod tau_command;
 mod telemetry;
 mod transform;
+mod transform_macros;
 mod transform_command;
 mod transform_parallel;
 mod transform_plan;
