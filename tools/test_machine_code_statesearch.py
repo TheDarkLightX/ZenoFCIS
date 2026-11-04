@@ -91,6 +91,11 @@ class Replay(unittest.TestCase):
             with redirect_stdout(io.StringIO()) as out:
                 code = main(["statesearch", "--problem", str(root / "p.json"), "--replay", str(root / "r.json")])
             self.assertEqual((code, json.loads(out.getvalue())["status"]), (0, "replayed"))
+            # Without --max-states a replay explores up to the record's own largest layer, whatever its size.
+            with patch.object(statesearch, "replay", return_value={"status": "replayed"}) as replayed, \
+                    redirect_stdout(io.StringIO()):
+                main(["statesearch", "--problem", str(root / "p.json"), "--replay", str(root / "r.json")])
+            self.assertIsNone(replayed.call_args.args[3])
 
 
 class InTheRace(unittest.TestCase):

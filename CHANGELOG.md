@@ -11,6 +11,8 @@ embedded in ZenoFCIS values.
   at the best cost is a `state` proof that `portfolio-replay` re-establishes by exploring again. It settled the x86
   byte reversal (below 54 bytes, 0.5 s) and packed 16-bit subtraction (below 41 bytes, 26 s), which `realize` had
   left undecided after 1,800 s. Proposed by an independent designer and measured against a registered prediction.
+  A layer past 2,000,000 states stops a search inconclusive; `statesearch --replay` without `--max-states` explores
+  up to the record's own largest layer (it had defaulted to 250,000).
 - In the machine-code race, `realize` reads the session's best cost (seeded from the session's incumbent) whenever it
   picks its next question, and asks only what could beat it: for the instruction objective one length at a time, for
   the byte objective below the best byte count; a question already running is not cancelled. On the full subtractor this gave a replayed minimality proof in 74 s, against 402 s

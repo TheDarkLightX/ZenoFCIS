@@ -68,9 +68,6 @@ METHODS = ("search", "stochastic", "realize", "statesearch")
 # allowances of all attempts at a length sum to less than twice the last one (query construction and checking are
 # extra); the deadline ends the retries.
 SOLVER_GROWTH = 2
-# States per layer at which the race's state search stops inconclusive: packed 16-bit subtraction peaked at 231,589
-# states and 318 MB with two examples, so this keeps a few examples within about a gigabyte.
-STATE_LIMIT = 250_000
 # Longest wait for report bytes before the race looks at its deadline and stop conditions again; short against
 # checks that take seconds.
 WAIT_SECONDS = 0.5
@@ -229,7 +226,7 @@ def _statesearch(problem: dict, deadline_ms: int, timeout_ms: int, directory: Pa
         if not known:
             time.sleep(WAIT_SECONDS)  # the state search needs a cost to stay below
             continue
-        record = statesearch.search(problem, min(known), timeout_ms, left(), STATE_LIMIT)
+        record = statesearch.search(problem, min(known), timeout_ms, left(), statesearch.STATE_LIMIT)
         report("record", record)
         if record["status"] != "realizable":
             break

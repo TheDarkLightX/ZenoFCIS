@@ -104,7 +104,8 @@ def main(argv=None):
     states.add_argument("--out", type=Path, help="also write the record; never overwrites")
     states.add_argument("--solver-ms", type=int, default=10_000)
     states.add_argument("--deadline-ms", type=int, default=60_000)
-    states.add_argument("--max-states", type=int, default=250_000, help="states per layer before stopping inconclusive")
+    states.add_argument("--max-states", type=int, help="states per layer before stopping inconclusive (default: "
+                        "statesearch.STATE_LIMIT for a search, the record's own largest layer for a replay)")
     proofs = commands.add_parser("portfolio-replay", help="re-establish a portfolio proof against its problem")
     proofs.add_argument("--problem", required=True, type=Path)
     proofs.add_argument("--proof", required=True, type=Path)
@@ -239,7 +240,8 @@ def main(argv=None):
             else:
                 if args.below is None:
                     raise ValueError("statesearch needs --below or --replay")
-                result = statesearch.search(problem, args.below, args.solver_ms, args.deadline_ms, args.max_states)
+                result = statesearch.search(problem, args.below, args.solver_ms, args.deadline_ms,
+                                            statesearch.STATE_LIMIT if args.max_states is None else args.max_states)
                 if args.out is not None:
                     write_record(args.out, result)
         elif args.command == "portfolio-replay":

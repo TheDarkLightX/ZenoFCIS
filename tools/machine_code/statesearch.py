@@ -28,6 +28,10 @@ from .targets import encode_instruction, encode_program
 SCHEMA = "zeno-fcis/machine-statesearch/1"
 MASK = (1 << 64) - 1
 MIXED = 0x9E3779B97F4A7C15  # the golden-ratio word the session's pseudo-random seed uses
+# States per layer at which a search stops inconclusive unless the caller gives another limit. The largest layer of a
+# completed exploration so far was 1,302,967 states (the comparator step, 721 MB peak); the RV64 byte reversal passed
+# 2,000,000 at 1.3 GB, so this keeps one exploration well inside a worker's share of an 8 GB cap.
+STATE_LIMIT = 2_000_000
 
 
 def qualifies(problem: dict):

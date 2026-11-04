@@ -1958,7 +1958,9 @@ written registers on each example) that some palette program of that length reac
 it, and no state below the cost gives the specified results on every example, so no program meets even the examples.
 A state that does is turned back into its program and decided by the checker; a counterexample refines the
 examples. It applies to profile-2 palettes that read no flag, races as a fourth method once any method has found a
-program, and replays by exploring again and comparing every layer's size and digest. It proved two byte-objective
+program, and replays by exploring again and comparing every layer's size and digest. A search stops inconclusive
+when a layer passes `--max-states` (default 2,000,000, about 1.3 GB); a replay defaults to the record's own largest
+layer. It proved two byte-objective
 library kernels minimal in their palettes in 0.5 and 26 s on one process (x86 byte reversal below 54 bytes, packed
 16-bit subtraction below 41), which partitioned `realize` had left undecided after 1,800 s; this follows the state
 merging of LENS (Phothilimthana et al., ASPLOS 2016). A `realize` proof is the realize records whose
