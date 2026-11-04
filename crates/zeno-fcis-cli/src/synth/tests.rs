@@ -4,6 +4,83 @@ use zeno_fcis_synthesis::finite::{Domain, Op, Program};
 use zeno_fcis_synthesis::system::{SystemCheck, SystemLimits, check_system_property};
 
 const COUNTER: &[u8] = include_bytes!("../../templates/durable-counter/synthesis.json");
+
+mod caps_sweep {
+    use super::*;
+    fn coverage(count: u64) -> (Contract, Vec<Case>, Vec<u8>) {
+        let domain = Domain::Int {
+            min: 0,
+            max: i128::from(count - 1),
+        };
+        let relation = Program::try_new(
+            vec![domain, Domain::Bool],
+            vec![Domain::Bool],
+            vec![Op::Bool(true)],
+            vec![0],
+        )
+        .unwrap();
+        let contract = Contract::try_new(vec![domain], vec![Domain::Bool], relation).unwrap();
+        let cases = (0..count)
+            .map(|n| Case {
+                input: vec![i128::from(n)],
+                output: vec![0],
+            })
+            .collect();
+        (contract, cases, "0\n".repeat(count as usize).into_bytes())
+    }
+    #[test]
+    fn caller_input_count_reaches_independent_conformance_coverage() {
+        use clap::Parser;
+        assert!(
+            crate::Cli::try_parse_from([
+                "zeno-fcis",
+                "synth",
+                "run",
+                "--out",
+                "out",
+                "--max-inputs",
+                "0"
+            ])
+            .is_err()
+        );
+        assert!(
+            crate::Cli::try_parse_from([
+                "zeno-fcis",
+                "synth",
+                "run",
+                "--out",
+                "out",
+                "--max-inputs",
+                "1048576"
+            ])
+            .is_ok()
+        );
+        let (contract, cases, wire) = coverage(zeno_fcis_synthesis::finite::MAX_INPUTS + 1);
+        runner::validate(&contract, &cases, &wire)
+            .unwrap_or_else(|e| panic!("{}: {}", e.code, e.message));
+        assert!(
+            runner::validate(
+                &contract,
+                &cases[..cases.len() - 1],
+                &wire[..wire.len() - 2]
+            )
+            .is_err()
+        );
+    }
+    #[test]
+    #[ignore = "scale measurement; no compiler execution or runtime authority"]
+    fn measure_conformance_coverage() {
+        let count: u64 = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();
+        let (contract, cases, wire) = coverage(count);
+        let began = std::time::Instant::now();
+        runner::validate(&contract, &cases, &wire)
+            .unwrap_or_else(|e| panic!("{}: {}", e.code, e.message));
+        println!(
+            "CAPS_MEASURE {{\"case\":\"conformance-coverage\",\"inputs\":{count},\"seconds\":{}}}",
+            began.elapsed().as_secs_f64()
+        );
+    }
+}
 fn selected() -> (problem::Problem, Vec<Case>) {
     let problem = problem::parse(COUNTER.to_vec()).unwrap();
     let Outcome::Selected { cases, .. } =

@@ -414,13 +414,25 @@ fn describe_declares_contract_diff_effects() {
     assert_eq!(
         arguments,
         [
+            "auxiliary_file_bytes",
+            "checker_executable_bytes",
+            "collection_snapshot_bytes",
+            "collection_snapshots",
             "containment_backend",
+            "destination_bytes",
+            "door_case_constants",
+            "door_constant_range",
+            "door_document_bytes",
+            "door_max_tuples",
+            "door_program_bytes",
             "format",
             "help",
             "kb",
             "kb_task",
+            "migration_map_values",
             "new",
             "no_kb",
+            "numeric_guard_samples",
             "old"
         ]
     );

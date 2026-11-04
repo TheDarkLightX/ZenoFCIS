@@ -86,7 +86,17 @@ fn profile_with_current(
             ));
         }
         use zeno_fcis_contract::collections::{Limits, Verdict, judges};
-        let result = judges::profile(project, rules, map_keys, Limits { max_tuples })?;
+        let selected = crate::loop_input_limits::current();
+        let result = judges::profile_with_snapshot_limits(
+            project,
+            rules,
+            map_keys,
+            Limits { max_tuples },
+            judges::SnapshotLimits {
+                snapshots: selected.collection_snapshots.get(),
+                bytes: selected.collection_snapshot_bytes.get(),
+            },
+        )?;
         return Ok(if result.verdict() == Verdict::Unknown {
             Profile::Inconclusive(Inconclusive {
                 reason: "concrete map profile exceeded an input, transition or snapshot limit; no complete reachability claim",

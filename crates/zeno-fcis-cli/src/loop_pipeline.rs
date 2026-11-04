@@ -38,8 +38,8 @@ pub(super) const OPERATORS: [ProgramStage; 4] = [
 /// Shared check/time limits and per-stage proposer bounds for an invocation.
 #[derive(Args, Clone, Copy, Debug)]
 pub(crate) struct SearchLimits {
-    /// Input tuples per full-domain check, at most 131,072.
-    #[arg(long, default_value_t = 131_072)]
+    /// Positive input tuples per full-domain check; default 131,072.
+    #[arg(long, default_value_t = crate::loop_input_limits::DEFAULT_TUPLES)]
     pub(super) max_tuples: u64,
     /// Original/candidate evaluation pairs reserved, including receipt replay.
     #[arg(long, default_value_t = 1_000_000)]
@@ -66,7 +66,7 @@ pub(crate) struct SearchLimits {
 
 impl SearchLimits {
     pub(super) fn valid(self) -> bool {
-        self.max_tuples <= DOOR_MAX_TUPLES
+        self.max_tuples > 0
             && self.max_gate_pairs <= 4_000_000
             && self.max_search_work <= 100_000_000
             && self.max_cells <= 1 << 24
@@ -144,7 +144,13 @@ impl Budget {
         }
         self.checks += 1;
         self.gate_pairs += allowance;
-        let mut report = checked(&mut self.stages, original, &bytes, None);
+        let mut report = checked_with_limit(
+            &mut self.stages,
+            original,
+            &bytes,
+            None,
+            self.limits.max_tuples,
+        );
         report["gate_pairs_reserved"] = json!(allowance);
         report["candidate_sha256"] = json!(sha256_hex(&bytes));
         report["original_sha256"] = json!(sha256_hex(original));
@@ -242,6 +248,7 @@ impl Budget {
 pub(crate) fn implementation() -> String {
     let sources = [
         include_str!("loop_pipeline.rs"),
+        include_str!("loop_input_limits.rs"),
         include_str!("loop_knowledge.rs"),
         include_str!("knowledge_command.rs"),
         include_str!("knowledge_evidence.rs"),
@@ -345,9 +352,9 @@ pub(super) fn read_json(path: &Path) -> Result<Value, (u8, Value)> {
 }
 
 pub(super) fn read_program(path: &Path) -> Result<Vec<u8>, (u8, Value)> {
-    let bytes = crate::transform_command::read_bounded(path, PROGRAM_LIMIT)
+    let bytes = crate::transform_command::read_bounded(path, program_limit())
         .map_err(|error| super::super::io_failure(&error))?;
-    if crate::transform_command::over(&bytes, PROGRAM_LIMIT) {
+    if crate::transform_command::over(&bytes, program_limit()) {
         return Err(refused("program-too-large"));
     }
     import_program(&bytes).map_err(|_| refused("original-not-admitted"))?;
@@ -697,7 +704,7 @@ pub(super) fn run(task: &Task, policy: &[ProgramStage], budget: &mut Budget) -> 
                                     let settings = sketch::Settings {
                                         max_assignments: budget.limits.max_assignments,
                                         max_work: budget.limits.max_search_work,
-                                        ..sketch::Settings::default()
+                                        ..sketch_settings()
                                     };
                                     let result = budget.search(|| sketch::solve(&subject, &expressions, &settings)).map_err(StageFailure::Inconclusive)?;
                                     trace.push(json!({"stage": stage, "proposal_status": result.status.name(),

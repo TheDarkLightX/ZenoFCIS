@@ -14,8 +14,9 @@
     "treating fitted formulas as verified transfers"
   ],
   "inputs": [
-    "Manifest: ASCII zeno-fcis/loop-family-manifest/1 with family, vocabulary and 1..10 instances. Each has name, parameters (signed-64-bit JSON integers), relative program path, optional optimize path and fit Boolean (default true). Absolute paths and parent traversal are refused. Files/programs <=65,536 bytes; each instance <=131,072 tuples.",
-    "Transfer --from is zeno-fcis/loop-expressions/1 with source vocabulary, literal constants and signed-64-bit source parameter metadata. Source $PARAMETERS are refused. Try direct use, constants near changed parameters as choice holes, then repair."
+    "With the default caller allowances: Manifest: ASCII zeno-fcis/loop-family-manifest/1 with family, vocabulary and 1..10 instances. Each has name, parameters (signed-64-bit JSON integers), relative program path, optional optimize path and fit Boolean (default true). Absolute paths and parent traversal are refused. Files/programs <=65,536 bytes; each instance <=131,072 tuples.",
+    "Transfer --from is zeno-fcis/loop-expressions/1 with source vocabulary, literal constants and signed-64-bit source parameter metadata. Source $PARAMETERS are refused. Try direct use, constants near changed parameters as choice holes, then repair.",
+    "Positive --door-document-bytes, --door-program-bytes and --door-max-tuples select preparation costs; pipeline --max-tuples selects its full-domain check allowance. Knowledge text uses --auxiliary-file-bytes. Canonical program, containment and work profiles still apply."
   ],
   "outputs": [
     "stdout zeno-fcis/loop-doors/2, door=transfer, authority=none: detail rows with programs/check/replay digests and coverage of the listed instances. No receipt files, session or attempts are exported.",
@@ -35,17 +36,22 @@
     "refused": "Exit 1 for invalid source or target input."
   },
   "limits": {
-    "file_bytes": 65536,
     "program_inputs_cap": 32,
     "program_outputs_cap": 16,
     "program_nodes_cap": 256,
-    "input_tuples_per_instance": 131072,
     "instances": 10,
     "output_expressions": 256,
     "search_stage_ms": 5000,
     "check_stage_ms": 2000,
     "invocation_control_frames": 62,
-    "invocation_ms": 22000
+    "invocation_ms": 22000,
+    "file_bytes_default": 65536,
+    "file_bytes_options": [
+      "--door-document-bytes",
+      "--door-program-bytes"
+    ],
+    "input_tuples_per_instance_default": 131072,
+    "input_tuple_option": "--door-max-tuples"
   },
   "refusals": {
     "manifest-path": "Keep target paths relative to the manifest.",
@@ -83,11 +89,11 @@
   "sources": {
     "synopsis": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-loop-doors/src/family.rs; crates/zeno-fcis-loop-doors/src/repair.rs",
     "engine": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-loop-doors/src/family.rs; crates/zeno-fcis-loop-doors/src/repair.rs",
-    "inputs": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-loop-doors/src/family.rs; crates/zeno-fcis-loop-doors/src/repair.rs",
+    "inputs": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-loop-doors/src/family.rs; crates/zeno-fcis-loop-doors/src/repair.rs; crates/zeno-fcis-cli/src/loop_input_limits.rs",
     "outputs": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-loop-doors/src/family.rs; crates/zeno-fcis-loop-doors/src/repair.rs",
     "exit_codes": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-loop-doors/src/family.rs; crates/zeno-fcis-loop-doors/src/repair.rs",
     "verdicts": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-loop-doors/src/family.rs; crates/zeno-fcis-loop-doors/src/repair.rs",
-    "limits": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-loop-doors/src/family.rs; crates/zeno-fcis-loop-doors/src/repair.rs",
+    "limits": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-loop-doors/src/family.rs; crates/zeno-fcis-loop-doors/src/repair.rs; crates/zeno-fcis-cli/src/loop_input_limits.rs",
     "refusals": "crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-loop-doors/src/family.rs; crates/zeno-fcis-loop-doors/src/repair.rs"
   },
   "commands": [
@@ -109,7 +115,7 @@ unlisted instance coverage; universal parameter theorems; treating fitted formul
 
 ## Inputs
 
-Manifest: ASCII zeno-fcis/loop-family-manifest/1 with family, vocabulary and 1..10 instances. Each has name, parameters (signed-64-bit JSON integers), relative program path, optional optimize path and fit Boolean (default true). Absolute paths and parent traversal are refused. Files/programs <=65,536 bytes; each instance <=131,072 tuples.
+With the default caller allowances: Manifest: ASCII zeno-fcis/loop-family-manifest/1 with family, vocabulary and 1..10 instances. Each has name, parameters (signed-64-bit JSON integers), relative program path, optional optimize path and fit Boolean (default true). Absolute paths and parent traversal are refused. Files/programs <=65,536 bytes; each instance <=131,072 tuples.
 
 Transfer --from is zeno-fcis/loop-expressions/1 with source vocabulary, literal constants and signed-64-bit source parameter metadata. Source $PARAMETERS are refused. Try direct use, constants near changed parameters as choice holes, then repair.
 
@@ -213,9 +219,11 @@ Outputs: stdout zeno-fcis/loop-doors/2, door=transfer, authority=none: detail ro
 
 ## Cost
 
+Positive --door-document-bytes, --door-program-bytes and --door-max-tuples select preparation costs; pipeline --max-tuples selects its full-domain check allowance. Knowledge text uses --auxiliary-file-bytes. Canonical program, containment and work profiles still apply.
+
 Read reported work reservations and scope; these are not total CPU-time measurements.
 
-Limits: {"check_stage_ms": 2000, "file_bytes": 65536, "input_tuples_per_instance": 131072, "instances": 10, "invocation_control_frames": 62, "invocation_ms": 22000, "output_expressions": 256, "program_inputs_cap": 32, "program_nodes_cap": 256, "program_outputs_cap": 16, "search_stage_ms": 5000}
+Limits: {"check_stage_ms": 2000, "file_bytes_default": 65536, "file_bytes_options": ["--door-document-bytes", "--door-program-bytes"], "input_tuple_option": "--door-max-tuples", "input_tuples_per_instance_default": 131072, "instances": 10, "invocation_control_frames": 62, "invocation_ms": 22000, "output_expressions": 256, "program_inputs_cap": 32, "program_nodes_cap": 256, "program_outputs_cap": 16, "search_stage_ms": 5000}
 
 ## Coordinate
 

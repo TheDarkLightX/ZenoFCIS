@@ -16,7 +16,6 @@ use std::path::{Path, PathBuf};
 /// The library importer refuses canonical programs above 64 KiB. A larger
 /// file is refused here before it is hashed or decoded.
 const PROGRAM_LIMIT: u64 = 64 * 1024;
-const STRATEGY_LIMIT: u64 = 64 * 1024;
 /// Most programs `--with-candidate` may supply.
 const MAX_SUPPLIED: usize = 8;
 
@@ -39,6 +38,9 @@ pub(super) struct Arguments {
     /// inconclusive before any search.
     #[arg(long, default_value_t = transform::DEFAULT_MAX_INPUT_TUPLES)]
     max_input_tuples: u64,
+    /// Exact proposer table tuples; larger requests still consume table work and memory.
+    #[arg(long, default_value_t = std::num::NonZeroU64::new(crate::optimize::signature::TABLE_TUPLES).unwrap())]
+    signature_tuples: std::num::NonZeroU64,
     /// Artifact profile every candidate must stay within; instructions
     /// outside it are never proposed or extracted. A strategy naming another
     /// profile is refused.
@@ -137,12 +139,12 @@ fn optimize_files(arguments: &Arguments) -> (u8, Value) {
         }
     }
     let strategy_bytes = match strategy {
-        Some(path) => match read_bounded(path, STRATEGY_LIMIT) {
-            Ok(bytes) if over(&bytes, STRATEGY_LIMIT) => {
+        Some(path) => match read_bounded(path, crate::loop_input_limits::auxiliary_bytes()) {
+            Ok(bytes) if over(&bytes, crate::loop_input_limits::auxiliary_bytes()) => {
                 return result(
                     crate::INVALID,
                     "invalid-strategy",
-                    json!({"message": "strategy is larger than 64 KiB"}),
+                    json!({"message": "strategy exceeds the selected auxiliary file allowance"}),
                 );
             }
             Ok(bytes) => bytes,
@@ -173,69 +175,74 @@ fn optimize_files(arguments: &Arguments) -> (u8, Value) {
             json!({"message": error.message}),
         );
     }
-    let (exit, mut report) =
-        match optimize::optimize_plan(&original, &plan, &supplied, max_input_tuples) {
-            Outcome::Refused(Refused::NotAdmitted { code }) => result(
-                crate::INVALID,
-                "refused",
-                json!({"reason": "original-not-admitted", "code": code}),
-            ),
-            Outcome::Refused(Refused::EmptyInputDomain) => result(
-                crate::INVALID,
-                "refused",
-                json!({"reason": "empty-input-domain"}),
-            ),
-            Outcome::Refused(Refused::OutsideProfile(refusal)) => result(
-                crate::INVALID,
-                "refused",
-                json!({"reason": "original-outside-profile", "profile": refusal.json()}),
-            ),
-            Outcome::Inconclusive(stop) => result(
-                crate::BLOCKED,
-                "inconclusive",
-                json!({
-                    "cause": "domain-too-large",
-                    "domain_size": stop.size.map(|size| size.to_string()),
-                    "max_input_tuples": stop.limit
-                }),
-            ),
-            Outcome::Searched(mut search) => {
-                let indexed =
-                    indexed_branches.then(|| optimize::indexed_branches(&mut search, &original));
-                let mut detail = search.json();
-                if let Some(indexed) = indexed {
-                    detail["indexed_branches"] = indexed;
-                }
-                let (status, exit) = search.status_and_exit();
-                // Preserve observed work even if publishing a file fails.
-                crate::telemetry::observe(&detail);
-                if let Some(best) = &search.best {
-                    let receipt_bytes = best.equivalence.receipt();
-                    if let Some(path) = candidate_out
-                        && let Err(error) = crate::atomic_create(path, &best.bytes)
-                    {
-                        return publication_failure(
-                            &error,
-                            Some((path, "write-failed")),
-                            receipt.map(|path| (path, "not-attempted")),
-                        );
-                    }
-                    if let Some(path) = receipt
-                        && let Err(error) = crate::atomic_create(path, &receipt_bytes)
-                    {
-                        return publication_failure(
-                            &error,
-                            candidate_out.map(|path| (path, "published")),
-                            Some((path, "write-failed")),
-                        );
-                    }
-                    detail["candidate_path"] =
-                        json!(candidate_out.map(|path| path.display().to_string()));
-                    detail["receipt_path"] = json!(receipt.map(|path| path.display().to_string()));
-                }
-                result(exit, status, detail)
+    let (exit, mut report) = match optimize::optimize_plan_with_table_limit(
+        &original,
+        &plan,
+        &supplied,
+        max_input_tuples,
+        arguments.signature_tuples,
+    ) {
+        Outcome::Refused(Refused::NotAdmitted { code }) => result(
+            crate::INVALID,
+            "refused",
+            json!({"reason": "original-not-admitted", "code": code}),
+        ),
+        Outcome::Refused(Refused::EmptyInputDomain) => result(
+            crate::INVALID,
+            "refused",
+            json!({"reason": "empty-input-domain"}),
+        ),
+        Outcome::Refused(Refused::OutsideProfile(refusal)) => result(
+            crate::INVALID,
+            "refused",
+            json!({"reason": "original-outside-profile", "profile": refusal.json()}),
+        ),
+        Outcome::Inconclusive(stop) => result(
+            crate::BLOCKED,
+            "inconclusive",
+            json!({
+                "cause": "domain-too-large",
+                "domain_size": stop.size.map(|size| size.to_string()),
+                "max_input_tuples": stop.limit
+            }),
+        ),
+        Outcome::Searched(mut search) => {
+            let indexed =
+                indexed_branches.then(|| optimize::indexed_branches(&mut search, &original));
+            let mut detail = search.json();
+            if let Some(indexed) = indexed {
+                detail["indexed_branches"] = indexed;
             }
-        };
+            let (status, exit) = search.status_and_exit();
+            // Preserve observed work even if publishing a file fails.
+            crate::telemetry::observe(&detail);
+            if let Some(best) = &search.best {
+                let receipt_bytes = best.equivalence.receipt();
+                if let Some(path) = candidate_out
+                    && let Err(error) = crate::atomic_create(path, &best.bytes)
+                {
+                    return publication_failure(
+                        &error,
+                        Some((path, "write-failed")),
+                        receipt.map(|path| (path, "not-attempted")),
+                    );
+                }
+                if let Some(path) = receipt
+                    && let Err(error) = crate::atomic_create(path, &receipt_bytes)
+                {
+                    return publication_failure(
+                        &error,
+                        candidate_out.map(|path| (path, "published")),
+                        Some((path, "write-failed")),
+                    );
+                }
+                detail["candidate_path"] =
+                    json!(candidate_out.map(|path| path.display().to_string()));
+                detail["receipt_path"] = json!(receipt.map(|path| path.display().to_string()));
+            }
+            result(exit, status, detail)
+        }
+    };
     report["original_sha256"] = json!(transform::sha256_hex(&original));
     report["strategy_sha256"] = json!(transform::sha256_hex(&strategy_bytes));
     report["limits"] = json!({
@@ -263,7 +270,7 @@ fn read_bounded(path: &Path, limit: u64) -> std::io::Result<Vec<u8>> {
         ));
     }
     let mut bytes = Vec::new();
-    file.take(limit + 1).read_to_end(&mut bytes)?;
+    file.take(limit.saturating_add(1)).read_to_end(&mut bytes)?;
     Ok(bytes)
 }
 

@@ -17,7 +17,8 @@
   "inputs": [
     "--spec: ASCII zeno-fcis/loop-learn/1 with named Bool/Int inputs, output domains, vocabulary, max_size, misses=0 and complete examples. Bounds and labels are JSON integers (Bool wire values 0/1), unlike decimal-string program JSON. Names and field sets are closed.",
     "Vocabulary: constants, arithmetic (+,-,*,div_floor,div_ceil,mul_div_floor,mul_div_ceil), macros (min,max,abs), compare (<,<=,==,!=,products_ge), boolean (!,&&,||) and conditional. Defaults: constants [1,2,3], arithmetic [+,-], other lists empty, conditional false, max_size 7.",
-    "Optional --original: canonical program, same ABI, <=65,536 bytes, all evaluations successful over <=4,096 tuples. --out requires --original and a fresh directory; candidate bytes are exported only when qualified."
+    "With the default caller allowances: Optional --original: canonical program, same ABI, <=65,536 bytes, all evaluations successful over <=4,096 tuples. --out requires --original and a fresh directory; candidate bytes are exported only when qualified.",
+    "Positive --door-document-bytes, --door-program-bytes and --door-max-tuples select preparation costs; pipeline --max-tuples selects its full-domain check allowance. Knowledge text uses --auxiliary-file-bytes. Canonical program, containment and work profiles still apply."
   ],
   "outputs": [
     "stdout zeno-fcis/loop-doors/2, door=learn, authority=none: status, detail.counts/before/by_size/question/core/candidate, work/limits; qualified results include capture and original-bound check/replay. Example fitting alone produces no equivalence receipt.",
@@ -38,7 +39,6 @@
     "inconclusive": "Exit 2; no qualified export. Completed example-learning evidence can remain after a later qualification stop."
   },
   "limits": {
-    "file_bytes": 65536,
     "inputs": 8,
     "outputs": 8,
     "constants": 32,
@@ -50,7 +50,12 @@
     "max_meanings": 4096,
     "max_cells": 1000000,
     "max_conflict_subsets": 10000,
-    "flags": "May only reduce the default enumeration caps."
+    "flags": "May only reduce the default enumeration caps.",
+    "file_bytes_default": 65536,
+    "file_bytes_options": [
+      "--door-document-bytes",
+      "--door-program-bytes"
+    ]
   },
   "refusals": {
     "learn-limit-ceiling": "Reduce the requested cap.",
@@ -81,11 +86,11 @@
   "sources": {
     "synopsis": "crates/zeno-fcis-cli/src/loop_learn.rs; crates/zeno-fcis-loop-doors/src/learn.rs; crates/zeno-fcis-cli/src/loop_doors_command.rs",
     "engine": "crates/zeno-fcis-cli/src/loop_learn.rs; crates/zeno-fcis-loop-doors/src/learn.rs; crates/zeno-fcis-cli/src/loop_doors_command.rs",
-    "inputs": "crates/zeno-fcis-cli/src/loop_learn.rs; crates/zeno-fcis-loop-doors/src/learn.rs; crates/zeno-fcis-cli/src/loop_doors_command.rs",
+    "inputs": "crates/zeno-fcis-cli/src/loop_learn.rs; crates/zeno-fcis-loop-doors/src/learn.rs; crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-cli/src/loop_input_limits.rs",
     "outputs": "crates/zeno-fcis-cli/src/loop_learn.rs; crates/zeno-fcis-loop-doors/src/learn.rs; crates/zeno-fcis-cli/src/loop_doors_command.rs",
     "exit_codes": "crates/zeno-fcis-cli/src/loop_learn.rs; crates/zeno-fcis-loop-doors/src/learn.rs; crates/zeno-fcis-cli/src/loop_doors_command.rs",
     "verdicts": "crates/zeno-fcis-cli/src/loop_learn.rs; crates/zeno-fcis-loop-doors/src/learn.rs; crates/zeno-fcis-cli/src/loop_doors_command.rs",
-    "limits": "crates/zeno-fcis-cli/src/loop_learn.rs; crates/zeno-fcis-loop-doors/src/learn.rs; crates/zeno-fcis-cli/src/loop_doors_command.rs",
+    "limits": "crates/zeno-fcis-cli/src/loop_learn.rs; crates/zeno-fcis-loop-doors/src/learn.rs; crates/zeno-fcis-cli/src/loop_doors_command.rs; crates/zeno-fcis-cli/src/loop_input_limits.rs",
     "refusals": "crates/zeno-fcis-cli/src/loop_learn.rs; crates/zeno-fcis-loop-doors/src/learn.rs; crates/zeno-fcis-cli/src/loop_doors_command.rs"
   },
   "commands": [
@@ -111,7 +116,7 @@ example agreement as full equivalence; hidden operators or macros; treating uniq
 
 Vocabulary: constants, arithmetic (+,-,*,div_floor,div_ceil,mul_div_floor,mul_div_ceil), macros (min,max,abs), compare (<,<=,==,!=,products_ge), boolean (!,&&,||) and conditional. Defaults: constants [1,2,3], arithmetic [+,-], other lists empty, conditional false, max_size 7.
 
-Optional --original: canonical program, same ABI, <=65,536 bytes, all evaluations successful over <=4,096 tuples. --out requires --original and a fresh directory; candidate bytes are exported only when qualified.
+With the default caller allowances: Optional --original: canonical program, same ABI, <=65,536 bytes, all evaluations successful over <=4,096 tuples. --out requires --original and a fresh directory; candidate bytes are exported only when qualified.
 
 Engine: Bounded syntax enumeration proposes expressions; the library evaluator rechecks all supplied examples. With a reference, complete observed-table capture and original-bound transform check/replay qualify a program.
 
@@ -199,9 +204,11 @@ Outputs: stdout zeno-fcis/loop-doors/2, door=learn, authority=none: status, deta
 
 ## Cost
 
+Positive --door-document-bytes, --door-program-bytes and --door-max-tuples select preparation costs; pipeline --max-tuples selects its full-domain check allowance. Knowledge text uses --auxiliary-file-bytes. Canonical program, containment and work profiles still apply.
+
 Read reported work reservations and scope; these are not total CPU-time measurements.
 
-Limits: {"constants": 32, "examples": 64, "file_bytes": 65536, "flags": "May only reduce the default enumeration caps.", "inputs": 8, "max_cells": 1000000, "max_conflict_subsets": 10000, "max_meanings": 4096, "max_size": 12, "max_tuples": 4096, "max_work": 2000000, "operations": 20, "outputs": 8}
+Limits: {"constants": 32, "examples": 64, "file_bytes_default": 65536, "file_bytes_options": ["--door-document-bytes", "--door-program-bytes"], "flags": "May only reduce the default enumeration caps.", "inputs": 8, "max_cells": 1000000, "max_conflict_subsets": 10000, "max_meanings": 4096, "max_size": 12, "max_tuples": 4096, "max_work": 2000000, "operations": 20, "outputs": 8}
 
 ## Coordinate
 

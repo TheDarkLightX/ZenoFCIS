@@ -15,6 +15,95 @@ pub use trace::{Event, Trace, TraceSink};
 
 use zeno_fcis_codec::{CommitmentHasher, Hash32, RustCryptoSha256};
 
+/// Legacy generated-application configuration intake cost; not a frame width.
+pub const DEFAULT_CONFIGURATION_BYTES: u64 = 65_536;
+
+fn configuration_cost(text: Option<&str>) -> std::io::Result<core::num::NonZeroU64> {
+    text.map_or(Ok(DEFAULT_CONFIGURATION_BYTES), |text| {
+        text.parse::<u64>()
+            .map_err(|_| std::io::Error::other("configuration byte allowance must be positive"))
+    })
+    .and_then(|value| {
+        core::num::NonZeroU64::new(value)
+            .ok_or_else(|| std::io::Error::other("configuration byte allowance must be positive"))
+    })
+}
+
+/// Caller-selected configuration-file cost for generated application shells.
+pub fn configuration_file_limit() -> std::io::Result<core::num::NonZeroU64> {
+    let text = match std::env::var("ZENO_FCIS_CONFIG_BYTES") {
+        Ok(text) => Some(text),
+        Err(std::env::VarError::NotPresent) => None,
+        Err(_) => {
+            return Err(std::io::Error::other(
+                "configuration byte allowance must be UTF-8",
+            ));
+        }
+    };
+    configuration_cost(text.as_deref())
+}
+
+/// Bounded file intake, without interpreting its contents or granting authority.
+pub fn read_configuration(
+    path: &std::path::Path,
+    max_bytes: core::num::NonZeroU64,
+) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?
+        .take(max_bytes.get().saturating_add(1))
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > max_bytes.get() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "configuration exceeds selected byte allowance",
+        ));
+    }
+    Ok(bytes)
+}
+
+#[cfg(test)]
+mod caps_sweep {
+    use super::*;
+    #[test]
+    fn configuration_costs_are_positive_and_reach_larger_file_intake() {
+        for text in ["0", "-1", "false", "1.5"] {
+            assert!(configuration_cost(Some(text)).is_err());
+        }
+        let count = DEFAULT_CONFIGURATION_BYTES + 1;
+        let path = std::env::temp_dir().join(format!("config-cost-{}", std::process::id()));
+        std::fs::write(&path, vec![b' '; count as usize]).unwrap();
+        assert!(read_configuration(&path, configuration_cost(None).unwrap()).is_err());
+        assert_eq!(
+            read_configuration(&path, configuration_cost(Some(&count.to_string())).unwrap())
+                .unwrap()
+                .len() as u64,
+            count
+        );
+    }
+    #[test]
+    #[ignore = "configuration file intake cost only; no credential or command admission"]
+    fn measure_configuration_bytes() {
+        let count: u64 = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();
+        let path = std::env::temp_dir().join(format!(
+            "configuration-scale-{}-{count}",
+            std::process::id()
+        ));
+        std::fs::write(&path, vec![b' '; count as usize]).unwrap();
+        let began = std::time::Instant::now();
+        assert_eq!(
+            read_configuration(&path, configuration_cost(Some(&count.to_string())).unwrap())
+                .unwrap()
+                .len() as u64,
+            count
+        );
+        println!(
+            "CAPS_MEASURE {{\"case\":\"configuration-file-intake-only\",\"bytes\":{count},\"seconds\":{}}}",
+            began.elapsed().as_secs_f64()
+        );
+    }
+}
+
 /// An owned authenticated request. Only HTTP credential validation constructs it.
 pub struct Command {
     principal: Hash32,

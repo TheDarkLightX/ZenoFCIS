@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 SCHEMA = 'zeno-fcis/game/1'
+DEFAULT_FILE_BYTES = 65_536  # Legacy interactive JSON intake cost, independent of game semantics.
 SCOPE = ('safe on every finite history of the declared game: these actors, '
          "these capabilities, this contract's declared domain. "
          'It does not mean safe against every attack.')
@@ -26,8 +27,9 @@ def reject_number(value):
     raise ValueError('integral JSON numbers required: ' + value)
 
 
-def decode(raw):
-    need(len(raw) <= 65536, 'game file exceeds 64 KiB')
+def decode(raw, max_bytes=DEFAULT_FILE_BYTES):
+    need(type(max_bytes) is int and max_bytes > 0, 'game byte allowance must be positive')
+    need(len(raw) <= max_bytes, 'game file exceeds its selected byte allowance')
     return json.loads(raw, object_pairs_hook=unique, parse_float=reject_number,
                       parse_constant=reject_number)
 
@@ -102,9 +104,10 @@ def expand(game, positions):
     return events
 
 
-def load(path):
+def load(path, max_bytes=DEFAULT_FILE_BYTES):
+    need(type(max_bytes) is int and max_bytes > 0, 'game byte allowance must be positive')
     with Path(path).open('rb') as source:
-        game = validate(decode(source.read(65537)))
+        game = validate(decode(source.read(max_bytes + 1), max_bytes))
     return game, (Path(path).resolve().parent / game['contract']).resolve()
 
 

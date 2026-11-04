@@ -166,7 +166,12 @@ fn validate_recipe(r: &Recipe) -> Result<(), Value> {
 }
 pub(crate) fn checker_sha256() -> Result<String, Value> {
     let executable = std::env::current_exe().map_err(|_| error("kb-evidence-checker"))?;
-    Ok(sha256_hex(&read(&executable, 134_217_728)?))
+    Ok(sha256_hex(&read(
+        &executable,
+        crate::loop_input_limits::current()
+            .checker_executable_bytes
+            .get(),
+    )?))
 }
 fn bind_checked_subjects(root: &Path, c: &Case) -> Result<(), Value> {
     let mut required = Vec::new();
@@ -241,7 +246,7 @@ pub(crate) fn load(
     input: &Input,
     checker: Option<&str>,
 ) -> Result<K::Validation, Value> {
-    let bytes = bound_input(root, input, 65_536)?;
+    let bytes = bound_input(root, input, crate::loop_input_limits::auxiliary_bytes())?;
     let receipt: Receipt =
         serde_json::from_slice(&bytes).map_err(|_| error("kb-evidence-receipt"))?;
     if receipt.schema != "zeno-fcis/kb-validation/1" {
@@ -251,7 +256,11 @@ pub(crate) fn load(
         .parent()
         .ok_or_else(|| error("kb-evidence-parent"))?
         .to_path_buf();
-    let recipe_bytes = bound_input(&receipt_root, &receipt.recipe, 65_536)?;
+    let recipe_bytes = bound_input(
+        &receipt_root,
+        &receipt.recipe,
+        crate::loop_input_limits::auxiliary_bytes(),
+    )?;
     let r: Recipe =
         serde_json::from_slice(&recipe_bytes).map_err(|_| error("kb-evidence-recipe"))?;
     validate_recipe(&r)?;
@@ -327,13 +336,14 @@ fn run_case(
         .stderr
         .take()
         .ok_or_else(|| error("kb-evidence-output"))?;
+    let stream_limit = crate::loop_input_limits::auxiliary_bytes().saturating_add(1);
     let output = std::thread::spawn(move || {
         let mut b = Vec::new();
-        stdout.take(65_537).read_to_end(&mut b).map(|_| b)
+        stdout.take(stream_limit).read_to_end(&mut b).map(|_| b)
     });
     let errors = std::thread::spawn(move || {
         let mut b = Vec::new();
-        stderr.take(65_537).read_to_end(&mut b).map(|_| b)
+        stderr.take(stream_limit).read_to_end(&mut b).map(|_| b)
     });
     let started = std::time::Instant::now();
     let status = loop {
@@ -360,7 +370,9 @@ fn run_case(
         .and_then(Result::ok)
         .ok_or_else(|| error("kb-evidence-output"))?;
     let status = status.ok_or_else(|| error("kb-evidence-timeout"))?;
-    if bytes.len() > 65_536 || diagnostics.len() > 65_536 {
+    if bytes.len() > crate::loop_input_limits::auxiliary_size()
+        || diagnostics.len() > crate::loop_input_limits::auxiliary_size()
+    {
         return Err(error("kb-evidence-output-bound"));
     }
     let output: Value =
@@ -400,7 +412,7 @@ pub(crate) fn replay(path: &Path, out: &Path) -> (u8, Value) {
             return Err(error("kb-evidence-output-exists"));
         }
         let recipe = std::fs::canonicalize(path).map_err(|_| error("kb-evidence-input-missing"))?;
-        let bytes = read(&recipe, 65_536)?;
+        let bytes = read(&recipe, crate::loop_input_limits::auxiliary_bytes())?;
         let r: Recipe = serde_json::from_slice(&bytes).map_err(|_| error("kb-evidence-recipe"))?;
         validate_recipe(&r)?;
         let root = recipe.parent().ok_or_else(|| error("kb-evidence-parent"))?;
@@ -442,7 +454,7 @@ pub(crate) fn replay(path: &Path, out: &Path) -> (u8, Value) {
             negative,
         };
         let bytes = serde_json::to_vec(&receipt).map_err(|_| error("kb-evidence-encoding"))?;
-        if bytes.len() > 65_536 {
+        if bytes.len() > crate::loop_input_limits::auxiliary_size() {
             return Err(error("kb-evidence-output-bound"));
         }
         let mut options = std::fs::OpenOptions::new();

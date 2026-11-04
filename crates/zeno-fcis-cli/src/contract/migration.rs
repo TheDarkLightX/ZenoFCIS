@@ -179,18 +179,56 @@ fn record_fields(
 fn values(kind: Kind<'_>, limit: u128) -> Option<Vec<i128>> {
     match kind {
         Kind::U128 { .. } => None,
-        Kind::Bool => Some(vec![0, 1]),
+        Kind::Bool if limit >= 2 => Some(vec![0, 1]),
+        Kind::Bool => None,
         Kind::I128 { min, max } => {
             let width = u128::try_from(max.checked_sub(min)?).ok()?;
             (width < limit).then(|| (min..=max).collect())
         }
-        Kind::Sum(variants) => Some(
+        Kind::Sum(variants) if variants.len() as u128 <= limit => Some(
             variants
                 .iter()
                 .map(|variant| i128::from(variant.id))
                 .collect(),
         ),
+        Kind::Sum(_) => None,
         Kind::Text => None,
+    }
+}
+
+#[cfg(test)]
+mod caps_sweep {
+    use super::*;
+    #[test]
+    fn caller_map_values_are_complete_and_bounded_for_every_scalar_kind() {
+        assert!(values(Kind::Bool, 1).is_none());
+        assert_eq!(values(Kind::Bool, 2), Some(vec![0, 1]));
+        let count = crate::loop_input_limits::DEFAULT_PREPARATION_ITEMS + 1;
+        let kind = Kind::I128 {
+            min: 0,
+            max: i128::from(count - 1),
+        };
+        assert!(values(kind, u128::from(count - 1)).is_none());
+        assert_eq!(values(kind, u128::from(count)).unwrap().len() as u64, count);
+    }
+    #[test]
+    #[ignore = "scale measurement; run through the shared heavy lock"]
+    fn measure_map_values() {
+        let count: u64 = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();
+        let began = std::time::Instant::now();
+        let table = values(
+            Kind::I128 {
+                min: 0,
+                max: i128::from(count - 1),
+            },
+            u128::from(count),
+        )
+        .unwrap();
+        assert_eq!(table.last(), Some(&i128::from(count - 1)));
+        println!(
+            "CAPS_MEASURE {{\"case\":\"map-domain-enumeration\",\"inputs\":{count},\"seconds\":{}}}",
+            began.elapsed().as_secs_f64()
+        );
     }
 }
 
@@ -352,9 +390,12 @@ fn compile_fields(
                         return Err(refuse(format!("map lists old value {old_value} twice")));
                     }
                 }
-                let domain = values(old_kind, 1 << 16).ok_or_else(|| {
+                let max_values = crate::loop_input_limits::current()
+                    .migration_map_values
+                    .get();
+                let domain = values(old_kind, u128::from(max_values)).ok_or_else(|| {
                     refuse(format!(
-                        "old field {field} has more than 65536 values, too many for a map"
+                        "old field {field} exceeds the selected map allowance of {max_values} values"
                     ))
                 })?;
                 if let Some(missing) = domain.iter().find(|value| !table.contains_key(value)) {

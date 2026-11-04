@@ -88,7 +88,9 @@ use zeno_fcis_synthesis::finite::{
 use super::behaviour;
 
 mod payload;
-pub use payload::{MAX_PAYLOAD_TUPLES, Payload, PayloadHop, encode_with_payloads, migrate_payload};
+pub use payload::{
+    MAX_PAYLOAD_TUPLES, Payload, PayloadHop, PayloadLimits, encode_with_payloads, migrate_payload,
+};
 
 /// The cap on the input tuples one simulation enumerates: `zeno-fcis
 /// contract review`'s, 2^20.
@@ -1015,6 +1017,27 @@ pub fn simulate_with_payloads(
     migration: &Migration<'_>,
     payloads: &[Payload<'_>],
 ) -> Result<Simulated, Unsimulated> {
+    simulate_with_payload_limits(
+        from,
+        from_authority,
+        to,
+        to_authority,
+        migration,
+        payloads,
+        PayloadLimits::default(),
+    )
+}
+
+/// Same total/injective mapping and independent publication checks with positive caller costs.
+pub fn simulate_with_payload_limits(
+    from: &BoundCatalog<'_>,
+    from_authority: &Authority<'_>,
+    to: &BoundCatalog<'_>,
+    to_authority: &Authority<'_>,
+    migration: &Migration<'_>,
+    payloads: &[Payload<'_>],
+    payload_limits: PayloadLimits,
+) -> Result<Simulated, Unsimulated> {
     let [old_state, old_command, old_context] = roots(from).ok_or(Unsimulated::Shape)?;
     let [new_state, new_command, new_context] = roots(to).ok_or(Unsimulated::Shape)?;
     if !old_state.record
@@ -1025,7 +1048,7 @@ pub fn simulate_with_payloads(
         return Err(Unsimulated::Shape);
     }
     fits(migration, &old_state, &new_state).map_err(Unsimulated::Migration)?;
-    payload::validate(from, to, payloads)?;
+    payload::validate(from, to, payloads, payload_limits)?;
     let sizes = [old_state.size(), old_command.size(), old_context.size()];
     let size = sizes
         .iter()
@@ -1274,7 +1297,31 @@ pub fn agrees_with_payloads(
     state_route: impl Fn(&[u8]) -> Option<Vec<u8>>,
     payload_route: &[PayloadHop<'_, '_>],
 ) -> Result<u64, Unsimulated> {
-    payload::agrees_route(from, to, payloads, payload_route)?;
+    agrees_with_payload_limits(
+        from,
+        to,
+        to_authority,
+        shortcut,
+        payloads,
+        state_route,
+        payload_route,
+        PayloadLimits::default(),
+    )
+}
+
+/// Same complete commuting-route check with positive caller costs.
+#[allow(clippy::too_many_arguments)]
+pub fn agrees_with_payload_limits(
+    from: &BoundCatalog<'_>,
+    to: &BoundCatalog<'_>,
+    to_authority: &Authority<'_>,
+    shortcut: &Migration<'_>,
+    payloads: &[Payload<'_>],
+    state_route: impl Fn(&[u8]) -> Option<Vec<u8>>,
+    payload_route: &[PayloadHop<'_, '_>],
+    payload_limits: PayloadLimits,
+) -> Result<u64, Unsimulated> {
+    payload::agrees_route(from, to, payloads, payload_route, payload_limits)?;
     agrees(from, to, to_authority, shortcut, state_route)
 }
 

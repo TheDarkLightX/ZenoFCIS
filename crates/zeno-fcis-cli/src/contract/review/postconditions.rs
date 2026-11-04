@@ -17,7 +17,9 @@ use crate::contract::ContractError;
 use crate::contract::rules::Rules;
 use crate::transform::{canonical_json, sha256_hex};
 
-pub(crate) const MAX_BYTES: usize = 65_536;
+pub(crate) fn max_bytes() -> usize {
+    crate::loop_input_limits::auxiliary_size()
+}
 pub(crate) const MAX_CANDIDATES: usize = 16;
 pub(crate) const MAX_MUTANTS: usize = 8;
 pub(crate) const MAX_TUPLES: u64 = 4096;
@@ -30,8 +32,8 @@ fn error(reason: impl Into<String>) -> ContractError {
 }
 
 pub(crate) fn strict_json(text: &str) -> Result<Value, ContractError> {
-    if text.len() > MAX_BYTES {
-        return Err(error("document exceeds 65536 bytes"));
+    if text.len() > max_bytes() {
+        return Err(error("document exceeds selected byte allowance"));
     }
     crate::integral_json::parse(text.as_bytes()).map_err(|e| error(format!("invalid JSON: {e}")))
 }
@@ -73,8 +75,8 @@ fn checker_digest() -> String {
 }
 
 fn supported(project: &str, policy: &str) -> Result<(), ContractError> {
-    bounded(project, MAX_BYTES, "project")?;
-    bounded(policy, MAX_BYTES, "policy")?;
+    bounded(project, max_bytes(), "project")?;
+    bounded(policy, max_bytes(), "policy")?;
     let rules = bounded_policy(project, policy)?;
     if rules.unsigned
         || !rules.adoptions.is_empty()

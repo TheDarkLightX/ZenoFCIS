@@ -28,7 +28,7 @@ pub(crate) struct Arguments {
     /// Specification work units: default 2,000,000, cap 100,000,000; applies to --specification, ignored by contract mode.
     #[arg(long, requires = "specification")]
     max_work: Option<u64>,
-    /// Specification input tuples: default 4,096, cap 65,536; applies to --specification, ignored by contract mode.
+    /// Positive specification input-tuple cost: default 4,096; applies to --specification, ignored by contract mode.
     #[arg(long, requires = "specification")]
     max_domain: Option<u64>,
     /// Specification meanings: default 4,096, cap 16,384; applies to --specification, ignored by contract mode.

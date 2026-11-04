@@ -6,7 +6,8 @@ use super::expr::{Ast, Binary, Rounding};
 use zeno_fcis_spec::Quantity;
 
 pub const MAX_CHAIN: u8 = 16;
-const MAX_VISITS: usize = 65_536;
+/// Default inference visits; caller-selected variants keep a positive fail-closed cost.
+pub const DEFAULT_MAX_VISITS: usize = 65_536;
 
 struct Value {
     ast: Ast,
@@ -26,10 +27,23 @@ pub fn typed(declarations: &Declarations) -> bool {
 /// Check the destination before erasing annotations. Literals are raw atoms
 /// of the declared destination, not casts of an already typed expression.
 pub fn assignment(declarations: &Declarations, ast: &Ast, destination: u32) -> Result<(), String> {
+    assignment_with_visit_limit(declarations, ast, destination, DEFAULT_MAX_VISITS)
+}
+
+/// Checks the same assignment under a caller-selected positive inference cost.
+pub fn assignment_with_visit_limit(
+    declarations: &Declarations,
+    ast: &Ast,
+    destination: u32,
+    max_visits: usize,
+) -> Result<(), String> {
+    if max_visits == 0 {
+        return Err("quantity visit limit must be positive".into());
+    }
     if !typed(declarations) && !declarations.unsigned() {
         return Ok(());
     }
-    let mut fuel = MAX_VISITS;
+    let mut fuel = max_visits;
     let value = infer(declarations, ast, &mut fuel, true)?;
     if value.unsigned
         != matches!(
@@ -60,10 +74,22 @@ pub fn assignment(declarations: &Declarations, ast: &Ast, destination: u32) -> R
 }
 
 pub fn condition(declarations: &Declarations, ast: &Ast) -> Result<(), String> {
+    condition_with_visit_limit(declarations, ast, DEFAULT_MAX_VISITS)
+}
+
+/// Checks the same condition under a caller-selected positive inference cost.
+pub fn condition_with_visit_limit(
+    declarations: &Declarations,
+    ast: &Ast,
+    max_visits: usize,
+) -> Result<(), String> {
+    if max_visits == 0 {
+        return Err("quantity visit limit must be positive".into());
+    }
     if !typed(declarations) && !declarations.unsigned() {
         return Ok(());
     }
-    let mut fuel = MAX_VISITS;
+    let mut fuel = max_visits;
     let value = infer(declarations, ast, &mut fuel, true)?;
     if typed(declarations) && !value.boolean {
         return Err("quantity cannot be used as a boolean".into());
@@ -82,7 +108,20 @@ pub fn lower_with_strict(
     ast: &Ast,
     strict: bool,
 ) -> Result<Ast, String> {
-    let mut fuel = MAX_VISITS;
+    lower_with_visit_limit(declarations, ast, strict, DEFAULT_MAX_VISITS)
+}
+
+/// Lowers the same immutable expression with an explicit positive visit allowance.
+pub fn lower_with_visit_limit(
+    declarations: &Declarations,
+    ast: &Ast,
+    strict: bool,
+    max_visits: usize,
+) -> Result<Ast, String> {
+    if max_visits == 0 {
+        return Err("quantity visit limit must be positive".into());
+    }
+    let mut fuel = max_visits;
     let strict = strict || typed(declarations) || declarations.unsigned();
     Ok(infer(declarations, ast, &mut fuel, strict)?.ast)
 }

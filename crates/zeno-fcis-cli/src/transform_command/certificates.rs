@@ -156,8 +156,13 @@ fn recompute(
     queries: Option<&Path>,
 ) -> Result<Value, (u8, Value)> {
     let (original, candidate) = read_programs(original, candidate)?;
-    let manifest = bounded(checker, 65_536).map_err(blocked)?;
-    let checker = Session::open(&manifest).map_err(|e| blocked(format!("{e:?}")))?;
+    let manifest =
+        bounded(checker, crate::loop_input_limits::auxiliary_bytes()).map_err(blocked)?;
+    let checker = Session::open_with_manifest_limit(
+        &manifest,
+        crate::loop_input_limits::current().auxiliary_file_bytes,
+    )
+    .map_err(|e| blocked(format!("{e:?}")))?;
     let solvers = Solvers::open(Some(tools), queries).map_err(blocked)?;
     if !solvers.has_cvc5() {
         return Err(blocked("CVC5 is required"));

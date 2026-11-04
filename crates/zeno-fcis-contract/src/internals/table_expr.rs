@@ -310,7 +310,7 @@ impl<'t> Parser<'t> {
                 .expanded
                 .checked_add(nodes)
                 .ok_or("table rule expansion exceeds work cap")?;
-            if self.expanded > 65_536 {
+            if self.expanded > self.max_expanded {
                 return Err("table rule expansion exceeds work cap".to_owned());
             }
         }

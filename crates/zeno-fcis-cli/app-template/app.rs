@@ -921,15 +921,17 @@ impl TraceSink for Log {
     }
 }
 fn bounded(path: &Path) -> AppResult<Vec<u8>> {
-    let mut data = Vec::new();
-    fs::File::open(path)
-        .and_then(|f| f.take(65537).read_to_end(&mut data))
-        .map_err(|_| "configuration could not be read")?;
-    if data.len() > 65536 {
-        return Err("configuration exceeds limit".into());
-    }
-    Ok(data)
+    let limit = zeno_fcis_ingress::configuration_file_limit()
+        .map_err(|_| "configuration byte allowance must be positive")?;
+    zeno_fcis_ingress::read_configuration(path, limit).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::InvalidData {
+            "configuration exceeds limit".into()
+        } else {
+            "configuration could not be read".into()
+        }
+    })
 }
+
 fn credential(path: &Path) -> AppResult<[u8; 32]> {
     let text = bounded(path)?;
     let secret: [u8; 32] = unhex(

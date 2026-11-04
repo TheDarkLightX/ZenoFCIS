@@ -237,7 +237,8 @@ fn finite_tuple(values: &[i128]) -> Result<Value, zeno_fcis_codec::EncodeError> 
     tuple(values.iter().map(|value| Value::signed(*value)).collect())
 }
 
-/// Hard input-space ceiling, checked before any enumeration.
+/// Default input-space allowance, checked before any enumeration. Explicit
+/// callers may use [`Contract::input_space_with_limit`] for a larger space.
 pub const MAX_INPUTS: u64 = 65_536;
 /// Hard output-space ceiling for the realizability check.
 pub const MAX_OUTPUTS: u64 = 4_096;
@@ -551,7 +552,16 @@ impl Contract {
     }
     /// Enumerates every admitted input, independently of any candidate or target.
     pub fn input_space(&self) -> Result<Space, Error> {
-        Space::try_new(&self.inputs, MAX_INPUTS)
+        self.input_space_with_limit(MAX_INPUTS)
+    }
+    /// Enumerates the same complete domain under a caller-selected positive
+    /// allowance. Cardinality is checked with exact integers before iteration;
+    /// raising this cost does not alter domains or the evaluator's semantics.
+    pub fn input_space_with_limit(&self, max_inputs: u64) -> Result<Space, Error> {
+        if max_inputs == 0 {
+            return Err(Error::Limit("space"));
+        }
+        Space::try_new(&self.inputs, max_inputs)
     }
     /// Canonical contract identity, including its full schema and semantics.
     pub fn commitment(&self) -> Result<Hash32, Error> {
@@ -706,10 +716,21 @@ pub enum Outcome {
 /// Checks total realizability, then reuses the existing canonical hole search.
 /// Neither emission nor any commit/effect authority is part of this operation.
 pub fn synthesize(contract: &Contract, sketch: &Sketch, budget: Budget) -> Result<Outcome, Error> {
+    synthesize_with_input_limit(contract, sketch, budget, MAX_INPUTS)
+}
+
+/// The same exhaustive synthesis/checker path with a positive caller-selected
+/// input-space allowance. Canonical domains and receipt encodings are unchanged.
+pub fn synthesize_with_input_limit(
+    contract: &Contract,
+    sketch: &Sketch,
+    budget: Budget,
+    max_inputs: u64,
+) -> Result<Outcome, Error> {
     if contract.inputs != sketch.inputs || contract.outputs != sketch.outputs {
         return Err(Error::Invalid("schema-mismatch"));
     }
-    let input_space = contract.input_space()?;
+    let input_space = contract.input_space_with_limit(max_inputs)?;
     let output_space = Space::try_new(contract.outputs(), MAX_OUTPUTS)?;
     let assignments = sketch.holes.iter().try_fold(1u64, |n, h| {
         n.checked_mul(h.values().len() as u64)

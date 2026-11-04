@@ -589,15 +589,17 @@ fn setting(name: &str) -> Result<Option<String>, String> {
     }
 }
 fn bounded(path: &Path) -> Result<Vec<u8>, String> {
-    let mut bytes = Vec::new();
-    fs::File::open(path)
-        .and_then(|file| file.take(65_537).read_to_end(&mut bytes))
-        .map_err(|_| "configuration file".to_owned())?;
-    if bytes.len() > 65_536 {
-        return Err("configuration size".into());
-    }
-    Ok(bytes)
+    let limit = zeno_fcis_ingress::configuration_file_limit()
+        .map_err(|_| "configuration byte allowance must be positive".to_owned())?;
+    zeno_fcis_ingress::read_configuration(path, limit).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::InvalidData {
+            "configuration size".to_owned()
+        } else {
+            "configuration file".to_owned()
+        }
+    })
 }
+
 /// Owned startup inputs. Ingress and Layout perform the binding checks.
 pub struct PartySettings {
     /// The transport principal selected by its private credential.

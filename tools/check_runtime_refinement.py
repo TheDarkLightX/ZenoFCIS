@@ -19,6 +19,7 @@ PROFILE = 'task-status-sqlite-local-test/1'
 MODEL = 'MODEL_REFINEMENT'
 CANDIDATE_FILES = ('concrete/project.zeno', 'concrete/v2/policy.json', 'abstraction.json')
 CORE_FILES = ('project.zeno', 'v2/policy.json', 'v2/schema.zcve', 'v2/policy.zcve', 'src/v2_contract.rs')
+DEFAULT_CANDIDATE_BYTES = 65_536  # Metadata intake cost, independent of the refinement statement.
 OPEN_OBLIGATIONS = [
     'generated-source-and-copied-binary-semantics',
     'credential-to-principal-and-truth-of-manual-observations',
@@ -84,8 +85,9 @@ def inventory(root, maximum):
     return found
 
 
-def candidate(path):
-    document = decode(read(path / 'candidate.json', 65536))
+def candidate(path, max_bytes=DEFAULT_CANDIDATE_BYTES):
+    require(type(max_bytes) is int and max_bytes > 0, "candidate-byte-budget")
+    document = decode(read(path / 'candidate.json', max_bytes))
     exact_keys(document, ('schema', 'profile', 'claim', 'files'))
     require(document['schema'] == 'zeno-fcis/task-transport-candidate/1', 'candidate-schema')
     require(document['profile'] == PROFILE, 'unsupported-profile')
@@ -139,7 +141,8 @@ def run(cli, arguments, destination, expected_exit=0, timeout=120):
     return decode(read(stdout, 4 << 20))
 
 
-def check(cli, candidate_dir, package, output, claim=MODEL, max_checks=1152, timeout=120):
+def check(cli, candidate_dir, package, output, claim=MODEL, max_checks=1152, timeout=120, *, max_candidate_bytes=DEFAULT_CANDIDATE_BYTES):
+    require(type(max_candidate_bytes) is int and max_candidate_bytes > 0, "candidate-byte-budget")
     require(claim == MODEL, 'unsupported-executable-or-external-claim')
     require(type(max_checks) is int and 0 <= max_checks <= 1152, 'comparison-budget')
     require(type(timeout) is int and 1 <= timeout <= 120, 'timeout-budget')
@@ -148,9 +151,9 @@ def check(cli, candidate_dir, package, output, claim=MODEL, max_checks=1152, tim
     resolved = output.resolve()
     require(not any(resolved.is_relative_to(p.resolve()) for p in (ROOT,candidate_dir,package)), 'output-inside-input')
     checker_bytes = read(Path(__file__))
-    candidate_bytes = read(candidate_dir/'candidate.json',65536)
+    candidate_bytes = read(candidate_dir/'candidate.json',max_candidate_bytes)
     cli_hash = sha(read(cli, 1 << 30))
-    document, inputs = candidate(candidate_dir)
+    document, inputs = candidate(candidate_dir, max_candidate_bytes)
     bound_package = package_binding(package)
     reference = {name:read(REFERENCE/name) for name in inventory(REFERENCE,32)}
     task = {name:read(ROOT/'examples/apps/task-status'/name) for name in CORE_FILES}
@@ -218,7 +221,7 @@ def check(cli, candidate_dir, package, output, claim=MODEL, max_checks=1152, tim
     require(scenarios.get('status') == 'passed' and scenarios.get('count') == 2
             and scenarios.get('failed_on_contract') == 0
             and scenarios.get('reject_everything',{}).get('killed') is True, 'missing-transport-progress-control')
-    require(candidate(candidate_dir) == (document, inputs) and read(candidate_dir/'candidate.json',65536) == candidate_bytes, 'candidate-drift')
+    require(candidate(candidate_dir, max_candidate_bytes) == (document, inputs) and read(candidate_dir/'candidate.json',max_candidate_bytes) == candidate_bytes, 'candidate-drift')
     require(read(Path(__file__)) == checker_bytes, 'checker-drift')
     for directory, snapshot in ((output/'input',inputs),(output/'reference',reference),(output/'task',{**task,**properties})):
         require(inventory(directory,32) == set(snapshot), 'frozen-source-set-drift')
@@ -250,9 +253,10 @@ def main():
     for name in ('cli','candidate','package','out'):parser.add_argument('--'+name,type=Path,required=True)
     parser.add_argument('--claim',default=MODEL)
     parser.add_argument('--max-checks',type=int,default=1152)
+    parser.add_argument('--max-candidate-bytes', type=int, default=DEFAULT_CANDIDATE_BYTES)
     args=parser.parse_args()
     try:
-        check(args.cli.absolute(), args.candidate.absolute(), args.package.absolute(), args.out.absolute(), args.claim, args.max_checks)
+        check(args.cli.absolute(), args.candidate.absolute(), args.package.absolute(), args.out.absolute(), args.claim, args.max_checks, max_candidate_bytes=args.max_candidate_bytes)
     except (Refused,OSError,ValueError) as error:
         print(json.dumps({'status':'REFUSED','claim_level':args.claim,'reason':str(error) if isinstance(error,Refused) else type(error).__name__}),file=sys.stderr)
         return 3

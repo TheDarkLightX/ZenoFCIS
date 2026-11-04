@@ -189,56 +189,56 @@
       "commands": [
         "loop family"
       ],
-      "sha256": "f1a816d64d008b509722933809b4629b8e2aa26bcfe140919fc916ed1b0e23a6"
+      "sha256": "26433569c7b3372718c965da9dade3357907a4aaa78b9d19df2c4fe71f034ba3"
     },
     {
       "name": "loop-learn",
       "commands": [
         "loop learn"
       ],
-      "sha256": "792931aa1fcbd1b280139a6adeebe8cb2860646f506dce96914fdc727d486989"
+      "sha256": "694c1fc3f97d944502867532f3911f57c1ff208ba09bddb863b6981c09a07661"
     },
     {
       "name": "loop-pipeline",
       "commands": [
         "loop pipeline"
       ],
-      "sha256": "8c42cf57d5c9f2554ea3bdb857ad2ee5a92bcfefe28768beac23b4f9e9e0f268"
+      "sha256": "9d2be5d8e28debd404a8a2464e9eb271b79dc3c06d6dd1a197cbc49ed5127e82"
     },
     {
       "name": "loop-question",
       "commands": [
         "loop question"
       ],
-      "sha256": "5f4acd7bbeb84519728d4767eebd086d15b9956c3a08aa5be1c0aae3226fa1ec"
+      "sha256": "29866234af5e1e0101208a70075743fe8e95ce43c4a16deeca4092d9b447f3be"
     },
     {
       "name": "loop-rules",
       "commands": [
         "loop rules"
       ],
-      "sha256": "a23865117cb36c76fe9842a8d7030b836bfb138caa0d4fde9b289deebbb658b3"
+      "sha256": "dacd3f250f37b65cdc8c695f42d0442a05e00ee7e87709635a6376002ac65573"
     },
     {
       "name": "loop-strategy",
       "commands": [
         "loop strategy"
       ],
-      "sha256": "2c277c15816f8a3c6c1bb0807093f0b2cdabb4598053f93107d7bcedab88c5b2"
+      "sha256": "1daca28a88ea1981e7b892651f5b906c230c9bab46324fcb39a1c3911f64fad2"
     },
     {
       "name": "loop-teach-back",
       "commands": [
         "loop teach-back"
       ],
-      "sha256": "86706f9bd3cfde988791f5d42c2502caeec5efb7fb93d3eea823bee212bb6c04"
+      "sha256": "96773b60af4bdcb3b08612e416b68762279045f792a5291a7d3e7f9bf99f3b8c"
     },
     {
       "name": "loop-transfer",
       "commands": [
         "loop transfer"
       ],
-      "sha256": "da80bc520ad31c30addd637ff767e9d713a0575f88206fb540fa3d0b9af14d1c"
+      "sha256": "ff87877c5fc528a387f2f4b9c5d48777ead53823c73c3ed433a00d936f6c5f4d"
     },
     {
       "name": "loop-workspace",

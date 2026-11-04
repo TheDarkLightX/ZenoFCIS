@@ -13,6 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SUITE = ROOT / "crates/zeno-fcis-cli/tests/data/knowledge-suite/suite.json"
 
 
+DEFAULT_RESUME_BYTES = 65_536  # Legacy checkpoint-descriptor intake; binding/state schemas are unchanged.
+
 def run(cli, root, name, arguments, expected=0):
     result = subprocess.run(["nice", "-n", "19", "ionice", "-c3", str(cli), "kb", *arguments],
                             stdin=subprocess.DEVNULL, capture_output=True, timeout=600, check=False,
@@ -62,33 +64,42 @@ def development(cli, root, suite):
     return episodes, tasks
 
 
-def examples(cli, root, resume_from=None, attempts=1):
+def resume_inputs(resume_from, max_resume_bytes=DEFAULT_RESUME_BYTES):
+    """Owned descriptor/state bytes after exact path and digest binding; no native execution."""
+    if type(max_resume_bytes) is not int or max_resume_bytes < 1:
+        raise ValueError("resume byte allowance must be positive")
+    if resume_from.is_symlink() or not resume_from.is_file() or resume_from.stat().st_size > max_resume_bytes or resume_from.parent.stat().st_mode & 0o077:
+        raise ValueError("private resume layer required")
+    with resume_from.open("rb") as stream:
+        descriptor_bytes = stream.read(max_resume_bytes + 1)
+    if len(descriptor_bytes) > max_resume_bytes:
+        raise ValueError("resume byte allowance exceeded")
+    descriptor = json.loads(descriptor_bytes)
+    state_hash = descriptor["state"]["sha256"]
+    if type(state_hash) is not str or len(state_hash) != 64 or any(c not in "0123456789abcdef" for c in state_hash):
+        raise ValueError("resume state digest")
+    state_name = "state-" + state_hash + ".json"
+    state_path = resume_from.parent / state_name
+    if descriptor["schema"] != "zeno-fcis/kb-layer/2" or descriptor["state"]["path"] != state_name or state_path.is_symlink() or not state_path.is_file() or state_path.stat().st_size > 16*1024*1024:
+        raise ValueError("resume descriptor binding")
+    state_bytes = state_path.read_bytes()
+    if hashlib.sha256(state_bytes).hexdigest() != state_hash:
+        raise ValueError("resume state hash")
+    return state_name, state_bytes, descriptor_bytes
+
+
+def examples(cli, root, resume_from=None, attempts=1, *, max_resume_bytes=DEFAULT_RESUME_BYTES):
+    if type(max_resume_bytes) is not int or max_resume_bytes < 1:
+        raise ValueError("resume byte allowance must be positive")
     if root.is_relative_to(ROOT):
         raise ValueError("private output must be outside checkout")
     root.mkdir(mode=0o700, parents=True, exist_ok=False)
     suite = json.loads(SUITE.read_text())
     layer = root / "layer.json"
     if resume_from is not None:
-        if resume_from.is_symlink() or not resume_from.is_file() or resume_from.stat().st_size > 65536 or resume_from.parent.stat().st_mode & 0o077:
-            raise ValueError("private resume layer required")
-        descriptor_bytes = resume_from.read_bytes()
-        descriptor = json.loads(descriptor_bytes)
-        state_hash = descriptor["state"]["sha256"]
-        if type(state_hash) is not str or len(state_hash) != 64 or any(c not in "0123456789abcdef" for c in state_hash):
-            raise ValueError("resume state digest")
-        state_name = "state-" + state_hash + ".json"
-        state_path = resume_from.parent / state_name
-        if descriptor["schema"] != "zeno-fcis/kb-layer/2" or descriptor["state"]["path"] != state_name or state_path.is_symlink() or not state_path.is_file() or state_path.stat().st_size > 16*1024*1024:
-            raise ValueError("resume descriptor binding")
-        state_bytes = state_path.read_bytes()
-        if hashlib.sha256(state_bytes).hexdigest() != state_hash:
-            raise ValueError("resume state hash")
+        state_name, state_bytes, descriptor_bytes = resume_inputs(resume_from, max_resume_bytes)
         (root / state_name).write_bytes(state_bytes)
         layer.write_bytes(descriptor_bytes)
-        state = json.loads(state_bytes)
-        rejected = {"assessment_sha256": next(c["assessment"] for c in state["candidates"] if c["id"] == "broad-shortcut")}
-        (root / "resume.json").write_text(json.dumps({"source_descriptor_sha256":hashlib.sha256(descriptor_bytes).hexdigest(),"state_sha256":state_hash,"history_preserved":True}) + "\n")
-        run(cli, root, "resume-check", ["check", "--kb", str(layer)])
     else:
         initial_path = SUITE.with_name("initial-resource-suite.json")
         initial = json.loads(initial_path.read_text())
@@ -192,8 +203,9 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--resume-from", type=Path, help="Copy this example's private layer, retaining prior work and inconclusive records")
     parser.add_argument("--attempts", type=int, choices=range(1, 4), default=1, help="Bounded whole-assessment retries for operational refusals; every attempt is recorded")
+    parser.add_argument("--max-resume-bytes", type=int, default=DEFAULT_RESUME_BYTES)
     args = parser.parse_args()
-    examples(args.cli.resolve(), args.out.resolve(), args.resume_from, args.attempts)
+    examples(args.cli.resolve(), args.out.resolve(), args.resume_from, args.attempts, max_resume_bytes=args.max_resume_bytes)
 
 
 if __name__ == "__main__":

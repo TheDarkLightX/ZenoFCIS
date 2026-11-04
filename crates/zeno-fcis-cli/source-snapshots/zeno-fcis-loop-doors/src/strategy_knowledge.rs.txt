@@ -17,7 +17,60 @@ pub use reasoning::{
 pub const EXAMPLE: &str = include_str!("../examples/strategy-example.kb");
 /// Version of the public reserved structural schema.
 pub const SCHEMA: &str = "zeno-fcis/strategy-knowledge/1";
-const MAX_TEXT: usize = 65_536;
+/// Default advisory knowledge-text intake; an invocation cost, not a syntax width.
+pub const DEFAULT_MAX_TEXT: usize = 65_536;
+
+#[cfg(test)]
+mod caps_sweep {
+    use super::*;
+    #[test]
+    fn caller_text_cost_crosses_default_and_refuses_zero() {
+        let text = alloc::format!("{EXAMPLE}{}", " ".repeat(DEFAULT_MAX_TEXT));
+        assert!(run(&text, &Request::Check, Limits::default()).is_err());
+        assert!(
+            run(
+                &text,
+                &Request::Check,
+                Limits {
+                    text_bytes: text.len(),
+                    ..Limits::default()
+                }
+            )
+            .is_ok()
+        );
+        assert!(
+            run(
+                EXAMPLE,
+                &Request::Check,
+                Limits {
+                    text_bytes: 0,
+                    ..Limits::default()
+                }
+            )
+            .is_err()
+        );
+    }
+    #[test]
+    #[ignore = "scale measurement; run through the shared heavy lock"]
+    fn measure_knowledge_bytes() {
+        let count: usize = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();
+        let text = alloc::format!("{EXAMPLE}{}", " ".repeat(count - EXAMPLE.len()));
+        let began = std::time::Instant::now();
+        run(
+            &text,
+            &Request::Check,
+            Limits {
+                text_bytes: count,
+                ..Limits::default()
+            },
+        )
+        .unwrap();
+        std::println!(
+            "CAPS_MEASURE {{\"case\":\"knowledge-text\",\"bytes\":{count},\"seconds\":{}}}",
+            began.elapsed().as_secs_f64()
+        );
+    }
+}
 const MAX_TOKENS: usize = 8192;
 const MAX_PREDICATES: usize = 128;
 const MAX_RULES: usize = 128;
@@ -29,6 +82,7 @@ const TYPE_WORK: u64 = 10_000;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[allow(missing_docs)]
 pub struct Limits {
+    pub text_bytes: usize,
     pub work: u64,
     pub rows: usize,
     pub bindings: usize,
@@ -38,6 +92,7 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self {
+            text_bytes: DEFAULT_MAX_TEXT,
             work: 2_000_000,
             rows: 8192,
             bindings: 4096,
@@ -254,7 +309,10 @@ fn string(source: &str, i: &mut usize, w: &Work) -> Result<String, Stop> {
     Err(w.stop("kb-string", false))
 }
 fn tokenize(source: &str, w: &mut Work) -> Result<Vec<Token>, Stop> {
-    w.bound(source.len() <= MAX_TEXT, "kb-text-budget")?;
+    w.bound(
+        w.limits.text_bytes > 0 && source.len() <= w.limits.text_bytes,
+        "kb-text-budget",
+    )?;
     w.charge(source.len())?;
     let bytes = source.as_bytes();
     let (mut i, mut out) = (0, Vec::new());
@@ -947,7 +1005,8 @@ pub fn run_with_evidence(
         rows: 0,
         states: 0,
     };
-    if limits.work > 2_000_000
+    if limits.text_bytes == 0
+        || limits.work > 2_000_000
         || limits.rows > 8192
         || limits.bindings > 4096
         || limits.states > 4096
@@ -957,7 +1016,10 @@ pub fn run_with_evidence(
     }
     w.bound(sources.len() <= 8, "kb-layer-budget")?;
     w.bound(
-        sources.iter().map(|s| s.len()).sum::<usize>() <= MAX_TEXT,
+        sources
+            .iter()
+            .try_fold(0usize, |sum, s| sum.checked_add(s.len()))
+            .is_some_and(|sum| sum <= limits.text_bytes),
         "kb-text-budget",
     )?;
     let (mut facts, mut rules) = (Vec::<Atom>::new(), Vec::<Rule>::new());

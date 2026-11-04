@@ -133,10 +133,15 @@ impl Budget {
     pub fn subsets(&self) -> u64 {
         self.subsets
     }
-    /// Start a fresh search; hard caps cannot be disabled by a caller.
+    /// Start a fresh search. Input cardinality is a positive caller-selected
+    /// cost; work, cells and containment still bound the actual exploration.
     pub fn new(limits: Limits) -> Result<Self, Stop> {
+        if limits.domain == 0 {
+            return Err(Stop::Refused(
+                "version-space-domain-must-be-positive".into(),
+            ));
+        }
         if limits.work > 100_000_000
-            || limits.domain > 65_536
             || limits.meanings > 16_384
             || limits.cells > 8_000_000
             || limits.conflict_subsets > 1_000_000

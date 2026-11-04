@@ -16,8 +16,10 @@ use zeno_fcis_crypto::RustCryptoSha256;
 use zeno_fcis_synthesis::finite::emit::{
     JavaScriptEmitter, PythonEmitter, RustEmitter, TargetEmitter,
 };
+#[cfg(test)]
+use zeno_fcis_synthesis::finite::synthesize;
 use zeno_fcis_synthesis::finite::{
-    Budget, Case, Contract, Error, Outcome, PROFILE, Program, Witness, synthesize,
+    Budget, Case, Contract, Error, Outcome, PROFILE, Program, Witness, synthesize_with_input_limit,
 };
 
 #[derive(Subcommand)]
@@ -63,6 +65,9 @@ pub(super) struct Selection {
     max_assignments: u64,
     #[arg(long, default_value_t = 100_000_000)]
     max_steps: u64,
+    /// Positive complete input-space allowance; work limits still apply.
+    #[arg(long, default_value_t = std::num::NonZeroU64::new(zeno_fcis_synthesis::finite::MAX_INPUTS).unwrap())]
+    max_inputs: std::num::NonZeroU64,
 }
 
 struct Target {
@@ -159,7 +164,7 @@ pub(super) fn run(command: Command) -> u8 {
     let result = match command {
         Command::Completion { command } => return completion::run(command),
         Command::Discover => Ok(
-            json!({"schema":"zeno-fcis/synthesis-discovery/1","authority":"none","profiles":[PROFILE],"problem_schema":problem::SCHEMA,"targets":targets().iter().map(|target|json!({"language":target.emitter.target().language,"revision":target.emitter.target().revision,"extension":target.emitter.target().extension,"compiler":target.runner.tool_requirement(),"abi":target.emitter.abi(),"conformance_invocation":target.runner.invocation(),"pure_module":true})).collect::<Vec<_>>(),"instructions":problem::OPERATIONS.iter().map(|(name,arity)|json!({"opcode":name,"wire_items":arity})).collect::<Vec<_>>(),"contract_environment":"input fields followed by output fields","example_command":"zeno-fcis new counter --template durable-counter","limits":{"source_bytes":problem::MAX_BYTES,"fields_per_side":16,"nodes_per_graph":256,"input_tuples":65536,"output_tuples":4096,"graph_steps":100000000},"runtime_platform":"linux-or-macos","runtime_platforms":["linux","macos"],"runtime_supervision":"bounded-process-group; not a security sandbox", "stages":["realizability","canonical-search","emission","target-conformance"],"semantics":{"evaluation":"eager","arithmetic":"checked-i128","boolean_wire":[0,1],"temporal":"unsupported","effects":"output-data-only"}}),
+            json!({"schema":"zeno-fcis/synthesis-discovery/1","authority":"none","profiles":[PROFILE],"problem_schema":problem::SCHEMA,"targets":targets().iter().map(|target|json!({"language":target.emitter.target().language,"revision":target.emitter.target().revision,"extension":target.emitter.target().extension,"compiler":target.runner.tool_requirement(),"abi":target.emitter.abi(),"conformance_invocation":target.runner.invocation(),"pure_module":true})).collect::<Vec<_>>(),"instructions":problem::OPERATIONS.iter().map(|(name,arity)|json!({"opcode":name,"wire_items":arity})).collect::<Vec<_>>(),"contract_environment":"input fields followed by output fields","example_command":"zeno-fcis new counter --template durable-counter","limits":{"source_bytes":problem::MAX_BYTES,"fields_per_side":16,"nodes_per_graph":256,"input_tuples":zeno_fcis_synthesis::finite::MAX_INPUTS,"input_tuples_caller_option":"--max-inputs","input_tuples_is_default":true,"output_tuples":4096,"graph_steps":100000000},"runtime_platform":"linux-or-macos","runtime_platforms":["linux","macos"],"runtime_supervision":"bounded-process-group; not a security sandbox", "stages":["realizability","canonical-search","emission","target-conformance"],"semantics":{"evaluation":"eager","arithmetic":"checked-i128","boolean_wire":[0,1],"temporal":"unsupported","effects":"output-data-only"}}),
         ),
         Command::Run { selection, check } => author(&selection, check),
         Command::Verify {
@@ -195,13 +200,14 @@ fn prepare(selection: &Selection) -> Result<Prepared> {
             json!({"message":message}),
         ),
     })?;
-    let outcome = synthesize(
+    let outcome = synthesize_with_input_limit(
         &problem.contract,
         &problem.sketch,
         Budget {
             max_assignments: selection.max_assignments,
             max_steps: selection.max_steps,
         },
+        selection.max_inputs.get(),
     )
     .map_err(semantic)?;
     let (program, certificate, cases, witness) = match outcome {

@@ -125,10 +125,12 @@ pub enum Ast {
 }
 
 const MAX_DEPTH: usize = 64;
+/// Default authoring-expansion work; not a format or graph-reference width.
+pub const DEFAULT_MAX_EXPANSION_NODES: usize = 65_536;
 
 /// Parses one rule expression.
 pub fn parse(text: &str) -> Result<Ast, String> {
-    parse_in(text, None)
+    parse_in(text, None, DEFAULT_MAX_EXPANSION_NODES)
 }
 
 /// Parses one expression against project table declarations and returns the
@@ -140,11 +142,30 @@ pub fn parse_for_project(project: &str, text: &str) -> Result<Ast, String> {
     parse_tables(text, &TableDeclarations::read(project)?)
 }
 
-pub(super) fn parse_tables(text: &str, tables: &TableDeclarations) -> Result<Ast, String> {
-    parse_in(text, Some(tables))
+/// Parses project table expansion with a caller-selected positive node cost.
+pub fn parse_for_project_with_expansion_limit(
+    project: &str,
+    text: &str,
+    max_expanded: usize,
+) -> Result<Ast, String> {
+    if max_expanded == 0 {
+        return Err("table expansion limit must be positive".into());
+    }
+    if let Ok(ast) = parse(text) {
+        return Ok(ast);
+    }
+    parse_in(text, Some(&TableDeclarations::read(project)?), max_expanded)
 }
 
-fn parse_in(text: &str, tables: Option<&TableDeclarations>) -> Result<Ast, String> {
+pub(super) fn parse_tables(text: &str, tables: &TableDeclarations) -> Result<Ast, String> {
+    parse_in(text, Some(tables), DEFAULT_MAX_EXPANSION_NODES)
+}
+
+fn parse_in(
+    text: &str,
+    tables: Option<&TableDeclarations>,
+    max_expanded: usize,
+) -> Result<Ast, String> {
     // Retain the accepted scalar Boolean circuit spelling and its canonical
     // tree. This fixed empty context cannot resolve any project table forms.
     if text.contains("circuit {")
@@ -163,6 +184,7 @@ fn parse_in(text: &str, tables: Option<&TableDeclarations>) -> Result<Ast, Strin
         tables,
         bound: Vec::new(),
         expanded: 0,
+        max_expanded,
     };
     let ast = parser.expression(0, 0)?;
     match tokens.get(parser.index) {
@@ -208,6 +230,7 @@ struct Parser<'t> {
     tables: Option<&'t TableDeclarations>,
     bound: Vec<(&'t str, i128)>,
     expanded: usize,
+    max_expanded: usize,
 }
 
 impl<'t> Parser<'t> {
@@ -606,9 +629,21 @@ pub fn expand_with_limits(
         ast,
         variables,
         &mut Vec::new(),
-        &mut bounded.then_some(65_536),
+        &mut bounded.then_some(DEFAULT_MAX_EXPANSION_NODES),
         0,
     )
+}
+
+/// Expands the same variable bindings under a positive caller-selected node allowance.
+pub fn expand_with_budget(
+    ast: &Ast,
+    variables: &BTreeMap<String, Ast>,
+    max_nodes: usize,
+) -> Result<Ast, String> {
+    if max_nodes == 0 {
+        return Err("expression expansion limit must be positive".into());
+    }
+    expand_with(ast, variables, &mut Vec::new(), &mut Some(max_nodes), 0)
 }
 
 /// Recognizes unsigned syntax without inspecting values through signed integers.

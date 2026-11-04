@@ -10,8 +10,49 @@ use zeno_fcis_shell_sqlite::sqlite::{Connection, OptionalExtension, TransactionB
 
 const HEAD: &str = "CREATE TABLE service_head (id INTEGER PRIMARY KEY CHECK(id=0), identity BLOB NOT NULL, version INTEGER NOT NULL CHECK(version>=0), root BLOB NOT NULL, state BLOB NOT NULL, receipt BLOB NOT NULL, chain BLOB NOT NULL)";
 const JOURNAL: &str = "CREATE TABLE service_journal (version INTEGER PRIMARY KEY CHECK(version>=0), principal TEXT NOT NULL, replay_key TEXT NOT NULL, request BLOB NOT NULL, receipt BLOB NOT NULL, state BLOB NOT NULL, chain BLOB NOT NULL, UNIQUE(principal,replay_key))";
-const MAX_ROWS: u64 = 65536;
-const MAX_JOURNAL_BYTES: i64 = 64 * 1024 * 1024;
+// Original interactive journal costs; receipt and database encodings do not fix these counts.
+const DEFAULT_MAX_ROWS: u64 = 65536;
+const DEFAULT_MAX_JOURNAL_BYTES: u64 = 64 * 1024 * 1024;
+// Untrusted row intake, checked before independent state/receipt decoding.
+const DEFAULT_FRAME_BYTES: u64 = 65_536;
+const DEFAULT_RECEIPT_BYTES: u64 = 1 << 20;
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct StorageLimits {
+    pub(crate) rows: std::num::NonZeroU64,
+    pub(crate) bytes: std::num::NonZeroU64,
+    pub(crate) frame_bytes: std::num::NonZeroU64,
+    pub(crate) receipt_bytes: std::num::NonZeroU64,
+}
+impl Default for StorageLimits {
+    fn default() -> Self {
+        Self {
+            rows: std::num::NonZeroU64::new(DEFAULT_MAX_ROWS).unwrap(),
+            bytes: std::num::NonZeroU64::new(DEFAULT_MAX_JOURNAL_BYTES).unwrap(),
+            frame_bytes: std::num::NonZeroU64::new(DEFAULT_FRAME_BYTES).unwrap(),
+            receipt_bytes: std::num::NonZeroU64::new(DEFAULT_RECEIPT_BYTES).unwrap(),
+        }
+    }
+}
+impl StorageLimits {
+    pub(crate) fn from_env() -> Result<Self, Error> {
+        let mut limits = Self::default();
+        for (name, value) in [
+            ("ZENO_FCIS_SERVICE_ROWS", &mut limits.rows),
+            ("ZENO_FCIS_SERVICE_BYTES", &mut limits.bytes),
+            ("ZENO_FCIS_SERVICE_FRAME_BYTES", &mut limits.frame_bytes),
+            ("ZENO_FCIS_SERVICE_RECEIPT_BYTES", &mut limits.receipt_bytes),
+        ] {
+            if let Some(raw) = std::env::var_os(name) {
+                *value = raw
+                    .to_str()
+                    .and_then(|text| text.parse().ok())
+                    .and_then(std::num::NonZeroU64::new)
+                    .ok_or_else(|| failure(format!("{name} must be a positive u64")))?;
+            }
+        }
+        Ok(limits)
+    }
+}
 
 // Commit-fence head fields: version, root, state, chain and service identity.
 type HeadRow = (i64, Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>);
@@ -75,9 +116,25 @@ pub(crate) enum Fault {
 pub(crate) struct Store {
     db: Connection,
     identity: [u8; 32],
+    limits: StorageLimits,
 }
 impl Store {
     pub(crate) fn open(path: &Path, authority: &ServiceAuthority) -> Result<Self, Error> {
+        Self::open_with_limits(path, authority, StorageLimits::default())
+    }
+    pub(crate) fn open_with_limits(
+        path: &Path,
+        authority: &ServiceAuthority,
+        limits: StorageLimits,
+    ) -> Result<Self, Error> {
+        // SQLite versions and SUM results use signed 64-bit integers. One row is genesis.
+        if limits.rows.get() >= i64::MAX as u64
+            || limits.bytes.get() > i64::MAX as u64
+            || limits.frame_bytes.get() > i64::MAX as u64
+            || limits.receipt_bytes.get() > i64::MAX as u64
+        {
+            return Err(failure("journal allowance exceeds SQLite signed-64 width"));
+        }
         let db = Connection::open(path)?;
         db.busy_timeout(std::time::Duration::from_secs(5))?;
         db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;")?;
@@ -93,6 +150,7 @@ impl Store {
         let mut store = Self {
             db,
             identity: *authority.identity(),
+            limits,
         };
         store.schema()?;
         let count: i64 = store
@@ -153,7 +211,7 @@ impl Store {
         Ok(())
     }
     pub(crate) fn snapshot(&self, authority: &ServiceAuthority) -> Result<Snapshot, Error> {
-        let (identity,version,root,bytes):(Vec<u8>,i64,Vec<u8>,Vec<u8>)=self.db.query_row("SELECT identity,version,root,state FROM service_head WHERE id=0 AND length(state)<=65536 AND length(receipt)<=1048576",[],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))?;
+        let (identity,version,root,bytes):(Vec<u8>,i64,Vec<u8>,Vec<u8>)=self.db.query_row("SELECT identity,version,root,state FROM service_head WHERE id=0 AND length(state)<=?1 AND length(receipt)<=?2",params![self.limits.frame_bytes.get() as i64,self.limits.receipt_bytes.get() as i64],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))?;
         let state = authority.decode_state(&bytes).map_err(failure)?;
         let computed = authority.root(&state).map_err(failure)?;
         if identity != authority.identity() || root != computed || version < 0 {
@@ -166,7 +224,7 @@ impl Store {
         })
     }
     pub(crate) fn recover(&self, request: &ServiceRequest) -> Result<Option<Committed>, Error> {
-        let row:Option<(i64,Vec<u8>,Vec<u8>)>=self.db.query_row("SELECT version,request,receipt FROM service_journal WHERE principal=?1 AND replay_key=?2 AND length(receipt)<=1048576 AND length(request)<=65536",params![request.principal(),request.key()],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
+        let row:Option<(i64,Vec<u8>,Vec<u8>)>=self.db.query_row("SELECT version,request,receipt FROM service_journal WHERE principal=?1 AND replay_key=?2 AND length(receipt)<=?3 AND length(request)<=?4",params![request.principal(),request.key(),self.limits.receipt_bytes.get() as i64,self.limits.frame_bytes.get() as i64],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
         match row {
             Some((version, bytes, receipt)) => {
                 if bytes != request.bytes() {
@@ -246,7 +304,7 @@ impl Store {
                 .version()
                 .checked_add(1)
                 .ok_or_else(|| failure("version-overflow"))?;
-            if next > MAX_ROWS {
+            if next > self.limits.rows.get() {
                 return Err(failure("journal-budget"));
             }
             let tx = self
@@ -274,7 +332,7 @@ impl Store {
                 .map_err(|_| failure("journal-byte-budget"))?;
             if retained
                 .checked_add(added)
-                .is_none_or(|n| n > MAX_JOURNAL_BYTES)
+                .is_none_or(|n| n > self.limits.bytes.get() as i64)
             {
                 return Err(failure("journal-byte-budget"));
             }
@@ -321,9 +379,12 @@ impl Store {
         let count: i64 = self
             .db
             .query_row("SELECT COUNT(*) FROM service_journal", [], |r| r.get(0))?;
-        let oversized:i64=self.db.query_row("SELECT COUNT(*) FROM service_journal WHERE length(request)>65536 OR length(receipt)>1048576 OR length(state)>65536 OR length(chain)!=32",[],|r|r.get(0))?;
+        let oversized:i64=self.db.query_row("SELECT COUNT(*) FROM service_journal WHERE length(request)>?1 OR length(receipt)>?2 OR length(state)>?1 OR length(chain)!=32",params![self.limits.frame_bytes.get() as i64,self.limits.receipt_bytes.get() as i64],|r|r.get(0))?;
         let total:i64=self.db.query_row("SELECT COALESCE(SUM(length(request)+length(receipt)+length(state)+length(chain)),0) FROM service_journal",[],|r|r.get(0))?;
-        if count <= 0 || count as u64 > MAX_ROWS + 1 || oversized != 0 || total > MAX_JOURNAL_BYTES
+        if count <= 0
+            || count as u64 > self.limits.rows.get() + 1
+            || oversized != 0
+            || total > self.limits.bytes.get() as i64
         {
             return Err(failure("journal-shape-or-budget"));
         }
@@ -425,5 +486,28 @@ impl Store {
         }
         target.audit(authority)?;
         Ok(count)
+    }
+}
+
+#[cfg(test)]
+mod caps_sweep {
+    use super::*;
+    #[test]
+    #[ignore = "SQL storage-cost measurement, not a valid receipt replay"]
+    fn measure_journal_item_scan() {
+        let count: u64 = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(JOURNAL).unwrap();
+        // Deliberately inert payloads measure the row/byte scan only. They are
+        // not publications and would fail the later cryptographic audit.
+        db.execute("WITH RECURSIVE n(v) AS (SELECT 0 UNION ALL SELECT v+1 FROM n WHERE v<?1) INSERT INTO service_journal SELECT v,'local',CAST(v AS TEXT),x'00',x'00',x'00',zeroblob(32) FROM n", [count as i64 - 1]).unwrap();
+        let began = std::time::Instant::now();
+        let (rows, bytes): (i64, i64) = db.query_row("SELECT COUNT(*), SUM(length(request)+length(receipt)+length(state)+length(chain)) FROM service_journal", [], |r| Ok((r.get(0)?,r.get(1)?))).unwrap();
+        assert_eq!(rows, count as i64);
+        assert_eq!(bytes, (count * 35) as i64);
+        println!(
+            "CAPS_MEASURE {{\"case\":\"journal-storage-scan-only\",\"items\":{count},\"bytes\":{bytes},\"seconds\":{}}}",
+            began.elapsed().as_secs_f64()
+        );
     }
 }

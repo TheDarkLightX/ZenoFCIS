@@ -351,7 +351,12 @@ pub(super) fn validate(contract: &Contract, cases: &[Case], stdout: &[u8]) -> Re
         ));
     }
     // Verify that the corpus itself covers the original space, in the right order.
-    let mut space = contract.input_space().map_err(|e| error("coverage", e))?;
+    // The declared full domain must fit the exact supplied corpus length.
+    // This refuses a truncated corpus without silently selecting a smaller profile.
+    let count = u64::try_from(cases.len()).map_err(|e| error("coverage", e))?;
+    let mut space = contract
+        .input_space_with_limit(count)
+        .map_err(|e| error("coverage", e))?;
     for (ordinal, (line, case)) in text.lines().zip(cases).enumerate() {
         if space.next().as_deref() != Some(case.input.as_slice()) {
             return Err(error("coverage", ordinal));

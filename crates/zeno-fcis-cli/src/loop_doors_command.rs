@@ -18,7 +18,7 @@
 //! - `loop family` and `loop transfer` judge each instance the same way and
 //!   keep no session.
 //!
-//! Results carry `authority: none`. Input files are bounded to 64 KiB, and
+//! Results carry `authority: none`. Caller-selected file costs default to 64 KiB, and
 //! every command runs in the loop's contained process with its stage
 //! deadlines; a stage that cannot start in time is reported as inconclusive.
 //!
@@ -30,15 +30,13 @@ use std::time::{Duration, Instant};
 
 use clap::Subcommand;
 use serde_json::{Map, Value, json};
-use zeno_fcis_loop_doors::expr::{
-    Allow, Expr, Fill, Kind, Vocabulary, has_holes, params_of, parse, show,
-};
+use zeno_fcis_loop_doors::expr::{Allow, Expr, Fill, Kind, Vocabulary, has_holes, params_of, show};
 use zeno_fcis_loop_doors::family::{self, Direct, Form, TransferStatus};
 use zeno_fcis_loop_doors::inverse::Path as ExprPath;
 use zeno_fcis_loop_doors::lower::lower_outputs;
 use zeno_fcis_loop_doors::repair::{self, Status as RepairStatus};
 use zeno_fcis_loop_doors::sketch::{self, SketchResult, Status as SketchStatus};
-use zeno_fcis_loop_doors::subject::{DEFAULT_MAX_TUPLES, Subject, tuples};
+use zeno_fcis_loop_doors::subject::{Subject, tuples};
 use zeno_fcis_synthesis::finite::Program;
 use zeno_fcis_synthesis::finite_runtime::import_program;
 
@@ -48,6 +46,28 @@ use crate::neural_loop::acquisition::{Acquisition, Mode as AcquisitionMode};
 use crate::neural_loop::program_json::{encode, program_to_json};
 use crate::neural_loop::session::{Outcome, Proposal, ProposerFailure, Status};
 use crate::transform::sha256_hex;
+
+// These are shell-owned immutable cost copies; parsers and solvers get them explicitly.
+fn parse(text: &str, first_hole: usize, allow: Allow) -> zeno_fcis_loop_doors::Result<Expr> {
+    zeno_fcis_loop_doors::expr::parse_with_range_limit(
+        text,
+        first_hole,
+        allow,
+        i128::from(
+            crate::loop_input_limits::current()
+                .door_constant_range
+                .get(),
+        ),
+    )
+}
+fn sketch_settings() -> sketch::Settings {
+    sketch::Settings {
+        max_case_constants: crate::loop_input_limits::current()
+            .door_case_constants
+            .get(),
+        ..sketch::Settings::default()
+    }
+}
 
 /// Schema of a submitted expressions or sketch document.
 const EXPRESSIONS_SCHEMA: &str = "zeno-fcis/loop-expressions/1";
@@ -60,16 +80,22 @@ const MEANING_BLOCK: usize = 1 << 16;
 /// Schema of the stateless doors' results.
 const DOORS_SCHEMA: &str = "zeno-fcis/loop-doors/2";
 /// Largest expressions, sketch or manifest file.
-const DOCUMENT_LIMIT: u64 = 65_536;
+fn document_limit() -> u64 {
+    crate::loop_input_limits::current().door_document_bytes
+}
 /// Largest program file named by a manifest.
-const PROGRAM_LIMIT: u64 = 65_536;
+fn program_limit() -> u64 {
+    crate::loop_input_limits::current().door_program_bytes
+}
 /// Most expressions in one document (one per output).
 const MAX_STATEMENTS: usize = 256;
 /// Most instances one family or transfer run judges: each costs up to two
 /// contained stages, within the loop's 64-frame control budget.
 const MAX_INSTANCES: usize = 10;
 /// Largest domain the doors enumerate and check.
-const DOOR_MAX_TUPLES: u64 = DEFAULT_MAX_TUPLES;
+fn door_max_tuples() -> u64 {
+    crate::loop_input_limits::current().door_max_tuples
+}
 /// The stateless doors' own invocation deadline, inside the contained
 /// process's 25-second whole-run cap.
 const STATELESS_DEADLINE: Duration = Duration::from_secs(22);
@@ -106,14 +132,14 @@ Inputs use finite-program ABI JSON or zeno-fcis/capture-expressions/1, not the o
     // BEGIN composable program loop commands (no session attempts).
     #[command(
         about = "Complete, repair, and simplify a hash-bound proposal with check and receipt replay.",
-        long_about = r#"Read --original (canonical bytes) and --proposal (zeno-fcis/loop-pipeline/1), each at most 65,536 bytes. Use --packet first to obtain original_sha256 and implementation_sha256; both must match the proposal. Supply either program JSON or an expressions document, plus optional stages (at most five; default complete,repair,canonical).
+        long_about = r#"Read --original (canonical bytes) and --proposal (zeno-fcis/loop-pipeline/1), each within --door-document-bytes (default 65,536 bytes). Use --packet first to obtain original_sha256 and implementation_sha256; both must match the proposal. Supply either program JSON or an expressions document, plus optional stages (at most five; default complete,repair,canonical).
 
 Stages run only when applicable: complete holes; repair refuted complete expressions; canonical or resubstitute a qualified program. The original must have at least one successful evaluation; all-original-observations-fail returns inconclusive (2). Qualification always needs transform check over the full declared input domain and matching receipt replay. Shared limits bound tuples, check pairs, stages, work and time. --out writes evidence, and candidate/original bytes only on overall qualification.
 
 No session or attempts. JSON: zeno-fcis/loop-doors/2. Exit 0 packet or qualified; 1 refused/refuted; 2 inconclusive; 3 I/O error. Prior successful checks do not qualify a later incomplete result."#
     )]
     Pipeline {
-        /// Canonical reference program (.zcve), at most 65,536 bytes.
+        /// Canonical reference program (.zcve), within --door-document-bytes (default 65,536 bytes).
         #[arg(long)]
         original: PathBuf,
         /// Pipeline JSON (zeno-fcis/loop-pipeline/1) bound to the reference and implementation hashes.
@@ -134,7 +160,7 @@ No session or attempts. JSON: zeno-fcis/loop-doors/2. Exit 0 packet or qualified
 
 Alternatively --kind and --problem read zeno-fcis/loop-strategy-problem/1. split-by-cases requires --original and qualifies through complete reference capture, transform check and replay. diagnose proposes weak-fault explanations/probes; ask-when-it-matters proposes answers/questions over the supplied finite readings. Neither latter mode qualifies a program.
 
---kb-op query/check/plan/advise/explain performs bounded structural usage inference; global --kb selects external layers. It supplies no program or execution authority. Shared search limits apply; files are at most 65,536 bytes. No session or attempts.
+--kb-op query/check/plan/advise/explain performs bounded structural usage inference; global --kb selects external layers. It supplies no program or execution authority. Shared search limits apply; files are within --door-document-bytes (default 65,536 bytes). No session or attempts.
 
 Task/named results use zeno-fcis/loop-doors/2; knowledge advice may use zeno-fcis/usage-knowledge/1. Exit 0 evaluated/qualified or completed structural inference; 1 refused/refuted; 2 inconclusive; 3 I/O error. Named question/diagnosis/answer proposals also exit 0; inconsistent knowledge exits 1 and no plan exits 2. An evaluated task report can contain unqualified programs; inspect each check."#
     )]
@@ -182,7 +208,7 @@ Task/named results use zeno-fcis/loop-doors/2; knowledge advice may use zeno-fci
     },
     #[command(
         about = "Mine or load concrete rewrites, then recheck rules and the target program.",
-        long_about = r#"Read --original canonical bytes and optionally --terms (zeno-fcis/loop-terms/1) or --bank (zeno-fcis/loop-rule-bank/1), each at most 65,536 bytes. Without either, mine terms from the original. Terms are single-output program JSON or kind/expression objects using the corpus vocabulary.
+        long_about = r#"Read --original canonical bytes and optionally --terms (zeno-fcis/loop-terms/1) or --bank (zeno-fcis/loop-rule-bank/1), each within --door-document-bytes (default 65,536 bytes). Without either, mine terms from the original. Terms are single-output program JSON or kind/expression objects using the corpus vocabulary.
 
 Check proposed cheaper concrete rules on this target input domain, then transform-check and replay any whole-program replacement against the fixed original. These are finite-domain rules, not universal identities. Shared search limits bound work, cells, terms, checks, tuples and time. --out exports result/bank and, only when qualified, original/candidate bytes.
 
@@ -193,7 +219,7 @@ Top-level rules_summary counts considered/qualified/refuted/refused/inconclusive
 No session or attempts. JSON: zeno-fcis/loop-doors/2. Exit 0 qualified; 1 refused/refuted; 2 inconclusive; 3 I/O error."#
     )]
     Rules {
-        /// Canonical reference program (.zcve), at most 65,536 bytes.
+        /// Canonical reference program (.zcve), within --door-document-bytes (default 65,536 bytes).
         #[arg(long)]
         original: PathBuf,
         /// Optional term corpus (zeno-fcis/loop-terms/1); otherwise mine the original program.
@@ -211,9 +237,9 @@ No session or attempts. JSON: zeno-fcis/loop-doors/2. Exit 0 qualified; 1 refuse
     // END composable program loop commands.
     #[command(
         about = "Enumerate expressions fitting examples; optionally qualify against a complete reference.",
-        long_about = r#"Read --spec (ASCII zeno-fcis/loop-learn/1, at most 65,536 bytes): named Bool/Int inputs, output domains, declared vocabulary, max_size and complete examples. Integer bounds/labels here are JSON integers, unlike program JSON decimal strings. Enumerate expressions only within the declared vocabulary/size; the library evaluator independently rechecks the lowered examples. Uniqueness is an enumeration proposal.
+        long_about = r#"Read --spec (ASCII zeno-fcis/loop-learn/1, within --door-document-bytes (default 65,536 bytes)): named Bool/Int inputs, output domains, declared vocabulary, max_size and complete examples. Integer bounds/labels here are JSON integers, unlike program JSON decimal strings. Enumerate expressions only within the declared vocabulary/size; the library evaluator independently rechecks the lowered examples. Uniqueness is an enumeration proposal.
 
-Default caps may only be reduced: 2,000,000 work, 4,096 tuples/meanings, 1,000,000 cells, 10,000 conflict subsets. With --original (canonical bytes, at most 65,536 bytes and the same ABI), every reference input must evaluate successfully within the 4,096-tuple cap. A fitting candidate must pass complete observed-table capture plus original-bound transform check and receipt replay; --out requires that reference and exports candidate bytes only when qualified. No session or attempts.
+Default caps may only be reduced: 2,000,000 work, 4,096 tuples/meanings, 1,000,000 cells, 10,000 conflict subsets. With --original (canonical bytes, within --door-document-bytes (default 65,536 bytes) and the same ABI), every reference input must evaluate successfully within the 4,096-tuple cap. A fitting candidate must pass complete observed-table capture plus original-bound transform check and receipt replay; --out requires that reference and exports candidate bytes only when qualified. No session or attempts.
 
 JSON: zeno-fcis/loop-doors/2. Without qualification: determined=0, question=2, outside-vocabulary/ambiguous/refused=1, inconclusive=2. With a reference: qualified=0, refuted/refused=1, inconclusive=2; I/O errors can be 3. Example fit alone issues no equivalence receipt."#
     )]
@@ -247,7 +273,7 @@ JSON: zeno-fcis/loop-doors/2. Without qualification: determined=0, question=2, o
     },
     #[command(
         about = "Solve finite expression holes, then check one completion in an existing session.",
-        long_about = r#"Read --sketch (zeno-fcis/loop-expressions/1, at most 65,536 bytes), including named inputs and finite constant/choice holes. Load --session, replay its retained evidence, and search for a completion within the door budgets (at most 131,072 input tuples, five-second search stages). A proposed completion needs transform check and receipt replay before the session checker independently judges it on the full original domain.
+        long_about = r#"Read --sketch (zeno-fcis/loop-expressions/1, within --door-document-bytes (default 65,536 bytes)), including named inputs and finite constant/choice holes. Load --session, replay its retained evidence, and search for a completion within the door budgets (within --door-max-tuples (default 131,072 input tuples), five-second search stages). A proposed completion needs transform check and receipt replay before the session checker independently judges it on the full original domain.
 
 One submitted completion or decided empty/malformed proposal consumes an attempt; an unfinished search or confirming check can return before submission, retaining charged preparation/replay work. JSON: zeno-fcis/transform-loop/1 with detail.door diagnostics. Exit 0 equivalent (improved or not) or duplicate with independent check/replay confirmation; 1 different/refused/unconfirmed duplicate or failed proposal; 2 incomplete, failed check or closed session; 3 I/O error. Creates no session; a selected replacement retains its receipt. An unrealizable search returns top-level proposal-failed:empty (1) with detail.door.status=unrealizable and consumes an attempt. That is a search finding, not a checker proof."#
     )]
@@ -264,7 +290,7 @@ One submitted completion or decided empty/malformed proposal consumes an attempt
     },
     #[command(
         about = "Check a parameterized program or sketch on each listed finite family instance.",
-        long_about = r#"Read --instances (zeno-fcis/loop-family-manifest/1) and --program (zeno-fcis/loop-expressions/1 with $PARAMETERS). Parameter values belong in the manifest; the family program must not supply its own. Files and named canonical programs are at most 65,536 bytes; the manifest lists 1 to 10 instances with relative paths and signed-64-bit JSON integer parameter values. Each instance is limited to 131,072 input tuples.
+        long_about = r#"Read --instances (zeno-fcis/loop-family-manifest/1) and --program (zeno-fcis/loop-expressions/1 with $PARAMETERS). Parameter values belong in the manifest; the family program must not supply its own. Files and named canonical programs are within --door-document-bytes (default 65,536 bytes); the manifest lists 1 to 10 instances with relative paths and signed-64-bit JSON integer parameter values. Each instance is limited by --door-max-tuples (default 131,072 input tuples).
 
 Lower or solve the program per instance, then require transform check plus matching receipt replay. --fit proposes affine hole values a*$P+b from instances marked for fitting and checks the lifted program on all listed instances. This establishes no unlisted-instance claim. No session or attempts; per-instance reports include receipt digests, not exported receipt files.
 
@@ -285,7 +311,7 @@ JSON: zeno-fcis/loop-doors/2. Exit 0 accepted summarizes the initial per-instanc
         about = "Try a source program directly, as a sketch, then by repair on listed instances.",
         long_about = r#"Read --from (zeno-fcis/loop-expressions/1 with source parameters) and --to-instances (zeno-fcis/loop-family-manifest/1). Source parameter values are signed-64-bit JSON integers. Source expressions must be plain and use literal constants, not $PARAMETERS. Use the supplied source parameter values to locate constants near changed target parameters; try direct use, open those constants as choice holes, then try repair. Every successful target program needs transform check and matching receipt replay on that target reference domain.
 
-At most 10 listed instances, 131,072 tuples per instance, and 65,536 bytes per document/program; bounded search/check stages share the invocation deadline. No session or attempts; report receipt digests without exporting receipt files. Coverage is only the listed instances.
+At most 10 listed instances, caller-selected tuple and file allowances (defaults 131,072 tuples per instance and 65,536 bytes per document/program); bounded search/check stages share the invocation deadline. No session or attempts; report receipt digests without exporting receipt files. Coverage is only the listed instances.
 
 JSON: zeno-fcis/loop-doors/2. Exit 0 transferred to all; 1 failed (none) or refused; 2 partial or containment inconclusive. Per-target budget stops can aggregate to failed (1) or partial (2); inspect rows; 3 I/O error."#
     )]
@@ -299,7 +325,7 @@ JSON: zeno-fcis/loop-doors/2. Exit 0 transferred to all; 1 failed (none) or refu
     },
     #[command(
         about = "Hash complete finite observations and compare them with the reference program.",
-        long_about = r#"Read --original and either canonical --candidate or --expressions (zeno-fcis/loop-expressions/1); each file is at most 65,536 bytes. Require identical input/output domains and at most 131,072 input tuples. The library evaluator computes every output or exact evaluation failure in enumeration order; hash these observations and domains under zeno-fcis/loop-meaning/1.
+        long_about = r#"Read --original and either canonical --candidate or --expressions (zeno-fcis/loop-expressions/1); each file is within --door-document-bytes (default 65,536 bytes). Require identical input/output domains and within --door-max-tuples (default 131,072 input tuples). The library evaluator computes every output or exact evaluation failure in enumeration order; hash these observations and domains under zeno-fcis/loop-meaning/1.
 
 Returns both digests and same_as_original. Digest equality is a meaning key, subject to hash collisions; it is not an independent transform verdict or receipt. No session or attempts. JSON: zeno-fcis/loop-doors/2. Exit 0 same meaning, 1 different or refused, 2 inconclusive, 3 I/O error."#
     )]
@@ -320,7 +346,7 @@ Returns both digests and same_as_original. Digest equality is a meaning key, sub
     },
     #[command(
         about = "Evaluate one expression at one supplied input; produce values without an equivalence verdict.",
-        long_about = r#"Read --original for input domains and --expressions as zeno-fcis/loop-expressions/1 with vocabulary and exactly one plain output expression, no parameters or holes. Pass --input as comma-separated signed-i128 values in the original input order (use --input=-1,0 for negatives). The original domain must have at most 131,072 tuples even though this operation evaluates only one point. Files are at most 65,536 bytes.
+        long_about = r#"Read --original for input domains and --expressions as zeno-fcis/loop-expressions/1 with vocabulary and exactly one plain output expression, no parameters or holes. Pass --input as comma-separated signed-i128 values in the original input order (use --input=-1,0 for negatives). The original domain must fit --door-max-tuples (default 131,072 tuples) even though this operation evaluates only one point. Files are within --door-document-bytes (default 65,536 bytes).
 
 Lower the expression and use the library evaluator with a full signed-i128 or Boolean output domain. JSON: zeno-fcis/transform-loop/1, evaluated values are decimal strings. Exit 0 evaluated; 1 refused (including invalid input or arithmetic failure); 2 containment inconclusive; 3 I/O error. No session, attempts, equivalence verdict or receipt."#
     )]
@@ -337,9 +363,9 @@ Lower the expression and use the library evaluator with a full signed-i128 or Bo
     },
     #[command(
         about = "Find open contract decisions, or ask which finite sketch completion is intended.",
-        long_about = r#"Choose --contract (project.zeno and v2/policy.json) with optional zeno-fcis/loop-answers/1 --answers, or --specification (zeno-fcis/loop-version-space/1). Contract mode compares laws and answers with the existing core on the declared finite domain and asks about the largest ambiguous region; answers are not adopted. At most 131,072 tuples and 4,000,000 admissibility checks.
+        long_about = r#"Choose --contract (project.zeno and v2/policy.json) with optional zeno-fcis/loop-answers/1 --answers, or --specification (zeno-fcis/loop-version-space/1). Contract mode compares laws and answers with the existing core on the declared finite domain and asks about the largest ambiguous region; answers are not adopted. The tuple allowance is --door-max-tuples (default 131,072); at most 4,000,000 admissibility checks.
 
-Requirements-only mode enumerates finite sketch completions under laws/examples and proposes a distinguishing input or conflict. A singleton is checked using the library law evaluator, transform check and receipt replay. Defaults: 2,000,000 work, 4,096 tuples/meanings, 1,000,000 cells and 10,000 subsets. Hard caps: 100,000,000 work, 65,536 tuples, 16,384 meanings, 8,000,000 cells and 1,000,000 subsets. The five --max-* flags apply to --specification; contract mode accepts but ignores them and uses its own limits above.
+Requirements-only mode enumerates finite sketch completions under laws/examples and proposes a distinguishing input or conflict. A singleton is checked using the library law evaluator, transform check and receipt replay. Defaults: 2,000,000 work, 4,096 tuples/meanings, 1,000,000 cells and 10,000 subsets. Positive --max-domain selects tuples. Hard caps: 100,000,000 work, 16,384 meanings, 8,000,000 cells and 1,000,000 subsets. The five --max-* flags apply to --specification; contract mode accepts but ignores them and uses its own limits above.
 
 Contract determination includes the door's reason and delivery constraints; it need not equal a separate gaps-judge result on exported answer laws. Disagreeing answers exit 1; inspect detail.answers as well as status.
 
@@ -364,7 +390,7 @@ No session or attempts. Contract JSON: zeno-fcis/loop-doors/2; exit 0 completed 
     },
     #[command(
         about = "Compare restated rules with the core on all declared inputs and reachable states.",
-        long_about = r#"Read --contract (project.zeno and v2/policy.json), --rule (zeno-fcis/loop-rules/1), and optional --answers (zeno-fcis/loop-answers/1). Documents are at most 65,536 bytes; the supported finite core is limited to 131,072 tuples. The door evaluator classifies rules as exact, holds, wrong or vacuous, gives regions/witnesses, and computes required/open/forbidden where its admissibility budget permits.
+        long_about = r#"Read --contract (project.zeno and v2/policy.json), --rule (zeno-fcis/loop-rules/1), and optional --answers (zeno-fcis/loop-answers/1). Documents are within --door-document-bytes (default 65,536 bytes); the finite core must fit --door-max-tuples (default 131,072 tuples). The door evaluator classifies rules as exact, holds, wrong or vacuous, gives regions/witnesses, and computes required/open/forbidden where its admissibility budget permits.
 
 JSON: zeno-fcis/loop-doors/2. Exit 0 exact/holds, 1 wrong/refused, 2 vacuous/inconclusive/out-of-scope, 3 I/O error. No session, attempts or equivalence receipt, and no rule or owner answer is adopted."#
     )]
@@ -381,7 +407,7 @@ JSON: zeno-fcis/loop-doors/2. Exit 0 exact/holds, 1 wrong/refused, 2 vacuous/inc
     },
     #[command(
         about = "Evaluate component interfaces and case tables; optionally check their full composition.",
-        long_about = r#"Read --contract and --architecture (zeno-fcis/loop-architecture/1, at most 65,536 bytes). Steps 1 to 3 use door simulation for required behavior, realizability and component case tables over the supported finite core (at most 131,072 tuples). Simulation findings are not composed-program acceptance.
+        long_about = r#"Read --contract and --architecture (zeno-fcis/loop-architecture/1, within --door-document-bytes (default 65,536 bytes)). Steps 1 to 3 use door simulation for required behavior, realizability and component case tables over the supported finite core (131,072 tuples by default (caller-selected allowance)). Simulation findings are not composed-program acceptance.
 
 --compose compares the composition checker joint step with the core on every declared input and checks obligations; accepted requires both plus unblamed step-3 tables. --export requires --compose and a new directory; it writes generated contracts and the composition manifest even for a negative verdict.
 
@@ -444,6 +470,20 @@ pub(crate) fn run_with_policy(
     command: DoorCommand,
     knowledge: Option<&crate::loop_knowledge::LoopPolicy>,
 ) -> (u8, Value) {
+    let selected_tuples = match &command {
+        DoorCommand::Pipeline { limits, .. }
+        | DoorCommand::Strategy { limits, .. }
+        | DoorCommand::Rules { limits, .. } => limits.max_tuples,
+        _ => door_max_tuples(),
+    };
+    let _input_scope =
+        match crate::loop_input_limits::Scope::enter(crate::loop_input_limits::InputLimits {
+            door_max_tuples: selected_tuples,
+            ..crate::loop_input_limits::current()
+        }) {
+            Ok(scope) => scope,
+            Err(reason) => return refused(reason),
+        };
     match command {
         // BEGIN black-box capture dispatch (additive)
         DoorCommand::Capture { command } => capture::run(command),
@@ -713,7 +753,7 @@ fn vocabulary_spec(value: &Value) -> Result<VocabularySpec, String> {
             value
                 .as_i64()
                 .map(i128::from)
-                .filter(|n| (1..=1 << 16).contains(n))
+                .filter(|n| *n > 0 && *n <= i128::from(door_max_tuples()))
                 .ok_or("vocabulary-cases")?,
         ),
     };
@@ -785,9 +825,9 @@ fn expressions_of(texts: &[String], allow: Allow) -> Result<Vec<Expr>, String> {
 
 /// A document's bytes, refusing an unreadable or over-large file.
 fn read_bytes(path: &Path) -> Result<Vec<u8>, (u8, Value)> {
-    let bytes = crate::transform_command::read_bounded(path, DOCUMENT_LIMIT)
+    let bytes = crate::transform_command::read_bounded(path, document_limit())
         .map_err(|error| super::io_failure(&error))?;
-    if crate::transform_command::over(&bytes, DOCUMENT_LIMIT) {
+    if crate::transform_command::over(&bytes, document_limit()) {
         return Err(refused("document-too-large"));
     }
     Ok(bytes)
@@ -954,15 +994,27 @@ fn checked(
     candidate: &[u8],
     subject: Option<&Subject>,
 ) -> Value {
+    checked_with_limit(stages, original, candidate, subject, door_max_tuples())
+}
+
+fn checked_with_limit(
+    stages: &mut Stages,
+    original: &[u8],
+    candidate: &[u8],
+    subject: Option<&Subject>,
+    max_tuples: u64,
+) -> Value {
+    // The default step limit of `transform check`; the caller chooses tuples.
+    // The existing receipt and exact replay remain authoritative.
     // The default limits of `transform check`, so the receipt is the one a
     // separate `transform check --receipt` writes for the same pair; the
     // door only starts checks on domains within its own tuple budget.
     let limits = crate::transform::Limits {
         steps: crate::transform::DEFAULT_STEP_LIMIT,
-        input_tuples: crate::transform::DEFAULT_MAX_INPUT_TUPLES,
+        input_tuples: max_tuples,
     };
     let size = import_program(original).map(|program| tuples(program.inputs()));
-    if !matches!(size, Ok(size) if size <= u128::from(DOOR_MAX_TUPLES)) {
+    if !matches!(size, Ok(size) if max_tuples > 0 && size <= u128::from(max_tuples)) {
         return json!({"verdict": "inconclusive", "reason": "domain over the door's check budget"});
     }
     let outcome = stages.run(false, || {
@@ -1130,7 +1182,7 @@ fn prepare_expressions(document: &Document, original: &Program) -> Prepared {
         vocab,
         document.parameters.clone(),
         spec.cases,
-        DOOR_MAX_TUPLES,
+        door_max_tuples(),
     )
     .ok();
     let detail =
@@ -1183,9 +1235,9 @@ fn prepare_sketch(
             vocab,
             document.parameters.clone(),
             spec.cases,
-            DOOR_MAX_TUPLES,
+            door_max_tuples(),
         )?;
-        let result = sketch::solve(&subject, &nodes, &sketch::Settings::default());
+        let result = sketch::solve(&subject, &nodes, &sketch_settings());
         Ok::<_, zeno_fcis_loop_doors::Refusal>((subject, result))
     });
     let (subject, result) = match solved {
@@ -1334,7 +1386,7 @@ fn sketch_json(subject: &Subject, result: &SketchResult) -> Value {
                 }))).collect::<Vec<_>>()}),
         };
     }
-    let settings = sketch::Settings::default();
+    let settings = sketch_settings();
     detail["search_bounds"] = json!({"synth_depth":settings.synth_depth,
         "max_assignments":settings.max_assignments,"max_work":settings.max_work,
         "candidate_values":sketch::MAX_CANDIDATES,"completion_combinations":sketch::MAX_COMBINATIONS});
@@ -1359,7 +1411,7 @@ fn begin(
     // Prepaid intake before any file is read, as for a JSON candidate: the
     // door document's own bound, twice for decoding, the provenance's when
     // given, and fixed overhead.
-    let intake = 2 * DOCUMENT_LIMIT
+    let intake = 2 * document_limit()
         + if provenance {
             2 * crate::loop_proposers::CONFIG_LIMIT
         } else {
@@ -1766,9 +1818,9 @@ fn relative(base: &Path, text: &str) -> Result<PathBuf, String> {
 }
 
 fn read_manifest(path: &Path) -> Result<Manifest, (u8, Value)> {
-    let bytes = crate::transform_command::read_bounded(path, DOCUMENT_LIMIT)
+    let bytes = crate::transform_command::read_bounded(path, document_limit())
         .map_err(|error| super::io_failure(&error))?;
-    if crate::transform_command::over(&bytes, DOCUMENT_LIMIT) {
+    if crate::transform_command::over(&bytes, document_limit()) {
         return Err(refused("manifest-too-large"));
     }
     let base = path.parent().unwrap_or_else(|| Path::new("."));
@@ -1850,15 +1902,15 @@ fn read_manifest(path: &Path) -> Result<Manifest, (u8, Value)> {
     let (family, vocabulary, listed) = parsed.map_err(|reason| refused(&reason))?;
     let mut instances = Vec::new();
     for (name, parameters, program, optimize, fit) in listed {
-        let program = crate::transform_command::read_bounded(&program, PROGRAM_LIMIT)
+        let program = crate::transform_command::read_bounded(&program, program_limit())
             .map_err(|error| super::io_failure(&error))?;
-        if crate::transform_command::over(&program, PROGRAM_LIMIT) {
+        if crate::transform_command::over(&program, program_limit()) {
             return Err(refused("program-too-large"));
         }
         let optimize_nodes = match optimize {
             None => None,
             Some(path) => {
-                let bytes = crate::transform_command::read_bounded(&path, PROGRAM_LIMIT)
+                let bytes = crate::transform_command::read_bounded(&path, program_limit())
                     .map_err(|error| super::io_failure(&error))?;
                 import_program(&bytes).ok().map(|p| p.nodes().len())
             }
@@ -1888,7 +1940,7 @@ fn instance_subject(manifest: &Manifest, instance: &Instance) -> Result<Subject,
         vocab,
         instance.parameters.clone(),
         manifest.vocabulary.cases,
-        DOOR_MAX_TUPLES,
+        door_max_tuples(),
     )
     .map_err(|refusal| refusal.0)
 }
@@ -1938,13 +1990,13 @@ fn judge_instances(
         let prepared = if holes {
             stages.run(true, || {
                 instance_subject(manifest, instance).map(|subject| {
-                    let prepared = family::prepare(outputs, &subject, &sketch::Settings::default());
+                    let prepared = family::prepare(outputs, &subject, &sketch_settings());
                     (subject, prepared)
                 })
             })
         } else {
             Ok(instance_subject(manifest, instance).map(|subject| {
-                let prepared = family::prepare(outputs, &subject, &sketch::Settings::default());
+                let prepared = family::prepare(outputs, &subject, &sketch_settings());
                 (subject, prepared)
             }))
         };
@@ -2174,8 +2226,8 @@ fn form_json(form: Option<&Form>) -> Value {
 fn evaluate_command(original: &Path, expressions: &Path, input: &[i128]) -> (u8, Value) {
     use zeno_fcis_loop_doors::expr::kind_of;
     use zeno_fcis_synthesis::finite::{Domain, Op};
-    let bytes = match crate::transform_command::read_bounded(original, PROGRAM_LIMIT) {
-        Ok(bytes) if !crate::transform_command::over(&bytes, PROGRAM_LIMIT) => bytes,
+    let bytes = match crate::transform_command::read_bounded(original, program_limit()) {
+        Ok(bytes) if !crate::transform_command::over(&bytes, program_limit()) => bytes,
         Ok(_) => return refused("program-too-large"),
         Err(error) => return super::io_failure(&error),
     };
@@ -2183,7 +2235,7 @@ fn evaluate_command(original: &Path, expressions: &Path, input: &[i128]) -> (u8,
         Ok(program) => program,
         Err(error) => return refused(&format!("original-not-admitted:{error:?}")),
     };
-    if tuples(original.inputs()) > u128::from(DOOR_MAX_TUPLES) {
+    if tuples(original.inputs()) > u128::from(door_max_tuples()) {
         return refused("domain-over-budget");
     }
     let document = match read_document(expressions) {
@@ -2307,8 +2359,8 @@ fn meaning_command(
     candidate: Option<&Path>,
 ) -> (u8, Value) {
     let started = Instant::now();
-    let read = |path: &Path| match crate::transform_command::read_bounded(path, PROGRAM_LIMIT) {
-        Ok(bytes) if crate::transform_command::over(&bytes, PROGRAM_LIMIT) => {
+    let read = |path: &Path| match crate::transform_command::read_bounded(path, program_limit()) {
+        Ok(bytes) if crate::transform_command::over(&bytes, program_limit()) => {
             Err(refused("program-too-large"))
         }
         Ok(bytes) => Ok(bytes),
@@ -2320,7 +2372,7 @@ fn meaning_command(
         Err(failure) => return failure,
     };
     let size = tuples(original_program.inputs());
-    if size > u128::from(DOOR_MAX_TUPLES) {
+    if size > u128::from(door_max_tuples()) {
         return doors_result(
             crate::BLOCKED,
             "meaning",
@@ -2469,7 +2521,7 @@ fn question_command(dir: &Path, answers: Option<&Path>) -> (u8, Value) {
                 core.project(),
                 core.rules_text(),
                 crate::contract::review::gaps::Options {
-                    max_tuples: judges::MAX_TUPLES,
+                    max_tuples: door_max_tuples(),
                     max_work: crate::contract::review::gaps::DEFAULT_MAX_WORK,
                     proposals: Some(&lines),
                     // The question reports only determination and the
@@ -2736,7 +2788,7 @@ fn transfer_command(from: &Path, to_instances: &Path) -> (u8, Value) {
                     &outputs,
                     &document.parameters,
                     &subject,
-                    &sketch::Settings::default(),
+                    &sketch_settings(),
                     &repair::Settings::default(),
                 );
                 (subject, result)
@@ -2944,6 +2996,99 @@ pub(crate) fn assessment_certificate(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn caller_limits_reach_large_documents_and_domains() {
+        use crate::loop_input_limits::{DEFAULT_FILE_BYTES, DEFAULT_TUPLES, InputLimits, Scope};
+        use zeno_fcis_synthesis::finite::{Domain, Op};
+        let count = DEFAULT_TUPLES + 1;
+        let domain = Domain::Int {
+            min: 0,
+            max: i128::from(count - 1),
+        };
+        let program =
+            Program::try_new(vec![domain], vec![domain], vec![Op::Input(0)], vec![0]).unwrap();
+        let scratch = std::env::temp_dir().join(format!(
+            "door-limits-{}-{}",
+            std::process::id(),
+            crate::TEMP_SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        std::fs::create_dir(&scratch).unwrap();
+        let original = scratch.join("original.zcve");
+        let expressions = scratch.join("expressions.json");
+        std::fs::write(&original, encode(&program).unwrap()).unwrap();
+        let mut document = json!({"schema":"zeno-fcis/loop-expressions/1",
+            "vocabulary":{"inputs":["x"]},"outputs":["x"]})
+        .to_string();
+        document.push_str(&" ".repeat(usize::try_from(DEFAULT_FILE_BYTES).unwrap()));
+        std::fs::write(&expressions, &document).unwrap();
+        assert!(read_document(&expressions).is_err());
+        assert_ne!(evaluate_command(&original, &expressions, &[0]).0, crate::OK);
+        {
+            let _scope = Scope::enter(InputLimits {
+                door_max_tuples: count,
+                door_document_bytes: u64::try_from(document.len()).unwrap(),
+                ..InputLimits::default()
+            })
+            .unwrap();
+            assert!(read_document(&expressions).is_ok());
+            let (code, report) =
+                evaluate_command(&original, &expressions, &[i128::from(count - 1)]);
+            assert_eq!(code, crate::OK, "{report}");
+            assert_eq!(report["detail"]["values"], json!([(count - 1).to_string()]));
+        }
+        assert!(read_document(&expressions).is_err());
+        std::fs::remove_dir_all(scratch).unwrap();
+    }
+
+    #[test]
+    #[ignore = "scale measurement; run through the shared heavy lock"]
+    fn measure_door_documents_and_inputs() {
+        use crate::loop_input_limits::{InputLimits, Scope};
+        use zeno_fcis_synthesis::finite::{Domain, Op};
+        let count: u64 = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();
+        let domain = Domain::Int {
+            min: 0,
+            max: i128::from(count - 1),
+        };
+        let program =
+            Program::try_new(vec![domain], vec![domain], vec![Op::Input(0)], vec![0]).unwrap();
+        let scratch =
+            std::env::temp_dir().join(format!("door-scale-{}-{count}", std::process::id()));
+        std::fs::create_dir(&scratch).unwrap();
+        let original = scratch.join("original.zcve");
+        let expressions = scratch.join("expressions.json");
+        std::fs::write(&original, encode(&program).unwrap()).unwrap();
+        let mut document = json!({"schema":"zeno-fcis/loop-expressions/1","vocabulary":{"inputs":["x"]},"outputs":["x"]}).to_string();
+        document.extend(std::iter::repeat_n(' ', count as usize - document.len()));
+        std::fs::write(&expressions, &document).unwrap();
+        let _scope = Scope::enter(InputLimits {
+            door_max_tuples: count,
+            door_document_bytes: count,
+            door_program_bytes: count,
+            auxiliary_file_bytes: std::num::NonZeroUsize::new(count as usize).unwrap(),
+            ..InputLimits::default()
+        })
+        .unwrap();
+        let began = std::time::Instant::now();
+        read_document(&expressions).unwrap();
+        let (exit, report) = evaluate_command(&original, &expressions, &[i128::from(count - 1)]);
+        assert_eq!(exit, crate::OK, "{report}");
+        assert_eq!(report["detail"]["values"], json!([(count - 1).to_string()]));
+        let door_seconds = began.elapsed().as_secs_f64();
+        let began = std::time::Instant::now();
+        let raw = crate::knowledge_evidence::read(
+            &expressions,
+            crate::loop_input_limits::auxiliary_bytes(),
+        )
+        .unwrap();
+        crate::contract::review::postconditions::strict_json(std::str::from_utf8(&raw).unwrap())
+            .unwrap();
+        println!(
+            "CAPS_MEASURE {{\"case\":\"door-and-auxiliary-documents\",\"inputs\":{count},\"bytes\":{count},\"door_seconds\":{door_seconds},\"auxiliary_seconds\":{}}}",
+            began.elapsed().as_secs_f64()
+        );
+    }
+
     use super::*;
 
     #[test]

@@ -24,6 +24,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("import-telemetry", help="import optional CLI observations, idempotent by line hash")
     p.add_argument("path")
+    from telemetry import DEFAULT_LINE_BYTES, line_limit
+    p.add_argument("--max-line-bytes", type=lambda value: line_limit(int(value)), default=DEFAULT_LINE_BYTES)
     sub.add_parser("loops", help="summarize consecutive actor and input-digest episodes")
 
     sub.add_parser("init", help="create the store if needed and print its dashboard")
@@ -213,7 +215,7 @@ def run(args) -> tuple[int, object]:
             return 0, c.events(args.after, args.kind, args.limit)
         if cmd == "import-telemetry":
             from telemetry import import_telemetry
-            return 0, import_telemetry(c, args.path)
+            return 0, import_telemetry(c, args.path, max_line_bytes=args.max_line_bytes)
         if cmd == "loops":
             from telemetry import loops
             return 0, loops(c)

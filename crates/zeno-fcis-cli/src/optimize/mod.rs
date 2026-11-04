@@ -242,6 +242,7 @@ pub(crate) struct Search {
     pub(crate) runs: Vec<Run>,
     pub(crate) plan: Plan,
     pub(crate) max_input_tuples: u64,
+    table_tuples: std::num::NonZeroU64,
 }
 
 impl Search {
@@ -516,6 +517,23 @@ pub(crate) fn optimize_plan(
     supplied: &[Vec<u8>],
     max_input_tuples: u64,
 ) -> Outcome {
+    optimize_plan_with_table_limit(
+        original,
+        plan,
+        supplied,
+        max_input_tuples,
+        std::num::NonZeroU64::new(signature::TABLE_TUPLES).expect("positive default table cost"),
+    )
+}
+
+/// Same independent acceptance path, with an explicit positive proposer table cost.
+pub(crate) fn optimize_plan_with_table_limit(
+    original: &[u8],
+    plan: &Plan,
+    supplied: &[Vec<u8>],
+    max_input_tuples: u64,
+    table_tuples: std::num::NonZeroU64,
+) -> Outcome {
     let program = match import_program(original) {
         Ok(program) => program,
         Err(error) => {
@@ -566,6 +584,7 @@ pub(crate) fn optimize_plan(
         plan: plan.clone(),
         supplied: Vec::new(),
         max_input_tuples,
+        table_tuples,
     };
     let judging = Judging {
         original,
@@ -660,7 +679,13 @@ fn run_strategy(
         fused_roots: (0, 0),
     };
     let caps = strategy.limits.caps();
-    let (mut egraph, roots) = match EGraph::from_program(judging.program, domain.clone(), caps) {
+    let (mut egraph, roots) = match EGraph::from_program_with_budget(
+        judging.program,
+        domain.clone(),
+        caps,
+        signature::Budget::new(signature::TABLE_WORK, signature::TABLE_BYTES)
+            .with_tuple_limit(search.table_tuples),
+    ) {
         Ok(built) => built,
         Err(AddError::Limit(limit)) => {
             run.stopped = Some(match limit {

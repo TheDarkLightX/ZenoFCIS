@@ -13,6 +13,7 @@ import re
 import loop_strategy_reference as TYPES
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "crates/zeno-fcis-loop-doors/examples/strategy-example.kb"
+DEFAULT_TEXT_BYTES = 65_536  # Legacy advisory parsing cost; callers may select a larger positive value.
 TOKEN = re.compile(r'\s*(?:([%][^\n]*)|("(?:[^"\\]|\\.)*")|(-?\d+)|([A-Z_][A-Za-z0-9_]*)|([a-z][a-z0-9_-]*)|(:-|!=|<=|>=|[(),.=<>]))', re.ASCII)
 
 
@@ -30,8 +31,10 @@ def compare(actual, expected):
     return actual == expected
 
 
-def parse(source):
-    if len(source.encode()) > 65536:
+def parse(source, max_bytes=DEFAULT_TEXT_BYTES):
+    if type(max_bytes) is not int or max_bytes < 1:
+        raise ValueError("text budget must be positive")
+    if len(source.encode()) > max_bytes:
         raise ValueError("text-budget")
     tokens, pos = [], 0
     while pos < len(source):
@@ -72,8 +75,8 @@ def parse(source):
 
 
 class Parser:
-    def __init__(self, source):
-        self.tokens, self.index = parse(source), 0
+    def __init__(self, source, max_bytes=DEFAULT_TEXT_BYTES):
+        self.tokens, self.index = parse(source, max_bytes), 0
 
     def peek(self, ahead=0):
         return self.tokens[self.index + ahead] if self.index + ahead < len(self.tokens) else ("eof", None)
@@ -144,9 +147,9 @@ def variables(terms):
 
 class KB:
     """Reference uses relation snapshots and finite assignment enumeration."""
-    def __init__(self, source, work=2_000_000, rows=8192):
+    def __init__(self, source, work=2_000_000, rows=8192, *, max_text_bytes=DEFAULT_TEXT_BYTES):
         self.used, self.limit, self.row_limit = 0, work, rows
-        facts, rules = Parser(source).program()
+        facts, rules = Parser(source, max_text_bytes).program()
         self.rules=rules
         self.proofs={f:{"fact":f,"rule":None,"premises":(),"absent":(),"comparisons":()} for f in facts}
         self.arities = {}
@@ -355,10 +358,10 @@ def plan(kb, have, want, max_steps=8, max_states=4096):
     raise ValueError("bounded-no-plan")
 
 
-def verify(source, operation, report, query=None, have=(), want=()):
+def verify(source, operation, report, query=None, have=(), want=(), *, max_text_bytes=DEFAULT_TEXT_BYTES):
     from usage_knowledge_reference import Usage,validation_inputs
     public=EXAMPLE.read_text()
-    usage=Usage([public] if source==public else [public,source],validations=validation_inputs(public))
+    usage=Usage([public] if source==public else [public,source],validations=validation_inputs(public), max_text_bytes=max_text_bytes)
     kb = usage.kb
     detail = report["detail"]
     assert compare(detail["derived_rows"], sum(map(len, kb.db.values()))), "derived-row-comparison"
@@ -399,6 +402,7 @@ def self_test():
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--source", type=Path, default=EXAMPLE)
+    parser.add_argument("--max-text-bytes", type=int, default=DEFAULT_TEXT_BYTES)
     parser.add_argument("--operation", choices=("query", "check", "plan"))
     parser.add_argument("--query")
     parser.add_argument("--have", default="")
@@ -413,12 +417,14 @@ def main():
     if args.self_test:
         self_test()
         return 0
-    source = args.source.read_bytes().decode("utf-8")
+    parse("", args.max_text_bytes)
+    with args.source.open("rb") as stream:
+        source = stream.read(args.max_text_bytes + 1).decode("utf-8")
     have, want = args.have.split(",") if args.have else [], args.want.split(",") if args.want else []
     if args.report:
-        verify(source, args.operation, json.loads(args.report.read_text()), args.query, have, want)
+        verify(source, args.operation, json.loads(args.report.read_text()), args.query, have, want, max_text_bytes=args.max_text_bytes)
         return 0
-    kb = KB(source)
+    kb = KB(source, max_text_bytes=args.max_text_bytes)
     result = (kb.query(args.query) if args.operation == "query"
               else check_code(kb) if args.operation == "check" else plan(kb, have, want))
     print(json.dumps(result, sort_keys=True))

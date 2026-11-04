@@ -10,6 +10,93 @@ use zeno_fcis_synthesis::finite::{Domain, Error, Op, Program};
 use zeno_fcis_value::{Value, zcve};
 
 const PLAN_PROFILE: &str = "zeno-fcis/completion-plan/1";
+// This fixture's canonical row uses 27 bytes and its header fewer than 128.
+// These are explicit measurement allowances, not decoder/profile ceilings.
+const MEASUREMENT_ROW_BYTES: u64 = 32;
+const MEASUREMENT_HEADER_BYTES: u64 = 128;
+
+fn large_identity_problem(count: u64) -> (Program, Program) {
+    let state = Domain::Int {
+        min: 0,
+        max: i128::from(count - 1),
+    };
+    (
+        Program::try_new(
+            vec![state],
+            vec![Domain::Bool, state],
+            vec![Op::Bool(true), Op::Input(0)],
+            vec![0, 1],
+        )
+        .unwrap(),
+        Program::try_new(
+            vec![state],
+            vec![Domain::Bool],
+            vec![Op::Bool(true)],
+            vec![0],
+        )
+        .unwrap(),
+    )
+}
+
+#[test]
+fn caller_transition_limit_crosses_the_default_without_truncating_states() {
+    let count = zeno_fcis_synthesis::finite::MAX_INPUTS + 1;
+    let (step, terminal) = large_identity_problem(count);
+    assert!(
+        CompletionProblem::try_new(step.clone(), terminal.clone(), CompletionLimits::default())
+            .is_err()
+    );
+    let limits = CompletionLimits {
+        max_transitions: count,
+        ..CompletionLimits::default()
+    };
+    let problem = CompletionProblem::try_new(step.clone(), terminal.clone(), limits).unwrap();
+    assert_eq!(problem.state_count(), count as usize);
+    let plan = find_completion(&problem).unwrap();
+    let verified = verify_completion(&problem, &plan).unwrap();
+    let bytes = verified.canonical_bytes().unwrap();
+    verify_completion_bytes(&problem, &bytes).unwrap();
+    assert!(
+        CompletionProblem::try_new(
+            step,
+            terminal,
+            CompletionLimits {
+                max_transitions: 0,
+                ..limits
+            }
+        )
+        .is_err()
+    );
+}
+
+#[test]
+#[ignore = "scale measurement; run through the shared heavy lock"]
+fn measure_completion_inputs() {
+    let count: u64 = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();
+    let (step, terminal) = large_identity_problem(count);
+    let began = std::time::Instant::now();
+    let problem = CompletionProblem::try_new(
+        step,
+        terminal,
+        CompletionLimits {
+            max_transitions: count,
+            max_policy_bytes: count
+                .checked_mul(MEASUREMENT_ROW_BYTES)
+                .and_then(|rows| rows.checked_add(MEASUREMENT_HEADER_BYTES))
+                .unwrap(),
+            ..CompletionLimits::default()
+        },
+    )
+    .unwrap();
+    let plan = find_completion(&problem).unwrap();
+    let verified = verify_completion(&problem, &plan).unwrap();
+    let bytes = verified.canonical_bytes().unwrap();
+    verify_completion_bytes(&problem, &bytes).unwrap();
+    println!(
+        "CAPS_MEASURE {{\"case\":\"completion\",\"inputs\":{count},\"seconds\":{}}}",
+        began.elapsed().as_secs_f64()
+    );
+}
 
 fn tuple(values: Vec<Value>) -> Value {
     Value::tuple(values).unwrap_or_else(|error| panic!("value fixture: {error}"))
@@ -371,15 +458,24 @@ fn complete_resource_reservations_reject_one_below_each_required_bound() {
         set(&mut limits, 0);
         let (step, terminal) = capacity_model(true);
         let error = CompletionProblem::try_new(step, terminal, limits).unwrap_err();
-        let CompletionError::Resource(Error::Budget {
-            resource: actual,
-            required,
-            ..
-        }) = error
-        else {
-            panic!("{error:?}")
+        let required = if resource == "transitions" {
+            assert_eq!(error, CompletionError::Invalid("limits"));
+            let (step, terminal) = capacity_model(true);
+            let baseline =
+                CompletionProblem::try_new(step, terminal, CompletionLimits::default()).unwrap();
+            baseline.state_count() as u64 * baseline.command_count() as u64
+        } else {
+            let CompletionError::Resource(Error::Budget {
+                resource: actual,
+                required,
+                ..
+            }) = error
+            else {
+                panic!("{error:?}")
+            };
+            assert_eq!(actual, resource);
+            required
         };
-        assert_eq!(actual, resource);
         set(&mut limits, required - 1);
         let (step, terminal) = capacity_model(true);
         assert!(CompletionProblem::try_new(step, terminal, limits).is_err());

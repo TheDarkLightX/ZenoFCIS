@@ -18,6 +18,49 @@
 //! otherwise decided by tables or by the conservative interval guard.
 
 use super::semantics::Kind;
+use std::num::NonZeroU64;
+
+#[cfg(test)]
+mod caps_sweep {
+    use super::*;
+    #[test]
+    fn caller_tuple_allowance_crosses_default_and_respects_work() {
+        let count = TABLE_TUPLES + 1;
+        assert!(
+            input(
+                0,
+                Kind::Int,
+                0,
+                &[count],
+                &mut Budget::new(TABLE_WORK, TABLE_BYTES)
+            )
+            .is_none()
+        );
+        let mut budget =
+            Budget::new(TABLE_WORK, TABLE_BYTES).with_tuple_limit(NonZeroU64::new(count).unwrap());
+        let table = input(0, Kind::Int, 0, &[count], &mut budget).unwrap();
+        assert_eq!(table.len(), count as usize);
+        assert_eq!(table.get(count as usize - 1), Some(i128::from(count - 1)));
+        let mut too_little =
+            Budget::new(count - 1, TABLE_BYTES).with_tuple_limit(NonZeroU64::new(count).unwrap());
+        assert!(input(0, Kind::Int, 0, &[count], &mut too_little).is_none());
+    }
+    #[test]
+    #[ignore = "scale measurement; run through the shared heavy lock"]
+    fn measure_signature_inputs() {
+        let count: u64 = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();
+        let mut budget =
+            Budget::new(TABLE_WORK, TABLE_BYTES).with_tuple_limit(NonZeroU64::new(count).unwrap());
+        let began = std::time::Instant::now();
+        let table = input(0, Kind::Int, 0, &[count], &mut budget).unwrap();
+        assert_eq!(table.len(), count as usize);
+        assert_eq!(table.get(count as usize - 1), Some(i128::from(count - 1)));
+        println!(
+            "CAPS_MEASURE {{\"case\":\"signature\",\"inputs\":{count},\"seconds\":{}}}",
+            began.elapsed().as_secs_f64()
+        );
+    }
+}
 
 /// Largest product of support domains, in tuples, for which a class keeps an
 /// exact table.
@@ -161,6 +204,7 @@ impl Table {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Budget {
     pub(crate) work_left: u64,
+    pub(crate) max_tuples: NonZeroU64,
     pub(crate) bytes_left: u64,
     /// Tuple evaluations spent so far.
     pub(crate) work_spent: u64,
@@ -172,10 +216,17 @@ impl Budget {
     pub(crate) fn new(work: u64, bytes: u64) -> Self {
         Self {
             work_left: work,
+            max_tuples: NonZeroU64::new(TABLE_TUPLES).expect("positive default table cost"),
             bytes_left: bytes,
             work_spent: 0,
             exhausted: false,
         }
+    }
+
+    /// Typed nonzero caller cost; exact tables still consume work and bytes.
+    pub(crate) fn with_tuple_limit(mut self, max_tuples: NonZeroU64) -> Self {
+        self.max_tuples = max_tuples;
+        self
     }
 
     fn spend(&mut self, work: u64) -> bool {
@@ -212,13 +263,13 @@ fn strides(support: &[u16], widths: &[u64]) -> Vec<u64> {
 }
 
 /// Product of the widths of `support`, when it is at most [`TABLE_TUPLES`].
-fn product(support: &[u16], widths: &[u64]) -> Option<u64> {
+fn product(support: &[u16], widths: &[u64], max_tuples: NonZeroU64) -> Option<u64> {
     support
         .iter()
         .try_fold(1_u64, |product, input| {
             product.checked_mul(widths[usize::from(*input)])
         })
-        .filter(|product| *product <= TABLE_TUPLES)
+        .filter(|product| *product <= max_tuples.get())
 }
 
 /// The table of an input with `width` values from `min`, or `None` when the
@@ -230,7 +281,7 @@ pub(crate) fn input(
     widths: &[u64],
     budget: &mut Budget,
 ) -> Option<Table> {
-    let len = product(&[position], widths)?;
+    let len = product(&[position], widths, budget.max_tuples)?;
     if !budget.spend(len) {
         return None;
     }
@@ -284,7 +335,7 @@ pub(crate) fn combine(
         .collect();
     support.sort_unstable();
     support.dedup();
-    let len = product(&support, widths)?;
+    let len = product(&support, widths, budget.max_tuples)?;
     // One pass to evaluate, then one per support position to minimize.
     if !budget.spend(len.saturating_mul(support.len() as u64 + 1)) {
         return None;

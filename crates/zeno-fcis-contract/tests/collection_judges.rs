@@ -5,6 +5,94 @@ const TOKENS: &str = include_str!("../../../examples/collections/token-balances/
 const RULES: &str = include_str!("../../../examples/collections/token-balances/v2/policy.json");
 const LIBRARY: &str = include_str!("../../../examples/collections/library/project.zeno");
 const LOANS: &str = include_str!("../../../examples/collections/library/v2/policy.json");
+
+fn counter(count: usize) -> (String, String) {
+    let project = include_str!("../../../examples/guide-counter/project.zeno")
+        .replace("0..=2", &format!("0..={}", count - 1))
+        .replace("<= 2", &format!("<= {}", count - 1));
+    let project = format!(
+        "{project}\ntype 111 key Key;\ntype 112 data Entry;\nfield 113 112 dummy 108;\nmap 114 100 entries 111 112 capacity 1;\n"
+    );
+    let rules = include_str!("../../../examples/guide-counter/v2/policy.json")
+        .replace("value == 2", &format!("value == {}", count - 1));
+    (project, rules)
+}
+#[test]
+fn caller_snapshot_costs_refuse_before_intake_and_preserve_complete_reachability() {
+    let (p, r) = counter(9);
+    let larger = judges::SnapshotLimits {
+        snapshots: 9,
+        bytes: 9 * 2048,
+    };
+    assert!(
+        judges::profile_with_snapshot_limits(
+            "",
+            "",
+            1,
+            Limits::default(),
+            judges::SnapshotLimits {
+                snapshots: 0,
+                ..larger
+            }
+        )
+        .is_err()
+    );
+    assert!(
+        judges::profile_with_snapshot_limits(
+            "",
+            "",
+            1,
+            Limits::default(),
+            judges::SnapshotLimits { bytes: 0, ..larger }
+        )
+        .is_err()
+    );
+    let small = judges::profile_with_snapshot_limits(
+        &p,
+        &r,
+        1,
+        Limits::default(),
+        judges::SnapshotLimits {
+            snapshots: 1,
+            ..larger
+        },
+    )
+    .unwrap();
+    assert_eq!(small.verdict(), Verdict::Unknown);
+    let complete =
+        judges::profile_with_snapshot_limits(&p, &r, 1, Limits::default(), larger).unwrap();
+    assert_eq!(
+        complete.verdict(),
+        Verdict::Checked,
+        "{}",
+        complete.packet()
+    );
+    assert_eq!(complete.packet()["states"]["reachable"], 9);
+}
+#[test]
+#[ignore = "scale measurement; run through the shared heavy lock"]
+fn measure_snapshot_items() {
+    let count: usize = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();
+    let (p, r) = counter(count);
+    let began = std::time::Instant::now();
+    let result = judges::profile_with_snapshot_limits(
+        &p,
+        &r,
+        1,
+        Limits::default(),
+        judges::SnapshotLimits {
+            snapshots: count,
+            bytes: count * 2048,
+        },
+    )
+    .unwrap();
+    assert_eq!(result.verdict(), Verdict::Checked, "{}", result.packet());
+    assert_eq!(result.packet()["states"]["reachable"], count as u64);
+    println!(
+        "CAPS_MEASURE {{\"case\":\"snapshots\",\"items\":{count},\"seconds\":{}}}",
+        began.elapsed().as_secs_f64()
+    );
+}
 fn key(n: u8) -> String {
     format!("{n:064x}")
 }

@@ -84,7 +84,7 @@ class GraphPluginTests(unittest.TestCase):
     def test_immutable_states_no_input_mutation(self):
         case = {'n': 3, 'edges': [[0, 2], [2, 0]], 'queries': [[2, 0]]}
         m = g.Meter()
-        raw = g._validate(case, m)
+        raw = g._validate(case, m, g.DEFAULT_LIMITS)
         graph = g._adjacency(raw, m)
         quotient = g._condense(graph, m)
         case['edges'][0][0] = 1
@@ -98,7 +98,7 @@ class GraphPluginTests(unittest.TestCase):
         maps = []
         for candidate in (edges, list(reversed(edges)), edges + edges):
             m = g.Meter()
-            graph = g._adjacency(g._validate({'n': 4, 'edges': candidate, 'queries': []}, m), m)
+            graph = g._adjacency(g._validate({'n': 4, 'edges': candidate, 'queries': []}, m, g.DEFAULT_LIMITS), m)
             maps.append(g._condense(graph, m).original_to_component)
         self.assertEqual(maps, [(0, 1, 1, 0)] * 3)
 
@@ -127,7 +127,7 @@ class GraphPluginTests(unittest.TestCase):
     def test_negative_control_original_vertex_identity_refuted(self):
         case = {'n': 3, 'edges': [[0, 1], [1, 0]], 'queries': [[1, 0]]}
         m = g.Meter()
-        graph = g._adjacency(g._validate(case, m), m)
+        graph = g._adjacency(g._validate(case, m, g.DEFAULT_LIMITS), m)
         quotient = g._condense(graph, m)
         # Both stale endpoint numbers are in bounds, so a bounds check is insufficient.
         wrong = replace(quotient, queries=graph.queries)

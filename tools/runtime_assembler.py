@@ -8,6 +8,7 @@ import argparse
 import hashlib
 import json
 import os
+import runpy
 from pathlib import Path
 import shutil
 import subprocess
@@ -19,7 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 FORMAT = "zeno-fcis/app-assembly/1"
 PROFILE = "task-status-sqlite-local-test/1"
 CAPABILITIES = ["authenticated-loopback", "single-sqlite-store", "local-deduplicating-receiver"]
-MAX_JSON = 65536
+_INTAKE = runpy.run_path(str(ROOT / "tools/runtime-assembly/launch.py"))
+MAX_JSON = _INTAKE["DEFAULT_METADATA_BYTES"]
 MAX_FILE = 128 * 1024 * 1024
 CONTRACT_FILES = ["project.zeno", "v2/policy.json", "v2/schema.zcve", "v2/policy.zcve", "src/v2_contract.rs", "ui.json", "tests/decision-examples.txt", "tests/decision-scenarios.txt"]
 
@@ -75,6 +77,8 @@ def plain(path):
 
 
 def read(path, maximum=MAX_FILE):
+    if type(maximum) is not int or maximum < 1:
+        refuse("AssemblyByteBudget")
     path = plain(path)
     with path.open("rb") as stream:
         data = stream.read(maximum + 1)
@@ -104,8 +108,9 @@ def pairs(items):
     return result
 
 
-def decode(path):
-    return json.loads(read(path, MAX_JSON), object_pairs_hook=pairs,
+def decode(path, max_bytes=None):
+    maximum = _INTAKE["metadata_limit"](os.environ, max_bytes)
+    return json.loads(read(path, maximum), object_pairs_hook=pairs,
                       parse_constant=lambda _: refuse("AssemblyNonfiniteNumber"))
 
 

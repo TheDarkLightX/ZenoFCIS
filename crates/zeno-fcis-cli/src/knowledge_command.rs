@@ -174,7 +174,7 @@ pub(crate) fn checkout(path: &Path) -> bool {
     })
 }
 pub(crate) fn load(paths: &[PathBuf]) -> Result<Loaded, Value> {
-    load_with_limits(paths, K::Limits::default())
+    load_with_limits(paths, crate::loop_input_limits::knowledge_limits())
 }
 pub(crate) fn load_with_limits(paths: &[PathBuf], limits: K::Limits) -> Result<Loaded, Value> {
     load_with_checker(paths, limits, None)
@@ -221,10 +221,13 @@ fn load_with_checker(
             if !metadata.is_file() || metadata.file_type().is_symlink() {
                 return Err(fail("kb-path-must-be-regular-file"));
             }
-            let data = crate::transform_command::read_bounded(&resolved, 65_536)
-                .map_err(|_| fail("kb-read"))?;
+            let data = crate::transform_command::read_bounded(
+                &resolved,
+                crate::loop_input_limits::auxiliary_bytes(),
+            )
+            .map_err(|_| fail("kb-read"))?;
             bytes = bytes.saturating_add(data.len());
-            if bytes > 65_536 {
+            if bytes > crate::loop_input_limits::auxiliary_size() {
                 return Err(fail("kb-text-budget"));
             }
             loaded
@@ -293,8 +296,11 @@ fn load_with_checker(
                 if checkout(&knowledge) {
                     return Err(fail("kb-path-must-be-outside-checkout"));
                 }
-                let content =
-                    crate::knowledge_evidence::bound_input(root, &layer.knowledge, 65_536)?;
+                let content = crate::knowledge_evidence::bound_input(
+                    root,
+                    &layer.knowledge,
+                    crate::loop_input_limits::auxiliary_bytes(),
+                )?;
                 for validation in layer.validations {
                     validation_files += 1;
                     if validation_files > 32 {
@@ -312,7 +318,7 @@ fn load_with_checker(
                     }
                 }
                 bytes = bytes.saturating_add(content.len());
-                if bytes > 65_536 {
+                if bytes > crate::loop_input_limits::auxiliary_size() {
                     return Err(fail("kb-text-budget"));
                 }
                 String::from_utf8(content).map_err(|_| fail("kb-utf8"))?
@@ -548,9 +554,13 @@ fn invoke_with_identity(
         Err(e) => return (1, e),
     };
     let started = std::time::Instant::now();
-    let loaded = match paths(given)
-        .and_then(|p| load_with_checker(&p, K::Limits::default(), Some(&checker)))
-    {
+    let loaded = match paths(given).and_then(|p| {
+        load_with_checker(
+            &p,
+            crate::loop_input_limits::knowledge_limits(),
+            Some(&checker),
+        )
+    }) {
         Ok(l) => l,
         Err(e) => {
             return (
@@ -601,7 +611,11 @@ fn invoke_with_identity(
         Operation::Replay { .. } => return (1, fail("kb-replay-routing")),
         _ => return (1, fail("kb-assessment-routing")),
     };
-    let result = run(&loaded, &request, K::Limits::default());
+    let result = run(
+        &loaded,
+        &request,
+        crate::loop_input_limits::knowledge_limits(),
+    );
     if started.elapsed() >= CHECK_WINDOW {
         return (
             2,

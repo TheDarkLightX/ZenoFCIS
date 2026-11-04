@@ -454,6 +454,72 @@ fn explicit_payload_map_cap_refuses_without_partial_admission_or_writes() {
     });
 }
 
+fn payload_cost(count: u64, test_default: bool) -> f64 {
+    let mut seconds = 0.0;
+    with_versions(|v1, v2| {
+        let change = SchemaChange::PayloadType {
+            max: i128::from(count - 1),
+        };
+        with_schema_change(v1, change, |old| {
+            with_schema_change(v2, change, |new| {
+                let fields = declared();
+                let payment = [Target {
+                    id: 145,
+                    source: Source::Field(145),
+                }];
+                let payloads = [migration::Payload {
+                    channel: 300,
+                    fields: &payment,
+                }];
+                let before = ok(authority::bind(old));
+                let after = ok(authority::bind(new));
+                let migration = Migration { fields: &fields };
+                if test_default {
+                    assert!(
+                        migration::simulate_with_payloads(
+                            old, &before, new, &after, &migration, &payloads
+                        )
+                        .is_err()
+                    );
+                }
+                let limits = migration::PayloadLimits {
+                    tuples: std::num::NonZeroU64::new(count).unwrap(),
+                    bytes: std::num::NonZeroUsize::new(256 * count as usize).unwrap(),
+                };
+                let began = std::time::Instant::now();
+                ok(migration::simulate_with_payload_limits(
+                    old, &before, new, &after, &migration, &payloads, limits,
+                ));
+                seconds = began.elapsed().as_secs_f64();
+                if test_default {
+                    let mut small = limits;
+                    small.tuples = std::num::NonZeroU64::new(count - 1).unwrap();
+                    assert!(
+                        migration::simulate_with_payload_limits(
+                            old, &before, new, &after, &migration, &payloads, small
+                        )
+                        .is_err()
+                    );
+                }
+            })
+        });
+    });
+    seconds
+}
+
+#[test]
+fn caller_payload_tuple_allowance_crosses_the_default_with_full_admission() {
+    payload_cost(migration::MAX_PAYLOAD_TUPLES + 1, true);
+}
+
+#[test]
+#[ignore = "scale measurement; run through the shared heavy lock"]
+fn measure_payload_inputs() {
+    let count: u64 = std::env::var("CAPS_SWEEP_COUNT").unwrap().parse().unwrap();
+    let seconds = payload_cost(count, false);
+    println!("CAPS_MEASURE {{\"case\":\"payload\",\"inputs\":{count},\"seconds\":{seconds}}}");
+}
+
 /// The migration the application declares, as the shell takes it.
 fn declared() -> Vec<Target<'static>> {
     let Some((1, Some(fields))) = migrated::STATE_STEPS.first().copied() else {

@@ -484,7 +484,7 @@ pub(crate) fn bound(root: &Path, file: &FileRef, max: u64) -> Result<Vec<u8>, &'
     Ok(bytes)
 }
 pub(crate) fn load(path: &Path) -> Result<(Layer, String), &'static str> {
-    let data = read(path, 65_536)?;
+    let data = read(path, crate::loop_input_limits::auxiliary_bytes())?;
     let d: Descriptor = serde_json::from_slice(&data).map_err(|_| "kb-layer-schema")?;
     if d.schema != "zeno-fcis/kb-layer/2" {
         return Err("kb-layer-schema");
@@ -628,7 +628,7 @@ fn commit_inner(
     let lock = opts.open(lock_path).map_err(|_| "kb-lock")?;
     lock.try_lock().map_err(|_| "kb-layer-locked")?;
     let old = if path.exists() {
-        Some(read(path, 65_536)?)
+        Some(read(path, crate::loop_input_limits::auxiliary_bytes())?)
     } else {
         None
     };
@@ -690,7 +690,7 @@ fn commit_inner(
             directory.sync_all().map_err(|_| "kb-rollback-sync")?;
             return Err(reason);
         }
-        let actual = read(path, 65_536)?;
+        let actual = read(path, crate::loop_input_limits::auxiliary_bytes())?;
         if actual != descriptor {
             return Err("kb-post-swap-binding");
         }
@@ -910,6 +910,15 @@ mod tests {
     }
     #[test]
     fn atomic_failure_preserves_complete_layer() {
+        // This fixture executes a debug test image; choose its actual byte cost.
+        let image_bytes = std::fs::metadata(std::env::current_exe().unwrap())
+            .unwrap()
+            .len();
+        let selected = crate::loop_input_limits::InputLimits {
+            checker_executable_bytes: std::num::NonZeroU64::new(image_bytes).unwrap(),
+            ..crate::loop_input_limits::current()
+        };
+        let _scope = crate::loop_input_limits::Scope::enter(selected).unwrap();
         let root = std::env::temp_dir().join(format!("kb-atomic-{}", std::process::id()));
         let _ = std::fs::create_dir(&root);
         #[cfg(unix)]
@@ -923,14 +932,14 @@ mod tests {
         let old = Layer::default();
         let sha = commit(&p, None, &old)
             .unwrap_or_else(|error| panic!("knowledge fixture failed: {error:?}"));
-        let before =
-            read(&p, 65_536).unwrap_or_else(|error| panic!("knowledge fixture failed: {error:?}"));
+        let before = read(&p, crate::loop_input_limits::auxiliary_bytes())
+            .unwrap_or_else(|error| panic!("knowledge fixture failed: {error:?}"));
         for fault in [Fault::Data, Fault::Descriptor, Fault::Swap] {
             let mut next = old.clone();
             next.generation = 1;
             assert!(commit_inner(&p, Some(&sha), &next, fault).is_err());
             assert_eq!(
-                read(&p, 65_536)
+                read(&p, crate::loop_input_limits::auxiliary_bytes())
                     .unwrap_or_else(|error| panic!("knowledge fixture failed: {error:?}")),
                 before
             );

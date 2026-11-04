@@ -56,7 +56,7 @@ fn execute(given: &[PathBuf], op: Operation) -> Result<Value, &'static str> {
             Ok(json!({"status":"created","authority":"none","path":out,"sha256":sha}))
         }
         Operation::Migrate { source, out } => {
-            let data = S::read(&source, 65_536)?;
+            let data = S::read(&source, crate::loop_input_limits::auxiliary_bytes())?;
             let v: Value = serde_json::from_slice(&data).map_err(|_| "kb-layer-schema")?;
             if v["schema"] != "zeno-fcis/kb-layer/1" {
                 return Err("kb-layer-schema");
@@ -66,7 +66,7 @@ fn execute(given: &[PathBuf], op: Operation) -> Result<Value, &'static str> {
             let legacy = crate::knowledge_evidence::bound_input(
                 source.parent().ok_or("kb-parent")?,
                 &input,
-                65_536,
+                crate::loop_input_limits::auxiliary_bytes(),
             )
             .map_err(|_| "kb-migration-input")?;
             let layer = Layer {
@@ -191,8 +191,11 @@ fn execute(given: &[PathBuf], op: Operation) -> Result<Value, &'static str> {
                             .collect()
                     };
                     let notes = if let Some(file) = annotations {
-                        serde_json::from_slice::<Vec<Annotation>>(&S::read(&file, 65_536)?)
-                            .map_err(|_| "kb-review-annotation")?
+                        serde_json::from_slice::<Vec<Annotation>>(&S::read(
+                            &file,
+                            crate::loop_input_limits::auxiliary_bytes(),
+                        )?)
+                        .map_err(|_| "kb-review-annotation")?
                     } else {
                         vec![]
                     };

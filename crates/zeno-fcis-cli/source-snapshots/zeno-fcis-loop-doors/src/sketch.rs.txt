@@ -62,6 +62,9 @@ use crate::{Refusal, Result};
 mod targets;
 pub use targets::{TargetProblem, TargetResult, propose_targets};
 
+/// Default enumerated case constants; an advisory preparation cost, not a format width.
+pub const DEFAULT_MAX_CASE_CONSTANTS: usize = 1 << 16;
+
 /// How an output with several holes is searched.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Search {
@@ -82,6 +85,8 @@ pub struct Settings {
     /// Most evaluation work for one sketch, counted as tuples times
     /// expression nodes per evaluation or derivation.
     pub max_work: u64,
+    /// Positive maximum default constants taken from case ordinals.
+    pub max_case_constants: usize,
     /// Depth for expression holes.
     pub synth_depth: u32,
     /// Sample size for the filter.
@@ -98,6 +103,7 @@ impl Default for Settings {
             search: Search::Meanings,
             max_assignments: 20_000,
             max_work: 50_000_000,
+            max_case_constants: DEFAULT_MAX_CASE_CONSTANTS,
             synth_depth: 4,
             sample: 512,
             seed: 0,
@@ -312,14 +318,28 @@ pub fn default_candidates(
     kind: Kind,
     sketch_constants: &BTreeSet<i128>,
 ) -> Vec<i128> {
+    default_candidates_with_limit(subject, kind, sketch_constants, DEFAULT_MAX_CASE_CONSTANTS)
+        .expect("positive default case cost")
+}
+
+/// Same advisory constant candidates under a positive caller-selected case cost.
+pub fn default_candidates_with_limit(
+    subject: &Subject,
+    kind: Kind,
+    sketch_constants: &BTreeSet<i128>,
+    max_cases: usize,
+) -> Result<Vec<i128>> {
+    if max_cases == 0 {
+        return Err(Refusal::new("case constant limit must be positive"));
+    }
     if kind == Kind::Bool {
-        return vec![0, 1];
+        return Ok(vec![0, 1]);
     }
     let mut found: BTreeSet<i128> = [-1, 0, 1, 2].into_iter().collect();
     found.extend(sketch_constants.iter().copied());
     found.extend(subject.original_constants());
     if let Some(cases) = subject.cases {
-        found.extend(0..cases.clamp(0, 1 << 16));
+        found.extend(0..cases.clamp(0, i128::try_from(max_cases).unwrap_or(i128::MAX)));
     }
     for domain in subject.vocab.inputs().iter().chain(subject.vocab.outputs()) {
         if Kind::of(*domain) == Some(Kind::Int) && domain_size(*domain) <= 1 << 20 {
@@ -371,7 +391,7 @@ pub fn default_candidates(
             .filter(|v| !found.contains(v))
             .take(16),
     );
-    base
+    Ok(base)
 }
 
 /// Borrowed invocation inputs shared by original-based and explicit-target search.
@@ -620,13 +640,14 @@ impl Solver<'_> {
             Hole::Const(None) => match compared.get(k) {
                 Some((lo, hi)) => (nearest_zero(*lo..=*hi), true, false),
                 None => (
-                    default_candidates(
+                    default_candidates_with_limit(
                         self.subject
                             .original
                             .ok_or_else(|| Refusal::new("target-unbounded-hole"))?,
                         kinds.get(k).copied().unwrap_or(Kind::Int),
                         sketch_constants,
-                    ),
+                        self.settings.max_case_constants,
+                    )?,
                     false,
                     false,
                 ),
@@ -1359,6 +1380,9 @@ pub fn solve(subject: &Subject, outputs: &[Expr], settings: &Settings) -> Sketch
 }
 
 fn solve_inner(subject: &Subject, outputs: &[Expr], settings: &Settings) -> Result<SketchResult> {
+    if settings.max_case_constants == 0 {
+        return Err(Refusal::new("case constant limit must be positive"));
+    }
     if outputs.len() != subject.vocab.outputs().len() {
         return Err(Refusal::new("output-count"));
     }
