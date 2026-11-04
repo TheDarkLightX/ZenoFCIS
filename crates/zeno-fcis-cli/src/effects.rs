@@ -222,16 +222,21 @@ effects! { crate::synth::completion::Command {
 
 effects! { crate::transform_command::Command {
     leaves {
+        "discover" => Self::Discover { .. } => declared((
+            &["development-programs"], &["macro-artifact-directory"], false, None,
+        ));
         "check" => Self::Check { .. } => declared((
                 &[
                     "original-program",
                     "candidate-program",
+                    "optional-macro-package",
                     "optional-tools-manifest",
                     "optional-toolchain-files",
                     "optional-caller-cpu-limits",
                 ],
                 &[
                     "optional-equivalence-receipt",
+                    "optional-macro-receipt",
                     "optional-symbolic-receipt",
                     "optional-query-directory",
                     "temporary-files",
@@ -245,6 +250,7 @@ effects! { crate::transform_command::Command {
                     "equivalence-receipt",
                     "original-program",
                     "candidate-program",
+                    "optional-macro-package",
                 ],
                 &[],
                 false,

@@ -477,7 +477,7 @@ pub(crate) fn check(
             "package_sha256":sha256_hex(bytes),"original_sha256":sha256_hex(original),"expanded_sha256":sha256_hex(checked.bytes()),
             "identities":identities,"entry_sha256":sha256_hex(canonical_json(definition).as_bytes()),"definition":definition,
             "bounds":{"body_steps":e.body.len(),"template_values":e.body.len(),"witness_input_steps":e.parameters.len(),
-                "witness_evaluator_values":e.body.len()+e.parameters.len(),"external_writes":0},
+                "witness_evaluator_values":e.body.len()+e.parameters.len(),"witness_evaluator_outputs":e.results.len(),"external_writes":0},
             "witnesses":witnesses.iter().map(|w|json!({"input":values_json(&w.input),"output":values_json(&w.output),"steps":w.steps})).collect::<Vec<_>>() }));
     }
     let receipt = if let Some(i) = selected_entry {
@@ -489,6 +489,7 @@ pub(crate) fn check(
             "expanded_sha256":sha256_hex(checked.bytes()),"package":parsed.value,"entries":entries,
             "bounds":{"expanded_nodes":checked.program().nodes().len(),"encoded_bytes":checked.bytes().len(),
                 "surface_nodes":parsed.package.surface.len(),"port_map_slots":parsed.package.surface.len()*MAX_PORTS,
+                "range_map_slots":parsed.package.surface.len()*MAX_PORTS,"source_map_records":checked.mapping().len(),
                 "template_map_slots":MAX_PORTS+MAX_BODY,"evaluator_values":checked.program().nodes().len(),
                 "evaluator_outputs":checked.program().outputs().len(),"steps":checked.program().nodes().len(),"external_writes":0},
             "source_mapping":checked.mapping().iter().map(|s|json!({"surface":s.surface,"entry":s.entry,"body":s.body})).collect::<Vec<_>>(),
