@@ -1,0 +1,236 @@
+{
+  "schema": "zal.finite-macro-view/1",
+  "interpretation": "zal/finite-macro-display/1",
+  "entry_digest": "2bbff429222dd64765110af6f815eb9669e23cbd971f481691a0a5d079da09a2",
+  "receipt_digest": "9347dde76d8c07aefc47300bee9632e535a1ddbe6a1b590a5794fdc8bb7da7cc",
+  "reading": "Compare a and b for equality, negate that result, then conjoin guard with it. Entry 2bbff429222dd64765110af6f815eb9669e23cbd971f481691a0a5d079da09a2; arguments [[12,0],[6,0],[2,0]].",
+  "arguments": [
+    [
+      12,
+      0
+    ],
+    [
+      6,
+      0
+    ],
+    [
+      2,
+      0
+    ]
+  ],
+  "abstraction": {
+    "schema": "zal.abstraction/1",
+    "id": "guarded-inequality",
+    "title": "guarded-inequality",
+    "purpose": "Read and bind an exact ordered representation macro.",
+    "story": "Compare a and b for equality, negate that result, then conjoin guard with it. Entry 2bbff429222dd64765110af6f815eb9669e23cbd971f481691a0a5d079da09a2; arguments [[12,0],[6,0],[2,0]].",
+    "discussion": {
+      "schema": "zal.discussion/1",
+      "title": "guarded-inequality",
+      "context": {
+        "schema": "zal.context/1",
+        "grammar": {
+          "schema": "zal.grammar/1",
+          "id": "zal/finite-macro-display/1",
+          "version": 1,
+          "kind": "term",
+          "root": "Call",
+          "constructors": {
+            "Call": {
+              "result": "Call",
+              "fields": {
+                "entry_digest": "str",
+                "arguments": "str"
+              },
+              "children": []
+            }
+          }
+        },
+        "model": {
+          "schema": "zal.model/1",
+          "grammar": {
+            "id": "zal/finite-macro-display/1",
+            "version": 1
+          },
+          "kind": "term",
+          "body": {
+            "tag": "Call",
+            "fields": {
+              "entry_digest": "2bbff429222dd64765110af6f815eb9669e23cbd971f481691a0a5d079da09a2",
+              "arguments": "[[12,0],[6,0],[2,0]]"
+            },
+            "children": []
+          }
+        },
+        "semantics": {
+          "profile": "zal/finite-macro-display/1",
+          "parameters": {
+            "definition": {
+              "body": [
+                [
+                  "Eq",
+                  0,
+                  1
+                ],
+                [
+                  "Not",
+                  3
+                ],
+                [
+                  "And",
+                  2,
+                  4
+                ]
+              ],
+              "bounds": {
+                "steps": 3,
+                "template_locals": 3
+              },
+              "checker": "zeno-fcis/exact-macro-check/1",
+              "expander": "zeno-fcis/ordered-macro-expander/1",
+              "frame": {
+                "effects": [],
+                "private_locals": [],
+                "writes": []
+              },
+              "name": "guarded-inequality",
+              "parameters": [
+                {
+                  "kind": "Int",
+                  "max": "170141183460469231731687303715884105727",
+                  "min": "-170141183460469231731687303715884105728"
+                },
+                {
+                  "kind": "Int",
+                  "max": "170141183460469231731687303715884105727",
+                  "min": "-170141183460469231731687303715884105728"
+                },
+                {
+                  "kind": "Bool"
+                }
+              ],
+              "precondition": "parameter-domains",
+              "profile": "zeno-fcis/finite-i128/1",
+              "results": [
+                {
+                  "kind": "Bool"
+                }
+              ],
+              "roots": [
+                2
+              ],
+              "source_spans": [
+                {
+                  "end": 16,
+                  "original_sha256": "f78ddf1c98ba366a7a318fb5856da2128f73cef3a3c69f50791a5d62a84753d8",
+                  "start": 13
+                },
+                {
+                  "end": 40,
+                  "original_sha256": "f78ddf1c98ba366a7a318fb5856da2128f73cef3a3c69f50791a5d62a84753d8",
+                  "start": 37
+                },
+                {
+                  "end": 16,
+                  "original_sha256": "fce7bba2814fff2206c6a0a630e1e09b19373a5cb99696aa8720e6f74026f840",
+                  "start": 13
+                },
+                {
+                  "end": 41,
+                  "original_sha256": "fce7bba2814fff2206c6a0a630e1e09b19373a5cb99696aa8720e6f74026f840",
+                  "start": 38
+                },
+                {
+                  "end": 13,
+                  "original_sha256": "188c3cbff92ebb2917e8b06a21712d4e3af7fc5aff6ae221c1a05973256a8868",
+                  "start": 10
+                }
+              ],
+              "witnesses": [
+                [
+                  "0",
+                  "0",
+                  "0"
+                ]
+              ]
+            },
+            "receipt_sha256": "9347dde76d8c07aefc47300bee9632e535a1ddbe6a1b590a5794fdc8bb7da7cc"
+          },
+          "description": "Digest and port binding only. Native transform check/replay establishes exact expansion."
+        },
+        "assumptions": [
+          "The receipt is supplied evidence; this display has not replayed it.",
+          "The complete definition and its precondition are bound by the entry digest."
+        ],
+        "observation": {
+          "id": "exact-call-binding",
+          "description": "Display identity, ordered body and argument ports.",
+          "keeps": [
+            "entry_digest",
+            "arguments"
+          ],
+          "omits": [
+            "execution",
+            "equivalence_verdict"
+          ]
+        }
+      },
+      "context_digest": "45eedbf705be65d60304ce44abfd1a8f294f46b54ecbe8d201d40957bb308465",
+      "notation": {
+        "schema": "zal.notation/1",
+        "id": "zal/generic/fe7a7b54895a",
+        "version": 1,
+        "grammar": {
+          "id": "zal/finite-macro-display/1",
+          "version": 1
+        },
+        "layout": "tree",
+        "glyphs": {
+          "Call": {
+            "primitives": [
+              {
+                "kind": "rect",
+                "x": 8,
+                "y": 20,
+                "width": 84,
+                "height": 60,
+                "stroke": "ink",
+                "fill": "paper"
+              }
+            ],
+            "label": "{_tag}: {entry_digest}, {arguments}",
+            "anchors": {}
+          }
+        },
+        "description": "Generic structural view. Semantic interpretation is supplied separately."
+      },
+      "notes": [],
+      "acknowledgements": [],
+      "reasoning": [],
+      "presentation": {
+        "folded": []
+      }
+    },
+    "requirements": [
+      {
+        "id": "binding",
+        "statement": "The reading parses to this digest and these ports.",
+        "anchors": [
+          "root"
+        ]
+      }
+    ],
+    "open_questions": [],
+    "aliases": [],
+    "tags": [
+      "finite-macro",
+      "display"
+    ],
+    "laws": [],
+    "examples": [],
+    "dependencies": []
+  },
+  "evidence_status": "supplied; replay with transform replay --macro-package",
+  "authority": "none",
+  "example_package": "program-00.macro.json"
+}

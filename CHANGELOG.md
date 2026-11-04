@@ -6,6 +6,13 @@ embedded in ZenoFCIS values.
 
 ## Unreleased: 2.8.0 development
 
+- Checked representation macros expand to the exact original canonical program through
+  `transform check/replay --macro-package`. Bounded discovery supplies three ordered entries.
+  On the sixteen development programs, surface nodes plus definitions fell from 504 to 444;
+  all 2,128 tuples matched at every budget through 108,420 comparisons. The ten invalid
+  controls and receipt mutations were refused, and 100,000 generated packages completed
+  without a panic or partial checked result. The ZAL adapter displays and binds entry digests;
+  it does not decide equivalence. The example library includes originals, packages and receipts.
 - Machine-code `statesearch` proves that nothing cheaper exists by exhausting machine states on examples instead
   of instruction strings (profile-2 palettes that read no flag), and races as a fourth method; its exhausted record
   at the best cost is a `state` proof that `portfolio-replay` re-establishes by exploring again. It settled the x86
