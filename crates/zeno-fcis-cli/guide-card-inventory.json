@@ -283,7 +283,7 @@
       "commands": [
         "purity"
       ],
-      "sha256": "a6a11e15063bd3e4d28d0565b1dfdd7cbe6fb377505f0312cb9ba65791378ecd"
+      "sha256": "c850aeb6f2d43b81588c8812ccac259940b0ac4dbad5eeb344a7ad5321328282"
     },
     {
       "name": "synth",

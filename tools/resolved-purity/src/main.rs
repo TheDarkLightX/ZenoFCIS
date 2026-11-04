@@ -1,5 +1,14 @@
 //! Focused entry to the actual CLI resolved-use checker.
 
+#[path = "../../../crates/zeno-fcis-cli/src/binding/source.rs"]
+#[allow(dead_code)]
+pub(crate) mod binding_source;
+#[path = "../../../crates/zeno-fcis-cli/src/build_tree.rs"]
+mod build_tree;
+mod binding {
+    pub(crate) use crate::binding_source as source;
+}
+
 #[path = "../../../crates/zeno-fcis-cli/src/purity.rs"]
 mod purity;
 

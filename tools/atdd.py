@@ -1115,7 +1115,8 @@ SCENARIOS: dict[str, AcceptanceScenario] = {
     ),
     "generated-application": AcceptanceScenario(
         "Run an authored application through durable authorization",
-        (("python3", "tools/test_generated_application.py"),
+        (("python3", "tools/check_generated_purity.py"),
+         ("python3", "tools/test_generated_application.py"),
          ("python3", "tools/check_generated_application.py")),
     ),
     "composed-program": AcceptanceScenario(
