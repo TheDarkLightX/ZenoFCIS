@@ -121,9 +121,14 @@ export function presentationView(app, data, options={}) {
         const receive=quoted&&{...quoted,value:amountText(field(declared.fieldByCommand[c.command]),quoted.value)};
         // The consequence sentence uses only the command, its exact inputs and the core's preview.
         const pay=rows.find(r=>r.role==='amount-in'),least=rows.find(r=>r.role==='min-out');
-        const consequence=receive&&pay?`${c.label}: you pay ${pay.value} and you receive about ${receive.value} ${receive.unit}${least?`, with a minimum of ${least.value}`:''}.`
+        let consequence=receive&&pay?`${c.label}: you pay ${pay.value} and you receive about ${receive.value} ${receive.unit}${least?`, with a minimum of ${least.value}`:''}.`
           :receive?`${c.label}: you receive about ${receive.value} ${receive.unit}${rows.length?`, for ${rows.map(r=>`${r.label.toLowerCase()} ${r.value}`).join(' and ')}`:''}.`
           :c.changes.length?`${c.label}: ${c.changes.map(x=>`${x.label} becomes ${x.after}`).join('; ')}.`:`${c.label}: no state changes are visible in this preview.`;
+        for(const d of c.deliveries??[]){
+          const label=app.deliveryLabels?.[d.channel];
+          const payload=d.payload.map(f=>{const m=label?.payload?.[f.field];return `${m?.label??`Field ${f.field}`} ${f.value}${m?.unit?` ${m.unit}`:''}`;}).join(', ');
+          consequence+=` Send ${d.ordinal}: ${label?.label??`channel ${d.channel}`} to ${d.destination}: ${payload} (key ${d.idempotency}).`;
+        }
         nodes[path]={open:true,heading:`Check and confirm: ${c.label}`,consequence,changes:c.changes,request:[{label:'Command',value:c.label},...rows.map(({label,value})=>({label,value}))],who,
           quote:receive?[{label:receive.label,value:`${receive.value} ${receive.unit}`}]:[],
           revision:c.revision,complete:c.fields.map(f=>({label:f.label,muted:!f.used&&f.part==='command',value:f.part==='state'?`${f.value} (now)`:f.part==='command'&&!f.used?`${f.value} (not used by ${c.label})`:f.part==='command'?shown(f):f.value})),

@@ -1,0 +1,78 @@
+{
+  "format": "zal/app-binding/1",
+  "model_revision": "239f054270e921ed1cc0f568aed9a7184fdfc9a90e793ba823f6141dd502dab7",
+  "observations": [
+    {
+      "name": "authorized",
+      "kind": "fact",
+      "source": "server-context",
+      "role": "authorization",
+      "label": "Desk permission",
+      "unit": "unitless"
+    },
+    {
+      "name": "amount",
+      "kind": "input",
+      "source": "command",
+      "role": "intent",
+      "label": "Amount",
+      "unit": "cents"
+    }
+  ],
+  "ui": {
+    "title": "Refund desk",
+    "action": {
+      "label": "Action",
+      "unit": "unitless"
+    },
+    "control": {
+      "label": "Request state",
+      "unit": "unitless"
+    },
+    "variables": {
+      "paid": {
+        "label": "Paid",
+        "unit": "cents"
+      }
+    },
+    "states": {
+      "approved": "Approved",
+      "draft": "Draft",
+      "requested": "Requested"
+    },
+    "events": {
+      "approve": {
+        "label": "Approve",
+        "consequential": true
+      },
+      "reset": {
+        "label": "Reset",
+        "consequential": true
+      }
+    },
+    "reasons": {
+      "not_enabled": "This action is not available.",
+      "denied": "Desk permission is required."
+    },
+    "channels": {
+      "payment": {
+        "label": "Refund payment",
+        "fields": {
+          "amount": {
+            "label": "Amount",
+            "unit": "cents"
+          }
+        }
+      },
+      "audit": {
+        "label": "Audit record",
+        "fields": {
+          "previous": {
+            "label": "Previously paid",
+            "unit": "cents"
+          }
+        }
+      }
+    }
+  }
+}

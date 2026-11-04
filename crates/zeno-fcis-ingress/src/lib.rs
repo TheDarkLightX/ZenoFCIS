@@ -90,6 +90,10 @@ pub enum Refusal {
 
 /// Shell endpoint. It may acquire and commit; decisions remain with Authority.
 pub trait Endpoint {
+    /// Authenticated read-only page, bound to the request's expected revision.
+    fn page(&mut self, _request: &Command) -> Result<Vec<u8>, Refusal> {
+        Err(Refusal::Malformed)
+    }
     /// Authenticated application view. This supplies reporting data, never authority.
     fn snapshot(&mut self, _principal: Hash32) -> Result<Vec<u8>, Refusal> {
         Err(Refusal::Malformed)

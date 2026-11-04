@@ -1,10 +1,12 @@
 # From a ZAL model to a complete application: assessment and bridge design
 
-Status: design only, with an assessment of checkout `3f18f9f2` for gap rows
-F27-05 and F27-06 in the [2.7 gap register](../FACTORY_GAPS_27.md). The
-assessment describes what exists. Nothing in the design is implemented. The
-design records what a qualified bridge must prove, assume and refuse before a
-release can claim it.
+The assessment below records checkout `3f18f9f2`; the design remains a broader
+target for F27-05 and F27-06 in the [gap register](../FACTORY_GAPS_27.md).
+A subsequent additive implementation now admits a finite symbolic effect
+subset and an inert source-bound plan. See the current [app effect profile](../../integrations/zal/APP_PROFILE.md#explicit-finite-effects-and-plan-review)
+and [refund example](../../examples/zal-apps/refund/README.md). The broader
+controlled-English, typed-effect and human acceptance workflow obligations
+below are not all implemented.
 
 The route table also records additive adapters present in this checkout.
 Quoted command observations retain their original source pin.
@@ -22,8 +24,8 @@ things.
 3. **A confirmation step.** Before a person commits an approval, the application
    should say which messages that approval will send.
 
-Today the first wish holds for models without messages. The second and third
-have no route.
+At the assessment revision, only the first wish had a route, for models
+without messages. The implementation linked above adds the bounded effect route.
 
 ## Assessment
 

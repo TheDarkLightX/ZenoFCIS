@@ -11,6 +11,13 @@ pub(crate) fn scaffold(
     source: Option<&Path>,
     scratch: Option<&Path>,
 ) -> u8 {
+    let contract = if contract.is_file()
+        && contract.file_name().is_some_and(|name| name == "project.zeno")
+    {
+        contract.parent().unwrap_or(contract)
+    } else {
+        contract
+    };
     // Collection applications use the same checked producer and a plain form.
     // Their original key inputs are not the finite scalar UI's class inputs.
     if let Ok(inputs) = crate::contract_files::Inputs::read(contract)
@@ -18,6 +25,10 @@ pub(crate) fn scaffold(
             .and_then(|p| zeno_fcis_spec::elaborate_project(p, Default::default()))
         && !spec.collections().maps().is_empty()
     {
+        if contract.join("shell.json").exists() {
+            eprintln!("shell selection for collection applications is not qualified");
+            return INVALID;
+        }
         return crate::contract_files::scaffold(dir, contract, source);
     }
     let binding = match binding::bind(
@@ -37,6 +48,18 @@ pub(crate) fn scaffold(
         (
             "tools/zenoui.py",
             include_str!("../source-snapshots/repository/tools/zenoui.py.txt"),
+        ),
+        (
+            "tools/shell_factory.py",
+            include_str!("../source-snapshots/repository/tools/shell_factory.py.txt"),
+        ),
+        (
+            "tools/check_shell_backend.py",
+            include_str!("../source-snapshots/repository/tools/check_shell_backend.py.txt"),
+        ),
+        (
+            "test-data/shell-factory/sqlite.json",
+            include_str!("../source-snapshots/repository/test-data/shell-factory/sqlite.json.txt"),
         ),
     ] {
         let Ok(actual) = std::fs::read(binding.tree.join(relative)) else {

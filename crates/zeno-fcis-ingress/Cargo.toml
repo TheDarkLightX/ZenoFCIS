@@ -1,6 +1,6 @@
 [package]
 name = "zeno-fcis-ingress"
-description = "Bounded authenticated HTTP ingress for shell-effects SQLite applications"
+description = "Bounded authenticated HTTP ingress for shell-effects applications"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -17,7 +17,7 @@ http-body-util = "=0.1.5"
 tokio = { version = "=1.53.3", default-features = false, features = ["rt", "net", "time"] }
 zeno-fcis-codec = { version = "=2.7.0", path = "../zeno-fcis-codec" }
 zeno-fcis-shell = { version = "=2.7.0", path = "../zeno-fcis-shell" }
-zeno-fcis-shell-sqlite = { version = "=2.7.0", path = "../zeno-fcis-shell-sqlite" }
+zeno-fcis-authority = { version = "=2.7.0", path = "../zeno-fcis-authority" }
 zeno-fcis-synthesis = { version = "=2.7.0", path = "../zeno-fcis-synthesis" }
 
 [dev-dependencies]

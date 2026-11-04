@@ -107,7 +107,7 @@ function lanes(fields) {
 }
 export function describe(raw, meta) {
   const tableProfile=meta?.format==='zenoui/metadata/3',rich=meta?.format==='zenoui/metadata/2'||tableProfile;
-  exact(meta,rich?optional(meta,['format','title','action','fields','variants','commands','reasons',...(tableProfile?['tables']:[])],['archetype','requirements']):['format','title','action','fields','variants','commands','reasons'],'Metadata');
+  exact(meta,rich?optional(meta,['format','title','action','fields','variants','commands','reasons',...(tableProfile?['tables']:[])],['archetype','requirements','deliveryLabels']):optional(meta,['format','title','action','fields','variants','commands','reasons'],['deliveryLabels']),'Metadata');
   if (!['zenoui/metadata/1','zenoui/metadata/2','zenoui/metadata/3'].includes(meta.format)) throw Error('UiMetadataVersion');
   if (rich && !Object.hasOwn(meta,'requirements')) throw Error('UiInvalidMetadata');
   // Only requirements/2 separates server-supplied context from editable forms.
@@ -175,6 +175,16 @@ export function describe(raw, meta) {
   const relevant=Object.fromEntries(commands.map(c=>[c.id,s?s.relevant[c.id]:inputs]));
   const app={format:tableProfile?'zenoui/app-description/3':'zenoui/app-description/2',title:meta.title,action:action.index,fields,commands,reasons,domain:raw.domain,enablement:raw.enablement.table,
     archetype,lanes:archetype==='lanes'?groups:[],relevant,situation:s?.situation??null,possible:s?.possible??null,bounded:!!s?.bounded,layout:REGIONS.map((id,slot)=>({id,slot}))};
+  if(Object.hasOwn(meta,'deliveryLabels')){
+    if(!Array.isArray(raw.channels))throw Error('UiMissingNativeChannels');
+    exact(meta.deliveryLabels,raw.channels.map(c=>c.id),'DeliveryChannels');
+    for(const channel of raw.channels){
+      const label=meta.deliveryLabels[channel.id];exact(label,['label','payload'],'DeliveryLabel');text(label.label,'UiMissingDeliveryLabel');
+      exact(label.payload,channel.fields,'DeliveryFields');
+      for(const field of channel.fields){exact(label.payload[field],['label','unit'],'DeliveryField');text(label.payload[field].label,'UiMissingDeliveryLabel');text(label.payload[field].unit,'UiMissingDeliveryUnit');}
+    }
+    app.deliveryLabels=structuredClone(meta.deliveryLabels);
+  }
   if(tableProfile)Object.assign(app,{nativeTables:structuredClone(raw.nativeTables),tables});
   // The UI synthesizer searches the component grammar for every app: ui.json may state the
   // requirements (metadata/2); otherwise they follow conservatively from the descriptor.

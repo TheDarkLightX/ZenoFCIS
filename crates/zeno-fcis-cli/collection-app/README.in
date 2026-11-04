@@ -103,3 +103,30 @@ prior-art search pending. No priority claim is made for this integration.
 Decisions are checked by the existing Authority. Storage, authentication and
 transport retain their separate trust boundaries. The included HTTP tests use
 local byte streams and do not establish a deployed service guarantee.
+
+## Revision-bound collection pages
+
+`POST /page` uses the ordinary authenticated command envelope and its expected
+revision. Its JSON body has exactly `map`, `items`, `bytes`, and `cursor` (null
+for the first page). The item and byte budgets are required caller inputs;
+zero, overflow, a record that cannot fit, or an encoded response exceeding the
+byte budget refuses. The response includes `revision`, `map`, original `key`
+and encoded `record` pairs in ascending key order, and `next` (null at the end).
+A page is read in one SQLite transaction. Concatenation is valid only at that
+revision. Cursors bind the persistent store instance, revision, map and last
+key with HMAC-SHA256. The 109-byte cursor width is defined by format/1, not an
+inventory limit. Cursors survive reopen of the same database; a cloned database
+shares its identity and must be treated as the same store instance.
+
+The browser's Browse records form requires explicit budgets. Use key copies
+an original key into the command field you select and keeps the page revision.
+A later write makes that preview/command stale. Refresh the first page to start
+a new browse. An uncertain command retains its original request for retry.
+Page data is reporting data; Authority and commit guards still decide writes.
+
+Qualification: `tools/check_collection_pages.py --cli PATH --out NEW_DIRECTORY`
+from the bound source, with an explicit `CARGO_TARGET_DIR` and the host heavy
+lock. It runs emitted HTTP/restart journeys and compiled page omission,
+stale-revision and row-substitution controls. `node tools/test_collection_page_form.mjs`
+checks the emitted browser script in a small DOM fixture. These checks do not
+cover live TCP, browser layout, external tampering or arbitrary queries.

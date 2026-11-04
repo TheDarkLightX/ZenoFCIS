@@ -139,3 +139,43 @@ UI, runtime or browser is separately qualified. The `/2` finite model and this
 adapter do not delimit general ZAL. Unsupported profiles, unresolved model
 obligations, out-of-range inputs and unrepresentable features must refuse rather
 than be silently dropped.
+
+## Explicit finite effects and plan review
+
+`run.py effect-app` is the additive `zal/app-effects/1` adapter. The legacy
+adapter above still emits empty outboxes. The maintained [refund desk
+example](../../examples/zal-apps/refund/README.md) shows the separate binding
+revision, channel labels and units, symbolic sends, and `--plan` review.
+
+The first executable subset has constant ASCII destinations, bounded integer
+payloads evaluated from the original pre-state, ordered sends on accepting
+rules, nonnegative i128 idempotency ordinals and standalone send-count comparisons with
+constants. Policy/2 reads JSON integers as i128, even though native delivery
+identities can hold u128. Unsupported syntax, post-state reads, sends on rejects, undeclared
+fields and failed full-domain requirements refuse before file emission.
+Channels occupy schema IDs 600 through 699, payload roots 700 through 799,
+and delivery laws 800 through 990; these disjoint allocations explain the
+100-channel and 191-law limits. Payload field/type pairs start at 1000 and
+must fit the schema's u16 IDs. Existing finite-fsm/2 budgets still apply.
+
+The adapter interprets deliveries separately from policy emission. Its generated
+Authority test compares class, reason, successor, payloads, order, channel,
+idempotency and destinations for every admitted tuple. Native provenance
+retains `zal-effect-plan.json` only when its hash, source and revision agree.
+The plan contains guards, terms, concrete witnesses and state/event pairs
+that never send. It has no acceptance or execution authority.
+
+Native and Wasm previews expose ordered delivery details. The UI shows the
+actual destination, payload labels/units, ordinal and key. Changing that preview
+invalidates confirmation. Dispatch compares a fresh server preview with the
+reviewed packet before sending the command. This is still advisory client
+consent; the server independently evaluates the command and authenticates its
+context, and receivers must deduplicate the original delivery IDs.
+
+`tools/check_effectful_zal_app.py` qualifies the 144-tuple example through the
+normal factory, generated HTTP/SQLite journeys and compiled production
+mutations. It includes failed/unknown delivery, restart before ACK and local
+receiver deduplication. Controlled-English effect syntax, other payload types,
+compound or temporal send requirements, profile 3 and integration of plan
+review with the human model-acceptance workflow remain open. A local receiver
+and finite correspondence do not establish external settlement.

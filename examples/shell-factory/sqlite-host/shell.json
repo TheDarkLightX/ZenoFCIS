@@ -1,0 +1,7 @@
+{
+  "format": "zal/shell/1",
+  "terminal": "sqlite",
+  "layers": [],
+  "configuration": {"open": "exclusive", "transport": "host", "time": "host"},
+  "effects": "effects.zal"
+}

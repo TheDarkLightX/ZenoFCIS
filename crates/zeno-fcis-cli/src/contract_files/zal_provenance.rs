@@ -148,11 +148,35 @@ pub(super) fn capture(
     let ui =
         ui.ok_or_else(|| invalid("ui.json", "declared app provenance needs its captured UI"))?;
     pin(&mapping, "ui_sha256", ui, "ui.json")?;
-    Ok(FILES
+    let mut retained: Vec<_> = FILES
         .into_iter()
         .zip(raw)
         .map(|(name, bytes)| (format!("provenance/zal/{name}"), bytes))
-        .collect())
+        .collect();
+    if mapping.get("effects").is_some() || optional(dir, "zal-effect-plan.json")?.is_some() {
+        if mapping["effects"] != "zal/app-effects/1" {
+            return Err(invalid(MAP, "unsupported effect plan"));
+        }
+        let bytes = required(
+            "zal-effect-plan.json",
+            optional(dir, "zal-effect-plan.json")?,
+        )?;
+        pin(
+            &mapping,
+            "effect_plan_sha256",
+            &bytes,
+            "zal-effect-plan.json",
+        )?;
+        let plan = json(&bytes, "zal-effect-plan.json")?;
+        if plan["format"] != "zal/effect-plan/1"
+            || plan.get("revision").and_then(Value::as_str) != revision
+            || plan["source_sha256"] != mapping["source_sha256"]
+        {
+            return Err(invalid(MAP, "effect plan source or revision differs"));
+        }
+        retained.push(("provenance/zal/zal-effect-plan.json".into(), bytes));
+    }
+    Ok(retained)
 }
 
 #[cfg(test)]

@@ -47,6 +47,13 @@ const unclocked=(app,input)=>Array.isArray(input)?input.map((v,i)=>app.fields[i]
 export function validReply(app, input, reply) {
   if(!reply||!same(unclocked(app,reply.input),unclocked(app,input))||reply.checked!=='1'||reply.total!=='1'||!['Accept','Reject','CommittedFailure','Refused'].includes(reply.class)) return false;
   if(!Array.isArray(reply.post))return false;
+  if(app.deliveryLabels && !Array.isArray(reply.outbox))return false;
+  if(reply.outbox!==undefined){
+    if(!Array.isArray(reply.outbox)||(['Reject','Refused'].includes(reply.class)&&reply.outbox.length))return false;
+    for(const d of reply.outbox){
+      if(!d||!unsigned(d.ordinal)||!unsigned(d.channel)||typeof d.destination!=='string'||typeof d.idempotency!=='string'||!Array.isArray(d.payload)||d.payload.some(f=>!unsigned(f.field)||typeof f.value!=='string'))return false;
+    }
+  }
   if(reply.class==='Accept' && reply.reason!==null)return false;
   if(['Reject','CommittedFailure'].includes(reply.class) && !app.reasons.some(r=>r.id===reply.reason))return false;
   if(reply.class==='Refused' && reply.reason!==null)return false;
@@ -138,19 +145,20 @@ export function step(before,event) {
       if(!s.app.commands.some(c=>c.id===id)||!same(event.binding,quote?quoteBinding(s,id):binding(s,id))||s.active)return {state:before,intents:[]};
       if(!validReply(s.app,event.binding.input,event.reply))throw Error('UiInvalidCoreReply');
       if(quote && s.quotes[id])return {state:before,intents:[]};
+      if(!quote&&s.review?.command===id&&!same(s.reviewReply,event.reply)){s.review=null;s.reviewReply=null;s.consent=null;}
       (quote?s.quotes:s.previews)[id]={binding:clone(event.binding),reply:clone(event.reply)};if(s.phase==='idle')s.message='Choose a command to review.';break;
     }
     case 'Review':
       if(!enabled(s,event.command))return {state:before,intents:[]};
-      s.review=binding(s,event.command);s.reviewProjections=project(s,event.command);s.consent=null;break;
+      s.review=binding(s,event.command);s.reviewReply=clone(s.previews[event.command].reply);s.reviewProjections=project(s,event.command);s.consent=null;break;
     case 'Confirm':
-      if(!s.review||!enabled(s,s.review.command)||!same(s.review,binding(s,s.review.command)))return {state:before,intents:[]};
-      s.consent=clone(s.review);break;
+      if(!s.review||!enabled(s,s.review.command)||!same(s.review,binding(s,s.review.command))||!same(s.reviewReply,s.previews[s.review.command].reply))return {state:before,intents:[]};
+      s.consent={...clone(s.review),preview:clone(s.reviewReply)};break;
     case 'Dispatch': {
       const id=event.command,c=s.app.commands.find(c=>c.id===id);
-      if(!c||!enabled(s,id)||(c.consequential && (!s.consent||!same(s.consent,binding(s,id)))))return {state:before,intents:[]};
+      if(!c||!enabled(s,id)||((c.consequential||s.previews[id].reply.outbox?.length) && (!s.consent||!same(s.consent,{...binding(s,id),preview:s.previews[id].reply}))))return {state:before,intents:[]};
       s.active=binding(s,id);s.consent=null;s.review=null;s.reviewProjections=null;s.phase='running';s.message='The core is checking the confirmed request.';s.evidence={checked:'0',total:'1'};s.delivery='unknown';
-      intents=[{kind:'dispatch',binding:clone(s.active)}];break;
+      intents=[{kind:'dispatch',binding:clone(s.active),preview:clone(s.previews[id].reply)}];break;
     }
     case 'Result':
       if(!s.active||!same(event.binding,s.active)||event.binding.revision!==s.revision)return {state:before,intents:[]};
@@ -196,7 +204,7 @@ export function view(s) {
     state:s.app.fields.filter(f=>f.source==='state').flatMap((f,i)=>s.values[i]===null?[]:[{label:f.label,type:f.type_name,unit:f.unit,value:display(f,s.values[i]),index:f.index,role:f.role,raw:s.values[i]}]),
     actions:actions.map(a=>({...a,primary:a.id===primary})),context,
     drafts:Object.fromEntries(Object.entries(s.drafts).map(([id,values])=>[id,values.map((value,i)=>s.contextLocked&&s.app.fields[i].clock?null:clone(value))])),principal:s.principal,
-    confirmation:s.review?{command:reviewed.id,label:reviewed.label,principal:s.review.principal,revision:s.review.revision,contract:s.review.contract,changes:changes(s,reviewed.id),projections:clone(s.reviewProjections??[]),quoteInputs:quoteInputs(s),
+    confirmation:s.review?{command:reviewed.id,label:reviewed.label,principal:s.review.principal,revision:s.review.revision,contract:s.review.contract,deliveries:clone(s.reviewReply?.outbox??[]),changes:changes(s,reviewed.id),projections:clone(s.reviewProjections??[]),quoteInputs:quoteInputs(s),
       fields:s.review.shown.flatMap((f,i)=>f.value===null||(s.contextLocked&&s.app.fields[i].clock)?[]:[{path:s.app.fields[i].path,index:i,label:f.label,type:f.type,value:display(s.app.fields[i],f.value),raw:f.value,part:i===s.app.action?'action':s.app.fields[i].source,
         used:s.app.fields[i].source==='context'||s.app.relevant[reviewed.id].includes(i)}])}:null,
     ledger:clone(s.ledger),delivery:s.delivery,pendingAtSignIn:clone(s.pendingAtSignIn)});

@@ -65,6 +65,7 @@ export class DurableTransport {
       let reply=prepared.reply,delivery;
       if(data.kind==='dispatch'){
         if(reply.class!=='Accept'||!validReply(this.bundle.description,b.input,reply))throw Error('Core no longer accepts the confirmed request.');
+        if((data.preview&&canonical(data.preview)!==canonical(reply))||(!data.preview&&reply.outbox?.length))throw Error('Delivery preview changed; review again.');
         const key=hex(this.random(new Uint8Array(32))),body=envelope(b.contract,key,b.revision,unhex(prepared.command));
         // Persist before sending. Storage failure prevents the send.
         this.storage.setItem(pendingKey,JSON.stringify({contract:b.contract,principal:b.principal,binding:b,body:hex(body)}));

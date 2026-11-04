@@ -48,3 +48,22 @@ two maps. Prior-art search pending; no novelty claim is made.
 
 **Scope.** The mathematical argument and its runtime premises are stated in
 the collections reference. Small replay checks alone do not prove all sizes.
+
+## Browse dynamic records
+
+The generated app includes `POST /page` and a Browse records form. Choose a
+map and supply positive item and byte budgets. Each response preserves original
+keys and encoded records in ascending key order. Its opaque continuation binds
+the store instance, revision, map and last key. A write between pages refuses
+the old continuation. Selecting a key copies it into the chosen command field
+and retains the page revision, so a stale selection cannot silently act on a
+newer snapshot. All configured principals can read the declared maps; this
+profile does not infer per-record view permissions.
+
+Run `tools/check_collection_pages.py --cli PATH --out NEW_DIRECTORY` under the
+host heavy lock with an owned target. It checks the generated authenticated
+HTTP/SQLite path, sorted page concatenation, restart and selected-key staleness,
+with compiled repeated-key, stale-revision and row-substitution controls.
+`node tools/test_collection_page_form.mjs` checks the actual browser script's
+key selection and refusal state. Records currently appear in canonical encoded
+form; typed presentation, filters and joins remain future work.

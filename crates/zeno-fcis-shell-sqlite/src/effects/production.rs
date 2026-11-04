@@ -467,8 +467,13 @@ impl<'a, 'p, T: Transport, C: Time> Production<'a, 'p, T, C> {
     }
 
     fn reopen(&mut self) -> Result<Snapshot, Error> {
+        // open_bound fully replays history. Keep ordinary reopen's checkpoint,
+        // but under exclusive ownership do not write it through a new
+        // connection: our retained monitor would see that as an external write.
         let mut shell = self.open_bound()?;
-        shell.audit()?;
+        if self.exclusive.is_none() {
+            shell.audit()?;
+        }
         let head = snapshot(&shell.snapshot()?);
         if self.external_change() {
             self.invalidated = true;
@@ -655,6 +660,10 @@ pub fn implementation_source() -> Hash32 {
             include_bytes!("../../source-snapshots/zeno-fcis-shell/src/lib.rs.txt"),
         ),
         ("effects.rs", include_bytes!("../effects.rs")),
+        (
+            "authority/shell_backend.rs",
+            zeno_fcis_authority::shell_backend::SOURCE,
+        ),
         ("v2.rs", include_bytes!("../v2.rs")),
         ("v2/behaviour.rs", include_bytes!("../v2/behaviour.rs")),
         ("v2/compact.rs", include_bytes!("../v2/compact.rs")),

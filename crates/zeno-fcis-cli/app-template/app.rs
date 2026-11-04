@@ -86,9 +86,11 @@ fn decision(
         context,
     });
     let Ok(candidate) = report.result() else {
-        return Ok(
-            json!({"input":strings(&input),"class":"Refused","reason":null,"post":[],"checked":"1","total":"1"}),
-        );
+        let mut reply = json!({"input":strings(&input),"class":"Refused","reason":null,"post":[],"checked":"1","total":"1"});
+        if !authority.descriptor().channels.is_empty() {
+            reply["outbox"] = json!([]);
+        }
+        return Ok(reply);
     };
     let post = if candidate.class() == c::Class::Reject {
         Vec::new()
@@ -106,9 +108,11 @@ fn decision(
             })
             .collect::<Result<Vec<_>, _>>()?
     };
-    Ok(
-        json!({"input":strings(&input),"class":format!("{:?}",candidate.class()),"reason":candidate.reason().map(|v|v.to_string()),"post":strings(&post),"checked":"1","total":"1"}),
-    )
+    let mut reply = json!({"input":strings(&input),"class":format!("{:?}",candidate.class()),"reason":candidate.reason().map(|v|v.to_string()),"post":strings(&post),"checked":"1","total":"1"});
+    if !authority.descriptor().channels.is_empty() {
+        reply["outbox"] = json!(delivery_preview(candidate).ok_or(Refusal::Binding)?);
+    }
+    Ok(reply)
 }
 /// The server clock: one context field the server sets at admission, counted
 /// in days or minutes since a UTC epoch date, within the field's declared range.
@@ -216,6 +220,25 @@ impl ServerClock {
         }
         Ok(time)
     }
+}
+
+fn delivery_text(atom: c::Atom<'_>) -> Option<String> {
+    match atom {
+        c::Atom::Text(bytes) => std::str::from_utf8(bytes).ok().map(str::to_owned),
+        c::Atom::Bool(value) => Some(u8::from(value).to_string()),
+        c::Atom::I128(value) => Some(value.to_string()),
+        c::Atom::U128(value) => Some(value.to_string()),
+        c::Atom::Enum { variant, .. } | c::Atom::Sum { variant, .. } => Some(variant.to_string()),
+        c::Atom::Bytes(bytes) => Some(bytes.iter().map(|b| format!("{b:02x}")).collect()),
+        _ => None,
+    }
+}
+fn delivery_preview(candidate: &c::Candidate<'_>) -> Option<Vec<Value>> {
+    candidate.outbox().iter().map(|d|Some(json!({
+        "ordinal":d.ordinal.to_string(),"channel":d.channel.to_string(),
+        "destination":delivery_text(d.destination)?,"idempotency":delivery_text(d.idempotency)?,
+        "payload":d.payload.iter().map(|f|Some(json!({"field":f.id.to_string(),"value":delivery_text(f.value)?}))).collect::<Option<Vec<_>>>()?
+    }))).collect()
 }
 
 fn context_numbers(authority: &Authority<'_>, context: &[u8]) -> Result<Vec<i128>, Refusal> {
