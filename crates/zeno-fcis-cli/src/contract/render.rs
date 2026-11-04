@@ -4,7 +4,7 @@
 use std::fmt::Write as _;
 
 use super::ContractError;
-use super::declarations::{Form, Leaf, Source};
+use super::declarations::{Form, Leaf, PayloadValue, Source};
 use super::expr::Rounding;
 use super::graph::{Atom, LawOp, Observation, ScalarOp};
 use super::layout::{Syntax, assignment, statement};
@@ -336,13 +336,16 @@ pub(super) fn source(
                 _ => &[],
             };
             variants.iter().filter_map(move |variant| {
-                variant.singleton_payload.map(|(payload, value)| {
-                    Syntax::tuple(vec![
+                variant.singleton_payload.and_then(|(payload, value)| {
+                    let PayloadValue::Signed(value) = value else {
+                        return None;
+                    };
+                    Some(Syntax::tuple(vec![
                         Syntax::literal(owner),
                         Syntax::literal(variant.id),
                         Syntax::literal(payload),
                         Syntax::literal(value),
-                    ])
+                    ]))
                 })
             })
         })
@@ -355,6 +358,37 @@ pub(super) fn source(
             ),
             "pub const SINGLETON_PAYLOADS: &[(u32, u16, u32, i128)] =",
             &Syntax::slice(payloads),
+        )?;
+    }
+    let unsigned_payloads: Vec<_> = declarations
+        .types
+        .iter()
+        .flat_map(|(owner, declared)| {
+            let variants = match &declared.form {
+                Form::Sum(variants) => variants.as_slice(),
+                _ => &[],
+            };
+            variants.iter().filter_map(move |variant| {
+                let (payload, PayloadValue::Unsigned(value)) = variant.singleton_payload? else {
+                    return None;
+                };
+                Some(Syntax::tuple(vec![
+                    Syntax::literal(owner),
+                    Syntax::literal(variant.id),
+                    Syntax::literal(payload),
+                    Syntax::literal(value),
+                ]))
+            })
+        })
+        .collect();
+    if !unsigned_payloads.is_empty() {
+        item(
+            &mut text,
+            Some(
+                "Checked singleton-payload inverse: owner, variant, payload type, unique unsigned value. The schema name commits to this mapping.",
+            ),
+            "pub const SINGLETON_UNSIGNED_PAYLOADS: &[(u32, u16, u32, u128)] =",
+            &Syntax::slice(unsigned_payloads),
         )?;
     }
     item(

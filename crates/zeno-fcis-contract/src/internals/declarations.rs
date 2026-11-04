@@ -51,9 +51,16 @@ pub struct Field {
 pub struct Variant {
     pub id: u16,
     pub name: String,
-    /// A checked one-value signed payload erased from the scalar wire form.
+    /// A checked one-value integer payload erased from the scalar wire form.
     /// The owner's canonical schema name commits to this exact inverse map.
-    pub singleton_payload: Option<(u32, i128)>,
+    pub singleton_payload: Option<(u32, PayloadValue)>,
+}
+
+/// Exact inverse value of a checked singleton payload, without narrowing.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PayloadValue {
+    Signed(i128),
+    Unsigned(u128),
 }
 
 mod payload;
@@ -144,7 +151,7 @@ pub struct Notes {
 impl Declarations {
     /// Parses and elaborates `project.zeno`, then gives every type exactly one
     /// form: fields, scalar variants, a declared `int` range, or a leaf
-    /// binding from the rules file. A variant's one-value signed payload may
+    /// binding from the rules file. A variant's one-value integer payload may
     /// be lowered to its tag after checking its complete domain.
     pub fn read(source: &str, bindings: &BTreeMap<u32, Leaf>) -> Result<Self, ContractError> {
         let invalid = |reason: String| ContractError::new("project.zeno", reason);
@@ -389,15 +396,16 @@ impl Declarations {
         })
     }
 
-    /// Full unsigned subjects require the typed core path.
+    /// Runtime unsigned subjects require the typed core path. A checked
+    /// singleton used only by erased payloads contributes no runtime value.
     pub fn unsigned(&self) -> bool {
-        self.types
-            .values()
-            .any(|t| matches!(t.form, Form::Leaf(Leaf::U128 { .. })))
-            || self
-                .laws
-                .iter()
-                .any(|law| super::expr::uses_unsigned(&law.formula))
+        self.types.iter().any(|(id, t)| {
+            matches!(t.form, Form::Leaf(Leaf::U128 { .. }))
+                && !payload::unsigned_is_erased(self, *id)
+        }) || self
+            .laws
+            .iter()
+            .any(|law| super::expr::uses_unsigned(&law.formula))
             || self.notes.claims.iter().any(|claim| match claim.formula() {
                 zeno_fcis_spec::ClaimFormula::Relational(v) => v.uses_u128(),
                 zeno_fcis_spec::ClaimFormula::Temporal(v) => v.uses_u128(),

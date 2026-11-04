@@ -5,7 +5,7 @@
 //! for each description, and catalog binding runs that check on these bytes
 //! before any file is written. Payload-free declarations equal what
 //! `zeno_fcis_bootstrap::lower_schema` produces, as the retained templates
-//! show. Singleton signed payloads use a separately checked lowering to tags;
+//! show. Singleton integer payloads use a separately checked lowering to tags;
 //! the owner's schema name commits to its complete inverse map.
 
 use super::ContractError;
