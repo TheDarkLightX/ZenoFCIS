@@ -190,6 +190,9 @@ def validate(problem: dict, record) -> list:
         return ["the record is not an unrealizable state-search record"]
     if record.get("problem_sha256") != digest(canonical(problem)) or record.get("objective") != problem["objective"]:
         return ["the record does not bind this problem"]
+    reason = qualifies(problem)  # before any example is decoded: only profile-2 examples have this shape
+    if reason:
+        return [reason]
     bound, examples, layers = record.get("bound"), record.get("examples"), record.get("layers")
     if not (type(bound) is int and bound >= 1) or not isinstance(layers, list) or not layers \
             or not all(type(n) is int and n >= 0 for n in layers) or type(record.get("digest")) is not str \
@@ -202,8 +205,7 @@ def validate(problem: dict, record) -> list:
             verify2.entry_state(problem["target"], list(arguments), initial, flags)
         except ValueError as error:
             return [f"example {k} is not an entry state of the target: {error}"]
-    reason = qualifies(problem)
-    return [reason] if reason else []
+    return []
 
 
 def replay(problem: dict, record, deadline_ms: int, max_states: int | None = None) -> dict:

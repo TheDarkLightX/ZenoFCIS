@@ -31,9 +31,11 @@ embedded in ZenoFCIS values.
   the best cost and the stop flag with its workers in shared memory without a lock, so a worker that dies while
   reading either cannot leave the race blocked (a synchronized value and event could; found by an independent
   review), and a worker that outlives termination is killed; one still not reaped 5 s later is listed in
-  `unreaped` instead of being waited for. Workers start inside the race's shutdown guard. `found` carries the session's verdict, the worker's time
+  `unreaped`; the race stops waiting for it, and the command line exits without Python's exit-time join of it (a
+  library caller must do the same or be supervised). Workers start inside the race's shutdown guard. `found` carries the session's verdict, the worker's time
   of each report and the race's time once it had checked it (programs reported after the deadline are recorded
-  unchecked, so the race no longer checks past its deadline); `events` and `proof_seconds` use the race's clock, so a
+  unchecked: the race starts no new check of a worker's report after its deadline, though a check already running
+  may finish later); `events` and `proof_seconds` use the race's clock, so a
   proof is never dated before a report it needs (it could be, when reports arrived out of order; found by an
   independent review). `realize_records` and `state_records` keep every delivered record. At a proof or the deadline the
   workers are asked to stop at their next check and given one check's solver time; a worker still running is

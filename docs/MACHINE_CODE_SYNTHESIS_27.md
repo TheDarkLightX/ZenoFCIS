@@ -1931,7 +1931,8 @@ length-prefixed JSON frames that the race reads without ever blocking: each prog
 check of it as equivalent, each `realize` or state-search record, and a final summary. A report is handled only when all of it has
 arrived, and a worker's exit shows as the end of its pipe; a worker that exits part-way through a report is listed in
 `interrupted`.
-The session checks each reported program again. Two words pass the other way, in shared memory without a lock: the
+The session checks each distinct program again when it was first reported before the deadline; a repeated program
+reuses that verdict, a later one is recorded unchecked, and a refusal by the session is recorded. Two words pass the other way, in shared memory without a lock: the
 session's best cost, seeded from the session's incumbent before the workers start, which `realize` and the state
 search read each time they choose their next question (a question already running is not cancelled), and the stop
 flag. Only the race writes them, so a worker that dies while reading one leaves nothing held for the race to wait on,
@@ -1950,7 +1951,10 @@ may combine `realize`'s unrealizable lengths with a program another method found
 or at a proof. The race never waits on a partial report or on anything a worker holds, and it checks reported programs
 only before its deadline; a later report is recorded in `found` as unchecked. Past the deadline it finishes the check
 in progress, reads the reports already sent, stops the workers (a worker not reaped 5 s after it was killed is listed
-in `unreaped`) and reads its own session. Local file I/O, starting the worker processes and the solver's own
+in `unreaped`) and reads its own session; stopping and closing run even if handling a report fails. Python still
+tracks an `unreaped` worker and would join it without a timeout at exit, so the command line exits without that
+join, and a library caller should do the same or be supervised. Local file I/O, starting the worker processes and
+the solver's own
 internals are trusted to return, so give unattended runs an outer limit.
 
 `nothing_cheaper` holds only with a `proof`, of one of three kinds. A `state` proof is an exhausted state quotient
@@ -1966,7 +1970,8 @@ program, and replays by exploring again and comparing every layer's size and one
 exploring, replay checks every field it reads and that every example is an entry state of the target (an input
 register given as scratch, or flags on RV64, fail); a completed layer that differs from the record's fails even when
 the deadline or a state limit then stops the exploration. A search stops inconclusive
-when a layer passes `--max-states` (default 2,000,000, about 1.3 GB); a replay defaults to the record's own largest
+when a layer passes `--max-states` (default 2,000,000; it limits states, not memory: the comparator step's
+layer of 1,302,967 states peaked at 721 MB); a replay defaults to the record's own largest
 layer. It proved two byte-objective
 library kernels minimal in their palettes in 0.5 and 26 s on one process (x86 byte reversal below 54 bytes, packed
 16-bit subtraction below 41), which partitioned `realize` had left undecided after 1,800 s; this follows the state
@@ -1990,8 +1995,8 @@ contradicts the proof (a decoded cost differs from the claimed one counts even i
 otherwise `inconclusive` when a check, query or search ran out of time (or a search proof has no deadline), otherwise
 `replayed`. For the instruction objective,
 nothing cheaper means no program with fewer instructions; ties in bytes are not decided. `found` lists each program report
-delivered, with the session's verdict, the worker's time of the report (`reported_seconds`) and the race's time once
-the session had checked it (`seconds`). `events` lists each improvement of the session's best and `proof_seconds` is
+delivered, with the session's verdict, the worker's time of the report (`reported_seconds`) and the race's time when
+it had handled the report, after its check if one ran (`seconds`). `events` lists each improvement of the session's best and `proof_seconds` is
 when the race assembled the proof, both on the race's clock, so a proof is never timed before a report it needs
 (reports from different workers can arrive in another order than they were sent). `realize_records` and
 `state_records` keep every delivered record, with or without a proof.

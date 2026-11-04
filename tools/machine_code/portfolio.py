@@ -7,7 +7,9 @@
    stopped and started again. Each worker reports on its own pipe, as length-prefixed JSON frames read without
    blocking: each program once its session has recorded a check of it as equivalent, each realize or state-search
    record, and a final summary. A report is handled only once all of it has arrived; a worker that exits mid-report is
-   `interrupted`. The portfolio submits each reported program to this session, whose checker decides it again. Two
+   `interrupted`. Each distinct program first reported before the deadline is submitted to this session, whose
+   checker decides it again (a refusal by the session is recorded, not raised); a repeated program reuses that
+   verdict, and one first reported after the deadline is recorded unchecked. Two
    words pass the other way, in shared memory without a lock (only the race writes them, so a worker that dies while
    reading leaves nothing held for the race to wait on): the session's best cost (seeded from this session's incumbent
    before the workers start), which realize and the state search read when they pick their next question, and the
@@ -15,10 +17,12 @@
    proof or the deadline the workers are asked to stop at their next check and get one check's solver time to report
    and exit; one still running is terminated, and killed if it outlives that (`terminated`); one still not reaped
    REAP_SECONDS after the kill is `unreaped`; any worker that did not report done, alive or not, is named in
-   `truncated`. The race checks reported programs only before its deadline (a later one is recorded as unchecked),
-   so past the deadline it finishes the check in progress, reads reports, stops and reaps workers and reads its own
-   session. Nothing it waits on is held by a worker; local file I/O, process start and the solver's own internals
-   are trusted to return, so give unattended runs an outer limit. The workers share the machine and stop together at a proof, so
+   `truncated`. Past the deadline the race starts no new check, so it finishes the check in progress, reads reports,
+   stops and reaps workers and reads its own session; stopping and closing run even if handling a report fails.
+   Nothing it waits on is held by a worker; local file I/O, process start and the solver's own internals are trusted
+   to return, so give unattended runs an outer limit. Its bound ends when it returns: Python still tracks an
+   `unreaped` worker and joins it without a timeout at interpreter exit, so a caller that sees one should exit with
+   `os._exit` (the command line does, `run.exit_with`) or be supervised. The workers share the machine and stop together at a proof, so
    a method's record inside the race is not a measured standalone run (`stop_at_proof=False` keeps them running to
    the deadline).
 
@@ -43,7 +47,7 @@ decided. The portfolio decides nothing itself: the independent checker decides e
 exhaustion decides minimality.
 
 The result keeps `found` (each delivered program report: the method, its cost, this session's verdict, when the
-worker reported it and when this session had checked it), `events` (each improvement of this session's best),
+worker reported it and when the race had handled it, after its check if one ran), `events` (each improvement of this session's best),
 `realize_records` and `state_records` (each delivered record, with or without a proof), the methods' summaries and
 `reports`: `complete` only when every expected worker reported done, otherwise `truncated`. Every `seconds` is the
 race's own clock when it had handled a report, so `proof_seconds` is when the race assembled the proof, after every
@@ -75,11 +79,12 @@ SOLVER_GROWTH = 2
 # Longest wait for report bytes before the race looks at its deadline and stop conditions again; short against
 # checks that take seconds.
 WAIT_SECONDS = 0.5
-# After a worker is terminated, how long the race keeps starting reads of its pipe for bytes it wrote before. Reports
-# read then are past the deadline, so handling them checks no program and only reads this session.
+# After the workers are stopped, how long the race keeps starting reads of their pipes for bytes written before. This
+# bounds the drain's polling, not the handling of what it reads: after an early proof, before the deadline, a new
+# program read then is still checked.
 DRAIN_SECONDS = 0.2
 # How long the race waits for a killed worker to be reaped. SIGKILL takes effect at once except for a process in
-# uninterruptible kernel I/O; one that outlives this is listed in `unreaped` and left to the operating system.
+# uninterruptible kernel I/O; one that outlives this is listed in `unreaped` (see the module docstring for exit).
 REAP_SECONDS = 5
 # Each report is one frame on the worker's own pipe: an 8-byte big-endian length, then that many bytes of JSON.
 _FRAME = struct.Struct(">Q")
@@ -293,8 +298,9 @@ def _covered(problem: dict, records: list, cost: dict) -> bool:
 
 def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directories=(), seed: int = 0,
               stop_at_proof: bool = True) -> dict:
-    """Run the index and the race on the session at `directory` within `deadline_ms`; `directories` are kernel
-    libraries, `seed` the stochastic chain's seed. With `stop_at_proof` false the methods run to the deadline even
+    """Run the index and the race on the session at `directory`, with a race deadline of `deadline_ms` (index lookup,
+    preparation and cleanup can overrun it, so it is not a wall-time bound); `directories` are kernel libraries,
+    `seed` the stochastic chain's seed. With `stop_at_proof` false the methods run to the deadline even
     after a proof (for measurements)."""
     positive(deadline_ms, "deadline")
     positive(timeout_ms, "solver timeout")
@@ -338,9 +344,14 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
         if kind == "program":
             code_hex, cost = payload
             if code_hex not in checked:  # each distinct program is checked here once, and only before the deadline
-                checked[code_hex] = ("unchecked: after the deadline" if time.monotonic() >= end else
-                                     _submit(directory, code_hex, f"portfolio-{method}/1", f"found by {method}",
-                                             timeout_ms)["status"])
+                if time.monotonic() >= end:
+                    checked[code_hex] = "unchecked: after the deadline"
+                else:
+                    try:
+                        checked[code_hex] = _submit(directory, code_hex, f"portfolio-{method}/1",
+                                                    f"found by {method}", timeout_ms)["status"]
+                    except (OSError, ValueError) as error:  # the session refuses it, e.g. its budget is spent
+                        checked[code_hex] = f"refused: {error}"[:200]
             found.append({"seconds": now(), "reported_seconds": reported, "method": method, "cost": cost,
                           "here": checked[code_hex]})
         elif kind == "record":
@@ -405,26 +416,30 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
             # A worker still running then is terminated, and killed if it outlives that; reading stays safe, because
             # a partial report is buffered, never waited for, and nothing a worker holds is waited on.
             stop.set()
-            receive(time.monotonic() + timeout_ms / 1000)
-            for name, process in processes.items():
-                if name in outcomes:  # its last report is in: it is exiting
-                    process.join(timeout=timeout_ms / 1000)
-                if process.is_alive():
-                    terminated.append(name)
-                    process.terminate()
-                    process.join(timeout=timeout_ms / 1000)
-                if process.is_alive():
-                    process.kill()
-                    process.join(timeout=REAP_SECONDS)
-                if process.is_alive():
-                    unreaped.append(name)
-            drained = time.monotonic() + DRAIN_SECONDS
-            while not all(reader.closed for name, reader in readers.items() if name not in unreaped) \
-                    and time.monotonic() < drained:
-                pump(drained - time.monotonic())
-            selector.close()
-            for reader in readers.values():
-                reader.connection.close()
+            try:
+                receive(time.monotonic() + timeout_ms / 1000)
+            finally:  # stopping and closing run even if handling a report failed; that failure is raised after
+                try:
+                    for name, process in processes.items():
+                        if name in outcomes:  # its last report is in: it is exiting
+                            process.join(timeout=timeout_ms / 1000)
+                        if process.is_alive():
+                            terminated.append(name)
+                            process.terminate()
+                            process.join(timeout=timeout_ms / 1000)
+                        if process.is_alive():
+                            process.kill()
+                            process.join(timeout=REAP_SECONDS)
+                        if process.is_alive():
+                            unreaped.append(name)
+                    drained = time.monotonic() + DRAIN_SECONDS
+                    while not all(reader.closed for name, reader in readers.items() if name not in unreaped) \
+                            and time.monotonic() < drained:
+                        pump(drained - time.monotonic())
+                finally:
+                    selector.close()
+                    for reader in readers.values():
+                        reader.connection.close()
     interrupted = [name for name in METHODS if name in readers and readers[name].interrupted]
     # Reports are complete only if every expected worker reported done; a worker that died or was terminated first
     # may have lost its last reports.

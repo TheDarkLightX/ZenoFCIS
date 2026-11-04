@@ -11,9 +11,9 @@ import unittest
 from unittest.mock import patch
 
 from machine_code import portfolio, profile2, session, statesearch, targets
-from machine_code.model import BUDGET_SCHEMAS, canonical, limits
+from machine_code.model import BUDGET_SCHEMAS, canonical, digest, limits
 from machine_code.run import main
-from test_machine_code_index import X, TINY_RV, exhaustive_minimum
+from test_machine_code_index import ROOT, X, TINY_RV, exhaustive_minimum
 
 X86_AND = {"schema": profile2.SCHEMA, "target": profile2.TARGETS[0], "inputs": ["x", "y"],
            "outputs": [["and", X, ["input", "y"]]],
@@ -143,6 +143,29 @@ class SeventhReview(unittest.TestCase):
         wrong = dict(self.record, layers=[2] + self.record["layers"][1:])
         self.assertEqual(statesearch.replay(self.problem, wrong, 60_000, 1)["status"], "failed")
         self.assertEqual(statesearch.replay(self.problem, self.record, 60_000, 1)["status"], "inconclusive")
+
+
+class EighthReview(unittest.TestCase):
+    def test_a_state_record_for_a_memory_problem_fails_without_raising(self):
+        problem = session._validated(json.loads((ROOT / "test-data" / "machine-code" / "memory-kernels" /
+                                                 "load-add-store-x86.json").read_text())["problem"])
+        example = statesearch.realize._example_json(session._seeds(problem)[0])
+        record = {"schema": statesearch.SCHEMA, "status": "unrealizable", "problem_sha256": digest(canonical(problem)),
+                  "objective": problem["objective"], "bound": 5, "layers": [1], "digest": "0" * 64,
+                  "examples": [example], "authority": "none"}
+        self.assertTrue(statesearch.validate(problem, record))
+        self.assertEqual(statesearch.replay(problem, record, 60_000)["status"], "failed")
+        proof = {"kind": "state", "best": {"code_hex": "c3", "cost": {"bytes": 1, "instructions": 0}},
+                 "record": record}
+        for deadline in (None, 60_000):
+            self.assertEqual(portfolio.replay_proof(problem, proof, 1_000, deadline)["status"], "failed")
+        with tempfile.TemporaryDirectory(prefix="zeno-review8-") as scratch:
+            root = Path(scratch)
+            (root / "p.json").write_bytes(canonical(problem))
+            (root / "r.json").write_text(json.dumps(record))
+            with redirect_stdout(io.StringIO()) as out:
+                code = main(["statesearch", "--problem", str(root / "p.json"), "--replay", str(root / "r.json")])
+            self.assertEqual((code, json.loads(out.getvalue())["status"]), (1, "failed"))
 
 
 class InTheRace(unittest.TestCase):
