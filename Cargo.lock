@@ -1641,6 +1641,7 @@ dependencies = [
  "hyper-util",
  "rusqlite",
  "tokio",
+ "zeno-fcis-authority",
  "zeno-fcis-codec",
  "zeno-fcis-crypto",
  "zeno-fcis-shell",

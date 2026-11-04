@@ -59,3 +59,7 @@ required-features = ["crash-injection"]
 [[test]]
 name = "review_regressions"
 required-features = ["crash-injection"]
+
+[[test]]
+name = "backend_conformance"
+required-features = ["crash-injection"]

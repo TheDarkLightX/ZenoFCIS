@@ -1,6 +1,7 @@
 //! One durable store: replay from audited inputs, then checked commit and delivery.
 use crate::{Command, Endpoint, Event, Refusal, Trace, TraceSink, digest};
 use std::{collections::BTreeMap, num::NonZeroU64};
+use zeno_fcis_authority::shell_backend::{bind_publication, publication_data};
 use zeno_fcis_codec::Hash32;
 use zeno_fcis_shell::effects::{
     codec,
@@ -13,7 +14,6 @@ use zeno_fcis_shell::effects::{
     },
     registry::REGISTRY,
 };
-use zeno_fcis_shell_sqlite::effects::{bind_publication, publication_data};
 use zeno_fcis_synthesis::finite::{
     v2_authority::{Authority, PublicationOutcome},
     v2_composition::Raw,

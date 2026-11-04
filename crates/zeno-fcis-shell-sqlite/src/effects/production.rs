@@ -655,6 +655,10 @@ pub fn implementation_source() -> Hash32 {
             include_bytes!("../../source-snapshots/zeno-fcis-shell/src/lib.rs.txt"),
         ),
         ("effects.rs", include_bytes!("../effects.rs")),
+        (
+            "authority/shell_backend.rs",
+            zeno_fcis_authority::shell_backend::SOURCE,
+        ),
         ("v2.rs", include_bytes!("../v2.rs")),
         ("v2/behaviour.rs", include_bytes!("../v2/behaviour.rs")),
         ("v2/compact.rs", include_bytes!("../v2/compact.rs")),
