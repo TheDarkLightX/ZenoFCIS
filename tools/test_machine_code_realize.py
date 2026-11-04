@@ -361,7 +361,8 @@ class RealizeReplay(unittest.TestCase):
                                   "statement": statement})
         result = realize.replay(LEA_ONLY, forged, QUERY_MS)
         self.assertEqual(result["status"], "failed", result)
-        self.assertEqual(result["failures"], ["length 1: subspaces do not cover the palette space exactly once"])
+        # An unrealizable entry with no subspace is refused by the shape check, before any coverage question.
+        self.assertEqual(result["failures"], ["entry 1: an unrealizable entry without its statement and queries"])
         with tempfile.TemporaryDirectory() as directory:
             problem, path = Path(directory) / "problem.json", Path(directory) / "record.json"
             problem.write_text(json.dumps(LEA_ONLY))
@@ -403,7 +404,7 @@ class RealizeReplay(unittest.TestCase):
         wrong["lengths"][-1]["code_hex"] = "4889f89090c3"
         result = realize.replay(problem, wrong, QUERY_MS)
         self.assertEqual(result["status"], "failed")
-        self.assertEqual(result["failures"], ["length 3: recorded bytes do not recheck below the bound"])
+        self.assertEqual(result["failures"], ["length 3: the recorded bytes do not recheck equivalent"])
 
     def test_zero_cost_incumbent_and_empty_palette_are_discharged(self):
         with tempfile.TemporaryDirectory() as directory:

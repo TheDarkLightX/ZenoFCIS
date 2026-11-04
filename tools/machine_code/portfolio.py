@@ -4,10 +4,12 @@
    session's palette and length is submitted as a candidate.
 2. Race: search, stochastic search and realize run at once, one process each on its own copy of the session, until
    the deadline or a proof. With fewer processors than methods the operating system shares them; no method is
-   stopped and started again. Each worker reports on one queue, as it happens: every program its session checked as
-   equivalent, every realize record, and its final summary. The portfolio submits each reported program to this
-   session, whose checker decides it again. One number passes the other way: the session's best cost, which realize
-   reads to ask only what could beat it. The workers share the machine and stop together at a proof, so a method's
+   stopped and started again. Each worker reports on one queue: each program once its session has recorded a check of
+   it as equivalent, each realize record, and a final summary. The portfolio submits each reported program to this
+   session, whose checker decides it again. One number passes the other way: the session's best cost (seeded from this
+   session's incumbent before the workers start), which realize reads when it picks its next question. At a proof or
+   the deadline the workers are asked to stop at their next check and get one check's solver time to report and exit;
+   one still running is terminated and named in `truncated`. The workers share the machine and stop together at a proof, so a method's
    record inside the race is not a measured standalone run (`stop_at_proof=False` keeps them running to the deadline).
 
 Realize, for the instruction objective, asks one length at a time from zero upward, only below the best program found
@@ -27,9 +29,10 @@ For the instruction objective, nothing cheaper means no program with fewer instr
 decided. The portfolio decides nothing itself: the independent checker decides equivalence, realize or search
 exhaustion decides minimality.
 
-The result keeps `found` (each reported program: when its worker checked it, the method, its cost and this session's
-verdict), `events` (each improvement of this session's best), `realize_records` (every realize record, with or without a
-proof) and the methods' summaries.
+The result keeps `found` (each delivered program report: when the worker's session recorded the check, the method, its
+cost and this session's verdict), `events` (each improvement of this session's best), `realize_records` (each delivered
+realize record, with or without a proof), the methods' summaries and `reports` (`complete`, or `truncated` when a
+worker was terminated).
 """
 from __future__ import annotations
 
@@ -72,11 +75,13 @@ def _best(directory: Path):
     return best[2]["verification"]["cost"], best[3].hex(), proposal["provenance"]["name"]
 
 
-def _realize(problem: dict, deadline_ms: int, timeout_ms: int, directory: Path, report, best) -> dict:
+def _realize(problem: dict, deadline_ms: int, timeout_ms: int, directory: Path, report, best, stop=None) -> dict:
     """Realize as the module docstring says. `report(kind, payload)` sends each record as it is made; `best.value` is
-    the race's best cost under the problem's objective, or -1 before any program."""
+    the race's best cost under the problem's objective, or -1 before any program; `stop`, once set, ends it before
+    its next question (a question already asked is not interrupted)."""
     began, solver_ms, settled, record, own = time.monotonic(), timeout_ms, set(), None, None
-    left = lambda: deadline_ms - int((time.monotonic() - began) * 1000)
+    stopped = lambda: stop is not None and stop.is_set()
+    left = lambda: 0 if stopped() else deadline_ms - int((time.monotonic() - began) * 1000)
 
     def below():
         """The cost to beat: the race's best or realize's own program, whichever is lower; None before either."""
@@ -127,23 +132,31 @@ def _realize(problem: dict, deadline_ms: int, timeout_ms: int, directory: Path, 
     return {"status": record["status"] if record else "inconclusive", "solver_ms": solver_ms}
 
 
+class _Stopped(BaseException):
+    """Raised in a worker at its next check once the race has asked it to stop. A BaseException, so that no method's
+    own error handling takes it for a failure of the method."""
+
+
 def _method(name: str, problem: dict, deadline_ms: int, timeout_ms: int, scratch: str, events, seed: int,
-            best) -> None:
+            best, stop) -> None:
     """One method in its own process and session. Puts (kind, method, payload, monotonic time) on `events`:
-    ("program", name, (code hex, cost)) when its session checks a program as equivalent, ("record", name, record) for
-    each realize record, then ("done", name, summary) once."""
+    ("program", name, (code hex, cost)) once its session has recorded a check of a program as equivalent,
+    ("record", name, record) for each realize record, then ("done", name, summary) exactly once, also when `stop` was
+    set (status "stopped"). The process then exits normally, which flushes everything it put."""
     report = lambda kind, payload: events.put((kind, name, payload, time.monotonic()))
 
     def checked(code, verification):
         if verification["status"] == "equivalent":
             report("program", (code.hex(), verification["cost"]))
+        if stop.is_set():
+            raise _Stopped
     session.CHECKED = checked
     try:
         directory = Path(scratch) / name
         (Path(scratch) / f"{name}.json").write_bytes(canonical(problem))
         session.open_session(Path(scratch) / f"{name}.json", directory)
         if name == "realize":
-            report("done", _realize(problem, deadline_ms, timeout_ms, directory, report, best))
+            report("done", _realize(problem, deadline_ms, timeout_ms, directory, report, best, stop))
             return
         budget = sys.maxsize  # the deadline bounds the searches, not a candidate or check count
         result = (session.search(directory, budget, budget, deadline_ms, timeout_ms) if name == "search"
@@ -151,16 +164,19 @@ def _method(name: str, problem: dict, deadline_ms: int, timeout_ms: int, scratch
         cost, _, _ = _best(directory)
         report("done", {"status": result["status"], "stop_reason": result.get("stop_reason"),
                         "complete": result.get("complete", False), "cost": cost})
+    except _Stopped:
+        report("done", {"status": "stopped"})
     except Exception as error:  # a method failing is an outcome, never a verdict
         report("done", {"status": "error", "reason": f"{type(error).__name__}: {error}"[:300]})
+    finally:
+        session.CHECKED = None
 
 
 def _covered(problem: dict, records: list, cost: dict) -> bool:
     """Whether the realize records show that nothing cheaper than `cost` exists (see the module docstring)."""
-    records = [r for r in records if isinstance(r, dict) and isinstance(r.get("lengths"), list)]
+    records = [r for r in records if not realize.record_shape(r)]  # malformed records cover nothing
     if problem["objective"] == "instructions":
-        settled = {e.get("length") for r in records for e in r["lengths"]
-                   if isinstance(e, dict) and e.get("status") == "unrealizable"}
+        settled = {e["length"] for r in records for e in r["lengths"] if e["status"] == "unrealizable"}
         return set(range(cost["instructions"])) <= settled
     return any(r.get("status") == "unrealizable" and r.get("bound") == cost["bytes"] and not r.get("skipped_lengths")
                for r in records)
@@ -191,6 +207,8 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
             shared.value = cost[problem["objective"]]
         return cost, code_hex
 
+    best_now(0.0, "session")  # an incumbent the session already holds bounds realize from the start
+
     if directories:
         t0 = time.monotonic()
         lookup = index.lookup(problem, directories, timeout_ms)
@@ -212,8 +230,10 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
             found.append({"seconds": seconds, "method": method, "cost": cost, "here": checked[code_hex]})
         elif kind == "record":
             records.append(payload)
-        else:
+        elif kind == "done":
             outcomes[method] = dict(payload, seconds=seconds)
+        else:
+            raise ValueError(f"unknown worker report {kind!r}")
         cost, code_hex = best_now(seconds, method)
         if proof is not None or cost is None:
             return
@@ -225,34 +245,47 @@ def portfolio(directory: Path, deadline_ms: int, timeout_ms: int = 1000, directo
         if proof is not None:
             proof_seconds = seconds
 
-    events = context.Queue()
+    events, stop = context.Queue(), context.Event()
     end = time.monotonic() + left_ms() / 1000
+    truncated = []
     with tempfile.TemporaryDirectory(prefix="zeno-portfolio-") as scratch:
-        processes = [context.Process(target=_method, args=(name, problem, left_ms(), timeout_ms, scratch, events,
-                                                           seed, shared), daemon=True) for name in METHODS]
-        for process in processes:
+        processes = {name: context.Process(target=_method, args=(name, problem, left_ms(), timeout_ms, scratch,
+                                                                 events, seed, shared, stop), daemon=True)
+                     for name in METHODS}
+        for process in processes.values():
             process.start()
-        try:
-            while len(outcomes) < len(METHODS) and time.monotonic() < end and not (proof and stop_at_proof):
-                try:
-                    handle(*events.get(timeout=max(0.01, end - time.monotonic())))
-                except queue.Empty:
+
+        def receive(until):
+            """Handle reports until every worker has said it is done, or `until` passes."""
+            while len(outcomes) < len(METHODS) and time.monotonic() < until:
+                if proof and stop_at_proof and not stop.is_set():
                     break
+                try:
+                    handle(*events.get(timeout=max(0.01, until - time.monotonic())))
+                except queue.Empty:
+                    pass
+        try:
+            receive(end)
         finally:
-            for process in processes:
+            # Ask the workers to stop at their next check and give them one check's solver time to report and exit;
+            # only a worker still running then is terminated, without reading the queue again, and named in
+            # `truncated`, since its last reports may be lost.
+            stop.set()
+            receive(time.monotonic() + timeout_ms / 1000)
+            for name, process in processes.items():
+                if name in outcomes:  # its last report is in: it is exiting
+                    process.join(timeout=timeout_ms / 1000)
                 if process.is_alive():
+                    if name not in outcomes:
+                        truncated.append(name)
                     process.terminate()
                 process.join()
-        while True:  # what the workers reported before they stopped
-            try:
-                handle(*events.get_nowait())
-            except queue.Empty:
-                break
-    stages.append({"stage": "race", "outcomes": outcomes})
+    stages.append({"stage": "race", "outcomes": outcomes, "truncated": truncated})
     cost, _, source = _best(directory)
     return {"status": "checked-candidate" if cost else "no-checked-candidate", "best_cost": cost,
             "best_from": source, "nothing_cheaper": proof is not None, "proof": proof, "proof_seconds": proof_seconds,
             "events": improvements, "found": found, "realize_records": records, "stages": stages,
+            "reports": "complete" if not truncated else "truncated",
             "seconds": round(time.monotonic() - began, 2),
             "scope": "best_cost is the session's best checked candidate; nothing_cheaper holds within the palette and "
                      "length bound, by the proof kept in `proof` (replay with replay_proof)",
@@ -270,31 +303,39 @@ def replay_proof(problem: dict, proof: dict, timeout_ms: int = 10_000, deadline_
     failures, unsettled = [], []
     result = lambda: {"status": realize.outcome(failures, unsettled), "failures": failures, "unsettled": unsettled,
                       "authority": "none"}
+    best = proof.get("best") if isinstance(proof, dict) else None
+    cost = best.get("cost") if isinstance(best, dict) else None
     try:
-        kind, best = proof["kind"], proof["best"]
-        code, cost = bytes.fromhex(best["code_hex"]), best["cost"]
-        cost["instructions"], cost["bytes"]
-    except (KeyError, TypeError, ValueError):
+        code = bytes.fromhex(best["code_hex"]) if type(best.get("code_hex")) is str else None
+    except (AttributeError, TypeError, ValueError):
+        code = None
+    kind = proof.get("kind") if isinstance(proof, dict) else None
+    if code is None or not isinstance(cost, dict) or set(cost) != {"bytes", "instructions"} \
+            or not all(type(v) is int for v in cost.values()) or kind not in ("realize", "search"):
         failures.append("the proof is malformed")
         return result()
     verdict = session._checker(problem).check(problem, code, timeout_ms)
-    if verdict["status"] == "inconclusive":
+    # The decoded cost is established even when the solver did not answer, so a mismatch fails first.
+    if verdict.get("cost") is not None and verdict["cost"] != cost:
+        failures.append("the program's decoded cost is not the proof's")
+    elif verdict["status"] == "inconclusive":
         unsettled.append("the program's recheck was inconclusive")
-    elif verdict["status"] != "equivalent" or verdict["cost"] != cost:
-        failures.append("the program does not recheck equivalent at its cost")
+    elif verdict["status"] != "equivalent":
+        failures.append("the program does not recheck equivalent")
     if kind == "realize":
         records = proof.get("records")
         if not isinstance(records, list):
             failures.append("no realize records")
             return result()
         for k, record in enumerate(records):
-            given = max(timeout_ms, record.get("solver_ms", 0) if isinstance(record, dict) else 0)
+            own = record.get("solver_ms") if isinstance(record, dict) else None
+            given = max(timeout_ms, own) if type(own) is int else timeout_ms  # a bad value fails in replay
             replayed = realize.replay(problem, record, given, partial=True)
             failures += [f"record {k}: {reason}" for reason in replayed["failures"]]
             unsettled += [f"record {k}: {reason}" for reason in replayed.get("unsettled", [])]
         if not _covered(problem, records, cost):  # empty only where nothing is cheaper anyway: zero instructions
             failures.append("the records do not cover every cheaper length")
-    elif kind == "search":
+    else:  # search
         if deadline_ms is None:
             unsettled.append("a search proof replays by searching again, which needs a deadline")
         elif not failures:
@@ -311,6 +352,4 @@ def replay_proof(problem: dict, proof: dict, timeout_ms: int = 10_000, deadline_
                 failures.append("the search again exhausts the palette at a different cost")
             else:
                 unsettled.append("the search again did not finish, or had inconclusive checks")
-    else:
-        failures.append(f"unknown proof kind {kind!r}")
     return result()

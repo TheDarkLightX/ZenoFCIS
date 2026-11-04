@@ -1916,8 +1916,9 @@ equal to each edge word, and 64 fixed pseudo-random vectors). A different key ru
 nominates it. The independent checker then decides it twice: against the query's specification with the kernel's
 own palette and length (does the kernel compute what the query asks?), and against the query exactly (is it a
 candidate of the query?). Each hit carries both verdicts and the palette and length each was given. The status is
-`in-palette` when some hit passes the second check, `specification-only` when hits pass only the first, `no-hit`
-otherwise; memory problems and profile 4 report `not-indexed`.
+`in-palette` when some hit passes the second check, `specification-only` when the query's checker refuses the hits'
+bytes, `query-unresolved` when that check was inconclusive for every hit, and `no-hit` otherwise; memory problems and
+profile 4 report `not-indexed`.
 
 `python3 -B -m tools.machine_code.run portfolio --session DIR --deadline-ms N [--solver-ms N] [--dir LIBRARY ...]
 [--seed N] [--proof-out FILE]` submits the in-palette hits to the session, then races search,
@@ -1925,15 +1926,19 @@ stochastic search (a Metropolis chain over palette programs scored on the sessio
 `--seed` is its seed) and `realize`, one process each on its own session copy. (Split search left the race after a
 held-out study in which it was never the only finder of a best program nor the source of a proof before the race
 ended; full removal comparisons were not run, and the `split-search` command remains.) With fewer processors than
-methods the operating system shares them; no method is stopped and started again. Each worker reports on one queue
-as it happens: every program its session checked as equivalent, every `realize` record, and its final summary. The
-session checks each reported program again. One number passes the other way: the session's best cost, which
-`realize` reads so as to ask only what could beat it. The methods also share the machine and stop together at a
-proof, so a method's record inside the race approximates, but is not, a standalone run. For the instruction
-objective `realize` asks one length at a time from zero upward, only below the best program any method (or itself)
-has found; a length whose query ran out of solver time is asked again in the next round with twice the time. For the
-byte objective it asks below the best byte count, first looking for a program of its own when there is none, again
-retrying with more time. The doubling bounds the solver time allowed per query (query construction and checking are
+methods the operating system shares them; no method is stopped and started again. Each worker reports on one queue:
+each program once its session has recorded a check of it as equivalent, each `realize` record, and a final summary.
+The session checks each reported program again. One number passes the other way: the session's best cost, seeded from
+the session's incumbent before the workers start, which `realize` reads each time it chooses its next question (a
+question already running is not cancelled). The methods also share the machine and stop together at a
+proof, so a method's record inside the race approximates, but is not, a standalone run. At a proof or the deadline
+the workers are asked to stop at their next check and given one check's solver time to report and exit. A worker still
+running then is terminated, its last reports may be lost, and it is named in the race's `truncated` list (`reports`
+is then `truncated`). For the instruction
+objective `realize` asks one length at a time from zero upward, only below the best cost known when it picks the
+length; a length whose query ran out of solver time is asked again in the next round with twice the time. For the
+byte objective it asks below the best byte count, first looking for a program of its own when there is none, and
+retries a whole bounded record with more time. The doubling bounds the solver time allowed per query (query construction and checking are
 extra). Which lengths `realize` asks never changes what a proof needs. A proof
 may combine `realize`'s unrealizable lengths with a program another method found. The run ends around the deadline
 (preparation and checking can overrun it, so give unattended runs an outer limit) or at a proof.
@@ -1945,12 +1950,16 @@ a search that exhausted the palette up to the length bound with no inconclusive 
 at the best program's cost. `python3 -B -m tools.machine_code.run portfolio-replay --problem P.json --proof FILE
 [--solver-ms N] [--deadline-ms N]` re-establishes either. It rechecks the program, replays every record (a record that
 skipped lengths replays as `partial`, for the lengths it asked, and each record's queries get at least the solver time
-recorded with it as `solver_ms`) and checks their coverage, or searches again, which needs `--deadline-ms`. Its
-outcome is `failed` when something established contradicts the proof, otherwise `inconclusive` when a check, query or
-search ran out of time (or a search proof has no deadline), otherwise `replayed`. For the instruction objective,
-nothing cheaper means no program with fewer instructions; ties in bytes are not decided. `found` lists each program a
-worker reported, with the time its worker checked it and the session's verdict; `events` lists each improvement of the
-session's best; `realize_records` keeps every `realize` record, with or without a proof.
+recorded with it as `solver_ms`) and checks their coverage, or searches again, which needs `--deadline-ms`. Every
+record is first checked field by field with exact types (a length must be an integer, not `false` or `0.0`); a
+malformed record or proof fails without being replayed. The outcome is `failed` when something established
+contradicts the proof (a decoded cost differs from the claimed one counts even if the solver did not answer),
+otherwise `inconclusive` when a check, query or search ran out of time (or a search proof has no deadline), otherwise
+`replayed`. For the instruction objective,
+nothing cheaper means no program with fewer instructions; ties in bytes are not decided. `found` lists each program report
+delivered, with the time the worker's session recorded the check (the session's own check comes later) and the
+session's verdict; `events` lists each improvement of the session's best; `realize_records` keeps every delivered
+`realize` record, with or without a proof.
 
 On 17 problems at 60 s each (four synthesis blocks and 13 library problems), search alone returned a checked program
 and an exhaustion marker for 13, and an earlier portfolio found the same 13, plus, with the index, the two
@@ -1964,8 +1973,8 @@ A held-out study (2026-11-03) used 14 specifications written for it: 8 logic fun
 72 forms). They are RV64 register problems of at most 8 instructions; none is a development block, but at least one
 (the sum of `and` and `or`) computes a library function stated under another profile. Each ran 3 seeds at 180 s with
 the earlier four-method race, which stopped at the first proof.
-- Proofs: 13 problems were proved minimal in every seed, from search (12) and `realize` (1). The recorded replays of
-  all 39 proofs succeeded; the proofs themselves were not kept.
+- Proofs: 13 problems were proved minimal in every seed: 35 proofs from search and 4 from `realize` (one problem had
+  both kinds across its seeds). The recorded replays of all 39 succeeded; the proofs themselves were not kept.
 - The full subtractor's 5-instruction program was found only by stochastic search, and not proved minimal in 180 s;
   a later run with `realize`'s retries proved it minimal in 402 s.
 - Each method alone matched its own record inside the race on the 12 pairs measured; other subsets were not measured.

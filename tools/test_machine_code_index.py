@@ -232,6 +232,114 @@ class ReplayMatrix(unittest.TestCase):
         self.assertTrue(result["realize_records"] or result["proof"]["kind"] == "search")
 
 
+class ReplayBoundaries(unittest.TestCase):
+    """The third review's cases: labels that only look like lengths, a timeout hiding an established mismatch, and
+    malformed nested fields."""
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix="zeno-replay-boundaries-")
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+
+    def padded(self, problem):
+        code = targets.encode_program(problem["target"], problem["grammar"])
+        return code, verify2.check(problem, code, 10_000)["cost"]
+
+    def fake(self, problem, label, bound):
+        return {"schema": realize.SCHEMA, "problem_sha256": model.digest(model.canonical(problem)),
+                "status": "unrealizable", "objective": problem["objective"], "bound": bound,
+                "lengths": [{"length": label, "status": "unrealizable"}], "excluded_by_cost": [],
+                "excluded_by_empty_palette": [], "global_optimality": False, "authority": "none"}
+
+    def test_a_length_label_must_be_an_exact_integer(self):
+        for objective in ("instructions", "bytes"):
+            problem = dict(IDENTITY, objective=objective)
+            code, cost = self.padded(problem)
+            for label in (False, 0.0, "0", None):
+                with self.subTest(objective=objective, label=label):
+                    record = self.fake(problem, label, cost[objective])
+                    self.assertEqual(realize.replay(problem, record, 10_000)["status"], "failed")
+                    proof = {"kind": "realize", "best": {"code_hex": code.hex(), "cost": cost}, "records": [record]}
+                    self.assertEqual(portfolio.replay_proof(problem, proof, 10_000)["status"], "failed")
+        (self.root / "p.json").write_bytes(model.canonical(IDENTITY))
+        (self.root / "r.json").write_text(json.dumps(self.fake(IDENTITY, False, 1)))
+        with redirect_stdout(io.StringIO()) as out:
+            code = main(["realize", "--problem", str(self.root / "p.json"), "--replay", str(self.root / "r.json")])
+        self.assertEqual((code, json.loads(out.getvalue())["status"]), (1, "failed"))
+
+    def test_an_established_cost_mismatch_fails_even_when_the_solver_does_not_answer(self):
+        code, cost = self.padded(IDENTITY)
+        real = verify2.check
+        unknown = lambda problem, code, timeout_ms=1000: dict(real(problem, code, timeout_ms), status="inconclusive")
+        claimed = {"kind": "realize", "best": {"code_hex": code.hex(), "cost": {"bytes": 4, "instructions": 0}},
+                   "records": []}
+        entry = {"length": 0, "status": "realizable", "code_hex": code.hex()}
+        record = dict(self.fake(IDENTITY, 0, None), status="realizable", lengths=[entry], excluded_by_cost=[])
+        with patch.object(verify2, "check", unknown):
+            self.assertEqual(portfolio.replay_proof(IDENTITY, claimed, 10_000)["status"], "failed")
+            self.assertEqual(realize.replay(IDENTITY, record, 10_000)["status"], "failed")
+            # A true claim (the empty program; nothing is cheaper than zero instructions) is only unsettled.
+            empty = targets.encode_program(IDENTITY["target"], [])
+            honest = dict(claimed, best={"code_hex": empty.hex(), "cost": {"bytes": 4, "instructions": 0}})
+            self.assertEqual(portfolio.replay_proof(IDENTITY, honest, 10_000)["status"], "inconclusive")
+        self.assertEqual(portfolio.replay_proof(IDENTITY, honest, 10_000)["status"], "replayed")
+
+    def test_malformed_nested_fields_fail_without_raising(self):
+        code, cost = self.padded(IDENTITY)
+        good = realize.realize(IDENTITY, 1, 10_000, deadline_ms=60_000, rules=True)
+        for change in ({"lengths": "x"}, {"solver_ms": "x"}, {"solver_ms": True}, {"bound": 1.0},
+                       {"lengths": [{"length": 0, "status": "unrealizable", "statement": "s", "examples": "x",
+                                     "query_sha256": "h"}]}, {"skipped_lengths": [False]}):
+            with self.subTest(change=change):
+                record = dict(good, **change)
+                self.assertEqual(realize.replay(IDENTITY, record, 10_000, partial=True)["status"], "failed")
+                proof = {"kind": "realize", "best": {"code_hex": code.hex(), "cost": cost}, "records": [record]}
+                self.assertEqual(portfolio.replay_proof(IDENTITY, proof, 10_000)["status"], "failed")
+        for proof in ({"kind": "realize", "best": {"code_hex": code.hex(), "cost": {"bytes": "8", "instructions": 1}}},
+                      {"kind": "other", "best": {"code_hex": code.hex(), "cost": cost}}, {"best": None}, []):
+            self.assertEqual(portfolio.replay_proof(IDENTITY, proof, 10_000)["status"], "failed")
+
+
+class Shutdown(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix="zeno-shutdown-")
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+
+    def test_a_stopped_worker_reports_done_and_its_programs(self):
+        import multiprocessing
+
+        class Sink(list):
+            put = list.append
+
+        class Best:
+            value = -1
+        stop = multiprocessing.get_context("spawn").Event()
+        stop.set()
+        sink = Sink()
+        portfolio._method("search", adder_problem(), 60_000, 10_000, str(self.root), sink, 0, Best, stop)
+        kinds = [item[0] for item in sink]
+        self.assertEqual(kinds[-1], "done")
+        self.assertEqual(sink[-1][2]["status"], "stopped")
+        sink2 = Sink()
+        portfolio._method("realize", adder_problem(), 60_000, 10_000, str(self.root / "r"), sink2, 0, Best, stop)
+        self.assertEqual([item[0] for item in sink2], ["done"])
+
+    def test_the_race_accounts_for_every_worker_and_starts_from_the_session_best(self):
+        problem = adder_problem()
+        (self.root / "p.json").write_bytes(model.canonical(problem))
+        session.open_session(self.root / "p.json", self.root / "s")
+        three = [["xor", "t0", "a0", "a1"], ["and", "a1", "a0", "a1"], ["or", "a0", "t0", "t0"]]
+        code = targets.encode_program(problem["target"], three, model.limits(problem))
+        if verify2.check(problem, code, 10_000)["status"] == "equivalent":
+            portfolio._submit(self.root / "s", code.hex(), "test/1", "incumbent", 10_000)
+        result = portfolio.portfolio(self.root / "s", 120_000, 10_000)
+        race = result["stages"][-1]
+        self.assertEqual(set(race["outcomes"]) | set(race["truncated"]), set(portfolio.METHODS))
+        self.assertEqual(result["reports"], "complete" if not race["truncated"] else "truncated")
+        if result["events"] and result["events"][0]["method"] == "session":
+            self.assertEqual(result["events"][0]["seconds"], 0.0)
+
+
 class Portfolio(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="zeno-portfolio-test-")

@@ -643,6 +643,60 @@ def read_record(path):
     return read_json(path, MAX_RECORD_BYTES)
 
 
+_exact_int = lambda value: type(value) is int  # bool is not int here: False and 0.0 are not lengths
+
+
+def record_shape(record) -> list:
+    """Every way the record's shape is wrong, checked before replay reads any field: each field replay or a proof
+    reads, with its exact type. A record with any failure here is not replayed at all."""
+    if not isinstance(record, dict):
+        return ["the record is not an object"]
+    failures = []
+    ints = lambda value: isinstance(value, list) and all(_exact_int(k) and k >= 0 for k in value)
+    if record.get("schema") != SCHEMA or type(record.get("problem_sha256")) is not str:
+        failures.append("the record does not name its schema and problem")
+    if record.get("status") not in ("unrealizable", "realizable", "inconclusive", "partial"):
+        failures.append("the record's status is unknown")
+    if record.get("objective") not in ("instructions", "bytes"):
+        failures.append("the record's objective is unknown")
+    if record.get("bound") is not None and not (_exact_int(record["bound"]) and 0 <= record["bound"] <= 1 << 16):
+        failures.append("the record's bound is not an integer cost")
+    if not ints(record.get("excluded_by_cost")) or not ints(record.get("excluded_by_empty_palette", [])) \
+            or not ints(record.get("skipped_lengths", [])):
+        failures.append("the record's length lists are not lists of integer lengths")
+    if "solver_ms" in record and not (_exact_int(record["solver_ms"]) and record["solver_ms"] >= 1):
+        failures.append("the record's solver time is not a positive integer")
+    entries = record.get("lengths")
+    if not isinstance(entries, list):
+        return failures + ["the record's lengths are not a list"]
+    for k, entry in enumerate(entries):
+        where = f"entry {k}"
+        if not isinstance(entry, dict) or not _exact_int(entry.get("length")) or entry["length"] < 0:
+            failures.append(f"{where}: not an entry with an integer length")
+            continue
+        status = entry.get("status")
+        if status not in ("unrealizable", "realizable", "inconclusive"):
+            failures.append(f"{where}: unknown status")
+        elif status == "realizable" and type(entry.get("code_hex")) is not str:
+            failures.append(f"{where}: a realizable entry without code")
+        elif status == "unrealizable":
+            parts = entry.get("subspaces") if "subspaces" in entry else [entry]
+            if type(entry.get("statement")) is not str or not isinstance(parts, list) or not parts:
+                failures.append(f"{where}: an unrealizable entry without its statement and queries")
+                continue
+            for part in parts:
+                ranges = part.get("ranges") if isinstance(part, dict) and "subspaces" in entry else None
+                if not isinstance(part, dict) or type(part.get("query_sha256")) is not str \
+                        or not isinstance(part.get("examples"), list) \
+                        or not all(isinstance(e, dict) for e in part["examples"]) \
+                        or ("subspaces" in entry and not (isinstance(ranges, (list, tuple)) and all(
+                            isinstance(r, (list, tuple)) and len(r) == 2 and all(_exact_int(x) for x in r)
+                            for r in ranges))):
+                    failures.append(f"{where}: a query is malformed")
+                    break
+    return failures
+
+
 def replay(problem, record, timeout_ms=10_000, partial=False):
     """Re-establish a record's whole claim, not only its queries.
 
@@ -661,17 +715,14 @@ def replay(problem, record, timeout_ms=10_000, partial=False):
     problem = _validated(problem)
     if is_v4(problem):
         raise ValueError("NotAvailableForProfile4")
-    refused = lambda reason: {"schema": SCHEMA, "status": "failed", "claim": None, "failures": [reason],
-                              "unsettled": [], "replayed": [], "authority": "none"}
-    if not isinstance(record, dict) or record.get("schema") != SCHEMA \
-            or record.get("problem_sha256") != digest(canonical(problem)):
-        return refused("the record does not bind this problem")
+    refused = lambda reasons: {"schema": SCHEMA, "status": "failed", "claim": None, "failures": reasons,
+                               "unsettled": [], "replayed": [], "authority": "none"}
+    malformed = record_shape(record)
+    if malformed:
+        return refused(malformed)
+    if record["problem_sha256"] != digest(canonical(problem)):
+        return refused(["the record does not bind this problem"])
     bound = record.get("bound")
-    try:
-        if bound is not None:
-            integer(bound, 0, 1 << 16, "record cost bound")
-    except ValueError as error:
-        return refused(str(error))
     failures, unsettled, replayed = [], [], []
     if record.get("objective") != problem["objective"]:
         failures.append("objective differs from the problem's")
@@ -687,10 +738,8 @@ def replay(problem, record, timeout_ms=10_000, partial=False):
         failures.append("cost-excluded lengths differ from the bound's")
     if record.get("excluded_by_empty_palette", []) != empty:
         failures.append("empty-palette lengths differ from the problem's")
-    entries = record.get("lengths")
-    if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
-        raise ValueError("record lengths must be a list of entries")
-    labels = [e.get("length") for e in entries]
+    entries = record["lengths"]
+    labels = [e["length"] for e in entries]  # exact integers: record_shape refused anything else
     statuses = [e.get("status") for e in entries]
     if labels != asked[:len(labels)]:
         failures.append("lengths are missing, repeated, relabelled or out of order")
@@ -708,9 +757,9 @@ def replay(problem, record, timeout_ms=10_000, partial=False):
     if rules and record["rules"] != footprint_scheme():
         failures.append("rules scheme differs from this source's")
     for entry in entries:
-        length = entry.get("length")
-        if type(length) is not int or length not in asked:
-            continue
+        length = entry["length"]
+        if length not in asked:
+            continue  # already a failure above: a label the bound or problem does not ask
         if entry.get("status") == "realizable":
             try:
                 code = bytes.fromhex(entry.get("code_hex", ""))
@@ -718,13 +767,16 @@ def replay(problem, record, timeout_ms=10_000, partial=False):
                 failures.append(f"length {length}: entry is malformed")
                 continue
             verification = _checker(problem).check(problem, code, timeout_ms=timeout_ms)
-            cost = verification.get("cost", {})
+            cost = verification.get("cost") or {}
             primary = cost.get("bytes") if problem["objective"] == "bytes" else cost.get("instructions")
-            if verification["status"] == "inconclusive":
+            # The decoded cost is established even when the solver did not answer, so a mismatch fails first.
+            if cost and (cost.get("instructions") != length or (bound is not None and not primary < bound)):
+                failures.append(f"length {length}: the recorded bytes are not a program of this length below the "
+                                f"bound")
+            elif verification["status"] == "inconclusive":
                 unsettled.append(f"length {length}: the recorded bytes' recheck was inconclusive")
-            elif (verification["status"] != "equivalent" or cost.get("instructions") != length
-                    or (bound is not None and not primary < bound)):
-                failures.append(f"length {length}: recorded bytes do not recheck below the bound")
+            elif verification["status"] != "equivalent":
+                failures.append(f"length {length}: the recorded bytes do not recheck equivalent")
             continue
         if entry.get("status") != "unrealizable":
             continue
@@ -748,8 +800,12 @@ def replay(problem, record, timeout_ms=10_000, partial=False):
         if not covered:
             failures.append(f"length {length}: subspaces do not cover the palette space exactly once")
         for ranges, examples, recorded in parts:
-            solver, _, _ = query(z, problem, length, bound, [_example(e) for e in examples],
-                                 None if ranges is None else [tuple(r) for r in ranges], rules)
+            try:
+                solver, _, _ = query(z, problem, length, bound, [_example(e) for e in examples],
+                                     None if ranges is None else [tuple(r) for r in ranges], rules)
+            except (KeyError, TypeError, ValueError) as error:
+                failures.append(f"length {length}: a query cannot be rebuilt ({error})"[:200])
+                continue
             same = _query_hash(solver) == recorded
             solver.set(timeout=timeout_ms)
             answer = solver.check()
@@ -760,7 +816,8 @@ def replay(problem, record, timeout_ms=10_000, partial=False):
         if not r["query_hash_matches"]:
             failures.append(f"{where}: rebuilt query differs from the recorded one")
         if r["answer"] == "sat":
-            failures.append(f"{where}: the query is satisfiable, so the length is not unrealizable")
+            failures.append(f"{where}: the recorded query is satisfiable, so its claimed unsat evidence does not "
+                            f"replay")
         elif r["answer"] != "unsat":  # out of solver time: settles nothing either way
             unsettled.append(f"{where}: the query was not decided in {timeout_ms} ms")
     return {"schema": SCHEMA, "status": outcome(failures, unsettled), "claim": record.get("status"),

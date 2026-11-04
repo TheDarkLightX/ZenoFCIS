@@ -6,26 +6,31 @@ embedded in ZenoFCIS values.
 
 ## Unreleased: 2.8.0 development
 
-- In the machine-code race, `realize` reads the session's best cost and asks only what could beat it: for the
-  instruction objective one length at a time below the best program any method has found, for the byte objective
-  below the best byte count. On the full subtractor this gave a replayed minimality proof in 74 s, against 402 s
+- In the machine-code race, `realize` reads the session's best cost (seeded from the session's incumbent) whenever it
+  picks its next question, and asks only what could beat it: for the instruction objective one length at a time, for
+  the byte objective below the best byte count; a question already running is not cancelled. On the full subtractor this gave a replayed minimality proof in 74 s, against 402 s
   before and 464 s for `realize` alone.
 - The machine-code portfolio's race is search, stochastic search and `realize`. Split search left it: in a held-out
   study of 14 problems (42 runs) it was never the only finder of a best program nor the source of a proof before the
   race ended (full removal comparisons were not run); the `split-search` command remains. `realize` asks a length
-  whose query ran out of solver time again with twice the time, skipping settled lengths, for both objectives. Each
-  worker reports every program its session checked, every `realize` record and its summary on one queue, as it
-  happens; the file polling is gone, `found` carries the worker's check time and the session's verdict, and
-  `realize_records` keeps every record. A `realize` record keeps the solver time its queries had (`solver_ms`).
-  Replay has one rule for every outcome: `failed` when something established contradicts the claim, otherwise
-  `inconclusive` when a check, query or search ran out of time, otherwise `replayed`; a record or proof that does
-  not bind the problem, or is malformed, fails instead of raising. `realize` accepts skipped lengths without a bound
+  whose query ran out of solver time again with twice the time; the instruction objective skips settled lengths and
+  the byte objective retries a whole bounded record. Each worker reports its checked programs, its `realize` records
+  and its summary on one queue; the file polling is gone, `found` carries the time the worker's session recorded each
+  check and the session's verdict, and `realize_records` keeps every delivered record. At a proof or the deadline the
+  workers are asked to stop at their next check and given one check's solver time; a worker still running is
+  terminated and named in `truncated`. A `realize` record keeps the solver time its queries had (`solver_ms`).
+  Replay checks every record field by field with exact types first (a length labelled `false` or `0.0` had let a
+  fabricated record replay; found by an independent review) and has one rule for every outcome: `failed` when
+  something established contradicts the claim, including a decoded cost that differs even when the solver did not
+  answer, otherwise `inconclusive` when a check, query or search ran out of time, otherwise `replayed`; a malformed or
+  unbound record or proof fails instead of raising. `realize` accepts skipped lengths without a bound
   for either objective. `index` reports `query-unresolved` when the check against the query itself was inconclusive,
   and lists candidates whose specification check was inconclusive as unresolved, not refuted.
 - The machine-code portfolio has one schedule and a replayable proof. The methods race, one process each, and are
   never stopped and restarted; `--schedule`, the time-slice schedule, the closing `realize` stage and `--workers`
   are removed, and so is restarting search below a better program (a search that reaches a program's length has
-  already exhausted every shorter one). The methods exchange nothing during the race. A
+  already exhausted every shorter one). Only checked programs and, later, the session's best cost pass between the
+  workers and the session. A
   `nothing_cheaper` result now carries its `proof`: the `realize` records that together cover every cheaper length,
   or a complete search. `portfolio --proof-out FILE` writes it and `portfolio-replay` re-establishes it; `realize`
   replay takes a record with skipped lengths as one part of such a proof (`partial`). The result lists each
@@ -35,7 +40,7 @@ embedded in ZenoFCIS values.
   evaluator refutes nothing and leaves the candidate to the checker; before, it filtered the candidate out, which
   could make an exhausted search claim minimality wrongly. Found by an independent review.
 - `index` names what it found: `in-palette`, `specification-only` (a checked kernel for the specification whose
-  bytes the query's checker refuses) or `no-hit`, with both checker verdicts and the palette and length each was given
+  bytes the query's checker refuses), `query-unresolved` or `no-hit`, with both checker verdicts and the palette and length each was given
   on every hit; before, both kinds were `hit`. Palette preparation is kept for the last problem in a process, so
   search, split search's streams and `realize`'s rules prepare once.
 - Machine-code costs are caller-adjustable, with no ceilings: the solver time
