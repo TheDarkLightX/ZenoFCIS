@@ -636,7 +636,7 @@ pub(super) const RUNTIME_REFINEMENT_SOURCES: &[(&str, &str)] = &[
     ),
     (
         "Cargo.lock",
-        "941c01f30b7e55f0988f6f5e2121145e5cbcf735ef80011fd6e12ea2b8aaf7e0",
+        "f0a1d3e036a8d61161010e4950bd7bd14d07aaf039141b224d15a1aff7f0c8fa",
     ),
     (
         "Cargo.toml",

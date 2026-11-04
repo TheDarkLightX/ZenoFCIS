@@ -16,7 +16,7 @@ on:
 permissions:
   contents: read
 
-# Keep test executables within the checked evidence-reader's 128 MiB input bound.
+# Optimize native workers for the versioned containment memory profile.
 # Debug assertions and overflow checks remain enabled.
 env:
   CARGO_PROFILE_DEV_DEBUG: "0"

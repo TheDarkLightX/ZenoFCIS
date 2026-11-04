@@ -618,7 +618,6 @@ fn describe_declares_optimize_effects() {
         [
             "auxiliary_file_bytes",
             "candidate_out",
-            "checker_executable_bytes",
             "collection_snapshot_bytes",
             "collection_snapshots",
             "containment_backend",

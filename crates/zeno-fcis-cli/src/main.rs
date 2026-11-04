@@ -20,6 +20,7 @@ mod contract_files;
 mod draft_command;
 mod durable_counter;
 mod effects;
+mod file_digest;
 mod guide;
 mod integral_json;
 mod inventory_reservation;

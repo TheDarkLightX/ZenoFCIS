@@ -910,15 +910,6 @@ mod tests {
     }
     #[test]
     fn atomic_failure_preserves_complete_layer() {
-        // This fixture executes a debug test image; choose its actual byte cost.
-        let image_bytes = std::fs::metadata(std::env::current_exe().unwrap())
-            .unwrap()
-            .len();
-        let selected = crate::loop_input_limits::InputLimits {
-            checker_executable_bytes: std::num::NonZeroU64::new(image_bytes).unwrap(),
-            ..crate::loop_input_limits::current()
-        };
-        let _scope = crate::loop_input_limits::Scope::enter(selected).unwrap();
         let root = std::env::temp_dir().join(format!("kb-atomic-{}", std::process::id()));
         let _ = std::fs::create_dir(&root);
         #[cfg(unix)]

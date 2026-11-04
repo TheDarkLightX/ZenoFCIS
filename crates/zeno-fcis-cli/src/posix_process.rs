@@ -483,14 +483,7 @@ mod runtime {
     }
 
     fn read_build_identity(file: impl Read) -> Result<String, String> {
-        let mut bytes = Vec::new();
-        file.take(128 * 1024 * 1024 + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|e| format!("policy-build-digest:{e}"))?;
-        if bytes.len() > 128 * 1024 * 1024 {
-            return Err("the zeno-fcis executable is over the 128 MiB containment limit (a debug build?); use a release build".into());
-        }
-        Ok(crate::transform::sha256_hex(&bytes))
+        crate::file_digest::sha256(file).map_err(|e| format!("policy-build-digest:{e}"))
     }
 
     fn close_inherited_descriptors() -> Result<(), String> {
@@ -1543,14 +1536,17 @@ mod runtime {
     mod stage_tests {
         use super::*;
         #[test]
-        fn containment_regression_build_identity_explains_size_limit() {
+        fn containment_regression_build_identity_streams_past_the_former_size_limit() {
             assert_eq!(
                 read_build_identity(&b"abc"[..]),
                 Ok("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".to_owned())
             );
             let oversized = std::io::repeat(0).take(128 * 1024 * 1024 + 1);
-            assert_eq!(read_build_identity(oversized), Err(
-                "the zeno-fcis executable is over the 128 MiB containment limit (a debug build?); use a release build".to_owned()));
+            // Fixed answer independently generated with Python hashlib.sha256.
+            assert_eq!(
+                read_build_identity(oversized),
+                Ok("7ea6ce492b9f2e83db0190808df466a16da53a11f25ba786f46c26821243c687".to_owned())
+            );
         }
         #[test]
         fn containment_regression_journal_has_no_predictable_shared_directory() {
