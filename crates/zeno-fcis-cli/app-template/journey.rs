@@ -367,7 +367,7 @@ fn app_factory_journey() {
 
 #[test]
 fn file_receiver_deduplicates_across_reopen_and_keeps_collisions_unknown() {
-    use zeno_fcis_shell::effects::port::{Code, Delivery, Fault, Sent};
+    use zeno_fcis_shell::effects::port::{Delivery, Fault, Sent};
     use zeno_fcis_shell_sqlite::effects::production::Transport;
     let root = std::env::temp_dir().join(format!("app-receiver-{}", std::process::id()));
     ok(std::fs::create_dir(&root));
@@ -1221,7 +1221,7 @@ fn original_command(body: &[u8]) -> String {
 #[test]
 fn program_connector_acknowledges_only_success() {
     use application::app::ProgramConnector;
-    use zeno_fcis_shell::effects::port::{Code, Delivery, Fault, Sent};
+    use zeno_fcis_shell::effects::port::{Delivery, Fault, Sent};
     use zeno_fcis_shell_sqlite::effects::production::Transport;
     let root = std::env::temp_dir().join(format!("app-connector-{}", std::process::id()));
     ok(std::fs::create_dir(&root));
@@ -2047,7 +2047,7 @@ fn preview_uses_the_latest_committed_head() {
 
 #[test]
 fn committed_reply_marks_pending_delivery() {
-    use zeno_fcis_shell::effects::port::{Code, Delivery, Fault, Sent};
+    use zeno_fcis_shell::effects::port::{Delivery, Fault, Sent};
     use zeno_fcis_shell_sqlite::effects::production::Transport;
     struct Unavailable;
     impl Transport for Unavailable {
