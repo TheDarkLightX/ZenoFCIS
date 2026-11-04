@@ -1,0 +1,548 @@
+[
+  {
+    "problem": {
+      "expression": [
+        "add",
+        [
+          "input",
+          "x"
+        ],
+        [
+          "input",
+          "y"
+        ]
+      ],
+      "grammar": [
+        [
+          "mov",
+          "rax",
+          "rdi"
+        ],
+        [
+          "add",
+          "rax",
+          "rsi"
+        ],
+        [
+          "xor",
+          "rax",
+          "rsi"
+        ],
+        [
+          "lea",
+          "rax",
+          "rdi",
+          "rsi",
+          1
+        ]
+      ],
+      "inputs": [
+        "x",
+        "y"
+      ],
+      "max_instructions": 2,
+      "objective": "bytes",
+      "schema": "zeno-fcis/machine-problem/1",
+      "target": "x86_64-sysv-register/1"
+    },
+    "record": {
+      "schema": "zeno-fcis/machine-realize/1",
+      "status": "unrealizable",
+      "problem_sha256": "7af8c95db3b4583e8a56396077a45341a836cbd4b8263b6185b089494f2eed33",
+      "objective": "bytes",
+      "bound": 5,
+      "lengths": [
+        {
+          "length": 0,
+          "rounds": 1,
+          "status": "unrealizable",
+          "query_sha256": "92ab36c7cb084f965c1aa064b1d35231311ecd409588cee51c0f11906e4efa34",
+          "examples": [
+            {
+              "arguments": [
+                "0",
+                "0"
+              ],
+              "initial_registers": {},
+              "initial_flags": null
+            },
+            {
+              "arguments": [
+                "1",
+                "0"
+              ],
+              "initial_registers": {},
+              "initial_flags": null
+            },
+            {
+              "arguments": [
+                "0",
+                "1"
+              ],
+              "initial_registers": {},
+              "initial_flags": null
+            },
+            {
+              "arguments": [
+                "18446744073709551615",
+                "1"
+              ],
+              "initial_registers": {},
+              "initial_flags": null
+            },
+            {
+              "arguments": [
+                "18446744073709551615",
+                "18446744073709551615"
+              ],
+              "initial_registers": {},
+              "initial_flags": null
+            },
+            {
+              "arguments": [
+                "9223372036854775808",
+                "9223372036854775807"
+              ],
+              "initial_registers": {},
+              "initial_flags": null
+            }
+          ],
+          "statement": "no admitted program of length 0 with bytes cost below 5 exists under the stated model and palette"
+        },
+        {
+          "length": 1,
+          "rounds": 1,
+          "status": "unrealizable",
+          "query_sha256": "79bda4dc0b567f4c135d3525edd539bfb897813409f083cf9992762e04d1cd97",
+          "examples": [
+            {
+              "arguments": [
+                "0",
+                "0"
+              ],
+              "initial_registers": {},
+              "initial_flags": null
+            },
+            {
+              "arguments": [
+                "1",
+                "0"
+              ],
+              "initial_registers": {},
+              "initial_flags": null
+            },
+            {
+              "arguments": [
+                "0",
+                "1"
+              ],
+              "initial_registers": {},
+              "initial_flags": null
+            },
+            {
+              "arguments": [
+                "18446744073709551615",
+                "1"
+              ],
+              "initial_registers": {},
+              "initial_flags": null
+            },
+            {
+              "arguments": [
+                "18446744073709551615",
+                "18446744073709551615"
+              ],
+              "initial_registers": {},
+              "initial_flags": null
+            },
+            {
+              "arguments": [
+                "9223372036854775808",
+                "9223372036854775807"
+              ],
+              "initial_registers": {},
+              "initial_flags": null
+            }
+          ],
+          "statement": "no admitted program of length 1 with bytes cost below 5 exists under the stated model and palette"
+        }
+      ],
+      "excluded_by_cost": [
+        2
+      ],
+      "excluded_by_empty_palette": [],
+      "z3_version": "4.15.4",
+      "elapsed_seconds": 0.09893673000624403,
+      "solver_ms": 20000,
+      "global_optimality": false,
+      "authority": "none"
+    }
+  },
+  {
+    "problem": {
+      "grammar": [
+        [
+          "imul",
+          "rax",
+          "rsi"
+        ],
+        [
+          "cmove",
+          "rax",
+          "rdi"
+        ],
+        [
+          "cmp",
+          "rdi",
+          "rsi"
+        ],
+        [
+          "mov",
+          "rax",
+          "rdi"
+        ]
+      ],
+      "inputs": [
+        "x",
+        "y"
+      ],
+      "max_instructions": 3,
+      "objective": "bytes",
+      "outputs": [
+        [
+          "mul",
+          [
+            "input",
+            "x"
+          ],
+          [
+            "input",
+            "y"
+          ]
+        ]
+      ],
+      "schema": "zeno-fcis/machine-problem/2",
+      "target": "x86_64-sysv-register/2"
+    },
+    "record": {
+      "schema": "zeno-fcis/machine-realize/1",
+      "status": "unrealizable",
+      "problem_sha256": "23104d8cc10b56d2e7099a526605e1df115240ae6116054df83e3348a851b6cd",
+      "objective": "bytes",
+      "bound": 7,
+      "lengths": [
+        {
+          "length": 0,
+          "subspace_count": 1,
+          "splits": 0,
+          "rounds": 1,
+          "status": "unrealizable",
+          "subspaces": [
+            {
+              "ranges": [],
+              "status": "unrealizable",
+              "query_sha256": "e57dbf1172722f3a2e366a9a557c5ece877e95838b2b37801b63eebdfc54738d",
+              "examples": [
+                {
+                  "arguments": [
+                    "0",
+                    "0"
+                  ],
+                  "initial_registers": {},
+                  "initial_flags": {}
+                },
+                {
+                  "arguments": [
+                    "1",
+                    "0"
+                  ],
+                  "initial_registers": {},
+                  "initial_flags": {}
+                },
+                {
+                  "arguments": [
+                    "18446744073709551615",
+                    "18446744073709551615"
+                  ],
+                  "initial_registers": {},
+                  "initial_flags": {}
+                },
+                {
+                  "arguments": [
+                    "18446744073709551615",
+                    "1"
+                  ],
+                  "initial_registers": {},
+                  "initial_flags": {}
+                },
+                {
+                  "arguments": [
+                    "9223372036854775808",
+                    "9223372036854775807"
+                  ],
+                  "initial_registers": {},
+                  "initial_flags": {}
+                },
+                {
+                  "arguments": [
+                    "9223372036854775807",
+                    "9223372036854775808"
+                  ],
+                  "initial_registers": {},
+                  "initial_flags": {}
+                },
+                {
+                  "arguments": [
+                    "11400714819323198485",
+                    "4354685564936845354"
+                  ],
+                  "initial_registers": {},
+                  "initial_flags": {}
+                },
+                {
+                  "arguments": [
+                    "1",
+                    "0"
+                  ],
+                  "initial_registers": {
+                    "r10": "18446744073709551615",
+                    "r11": "18446744073709551615",
+                    "r8": "18446744073709551615",
+                    "r9": "18446744073709551615",
+                    "rax": "18446744073709551615",
+                    "rcx": "18446744073709551615",
+                    "rdx": "18446744073709551615"
+                  },
+                  "initial_flags": {
+                    "cf": 1,
+                    "of": 1,
+                    "sf": 1,
+                    "zf": 1
+                  }
+                }
+              ],
+              "rounds": 1
+            }
+          ],
+          "statement": "no program of length 0 with bytes cost below 7 that the exact-footprint/2 duplicate, order and dead rules keep exists under the stated model and palette; with every shorter length also unsat, no admitted program of length at most 0 with bytes cost below 7 exists"
+        },
+        {
+          "length": 1,
+          "subspace_count": 2,
+          "splits": 0,
+          "rounds": 2,
+          "status": "unrealizable",
+          "subspaces": [
+            {
+              "ranges": [
+                [
+                  0,
+                  2
+                ]
+              ],
+              "status": "unrealizable",
+              "query_sha256": "1b701f26c54cb3b5f318bcffd0d2b7d11350dccd3b42b5f611e9c363e2a27551",
+              "examples": [
+                {
+                  "arguments": [
+                    "0",
+                    "0"
+                  ],
+                  "initial_registers": {},
+                  "initial_flags": {}
+                },
+                {
+                  "arguments": [
+                    "1",
+                    "0"
+                  ],
+                  "initial_registers": {},
+                  "initial_flags": {}
+                },
+                {
+                  "arguments": [
+                    "18446744073709551615",
+                    "18446744073709551615"
+                  ],
+                  "initial_registers": {},
+                  "initial_flags": {}
+                },
+                {
+                  "arguments": [
+                    "18446744073709551615",
+                    "1"
+                  ],
+                  "initial_registers": {},
+                  "initial_flags": {}
+                },
+                {
+                  "arguments": [
+                    "9223372036854775808",
+                    "9223372036854775807"
+                  ],
+                  "initial_registers": {},
+                  "initial_flags": {}
+                },
+                {
+                  "arguments": [
+                    "9223372036854775807",
+                    "9223372036854775808"
+                  ],
+                  "initial_registers": {},
+                  "initial_flags": {}
+                },
+                {
+                  "arguments": [
+                    "11400714819323198485",
+                    "4354685564936845354"
+                  ],
+                  "initial_registers": {},
+                  "initial_flags": {}
+                },
+                {
+                  "arguments": [
+                    "1",
+                    "0"
+                  ],
+                  "initial_registers": {
+                    "r10": "18446744073709551615",
+                    "r11": "18446744073709551615",
+                    "r8": "18446744073709551615",
+                    "r9": "18446744073709551615",
+                    "rax": "18446744073709551615",
+                    "rcx": "18446744073709551615",
+                    "rdx": "18446744073709551615"
+                  },
+                  "initial_flags": {
+                    "cf": 1,
+                    "of": 1,
+                    "sf": 1,
+                    "zf": 1
+                  }
+                }
+              ],
+              "rounds": 1
+            },
+            {
+              "ranges": [
+                [
+                  2,
+                  4
+                ]
+              ],
+              "status": "unrealizable",
+              "query_sha256": "47f7b244826d6c61859bcbeae2c394a39cf97f0bda332d2b2c4e5242d676a5ec",
+              "examples": [
+                {
+                  "arguments": [
+                    "0",
+                    "0"
+                  ],
+                  "initial_registers": {},
+                  "initial_flags": {}
+                },
+                {
+                  "arguments": [
+                    "1",
+                    "0"
+                  ],
+                  "initial_registers": {},
+                  "initial_flags": {}
+                },
+                {
+                  "arguments": [
+                    "18446744073709551615",
+                    "18446744073709551615"
+                  ],
+                  "initial_registers": {},
+                  "initial_flags": {}
+                },
+                {
+                  "arguments": [
+                    "18446744073709551615",
+                    "1"
+                  ],
+                  "initial_registers": {},
+                  "initial_flags": {}
+                },
+                {
+                  "arguments": [
+                    "9223372036854775808",
+                    "9223372036854775807"
+                  ],
+                  "initial_registers": {},
+                  "initial_flags": {}
+                },
+                {
+                  "arguments": [
+                    "9223372036854775807",
+                    "9223372036854775808"
+                  ],
+                  "initial_registers": {},
+                  "initial_flags": {}
+                },
+                {
+                  "arguments": [
+                    "11400714819323198485",
+                    "4354685564936845354"
+                  ],
+                  "initial_registers": {},
+                  "initial_flags": {}
+                },
+                {
+                  "arguments": [
+                    "1",
+                    "0"
+                  ],
+                  "initial_registers": {
+                    "r10": "18446744073709551615",
+                    "r11": "18446744073709551615",
+                    "r8": "18446744073709551615",
+                    "r9": "18446744073709551615",
+                    "rax": "18446744073709551615",
+                    "rcx": "18446744073709551615",
+                    "rdx": "18446744073709551615"
+                  },
+                  "initial_flags": {
+                    "cf": 1,
+                    "of": 1,
+                    "sf": 1,
+                    "zf": 1
+                  }
+                }
+              ],
+              "rounds": 1
+            }
+          ],
+          "statement": "no program of length 1 with bytes cost below 7 that the exact-footprint/2 duplicate, order and dead rules keep exists under the stated model and palette; with every shorter length also unsat, no admitted program of length at most 1 with bytes cost below 7 exists"
+        }
+      ],
+      "excluded_by_cost": [
+        2,
+        3
+      ],
+      "excluded_by_empty_palette": [],
+      "z3_version": "4.15.4",
+      "elapsed_seconds": 0.04196981101995334,
+      "solver_ms": 20000,
+      "global_optimality": false,
+      "authority": "none",
+      "partition": {
+        "groups_per_slot": 2,
+        "palette_groups": [
+          [
+            0,
+            2
+          ],
+          [
+            2,
+            4
+          ]
+        ],
+        "workers": 1,
+        "split_ms": null
+      },
+      "rules": "exact-footprint/2"
+    }
+  }
+]

@@ -8,6 +8,7 @@ import json
 from unittest.mock import patch
 from pathlib import Path
 import tempfile
+import time
 import unittest
 
 from machine_code import index, model, portfolio, profile2, realize, session, stochastic, targets, verify, verify2
@@ -244,6 +245,24 @@ class ReplayBoundaries(unittest.TestCase):
         code = targets.encode_program(problem["target"], problem["grammar"])
         return code, verify2.check(problem, code, 10_000)["cost"]
 
+    def test_legacy_zero_exclusions_do_not_supply_proof_coverage(self):
+        problem = dict(IDENTITY, outputs=[["not", X]], max_instructions=2,
+                       grammar=[["xori", "a0", "a0", -1], ["addi", "a0", "a0", 0]])
+        entry = realize._cegis(problem, 0, 1, session._seeds(problem), None, 10_000, 64,
+                               time.time() + 60, encoding=1)
+        entry.update(length=0, statement=realize.STATEMENT.format(length=0, objective="instructions", bound=1))
+        legacy = {"schema": realize.SCHEMA, "status": "unrealizable", "objective": "instructions", "bound": 1,
+                  "problem_sha256": model.digest(model.canonical(problem)), "lengths": [entry],
+                  "excluded_by_cost": [1, 2], "excluded_by_empty_palette": [], "excluded_by_zero_state": [1]}
+        self.assertEqual(realize.replay(problem, legacy, 10_000)["status"], "replayed")
+        code = targets.encode_program(problem["target"], problem["grammar"])
+        verdict = verify2.check(problem, code, 10_000)
+        self.assertEqual(verdict["status"], "equivalent")
+        proof = {"kind": "realize", "best": {"code_hex": code.hex(), "cost": verdict["cost"]}, "records": [legacy]}
+        result = portfolio.replay_proof(problem, proof, 10_000)
+        self.assertEqual(result["status"], "failed", result)
+        self.assertIn("the records do not cover every cheaper length", result["failures"])
+
     def fake(self, problem, label, bound):
         return {"schema": realize.SCHEMA, "problem_sha256": model.digest(model.canonical(problem)),
                 "status": "unrealizable", "objective": problem["objective"], "bound": bound,
@@ -377,7 +396,8 @@ class NestedShapes(unittest.TestCase):
         self.root = Path(self.temporary.name)
 
     def test_malformed_examples_fail_without_raising(self):
-        problem = dict(IDENTITY, outputs=[["not", X]], grammar=[["xori", "a0", "a0", -1]])
+        # Keep a queried length 0: a nonzero specification at zero now discharges it without examples.
+        problem = dict(IDENTITY, outputs=[["xor", X, X]], grammar=[["xori", "a0", "a0", -1]])
         record = realize.realize(problem, 1, 10_000, deadline_ms=60_000, rules=True)
         self.assertEqual(record["status"], "unrealizable", record)
         example = record["lengths"][0]["examples"][0]

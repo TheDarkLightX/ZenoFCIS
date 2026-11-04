@@ -6,6 +6,11 @@ embedded in ZenoFCIS values.
 
 ## Unreleased: 2.8.0 development
 
+- Machine-code `realize` records use encoding 2, with finite-width selectors and byte costs, sparse checker
+  transfers, packed Boolean examples for lane-wise register palettes, and a checked zero-state cost bound.
+  Replay keeps the original encoding for records without the field and recomputes the new exclusions.
+  Tests compare both encodings with unpruned enumeration on small x86 and RV64 palettes, including mixed byte
+  sizes, scratch dependencies and flag reads.
 - Machine-code `statesearch` proves that nothing cheaper exists by exhausting machine states on examples instead
   of instruction strings (profile-2 palettes that read no flag), and races as a fourth method; its exhausted record
   at the best cost is a `state` proof that `portfolio-replay` re-establishes by exploring again. It settled the x86

@@ -291,6 +291,7 @@ def _covered(problem: dict, records: list, cost: dict) -> bool:
     records = [r for r in records if not realize.record_shape(r)]  # malformed records cover nothing
     if problem["objective"] == "instructions":
         settled = {e["length"] for r in records for e in r["lengths"] if e["status"] == "unrealizable"}
+        settled.update(k for r in records if r.get("encoding") == 2 for k in r["excluded_by_zero_state"])
         return set(range(cost["instructions"])) <= settled
     return any(r.get("status") == "unrealizable" and r.get("bound") == cost["bytes"] and not r.get("skipped_lengths")
                for r in records)

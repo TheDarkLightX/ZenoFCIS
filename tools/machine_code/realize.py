@@ -239,23 +239,68 @@ def _example(value):
     return tuple(int(v) for v in value["arguments"]), initial, flags
 
 
-def query(z, problem, length, bound, examples, ranges=None, rules=False):
+def _templates(z, context, profile, problem):
+    """Single-form checker transfers, with identities and unobserved flag values removed.
+
+    Profiles 1-3 observe registers and (for profile 3) memory, never final flags. When no form reads a flag, no
+    flag value can reach an observation. Otherwise retain all flag values; query's admission tracks definedness.
+    """
+    keep_flags = any(profile.flag_effects(i)[0] for i in range(len(problem["grammar"])))
+    registers = {n: z.BitVec("realize_entry_" + n, 64, ctx=context) for n in profile.locations}
+    flags = {n: z.Bool("realize_entry_flag_" + n, ctx=context) for n in profile.flags}
+    memory = {r["name"]: [z.BitVec(f"realize_entry_memory_{r['name']}_{i}", 64, ctx=context)
+                           for i in range(r["words"])] for r in problem.get("regions", [])}
+
+    def flatten(registers, flags, memory):
+        return {**registers, **{"flag_" + n: v for n, v in flags.items() if keep_flags},
+                **{f"memory_{n}_{i}": v for n, words in memory.items() for i, v in enumerate(words)}}
+
+    entry = flatten(registers, flags, memory)
+    transfers = []
+    for i in range(len(problem["grammar"])):
+        final = {n: z.simplify(v) for n, v in flatten(*profile.step(z, context, i, registers, flags, memory)).items()}
+        transfers.append({n: v for n, v in final.items() if not v.eq(entry[n])})
+    return entry, transfers, flatten, keep_flags
+
+
+def _byte_cost(z, context, selectors, slots, sizes, terminal):
+    """Exact size classes, with enough bits for every prefix and the largest complete program."""
+    width = max(1, (terminal + len(selectors) * max(sizes, default=0)).bit_length())
+    word = lambda value: z.BitVecVal(value, width, ctx=context)
+    total = word(terminal)
+    for selector, forms in zip(selectors, slots):
+        base = min(sizes[i] for i in forms)
+        extra = word(0)
+        for size in sorted({sizes[i] for i in forms} - {base}):
+            extra = z.If(z.Or([selector == i for i in forms if sizes[i] == size]), word(size - base), extra)
+        total = total + word(base) + extra
+    return total
+
+
+def query(z, problem, length, bound, examples, ranges=None, rules=False, encoding=2):
     """(solver, selectors, profile) for one length; deterministic in its inputs, so its SMT-LIB text replays.
 
     `ranges`, one (low, high) per slot, restricts each slot to forms low..high-1 of the palette: the query of one
     subspace of a partition. Without it every slot ranges over the whole palette. With `rules`, the exact
     duplicate, order and dead rules of the enumerator are added as constraints over the selectors
     (`realize_rules`); the slot ranges stay as they are."""
+    if type(encoding) is not int or encoding not in (1, 2):
+        raise ValueError("unknown realize encoding")
     context = z.Context()
     profile = _profile(z, context, problem)
     grammar = problem["grammar"]
     sizes = [len(encode_instruction(problem["target"], form)) for form in grammar]
     terminal = len(encode_program(problem["target"], []))
     solver = z.Solver(ctx=context)
-    selectors = [z.Int(f"realize_slot_{j}", ctx=context) for j in range(length)]
     palette = len(grammar)
+    selectors = [(z.BitVec(f"realize_slot_{j}", max(1, (palette - 1).bit_length()), ctx=context) if encoding == 2
+                  else z.Int(f"realize_slot_{j}", ctx=context)) for j in range(length)]
     for selector in selectors:
-        solver.add(selector >= 0, selector < palette)
+        if encoding == 2:
+            # Extend the guard so a power-of-two palette size is representable too.
+            solver.add(z.ULT(z.ZeroExt(1, selector), palette))
+        else:
+            solver.add(selector >= 0, selector < palette)
     if ranges is None:
         slots = [list(range(palette))] * length
     else:
@@ -263,13 +308,27 @@ def query(z, problem, length, bound, examples, ranges=None, rules=False):
             raise ValueError("subspace ranges must give one nonempty palette range per slot")
         slots = [list(range(low, high)) for low, high in ranges]
         for selector, (low, high) in zip(selectors, ranges):
-            solver.add(selector >= low, selector < high)
-    total = terminal + sum((_select(z, s, [z.IntVal(sizes[i], ctx=context) for i in forms], forms)
-                            for s, forms in zip(selectors, slots)), z.IntVal(0, ctx=context))
-    solver.add(total <= limits(problem).code_bytes)
-    if problem["objective"] == "bytes" and bound is not None:
-        solver.add(total < bound)
-    if profile.flags:
+            if encoding == 2:
+                solver.add(z.UGE(selector, low), z.ULT(z.ZeroExt(1, selector), high))
+            else:
+                solver.add(selector >= low, selector < high)
+    if encoding == 2:
+        if length and not palette:
+            solver.add(z.BoolVal(False, ctx=context))
+        else:
+            total = _byte_cost(z, context, selectors, slots, sizes, terminal)
+            if limits(problem).code_bytes < 1 << total.size():
+                solver.add(z.ULE(total, limits(problem).code_bytes))
+            if problem["objective"] == "bytes" and bound is not None and bound < 1 << total.size():
+                solver.add(z.ULT(total, bound))
+        entry, transfers, flatten, keep_flags = _templates(z, context, profile, problem)
+    else:
+        total = terminal + sum((_select(z, s, [z.IntVal(sizes[i], ctx=context) for i in forms], forms)
+                                for s, forms in zip(selectors, slots)), z.IntVal(0, ctx=context))
+        solver.add(total <= limits(problem).code_bytes)
+        if problem["objective"] == "bytes" and bound is not None:
+            solver.add(total < bound)
+    if profile.flags and (encoding == 1 or keep_flags):
         defined = {name: z.BoolVal(True, ctx=context) for name in profile.flags}
         for selector, forms in zip(selectors, slots):
             for index in forms:
@@ -301,8 +360,28 @@ def query(z, problem, length, bound, examples, ranges=None, rules=False):
         if found is None:
             raise ValueError("rules need a derivable footprint for every palette form")
         realize_rules.constrain(z, solver, selectors, slots, *found)
-    for example in examples:
+    for e, example in enumerate(examples):
         registers, flags, memory = profile.start(z, context, example)
+        if encoding == 2:
+            state = flatten(registers, flags, memory)
+            for j, (selector, forms) in enumerate(zip(selectors, slots)):
+                pairs = [(entry[n], v) for n, v in state.items()]
+                after = dict(state)
+                for name in state:
+                    changes = [(i, transfers[i][name]) for i in forms if name in transfers[i]]
+                    if not changes:
+                        continue
+                    term = state[name]
+                    for i, value in reversed(changes):
+                        term = z.If(selector == i, z.substitute(value, *pairs), term)
+                    after[name] = z.Const(f"realize_e{e}_slot{j}_{name}", term.sort())
+                    solver.add(after[name] == term)
+                state = after
+            registers = {n: state[n] for n in registers}
+            memory = {n: [state[f"memory_{n}_{i}"] for i in range(len(words))] for n, words in memory.items()}
+            for actual, value in profile.pairs(registers, memory, example):
+                solver.add(actual == z.BitVecVal(value, 64, ctx=context))
+            continue
         for selector, forms in zip(selectors, slots):
             steps = [profile.step(z, context, index, registers, flags, memory) for index in forms]
             registers = {name: _select(z, selector, [s[0][name] for s in steps], forms) for name in profile.locations}
@@ -314,16 +393,52 @@ def query(z, problem, length, bound, examples, ranges=None, rules=False):
     return solver, selectors, profile
 
 
-def _lengths(problem, bound):
-    """(asked, excluded by cost, empty): the lengths a query must decide, the lengths whose least possible cost is
-    not below the bound, and the positive lengths of an empty palette, which have no candidate at all. The last two
-    are discharged by arithmetic, without a query."""
+def _zero_exclusions(problem, bound):
+    """A nonzero result at zero needs a form that takes the zero register file outside itself."""
+    if family(problem) not in (SCHEMA1, profile2.SCHEMA):
+        return []
+    from . import verify2
+    target = verify2.X86 if problem["target"].startswith("x86_") else verify2.RV64
+    decoded = [verify2.decode(target, encode_program(problem["target"], [f]))[0] for f in problem["grammar"]]
+    if any(verify2.flag_effects(ins)[0] for ins in decoded):
+        return []
+    outputs = problem["outputs"] if family(problem) == profile2.SCHEMA else [problem["expression"]]
+    if not any(profile2.evaluate(output, dict.fromkeys(problem["inputs"], 0)) for output in outputs):
+        return []
+    outside = []
+    for i, ins in enumerate(decoded):
+        registers = dict.fromkeys(verify2.REGISTERS[target], 0)
+        if target == verify2.X86:
+            verify2._x86_concrete(ins, registers, dict.fromkeys(verify2.FLAGS, 0))
+        else:
+            registers["zero"] = 0
+            verify2._rv_concrete(ins, registers)
+        if any(registers.values()):
+            outside.append(i)
+    sizes = [len(encode_instruction(problem["target"], f)) for f in problem["grammar"]]
+    terminal = len(encode_program(problem["target"], []))
+    excluded = [0]
+    for k in range(1, problem["max_instructions"] + 1):
+        if sizes and problem["objective"] == "bytes" and (not outside or (bound is not None and
+                terminal + min(sizes[i] for i in outside) + (k - 1) * min(sizes) >= bound)):
+            excluded.append(k)
+    return excluded
+
+
+def _lengths(problem, bound, encoding=2):
+    """(asked, excluded by cost or the zero-state rule, empty), without changing the legacy three-list interface.
+
+    Encoding 2 adds the checked zero-state lower bound to the ordinary cheapest-form bound. Its exclusions are
+    also recorded separately, as `excluded_by_zero_state`, so replay recomputes both lists. Encoding 1 keeps the
+    original arithmetic and empty-palette handling.
+    """
     sizes = [len(encode_instruction(problem["target"], form)) for form in problem["grammar"]]
     terminal = len(encode_program(problem["target"], []))
+    zero = _zero_exclusions(problem, bound) if encoding == 2 else []
     asked, excluded, empty = [], [], []
     for length in range(problem["max_instructions"] + 1):
         least = length if problem["objective"] == "instructions" else terminal + length * min(sizes, default=0)
-        if bound is not None and least >= bound:
+        if length in zero or (bound is not None and least >= bound):
             excluded.append(length)
         elif length > 0 and not sizes:
             empty.append(length)
@@ -332,8 +447,20 @@ def _lengths(problem, bound):
     return asked, excluded, empty
 
 
-def _query_hash(solver):
-    return digest(solver.to_smt2().encode())
+def _query_smt2(solver, encoding=2):
+    if encoding == 1:
+        return solver.to_smt2()
+    # A solved solver can retain model-converter terms that affect Z3's alias printing. Copy only the assertions
+    # into a fresh context, so their text depends on the query, not on how far the solver has prepared it.
+    import z3 as z
+    context = z.Context()
+    clean = z.Solver(ctx=context)
+    clean.add(solver.assertions().translate(context))
+    return clean.to_smt2()
+
+
+def _query_hash(solver, encoding=2):
+    return digest(_query_smt2(solver, encoding).encode())
 
 
 def _groups(palette, count):
@@ -342,7 +469,8 @@ def _groups(palette, count):
     return [(bounds[g], bounds[g + 1]) for g in range(count)]
 
 
-def _cegis(problem, length, bound, examples, ranges, timeout_ms, max_rounds, deadline, probe_ms=None, rules=False):
+def _cegis(problem, length, bound, examples, ranges, timeout_ms, max_rounds, deadline, probe_ms=None, rules=False,
+           encoding=2):
     """Decide one length, or one subspace of it, before the wall-clock `deadline` (a time.time() value).
 
     With `probe_ms`, a query that does not answer within it returns status `split`, carrying the examples found so
@@ -358,7 +486,7 @@ def _cegis(problem, length, bound, examples, ranges, timeout_ms, max_rounds, dea
             entry.update(status="inconclusive", reason="budget-exhausted")
             return entry
         entry["rounds"] += 1
-        solver, selectors, _ = query(z, problem, length, bound, examples, ranges, rules)
+        solver, selectors, _ = query(z, problem, length, bound, examples, ranges, rules, encoding)
         # Building the query takes time: the solver gets only what is left of the deadline now.
         remaining = int((deadline - time.time()) * 1000)
         if remaining <= 0:
@@ -367,7 +495,7 @@ def _cegis(problem, length, bound, examples, ranges, timeout_ms, max_rounds, dea
         solver.set(timeout=min(timeout_ms if probe_ms is None else probe_ms, remaining))
         answer = solver.check()
         if answer == z.unsat:
-            entry.update(status="unrealizable", query_sha256=_query_hash(solver),
+            entry.update(status="unrealizable", query_sha256=_query_hash(solver, encoding),
                          examples=[_example_json(e) for e in examples])
             return entry
         if answer != z.sat:
@@ -516,7 +644,7 @@ def realize(problem, bound=None, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadlin
     below the bound exists, unless lengths were skipped: a record with `skip` covers only the lengths it asked and
     reports `partial` instead of `unrealizable`."""
     import z3 as z
-    from .session import _seeds, _validated
+    from .session import _packed_seeds, _seeds, _validated
     problem = _validated(problem)
     if is_v4(problem):
         raise ValueError("NotAvailableForProfile4")
@@ -560,7 +688,7 @@ def realize(problem, bound=None, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadlin
     lengths, status = [], "unrealizable"
     try:
         for length in asked:
-            examples = list(_seeds(problem) if seeds is None else seeds)
+            examples = list((_packed_seeds(problem) or _seeds(problem)) if seeds is None else seeds)
             if partitioned:
                 from itertools import product
                 # Generated as consumed: the number of subspaces grows exponentially with the length.
@@ -583,11 +711,11 @@ def realize(problem, bound=None, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadlin
     finally:
         if pool is not None:
             pool.shutdown(wait=True, cancel_futures=True)
-    record = {"schema": SCHEMA, "status": status, "problem_sha256": digest(canonical(problem)),
+    record = {"schema": SCHEMA, "encoding": 2, "status": status, "problem_sha256": digest(canonical(problem)),
               "objective": problem["objective"], "bound": bound, "lengths": lengths,
               "excluded_by_cost": excluded, "excluded_by_empty_palette": empty, "z3_version": z.get_version_string(),
               "elapsed_seconds": time.monotonic() - began, "solver_ms": timeout_ms, "global_optimality": False,
-              "authority": "none"}
+              "authority": "none", "excluded_by_zero_state": _zero_exclusions(problem, bound)}
     if skip:
         record["skipped_lengths"] = skip
         if status == "unrealizable":
@@ -702,6 +830,8 @@ def record_shape(record) -> list:
     if not isinstance(record, dict):
         return ["the record is not an object"]
     failures = []
+    if "encoding" in record and not (_exact_int(record["encoding"]) and record["encoding"] == 2):
+        failures.append("the record's encoding is malformed or unknown")
     ints = lambda value: isinstance(value, list) and all(_exact_int(k) and k >= 0 for k in value)
     if record.get("schema") != SCHEMA or type(record.get("problem_sha256")) is not str:
         failures.append("the record does not name its schema and problem")
@@ -714,6 +844,8 @@ def record_shape(record) -> list:
     if not ints(record.get("excluded_by_cost")) or not ints(record.get("excluded_by_empty_palette", [])) \
             or not ints(record.get("skipped_lengths", [])):
         failures.append("the record's length lists are not lists of integer lengths")
+    if "encoding" in record and not ints(record.get("excluded_by_zero_state")):
+        failures.append("the record's zero-state exclusions are not a list of integer lengths")
     if "solver_ms" in record and not (_exact_int(record["solver_ms"]) and record["solver_ms"] >= 1):
         failures.append("the record's solver time is not a positive integer")
     entries = record.get("lengths")
@@ -783,7 +915,10 @@ def replay(problem, record, timeout_ms=10_000, partial=False):
     skipped = record.get("skipped_lengths") or []
     if skipped and not partial:
         failures.append("the record skips lengths, so it alone does not cover them")
-    asked, excluded, empty = _lengths(problem, bound)
+    encoding = record.get("encoding", 1)
+    asked, excluded, empty = _lengths(problem, bound, encoding)
+    if encoding == 2 and record["excluded_by_zero_state"] != _zero_exclusions(problem, bound):
+        failures.append("zero-state exclusions differ from the problem's")
     if not isinstance(skipped, list) or not all(type(k) is int and k in asked for k in skipped):
         failures.append("skipped lengths are not lengths this record would ask")
         skipped = []
@@ -856,12 +991,12 @@ def replay(problem, record, timeout_ms=10_000, partial=False):
         for ranges, examples, recorded in parts:
             try:
                 solver, _, _ = query(z, problem, length, bound, [_example(e) for e in examples],
-                                     None if ranges is None else [tuple(r) for r in ranges], rules)
+                                     None if ranges is None else [tuple(r) for r in ranges], rules, encoding)
             except (AttributeError, IndexError, KeyError, OverflowError, TypeError, ValueError) as error:
                 # Untrusted record data that passed the shape checks but still cannot be decoded: a failure.
                 failures.append(f"length {length}: a query cannot be rebuilt ({type(error).__name__})")
                 continue
-            same = _query_hash(solver) == recorded
+            same = _query_hash(solver, encoding) == recorded
             solver.set(timeout=timeout_ms)
             answer = solver.check()
             replayed.append({"length": length, "ranges": ranges, "coverage": covered,
