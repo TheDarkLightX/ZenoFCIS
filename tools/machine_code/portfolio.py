@@ -6,9 +6,10 @@
    is a separate process (`race_worker`) on its own copy of the session, in its own session and process group. With
    fewer processors than methods the operating system shares them; no method is stopped and started again.
    - Reports: each worker writes length-prefixed JSON frames to its own pipe, which the race reads without blocking:
-     each program once its session has recorded a check of it as equivalent, each realize or state-search record,
-     and a final summary. A report is handled only once all of it has arrived; a worker that exits mid-report is
-     `interrupted`. Anything else a worker prints goes to a log, never into the pipe.
+     each program once its session has recorded a check of it as equivalent, each realize or state-search record, and
+     a final summary. A report is handled only once all of it has arrived; an incomplete frame at end of file is
+     listed in `interrupted` (an inherited write end can delay end of file past the drain; such a worker is still
+     named in `truncated`). Anything else a worker prints goes to a log, never into the pipe.
    - Checks: each distinct program the race first handles before the deadline, and before a proof that stops the
      race, is submitted to this session, whose checker decides it again (a refusal by the session is recorded, not
      raised); a repeated program reuses that verdict, and one first handled after the deadline is recorded unchecked
@@ -22,10 +23,11 @@
    - Stopping: at a proof or the deadline the workers are asked to stop at their next check and get one check's
      solver time to report and exit. One still running gets SIGTERM to its process group, then SIGKILL
      (`terminated`); one still not exited REAP_SECONDS after that is `unreaped`. Then one finalization rule runs on
-     every path, also when stopping fails or is interrupted: every original process group, also of a worker that has
-     exited, is sent SIGKILL first, and the race reaps only workers whose exit it has confirmed, so a group id is
-     never reused before it is signalled. A process that left its group, or one that cannot yet exit, is not
-     guaranteed gone. Any worker that did not report done is named in `truncated`.
+     every path, also when stopping fails or is interrupted: SIGKILL is attempted for every original process group
+     first, also of a worker that has exited, and the race reaps only workers whose exit it has confirmed, so a group
+     id is never reused before it is signalled. A denied signal is reported, after every worker's cleanup has been
+     attempted; a process that left its group, or one that cannot yet exit, is not guaranteed gone. Any worker that
+     did not report done is named in `truncated`.
    - Bounds: past the deadline the race starts no new check; it finishes the check in progress, reads reports, stops
      the workers and reads its own session. Stopping and closing run even if handling a report fails. Nothing it waits
      on is held by a worker, and a subprocess is never joined at interpreter exit. Local file I/O, process start and
@@ -279,7 +281,7 @@ class StopFile:
 
 def _start(name: str, scratch: Path, deadline_ms: int, timeout_ms: int, seed: int) -> subprocess.Popen:
     """Start one worker in its own session and process group, so that signalling the group reaches every process it
-    started. Its standard error goes to a log in the scratch directory."""
+    started that stays in that group. Its standard error goes to a log in the scratch directory."""
     with open(scratch / f"{name}.stderr", "wb") as log:
         return subprocess.Popen([sys.executable, "-B", "-m", "machine_code.race_worker", WORKER, name, str(scratch),
                                  str(deadline_ms), str(timeout_ms), str(seed)], cwd=TOOLS, stdin=subprocess.DEVNULL,
@@ -307,7 +309,7 @@ def _wait_exit(process: subprocess.Popen, seconds: float) -> bool:
 def _signal_group(process: subprocess.Popen, signum: int) -> None:
     try:
         os.killpg(process.pid, signum)
-    except (ProcessLookupError, PermissionError):  # the group is already empty
+    except ProcessLookupError:  # a missing group is harmless; a denied signal (PermissionError) is a cleanup failure
         pass
 
 
@@ -323,8 +325,9 @@ def _reap(name: str, process: subprocess.Popen, unreaped: list) -> None:
 
 
 def _finalize(processes: dict, unreaped: list) -> None:
-    """The race's one finalization rule, on every path: first SIGKILL every worker's original process group, also a
-    worker that has exited (it is not yet reaped, so its group id still names only what it started); then close each
+    """The race's one finalization rule, on every path: first attempt SIGKILL on every worker's original process
+    group, also of a worker that has exited (it is not yet reaped, so its group id still names only what it started;
+    a denied signal is a failure, and a delivered one does not guarantee exit); then close each
     report pipe and reap a worker only once its exit is confirmed. Any other stays in `unreaped` and is never waited
     on. Every step is attempted for every worker even when one fails; the first failure is raised afterwards."""
     failures = []

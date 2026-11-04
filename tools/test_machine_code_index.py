@@ -831,23 +831,24 @@ class EleventhReviewRace(unittest.TestCase):
             raise KeyboardInterrupt
         self.race(("search",), KeyboardInterrupt, patch.object(portfolio, "_wait_exit", confirmed_then_interrupted), 1)
 
-    def test_a_failing_step_still_finalizes_every_other_worker(self):
-        # The stubborn worker is killed while stopping; finalizing its group then fails. The search worker has exited,
-        # and its child is still running in its group, so it dies only if finalizing goes on past the failure.
-        real_finalize, real_signal, state = portfolio._finalize, portfolio._signal_group, {"on": False, "failed": False}
+    def test_a_denied_signal_still_finalizes_every_other_worker_and_is_reported(self):
+        # The stubborn worker is killed while stopping; the system then denies the signal to its group in finalization
+        # (injected at os.killpg itself). The search worker has exited, and its child is still running in its group,
+        # so it dies only if finalizing goes on past the denial, which must then be reported.
+        real_finalize, real_killpg, state = portfolio._finalize, portfolio.os.killpg, {"on": False, "denied": False}
 
         def finalize(processes, unreaped):
             state["on"] = True
             real_finalize(processes, unreaped)
 
-        def first_final_signal_fails(process, signum):
-            if state["on"] and not state["failed"]:
-                state["failed"] = True
-                raise OSError(1, "Operation not permitted")
-            real_signal(process, signum)
+        def first_final_signal_denied(pid, signum):
+            if state["on"] and not state["denied"]:
+                state["denied"] = True
+                raise PermissionError(1, "Operation not permitted")
+            real_killpg(pid, signum)
         with patch.object(portfolio, "_finalize", finalize):
-            self.race(("stochastic", "search"), OSError,
-                      patch.object(portfolio, "_signal_group", first_final_signal_fails), 3)
+            self.race(("stochastic", "search"), PermissionError,
+                      patch.object(portfolio.os, "killpg", first_final_signal_denied), 3)
 
 
 class SeventhReviewRace(unittest.TestCase):

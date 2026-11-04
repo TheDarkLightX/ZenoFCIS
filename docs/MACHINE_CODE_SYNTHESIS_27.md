@@ -2250,7 +2250,7 @@ that replace it are in [Caller-adjustable costs](#caller-adjustable-costs).
 `python3 -B -m tools.machine_code.run index --problem P.json --dir LIBRARY [--dir ...] [--solver-ms N]` looks a
 profile-1 or profile-2 problem up among checked library kernels. Each kernel is keyed by target, input and result
 counts and its specification's values on fixed probe vectors (every edge word in every input position, every input
-equal to each edge word, and 64 fixed pseudo-random vectors). A different key rules a kernel out; an equal key only
+equal to each edge word, and `INDEX_PROBES` fixed pseudo-random vectors, 64 by default). A different key rules a kernel out; an equal key only
 nominates it. The independent checker then decides it twice: against the query's specification with the kernel's
 own palette and length (does the kernel compute what the query asks?), and against the query exactly (is it a
 candidate of the query?). Each hit carries both verdicts and the palette and length each was given. The status is
@@ -2269,8 +2269,8 @@ methods the operating system shares them; no method is stopped and started again
 length-prefixed JSON frames that the race reads without ever blocking: each program once its session has recorded a
 check of it as equivalent, each `realize` or state-search record, and a final summary; anything else a worker prints
 goes to a log, never into the pipe. A report is handled only when all of it has
-arrived; end of file on a pipe means every write end is closed, and the race confirms each worker's exit separately; a worker that exits part-way through a report is listed in
-`interrupted`.
+arrived; end of file on a pipe means every write end is closed, and the race confirms each worker's exit separately. An incomplete frame at end of file is listed in `interrupted`; an
+inherited write end can delay end of file past the drain, and such a worker is still named in `truncated`.
 The session checks each distinct program again when the race first handles it before the deadline and before a
 proof that stops the race (a report sent before the deadline can be handled after it while the race is busy with
 another check); a repeated program
@@ -2283,9 +2283,10 @@ proof, so a method's record inside the race approximates, but is not, a standalo
 the workers are asked to stop at their next check and given one check's solver time to report and exit. A worker still
 running then gets SIGTERM to its process group, and SIGKILL if it outlives one more check's time (the race's
 `terminated` list). Then one finalization rule runs on every path, also when stopping fails or is interrupted: every
-original process group, also of a worker that has exited, is sent SIGKILL first, and only workers whose exit is
-confirmed are reaped, so a group id is never reused before it is signalled. A process that
-left its group, or one that cannot yet exit, is not guaranteed gone. Any worker that did not report done, whether it died,
+original process group, also of a worker that has exited, is sent SIGKILL first (an attempt: a denied signal is
+reported after every worker's cleanup has been attempted), and only workers whose exit is confirmed are reaped, so
+a group id is never reused before it is signalled. A process that left its group, or one that cannot yet exit, is
+not guaranteed gone. Any worker that did not report done, whether it died,
 was terminated, was interrupted or never got there, is named in `truncated`, and `reports` is then `truncated`
 instead of `complete`; its last reports may be lost, but waiting for them never blocks the race. For the instruction
 objective `realize` asks one length at a time from zero upward, only below the best cost known when it picks the
@@ -2313,7 +2314,7 @@ A retained successor is checked against the examples immediately and a matching 
 program and decided by the checker; a counterexample refines the examples. Returning early leaves the current
 layer unfinished; exhausted searches keep their layer counts and digests.
 For RV64 palettes containing only `or`, `andi`, `slli` and `srli`, the search uses a bit-origin quotient when every
-specification bit simplifies to zero or an input bit, with at most eight distinct required input bits. Each register
+specification bit simplifies to zero or an input bit, with at most `ORIGIN_LIMIT` distinct required input bits (eight by default). Each register
 has one bit plane per required origin and one for contamination; scratch and unwanted input bits start contaminated,
 and required zero output bits are checked too. Instruction transfers come from the checker's concrete basis-state
 executions, including sign extension of `andi`. A palette-derived transport graph supplies a lower bound on remaining
@@ -2457,13 +2458,13 @@ the old limits, old problems decoded under the budget limits, a hard bound one
 too high, a timeout read as equivalence and a zero solver time admitted; each
 is detected.
 
-**Not covered.** Session files keep their 64 KiB limit and a session its
-8 MiB. A submission is refused with "session byte budget exhausted", before its
+**Not covered.** Session files keep their fixed 64 KiB limit, and a session
+`SESSION_BYTES` (8 MiB by default). A submission is refused with "session byte budget exhausted", before its
 solver runs and before any file is written, unless the session has room for
 its proposal and code and for its receipt and ledger line at their 64 KiB
 bounds. A full session still resumes, emits and packs; open a new session to
 submit more. A session of 1,024-instruction x86 events (about 68 KB each)
-held 121 of them, fewer than its 256-event limit. A library entry is one file
+held 121 of them, fewer than its `SESSION_EVENTS` limit (256 by default). A library entry is one file
 of at most 64 KiB, and `library add` refuses a larger entry with "library entry
 exceeds its byte limit; nothing is added", so a long kernel with a large
 problem cannot be added: a 1,024-instruction x86 kernel with a 48 KB problem is

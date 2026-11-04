@@ -73,15 +73,16 @@ embedded in ZenoFCIS values.
   study of 14 problems (42 runs) it was never the only finder of a best program nor the source of a proof before the
   race ended (full removal comparisons were not run); the `split-search` command remains. `realize` asks a length
   whose query ran out of solver time again with twice the time; the instruction objective skips settled lengths and
-  the byte objective retries a whole bounded record. Each worker reports its checked programs, its `realize` records
-  and its summary as length-prefixed JSON frames on its own pipe, which the race reads without ever blocking (a
-  worker that exits part-way through a report is listed in `interrupted`); the file polling is gone. Each race worker
+  the byte objective retried a whole bounded record (it now retries only the open boxes). Each worker reports its checked programs, its `realize` records
+  and its summary as length-prefixed JSON frames on its own pipe, which the race reads without ever blocking (an
+  incomplete frame at end of file is listed in `interrupted`); the file polling is gone. Each race worker
   is a plain subprocess (`machine_code.race_worker`) in its own session and process group, instead of a
   `multiprocessing` process: the best cost and the stop flag are files only the race writes, so no lock is shared
   (a synchronized value and event could leave the race blocked behind a dead worker; found by an independent
   review). A worker that outlives its stop gets SIGTERM, then SIGKILL, to its whole group, and one finalization
-  rule, on every path, sends SIGKILL to every original group, also of a worker that has exited, before any worker is
-  reaped, and reaps only confirmed exits (a process that left its group is not reached, and SIGKILL can stay pending); a worker not exited 5 s after SIGKILL is listed in
+  rule, on every path, attempts SIGKILL on every original group, also of a worker that has exited, before any worker
+  is reaped, reports a denied signal after every worker's cleanup has been attempted, and reaps only confirmed exits
+  (a process that left its group is not reached, and SIGKILL can stay pending); a worker not exited 5 s after SIGKILL is listed in
   `unreaped`, and nothing joins it at interpreter exit (Python's `multiprocessing` would have).
   A checked program cheaper than an assembled proof withdraws it (`contradicted`). Workers start inside the race's
   shutdown guard. `found` carries the session's verdict, the worker's time
@@ -109,7 +110,7 @@ embedded in ZenoFCIS values.
   session, and the session sends back only its best cost. A
   `nothing_cheaper` result now carries its `proof`: the `realize` records that together cover every cheaper length,
   or a complete search. `portfolio --proof-out FILE` writes it and `portfolio-replay` re-establishes it (both keep the
-  8 MiB limit of `realize` records, as do `statesearch --out` and `--replay`; a proof over 64 KiB had been written but
+  `RECORD_BYTES` limit of `realize` records, 8 MiB by default, as do `statesearch --out` and `--replay`; a proof over 64 KiB had been written but
   refused by `portfolio-replay`, found by an independent review); `realize`
   replay takes a record with skipped lengths as one part of such a proof (`partial`). The result lists each
   improvement of the session's best (`events`), and `--seed` sets the stochastic chain's seed.

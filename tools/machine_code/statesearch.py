@@ -42,8 +42,9 @@ ORIGIN_DOMAIN = "rv64-bit-origins/1"
 ORIGIN_LIMIT = COSTS["ORIGIN_LIMIT"]
 MASK = (1 << 64) - 1
 MIXED = 0x9E3779B97F4A7C15  # the golden-ratio word the session's pseudo-random seed uses
-# States per layer at which a search stops inconclusive unless the caller gives another limit. The largest layer of a
-# completed exploration so far was 1,302,967 states (the comparator step, 721 MB peak). It limits states, not memory,
+# States per layer at which a search stops inconclusive unless the caller gives another limit. In an earlier
+# measurement the comparator step's largest completed layer was 1,302,967 states (721 MB peak); the RV64 zero-byte
+# detector later reached 1,333,749. It limits states, not memory,
 # which also grows with the examples, the registers kept and the predecessor layers retained.
 STATE_LIMIT = COSTS["STATE_LIMIT"]
 

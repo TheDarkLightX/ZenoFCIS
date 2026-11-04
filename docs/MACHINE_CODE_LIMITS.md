@@ -80,7 +80,7 @@ Set `ZENO_FCIS_MACHINE_<NAME>` before importing the API or invoking the CLI. Eac
 | `EXTENDED_PROCESS_MS` | 600,000 | Default compilation/execution allowance for larger harnesses. |
 | `VERSION_PROCESS_MS` | 30,000 | Bound the secondary solver's version query. |
 | `SOLVER_PROCESS_GRACE_MS` | 30,000 | Secondary solver startup and teardown allowance in addition to its query time. |
-| `STATE_LIMIT` | 2,000,000 | States per search layer; exhaustion stays inconclusive. |
+| `STATE_LIMIT` | 2,000,000 | States per search layer; reaching this allowance stays inconclusive (exhausting the quotient itself excludes). |
 | `ORIGIN_LIMIT` | 8 | Origin planes admitted to the specialized state representation. |
 | `POLL_MS` | 500 | Race responsiveness while waiting for reports or an incumbent. |
 | `SOLVER_GROWTH` | 2 | Default geometric realization retries; 1 keeps a fixed allowance while the invocation deadline still ends retries. |
