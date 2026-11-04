@@ -796,6 +796,160 @@ that a planted wrong entry fails natively, including a wrong second result that
 a stubbed model check accepts. It also checks that an unsupported host is
 inconclusive and that the table keeps its scope.
 
+## Operator-library coverage
+
+The 2026-11-04 build added **23 of 43 supplied evaluator cases per target**
+to [the operator library](../test-data/machine-code/operators/): 14 unmodified
+rustc copies and 32 results from the supplied deterministic templates. The
+evaluator source files match the copy packet's source byte-for-byte. The
+checker sources remain those of `7bd34153`. These kernels preserve the
+packet's value, refusal flag and zero-on-refusal convention. I64 projection
+cases still accept two-word integer operands and perform the specified range
+checks. Legacy cases retain their original integer Boolean encoding.
+
+Every checked entry was inserted by `library add`, rechecked, emitted and
+replayed. All 23 x86 kernels also agreed with the integer reference on 88,334
+native vectors. RV64 execution was not run: the pinned oracle was unavailable.
+The 40 other operation/target pairs have admitted candidates but returned
+`SolverUnknown:timeout` in all 68 attempts at 5,000 ms per query. This is not a
+counterexample or a proof of impossibility. No smaller domain or weaker
+refusal semantics was substituted.
+
+The table includes every attempted pair. For timeout rows, source and bytes
+describe the cheapest attempted candidate, which **is not a library entry**.
+Bytes include the return. The rustc column is the inlined function body;
+helper closure sizes and unresolved relocations are retained in
+[the copy provenance](../test-data/machine-code/operator-copies.json).
+No entry has a minimality certificate. Extra template scratch, where needed
+by an attempted candidate, is caller-owned, initially arbitrary and returned
+zero; its size is explicit in [the coverage record](../test-data/machine-code/operator-coverage.json).
+
+Ratios are candidate/rustc reference ticks per call: latency/throughput, lower
+is faster in this harness. Both sides use exact recorded bytes. The x86
+baseline is the relocation-free inlined rustc copy. Before timing, 22 pairs
+agreed with the integer reference on 34,880 stored vectors and with each other
+on 45,056 output-dependent chain steps. `and_legacy` could not be timed because
+its copies have unresolved relocations. There is no RV64 timing.
+A compiler baseline may itself be outside the admitted checker profile;
+the finite comparison does not give it a checked verdict.
+
+The separate profile-4 harness used an AMD Ryzen Threadripper 1950X, CPU 0,
+100,000 calls and 11 repeats with alternating function order; load averages
+were about 3.9–4.1. Call, input-selection and output-read overhead are included.
+Latency follows one output-dependent chain, which can settle on a fixed
+value; throughput traverses the recorded edge/random corpus. Raw samples,
+paired ratio ranges and compiler identity are in
+[the timing record](../test-data/machine-code/operator-bench.json). Close ratios
+do not establish an improvement. In this run, add/subtract template latency
+was 1.216–1.479 times the rustc baseline; gains and regressions are both kept.
+No optimization or portable speedup is claimed.
+
+| Operation | Type | Target | Source | Bytes candidate/rustc | Checked | Minimal | Ratio L/T |
+| --- | --- | --- | --- | ---: | --- | --- | --- |
+| and | Bool | x86 | template | 21/32 | yes | no | 0.846/0.992 |
+| and | Bool | rv64 | copied | 32/32 | yes | no | — |
+| eq | Bool | x86 | template | 28/32 | yes | no | 0.969/1.001 |
+| eq | Bool | rv64 | copied | 32/32 | yes | no | — |
+| eq | I128 | x86 | template | 42/35 | yes | no | 1.080/1.021 |
+| eq | I128 | rv64 | copied | 44/44 | yes | no | — |
+| eq | U128 | x86 | template | 42/35 | yes | no | 1.077/1.011 |
+| eq | U128 | rv64 | copied | 44/44 | yes | no | — |
+| lt | I128 | x86 | template | 39/33 | yes | no | 0.984/1.001 |
+| lt | I128 | rv64 | template | 52/52 | yes | no | — |
+| lt | U128 | x86 | template | 39/33 | yes | no | 0.964/0.993 |
+| lt | U128 | rv64 | template | 52/52 | yes | no | — |
+| not | Bool | x86 | template | 18/21 | yes | no | 0.955/0.993 |
+| not | Bool | rv64 | copied | 20/20 | yes | no | — |
+| select | Bool | x86 | template | 29/32 | yes | no | 0.715/0.958 |
+| select | Bool | rv64 | template | 40/64 | yes | no | — |
+| select | I128 | x86 | template | 44/63 | yes | no | 0.719/1.010 |
+| select | I128 | rv64 | template | 64/88 | yes | no | — |
+| select | U128 | x86 | template | 44/63 | yes | no | 0.728/0.994 |
+| select | U128 | rv64 | template | 64/88 | yes | no | — |
+| to | U128→I128 | x86 | copied | 36/36 | yes | no | 1.000/1.005 |
+| to | U128→I128 | rv64 | copied | 48/48 | yes | no | — |
+| to | I128→U128 | x86 | copied | 36/36 | yes | no | 1.000/0.998 |
+| to | I128→U128 | rv64 | copied | 48/48 | yes | no | — |
+| add | I128 | x86 | template | 62/41 | yes | no | 1.461/0.894 |
+| add | I128 | rv64 | copied | 80/80 | yes | no | — |
+| add | I64 projection | x86 | template | 92/126 | yes | no | 1.385/0.807 |
+| add | I64 projection | rv64 | template | 96/124 | yes | no | — |
+| add | U128 | x86 | template | 62/41 | yes | no | 1.479/0.809 |
+| add | U128 | rv64 | template | 76/68 | yes | no | — |
+| sub | I128 | x86 | template | 62/41 | yes | no | 1.477/0.896 |
+| sub | I128 | rv64 | copied | 76/76 | yes | no | — |
+| sub | I64 projection | x86 | template | 92/126 | yes | no | 1.372/0.820 |
+| sub | I64 projection | rv64 | template | 96/124 | yes | no | — |
+| sub | U128 | x86 | template | 62/45 | yes | no | 1.216/1.070 |
+| sub | U128 | rv64 | template | 76/72 | yes | no | — |
+| and | legacy I128 | x86 | template | 60/65 | yes | no | — |
+| and | legacy I128 | rv64 | copied | 56/56 | yes | no | — |
+| eq | legacy I128 | x86 | template | 45/34 | yes | no | 1.070/0.980 |
+| eq | legacy I128 | rv64 | copied | 48/48 | yes | no | — |
+| lt | legacy I128 | x86 | template | 42/32 | yes | no | 0.992/0.930 |
+| lt | legacy I128 | rv64 | template | 56/60 | yes | no | — |
+| not | legacy I128 | x86 | template | 31/23 | yes | no | 1.066/1.011 |
+| not | legacy I128 | rv64 | copied | 32/32 | yes | no | — |
+| select | legacy I128 | x86 | template | 55/70 | yes | no | 0.745/0.996 |
+| select | legacy I128 | rv64 | template | 80/100 | yes | no | — |
+| mul | I128 | x86 | template | 274/170 | timeout | no | — |
+| mul | I128 | rv64 | copied | 160/160 | timeout | no | — |
+| mul | I64 projection | x86 | template | 93/132 | timeout | no | — |
+| mul | I64 projection | rv64 | template | 88/164 | timeout | no | — |
+| mul | U128 | x86 | template | 112/98 | timeout | no | — |
+| mul | U128 | rv64 | copied | 112/112 | timeout | no | — |
+| div_ceil | I128 | x86 | template | 544/367 | timeout | no | — |
+| div_ceil | I128 | rv64 | template | 2372/464 | timeout | no | — |
+| div_ceil | I64 projection | x86 | template | 183/309 | timeout | no | — |
+| div_ceil | I64 projection | rv64 | template | 144/372 | timeout | no | — |
+| div_ceil | U128 | x86 | template | 374/148 | timeout | no | — |
+| div_ceil | U128 | rv64 | template | 2196/228 | timeout | no | — |
+| div_floor | I128 | x86 | template | 541/346 | timeout | no | — |
+| div_floor | I128 | rv64 | template | 2368/460 | timeout | no | — |
+| div_floor | I64 projection | x86 | template | 179/293 | timeout | no | — |
+| div_floor | I64 projection | rv64 | template | 140/368 | timeout | no | — |
+| div_floor | U128 | x86 | template | 377/62 | timeout | no | — |
+| div_floor | U128 | rv64 | template | 2200/100 | timeout | no | — |
+| mul_div_ceil | I128 | x86 | template | 853/133 | timeout | no | — |
+| mul_div_ceil | I128 | rv64 | template | 2344/180 | timeout | no | — |
+| mul_div_ceil | I64 projection | x86 | template | 909/213 | timeout | no | — |
+| mul_div_ceil | I64 projection | rv64 | template | 2408/260 | timeout | no | — |
+| mul_div_ceil | U128 | x86 | template | 791/94 | timeout | no | — |
+| mul_div_ceil | U128 | rv64 | template | 2288/120 | timeout | no | — |
+| mul_div_floor | I128 | x86 | template | 856/133 | timeout | no | — |
+| mul_div_floor | I128 | rv64 | template | 2348/180 | timeout | no | — |
+| mul_div_floor | I64 projection | x86 | template | 912/213 | timeout | no | — |
+| mul_div_floor | I64 projection | rv64 | template | 2412/260 | timeout | no | — |
+| mul_div_floor | U128 | x86 | template | 794/94 | timeout | no | — |
+| mul_div_floor | U128 | rv64 | template | 2292/120 | timeout | no | — |
+| signed_mul_div_floor | I128 | x86 | template | 971/347 | timeout | no | — |
+| signed_mul_div_floor | I128 | rv64 | template | 2468/416 | timeout | no | — |
+| products_ge4 | I128 | x86 | template | 279/275 | timeout | no | — |
+| products_ge4 | I128 | rv64 | template | 400/312 | timeout | no | — |
+| products_ge4 | U128 | x86 | template | 232/242 | timeout | no | — |
+| products_ge4 | U128 | rv64 | template | 356/276 | timeout | no | — |
+| products_ge | I128 | x86 | template | 1473/314 | timeout | no | — |
+| products_ge | I128 | rv64 | template | 2072/344 | timeout | no | — |
+| products_ge | U128 | x86 | template | 1412/269 | timeout | no | — |
+| products_ge | U128 | rv64 | template | 2012/300 | timeout | no | — |
+
+```sh
+python3 -B -m tools.machine_code.run library check \
+  --dir test-data/machine-code/operators --solver-ms 5000
+python3 -B -m tools.machine_code.run library check --native \
+  --dir test-data/machine-code/operators --solver-ms 5000
+python3 -B -m tools.machine_code.run replay --artifact ARTIFACT --solver-ms 5000
+```
+
+The supplied build packet retains each session, artifact, rejected attempt and
+command result. `tools/build_operator_library.py` regenerates from that packet;
+`tools/bench_operator_library.py` performs the paired measurements. Both need
+the task's shared heavy-run lock. Profile-4 instruction search and the built-in
+`run bench` are unavailable. Unsupported stack, branch, call and instruction
+forms remain refused; admitted multiplication/division/product templates
+still need a successful full-width equivalence proof. Whole decision-program
+composition and native qualification remain separate work.
+
 ## Qualification and costs
 
 ```sh

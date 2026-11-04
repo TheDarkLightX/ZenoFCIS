@@ -1,0 +1,2661 @@
+{
+ "build_seconds": 540.3572172729764,
+ "cases": [
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 21,
+      "instructions": 6
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 21,
+   "candidate": "template",
+   "code_sha256": "7fc1cb78d2e6e2c45420d28f4597ccb37f4aa829bc466d566ae30978e0eb1dc3",
+   "entry": "op-and-bool-x86",
+   "minimal": false,
+   "operation": "and_bool",
+   "ratio": {
+    "latency": 0.8462955227281358,
+    "throughput": 0.9915703231679563
+   },
+   "rustc_inlined_bytes": 32,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "x86_64-sysv/4",
+   "type": "Bool"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "copied-release",
+     "cost": {
+      "bytes": 32,
+      "instructions": 7
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 32,
+   "candidate": "copied-release",
+   "code_sha256": "657de38502955e465b75e5ade1ef29427525413509392b259d155a7005146946",
+   "entry": "op-and-bool-rv64",
+   "minimal": false,
+   "operation": "and_bool",
+   "ratio": null,
+   "rustc_inlined_bytes": 32,
+   "scratch_words": 0,
+   "source": "copied",
+   "status": "checked",
+   "target": "rv64-sysv/4",
+   "type": "Bool"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 28,
+      "instructions": 8
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 28,
+   "candidate": "template",
+   "code_sha256": "f19c9e4c2df9ccdb5169ab99e0cfb8313d73b0e5e676bf82de86c6f2b5f9641e",
+   "entry": "op-eq-bool-x86",
+   "minimal": false,
+   "operation": "eq_bool",
+   "ratio": {
+    "latency": 0.9687999999999999,
+    "throughput": 1.0008573044160298
+   },
+   "rustc_inlined_bytes": 32,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "x86_64-sysv/4",
+   "type": "Bool"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "copied-release",
+     "cost": {
+      "bytes": 32,
+      "instructions": 7
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 32,
+   "candidate": "copied-release",
+   "code_sha256": "50f59c5f8c3b8485b6e9a391b69d542b70e875217c66dd413562021fc94116fe",
+   "entry": "op-eq-bool-rv64",
+   "minimal": false,
+   "operation": "eq_bool",
+   "ratio": null,
+   "rustc_inlined_bytes": 32,
+   "scratch_words": 0,
+   "source": "copied",
+   "status": "checked",
+   "target": "rv64-sysv/4",
+   "type": "Bool"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 42,
+      "instructions": 12
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 42,
+   "candidate": "template",
+   "code_sha256": "bdb0a366ddbab62c86d7ff44909836f7c3da2fd4b3c970174eca534b633e89a5",
+   "entry": "op-eq-i128-x86",
+   "minimal": false,
+   "operation": "eq_i128",
+   "ratio": {
+    "latency": 1.08005931911967,
+    "throughput": 1.0205045160113129
+   },
+   "rustc_inlined_bytes": 35,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "x86_64-sysv/4",
+   "type": "I128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "copied-release",
+     "cost": {
+      "bytes": 44,
+      "instructions": 10
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 44,
+   "candidate": "copied-release",
+   "code_sha256": "67d3bd159d3bb78914fad16f78772ee98d9e7e282007fc82db342d905df149b1",
+   "entry": "op-eq-i128-rv64",
+   "minimal": false,
+   "operation": "eq_i128",
+   "ratio": null,
+   "rustc_inlined_bytes": 44,
+   "scratch_words": 0,
+   "source": "copied",
+   "status": "checked",
+   "target": "rv64-sysv/4",
+   "type": "I128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 42,
+      "instructions": 12
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 42,
+   "candidate": "template",
+   "code_sha256": "bdb0a366ddbab62c86d7ff44909836f7c3da2fd4b3c970174eca534b633e89a5",
+   "entry": "op-eq-u128-x86",
+   "minimal": false,
+   "operation": "eq_u128",
+   "ratio": {
+    "latency": 1.0771143212310856,
+    "throughput": 1.0107726850066905
+   },
+   "rustc_inlined_bytes": 35,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "x86_64-sysv/4",
+   "type": "U128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "copied-release",
+     "cost": {
+      "bytes": 44,
+      "instructions": 10
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 44,
+   "candidate": "copied-release",
+   "code_sha256": "67d3bd159d3bb78914fad16f78772ee98d9e7e282007fc82db342d905df149b1",
+   "entry": "op-eq-u128-rv64",
+   "minimal": false,
+   "operation": "eq_u128",
+   "ratio": null,
+   "rustc_inlined_bytes": 44,
+   "scratch_words": 0,
+   "source": "copied",
+   "status": "checked",
+   "target": "rv64-sysv/4",
+   "type": "U128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 39,
+      "instructions": 11
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 39,
+   "candidate": "template",
+   "code_sha256": "40d0f9fa742f4a9a5406f1c9947c9acd996ce3961fd4927100599d2071728569",
+   "entry": "op-lt-i128-x86",
+   "minimal": false,
+   "operation": "lt_i128",
+   "ratio": {
+    "latency": 0.983559342373695,
+    "throughput": 1.0014828671807272
+   },
+   "rustc_inlined_bytes": 33,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "x86_64-sysv/4",
+   "type": "I128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 52,
+      "instructions": 12
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 52,
+   "candidate": "template",
+   "code_sha256": "e28a71fcd8cb034332caaf737e46a5f79127003c4592a2215e7e7b6b79c32e17",
+   "entry": "op-lt-i128-rv64",
+   "minimal": false,
+   "operation": "lt_i128",
+   "ratio": null,
+   "rustc_inlined_bytes": 52,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "rv64-sysv/4",
+   "type": "I128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 39,
+      "instructions": 11
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 39,
+   "candidate": "template",
+   "code_sha256": "087d4420c94cb2087d2ff38b88f618f3cde19e8dc426607a12f887cf41755d3f",
+   "entry": "op-lt-u128-x86",
+   "minimal": false,
+   "operation": "lt_u128",
+   "ratio": {
+    "latency": 0.9641336422870498,
+    "throughput": 0.9931860370353601
+   },
+   "rustc_inlined_bytes": 33,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "x86_64-sysv/4",
+   "type": "U128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 52,
+      "instructions": 12
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 52,
+   "candidate": "template",
+   "code_sha256": "a4aec21700f118ce97198c982bf5a8855f3f99b713065737049ec5e7948f7c93",
+   "entry": "op-lt-u128-rv64",
+   "minimal": false,
+   "operation": "lt_u128",
+   "ratio": null,
+   "rustc_inlined_bytes": 52,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "rv64-sysv/4",
+   "type": "U128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 18,
+      "instructions": 5
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 18,
+   "candidate": "template",
+   "code_sha256": "a479f616f828a7da9c2a341fd38b8ef48998f683c9f69c3447cf4bd9ad33cc05",
+   "entry": "op-not-bool-x86",
+   "minimal": false,
+   "operation": "not_bool",
+   "ratio": {
+    "latency": 0.9545678694710663,
+    "throughput": 0.9931046802429438
+   },
+   "rustc_inlined_bytes": 21,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "x86_64-sysv/4",
+   "type": "Bool"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "copied-release",
+     "cost": {
+      "bytes": 20,
+      "instructions": 4
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 20,
+   "candidate": "copied-release",
+   "code_sha256": "4e78180cb091b50e598b9dde1f755f171b8a66a7df25bf7be6bd3b08115160de",
+   "entry": "op-not-bool-rv64",
+   "minimal": false,
+   "operation": "not_bool",
+   "ratio": null,
+   "rustc_inlined_bytes": 20,
+   "scratch_words": 0,
+   "source": "copied",
+   "status": "checked",
+   "target": "rv64-sysv/4",
+   "type": "Bool"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 29,
+      "instructions": 8
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 29,
+   "candidate": "template",
+   "code_sha256": "d227076c3ed5cd4f3bc8121d9197810f1e46035ff142aadfd3c5a7b7d8af46cb",
+   "entry": "op-select-bool-x86",
+   "minimal": false,
+   "operation": "select_bool",
+   "ratio": {
+    "latency": 0.7150297730087901,
+    "throughput": 0.9575585290336598
+   },
+   "rustc_inlined_bytes": 32,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "x86_64-sysv/4",
+   "type": "Bool"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 40,
+      "instructions": 9
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 40,
+   "candidate": "template",
+   "code_sha256": "a13cd8fdc12f18cf877ca108bafa94384410f3fecb96e5da62091f1ea7e266a4",
+   "entry": "op-select-bool-rv64",
+   "minimal": false,
+   "operation": "select_bool",
+   "ratio": null,
+   "rustc_inlined_bytes": 64,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "rv64-sysv/4",
+   "type": "Bool"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 44,
+      "instructions": 12
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 44,
+   "candidate": "template",
+   "code_sha256": "e605f0e9e8836d5c027a3144bfaea3f8878effdf93dca0eff5f9ae3627c9c813",
+   "entry": "op-select-i128-x86",
+   "minimal": false,
+   "operation": "select_i128",
+   "ratio": {
+    "latency": 0.7187033996595822,
+    "throughput": 1.0099687440803182
+   },
+   "rustc_inlined_bytes": 63,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "x86_64-sysv/4",
+   "type": "I128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 64,
+      "instructions": 15
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 64,
+   "candidate": "template",
+   "code_sha256": "705f6bd864c58f3aeab0d582d96493b74a0f482f762cc2ef3ba84df2deeecf39",
+   "entry": "op-select-i128-rv64",
+   "minimal": false,
+   "operation": "select_i128",
+   "ratio": null,
+   "rustc_inlined_bytes": 88,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "rv64-sysv/4",
+   "type": "I128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 44,
+      "instructions": 12
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 44,
+   "candidate": "template",
+   "code_sha256": "e605f0e9e8836d5c027a3144bfaea3f8878effdf93dca0eff5f9ae3627c9c813",
+   "entry": "op-select-u128-x86",
+   "minimal": false,
+   "operation": "select_u128",
+   "ratio": {
+    "latency": 0.7278658664038938,
+    "throughput": 0.9936424145053936
+   },
+   "rustc_inlined_bytes": 63,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "x86_64-sysv/4",
+   "type": "U128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 64,
+      "instructions": 15
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 64,
+   "candidate": "template",
+   "code_sha256": "705f6bd864c58f3aeab0d582d96493b74a0f482f762cc2ef3ba84df2deeecf39",
+   "entry": "op-select-u128-rv64",
+   "minimal": false,
+   "operation": "select_u128",
+   "ratio": null,
+   "rustc_inlined_bytes": 88,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "rv64-sysv/4",
+   "type": "U128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "copied-release",
+     "cost": {
+      "bytes": 36,
+      "instructions": 10
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 36,
+   "candidate": "copied-release",
+   "code_sha256": "3809ab907b319ca05005257da44dfcf80aec48a534092c8bf4972eee1c9fa75b",
+   "entry": "op-to-i128-x86",
+   "minimal": false,
+   "operation": "to_i128",
+   "ratio": {
+    "latency": 1.0000246372169799,
+    "throughput": 1.0054192553625685
+   },
+   "rustc_inlined_bytes": 36,
+   "scratch_words": 0,
+   "source": "copied",
+   "status": "checked",
+   "target": "x86_64-sysv/4",
+   "type": "U128\u2192I128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "copied-release",
+     "cost": {
+      "bytes": 48,
+      "instructions": 11
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 48,
+   "candidate": "copied-release",
+   "code_sha256": "00bb7d7de905fceb539639fff48cfc2ca7706d3199b679ceadd4a68bbdc6a29c",
+   "entry": "op-to-i128-rv64",
+   "minimal": false,
+   "operation": "to_i128",
+   "ratio": null,
+   "rustc_inlined_bytes": 48,
+   "scratch_words": 0,
+   "source": "copied",
+   "status": "checked",
+   "target": "rv64-sysv/4",
+   "type": "U128\u2192I128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "copied-release",
+     "cost": {
+      "bytes": 36,
+      "instructions": 10
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 36,
+   "candidate": "copied-release",
+   "code_sha256": "3809ab907b319ca05005257da44dfcf80aec48a534092c8bf4972eee1c9fa75b",
+   "entry": "op-to-u128-x86",
+   "minimal": false,
+   "operation": "to_u128",
+   "ratio": {
+    "latency": 1.0,
+    "throughput": 0.997805814591333
+   },
+   "rustc_inlined_bytes": 36,
+   "scratch_words": 0,
+   "source": "copied",
+   "status": "checked",
+   "target": "x86_64-sysv/4",
+   "type": "I128\u2192U128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "copied-release",
+     "cost": {
+      "bytes": 48,
+      "instructions": 11
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 48,
+   "candidate": "copied-release",
+   "code_sha256": "00bb7d7de905fceb539639fff48cfc2ca7706d3199b679ceadd4a68bbdc6a29c",
+   "entry": "op-to-u128-rv64",
+   "minimal": false,
+   "operation": "to_u128",
+   "ratio": null,
+   "rustc_inlined_bytes": 48,
+   "scratch_words": 0,
+   "source": "copied",
+   "status": "checked",
+   "target": "rv64-sysv/4",
+   "type": "I128\u2192U128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 62,
+      "instructions": 18
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 62,
+   "candidate": "template",
+   "code_sha256": "f4fd54b85c556197261931c3bd394b7d097b518bc287e0e22a0cb50cb15ceaab",
+   "entry": "op-add-i128-x86",
+   "minimal": false,
+   "operation": "add_i128",
+   "ratio": {
+    "latency": 1.4606314558565583,
+    "throughput": 0.8936203158872715
+   },
+   "rustc_inlined_bytes": 41,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "x86_64-sysv/4",
+   "type": "I128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "copied-inlined",
+     "cost": {
+      "bytes": 80,
+      "instructions": 19
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 80,
+   "candidate": "copied-inlined",
+   "code_sha256": "963367e1641759d14d56f77a4af83e9244fcd98041abf9486474789129e35a95",
+   "entry": "op-add-i128-rv64",
+   "minimal": false,
+   "operation": "add_i128",
+   "ratio": null,
+   "rustc_inlined_bytes": 80,
+   "scratch_words": 0,
+   "source": "copied",
+   "status": "checked",
+   "target": "rv64-sysv/4",
+   "type": "I128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 92,
+      "instructions": 27
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 92,
+   "candidate": "template",
+   "code_sha256": "4efef86b4cb5e44b325435e40833f71419c7db62a829324cf9551dcf853b4b7d",
+   "entry": "op-add-i64-x86",
+   "minimal": false,
+   "operation": "add_i64",
+   "ratio": {
+    "latency": 1.3854001261610076,
+    "throughput": 0.8071162273529988
+   },
+   "rustc_inlined_bytes": 126,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "x86_64-sysv/4",
+   "type": "I64 projection"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 96,
+      "instructions": 23
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 96,
+   "candidate": "template",
+   "code_sha256": "e4c76111e7a5be3d7984dee4b318ec8b878f1df2324ce190c96a4be3d96b2cbb",
+   "entry": "op-add-i64-rv64",
+   "minimal": false,
+   "operation": "add_i64",
+   "ratio": null,
+   "rustc_inlined_bytes": 124,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "rv64-sysv/4",
+   "type": "I64 projection"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 62,
+      "instructions": 18
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 62,
+   "candidate": "template",
+   "code_sha256": "3b90dcc7aa0453d0316264645585361f6095a8aacbac9efcd66a68b3f3ef9427",
+   "entry": "op-add-u128-x86",
+   "minimal": false,
+   "operation": "add_u128",
+   "ratio": {
+    "latency": 1.4787642885297596,
+    "throughput": 0.8088461470468646
+   },
+   "rustc_inlined_bytes": 41,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "x86_64-sysv/4",
+   "type": "U128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 76,
+      "instructions": 18
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 76,
+   "candidate": "template",
+   "code_sha256": "230b218cc09e0f9aa310ed69dc909cece3ddec75783ade94c0e43b52aafed260",
+   "entry": "op-add-u128-rv64",
+   "minimal": false,
+   "operation": "add_u128",
+   "ratio": null,
+   "rustc_inlined_bytes": 68,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "rv64-sysv/4",
+   "type": "U128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 62,
+      "instructions": 18
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 62,
+   "candidate": "template",
+   "code_sha256": "1fe6047153d1544c21402e1c77e638cf6864dc68dc53e645c06cd87e2eb66bc4",
+   "entry": "op-sub-i128-x86",
+   "minimal": false,
+   "operation": "sub_i128",
+   "ratio": {
+    "latency": 1.4769957905619966,
+    "throughput": 0.8957747025600217
+   },
+   "rustc_inlined_bytes": 41,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "x86_64-sysv/4",
+   "type": "I128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "copied-inlined",
+     "cost": {
+      "bytes": 76,
+      "instructions": 18
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 76,
+   "candidate": "copied-inlined",
+   "code_sha256": "538252b4c58cf62eb48abe3d4bf3a1b8e7d016e3d0448486aadb185713e2e387",
+   "entry": "op-sub-i128-rv64",
+   "minimal": false,
+   "operation": "sub_i128",
+   "ratio": null,
+   "rustc_inlined_bytes": 76,
+   "scratch_words": 0,
+   "source": "copied",
+   "status": "checked",
+   "target": "rv64-sysv/4",
+   "type": "I128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 92,
+      "instructions": 27
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 92,
+   "candidate": "template",
+   "code_sha256": "5a0a8a5d4670968c168107163978173e23ed7e4fdc118daec36901173512db0a",
+   "entry": "op-sub-i64-x86",
+   "minimal": false,
+   "operation": "sub_i64",
+   "ratio": {
+    "latency": 1.37194204393998,
+    "throughput": 0.820429504519364
+   },
+   "rustc_inlined_bytes": 126,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "x86_64-sysv/4",
+   "type": "I64 projection"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 96,
+      "instructions": 23
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 96,
+   "candidate": "template",
+   "code_sha256": "209100d1af29ee96739a6e105a647b2bcf5d9026a121b3b21b45c380055e23f2",
+   "entry": "op-sub-i64-rv64",
+   "minimal": false,
+   "operation": "sub_i64",
+   "ratio": null,
+   "rustc_inlined_bytes": 124,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "rv64-sysv/4",
+   "type": "I64 projection"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 62,
+      "instructions": 18
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 62,
+   "candidate": "template",
+   "code_sha256": "2903ff6c718af60e2ec9e19c1577e831768f23209077a6a81bd69cf6a88f8e98",
+   "entry": "op-sub-u128-x86",
+   "minimal": false,
+   "operation": "sub_u128",
+   "ratio": {
+    "latency": 1.215820014252265,
+    "throughput": 1.069531016803329
+   },
+   "rustc_inlined_bytes": 45,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "x86_64-sysv/4",
+   "type": "U128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 76,
+      "instructions": 18
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 76,
+   "candidate": "template",
+   "code_sha256": "4d3b472e084067418f2a4a4760157b5679a28bfd7549bf8fc0479d447f23c588",
+   "entry": "op-sub-u128-rv64",
+   "minimal": false,
+   "operation": "sub_u128",
+   "ratio": null,
+   "rustc_inlined_bytes": 72,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "rv64-sysv/4",
+   "type": "U128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 60,
+      "instructions": 17
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 60,
+   "candidate": "template",
+   "code_sha256": "03ad1ed4a88f9e39820e8aa6515a36688e2633dc11c2f70c076b16afe63a9bae",
+   "entry": "op-and-legacy-x86",
+   "minimal": false,
+   "operation": "and_legacy",
+   "ratio": null,
+   "rustc_inlined_bytes": 65,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "x86_64-sysv/4",
+   "type": "legacy I128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "copied-release",
+     "cost": {
+      "bytes": 56,
+      "instructions": 13
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 56,
+   "candidate": "copied-release",
+   "code_sha256": "66ef35e8f20f6b36dc3219a0944d705ab0b2164fcea36b731d1cd54b8a82de30",
+   "entry": "op-and-legacy-rv64",
+   "minimal": false,
+   "operation": "and_legacy",
+   "ratio": null,
+   "rustc_inlined_bytes": 56,
+   "scratch_words": 0,
+   "source": "copied",
+   "status": "checked",
+   "target": "rv64-sysv/4",
+   "type": "legacy I128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 45,
+      "instructions": 13
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 45,
+   "candidate": "template",
+   "code_sha256": "d9ec3985e574be01c3332a024a06475732cb16861c4d9307df0380a05ed39798",
+   "entry": "op-eq-legacy-x86",
+   "minimal": false,
+   "operation": "eq_legacy",
+   "ratio": {
+    "latency": 1.069780076495132,
+    "throughput": 0.9796096646354454
+   },
+   "rustc_inlined_bytes": 34,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "x86_64-sysv/4",
+   "type": "legacy I128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "copied-release",
+     "cost": {
+      "bytes": 48,
+      "instructions": 11
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 48,
+   "candidate": "copied-release",
+   "code_sha256": "6f688408d8ef3e85066708427c6f2044ec811ef1db938e73fd1b6572bd5e45e1",
+   "entry": "op-eq-legacy-rv64",
+   "minimal": false,
+   "operation": "eq_legacy",
+   "ratio": null,
+   "rustc_inlined_bytes": 48,
+   "scratch_words": 0,
+   "source": "copied",
+   "status": "checked",
+   "target": "rv64-sysv/4",
+   "type": "legacy I128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 42,
+      "instructions": 12
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 42,
+   "candidate": "template",
+   "code_sha256": "79e757a8b1c5afab7134c2f61f1fedf8dd6e70e66551e28ea0e9d8f3848db468",
+   "entry": "op-lt-legacy-x86",
+   "minimal": false,
+   "operation": "lt_legacy",
+   "ratio": {
+    "latency": 0.9915992593314493,
+    "throughput": 0.9301486021324826
+   },
+   "rustc_inlined_bytes": 32,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "x86_64-sysv/4",
+   "type": "legacy I128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 56,
+      "instructions": 13
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 56,
+   "candidate": "template",
+   "code_sha256": "f2798192b7a2fa6455e4537a2b00b9d711e3ec9194b40e4c51340b38d0a88eae",
+   "entry": "op-lt-legacy-rv64",
+   "minimal": false,
+   "operation": "lt_legacy",
+   "ratio": null,
+   "rustc_inlined_bytes": 60,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "rv64-sysv/4",
+   "type": "legacy I128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 31,
+      "instructions": 9
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 31,
+   "candidate": "template",
+   "code_sha256": "2d8df1b850444aca36c51daf3f68e60c0b2109f8c80d6944dafa6f94065535a3",
+   "entry": "op-not-legacy-x86",
+   "minimal": false,
+   "operation": "not_legacy",
+   "ratio": {
+    "latency": 1.066189295878087,
+    "throughput": 1.0107738408399478
+   },
+   "rustc_inlined_bytes": 23,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "x86_64-sysv/4",
+   "type": "legacy I128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "copied-release",
+     "cost": {
+      "bytes": 32,
+      "instructions": 7
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 32,
+   "candidate": "copied-release",
+   "code_sha256": "fa16e369c4dfcfaf999ac11753a8a07bc47985cf9dbe534c78e7d85c1d09b669",
+   "entry": "op-not-legacy-rv64",
+   "minimal": false,
+   "operation": "not_legacy",
+   "ratio": null,
+   "rustc_inlined_bytes": 32,
+   "scratch_words": 0,
+   "source": "copied",
+   "status": "checked",
+   "target": "rv64-sysv/4",
+   "type": "legacy I128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 55,
+      "instructions": 15
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 55,
+   "candidate": "template",
+   "code_sha256": "a5514bf9c1280d0570ea646fad2983e22b91e885e7378b342a010097bbc2b24f",
+   "entry": "op-select-legacy-x86",
+   "minimal": false,
+   "operation": "select_legacy",
+   "ratio": {
+    "latency": 0.7449329167987202,
+    "throughput": 0.9961757298759445
+   },
+   "rustc_inlined_bytes": 70,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "x86_64-sysv/4",
+   "type": "legacy I128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 80,
+      "instructions": 19
+     },
+     "reason": null,
+     "status": "equivalent"
+    }
+   ],
+   "bytes": 80,
+   "candidate": "template",
+   "code_sha256": "f14e3e0d7d0822e06c73872d4aad5444d1c24383320cc081637d98ad358f39c9",
+   "entry": "op-select-legacy-rv64",
+   "minimal": false,
+   "operation": "select_legacy",
+   "ratio": null,
+   "rustc_inlined_bytes": 100,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "checked",
+   "target": "rv64-sysv/4",
+   "type": "legacy I128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template-regmul",
+     "cost": {
+      "bytes": 274,
+      "instructions": 81
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    },
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 426,
+      "instructions": 119
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 274,
+   "candidate": "template-regmul",
+   "code_sha256": "0aa088f8472c9e3aad6316764e12e56dc314e71b9684c9f52ac4885f192a2400",
+   "minimal": false,
+   "operation": "mul_i128",
+   "ratio": null,
+   "rustc_inlined_bytes": 170,
+   "scratch_words": 5,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "type": "I128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "copied-release",
+     "cost": {
+      "bytes": 160,
+      "instructions": 39
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    },
+    {
+     "candidate": "template-regmul",
+     "cost": {
+      "bytes": 304,
+      "instructions": 75
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    },
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 552,
+      "instructions": 137
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 160,
+   "candidate": "copied-release",
+   "code_sha256": "eeb6814930a51823a82a6f6178b3aa3e4f562b5852a11e74cb71332fd14dcc76",
+   "minimal": false,
+   "operation": "mul_i128",
+   "ratio": null,
+   "rustc_inlined_bytes": 160,
+   "scratch_words": 0,
+   "source": "copied",
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "type": "I128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 93,
+      "instructions": 27
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 93,
+   "candidate": "template",
+   "code_sha256": "881d87af3a183a0fa300ba65a401b04297d6b3cbecf98c8d2c367e4cee541469",
+   "minimal": false,
+   "operation": "mul_i64",
+   "ratio": null,
+   "rustc_inlined_bytes": 132,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "type": "I64 projection"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 88,
+      "instructions": 21
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 88,
+   "candidate": "template",
+   "code_sha256": "2993a9f7746d6286cec097f6274cfa45794c9b98354731a8a5f40e88c2388531",
+   "minimal": false,
+   "operation": "mul_i64",
+   "ratio": null,
+   "rustc_inlined_bytes": 164,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "type": "I64 projection"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template-regmul",
+     "cost": {
+      "bytes": 112,
+      "instructions": 34
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    },
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 267,
+      "instructions": 73
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 112,
+   "candidate": "template-regmul",
+   "code_sha256": "6f6291a77b9766f8950b598c7d41283418edd383014ef23101263c534b696b14",
+   "minimal": false,
+   "operation": "mul_u128",
+   "ratio": null,
+   "rustc_inlined_bytes": 98,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "type": "U128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "copied-release",
+     "cost": {
+      "bytes": 112,
+      "instructions": 27
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    },
+    {
+     "candidate": "template-regmul",
+     "cost": {
+      "bytes": 140,
+      "instructions": 34
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    },
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 388,
+      "instructions": 96
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 112,
+   "candidate": "copied-release",
+   "code_sha256": "6bb4b9116b360e2c5ec51c9811818fbe77d45fe17f378c915888fe0de06a01d2",
+   "minimal": false,
+   "operation": "mul_u128",
+   "ratio": null,
+   "rustc_inlined_bytes": 112,
+   "scratch_words": 0,
+   "source": "copied",
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "type": "U128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 544,
+      "instructions": 155
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 544,
+   "candidate": "template",
+   "code_sha256": "c62be090a91c366c68a6a23929b6a3f7d6784ae72f913a53fbad16b343e52265",
+   "minimal": false,
+   "operation": "div_ceil_i128",
+   "ratio": null,
+   "rustc_inlined_bytes": 367,
+   "scratch_words": 12,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "type": "I128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 2372,
+      "instructions": 592
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 2372,
+   "candidate": "template",
+   "code_sha256": "390772eec0920f8349b579e3dfc62e74d027182c3a7c2353d3c31b68eeca69be",
+   "minimal": false,
+   "operation": "div_ceil_i128",
+   "ratio": null,
+   "rustc_inlined_bytes": 464,
+   "scratch_words": 27,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "type": "I128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 183,
+      "instructions": 54
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 183,
+   "candidate": "template",
+   "code_sha256": "58f69cf68e34eec27662698d68f492c8ebc6351c7ca55b93739adcb90aaf90e0",
+   "minimal": false,
+   "operation": "div_ceil_i64",
+   "ratio": null,
+   "rustc_inlined_bytes": 309,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "type": "I64 projection"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 144,
+      "instructions": 35
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 144,
+   "candidate": "template",
+   "code_sha256": "645edd598ae5463d46a9808e7a7f1a6d352090df17d603f95277301c26256256",
+   "minimal": false,
+   "operation": "div_ceil_i64",
+   "ratio": null,
+   "rustc_inlined_bytes": 372,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "type": "I64 projection"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 374,
+      "instructions": 106
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 374,
+   "candidate": "template",
+   "code_sha256": "220325bc98d44b6eca678290629519a0da102cf4476f82a54fce5c5d5f0472e2",
+   "minimal": false,
+   "operation": "div_ceil_u128",
+   "ratio": null,
+   "rustc_inlined_bytes": 148,
+   "scratch_words": 7,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "type": "U128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 2196,
+      "instructions": 548
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 2196,
+   "candidate": "template",
+   "code_sha256": "fe44f1d683caf94645164a444953262c34afcc59b132f48336c4c569f0e3ac59",
+   "minimal": false,
+   "operation": "div_ceil_u128",
+   "ratio": null,
+   "rustc_inlined_bytes": 228,
+   "scratch_words": 22,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "type": "U128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 541,
+      "instructions": 154
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 541,
+   "candidate": "template",
+   "code_sha256": "d190755623ac63b66fae7c41da4e4050c48a60d87cd50f9f84c376a7d063fb98",
+   "minimal": false,
+   "operation": "div_floor_i128",
+   "ratio": null,
+   "rustc_inlined_bytes": 346,
+   "scratch_words": 12,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "type": "I128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 2368,
+      "instructions": 591
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 2368,
+   "candidate": "template",
+   "code_sha256": "1b5303544b0d255de12d5a9692cf9ff68464eb0cf09230f8306ce4d6629f809d",
+   "minimal": false,
+   "operation": "div_floor_i128",
+   "ratio": null,
+   "rustc_inlined_bytes": 460,
+   "scratch_words": 27,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "type": "I128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 179,
+      "instructions": 53
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 179,
+   "candidate": "template",
+   "code_sha256": "c7a4164d7c1009f1479396c4c0c7d81ce7cb7a5dc69b0ec99f5a7a43c6f3089d",
+   "minimal": false,
+   "operation": "div_floor_i64",
+   "ratio": null,
+   "rustc_inlined_bytes": 293,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "type": "I64 projection"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 140,
+      "instructions": 34
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 140,
+   "candidate": "template",
+   "code_sha256": "9fcfe96fced42d7d6ae06844f9ee5b22b6ad9effed7b32bf414cb89089d0e1b6",
+   "minimal": false,
+   "operation": "div_floor_i64",
+   "ratio": null,
+   "rustc_inlined_bytes": 368,
+   "scratch_words": 0,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "type": "I64 projection"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 377,
+      "instructions": 107
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 377,
+   "candidate": "template",
+   "code_sha256": "4db81bc73c990fc1d89823c0f3bc5b141950a3ff36e0e5bd1533f35d00d3a6d5",
+   "minimal": false,
+   "operation": "div_floor_u128",
+   "ratio": null,
+   "rustc_inlined_bytes": 62,
+   "scratch_words": 7,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "type": "U128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 2200,
+      "instructions": 549
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 2200,
+   "candidate": "template",
+   "code_sha256": "e418d648b1b8574797cdb18b7fd642e9145e32b5e1d8a191ba632ff0b3a9857a",
+   "minimal": false,
+   "operation": "div_floor_u128",
+   "ratio": null,
+   "rustc_inlined_bytes": 100,
+   "scratch_words": 22,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "type": "U128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template-knuth",
+     "cost": {
+      "bytes": 853,
+      "instructions": 226
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    },
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 8731,
+      "instructions": 2674
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 853,
+   "candidate": "template-knuth",
+   "code_sha256": "10fe2dd67ef20719bc68e82f82a19ff328dc1c1974729e089a69245e878330b1",
+   "minimal": false,
+   "operation": "mul_div_ceil_i128",
+   "ratio": null,
+   "rustc_inlined_bytes": 133,
+   "scratch_words": 17,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "type": "I128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template-knuth",
+     "cost": {
+      "bytes": 2344,
+      "instructions": 585
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    },
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 15392,
+      "instructions": 3847
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 2344,
+   "candidate": "template-knuth",
+   "code_sha256": "08a9bcf1feeb6de9d61dd7b477cd4d73307b5c55c2182c22525dc2e308466940",
+   "minimal": false,
+   "operation": "mul_div_ceil_i128",
+   "ratio": null,
+   "rustc_inlined_bytes": 180,
+   "scratch_words": 30,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "type": "I128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template-knuth",
+     "cost": {
+      "bytes": 909,
+      "instructions": 242
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    },
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 8787,
+      "instructions": 2690
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 909,
+   "candidate": "template-knuth",
+   "code_sha256": "4f4c18632baa3c241b925d641f5e18178294597a8bcfcf797d716665447bbb67",
+   "minimal": false,
+   "operation": "mul_div_ceil_i64",
+   "ratio": null,
+   "rustc_inlined_bytes": 213,
+   "scratch_words": 17,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "type": "I64 projection"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template-knuth",
+     "cost": {
+      "bytes": 2408,
+      "instructions": 601
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    },
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 15456,
+      "instructions": 3863
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 2408,
+   "candidate": "template-knuth",
+   "code_sha256": "520f66883b7e3be399d21fd534813bceb10d04491348ba7b7087dba16002c86a",
+   "minimal": false,
+   "operation": "mul_div_ceil_i64",
+   "ratio": null,
+   "rustc_inlined_bytes": 260,
+   "scratch_words": 30,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "type": "I64 projection"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template-knuth",
+     "cost": {
+      "bytes": 791,
+      "instructions": 208
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    },
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 8669,
+      "instructions": 2656
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 791,
+   "candidate": "template-knuth",
+   "code_sha256": "f42394c7c7413fe9ee219540a788e320379a270d38024f6a704f9f2468a683f0",
+   "minimal": false,
+   "operation": "mul_div_ceil_u128",
+   "ratio": null,
+   "rustc_inlined_bytes": 94,
+   "scratch_words": 17,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "type": "U128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template-knuth",
+     "cost": {
+      "bytes": 2288,
+      "instructions": 571
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    },
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 15336,
+      "instructions": 3833
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 2288,
+   "candidate": "template-knuth",
+   "code_sha256": "27a3e74cb8c56c00c2f08b87dc3678e44db49dd3cbc72dddde098c50633806cb",
+   "minimal": false,
+   "operation": "mul_div_ceil_u128",
+   "ratio": null,
+   "rustc_inlined_bytes": 120,
+   "scratch_words": 30,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "type": "U128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template-knuth",
+     "cost": {
+      "bytes": 856,
+      "instructions": 227
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    },
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 8734,
+      "instructions": 2675
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 856,
+   "candidate": "template-knuth",
+   "code_sha256": "036d47a94a544687770400a10d7af433935187280d00616fc98068052806d41d",
+   "minimal": false,
+   "operation": "mul_div_floor_i128",
+   "ratio": null,
+   "rustc_inlined_bytes": 133,
+   "scratch_words": 17,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "type": "I128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template-knuth",
+     "cost": {
+      "bytes": 2348,
+      "instructions": 586
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    },
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 15396,
+      "instructions": 3848
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 2348,
+   "candidate": "template-knuth",
+   "code_sha256": "e4beb0ac7079b442760a86aa076d3d1c57aba80c4fc0273a3f40ae24e1876bf4",
+   "minimal": false,
+   "operation": "mul_div_floor_i128",
+   "ratio": null,
+   "rustc_inlined_bytes": 180,
+   "scratch_words": 30,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "type": "I128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template-knuth",
+     "cost": {
+      "bytes": 912,
+      "instructions": 243
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    },
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 8790,
+      "instructions": 2691
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 912,
+   "candidate": "template-knuth",
+   "code_sha256": "669639d3e9a400cbb617f905aa3c99a542ee272b36cacd9ed9e356ab535fc2a0",
+   "minimal": false,
+   "operation": "mul_div_floor_i64",
+   "ratio": null,
+   "rustc_inlined_bytes": 213,
+   "scratch_words": 17,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "type": "I64 projection"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template-knuth",
+     "cost": {
+      "bytes": 2412,
+      "instructions": 602
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    },
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 15460,
+      "instructions": 3864
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 2412,
+   "candidate": "template-knuth",
+   "code_sha256": "64ca20e5857fe4e4015b029d400462125c2efee56423b00230ece79f9088f8ff",
+   "minimal": false,
+   "operation": "mul_div_floor_i64",
+   "ratio": null,
+   "rustc_inlined_bytes": 260,
+   "scratch_words": 30,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "type": "I64 projection"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template-knuth",
+     "cost": {
+      "bytes": 794,
+      "instructions": 209
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    },
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 8672,
+      "instructions": 2657
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 794,
+   "candidate": "template-knuth",
+   "code_sha256": "2d7266c3d12ac31ae21a069fc65a8e288d65d9c1570098dcb5c95482557bfc99",
+   "minimal": false,
+   "operation": "mul_div_floor_u128",
+   "ratio": null,
+   "rustc_inlined_bytes": 94,
+   "scratch_words": 17,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "type": "U128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template-knuth",
+     "cost": {
+      "bytes": 2292,
+      "instructions": 572
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    },
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 15340,
+      "instructions": 3834
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 2292,
+   "candidate": "template-knuth",
+   "code_sha256": "be28d23fcb3933c186c24f2d5e8c2072a57e309dfabeb040fb9137f9e5384b1d",
+   "minimal": false,
+   "operation": "mul_div_floor_u128",
+   "ratio": null,
+   "rustc_inlined_bytes": 120,
+   "scratch_words": 30,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "type": "U128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template-knuth",
+     "cost": {
+      "bytes": 971,
+      "instructions": 261
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    },
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 8849,
+      "instructions": 2709
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 971,
+   "candidate": "template-knuth",
+   "code_sha256": "b157342937fd261ad62c8266219d75f0a30d4faddad187db434d41ee6047fd88",
+   "minimal": false,
+   "operation": "signed_mul_div_floor_i128",
+   "ratio": null,
+   "rustc_inlined_bytes": 347,
+   "scratch_words": 17,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "type": "I128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template-knuth",
+     "cost": {
+      "bytes": 2468,
+      "instructions": 616
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    },
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 15516,
+      "instructions": 3878
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 2468,
+   "candidate": "template-knuth",
+   "code_sha256": "3ab55e7624309088837705cd4b438f54658aa022979909dea0509f2417adf9cb",
+   "minimal": false,
+   "operation": "signed_mul_div_floor_i128",
+   "ratio": null,
+   "rustc_inlined_bytes": 416,
+   "scratch_words": 30,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "type": "I128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template-regmul",
+     "cost": {
+      "bytes": 279,
+      "instructions": 81
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    },
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 535,
+      "instructions": 145
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 279,
+   "candidate": "template-regmul",
+   "code_sha256": "a34c1e77f214a5056829e10ac9550b005e7095ee8f924604d245aa20fa72217f",
+   "minimal": false,
+   "operation": "products_ge4_i128",
+   "ratio": null,
+   "rustc_inlined_bytes": 275,
+   "scratch_words": 4,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "type": "I128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template-regmul",
+     "cost": {
+      "bytes": 400,
+      "instructions": 99
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    },
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 848,
+      "instructions": 211
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 400,
+   "candidate": "template-regmul",
+   "code_sha256": "b299c75afc8f772f9a8fe59390e999dc0295637478267566f183a4812b461213",
+   "minimal": false,
+   "operation": "products_ge4_i128",
+   "ratio": null,
+   "rustc_inlined_bytes": 312,
+   "scratch_words": 4,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "type": "I128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template-regmul",
+     "cost": {
+      "bytes": 232,
+      "instructions": 67
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    },
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 488,
+      "instructions": 131
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 232,
+   "candidate": "template-regmul",
+   "code_sha256": "fee34aeebcfbacf385fd90abbc71109480581283882d090aecb9a22cbd769b17",
+   "minimal": false,
+   "operation": "products_ge4_u128",
+   "ratio": null,
+   "rustc_inlined_bytes": 242,
+   "scratch_words": 4,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "type": "U128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template-regmul",
+     "cost": {
+      "bytes": 356,
+      "instructions": 88
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    },
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 804,
+      "instructions": 200
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 356,
+   "candidate": "template-regmul",
+   "code_sha256": "be41d5a8e13fcb6daa1c0183e73d0d64a574b488db564531cce637ee903ca542",
+   "minimal": false,
+   "operation": "products_ge4_u128",
+   "ratio": null,
+   "rustc_inlined_bytes": 276,
+   "scratch_words": 4,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "type": "U128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template-regmul",
+     "cost": {
+      "bytes": 1473,
+      "instructions": 365
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    },
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 1681,
+      "instructions": 417
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 1473,
+   "candidate": "template-regmul",
+   "code_sha256": "33e62aefe0089f354b70dfefeed8dab3242b3c4334c6a2b9780f354afbde78b7",
+   "minimal": false,
+   "operation": "products_ge_i128",
+   "ratio": null,
+   "rustc_inlined_bytes": 314,
+   "scratch_words": 16,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "type": "I128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template-regmul",
+     "cost": {
+      "bytes": 2072,
+      "instructions": 517
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    },
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 2472,
+      "instructions": 617
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 2072,
+   "candidate": "template-regmul",
+   "code_sha256": "09d3708a60283e669bbacf4a97445a579dda2787b78a84c8c62fc3c44c943159",
+   "minimal": false,
+   "operation": "products_ge_i128",
+   "ratio": null,
+   "rustc_inlined_bytes": 344,
+   "scratch_words": 16,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "type": "I128"
+  },
+  {
+   "arch": "x86",
+   "attempts": [
+    {
+     "candidate": "template-regmul",
+     "cost": {
+      "bytes": 1412,
+      "instructions": 347
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    },
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 1620,
+      "instructions": 399
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 1412,
+   "candidate": "template-regmul",
+   "code_sha256": "296c46e230b033ac9970fb981fa190e0b1a66431c3733c59bba3cb0c9db6a443",
+   "minimal": false,
+   "operation": "products_ge_u128",
+   "ratio": null,
+   "rustc_inlined_bytes": 269,
+   "scratch_words": 16,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "x86_64-sysv/4",
+   "type": "U128"
+  },
+  {
+   "arch": "rv64",
+   "attempts": [
+    {
+     "candidate": "template-regmul",
+     "cost": {
+      "bytes": 2012,
+      "instructions": 502
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    },
+    {
+     "candidate": "template",
+     "cost": {
+      "bytes": 2412,
+      "instructions": 602
+     },
+     "reason": "SolverUnknown:timeout",
+     "status": "inconclusive"
+    }
+   ],
+   "bytes": 2012,
+   "candidate": "template-regmul",
+   "code_sha256": "f7a1c8945f37b48e6b7980f89c2952fa9ee175b9857f84086a4439c7e5c98016",
+   "minimal": false,
+   "operation": "products_ge_u128",
+   "ratio": null,
+   "rustc_inlined_bytes": 300,
+   "scratch_words": 16,
+   "source": "template",
+   "status": "inconclusive",
+   "target": "rv64-sysv/4",
+   "type": "U128"
+  }
+ ],
+ "identity": {
+  "loader_premise": "trusted Python/package loader and host; hashes are not authenticated origin",
+  "python": "3.12.3",
+  "python_sha256": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f",
+  "schema": "zeno-fcis/machine-checker-identity/1",
+  "sources": {
+   "__init__.py": "4c482c7fb0828e2b363313b9e0976c2855bad30d1a3d52f1051f7c05567f614a",
+   "bench.py": "4cc759613591d84850e37c1a30c10c8b3923435d3dddb3333fa6bbb10a421815",
+   "contracts.py": "93a36df628a904a206472a33783823cbef7ba7fb677c3ba4efbc0dbe8c1c0caa",
+   "diagnose.py": "79dc9517bffbbe095923820316450f5ad7baf7c67e07ca2e35ce424a9277d6db",
+   "footprint.py": "d3fa6d17fe5f9f74de154ef54b908525ab05cc6b44b7cd3f07a5d1bbdca15801",
+   "index.py": "b45b55bc740bdda72073f342ae260561e2e2d3645b9a1e483212a66944507fcc",
+   "library.py": "f9fdcb6c7221ac3147b912dd42838957a9e6ca02f9b4f5d4655de2e54a77754a",
+   "model.py": "1657c7ca190b4f0cddcc77efb7bd62c15ff22c9c8993f84af494e1a15f868522",
+   "native.py": "1bc6df956865dc73405fc3d7746b2c0811bbbfe503bbc7723fd8c7568de3ea74",
+   "native4.py": "bde842a259b9275ffe9578edf599ea65ce5659857ee3c0bbdb5f7bcbe7b377b3",
+   "portfolio.py": "b1c13ef7aa6daf7c552ab3dfcdb3e2eeccf11afa0fdab93adaa7a624998ef9a2",
+   "profile2.py": "f4bc35991ece07675e475e330ffe25b821654b3c1ed4a4c41c1b2bce8ff90c88",
+   "profile3.py": "53c57a1c07e5f2cfc3f49519433587cc2053360c76c38c790631adff278651fd",
+   "profile4.py": "041f169ee5731c6ad576ec7de73f0e2554bcdbac6b77dc882d443a91aa1e769f",
+   "realize.py": "9d0792fc905e6c357c5734e7eb361dc9eb2b50560a9e1cf81100ee549123425a",
+   "realize_rules.py": "64c43046657fd64d2a998ea73f7c6bc48893adc12fedac1bbaa96f05e530489a",
+   "run.py": "e5ed1b61ca33a3593554fdc3a77667590a35775628e3f8f3b7ab5bf26ad5f4e0",
+   "second_solver.py": "185129cbbf48f6a1170db0a5dcc18efcffce55d9ed05a1bbf198cb313b5534c9",
+   "session.py": "2936b97f84941e4d27534fdda9d9dec22e70699b65cb992478c6e1ce7bf85412",
+   "slicing.py": "e4334927f35064e55da5cab0ef9e5b454bb2b52d1f1913d9bcde7b2831d4ae82",
+   "specialize.py": "262cf45203b5844eb77edbab2a252577def8975438e66ee42e8f855d77546d52",
+   "statesearch.py": "12288e566a62e52c1f745fa3b9753bb9e5455f83eb77ac0982f93e0bccb9025c",
+   "stochastic.py": "456363468d3266911cfaff3adffc7bc2ee2df07f3dbd628ca68eef53dbf8bcac",
+   "tables.py": "7c7d6cb9ed60b19524990e789bfb74971c55ad8e12e6111727d6150012c2c37d",
+   "targets.py": "1be6507cee3e5e464ead0744e5996b027e88af2a7640cc2048235dea23161a71",
+   "verify.py": "930ff24fd1ae17288d74d441b08cf59e4f75dd187dfd6c9ad5cc9bfafee0100b",
+   "verify2.py": "091b7f4e3bdfdc8b1335d68a6dd81abd70879f29f96aa5f77e7a2005c7635600",
+   "verify3.py": "4942dc25eb9d6eaf0f02c431976982d98722f7e7ee0f034e55493ce18c09b3b8",
+   "verify4.py": "c1fe5347b73a5391b7acdf97144a1131f1ea3b8d78fa52b90b9cf57366f72c9e"
+  },
+  "z3_inputs": {
+   "__init__.py": "53c4529a01f38e7c0d593b7548c79e0d7398aa09f7d7cbd1773470859ee2febd",
+   "lib/libz3.so": "56d9977b9276bcb8cda9973a14058fcaa9f3bfee14ed57408b9faacd76d4d8f3",
+   "lib/libz3.so.4.15": "56d9977b9276bcb8cda9973a14058fcaa9f3bfee14ed57408b9faacd76d4d8f3",
+   "z3.py": "928428b680721433616cd2ca6662c1ada979f4f322ccdd3825b09b5237dc7f26",
+   "z3consts.py": "59737a55612e9bddb33f7ec4a27db9fbc880a92053fa8a88919fcc934e1f7573",
+   "z3core.py": "801867d32d0eb6525c00a3dfeff2a877590c74fc0cb776d6cde1d4e7b8aa6d7f",
+   "z3num.py": "d7ad7cceb560867f55dcbd87c5866e1c365fddec92faa22321bf91b60c431dee",
+   "z3poly.py": "fd06029418e5899b300fe3b3a300d110c8e174e633cba8b751314f22a583394e",
+   "z3printer.py": "714f9fa34a1da9281bdc1a98d8e89d650daca6e99cd1839d325c4d3605a99730",
+   "z3rcf.py": "504e0339b1bb06075c19ca52e51457716671218a2f2191d0c9754e0b75bede87",
+   "z3types.py": "ba728354b4a9ee40bcfbd899f405d904bc4bb023e41807044c06c318548c3080",
+   "z3util.py": "7087f1bbb0119e0e8f545d70cba9a21446ff267cda1289e55b3c2e4e644effd9"
+  },
+  "z3_version": "4.15.4.0"
+ },
+ "schema": "operator-coverage/1",
+ "scope": "Checked rows have library entries and fresh emitted-artifact replay. Timeout rows have no entry. No minimality proof. Full attempt receipts and commands are retained in the supplied packet.",
+ "solver_ms": 5000,
+ "source_head": "ddcc337c6b7ef044c001341597952253618ca55d"
+}
