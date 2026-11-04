@@ -73,6 +73,7 @@ def main(argv=None):
     realized.add_argument("--below", type=int, help="cost bound on the problem's objective; omitted: no bound")
     realized.add_argument("--replay", type=Path, help="rebuild and re-solve a record's unrealizable queries")
     realized.add_argument("--out", type=Path, help="also write the record; never overwrites")
+    realized.add_argument("--frontier", type=Path, help="retain each settled leaf here and resume its open space")
     realized.add_argument("--solver-ms", type=int, default=2000)
     realized.add_argument("--max-rounds", type=int, default=64)
     realized.add_argument("--deadline-ms", type=int, default=60_000)
@@ -211,13 +212,14 @@ def main(argv=None):
                 if args.below is not None or args.replay is not None:
                     raise ValueError("--session takes its bound from the session; --below and --replay need --problem")
                 result = realize.realize_session(args.session, args.solver_ms, args.max_rounds, args.deadline_ms,
-                                                 args.groups, args.workers, args.split_ms, args.rules)
+                                                 args.groups, args.workers, args.split_ms, args.rules,
+                                                 frontier_path=args.frontier)
             elif args.replay is not None:
                 result = realize.replay(read_json(args.problem), realize.read_record(args.replay), args.solver_ms)
             else:
                 result = realize.realize(read_json(args.problem), args.below, args.solver_ms, args.max_rounds,
                                          args.deadline_ms, groups=args.groups, workers=args.workers,
-                                         split_ms=args.split_ms, rules=args.rules)
+                                         split_ms=args.split_ms, rules=args.rules, frontier_path=args.frontier)
             if args.out is not None:
                 realize.write_record(args.out, result)
         elif args.command == "index":

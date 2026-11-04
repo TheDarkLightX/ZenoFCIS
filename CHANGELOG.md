@@ -6,6 +6,11 @@ embedded in ZenoFCIS values.
 
 ## Unreleased: 2.8.0 development
 
+- Machine-code realize retains settled exclusion leaves across interrupted runs.
+  Partial records can combine at sufficient byte bounds; replay checks every
+  original query and the complete cheaper-space coverage. Per-box byte lower
+  bounds can exclude space without constructing a solver query.
+
 - Machine-code `statesearch` proves that nothing cheaper exists by exhausting machine states on examples instead
   of instruction strings (profile-2 palettes that read no flag), and races as a fourth method; its exhausted record
   at the best cost is a `state` proof that `portfolio-replay` re-establishes by exploring again. It settled the x86

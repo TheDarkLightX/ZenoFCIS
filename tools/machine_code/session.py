@@ -15,6 +15,7 @@ from pathlib import Path
 import platform
 import re
 import sys
+import tempfile
 import time
 
 from . import footprint, profile2, profile3, profile4
@@ -39,6 +40,7 @@ MAX_LOCK_BYTES = len(str((1 << 64) - 1))
 # argument, adjustable by the caller (a caller-adjustable cost, model.py): it bounds filtering work and changes only
 # how many candidates reach the checker, never a verdict. It is the 2.7 value; no measurement favours another.
 RETAINED_COUNTEREXAMPLES = 64
+SIDECARS = {"exclusions.json"}  # bounded advisory data; never an accepted program or receipt
 # Called with (code, verification) after every check this process records; set only by the portfolio in its worker
 # processes, so that each checked program is reported when it is checked.
 CHECKED = None
@@ -158,6 +160,28 @@ def _json(path: Path, value: object):
     _write(path, canonical(value) + b"\n")
 
 
+def _replace(path: Path, value, limit=MAX_SESSION_BYTES):
+    """Atomically replace bounded advisory data. One owner writes; readers see the old or new complete file.
+    Staging is beside the session, so an interrupted write never adds an uncommitted artifact to its ledger."""
+    data = canonical(value) + b"\n"
+    if len(data) > limit:
+        raise ValueError(f"advisory store exceeds {limit} bytes")
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise ValueError("advisory store must be a regular file")
+    if (path.parent / "session.json").exists():
+        _session_room(path.parent, len(data) - (path.stat().st_size if path.exists() else 0))
+    fd, name = tempfile.mkstemp(prefix=".machine-store-", dir=path.parent.parent)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(name, path)
+    finally:
+        if os.path.exists(name):
+            os.unlink(name)
+
+
 def _code(path: Path, bound=BOUNDED_LIMITS) -> bytes:
     """Kernel bytes within the problem profile's code-byte limit (`model.limits`)."""
     limit = bound.code_bytes
@@ -208,8 +232,8 @@ def _locked(directory: Path):
 def _load(directory: Path):
     if directory.is_symlink() or not directory.is_dir():
         raise ValueError("session must be an existing non-symlink directory")
-    files = list(islice(directory.iterdir(), 3 * MAX_EVENTS + 5))
-    if len(files) > 3 * MAX_EVENTS + 4:
+    files = list(islice(directory.iterdir(), 3 * MAX_EVENTS + 5 + len(SIDECARS)))
+    if len(files) > 3 * MAX_EVENTS + 4 + len(SIDECARS):
         raise ValueError("session exceeds its file limit")
     if any(p.is_symlink() or not p.is_file() for p in files):
         raise ValueError("session contains a non-regular entry")
@@ -233,7 +257,7 @@ def _load(directory: Path):
     if raw and not raw.endswith(b"\n"):
         raise ValueError("incomplete session event")
     events = []; previous = "0" * 64
-    expected_files = {"problem.json", "session.json", "events.jsonl", "lock"}
+    expected_files = {"problem.json", "session.json", "events.jsonl", "lock"} | SIDECARS
     for sequence, line in enumerate(raw.splitlines(), 1):
         if len(line) > MAX_JSON_BYTES or sequence > MAX_EVENTS:
             raise ValueError("session event count/size exceeds its limit")

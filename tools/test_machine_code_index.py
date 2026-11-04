@@ -593,7 +593,7 @@ class Portfolio(unittest.TestCase):
         class Best:
             value = 3  # another method already found a 3-instruction program
 
-        def fake(problem, bound, timeout_ms, deadline_ms=None, rules=False, skip=()):
+        def fake(problem, bound, timeout_ms, deadline_ms=None, rules=False, skip=(), **kwargs):
             length = bound - 1  # one length per call: lengths below it are skipped
             calls.append((length, timeout_ms))
             open_once = length == 1 and timeout_ms == 1000

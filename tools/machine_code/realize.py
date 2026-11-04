@@ -336,6 +336,128 @@ def _query_hash(solver):
     return digest(solver.to_smt2().encode())
 
 
+def _minimum_bytes(problem, ranges):
+    sizes = [len(encode_instruction(problem["target"], form)) for form in problem["grammar"]]
+    return len(encode_program(problem["target"], [])) + sum(min(sizes[low:high]) for low, high in ranges)
+
+
+def _sufficient(problem, proved, wanted):
+    return problem["objective"] == "instructions" or proved is None or (wanted is not None and wanted <= proved)
+
+
+def _subtract(box, cut):
+    """Disjoint boxes for box minus cut. This geometry knows nothing about the solver or partitioner."""
+    overlap = [(max(a, c), min(b, d)) for (a, b), (c, d) in zip(box, cut)]
+    if any(a >= b for a, b in overlap):
+        return [box]
+    rest, middle = [], list(box)
+    for slot, (low, high) in enumerate(overlap):
+        a, b = middle[slot]
+        if a < low:
+            rest.append(middle[:slot] + [(a, low)] + middle[slot + 1:])
+        if high < b:
+            rest.append(middle[:slot] + [(high, b)] + middle[slot + 1:])
+        middle[slot] = (low, high)
+    return rest
+
+
+def _remaining(box, leaves):
+    boxes = [box]
+    for leaf in leaves:
+        boxes = [piece for b in boxes for piece in _subtract(b, leaf["ranges"])]
+    return boxes
+
+
+def _valid_box(ranges, length, palette):
+    return (isinstance(ranges, (list, tuple)) and len(ranges) == length and all(
+        isinstance(r, (list, tuple)) and len(r) == 2 and all(type(v) is int for v in r)
+        and 0 <= r[0] < r[1] <= palette for r in ranges))
+
+
+def _leaves(problem, records, length, bound, rules=None):
+    """A disjoint refinement of reusable leaves. Clipped leaves retain the original query's box and bound.
+
+    Records are evidence, not certificates: the consumer's replay still has to re-solve their queries. Session
+    frontiers additionally bind the exact local sources/solver, under the session's trusted-storage premise.
+    """
+    import copy
+    palette, closed = len(problem["grammar"]), []
+    for record in records:
+        if (record_shape(record) or record["problem_sha256"] != digest(canonical(problem))
+                or record["objective"] != problem["objective"]
+                or record.get("rules") not in (None, footprint_scheme())
+                or (rules is not None and bool(record.get("rules")) != rules)):
+            continue
+        for entry in record["lengths"]:
+            if entry["length"] != length:
+                continue
+            parts = entry.get("subspaces", [entry] if entry["status"] == "unrealizable" else [])
+            for part in parts:
+                leaf = copy.deepcopy(part)
+                if "exclusion" not in leaf:
+                    leaf.setdefault("query_ranges", leaf.get("ranges"))  # None: legacy whole-space query
+                leaf.setdefault("ranges", [[0, palette] for _ in range(length)])
+                leaf.setdefault("bound", record["bound"])
+                if (not _valid_box(leaf["ranges"], length, palette)
+                        or not _sufficient(problem, leaf["bound"], bound)):
+                    continue
+                if leaf.get("exclusion") == "bytes" and (problem["objective"] != "bytes"
+                        or leaf["bound"] is None or leaf["minimum_bytes"] != _minimum_bytes(problem, leaf["ranges"])
+                        or leaf["minimum_bytes"] < leaf["bound"]):
+                    continue
+                for piece in _remaining([tuple(r) for r in leaf["ranges"]], closed):
+                    clipped = copy.deepcopy(leaf)
+                    clipped["ranges"] = [list(r) for r in piece]
+                    if "exclusion" in leaf:
+                        clipped["minimum_bytes"] = _minimum_bytes(problem, piece)
+                    closed.append(clipped)
+    return closed
+
+
+def covered(problem, records, bound):
+    """Independently construct a disjoint cover at every eligible length, including all shorter rule obligations."""
+    palette = len(problem["grammar"])
+    # The volume/disjointness test is independent of the subtraction used to construct this refinement.
+    return all(_covers({"length": length, "subspaces": _leaves(problem, records, length, bound)}, palette)
+               for length in _lengths(problem, bound)[0])
+
+
+def _fragment(problem, bound, length, leaf, timeout_ms, rules):
+    """One immediately replayable progress record; its unvisited space remains explicitly inconclusive."""
+    asked, excluded, empty = _lengths(problem, bound)
+    import copy
+    entry = {"length": length, "subspaces": [copy.deepcopy(leaf)], "status": "inconclusive"}
+    if _covers(entry, len(problem["grammar"])):
+        entry["status"] = "unrealizable"
+        entry["statement"] = (RULES_STATEMENT if rules else STATEMENT).format(
+            length=length, objective=problem["objective"], bound="infinity" if bound is None else bound)
+    skipped = [k for k in asked if k != length]
+    record = {"schema": SCHEMA, "problem_sha256": digest(canonical(problem)), "objective": problem["objective"],
+              "bound": bound, "lengths": [entry], "excluded_by_cost": excluded, "excluded_by_empty_palette": empty,
+              "skipped_lengths": skipped, "partition": {}, "solver_ms": timeout_ms, "authority": "none",
+              "status": "partial" if skipped and entry["status"] == "unrealizable" else entry["status"]}
+    if rules:
+        record["rules"] = footprint_scheme()
+    return record
+
+
+def frontier(path, records=None):
+    """Read or atomically replace a bounded local exclusion store. Source drift refuses reuse; proof replay is
+    independent of this store. Only the owning session/process writes it."""
+    from . import session
+    if records is None and not path.exists():
+        return []
+    binding = digest(canonical(session.identity()))
+    if records is None:
+        value = read_record(path)
+        if (not isinstance(value, dict) or value.get("schema") != "zeno-fcis/machine-exclusions/1" or value.get("identity") != binding
+                or not isinstance(value.get("records"), list) or any(record_shape(r) for r in value["records"])):
+            raise ValueError("exclusion store shape or source/solver binding changed")
+        return value["records"]
+    session._replace(path, {"schema": "zeno-fcis/machine-exclusions/1", "identity": binding, "records": records},
+                     MAX_RECORD_BYTES)
+
+
 def _groups(palette, count):
     """Contiguous palette ranges that cover forms 0..palette-1 exactly once."""
     bounds = [palette * g // count for g in range(count + 1)]
@@ -352,6 +474,11 @@ def _cegis(problem, length, bound, examples, ranges, timeout_ms, max_rounds, dea
     check = _checker(problem).check
     examples = list(examples)
     entry = {"rounds": 0}
+    box = ranges if ranges is not None else [(0, len(problem["grammar"]))] * length
+    if problem["objective"] == "bytes" and bound is not None:
+        minimum = _minimum_bytes(problem, box)
+        if minimum >= bound:
+            return dict(entry, status="unrealizable", exclusion="bytes", minimum_bytes=minimum, examples=[])
     while True:
         remaining = int((deadline - time.time()) * 1000)
         if remaining <= 0 or entry["rounds"] >= max_rounds:
@@ -419,7 +546,7 @@ def _halve(ranges):
 
 
 def _partitioned(problem, length, bound, examples, initial, timeout_ms, split_ms, max_rounds, deadline, pool,
-                 workers=1, rules=False):
+                 workers=1, rules=False, closed=(), on_settle=None):
     """Decide every subspace of one length. `initial` partitions the space and is consumed lazily; with `split_ms`, a
     subspace whose query does not answer in time is halved and its two children are decided next. Unsat needs every
     final subspace unsat; any checked solution makes the length realizable; anything undecided, or left unvisited
@@ -430,7 +557,7 @@ def _partitioned(problem, length, bound, examples, initial, timeout_ms, split_ms
         return (problem, length, bound, [tuple(r) for r in ranges], known, timeout_ms, probe, max_rounds, deadline,
                 rules)
 
-    leaves, undecided, found, splits, rounds = [], [], [], 0, 0
+    leaves, undecided, found, splits, rounds = list(closed), [], [], 0, 0
 
     def settle(result):
         nonlocal splits, rounds
@@ -440,9 +567,13 @@ def _partitioned(problem, length, bound, examples, initial, timeout_ms, split_ms
             return [job(child, result["carry"]) for child in _halve([tuple(r) for r in result["ranges"]])]
         (found if result["status"] == "realizable" else leaves if result["status"] == "unrealizable"
          else undecided).append(result)
+        if result["status"] == "unrealizable":
+            result["bound"] = bound
+            if on_settle is not None:
+                on_settle(length, result)
         return []
 
-    pending, fresh = [], iter(initial)
+    pending, fresh = [], iter(piece for box in initial for piece in _remaining(list(box), closed))
 
     def take():
         """The next job: split children first, then the next initial subspace; None when none is left."""
@@ -486,22 +617,21 @@ def _partitioned(problem, length, bound, examples, initial, timeout_ms, split_ms
         undecided.append({"status": "inconclusive", "rounds": 0,
                           "reason": "budget-exhausted" if expired() else "unvisited-subspaces"})
     entry = {"length": length, "subspace_count": len(leaves) + len(undecided) + len(found), "splits": splits,
-             "rounds": rounds}
+             "rounds": rounds, "subspaces": sorted(leaves, key=lambda r: r["ranges"]), "reused_subspaces": len(closed)}
     if found:
         best = min(found, key=lambda r: r["ranges"])
         entry.update(status="realizable", code_hex=best["code_hex"], forms=best["forms"],
                      verification=best["verification"], subspace=best["ranges"])
-    elif not undecided:
-        entry.update(status="unrealizable",
-                     subspaces=[{key: r.get(key) for key in ("ranges", "status", "query_sha256", "examples", "rounds")}
-                                for r in sorted(leaves, key=lambda r: r["ranges"])])
+    elif not undecided and _covers(entry, len(problem["grammar"])):
+        entry.update(status="unrealizable")
     else:
-        entry.update(status="inconclusive", reason=sorted({r.get("reason", "") for r in undecided}))
+        entry.update(status="inconclusive", reason=sorted({r.get("reason", "") for r in undecided})
+                     or ["incomplete-cover"])
     return entry
 
 
 def realize(problem, bound=None, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadline_ms=60_000, seeds=None,
-            groups=1, workers=1, split_ms=None, rules=False, skip=()):
+            groups=1, workers=1, split_ms=None, rules=False, skip=(), reuse=(), frontier_path=None, on_settle=None):
     """One record: for every length whose cost can be below `bound` (None = no bound), unrealizable, realizable or
     inconclusive. A realizable length carries checked bytes; the first one found stops the run.
 
@@ -538,7 +668,16 @@ def realize(problem, bound=None, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadlin
         raise ValueError("worker processes exceed the processors this process may use")
     if split_ms is not None:
         positive(split_ms, "split probe")
-    partitioned = groups > 1 or split_ms is not None
+    reuse = list(reuse)
+    for previous in reuse:
+        checked = replay(problem, previous, timeout_ms, partial=True)
+        if checked["status"] != "replayed":
+            raise ValueError("reuse evidence did not replay: " + checked["status"])
+    saved = frontier(frontier_path) if frontier_path is not None else []
+    reuse += saved
+    if any(record_shape(r) or r["problem_sha256"] != digest(canonical(problem)) for r in reuse):
+        raise ValueError("reuse records must bind this problem and have valid shapes")
+    partitioned = groups > 1 or split_ms is not None or bool(reuse) or frontier_path is not None or on_settle is not None
     began, deadline = time.monotonic(), time.time() + deadline_ms / 1000
     asked, excluded, empty = _lengths(problem, bound)
     # `skip`: lengths the caller already holds unrealizable records for, for this same problem. Only where a length's
@@ -558,6 +697,17 @@ def realize(problem, bound=None, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadlin
         from concurrent.futures import ProcessPoolExecutor
         pool = ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn"))
     lengths, status = [], "unrealizable"
+
+    def settled(length, leaf):
+        if frontier_path is None and on_settle is None:
+            return
+        fragment = _fragment(problem, bound, length, leaf, timeout_ms, rules)
+        if frontier_path is not None:
+            saved.append(fragment)
+            frontier(frontier_path, saved)
+        if on_settle is not None:
+            on_settle(fragment)
+
     try:
         for length in asked:
             examples = list(_seeds(problem) if seeds is None else seeds)
@@ -567,7 +717,8 @@ def realize(problem, bound=None, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadlin
                 initial = ([palette_groups[g] for g in combo]
                            for combo in product(range(len(palette_groups)), repeat=length))
                 entry = _partitioned(problem, length, bound, examples, initial, timeout_ms, split_ms, max_rounds,
-                                     deadline, pool, workers, rules)
+                                     deadline, pool, workers, rules, _leaves(problem, reuse, length, bound, rules),
+                                     settled)
             else:
                 entry = {"length": length, **_cegis(problem, length, bound, examples, None, timeout_ms, max_rounds,
                                                     deadline, rules=rules)}
@@ -729,19 +880,32 @@ def record_shape(record) -> list:
             failures.append(f"{where}: unknown status")
         elif status == "realizable" and not canonical_hex(entry.get("code_hex")):
             failures.append(f"{where}: a realizable entry without canonical lowercase code")
-        elif status == "unrealizable":
+        if status == "unrealizable" or "subspaces" in entry:
             parts = entry.get("subspaces") if "subspaces" in entry else [entry]
-            if type(entry.get("statement")) is not str or not isinstance(parts, list) or not parts:
+            if (not isinstance(parts, list) or (status == "unrealizable" and
+                    (type(entry.get("statement")) is not str or not parts))):
                 failures.append(f"{where}: an unrealizable entry without its statement and queries")
                 continue
             for part in parts:
                 ranges = part.get("ranges") if isinstance(part, dict) and "subspaces" in entry else None
-                if not isinstance(part, dict) or type(part.get("query_sha256")) is not str \
-                        or not isinstance(part.get("examples"), list) \
-                        or not all(_example_shape(e) for e in part["examples"]) \
-                        or ("subspaces" in entry and not (isinstance(ranges, (list, tuple)) and all(
-                            isinstance(r, (list, tuple)) and len(r) == 2 and all(_exact_int(x) for x in r)
-                            for r in ranges))):
+                box_shape = lambda value: isinstance(value, (list, tuple)) and all(
+                    isinstance(r, (list, tuple)) and len(r) == 2 and all(_exact_int(x) for x in r) for r in value)
+                if (not isinstance(part, dict) or part.get("status") != "unrealizable"
+                        or not isinstance(part.get("examples"), list)
+                        or not all(_example_shape(e) for e in part["examples"])
+                        or ("subspaces" in entry and not box_shape(ranges))
+                        or (part.get("query_ranges") is not None and not box_shape(part["query_ranges"]))
+                        or (part.get("bound") is not None and not (_exact_int(part["bound"])
+                                                                 and 0 <= part["bound"] <= 1 << 16))):
+                    failures.append(f"{where}: a query is malformed")
+                    break
+                if "exclusion" in part:
+                    valid = (part["exclusion"] == "bytes" and _exact_int(part.get("minimum_bytes"))
+                             and part["minimum_bytes"] >= 0 and not part["examples"]
+                             and "query_sha256" not in part and "query_ranges" not in part)
+                else:
+                    valid = type(part.get("query_sha256")) is str
+                if not valid:
                     failures.append(f"{where}: a query is malformed")
                     break
     return failures
@@ -772,8 +936,8 @@ def replay(problem, record, timeout_ms=10_000, partial=False):
         return refused(malformed)
     if record["problem_sha256"] != digest(canonical(problem)):
         return refused(["the record does not bind this problem"])
-    examples = [e for entry in record["lengths"] if entry["status"] == "unrealizable"  # shapes record_shape checked
-                for part in (entry["subspaces"] if "subspaces" in entry else [entry]) for e in part["examples"]]
+    examples = [e for entry in record["lengths"] for part in entry.get("subspaces", [entry])
+                for e in part.get("examples", [])]
     if not all(_example_fits(problem, e) for e in examples):
         return refused(["an example does not have this problem's arguments or regions"])
     bound = record.get("bound")
@@ -831,41 +995,55 @@ def replay(problem, record, timeout_ms=10_000, partial=False):
                 unsettled.append(f"length {length}: the recorded bytes' recheck was inconclusive")
             elif verification["status"] != "equivalent":
                 failures.append(f"length {length}: the recorded bytes do not recheck equivalent")
+        if entry.get("status") != "unrealizable" and "subspaces" not in entry:
             continue
-        if entry.get("status") != "unrealizable":
-            continue
-        if entry.get("statement") != (RULES_STATEMENT if rules else STATEMENT).format(
-                length=length, objective=problem["objective"], bound="infinity" if bound is None else bound):
+        if entry.get("status") == "unrealizable" and entry.get("statement") != (
+                RULES_STATEMENT if rules else STATEMENT).format(
+                    length=length, objective=problem["objective"], bound="infinity" if bound is None else bound):
             failures.append(f"length {length}: statement does not match the bound")
-        if partitioned != ("subspaces" in entry) or ("subspaces" in entry) == ("query_sha256" in entry):
+        if (partitioned != ("subspaces" in entry) or ("subspaces" in entry and
+                ("query_sha256" in entry or "exclusion" in entry))):
             failures.append(f"length {length}: entry shape does not match the record's mode")
             continue
-        try:
-            if "subspaces" not in entry:
-                parts = [(None, entry["examples"], entry["query_sha256"])]
-                covered = True
-            else:
-                parts = [(s["ranges"], s["examples"], s["query_sha256"]) for s in entry["subspaces"]]
-                covered = _covers(entry, len(problem["grammar"]))
-        except (KeyError, TypeError, ValueError):
-            failures.append(f"length {length}: entry is malformed")
-            continue
-        # Checked here, not only on replayed queries: an entry with no subspaces replays no query at all.
-        if not covered:
+        parts = entry.get("subspaces", [entry])
+        covered = "subspaces" not in entry or _covers(entry, len(problem["grammar"]))
+        if entry["status"] == "unrealizable" and not covered:
             failures.append(f"length {length}: subspaces do not cover the palette space exactly once")
-        for ranges, examples, recorded in parts:
+        for part in parts:
+            ranges = part.get("ranges", [[0, len(problem["grammar"])]] * length)
+            original = part.get("query_ranges", ranges)
+            original_box = original if original is not None else [[0, len(problem["grammar"])]] * length
+            proved = part.get("bound", bound)
+            if (not _valid_box(ranges, length, len(problem["grammar"]))
+                    or not _valid_box(original_box, length, len(problem["grammar"]))
+                    or not all(a <= c < d <= b for (a, b), (c, d) in zip(original_box, ranges))):
+                failures.append(f"length {length}: invalid leaf or original query box")
+                continue
+            if not _sufficient(problem, proved, bound):
+                failures.append(f"length {length}: leaf bound does not imply the requested bound")
+                continue
+            if "exclusion" in part:
+                minimum = _minimum_bytes(problem, ranges)
+                if (problem["objective"] != "bytes" or proved is None or minimum < proved
+                        or minimum != part["minimum_bytes"]):
+                    failures.append(f"length {length}: wrong arithmetic exclusion")
+                else:
+                    replayed.append({"length": length, "ranges": ranges, "coverage": covered,
+                                     "query_hash_matches": True, "answer": "unsat", "exclusion": "bytes"})
+                continue
             try:
-                solver, _, _ = query(z, problem, length, bound, [_example(e) for e in examples],
-                                     None if ranges is None else [tuple(r) for r in ranges], rules)
+                # Legacy single queries have no range assertions; preserve their exact text on replay and reuse.
+                query_box = original if "ranges" in part or "query_ranges" in part else None
+                solver, _, _ = query(z, problem, length, proved, [_example(e) for e in part["examples"]],
+                                     None if query_box is None else [tuple(r) for r in query_box], rules)
             except (AttributeError, IndexError, KeyError, OverflowError, TypeError, ValueError) as error:
-                # Untrusted record data that passed the shape checks but still cannot be decoded: a failure.
                 failures.append(f"length {length}: a query cannot be rebuilt ({type(error).__name__})")
                 continue
-            same = _query_hash(solver) == recorded
+            same = _query_hash(solver) == part["query_sha256"]
             solver.set(timeout=timeout_ms)
             answer = solver.check()
-            replayed.append({"length": length, "ranges": ranges, "coverage": covered,
-                             "query_hash_matches": same, "answer": str(answer)})
+            replayed.append({"length": length, "ranges": None if "subspaces" not in entry else ranges,
+                             "coverage": covered, "query_hash_matches": same, "answer": str(answer)})
     for r in replayed:
         where = f"length {r['length']}" + ("" if r["ranges"] is None else f" subspace {r['ranges']}")
         if not r["query_hash_matches"]:
@@ -886,7 +1064,7 @@ def outcome(failures, unsettled) -> str:
 
 
 def realize_session(directory, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadline_ms=60_000, groups=1, workers=1,
-                    split_ms=None, rules=False, skip=()):
+                    split_ms=None, rules=False, skip=(), frontier_path=None):
     """Ask below the session's best checked candidate, after rechecking it now."""
     from .session import _best, _checker, _load, _locked, _rank
     with _locked(directory):
@@ -902,6 +1080,7 @@ def realize_session(directory, timeout_ms=1000, max_rounds=MAX_ROUNDS, deadline_
         return {"status": "inconclusive", "reason": "session incumbent did not recheck", "authority": "none"}
     bound = _rank(problem, fresh, code)[0]
     record = realize(problem, bound, timeout_ms, max_rounds, deadline_ms, groups=groups, workers=workers,
-                     split_ms=split_ms, rules=rules, skip=[k for k in skip if k in _lengths(problem, bound)[0]])
+                     split_ms=split_ms, rules=rules, skip=[k for k in skip if k in _lengths(problem, bound)[0]],
+                     frontier_path=frontier_path or directory / "exclusions.json")
     record["incumbent"] = {"code_hex": code.hex(), "cost": fresh["cost"], "recheck": "equivalent"}
     return record

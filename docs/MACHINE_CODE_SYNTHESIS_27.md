@@ -549,6 +549,31 @@ binding drift and I/O refusal exit 65. Always inspect the JSON status. The tool
 does not call a hosted LLM or require model credentials: coding agents consume
 packets and supply proposals through their existing tool loop.
 
+#### Resuming settled exclusions
+
+`realize --frontier FILE` saves each settled palette box before starting another
+job. Repeating the command resumes only space not already excluded. Session
+realize uses `exclusions.json` in the session; the race also keeps each delivered
+leaf there. The race's realize worker uses one process, including adaptive
+splitting, because race workers are daemonic.
+
+A leaf retains its original strict bound and query, even when a later incumbent
+is cheaper. An exclusion below B applies below C when C <= B. Before constructing
+a byte-bound query, realize adds the return size to each slot's cheapest form.
+A total at least the bound is recorded as an arithmetic exclusion. Replay
+recomputes it without a solver.
+
+Inconclusive lengths retain their settled leaves. A complete length needs an
+exact partition; missing results and unvisited space stay open. Proofs can
+combine partial records and different sufficient bounds. Overlapping boxes are
+refined into disjoint pieces, keeping the original query ranges and hash.
+Coverage independently checks disjointness and total volume at every eligible
+length, including all shorter lengths needed by the footprint rules. Replay
+re-solves each original query. Local frontier reuse assumes trusted session
+storage and unchanged source/solver identities; its 8 MiB file limit does not
+replace proof replay. Explicit `reuse` records supplied to the Python API are
+replayed before use. Replay records embed their examples and need no frontier.
+
 ### A second solver for "equivalent"
 
 `second-solver` rechecks every entry of a library directory. It then gives the
@@ -1944,7 +1969,7 @@ instead of `complete`; its last reports may be lost, but waiting for them never 
 objective `realize` asks one length at a time from zero upward, only below the best cost known when it picks the
 length; a length whose query ran out of solver time is asked again in the next round with twice the time. For the
 byte objective it asks below the best byte count, first looking for a program of its own when there is none, and
-retries a whole bounded record with more time. The doubling bounds the solver time allowed per query (query construction and checking are
+retries only its remaining open boxes with more time. The doubling bounds the solver time allowed per query (query construction and checking are
 extra). Which lengths `realize` asks never changes what a proof needs. A proof
 may combine `realize`'s unrealizable lengths with a program another method found. The run ends around the deadline
 or at a proof. The race never waits on a partial report or on anything a worker holds, but its own checks of reported
@@ -1965,7 +1990,7 @@ library kernels minimal in their palettes in 0.5 and 26 s on one process (x86 by
 16-bit subtraction below 41), which partitioned `realize` had left undecided after 1,800 s; this follows the state
 merging of LENS (Phothilimthana et al., ASPLOS 2016). A `realize` proof is the realize records whose
 unrealizable lengths together cover every length below the best program's instruction count (instruction objective),
-or one record without skipped lengths that is unrealizable below its byte count (byte objective). A `search` proof is
+or leaves from one or more records that cover every eligible length at a sufficient byte bound (byte objective). A `search` proof is
 a search that exhausted the palette up to the length bound with no inconclusive check (its `complete` flag), ending
 at the best program's cost. `python3 -B -m tools.machine_code.run portfolio-replay --problem P.json --proof FILE
 [--solver-ms N] [--deadline-ms N]` re-establishes any of the three. `portfolio --proof-out`, `statesearch --out` and
