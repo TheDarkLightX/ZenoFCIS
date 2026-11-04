@@ -24,6 +24,7 @@
     "latency": 0.8462955227281358,
     "throughput": 0.9915703231679563
    },
+   "retry_attempts": [],
    "rustc_inlined_bytes": 32,
    "scratch_words": 0,
    "source": "template",
@@ -51,6 +52,7 @@
    "minimal": false,
    "operation": "and_bool",
    "ratio": null,
+   "retry_attempts": [],
    "rustc_inlined_bytes": 32,
    "scratch_words": 0,
    "source": "copied",
@@ -81,6 +83,7 @@
     "latency": 0.9687999999999999,
     "throughput": 1.0008573044160298
    },
+   "retry_attempts": [],
    "rustc_inlined_bytes": 32,
    "scratch_words": 0,
    "source": "template",
@@ -108,6 +111,7 @@
    "minimal": false,
    "operation": "eq_bool",
    "ratio": null,
+   "retry_attempts": [],
    "rustc_inlined_bytes": 32,
    "scratch_words": 0,
    "source": "copied",
@@ -138,6 +142,7 @@
     "latency": 1.08005931911967,
     "throughput": 1.0205045160113129
    },
+   "retry_attempts": [],
    "rustc_inlined_bytes": 35,
    "scratch_words": 0,
    "source": "template",
@@ -165,6 +170,7 @@
    "minimal": false,
    "operation": "eq_i128",
    "ratio": null,
+   "retry_attempts": [],
    "rustc_inlined_bytes": 44,
    "scratch_words": 0,
    "source": "copied",
@@ -195,6 +201,7 @@
     "latency": 1.0771143212310856,
     "throughput": 1.0107726850066905
    },
+   "retry_attempts": [],
    "rustc_inlined_bytes": 35,
    "scratch_words": 0,
    "source": "template",
@@ -222,6 +229,7 @@
    "minimal": false,
    "operation": "eq_u128",
    "ratio": null,
+   "retry_attempts": [],
    "rustc_inlined_bytes": 44,
    "scratch_words": 0,
    "source": "copied",
@@ -252,6 +260,7 @@
     "latency": 0.983559342373695,
     "throughput": 1.0014828671807272
    },
+   "retry_attempts": [],
    "rustc_inlined_bytes": 33,
    "scratch_words": 0,
    "source": "template",
@@ -279,6 +288,7 @@
    "minimal": false,
    "operation": "lt_i128",
    "ratio": null,
+   "retry_attempts": [],
    "rustc_inlined_bytes": 52,
    "scratch_words": 0,
    "source": "template",
@@ -309,6 +319,7 @@
     "latency": 0.9641336422870498,
     "throughput": 0.9931860370353601
    },
+   "retry_attempts": [],
    "rustc_inlined_bytes": 33,
    "scratch_words": 0,
    "source": "template",
@@ -336,6 +347,7 @@
    "minimal": false,
    "operation": "lt_u128",
    "ratio": null,
+   "retry_attempts": [],
    "rustc_inlined_bytes": 52,
    "scratch_words": 0,
    "source": "template",
@@ -366,6 +378,7 @@
     "latency": 0.9545678694710663,
     "throughput": 0.9931046802429438
    },
+   "retry_attempts": [],
    "rustc_inlined_bytes": 21,
    "scratch_words": 0,
    "source": "template",
@@ -393,6 +406,7 @@
    "minimal": false,
    "operation": "not_bool",
    "ratio": null,
+   "retry_attempts": [],
    "rustc_inlined_bytes": 20,
    "scratch_words": 0,
    "source": "copied",
@@ -423,6 +437,7 @@
     "latency": 0.7150297730087901,
     "throughput": 0.9575585290336598
    },
+   "retry_attempts": [],
    "rustc_inlined_bytes": 32,
    "scratch_words": 0,
    "source": "template",
@@ -450,6 +465,7 @@
    "minimal": false,
    "operation": "select_bool",
    "ratio": null,
+   "retry_attempts": [],
    "rustc_inlined_bytes": 64,
    "scratch_words": 0,
    "source": "template",
@@ -480,6 +496,7 @@
     "latency": 0.7187033996595822,
     "throughput": 1.0099687440803182
    },
+   "retry_attempts": [],
    "rustc_inlined_bytes": 63,
    "scratch_words": 0,
    "source": "template",
@@ -507,6 +524,7 @@
    "minimal": false,
    "operation": "select_i128",
    "ratio": null,
+   "retry_attempts": [],
    "rustc_inlined_bytes": 88,
    "scratch_words": 0,
    "source": "template",
@@ -537,6 +555,7 @@
     "latency": 0.7278658664038938,
     "throughput": 0.9936424145053936
    },
+   "retry_attempts": [],
    "rustc_inlined_bytes": 63,
    "scratch_words": 0,
    "source": "template",
@@ -564,6 +583,7 @@
    "minimal": false,
    "operation": "select_u128",
    "ratio": null,
+   "retry_attempts": [],
    "rustc_inlined_bytes": 88,
    "scratch_words": 0,
    "source": "template",
@@ -594,6 +614,7 @@
     "latency": 1.0000246372169799,
     "throughput": 1.0054192553625685
    },
+   "retry_attempts": [],
    "rustc_inlined_bytes": 36,
    "scratch_words": 0,
    "source": "copied",
@@ -621,6 +642,7 @@
    "minimal": false,
    "operation": "to_i128",
    "ratio": null,
+   "retry_attempts": [],
    "rustc_inlined_bytes": 48,
    "scratch_words": 0,
    "source": "copied",
@@ -651,6 +673,7 @@
     "latency": 1.0,
     "throughput": 0.997805814591333
    },
+   "retry_attempts": [],
    "rustc_inlined_bytes": 36,
    "scratch_words": 0,
    "source": "copied",
@@ -678,6 +701,7 @@
    "minimal": false,
    "operation": "to_u128",
    "ratio": null,
+   "retry_attempts": [],
    "rustc_inlined_bytes": 48,
    "scratch_words": 0,
    "source": "copied",
@@ -708,6 +732,7 @@
     "latency": 1.4606314558565583,
     "throughput": 0.8936203158872715
    },
+   "retry_attempts": [],
    "rustc_inlined_bytes": 41,
    "scratch_words": 0,
    "source": "template",
@@ -735,6 +760,7 @@
    "minimal": false,
    "operation": "add_i128",
    "ratio": null,
+   "retry_attempts": [],
    "rustc_inlined_bytes": 80,
    "scratch_words": 0,
    "source": "copied",
@@ -765,6 +791,7 @@
     "latency": 1.3854001261610076,
     "throughput": 0.8071162273529988
    },
+   "retry_attempts": [],
    "rustc_inlined_bytes": 126,
    "scratch_words": 0,
    "source": "template",
@@ -792,6 +819,7 @@
    "minimal": false,
    "operation": "add_i64",
    "ratio": null,
+   "retry_attempts": [],
    "rustc_inlined_bytes": 124,
    "scratch_words": 0,
    "source": "template",
@@ -822,6 +850,7 @@
     "latency": 1.4787642885297596,
     "throughput": 0.8088461470468646
    },
+   "retry_attempts": [],
    "rustc_inlined_bytes": 41,
    "scratch_words": 0,
    "source": "template",
@@ -849,6 +878,7 @@
    "minimal": false,
    "operation": "add_u128",
    "ratio": null,
+   "retry_attempts": [],
    "rustc_inlined_bytes": 68,
    "scratch_words": 0,
    "source": "template",
@@ -879,6 +909,7 @@
     "latency": 1.4769957905619966,
     "throughput": 0.8957747025600217
    },
+   "retry_attempts": [],
    "rustc_inlined_bytes": 41,
    "scratch_words": 0,
    "source": "template",
@@ -906,6 +937,7 @@
    "minimal": false,
    "operation": "sub_i128",
    "ratio": null,
+   "retry_attempts": [],
    "rustc_inlined_bytes": 76,
    "scratch_words": 0,
    "source": "copied",
@@ -936,6 +968,7 @@
     "latency": 1.37194204393998,
     "throughput": 0.820429504519364
    },
+   "retry_attempts": [],
    "rustc_inlined_bytes": 126,
    "scratch_words": 0,
    "source": "template",
@@ -963,6 +996,7 @@
    "minimal": false,
    "operation": "sub_i64",
    "ratio": null,
+   "retry_attempts": [],
    "rustc_inlined_bytes": 124,
    "scratch_words": 0,
    "source": "template",
@@ -993,6 +1027,7 @@
     "latency": 1.215820014252265,
     "throughput": 1.069531016803329
    },
+   "retry_attempts": [],
    "rustc_inlined_bytes": 45,
    "scratch_words": 0,
    "source": "template",
@@ -1020,6 +1055,7 @@
    "minimal": false,
    "operation": "sub_u128",
    "ratio": null,
+   "retry_attempts": [],
    "rustc_inlined_bytes": 72,
    "scratch_words": 0,
    "source": "template",
@@ -1040,13 +1076,19 @@
      "status": "equivalent"
     }
    ],
+   "benchmark_reference": "supplied Rust reference compiled with rustc opt-level=3",
+   "benchmark_reference_bytes": 54,
    "bytes": 60,
    "candidate": "template",
    "code_sha256": "03ad1ed4a88f9e39820e8aa6515a36688e2633dc11c2f70c076b16afe63a9bae",
    "entry": "op-and-legacy-x86",
    "minimal": false,
    "operation": "and_legacy",
-   "ratio": null,
+   "ratio": {
+    "latency": 1.6980474605306703,
+    "throughput": 0.9635768665687191
+   },
+   "retry_attempts": [],
    "rustc_inlined_bytes": 65,
    "scratch_words": 0,
    "source": "template",
@@ -1074,6 +1116,7 @@
    "minimal": false,
    "operation": "and_legacy",
    "ratio": null,
+   "retry_attempts": [],
    "rustc_inlined_bytes": 56,
    "scratch_words": 0,
    "source": "copied",
@@ -1104,6 +1147,7 @@
     "latency": 1.069780076495132,
     "throughput": 0.9796096646354454
    },
+   "retry_attempts": [],
    "rustc_inlined_bytes": 34,
    "scratch_words": 0,
    "source": "template",
@@ -1131,6 +1175,7 @@
    "minimal": false,
    "operation": "eq_legacy",
    "ratio": null,
+   "retry_attempts": [],
    "rustc_inlined_bytes": 48,
    "scratch_words": 0,
    "source": "copied",
@@ -1161,6 +1206,7 @@
     "latency": 0.9915992593314493,
     "throughput": 0.9301486021324826
    },
+   "retry_attempts": [],
    "rustc_inlined_bytes": 32,
    "scratch_words": 0,
    "source": "template",
@@ -1188,6 +1234,7 @@
    "minimal": false,
    "operation": "lt_legacy",
    "ratio": null,
+   "retry_attempts": [],
    "rustc_inlined_bytes": 60,
    "scratch_words": 0,
    "source": "template",
@@ -1218,6 +1265,7 @@
     "latency": 1.066189295878087,
     "throughput": 1.0107738408399478
    },
+   "retry_attempts": [],
    "rustc_inlined_bytes": 23,
    "scratch_words": 0,
    "source": "template",
@@ -1245,6 +1293,7 @@
    "minimal": false,
    "operation": "not_legacy",
    "ratio": null,
+   "retry_attempts": [],
    "rustc_inlined_bytes": 32,
    "scratch_words": 0,
    "source": "copied",
@@ -1275,6 +1324,7 @@
     "latency": 0.7449329167987202,
     "throughput": 0.9961757298759445
    },
+   "retry_attempts": [],
    "rustc_inlined_bytes": 70,
    "scratch_words": 0,
    "source": "template",
@@ -1302,6 +1352,7 @@
    "minimal": false,
    "operation": "select_legacy",
    "ratio": null,
+   "retry_attempts": [],
    "rustc_inlined_bytes": 100,
    "scratch_words": 0,
    "source": "template",
@@ -1337,6 +1388,25 @@
    "minimal": false,
    "operation": "mul_i128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template-regmul",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 274,
+       "instructions": 81
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "7aacb02057964e8dcfe58da1e15493017fdaeaffb21d27f38d1ae9b869342782",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 170,
    "scratch_words": 5,
    "source": "template",
@@ -1381,6 +1451,25 @@
    "minimal": false,
    "operation": "mul_i128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "copied-release",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 160,
+       "instructions": 39
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "2c7454aa3f9e2ce554f213a3861812a52fce22e3d2ff42967d34f5c9677fc575",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 160,
    "scratch_words": 0,
    "source": "copied",
@@ -1407,6 +1496,42 @@
    "minimal": false,
    "operation": "mul_i64",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 93,
+       "instructions": 27
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "62d66b2a781a93b16bba0632d10b9db6012af6e463db024d42046557d5a71efa",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    },
+    {
+     "candidate": "template",
+     "solver_ms_per_query": 300000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 93,
+       "instructions": 27
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "62d66b2a781a93b16bba0632d10b9db6012af6e463db024d42046557d5a71efa",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 132,
    "scratch_words": 0,
    "source": "template",
@@ -1433,6 +1558,42 @@
    "minimal": false,
    "operation": "mul_i64",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 88,
+       "instructions": 21
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "838dbef4aa4db5baf976478f734c4c9a27755cfe8ead02144053accf88fd0543",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    },
+    {
+     "candidate": "template",
+     "solver_ms_per_query": 300000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 88,
+       "instructions": 21
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "838dbef4aa4db5baf976478f734c4c9a27755cfe8ead02144053accf88fd0543",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 164,
    "scratch_words": 0,
    "source": "template",
@@ -1468,6 +1629,25 @@
    "minimal": false,
    "operation": "mul_u128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template-regmul",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 112,
+       "instructions": 34
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "e3aa0bb1f27be326fdd9499f96f59fb54b9e293a51aa53e9f5e6d85015147616",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 98,
    "scratch_words": 0,
    "source": "template",
@@ -1512,6 +1692,25 @@
    "minimal": false,
    "operation": "mul_u128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "copied-release",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 112,
+       "instructions": 27
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "1318e49fe205d1dc8dea0cf494b9584da76840f898929963351fa6e3ae8a0910",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 112,
    "scratch_words": 0,
    "source": "copied",
@@ -1538,6 +1737,25 @@
    "minimal": false,
    "operation": "div_ceil_i128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 544,
+       "instructions": 155
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "dedbd804a98667a2000d696e9927629212e35819f4161c2dea4cfbf642856b0f",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 367,
    "scratch_words": 12,
    "source": "template",
@@ -1564,6 +1782,25 @@
    "minimal": false,
    "operation": "div_ceil_i128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 2372,
+       "instructions": 592
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "63470506b63b58c24c86e16ce42ca297cbdcadfbeae8bf994c2fdde0a6c594e3",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 464,
    "scratch_words": 27,
    "source": "template",
@@ -1590,6 +1827,25 @@
    "minimal": false,
    "operation": "div_ceil_i64",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 183,
+       "instructions": 54
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "78e217fb24dc1c701c603fe51591fc56515bfb9bc39c992c2123c881cb51dce2",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 309,
    "scratch_words": 0,
    "source": "template",
@@ -1616,6 +1872,25 @@
    "minimal": false,
    "operation": "div_ceil_i64",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 144,
+       "instructions": 35
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "b2aadfecd33a5e1386480ab293205ff25b174c8b07212d2c2b2e3d00606c2908",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 372,
    "scratch_words": 0,
    "source": "template",
@@ -1642,6 +1917,25 @@
    "minimal": false,
    "operation": "div_ceil_u128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 374,
+       "instructions": 106
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "8c1f5dd690b5311106b0e110dd4c01c8c3d1a497390d82be31ed51eb6afb0507",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 148,
    "scratch_words": 7,
    "source": "template",
@@ -1668,6 +1962,25 @@
    "minimal": false,
    "operation": "div_ceil_u128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 2196,
+       "instructions": 548
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "2731b18bb01c9cc40b834ae68ffdeffaa7054a403f2b91507d3386f678ca175f",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 228,
    "scratch_words": 22,
    "source": "template",
@@ -1694,6 +2007,25 @@
    "minimal": false,
    "operation": "div_floor_i128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 541,
+       "instructions": 154
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "b34f017ff9363ba106e491ce2a09d2d70a5af5f0ae5b932ec6da51fb71dce343",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 346,
    "scratch_words": 12,
    "source": "template",
@@ -1720,6 +2052,25 @@
    "minimal": false,
    "operation": "div_floor_i128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 2368,
+       "instructions": 591
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "ef005132b56fc238435344937489f5ed4c0d64d2eb3369e763a2bc0b747d38f5",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 460,
    "scratch_words": 27,
    "source": "template",
@@ -1746,6 +2097,25 @@
    "minimal": false,
    "operation": "div_floor_i64",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 179,
+       "instructions": 53
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "ca3fe67945f05e0018c0ff1f92838b4a8755ca8c24a8e1e51fc368948bcb5dc6",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 293,
    "scratch_words": 0,
    "source": "template",
@@ -1772,6 +2142,25 @@
    "minimal": false,
    "operation": "div_floor_i64",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 140,
+       "instructions": 34
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "0172c99704121ff2a47a820517aec5a54bf671e3632cf5e7beda4f6b03aa7798",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 368,
    "scratch_words": 0,
    "source": "template",
@@ -1798,6 +2187,25 @@
    "minimal": false,
    "operation": "div_floor_u128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 377,
+       "instructions": 107
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "d509eecf374ff1962ab3c889771bcfa7ec9849f805bd704fa28100aa52eec8b7",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 62,
    "scratch_words": 7,
    "source": "template",
@@ -1824,6 +2232,25 @@
    "minimal": false,
    "operation": "div_floor_u128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 2200,
+       "instructions": 549
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "5ec6aac98224d6ffd4701828641430a91b59a8d59853428221ba46118ab766fe",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 100,
    "scratch_words": 22,
    "source": "template",
@@ -1859,6 +2286,25 @@
    "minimal": false,
    "operation": "mul_div_ceil_i128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template-knuth",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 853,
+       "instructions": 226
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "cb3755a3b1dd9770f135189821745860f3659104aed644cf9393a7460bdd0745",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 133,
    "scratch_words": 17,
    "source": "template",
@@ -1894,6 +2340,25 @@
    "minimal": false,
    "operation": "mul_div_ceil_i128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template-knuth",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 2344,
+       "instructions": 585
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "2f729da187e3ab11714151ee5fc420feb1fa3f168dd7910e796450d517276130",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 180,
    "scratch_words": 30,
    "source": "template",
@@ -1929,6 +2394,25 @@
    "minimal": false,
    "operation": "mul_div_ceil_i64",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template-knuth",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 909,
+       "instructions": 242
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "8eec2abf4c6351a30d410ea7cbd69ac906156327a2297319d9775207de9dce86",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 213,
    "scratch_words": 17,
    "source": "template",
@@ -1964,6 +2448,25 @@
    "minimal": false,
    "operation": "mul_div_ceil_i64",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template-knuth",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 2408,
+       "instructions": 601
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "5b8ba6f8b74595b524f0288fd21e5b2951e7a3782449ce27d71ffb9ff2dd1188",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 260,
    "scratch_words": 30,
    "source": "template",
@@ -1999,6 +2502,25 @@
    "minimal": false,
    "operation": "mul_div_ceil_u128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template-knuth",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 791,
+       "instructions": 208
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "ad1e7d7bbe8da7ae16696068b131b64b588cb6a987ea232ac986ea79b79c21c3",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 94,
    "scratch_words": 17,
    "source": "template",
@@ -2034,6 +2556,25 @@
    "minimal": false,
    "operation": "mul_div_ceil_u128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template-knuth",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 2288,
+       "instructions": 571
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "319bd4c85d376de337aabcd4e2c7409e4eeeb40b3cfefd3f7b90b85cce4177a1",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 120,
    "scratch_words": 30,
    "source": "template",
@@ -2069,6 +2610,25 @@
    "minimal": false,
    "operation": "mul_div_floor_i128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template-knuth",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 856,
+       "instructions": 227
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "767b6caccdd6b29a2fc4635f6f0c2137dae527d266e45ca029d714a2724f99b9",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 133,
    "scratch_words": 17,
    "source": "template",
@@ -2104,6 +2664,25 @@
    "minimal": false,
    "operation": "mul_div_floor_i128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template-knuth",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 2348,
+       "instructions": 586
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "2153d0d96431a24102afed9a12e636d8d0cabe4879fdc3aeedab08bd4392acc6",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 180,
    "scratch_words": 30,
    "source": "template",
@@ -2139,6 +2718,25 @@
    "minimal": false,
    "operation": "mul_div_floor_i64",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template-knuth",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 912,
+       "instructions": 243
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "3531cd5430eda8dbbc2e7629a2fca666120c69b9d5f0b0fd33c77117ec620594",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 213,
    "scratch_words": 17,
    "source": "template",
@@ -2174,6 +2772,25 @@
    "minimal": false,
    "operation": "mul_div_floor_i64",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template-knuth",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 2412,
+       "instructions": 602
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "e5d71dae6ffafe9bbfa1c7ffc83e74d89cb2d789c98e0e16b971012951fd3929",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 260,
    "scratch_words": 30,
    "source": "template",
@@ -2209,6 +2826,25 @@
    "minimal": false,
    "operation": "mul_div_floor_u128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template-knuth",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 794,
+       "instructions": 209
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "019282cb63bd9a8a295b5c76d8c42d75d6fc8aace6e7a335746ec12901db0691",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 94,
    "scratch_words": 17,
    "source": "template",
@@ -2244,6 +2880,25 @@
    "minimal": false,
    "operation": "mul_div_floor_u128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template-knuth",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 2292,
+       "instructions": 572
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "7582a240750298b0d09bd39fbce7b82a4663c89961a862269adc59043cfb3f7d",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 120,
    "scratch_words": 30,
    "source": "template",
@@ -2279,6 +2934,25 @@
    "minimal": false,
    "operation": "signed_mul_div_floor_i128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template-knuth",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 971,
+       "instructions": 261
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "170d12013e1175dd6d73987ae4246b5ee41c3f73f981c4c8323295214b59ad5f",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 347,
    "scratch_words": 17,
    "source": "template",
@@ -2314,6 +2988,25 @@
    "minimal": false,
    "operation": "signed_mul_div_floor_i128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template-knuth",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 2468,
+       "instructions": 616
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "4cf0adc032051251e5aab840fc4581cff98eba8d4f1491dd93f0a345ae4e54b3",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 416,
    "scratch_words": 30,
    "source": "template",
@@ -2349,6 +3042,25 @@
    "minimal": false,
    "operation": "products_ge4_i128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template-regmul",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 279,
+       "instructions": 81
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "11325b7668ffb775750ae3bd6391af835ecc90c810e82b71e7fc86171384ebfe",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 275,
    "scratch_words": 4,
    "source": "template",
@@ -2384,6 +3096,25 @@
    "minimal": false,
    "operation": "products_ge4_i128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template-regmul",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 400,
+       "instructions": 99
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "0c3f19135ffeecb3b9934b7be59fdbe3a1a6f5ae3a4e31749a220452fbb27021",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 312,
    "scratch_words": 4,
    "source": "template",
@@ -2419,6 +3150,25 @@
    "minimal": false,
    "operation": "products_ge4_u128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template-regmul",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 232,
+       "instructions": 67
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "77d3e3fb4fed1f988f2e670790a3ab699937308bce55aba5128612f5c09bab8f",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 242,
    "scratch_words": 4,
    "source": "template",
@@ -2454,6 +3204,25 @@
    "minimal": false,
    "operation": "products_ge4_u128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template-regmul",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 356,
+       "instructions": 88
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "82c1ae32df0bfaa43fcaafd10f121c56737a47bb93bd1aee908b0954a03baf22",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 276,
    "scratch_words": 4,
    "source": "template",
@@ -2489,6 +3258,25 @@
    "minimal": false,
    "operation": "products_ge_i128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template-regmul",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 1473,
+       "instructions": 365
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "0c4c9acfc55dc23cb8009fe4da866a1b9a2ca04604131f13979d4598f5c99e2c",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 314,
    "scratch_words": 16,
    "source": "template",
@@ -2524,6 +3312,25 @@
    "minimal": false,
    "operation": "products_ge_i128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template-regmul",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 2072,
+       "instructions": 517
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "32764f351d29befcdbf126837fc3450c43cfb2575ff4060b1bc07bc5cdbf346f",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 344,
    "scratch_words": 16,
    "source": "template",
@@ -2559,6 +3366,25 @@
    "minimal": false,
    "operation": "products_ge_u128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template-regmul",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 1412,
+       "instructions": 347
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "b785e406fd06e96cbf6a3eec7a6d70be29aac1dba8da3a2f465d9eafc19a0c03",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 269,
    "scratch_words": 16,
    "source": "template",
@@ -2594,6 +3420,25 @@
    "minimal": false,
    "operation": "products_ge_u128",
    "ratio": null,
+   "retry_attempts": [
+    {
+     "candidate": "template-regmul",
+     "solver_ms_per_query": 30000,
+     "status": "inconclusive",
+     "verification": {
+      "cost": {
+       "bytes": 2012,
+       "instructions": 502
+      },
+      "queries": [
+       "failure"
+      ],
+      "query_sha256": "c9a4da5642740b128339f5febe04bf03638b4a0076ff3a059d388f45320a7ecd",
+      "reason": "SolverUnknown:timeout",
+      "status": "inconclusive"
+     }
+    }
+   ],
    "rustc_inlined_bytes": 300,
    "scratch_words": 16,
    "source": "template",
@@ -2602,6 +3447,11 @@
    "type": "U128"
   }
  ],
+ "continuation": {
+  "new_checked_pairs": 0,
+  "remaining_inconclusive_pairs": 40,
+  "retried_pairs": 40
+ },
  "identity": {
   "loader_premise": "trusted Python/package loader and host; hashes are not authenticated origin",
   "python": "3.12.3",
@@ -2655,7 +3505,7 @@
   "z3_version": "4.15.4.0"
  },
  "schema": "operator-coverage/1",
- "scope": "Checked rows have library entries and fresh emitted-artifact replay. Timeout rows have no entry. No minimality proof. Full attempt receipts and commands are retained in the supplied packet.",
+ "scope": "Original attempt fields retain first-run evidence. retry_attempts records the continuation; only checked rows have library entries. Compiler-kernel minimality is in compiler-minimality.json. New timing fields name their supplied rustc reference; unchanged timing rows retain first-run measurements.",
  "solver_ms": 5000,
  "source_head": "ddcc337c6b7ef044c001341597952253618ca55d"
 }
