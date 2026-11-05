@@ -405,6 +405,101 @@
         "zero_state": "{noun} before this event",
         "zero_prime_state": "{noun} after this event"
       }
+    },
+    "refund-observation-recovery/1": {
+      "label": "refund instruction observation recovery",
+      "legend_header": "Theory: refund-observation-recovery/1. Safe and Complete refer to the bound sigma, i and e. Receiver premises and the three-transition scenario are explicit.",
+      "symbols": {
+        "forall": [
+          "for every {v} in {domain},",
+          "the statement after the colon holds for each {v} in {domain}; true if {domain} is empty"
+        ],
+        "exists": [
+          "there exists {article} {v} in {domain} such that",
+          "the statement after the colon holds for some {v} in {domain}; false if {domain} is empty"
+        ],
+        "exists1": [
+          "there exists exactly one",
+          "one and no more member satisfies the statement; false if the domain is empty"
+        ],
+        "=>": [
+          "implies",
+          "when the left side is true the right side must be; when it is false there is no demand"
+        ],
+        "<=>": [
+          "if and only if",
+          "both sides have the same truth value"
+        ],
+        "not": [
+          "not",
+          "true exactly when the following statement is false"
+        ],
+        "and": [
+          "and",
+          "both statements must hold"
+        ],
+        "or": [
+          "or",
+          "at least one statement must hold; both may hold"
+        ],
+        "=": [
+          "equals",
+          "equal values"
+        ],
+        "!=": [
+          "does not equal",
+          "unequal values"
+        ],
+        "<": [
+          "is less than",
+          "strictly less than"
+        ],
+        "<=": [
+          "is at most",
+          "less than or equal to"
+        ],
+        ">": [
+          "is greater than",
+          "strictly greater than"
+        ],
+        ">=": [
+          "is at least",
+          "greater than or equal to"
+        ],
+        "*": [
+          "times",
+          "integer multiplication"
+        ],
+        "+": [
+          "plus",
+          "integer addition"
+        ],
+        "-": [
+          "minus",
+          "integer subtraction"
+        ],
+        "ceil": [
+          "u over v rounded up",
+          "the least integer at or above u/v; v must be positive"
+        ],
+        "floor": [
+          "u over v rounded down",
+          "the greatest integer at or below u/v; v must be positive"
+        ],
+        "count": [
+          "the number of",
+          "the number of distinct members that satisfy the condition"
+        ],
+        "group": [
+          "open ... close",
+          "explicit grouping; the enclosed expression is one operand"
+        ],
+        "prime": {
+          "read": "{name} prime of {args}",
+          "meaning": "{noun} after {step}",
+          "first_suffix": " (the prime marks \"after\"; it is not negation, which is ¬)"
+        }
+      }
     }
   },
   "temporal_templates": {
@@ -471,5 +566,27 @@
       "eventually within further events",
       "Offsets 0 through the displayed bound inclusive; events are not seconds."
     ]
-  }
+  },
+  "refund_readings": [
+    {
+      "body": "exists sigma in S: forall i in I: forall e in E: Safe(sigma, i, e) and Complete(sigma, i, e)",
+      "typed": "exists sigma in S: forall i in I: forall e in E: Safe and Complete",
+      "formula": "∃σ ∈ S : ∀i ∈ I : ∀e ∈ E : Safe ∧ Complete",
+      "formal": "There exists a sigma in S such that for every i in I, for every e in E, Safe and Complete.",
+      "precise": "One observation-based strategy ensures both Safe and Complete for every eligible case and every admitted physical outcome.",
+      "intuitive": "Recover despite not knowing whether the instruction was already applied; complete without applying it twice.",
+      "plain": "Recover exactly once under this delivery contract.",
+      "question": "Can such a strategy be found?\nEngine: witness or strategy search; universal obligations use counterexample search."
+    },
+    {
+      "body": "exists sigma in S: forall i in I: forall e in E: Safe(sigma, i, e)",
+      "typed": "exists sigma in S: forall i in I: forall e in E: Safe",
+      "formula": "∃σ ∈ S : ∀i ∈ I : ∀e ∈ E : Safe",
+      "formal": "There exists a sigma in S such that for every i in I, for every e in E, Safe.",
+      "precise": "One observation-based strategy ensures Safe for every eligible case and every admitted physical outcome.",
+      "intuitive": "Recover without applying the instruction twice; completion is not required.",
+      "plain": "Keep the instruction safe under this delivery contract.",
+      "question": "Can a Safe strategy be found?\nEngine: witness or strategy search; universal obligations use counterexample search."
+    }
+  ]
 }

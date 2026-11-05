@@ -25,6 +25,7 @@ from types import MappingProxyType
 PROFILE = 'zal/ladder/0'
 TEMPORAL_PROFILE = 'zal/ladder-temporal/1'
 TEMPORAL_THEORY = 'ordered-events-over-integers/1'
+REFUND_THEORY = 'refund-observation-recovery/1'
 TEMPORAL = ('always', 'eventually', 'next', 'until', 'within')
 RUNGS = ('formula', 'typed', 'formal', 'precise', 'intuitive', 'plain', 'question')
 COMPARE = ('=', '!=', '<', '<=', '>', '>=')
@@ -619,6 +620,9 @@ def render(n, rung, ctx):
         raise Refusal('unknown-rung')
     if validate(n,ctx) != 'bool':
         raise Refusal('type:formula-required')
+    registered = refund_reading(n, ctx, rung)
+    if registered is not None:
+        return registered
     if rung not in ('formula','typed'):
         n = reading_tree(n, ctx)
     if rung == 'question':
@@ -1032,6 +1036,9 @@ def admit(trees,ctx):
 def parse(text,rung,ctx):
     if rung not in RUNGS:
         raise Refusal('unknown-rung at token 0; expected '+', '.join(RUNGS))
+    registered = refund_parse(text, rung, ctx)
+    if registered is not None:
+        return registered
     if rung=='question':
         return parse_question(text,ctx)
     tokens=tokenize(text)
@@ -1114,6 +1121,8 @@ def parse_question(text,ctx):
 
 def evaluate(n,ctx,fixture):
     """Stipulated finite tables only. No execution or reachability authority."""
+    if ctx.data['theory'] == REFUND_THEORY:
+        raise Refusal('ladder.examples: use refund_recovery.check_policy on the validated source')
     if ctx.data['theory'] == TEMPORAL_THEORY:
         raise Refusal('temporal:use-existing-native-evaluator')
     model=freeze(fixture)
@@ -1160,6 +1169,8 @@ def evaluate(n,ctx,fixture):
 
 
 def legend(n,ctx):
+    if ctx.data['theory'] == REFUND_THEORY and refund_reading(n, ctx, 'formula') is not None:
+        return tuple(tuple(row) for row in refund_display(ctx)['legend']['entries'])
     entries={};dictionary=theory_info(ctx.data)['symbols'];prime_explained=False;symbols=REGISTRY['templates']['formula']
     def put(key,read,meaning):
         entries.setdefault(key,(key,read,meaning))
@@ -1487,6 +1498,103 @@ def temporal_scope_text(ctx):
         *('Observation '+name+' ['+meta['observation']+'; version '+meta['version']+']: '+meta['definition'] for name,meta in d['symbols'].items()),
         *('Registered reading ['+r['version']+'; '+r['mode']+(' '+str(r['horizon']) if 'horizon' in r else '')+']: '+r['body'] for r in d.get('readings',())),
     ]
+
+
+def refund_reading(n, ctx, rung):
+    """Fixed registered readings for the two refund queries, on the existing AST."""
+    if ctx.data['theory'] != REFUND_THEORY:
+        return None
+    for entry in REGISTRY['refund_readings']:
+        if normal(n, ctx) == normal(syntax(entry['body']), ctx):
+            return entry.get(rung)
+    return None
+
+
+def refund_parse(text, rung, ctx):
+    if ctx.data['theory'] != REFUND_THEORY:
+        return None
+    rules = []
+    for entry in REGISTRY['refund_readings']:
+        if rung in entry:
+            tree = syntax(entry['body'])
+            rules.append(Rule('@REFUND', tuple(tokenize(entry[rung])), lambda vs, n=tree: n))
+    # The existing all-parses Earley engine checks the fixed registered sentences.
+    # No arbitrary wording is interpreted and no new query language is introduced.
+    tokens = tokenize(text)
+    if any(tokens == r.rhs for r in rules):
+        return admit(earley(tokens, tuple(rules), '@REFUND'), ctx)
+    return None
+
+
+def refund_context(adapter):
+    import refund_recovery as recovery
+    a = adapter.wire(); q = a['question']
+    params = [dict(name=n, domain=d) for n, d in (('sigma', 'S'), ('i', 'I'), ('e', 'E'))]
+    data = dict(theory=REFUND_THEORY, id='refund_instruction_recovery', kind='law',
+        authority=dict(status='OPEN', source='human review or an explicit valid grant required'),
+        scope=recovery.SCOPE_TEXT, formula=q['formula'],
+        domains={
+            'S': dict(member='observation-based strategy', plural='observation-based strategies',
+                      definition='legal strategies using observation history and own actions'),
+            'I': dict(member='eligible case', plural='source-derived reachable eligible payment cases',
+                      values=a['coverage']['eligible_starts']),
+            'E': dict(member='physical outcome', plural='outcomes admitted by the displayed shell contract',
+                      values=['absent', 'applied once'])},
+        symbols={
+            'Safe': dict(kind='predicate', arity=len(params), args=['S', 'I', 'E'],
+                         clause='{0} is Safe for {1} and {2}', version='1',
+                         definition='selected instruction application count never exceeds one along the run'),
+            'Complete': dict(kind='predicate', arity=len(params), args=['S', 'I', 'E'],
+                             clause='{0} is Complete for {1} and {2}', version='1',
+                             definition='recovery closes with count one within b original transitions')},
+        definitions=[dict(name='ExactlyOnce', params=params,
+                          body='Safe(sigma, i, e) and Complete(sigma, i, e)',
+                          clause='{0} recovers exactly once for {1} and {2}', version='1')],
+        bound=q['bound'], observer=q['observer'], allowed_actions=q['allowed_actions'],
+        assumptions=q['shell'], source_sha256=__import__('hashlib').sha256(a['source'].encode()).hexdigest(),
+        checker_route=REFUND_THEORY, fixtures=[])
+    return Context.from_data(data)
+
+
+def refund_display(ctx, examples=()):
+    """Six owner rungs, adjacent legend, and a separate typed compatibility view."""
+    if ctx.data['theory'] != REFUND_THEORY:
+        raise Refusal('ladder.rungs: wrong theory')
+    n = parse(ctx.data['formula'], 'typed', ctx)
+    readings = {r: render(n, r, ctx) for r in RUNGS if r != 'typed'}
+    return dict(rungs=readings, typed_compatibility=render(n, 'typed', ctx),
+                legend=dict(placement='beside formula', theory=REFUND_THEORY,
+                    columns=['symbol', 'read as', 'meaning'],
+                    entries=[['∃', 'there exists', 'one strategy handles every eligible case and outcome'],
+                             ['σ', 'sigma', ctx.data['domains']['S']['definition']],
+                             ['∈', 'in', 'membership in the declared domain'],
+                             ['∀', 'for every', 'all members of the declared domain'],
+                             ['S', 'S', ctx.data['domains']['S']['definition']],
+                             ['I', 'I', ctx.data['domains']['I']['plural']],
+                             ['E', 'E', ctx.data['domains']['E']['plural']],
+                             ['Safe', 'Safe', ctx.data['symbols']['Safe']['definition']],
+                             *([['Complete', 'Complete', ctx.data['symbols']['Complete']['definition']],
+                                ['∧', 'and', 'both statements hold']] if 'Complete' in ctx.data['formula'] else [])],
+                    shorthand='Safe and Complete refer to the bound sigma, i and e'),
+                definitions=plain_data(ctx.data['definitions']),
+                context=plain_data(ctx.data), context_sha256=scope_identity(ctx),
+                engines=dict(exists='witness or strategy search (owner: existential search engines, ∃AI)',
+                             forall='counterexample search (lead extension; owner approved in general)'),
+                examples=[refund_example_display(ctx, example) for example in examples])
+
+
+def refund_example_display(ctx, checked):
+    value = checked.wire()
+    if value['context_sha256'] != scope_identity(ctx) or value['formula'] != ctx.data['formula']:
+        raise Refusal('ladder.examples: example context differs')
+    return dict(policy=value['policy'], result=value['result'], claim=value['claim'],
+                evidence=value['evidence'], traces=value['traces'], counterexample=value['counterexample'],
+                formula=value['formula'], context_sha256=value['context_sha256'],
+                existence_claim='unchanged; a failed policy does not refute existence')
+
+
+def refund_review_current(review_identity, ctx):
+    return review_identity == scope_identity(ctx)
 
 
 if __name__=='__main__':

@@ -429,3 +429,44 @@ def close_parent(adapter, validation, children):
                        "answer": POSITIVE if answer == "holds" else NEGATIVE}, nodes=nodes,
                        obligations=obligations(adapter), payload=dict(kind="strategy" if answer == "holds" else "counterstrategy",
                          value=[dict(amount=c["amount"], packet=c["report"]["packet"]) for c in children]))
+
+
+def check_policy(adapter, validation, policy):
+    """Exhaust every permitted environment continuation of one fixed policy.
+
+This is a small fixed-policy trace check, not a second strategy solver. It reads
+the actual validated model transitions, including both uncertain outcomes.
+"""
+    import ladder
+    a = adapter.wire(); v = validation.wire()
+    result.require(v['accepted'] and v['candidate_sha256'] == adapter.sha256,
+                   'ladder.examples', 'adapter correspondence open')
+    result.require(policy in a['question']['allowed_actions'], 'ladder.examples', 'policy is not legal')
+    traces = []
+    for case in a['cases']:
+        model = behavior.parse(case['model'])
+        profile = game.parse_profile(case['profile'], model)
+        views = {view.state: view for view in profile.states}
+        frontier = [(model.initial, [], [case['counts'][model.initial]])]
+        for _ in range(HORIZON):
+            following = []
+            for state, prefix, counts in frontier:
+                events = [policy] if views[state].owner == 0 else views[state].events
+                for event in events:
+                    decision = model.decide(state, event, {})
+                    target = decision['state']
+                    following.append((target, prefix + [dict(state=state, event=event, decision=decision)],
+                                      counts + [case['counts'][target]]))
+            frontier = following
+        for state, prefix, counts in frontier:
+            safe = all(count < DUPLICATE_COUNT for count in counts)
+            complete = state == 'done' and counts[-1] == 1
+            traces.append(dict(amount=case['amount'], events=prefix, counts=counts, Safe=safe,
+                               Complete=complete, holds=safe and complete))
+    failed = next((trace for trace in traces if not trace['holds']), None)
+    context = ladder.refund_context(adapter)
+    return result.Record.of(dict(policy=policy, result='refuted' if failed else 'holds' if traces else 'holds-vacuously',
+        formula=a['question']['formula'], context_sha256=ladder.scope_identity(context),
+        claim='forall i in I: forall e in E: Safe(policy, i, e) and Complete(policy, i, e)',
+        evidence='exhaustive fixed-policy traces on the validated adapter; not a kernel proof',
+        traces=traces, counterexample=failed, existence_result='unchanged'))
