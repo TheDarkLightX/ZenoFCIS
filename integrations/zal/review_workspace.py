@@ -76,7 +76,8 @@ def _prefixes(roots, edges):
 
 def adequacy(snapshot_record):
     s = snapshot_record.wire(); cases = []
-    if (s['validation'] is None or not s['validation']['accepted'] or
+    if (s['answer']['result'] not in ('holds', 'refuted', 'holds-vacuously') or
+        s['validation'] is None or not s['validation']['accepted'] or
         any(child['report']['status'] == 'UNKNOWN' for child in s['children'])):
         return r.Record.of(dict(status='unknown', cases=[], open_obligations=s['answer']['obligations'],
                                 source_snapshot=snapshot_record.sha256))
@@ -182,6 +183,11 @@ def correspondence(before, after, old_reasked):
                 reason=None if good else "old question correspondence unresolved")
 
 
+def outcome_summary(answer):
+    """A result projection; full results remain in the retained change snapshots."""
+    return {key: answer[key] for key in ('result', 'attempt_status', 'reason')}
+
+
 def consequences(before, after, old_reasked, receiver_contrast=None):
     old, new = before.wire(), after.wire()
     old_a, new_a = old["adapter"], new["adapter"]
@@ -228,7 +234,8 @@ def consequences(before, after, old_reasked, receiver_contrast=None):
     if invalidated.wire().get("status") != "unchanged":
         classes.append("invalid evidence")
     return r.Record.of(dict(schema="zal/review-consequences/1", classes=sorted(set(classes)), changes=changes,
-        old_claim=dict(formula=old_q["formula"], result=old["answer"], observer=old_q["observer"], assumptions=old_q["shell"]),
+        old_claim=dict(formula=old_q["formula"], result=outcome_summary(old["answer"]),
+                       observer=old_q["observer"], assumptions=old_q["shell"]),
         old_reasked=old_reasked.wire()["answer"], correspondence=mapping,
         new_claim=new["answer"], invalidation=invalidated.wire(), effects=added,
         before_sha256=before.sha256, after_sha256=after.sha256))
@@ -240,6 +247,23 @@ def review_change(before, after, old_reasked, receiver_contrast=None):
         old_reasked=old_reasked.wire(), receiver_contrast=receiver_contrast.wire() if receiver_contrast else None,
         consequences=change.wire(), audit=dict(previous_snapshot=before.sha256, candidate_snapshot=after.sha256,
             retained="complete source, claims, results, bindings and receipts remain in both snapshots")))
+
+
+def summary_text(value, prefix=''):
+    """Readable field-level text. Lists retain every item; nothing is truncated."""
+    lines = []
+    for key, item in value.items():
+        label = prefix + key.replace('_', ' ')
+        if isinstance(item, dict):
+            lines.append(summary_text(item, label + ': '))
+        elif isinstance(item, list):
+            lines.append(label + ':')
+            for row in item:
+                lines.append('  ' + (summary_text(row).replace('\n', '; ') if isinstance(row, dict)
+                                     else str(row)))
+        else:
+            lines.append(label + ': ' + ('none' if item is None else str(item)))
+    return '\n'.join(lines)
 
 
 def cards(snapshot_record, *, expanded, change=None, generated_explanation=None):
@@ -267,27 +291,51 @@ def cards(snapshot_record, *, expanded, change=None, generated_explanation=None)
     ladder_view = ladder.refund_display(context, examples)
     worlds = adequacy(snapshot_record).wire()
     comparison = change.wire()["consequences"] if change else None
-    summaries = [dict(wording=ladder_view["rungs"]["question"], result=answer["result"],
-                    vacuous=answer["result"] == "holds-vacuously", scope=answer["scope"],
-                    critical_assumptions=answer["scope"]["assumptions"],
-                    old_claim=comparison["old_claim"] if comparison else None),
-                 dict(knowledge=[dict(amount=c["amount"], decisions=c["recovery_decisions"]) for c in worlds["cases"]],
-                      unknown="the uncertain reply does not reveal whether the instruction applied"),
-                 dict(destinations=[case["identity"] for case in a["cases"]],
-                      allowed_actions=a["question"]["allowed_actions"], receiver=a["question"]["shell"],
-                      consequences=comparison["changes"] if comparison else None),
-                 dict(strength=answer["scope"]["evidence_scope"], freshness=answer["freshness"],
-                      open_obligations=answer["obligations"] if answer["result"] == "unknown" else [],
-                      realization=answer["realization"], human_agreement=answer["human_agreement"], execution_authority="none")]
-    details = [ladder_view, worlds, dict(plan=a["provenance"], tuples=a["table"],
-               effects=effect_permissions(r.Record.of(a)), comparison=comparison),
-               dict(bindings=answer["bindings"], obligations=s["obligations"], validation=s["validation"],
-                    certificates=[child["report"] for child in s["children"]],
-                    replay="trusted registry: refund-observation-recovery/1; saved commands are never executed")]
-    projections = [dict(name=name, expanded=flag, summary=summary, details=detail if flag else None)
+    q = a['question']
+    changes = comparison['changes'] if comparison else {}
+    effects = changes.get('effects', {})
+    summaries = [dict(wording=ladder_view['rungs']['question'], result=answer['result'],
+                    vacuous=answer['result'] == 'holds-vacuously',
+                    scenario=dict(description=answer['scope']['description'], bound=q['bound'],
+                        eligible_amounts=[case['amount'] for case in a['cases']], observer=q['observer'],
+                        allowed_actions=q['allowed_actions']),
+                    critical_assumptions=answer['scope']['assumptions'],
+                    old_claim=comparison['old_claim'] if comparison else None,
+                    old_reasked=outcome_summary(comparison['old_reasked']) if comparison else None,
+                    new_outcome=outcome_summary(answer)),
+                 dict(knowledge=[dict(amount=c['amount'], decisions=[
+                        {key:d[key] for key in ('states','counts','legal_actions','winning_actions')}
+                        for d in c['recovery_decisions']]) for c in worlds['cases']],
+                      unknown=('the uncertain reply does not reveal whether the instruction applied'
+                               if q['observer'] == 'partial' else 'the perfect observer reveals the physical outcome'),
+                      status=worlds.get('status', 'checked knowledge classes')),
+                 dict(destinations=[case['identity'] for case in a['cases']],
+                      allowed_actions=q['allowed_actions'], receiver=q['shell'],
+                      recovery_effects=effect_permissions(r.Record.of(a)),
+                      consequences=dict(classes=comparison['classes'],
+                        business_outbox=effects['business_outbox'], allowed_actions=effects['allowed_actions'],
+                        newly_permitted_effects=effects['newly_permitted_effects'],
+                        new_send_after_unknown=effects['new_send_after_unknown'],
+                        required_receiver_contract=effects['required_receiver_contract'],
+                        receiver_contrast=outcome_summary(effects['receiver_contrast']) if effects['receiver_contrast'] else None,
+                        stronger_assumptions=changes.get('stronger assumptions'), observer=changes.get('observer')) if comparison else None),
+                 dict(strength=answer['scope']['evidence_scope'], freshness=answer['freshness'],
+                      attempt_status=answer['attempt_status'], reason=answer['reason'],
+                      open_obligations=[dict(name=row['name'], status=row.get('status'))
+                                        for row in answer['obligations']] if answer['result'] == 'unknown' else [],
+                      realization=answer['realization'], human_agreement=answer['human_agreement'], execution_authority='none')]
+    details = [dict(ladder=ladder_view, question=q, old_new_comparison=comparison), worlds,
+               dict(plan=a['provenance'], tuples=a['table'], effects=effect_permissions(r.Record.of(a)), comparison=comparison),
+               dict(result=answer, bindings=answer['bindings'], obligations=s['obligations'], validation=s['validation'],
+                    certificates=[child['report'] for child in s['children']],
+                    receipts=[dict(bytes=child['legacy_receipt'], sha256=child['legacy_sha256']) for child in s['children']],
+                    replay='trusted registry: refund-observation-recovery/1; saved commands are never executed')]
+    projections = [dict(name=name, expanded=flag, summary=summary, details=detail if flag else None,
+                        details_ref=dict(source_snapshot=snapshot_record.sha256, card=name, sha256=r.digest(detail),
+                                         change=change.sha256 if change else None))
                    for name, flag, summary, detail in zip(CARDS, expanded, summaries, details)]
-    text = "\n\n".join(card["name"].capitalize() + "\n" + json.dumps(card["summary"], sort_keys=True, indent=2) +
-            ("\n" + json.dumps(card["details"], sort_keys=True, indent=2) if card["expanded"] else "") for card in projections)
+    text = '\n\n'.join(card['name'].capitalize() + '\n' + summary_text(card['summary']) +
+            ('\n' + json.dumps(card['details'], sort_keys=True, indent=2) if card['expanded'] else '') for card in projections)
     return r.Record.of(dict(schema="zal/review-cards/1", semantic_input=s["context"],
         obligations=s["obligations"], result=answer, cards=projections, text=text,
         cross_links=dict(source_snapshot=snapshot_record.sha256, adapter=r.digest(a),

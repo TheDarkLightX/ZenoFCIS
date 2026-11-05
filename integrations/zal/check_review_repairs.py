@@ -171,7 +171,62 @@ def controls_br4(snapshots, change, out, packet):
     return rows
 
 
-GROUPS = {'BR-1': controls_br1, 'BR-2': controls_br2, 'BR-3': controls_br3, 'BR-4': controls_br4}
+def controls_br5(snapshots, change, out, packet):
+    rows=[]; counts={}
+    before=json.loads((packet/'reviews/repair-round-1-before-sizes.json').read_text())
+    for label,name,c in [('D','candidate-D',None),('N','candidate-N',None),('Qs','safety-N',None),
+                         ('retry-change','candidate-D',change)]:
+        snap=snapshots[name]; wanted=None; summaries=None; refs=None
+        deterministic=visible=linked=concise=True
+        for layout in product((False,True),repeat=len(workspace.CARDS)):
+            record=workspace.cards(snap,expanded=layout,change=c)
+            data=record.wire()
+            identity={k:data[k] for k in ('semantic_input','obligations','result')}
+            wanted=identity if wanted is None else wanted
+            require(identity==wanted,'layout changed semantics')
+            projected=[card['summary'] for card in data['cards']]
+            summaries=projected if summaries is None else summaries
+            require(projected==summaries,'layout changed summary meaning')
+            reference=[card['details_ref'] for card in data['cards']]
+            refs=reference if refs is None else refs
+            linked &= refs==reference
+            deterministic &= record==workspace.cards(snap,expanded=layout,change=c)
+            for card in data['cards']:
+                if card['expanded']:
+                    linked &= r.digest(card['details'])==card['details_ref']['sha256']
+            visible &= data['cards'][0]['summary']['critical_assumptions']==snap.wire()['answer']['scope']['assumptions']
+            # Field checks exclude heavy evidence from collapsed summary structures.
+            def heavy(value):
+                if isinstance(value,dict):
+                    return bool(set(value)&{'packet','provenance','compilation','old_ordered_plan','new_ordered_plan',
+                        'certificates','history','prefixes','bindings'}) or any(heavy(v) for v in value.values())
+                return isinstance(value,list) and any(heavy(v) for v in value)
+            concise &= not heavy(projected)
+        collapsed=workspace.cards(snap,expanded=(False,)*len(workspace.CARDS),change=c)
+        text=collapsed.wire()['text']
+        for assumption in snap.wire()['answer']['scope']['assumptions']:
+            for value in assumption.values() if isinstance(assumption,dict) else [assumption]:
+                visible &= str(value) in text
+        all_details=workspace.cards(snap,expanded=(True,)*len(workspace.CARDS),change=c).wire()
+        evidence=all_details['cards'][3]['details']
+        retained=(evidence['certificates']==[child['report'] for child in snap.wire()['children']] and
+                  [receipt['bytes'] for receipt in evidence['receipts']]==[child['legacy_receipt'] for child in snap.wire()['children']])
+        if c:
+            destination=collapsed.wire()['cards'][2]['summary']['consequences']
+            retained &= (destination['newly_permitted_effects']==c.wire()['consequences']['effects'] and
+                collapsed.wire()['cards'][0]['summary']['old_claim']['result']['result']=='refuted' and
+                collapsed.wire()['cards'][0]['summary']['new_outcome']['result']=='holds')
+        counts[label]=dict(before=before[label],after=dict(bytes=len(text.encode('utf-8')),lines=len(text.splitlines())))
+        (out/('collapsed-'+label+'.json')).write_bytes(collapsed.raw)
+        rows.append(dict(id='BR5-'+label,expected=dict(layouts=16,immutable_semantics=True,deterministic=True,
+            critical_assumptions_visible=True,summary_fields_only=True,stable_detail_references=True,full_evidence_retained=True),
+            observed=dict(layouts=16,immutable_semantics=True,deterministic=deterministic,
+                critical_assumptions_visible=visible,summary_fields_only=concise,stable_detail_references=linked,full_evidence_retained=retained)))
+    (out/'card-sizes.json').write_bytes(r.encode(counts))
+    return rows
+
+
+GROUPS = {'BR-1': controls_br1, 'BR-2': controls_br2, 'BR-3': controls_br3, 'BR-4': controls_br4, 'BR-5': controls_br5}
 
 
 def run(snapshots, change, out, packet, groups=None):
