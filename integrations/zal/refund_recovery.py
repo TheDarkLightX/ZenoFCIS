@@ -1,0 +1,431 @@
+"""Finite refund instruction recovery, with a separately reconstructed adapter check.
+
+Only the registered refund business model (or its empty-start fixture) is admitted.
+The physical receiver contract is an explicit assumption. This is an independent
+Python certificate check, not a kernel proof or native receiver qualification.
+"""
+from collections import deque
+import inspect
+import json
+from pathlib import Path
+import platform
+import sys
+import time
+
+import app_effects
+import behavior
+import behavior2
+import observation_game as game
+import observations
+import results as result
+
+ROOT = Path(__file__).resolve().parents[2]
+SCHEMA = "zal/refund-recovery-adapter/1"
+THEORY = result.REFUND_ROUTE
+FORMULA = "exists sigma in S: forall i in I: forall e in E: Safe and Complete"
+# Structural scenario: approval, one uncertain attempt, then one recovery action.
+HORIZON = 3
+# Count 2 is the first safety violation; this scenario makes no larger count.
+DUPLICATE_COUNT = 2
+# Named outside definitions from observation_game.check and knowledge.Budget.
+# Never silently choose another profile's limits. This route is explicitly versioned.
+LEGACY_LIMITS = result.Record.of({name: inspect.signature(game.check).parameters[name].default
+                                 for name in ("max_states", "max_edges", "max_work")})
+SOLVER_SECONDS = inspect.signature(game.check).parameters["seconds"].default
+# Exact parser semantic identities measured at the registration's source 3f4fa04c.
+# Destination changes are outside these business semantics, and are compared separately.
+BUSINESS_REVISIONS = frozenset(("599809c8521ad7f1016b5374472aeec8015c991b016bfd9f34b7a2e36fc11725",
+                              "6eb7d6eaef058bc8bfcc465d96702df413415bb9a745468e7fb51c18d42c5993"))
+SCOPE_TEXT = ("this refund model's selected instruction, amounts from the source domain, "
+              "the displayed receiver contract and the three-transition scenario")
+POSITIVE = ("Under the displayed receiver contract and checked correspondence to this refund "
+            "model's selected instruction, an observation-based strategy can apply that instruction "
+            "exactly once within this three-transition scenario.")
+NEGATIVE = "No permitted observation-based strategy applies the instruction exactly once within this scenario"
+
+
+def question(*, receiver, actions=("stop", "retry"), observation="partial", completion=True):
+    result.require(receiver in ("D", "N"), "results.route", "exactly one receiver contract required")
+    result.require(type(completion) is bool and observation in ("partial", "perfect") and
+                   len(actions) == len(set(actions)) and set(actions) in ({"stop"}, {"stop", "retry"}),
+                   "results.route", "outside every admitted cell")
+    return result.Record.of(dict(theory=THEORY, formula=FORMULA if completion else
+        "exists sigma in S: forall i in I: forall e in E: Safe", receiver=receiver,
+        allowed_actions=sorted(actions), observer=observation, completion=completion, bound=HORIZON,
+        shell=dict(attempt="absent or applied once; same uncertain reply", retry="completes",
+                   receiver="deduplicates original delivery ID" if receiver == "D" else "applies again",
+                   identity="original commit, delivery ID, destination and payload",
+                   business_during_recovery="no new business commit", resources="one selected instruction")))
+
+
+def admitted_question(q):
+    value = q.wire()
+    wanted = question(receiver=value.get("receiver"), actions=value.get("allowed_actions", ()),
+                      observation=value.get("observer"), completion=value.get("completion"))
+    result.require(q == wanted, "results.route", "outside every admitted cell")
+    return value
+
+
+def source_table(source):
+    """Producer path. The validator below deliberately does not call this."""
+    model, _, channels, sends, _, revision = app_effects.parse(source)
+    result.require(model.revision in BUSINESS_REVISIONS, "results.route", "outside every admitted cell")
+    rows = []
+    for row in model.inputs_domain():
+        decision, entries = app_effects.interpret(model, channels, sends, row)
+        rows.append(dict(input=list(row), result=decision, emitted=entries))
+    key = lambda state, values: result.encode([state, values])
+    reachable = {key(model.initial, model.initial_values()): []}
+    changed = True
+    while changed:
+        changed = False
+        for row in rows:
+            before = key(*row["input"][:2])
+            after = key(row["result"]["state"], row["result"]["variables"])
+            if before in reachable and after not in reachable:
+                reachable[after] = reachable[before] + [row]
+                changed = True
+    eligible = [row for row in rows if key(*row["input"][:2]) in reachable and
+                any(entry["channel"] == "payment" for entry in row["emitted"])]
+    return model, revision, rows, reachable, eligible
+
+
+def produce_case(row, q):
+    amount = row["input"][3]["amount"]
+    states = ["start", "queued", "unknown0", "unknown1", "done", "missed", "duplicate"]
+    actions = q["allowed_actions"]
+    events = ["approve", "applied", "absent", *actions, "hold"]
+    edges = [["start", "approve", "queued"], ["queued", "applied", "unknown1"],
+             ["queued", "absent", "unknown0"]]
+    for state in ("unknown0", "unknown1"):
+        for action in actions:
+            target = ("missed" if state == "unknown0" else "done") if action == "stop" else (
+                "duplicate" if state == "unknown1" and q["receiver"] == "N" else "done")
+            edges.append([state, action, target])
+    edges.extend([[state, "hold", state] for state in ("done", "missed", "duplicate")])
+    text = "\n".join(["zal 1;", "machine refund_recovery;", "states " + ", ".join(states) + ";",
+         "events " + ", ".join(events) + ";", "context none;", "initial start;",
+         "step atomic; frame control_only;", "default reject not_enabled unchanged;",
+         *[f"rule r{i}: {s} + {a} [true] -> accept {t};" for i, (s, a, t) in enumerate(edges)]]) + "\n"
+    model = behavior.parse(text)
+    views = [dict(state="start", owner=1, observation=f"amount_{amount}_approval", events=["approve"]),
+             dict(state="queued", owner=1, observation=f"amount_{amount}_queued", events=["applied", "absent"])]
+    views += [dict(state=s, owner=0, observation=f"amount_{amount}_unknown", events=actions)
+              for s in ("unknown0", "unknown1")]
+    views += [dict(state=s, owner=1, observation=f"amount_{amount}_finished", events=["hold"])
+              for s in ("done", "missed", "duplicate")]
+    profile = game.parse_profile(dict(schema=game.SCHEMA, model_revision=model.revision,
+                  observation=q["observer"], bad_states=["duplicate"], states=views,
+                  costs=[dict(event=e, units=0) for e in events], max_cost=None,
+                  service_states=["done"] if q["completion"] else [],
+                  response_bound=HORIZON if q["completion"] else None), model)
+    payment, = [entry for entry in row["emitted"] if entry["channel"] == "payment"]
+    return dict(amount=amount, source_tuple=row, payment=payment, retained_entries=row["emitted"],
+        model=text, profile=profile.wire(), relation=edges,
+        counts=dict(start=0, queued=0, unknown0=0, unknown1=1, done=1, missed=0, duplicate=DUPLICATE_COUNT),
+        identity=dict(commit="selected business commit", delivery_id="original delivery ID",
+                      ordinal=payment["ordinal"], destination=payment["destination"], payload=payment["payload"],
+                      retry_reuses="commit, delivery ID, destination, payload"),
+        step_count=dict(original_event=1, synthetic_response=0, horizon=HORIZON),
+        excluded_events=[dict(state=v.state, events=sorted(set(events) - set(v.events))) for v in profile.states])
+
+
+def produce(source, binding_text, q):
+    value = admitted_question(q)
+    model, revision, rows, reachable, eligible = source_table(source)
+    files = app_effects.lower(source, binding_text)
+    cases = [produce_case(row, value) for row in eligible]
+    return result.Record.of(dict(schema=SCHEMA, question=value, source=source, binding=binding_text,
+        revision=revision, table=rows,
+        reachable=[dict(configuration=json.loads(key), prefix=prefix) for key, prefix in sorted(reachable.items())],
+        cases=cases, provenance=files,
+        coverage=dict(eligible_starts=[result.digest(row) for row in eligible],
+                      source_domain=result.digest(rows), amount_public=True, no_case_switch=True,
+                      no_shared_recovery_resources=True)))
+
+
+def validate(source, binding_text, q, candidate):
+    """Reconstruct from source and shell semantics, never from submitted relations/cases.
+
+The reference uses its own source BFS and payload evaluation. In particular it
+does not call source_table, produce_case, produce or a generated mapping oracle.
+app_effects is the admitted parser; the original model evaluator is its semantics.
+"""
+    def reject(obligation, message, missing=False):
+        return result.Record.of(dict(accepted=False, obligation=obligation, detail=message,
+                attempt_status="missing obligation" if missing else "candidate-rejected",
+                reason="search incomplete" if missing else "certificate rejected",
+                candidate_sha256=candidate.sha256, question_sha256=q.sha256))
+
+    try:
+        v = admitted_question(q)
+        model, _, channels, sends, requirements, revision = app_effects.parse(source)
+        result.require(model.revision in BUSINESS_REVISIONS, "results.route", "outside every admitted cell")
+        document = candidate.wire()
+        if document.get("schema") != SCHEMA or document.get("source") != source or document.get("binding") != binding_text:
+            return reject("adapter.validate", "source or binding differs")
+        if document.get("question") != v or document.get("revision") != revision:
+            return reject("adapter.validate", "question or revision differs")
+        public = json.loads(binding_text)["observations"]
+        if not any(x.get("name") == "amount" and x.get("kind") == "input" and x.get("source") == "command" for x in public):
+            return reject("adapter.coverage", "amount must be public before the controller acts")
+
+        # Independent complete-domain evaluation, including every rejected input.
+        reference = []
+        for state, values, event, context in model.inputs_domain():
+            decision = model.decide(state, values, event, context)
+            entries = []
+            for ordinal, (channel, expressions, key) in enumerate(sends.get(decision["rule"], ())):
+                environment = behavior2._Step(state, dict(values), event, dict(context))
+                payload = {name: behavior2.value_of(expr, environment) for name, expr in expressions.items()}
+                if not all(lo <= payload[name] <= hi for name, lo, hi in channels[channel]["fields"]):
+                    return reject("adapter.emission", "source payload outside declared domain")
+                entries.append(dict(ordinal=ordinal, channel=channel, key=key,
+                                    destination=channels[channel]["destination"], payload=payload))
+            reference.append(dict(input=[state, values, event, context], result=decision, emitted=entries))
+        if document.get("table") != reference:
+            return reject("adapter.emission", "full source tuple table differs")
+        initial = result.encode([model.initial, model.initial_values()])
+        queue, seen, prefixes = deque([initial]), {initial}, {initial: []}
+        while queue:
+            current = queue.popleft()
+            for row in reference:
+                if result.encode(row["input"][:2]) != current:
+                    continue
+                target = result.encode([row["result"]["state"], row["result"]["variables"]])
+                if target not in seen:
+                    seen.add(target); queue.append(target)
+                    prefixes[target] = prefixes[current] + [row]
+        eligible = [row for row in reference if result.encode(row["input"][:2]) in seen and
+                    any(entry["channel"] == "payment" for entry in row["emitted"])]
+        wanted_coverage = dict(eligible_starts=[result.digest(row) for row in eligible],
+                              source_domain=result.digest(reference), amount_public=True,
+                              no_case_switch=True, no_shared_recovery_resources=True)
+        if document.get("coverage") != wanted_coverage:
+            return reject("adapter.coverage", "source-derived eligible coverage differs", True)
+        if document.get("reachable") != [dict(configuration=json.loads(k), prefix=prefixes[k]) for k in sorted(seen)]:
+            return reject("adapter.coverage", "source reachability or prefixes differ", True)
+        cases = document.get("cases", [])
+        amounts = [row["input"][3]["amount"] for row in eligible]
+        if len(set(amounts)) != len(amounts):
+            return reject("adapter.coverage", "public dispatch not injective for this model")
+        if [case.get("amount") for case in cases] != amounts:
+            return reject("adapter.coverage", "missing or extra source-derived amount case", True)
+        # Lowered artifacts are provenance. The independent tuple check above is
+        # the semantic reference; a source map's hash is not a correspondence proof.
+        if document.get("provenance") != app_effects.lower(source, binding_text):
+            return reject("adapter.emission", "source map or ordered effect plan differs")
+        for source_row, case in zip(eligible, cases):
+            amount = source_row["input"][3]["amount"]
+            payments = [entry for entry in source_row["emitted"] if entry["channel"] == "payment"]
+            if len(payments) != 1 or case.get("payment") != payments[0] or case.get("source_tuple") != source_row or case.get("retained_entries") != source_row["emitted"]:
+                return reject("adapter.emission", "selected payment or retained audit differs")
+            payment = payments[0]
+            identity = dict(commit="selected business commit", delivery_id="original delivery ID",
+                            ordinal=payment["ordinal"], destination=payment["destination"], payload=payment["payload"],
+                            retry_reuses="commit, delivery ID, destination, payload")
+            if case.get("identity") != identity:
+                return reject("adapter.identity", "original instruction identity differs")
+            if case.get("step_count") != dict(original_event=1, synthetic_response=0, horizon=HORIZON):
+                return reject("adapter.step_count", "response phase is not an original transition")
+            states = {"start", "queued", "unknown0", "unknown1", "done", "missed", "duplicate"}
+            parsed = behavior.parse(case["model"])
+            profile = game.parse_profile(case["profile"], parsed)
+            if set(parsed.states) != states or parsed.initial != "start" or parsed.facts or parsed.invariants or parsed.obligations:
+                return reject("adapter.successors", "game state domain or initial state differs")
+            actions = set(v["allowed_actions"])
+            events = {"approve", "applied", "absent", "hold"} | actions
+            if set(parsed.events) != events:
+                return reject("adapter.actions", "recovery action alphabet differs")
+            actual_views = {view.state: view for view in profile.states}
+            expected_relation = {("start", "approve"): "queued", ("queued", "absent"): "unknown0",
+                                 ("queued", "applied"): "unknown1"}
+            for state in states:
+                uncertain = state in ("unknown0", "unknown1")
+                terminal = state in ("done", "missed", "duplicate")
+                expected_owner = 0 if uncertain else 1
+                allowed = actions if uncertain else {"hold"} if terminal else {"approve"} if state == "start" else {"absent", "applied"}
+                view = actual_views[state]
+                if view.owner != expected_owner:
+                    return reject("adapter.owners", "recovery decision owner differs")
+                if set(view.events) != allowed:
+                    missing = bool(allowed - set(view.events)) and state == "queued"
+                    return reject("adapter.successors" if missing else "adapter.actions", "permitted actions differ", missing)
+                label = "unknown" if uncertain else "finished" if terminal else "approval" if state == "start" else "queued"
+                if view.observation != f"amount_{amount}_{label}":
+                    return reject("adapter.observations", "hidden outcomes or public amount observation differs")
+                if terminal:
+                    expected_relation[state, "hold"] = state
+                if uncertain:
+                    for action in actions:
+                        before = 0 if state == "unknown0" else 1
+                        after = before if action == "stop" else 1 if v["receiver"] == "D" else before + 1
+                        expected_relation[state, action] = {0: "missed", 1: "done", DUPLICATE_COUNT: "duplicate"}[after]
+            if profile.observation != v["observer"]:
+                return reject("adapter.observations", "observer differs")
+            if (profile.bad_states != ("duplicate",) or profile.service_states != (("done",) if v["completion"] else ()) or
+                profile.response_bound != (HORIZON if v["completion"] else None) or profile.max_cost is not None or any(c for _, c in profile.costs)):
+                return reject("adapter.step_count", "safety/completion monitor differs")
+            for state in sorted(states):
+                for event in sorted(events):
+                    decision = parsed.decide(state, event, {})
+                    target = expected_relation.get((state, event))
+                    if target is None:
+                        if decision["class"] != "Reject" or decision["state"] != state or decision["reason"] != "not_enabled":
+                            return reject("adapter.actions", "excluded event changes the state")
+                    elif decision["class"] != "Accept" or decision["state"] != target:
+                        missing = state == "queued" and event == "applied" and decision["class"] == "Reject"
+                        return reject("adapter.successors", "opposing successor or transition differs", missing)
+            if sorted(case["relation"]) != sorted([s, a, t] for (s, a), t in expected_relation.items()):
+                return reject("adapter.successors", "submitted source-to-game relation differs")
+            counts = {"start": 0, "queued": 0, "unknown0": 0, "unknown1": 1, "missed": 0, "done": 1, "duplicate": DUPLICATE_COUNT}
+            if case.get("counts") != counts:
+                return reject("adapter.step_count", "application count mapping differs")
+            excluded = [dict(state=view.state, events=sorted(events - set(view.events))) for view in profile.states]
+            if case.get("excluded_events") != excluded:
+                return reject("adapter.actions", "excluded events differ")
+        return result.Record.of(dict(accepted=True, obligation="adapter.validate", attempt_status=None, reason=None,
+                candidate_sha256=candidate.sha256, question_sha256=q.sha256, coverage=wanted_coverage,
+                evidence="certificate-checked", checker="independent Python source reconstruction",
+                trusted_encoding="app_effects parser and finite-model semantics; registered shell semantics"))
+    except result.Refusal:
+        raise
+    except (ValueError, KeyError, TypeError, IndexError) as error:
+        return reject("adapter.validate", "malformed candidate: " + str(error))
+
+
+def identities():
+    """Conservative transitive Python/data identity, supplementing legacy bundles.
+
+All local ZAL/trace-game source and data are bound, including imported helpers
+omitted by the legacy source list. Loaded standard-library modules and the actual
+interpreter executable are bound too. Paths are provenance, never executable input.
+"""
+    local = sorted({p for base in (ROOT / "integrations/zal", ROOT / "tools/trace_game")
+                    for p in base.rglob("*") if p.is_file() and p.suffix in (".py", ".json", ".zal", ".txt")})
+    dependencies = {str(p.relative_to(ROOT)): result.digest(p.read_bytes()) for p in local}
+    standard = {}
+    for module in tuple(sys.modules.values()):
+        path = getattr(module, "__file__", None)
+        if path and (p := Path(path)).is_file() and not p.resolve().is_relative_to(ROOT):
+            standard[str(p.resolve())] = result.digest(p.read_bytes())
+    return dict(local=dependencies, imported_runtime=standard), dict(version=sys.version,
+        implementation=platform.python_implementation(), executable_sha256=result.digest(Path(sys.executable).read_bytes()))
+
+
+def bindings(adapter, reports):
+    a = adapter.wire(); dependencies, interpreter = identities()
+    return result.bind(dict(source=a["source"].encode(), elaborated_model=a["table"], claim=a["question"],
+        semantics=dict(theory=THEORY, shell=a["question"]["shell"]),
+        observers=[c["profile"] for c in a["cases"]], domains=a["coverage"],
+        arena=[r.get("compilation") for r in reports], fairness_event_mapping=[c["step_count"] for c in a["cases"]],
+        reductions=dict(adapter=adapter.sha256, split=a["coverage"]), obligations=obligations(adapter),
+        certificates=[r.get("packet") for r in reports], checkers=observations.identities(),
+        python_dependencies=dependencies, interpreter=interpreter))
+
+
+def obligations(adapter):
+    a = adapter.wire()
+    rows = [dict(name="adapter.coverage", dependencies=["source", "binding", "shell"]),
+            dict(name="adapter.validate", dependencies=["adapter.coverage", "source", "binding", "shell", "adapter"])]
+    for case in a["cases"]:
+        rows.append(dict(name=f"observation_game.verify.amount-{case['amount']}",
+                         dependencies=["adapter.validate", "claim", "observer", "checker", f"case-{case['amount']}"]))
+    rows.append(dict(name="refund.answer", dependencies=[row["name"] for row in rows]))
+    return rows
+
+
+def scope(adapter):
+    a = adapter.wire()
+    return dict(description=SCOPE_TEXT, question=a["question"], active_receiver_contract=a["question"]["shell"],
+                original_effect_plan_provenance=json.loads(a["provenance"]["zal-effect-plan.json"]),
+                assumptions=[a["question"]["shell"], "public amount before action; isolated recovery case"],
+                complete_procedure="finite sure safety; bounded service reduced to explicit monitor",
+                evidence_scope="Python adapter certificate validation and independent arena certificate replay; no kernel proof")
+
+
+def measured_check(model, profile, *, limits, seconds):
+    """Observe actual charges in this invocation without altering legacy code/bytes."""
+    game._limits(**limits)
+    game.Budget(limits["max_states"], limits["max_edges"], limits["max_work"], seconds)
+    work = dict(compiler=0, solver=0)
+    old_trace = sys.gettrace()
+    result.require(old_trace is None, "results.budget_record", "cannot replace an active trace observer")
+    def observe(frame, event, arg):
+        if frame.f_code.co_name == "charge":
+            if frame.f_code.co_filename == game.__file__:
+                work["compiler"] = max(work["compiler"], frame.f_locals.get("work", 0))
+            elif "self" in frame.f_locals and isinstance(frame.f_locals["self"], game.Budget):
+                work["solver"] = max(work["solver"], frame.f_locals["self"].work)
+        return observe
+    wall, cpu = time.perf_counter(), time.process_time()
+    try:
+        sys.settrace(observe)
+        report = game.check(model, profile, **limits, seconds=seconds)
+    finally:
+        sys.settrace(old_trace)
+    return report, dict(search_work=work, wall_seconds=time.perf_counter()-wall,
+                        cpu_seconds=time.process_time()-cpu, checker_work="not instrumented; independent legacy bounds")
+
+
+def check_children(adapter, out, *, limits, seconds):
+    """Caller must hold the appropriate lane. Each output directory is fresh."""
+    records = []
+    for case in adapter.wire()["cases"]:
+        model = behavior.parse(case["model"])
+        profile = game.parse_profile(case["profile"], model)
+        report, cost = measured_check(model, profile, limits=limits, seconds=seconds)
+        directory = Path(out) / f"amount-{case['amount']}"
+        observations.write_bundle(directory, "game", case["model"].encode(), observations.encode(profile.wire()),
+                                  report, observations.identities(), limits)
+        replayed = False
+        if report["status"] != "UNKNOWN":
+            observations.verify(directory, directory / "model.zal", directory / "profile.json")
+            replayed = True
+        records.append(dict(amount=case["amount"], report=report, replayed=replayed,
+                            legacy_sha256=result.digest((directory / "result.json").read_bytes()), accounting=cost))
+    return records
+
+
+def close_parent(adapter, validation, children):
+    """Only a matching closed adapter plus every checked child settles the parent."""
+    reports = [child["report"] for child in children]
+    bound, declared_scope = bindings(adapter, reports), scope(adapter)
+    if validation is None:
+        return result.unknown("unresolved dependency", "adapter.validate", bindings=bound, scope=declared_scope,
+                              detail="independent adapter validation open")
+    v = validation.wire()
+    if v.get("candidate_sha256") != adapter.sha256:
+        return result.unknown("invalid or stale evidence", "results.binding", bindings=bound, scope=declared_scope,
+                              detail="adapter candidate differs from validation")
+    if not v["accepted"]:
+        return result.unknown("missing obligation" if v["attempt_status"] == "missing obligation" else "unresolved dependency",
+                              v["obligation"], bindings=bound, scope=declared_scope, detail=v)
+    expected = [case["amount"] for case in adapter.wire()["cases"]]
+    if [child["amount"] for child in children] != expected:
+        return result.unknown("missing obligation", "adapter.coverage", bindings=bound, scope=declared_scope,
+                              detail="a source-derived child is missing")
+    if not expected:
+        return result.make("holds-vacuously", bindings=bound, scope=declared_scope,
+                           vacuity=dict(rule="Reach intersect Eligible is empty", eligible=[], coverage=v["coverage"]),
+                           obligations=obligations(adapter))
+    for case, child in zip(adapter.wire()["cases"], children):
+        if child["report"]["status"] == "UNKNOWN":
+            return result.unknown("search incomplete", "observation_game.verify", bindings=bound,
+                                  scope=declared_scope, detail=child["report"].get("stop"))
+        if not child["replayed"]:
+            return result.unknown("unresolved dependency", "observation_game.verify", bindings=bound,
+                                  scope=declared_scope, detail="child replay open")
+        # Replay against the *validated* game again. A caller's boolean is not evidence.
+        model = behavior.parse(case["model"])
+        game.verify(model, game.parse_profile(case["profile"], model), child["report"])
+    answer = "refuted" if any(r["status"] == "UNREALIZABLE" for r in reports) else "holds"
+    nodes = [dict(obligation="adapter.validate", evidence="certificate-checked", checker="refund_recovery.validate",
+                  trusted_encoding="app_effects and registered shell semantics", assumptions=declared_scope["assumptions"])]
+    nodes += [dict(obligation=f"observation_game.verify.amount-{child['amount']}", evidence="certificate-checked",
+                   checker="arena_check.check", trusted_encoding="observation_game.compile_game",
+                   assumptions=[adapter.wire()["question"]["shell"]], receipt_sha256=child["legacy_sha256"]) for child in children]
+    return result.make(answer, bindings=bound, scope={**declared_scope,
+                       "answer": POSITIVE if answer == "holds" else NEGATIVE}, nodes=nodes,
+                       obligations=obligations(adapter), payload=dict(kind="strategy" if answer == "holds" else "counterstrategy",
+                         value=[dict(amount=c["amount"], packet=c["report"]["packet"]) for c in children]))
