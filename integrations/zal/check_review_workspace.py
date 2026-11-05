@@ -63,10 +63,16 @@ def host_wire(host):
 
 
 class Replay:
-    def __init__(self, packet, out, fixture_directory):
+    def __init__(self, packet, out, fixture_directory, repair_fixture_directory=None):
         self.packet, self.out, self.fixture_directory = packet, out, fixture_directory
+        self.repair_fixture_directory = repair_fixture_directory
         self.manifest = json.loads((packet / 'CONTROL-MANIFEST.json').read_text())
         check_registration(self.manifest, (packet / 'REGISTRATION.md').read_text())
+        self.rebinding = next(section for section in self.manifest['appended_sections']
+                              if section['finding'] == 'source-bound fixture replay')
+        baseline = (packet / self.rebinding['baseline_manifest_file']).read_bytes()
+        require(r.digest(baseline) == self.rebinding['baseline_manifest_sha256'], 'baseline manifest identity')
+        require(json.loads(baseline)['controls'] == self.manifest['controls'], 'original controls changed')
         self.snapshots = build_snapshots(out / 'scenarios')
         self.change = retry_change(self.snapshots)
         self.host, self.grant, self.approval = admission_fixture(self.change)
@@ -85,8 +91,23 @@ class Replay:
         else:
             path = self.packet / row['fixture_file']
             require(r.digest(path.read_bytes()) == row['fixture_sha256'], control + ': frozen fixture hash mismatch')
+            if self.repair_fixture_directory:
+                # Preserve the frozen row and bytes. Fresh evidence/approval identities
+                # are separately inventoried after source changes, never substituted silently.
+                path = self.repair_fixture_directory / (control + '.json')
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with path.open('xb') as stream:
+                    stream.write(raw)
+                self.rebinding['fixture_rebindings'][control] = dict(
+                    original_sha256=row['fixture_sha256'], fixture_file=str(path.relative_to(self.packet)),
+                    fixture_sha256=r.digest(raw))
+            elif control in self.rebinding['fixture_rebindings']:
+                rebound = self.rebinding['fixture_rebindings'][control]
+                require(rebound['original_sha256'] == row['fixture_sha256'], control + ': original binding changed')
+                path = self.packet / rebound['fixture_file']
+                require(r.digest(path.read_bytes()) == rebound['fixture_sha256'], control + ': rebound fixture hash mismatch')
             require(raw == path.read_bytes(), control + ': generated fixture differs from frozen input')
-        self.fixtures[control] = dict(path=row['fixture_file'], sha256=row['fixture_sha256'])
+        self.fixtures[control] = dict(path=str(path.relative_to(self.packet)), sha256=r.digest(path.read_bytes()))
 
     def adapter(self, name='candidate-D'):
         return r.Record.of(self.snapshots[name].wire()['adapter'])
@@ -451,12 +472,15 @@ def main():
     parser.add_argument('--packet', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--record-fixtures', type=Path)
+    parser.add_argument('--record-repair-fixtures', type=Path)
     args = parser.parse_args()
     packet, out = args.packet.resolve(), args.out.resolve()
     require(not out.exists(), 'fresh replay output directory required')
     out.mkdir(parents=True)
     wall, cpu = time.perf_counter(), time.process_time()
-    replay = Replay(packet, out, args.record_fixtures.resolve() if args.record_fixtures else None)
+    require(not (args.record_fixtures and args.record_repair_fixtures), 'choose one fixture-recording mode')
+    replay = Replay(packet, out, args.record_fixtures.resolve() if args.record_fixtures else None,
+                    args.record_repair_fixtures.resolve() if args.record_repair_fixtures else None)
     rows = replay.manifest['controls']; records = []
     ordered = [row for row in rows if row['id'] != 'L7'] + [row for row in rows if row['id'] == 'L7']
     for row in ordered:
@@ -474,6 +498,15 @@ def main():
     except Exception:
         extras = False; replay.extra['error'] = traceback.format_exc()
     matched = {row['id'] for row in records if row['matched']}
+    from check_review_repairs import run as run_repairs
+    repair_out = out / 'repairs'; repair_out.mkdir()
+    repairs = run_repairs(replay.snapshots, replay.change, repair_out, packet)
+    registered_repairs = [row for section in replay.manifest['appended_sections'] for row in section['controls']]
+    require([{key: row[key] for key in ('id', 'expected')} for row in repairs] == registered_repairs,
+            'appended repair control inventory or expected outcome differs')
+    repair_gates = {section['finding']: all(row['matched'] for row in repairs
+                    if row['id'] in {control['id'] for control in section['controls']})
+                    for section in replay.manifest['appended_sections'] if section['controls']}
     groups = {
         'G1': ['A0', 'L1', 'L2', 'L3', 'T3', 'T4'],
         'G-ADAPT': ['A' + str(i) for i in range(9)],
@@ -488,19 +521,23 @@ def main():
              for name, controls in groups.items()}
     (out / 'control-results.json').write_bytes(r.encode(records))
     (out / 'supplemental.json').write_bytes(r.encode(replay.extra))
-    summary = dict(gates=gates, matched=len(matched), registered_controls=len(rows), machine=platform.node(),
+    summary = dict(gates=gates, repair_gates=repair_gates, repair_controls=len(repairs),
+                   repair_matched=sum(row['matched'] for row in repairs),
+                   matched=len(matched), registered_controls=len(rows), machine=platform.node(),
                    wall_seconds=time.perf_counter()-wall, cpu_seconds=time.process_time()-cpu,
                    human_sessions=0, scope='registered finite refund model and mechanical controls; no kernel or settlement proof')
     (out / 'summary.json').write_bytes(r.encode(summary))
-    if args.record_fixtures:
+    if args.record_fixtures or args.record_repair_fixtures:
         (packet / 'CONTROL-MANIFEST.json').write_text(json.dumps(replay.manifest, indent=2) + '\n')
     lines = [f"Controls: {len(matched)}/{len(rows)} matched"]
     lines += [name + ': ' + ('PASS' if passed else 'FAIL') for name, passed in gates.items()]
+    lines += [f"Repair controls: {sum(row['matched'] for row in repairs)}/{len(repairs)} matched"]
+    lines += [name + ': ' + ('PASS' if passed else 'FAIL') for name, passed in repair_gates.items()]
     lines += ['Practice: deferred by owner; human sessions 0']
     text = '\n'.join(lines) + '\n'
     (out / 'expected-output.txt').write_text(text)
     print(text, end='')
-    return 0 if all(gates.values()) else 1
+    return 0 if all(gates.values()) and all(repair_gates.values()) else 1
 
 
 if __name__ == '__main__':
