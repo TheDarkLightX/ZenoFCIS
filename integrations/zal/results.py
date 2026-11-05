@@ -1,0 +1,176 @@
+"""Shared v7.9 section 6 results. Immutable records; no execution authority.
+
+Receipts are retained as bytes. Normalization does not rewrite a legacy format.
+Callers supply checked evidence and closed premises through a trusted route;
+neither a saved status nor generated text is verification.
+"""
+from dataclasses import dataclass
+import hashlib
+import json
+import math
+
+SCHEMA = "zal/result/1"
+RESULTS = ("holds", "holds-vacuously", "refuted", "unknown", "unsupported")
+ATTEMPTS = ("candidate-rejected", "process or checker failure",
+            "invalid or stale evidence", "missing obligation",
+            "unresolved dependency", "budget", "search incomplete")
+UNSUPPORTED = ("not implemented", "outside every admitted cell",
+               "trap-bearing model for a new temporal or game query",
+               "owner-dependent fairness", "unrealizable fairness")
+BINDINGS = ("source", "elaborated_model", "claim", "semantics", "observers",
+            "domains", "arena", "fairness_event_mapping", "reductions",
+            "obligations", "certificates", "checkers", "python_dependencies",
+            "interpreter")
+EVIDENCE = ("exhaustive", "CarcaraChecked", "certificate-checked", "kernel-checked",
+            "solver-attested", "observed")
+PAYLOADS = ("counterexample", "fair lasso", "counterstrategy", "strategy")
+REFUND_ROUTE = "refund-observation-recovery/1"
+FAIR_GAME_WARNING = "A player may satisfy this legacy fair-game result by falsifying a recurrence assumption."
+
+
+def encode(value):
+    return (json.dumps(value, sort_keys=True, ensure_ascii=True,
+                       separators=(",", ":"), allow_nan=False) + "\n").encode()
+
+
+def digest(value):
+    return hashlib.sha256(value if isinstance(value, bytes) else encode(value)).hexdigest()
+
+
+class Refusal(ValueError):
+    def __init__(self, obligation, message):
+        self.obligation = obligation
+        self.message = message
+        super().__init__(f"{obligation}: {message}")
+
+
+def require(ok, obligation, message):
+    if not ok:
+        raise Refusal(obligation, message)
+
+
+@dataclass(frozen=True)
+class Record:
+    """Owned canonical bytes prevent input and output aliases from changing meaning."""
+    raw: bytes
+
+    @classmethod
+    def of(cls, value):
+        return cls(encode(value))
+
+    def wire(self):
+        return json.loads(self.raw)
+
+    @property
+    def sha256(self):
+        return digest(self.raw)
+
+
+def bind(values):
+    require(set(values) == set(BINDINGS), "results.binding", "mandatory binding coverage")
+    return {key: {"schema": "zal/result-binding/1", "sha256": digest(values[key])}
+            for key in BINDINGS}
+
+
+def reason_for(attempt):
+    require(attempt in ATTEMPTS, "results.attempt", "unregistered attempt status")
+    return {"candidate-rejected": "certificate rejected", "budget": "budget"}.get(
+        attempt, "search incomplete")
+
+
+def budget_record(*, limit_name, allowance, observed, unit, coverage, measurement):
+    """Search work, checker work and whole-run times are distinct measurements."""
+    require(type(allowance) in (int, float) and math.isfinite(allowance) and allowance >= 0,
+            "results.budget_record", "invalid allowance")
+    require(type(observed) in (int, float) and math.isfinite(observed) and observed >= 0,
+            "results.budget_record", "observed usage required")
+    require(all(type(s) is str and s for s in (limit_name, unit, coverage, measurement)),
+            "results.budget_record", "name, unit, incomplete coverage and measurement required")
+    return dict(limit_name=limit_name, allowance=allowance, observed=observed,
+                unit=unit, complete=False, incomplete_coverage=coverage, measurement=measurement)
+
+
+def make(result, *, bindings, scope, nodes=(), obligations=(), attempt=None,
+         reason=None, payload=None, budget=None, legacy=(), vacuity=None,
+         human_agreement="pending", realization="not qualified", legacy_fair_game=False):
+    require(result in RESULTS, "results.result", "unregistered result")
+    require(set(bindings) == set(BINDINGS), "results.binding", "mandatory binding coverage")
+    require(all(type(v) is dict and v.get("schema") == "zal/result-binding/1" and
+                type(v.get("sha256")) is str and
+                len(v["sha256"]) == hashlib.sha256().digest_size * 2 and
+                all(c in "0123456789abcdef" for c in v["sha256"])
+                for v in bindings.values()), "results.binding", "versioned hashes required")
+    require(attempt is None or attempt in ATTEMPTS, "results.attempt", "unregistered attempt")
+    if result == "unknown":
+        require(attempt in ATTEMPTS, "results.attempt", "unknown requires an attempt status")
+        require(reason is None or reason == reason_for(attempt), "results.reason", "reason mismatch")
+        reason = reason_for(attempt)
+    elif result == "unsupported":
+        require(reason in UNSUPPORTED and attempt is None, "results.route", "unsupported reason")
+    else:
+        require(attempt is None and reason is None, "results.attempt", "settled result has no failed attempt")
+    require(result != "holds-vacuously" or bool(vacuity), "results.vacuity", "query-specific emptiness evidence required")
+    require(attempt != "budget" or budget is not None, "results.budget_record", "budget stop needs measured usage")
+    require(payload is None or set(payload) == {"kind", "value"} and payload["kind"] in PAYLOADS,
+            "results.payload", "payload kind")
+    for node in nodes:
+        require(node.get("evidence") in EVIDENCE and "assumptions" in node and "obligation" in node,
+                "results.evidence", "evidence strength and trusted assumptions required")
+        if node["evidence"] == "certificate-checked":
+            require(bool(node.get("checker")) and bool(node.get("trusted_encoding")),
+                    "results.evidence", "certificate checker and encoding required")
+        if node["evidence"] == "observed":
+            require("horizon" in node, "results.evidence", "observation horizon required")
+    require(all(type(raw) is bytes for raw in legacy), "results.legacy_bytes", "original receipt bytes required")
+    return Record.of(dict(schema=SCHEMA, result=result, attempt_status=attempt, reason=reason,
+                          bindings=bindings, scope=scope, evidence=list(nodes),
+                          obligations=list(obligations), payload=payload, budget=budget,
+                          vacuity=vacuity, legacy_receipts=[dict(sha256=digest(raw), bytes=len(raw)) for raw in legacy],
+                          human_agreement=human_agreement, realization=realization,
+                          execution_authority="none", freshness="current" if attempt is None else "unestablished",
+                          warnings=[FAIR_GAME_WARNING] if legacy_fair_game else []))
+
+
+def unknown(attempt, obligation, *, bindings, scope, detail, **kwargs):
+    return make("unknown", bindings=bindings, scope=scope, attempt=attempt,
+                obligations=[dict(name=obligation, status="open", detail=detail)], **kwargs)
+
+
+def normalize_legacy(raw, *, route, replayed, premise_closed, bindings, scope,
+                     nodes=(), budget=None, failure=None, legacy_fair_game=False):
+    """Pure route mapping, called only after the route's independent replay.
+
+The replay outcome is an input of this core, never extracted from the status.
+The host/adapter owns replay and premise closure. A failed policy has a different
+claim binding and cannot enter the existence route as a losing certificate.
+"""
+    require(type(raw) is bytes, "results.legacy_bytes", "original bytes required")
+    if failure:
+        attempt, obligation, detail = failure
+        return unknown(attempt, obligation, bindings=bindings, scope=scope, detail=detail,
+                       legacy=[raw], budget=budget)
+    require(route == REFUND_ROUTE, "results.route", "no implicit mapping for other legacy routes")
+    receipt = json.loads(raw)
+    status = receipt.get("status")
+    if status == "UNKNOWN":
+        return unknown("budget" if budget else "search incomplete", "results.budget_record" if budget else "results.search",
+                       bindings=bindings, scope=scope, detail=receipt.get("stop", "search incomplete"),
+                       legacy=[raw], budget=budget)
+    require(status in ("CHECKED", "UNREALIZABLE"), "results.route", "no registered legacy mapping")
+    if not replayed:
+        return unknown("unresolved dependency", "results.replay", bindings=bindings, scope=scope,
+                       detail="independent replay open", legacy=[raw])
+    if not premise_closed:
+        return unknown("unresolved dependency", "results.premise_closure", bindings=bindings, scope=scope,
+                       detail="adapter.validate open", legacy=[raw])
+    kind = "strategy" if status == "CHECKED" else "counterstrategy"
+    return make("holds" if status == "CHECKED" else "refuted", bindings=bindings, scope=scope,
+                nodes=nodes, payload=dict(kind=kind, value=receipt["packet"]), legacy=[raw],
+                legacy_fair_game=legacy_fair_game)
+
+
+def check_binding(expected, actual, *, bindings, scope):
+    if encode(expected) != encode(actual):
+        return unknown("invalid or stale evidence", "results.binding", bindings=bindings,
+                       scope=scope, detail="expected meaning or artifact bytes changed")
+    return None
