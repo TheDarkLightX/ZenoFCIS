@@ -5,6 +5,7 @@ The physical receiver contract is an explicit assumption. This is an independent
 Python certificate check, not a kernel proof or native receiver qualification.
 """
 from collections import deque
+from dataclasses import dataclass
 import inspect
 import json
 import os
@@ -475,6 +476,73 @@ def bound_receipt(child):
         raise result.Refusal('results.binding', 'receipt bytes, digest and report disagree') from error
 
 
+@dataclass(frozen=True)
+class ReplayFailure:
+    attempt: str
+    obligation: str
+    detail: str
+    budget: object = None
+
+    def normalize(self, *, bindings, scope, legacy):
+        return result.unknown(self.attempt, self.obligation, bindings=bindings,
+            scope=scope, detail=self.detail, budget=self.budget, legacy=legacy)
+
+
+# Outside definitions: the named stop reasons of observation_game and knowledge.
+BUDGET_STOPS = {
+    'observation compilation work bound': 'max_work', 'solver work bound': 'max_work',
+    'observation compilation state bound': 'max_states', 'knowledge state bound': 'max_states',
+    'observation compilation edge bound': 'max_edges', 'knowledge edge bound': 'max_edges',
+    'solver time bound': 'solver_seconds',
+}
+
+
+def replay_case(case, report, *, accounting=None, solver_seconds=None, replayed=True):
+    """One typed failure path shared by parent closure and single-case replay.
+
+    The checker uses Refusal for subject/header obligations, ValueError for arena
+    certificate refusals and Limit for resource stops. Other exceptions are actual
+    process/checker failures. An unrecognized certificate refusal stays rejected.
+    """
+    if report.get('status') == 'UNKNOWN':
+        stop = report.get('stop', 'search incomplete')
+        limit = BUDGET_STOPS.get(stop)
+        if limit is None:
+            return ReplayFailure('search incomplete', 'observation_game.verify', stop)
+        if accounting is None:
+            return ReplayFailure('missing obligation', 'results.budget_record',
+                                 'budget stop requires observed invocation usage: ' + stop)
+        usage = sum(accounting['search_work'].values()) if limit == 'max_work' else accounting['observed'][limit]
+        allowance = solver_seconds if limit == 'solver_seconds' else report['limits'][limit]
+        budget = result.budget_record(limit_name=limit, allowance=allowance, observed=usage,
+            unit='seconds' if limit == 'solver_seconds' else 'work charges' if limit == 'max_work' else 'states' if limit == 'max_states' else 'edges',
+            coverage='compilation or strategy search incomplete: ' + stop,
+            measurement='observed invocation trace; compiler and solver charges recorded separately; whole-run times separate')
+        return ReplayFailure('budget', 'results.budget_record', stop, budget)
+    if not replayed:
+        return ReplayFailure('unresolved dependency', 'observation_game.verify', 'child replay open')
+    try:
+        model = behavior.parse(case['model'])
+        profile = game.parse_profile(case['profile'], model)
+        game.verify(model, profile, report)
+    except game.Limit as error:
+        # verify repeats bounded search. Measure a separate replay of that allowance
+        # instead of claiming an unobserved count for this exception.
+        measured, usage = measured_check(model, profile, limits=report['limits'], seconds=SOLVER_SECONDS)
+        if measured.get('status') == 'UNKNOWN':
+            return replay_case(case, measured, accounting=usage, solver_seconds=SOLVER_SECONDS)
+        return ReplayFailure('process or checker failure', 'observation_game.verify', str(error))
+    except behavior.Refusal as error:
+        attempt = ('invalid or stale evidence' if str(error) in
+                   ('stale observation subject', 'observation result scope mismatch') else 'candidate-rejected')
+        return ReplayFailure(attempt, 'observation_game.verify', str(error))
+    except ValueError as error:
+        return ReplayFailure('candidate-rejected', 'arena_check.safety', str(error))
+    except Exception as error:
+        return ReplayFailure('process or checker failure', 'observation_game.verify', str(error))
+    return None
+
+
 def close_parent(adapter, validation, children):
     """Only a matching closed adapter plus every checked child settles the parent."""
     try:
@@ -507,31 +575,12 @@ def close_parent(adapter, validation, children):
         return result.make("holds-vacuously", bindings=bound, scope=declared_scope,
                            vacuity=dict(rule="Reach intersect Eligible is empty", eligible=[], coverage=v["coverage"]),
                            obligations=obligations(adapter))
-    for case, child in zip(adapter.wire()["cases"], children):
-        if child["report"]["status"] == "UNKNOWN":
-            stop = child["report"].get("stop", "")
-            limit = {"observation compilation work bound": "max_work", "solver work bound": "max_work",
-                     "observation compilation state bound": "max_states", "knowledge state bound": "max_states",
-                     "observation compilation edge bound": "max_edges", "knowledge edge bound": "max_edges",
-                     "solver time bound": "solver_seconds"}.get(stop)
-            if limit:
-                accounting = child["accounting"]
-                usage = sum(accounting["search_work"].values()) if limit == "max_work" else accounting["observed"][limit]
-                allowance = child["solver_seconds"] if limit == "solver_seconds" else child["report"]["limits"][limit]
-                budget = result.budget_record(limit_name=limit, allowance=allowance, observed=usage,
-                    unit="seconds" if limit == "solver_seconds" else "work charges" if limit == "max_work" else "states" if limit == "max_states" else "edges",
-                    coverage="compilation or strategy search incomplete: " + stop,
-                    measurement="observed invocation trace; compiler and solver charges recorded separately; whole-run times separate")
-                return result.unknown("budget", "results.budget_record", bindings=bound, scope=declared_scope,
-                                      detail=stop, budget=budget)
-            return result.unknown("search incomplete", "observation_game.verify", bindings=bound,
-                                  scope=declared_scope, detail=child["report"].get("stop"))
-        if not child["replayed"]:
-            return result.unknown("unresolved dependency", "observation_game.verify", bindings=bound,
-                                  scope=declared_scope, detail="child replay open")
-        # Replay against the *validated* game again. A caller's boolean is not evidence.
-        model = behavior.parse(case["model"])
-        game.verify(model, game.parse_profile(case["profile"], model), child["report"])
+    for case, child, (raw, report, _) in zip(adapter.wire()['cases'], children, receipts):
+        failure = replay_case(case, report, accounting=child.get('accounting'),
+                              solver_seconds=child.get('solver_seconds'), replayed=child['replayed'])
+        if failure is not None:
+            return failure.normalize(bindings=bound, scope=declared_scope,
+                                     legacy=[receipt for receipt, _, _ in receipts])
     answer = "refuted" if any(r["status"] == "UNREALIZABLE" for r in reports) else "holds"
     nodes = [dict(obligation="adapter.validate", evidence="certificate-checked", checker="refund_recovery.validate",
                   trusted_encoding="app_effects and registered shell semantics", assumptions=declared_scope["assumptions"])]
@@ -592,7 +641,8 @@ the actual validated model transitions, including both uncertain outcomes.
         traces=traces, counterexample=failed, existence_result='unchanged'))
 
 
-def normalize_case(adapter, validation, case_index, raw, *, observed_model=None, observed_profile=None):
+def normalize_case(adapter, validation, case_index, raw, *, observed_model=None, observed_profile=None,
+                   accounting=None, solver_seconds=None):
     """Replay one conditional legacy claim, retaining its literal receipt bytes.
 
 Failure classification is based on the named checker boundary. Unclassified
@@ -610,21 +660,9 @@ failures remain process/checker failures, never a semantic refutation.
     if actual != expected:
         return result.unknown('invalid or stale evidence', 'results.binding', bindings=bound,
                               scope=declared_scope, detail='expected model or observer bytes changed', legacy=[raw])
-    model = behavior.parse(case['model'])
-    profile = game.parse_profile(case['profile'], model)
-    try:
-        game.verify(model, profile, report)
-    except ValueError as error:
-        message = str(error)
-        named = {
-            'stale observation subject': ('invalid or stale evidence', 'observation_game.verify'),
-            'observation result scope mismatch': ('invalid or stale evidence', 'observation_game.verify'),
-            'observation verdict mismatch': ('candidate-rejected', 'observation_game.verify'),
-            'winning closure': ('candidate-rejected', 'arena_check.safety'),
-            'losing rank decrease': ('candidate-rejected', 'arena_check.safety'),
-        }
-        attempt, obligation = named.get(message, ('process or checker failure', 'observation_game.verify'))
-        return result.unknown(attempt, obligation, bindings=bound, scope=declared_scope, detail=message, legacy=[raw])
+    failure = replay_case(case, report, accounting=accounting, solver_seconds=solver_seconds)
+    if failure is not None:
+        return failure.normalize(bindings=bound, scope=declared_scope, legacy=[raw])
     closed = (validation is not None and validation.wire().get('accepted') and
               validation == validate(a['source'], a['binding'], result.Record.of(a['question']), adapter))
     node = dict(obligation='observation_game.verify', evidence='certificate-checked', checker='arena_check.check',

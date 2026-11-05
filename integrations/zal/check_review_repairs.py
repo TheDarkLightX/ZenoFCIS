@@ -135,7 +135,43 @@ def controls_br3(snapshots, change, out, packet):
     return rows
 
 
-GROUPS = {'BR-1': controls_br1, 'BR-2': controls_br2, 'BR-3': controls_br3}
+def controls_br4(snapshots, change, out, packet):
+    s=snapshots['candidate-D'].wire()
+    a,v=r.Record.of(s['adapter']),r.Record.of(s['validation'])
+    rows=[]
+    def pair(label, children, expected):
+        parent=recovery.close_parent(a,v,children)
+        case=recovery.normalize_case(a,v,0,children[0]['legacy_receipt'].encode('ascii'),
+            accounting=children[0].get('accounting'),solver_seconds=children[0].get('solver_seconds'))
+        for route, answer in (('parent',parent),('case',case)):
+            rows.append(dict(id='BR4-'+label+'-'+route,expected=expected,observed=outcome(answer)))
+    children=copy.deepcopy(s['children'])
+    children[0]['report']['model_revision']='another revision'
+    raw=r.encode(children[0]['report'])
+    children[0].update(legacy_receipt=raw.decode('ascii'),legacy_sha256=r.digest(raw))
+    pair('stale-subject',children,dict(result='unknown',attempt_status='invalid or stale evidence',
+        reason='search incomplete',obligation='observation_game.verify',detail='stale observation subject'))
+    children=copy.deepcopy(s['children'])
+    children[0]['report']['packet']['certificate']['strategy']=[]
+    raw=r.encode(children[0]['report'])
+    children[0].update(legacy_receipt=raw.decode('ascii'),legacy_sha256=r.digest(raw))
+    pair('missing-strategy',children,dict(result='unknown',attempt_status='candidate-rejected',
+        reason='certificate rejected',obligation='arena_check.safety',detail='observation strategy coverage'))
+    with patch.object(recovery.game,'verify',side_effect=RuntimeError('checker unavailable')):
+        pair('checker-failure',s['children'],dict(result='unknown',attempt_status='process or checker failure',
+            reason='search incomplete',obligation='observation_game.verify',detail='checker unavailable'))
+    children=recovery.check_children(a,out/'BR4-budget',limits={**recovery.LEGACY_LIMITS.wire(),'max_work':0},
+                                     seconds=recovery.SOLVER_SECONDS)
+    pair('budget',children,dict(result='unknown',attempt_status='budget',reason='budget',
+        obligation='results.budget_record',detail='observation compilation work bound'))
+    for answer in (recovery.close_parent(a,v,children),recovery.normalize_case(a,v,0,
+        children[0]['legacy_receipt'].encode('ascii'),accounting=children[0]['accounting'],solver_seconds=children[0]['solver_seconds'])):
+        b=answer.wire()['budget']
+        require(b['limit_name']=='max_work' and b['allowance']==0 and b['observed']==1 and not b['complete'],'budget measurement differs')
+    return rows
+
+
+GROUPS = {'BR-1': controls_br1, 'BR-2': controls_br2, 'BR-3': controls_br3, 'BR-4': controls_br4}
 
 
 def run(snapshots, change, out, packet, groups=None):
