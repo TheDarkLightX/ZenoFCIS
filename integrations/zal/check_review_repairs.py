@@ -106,7 +106,36 @@ def controls_br2(snapshots, change, out, packet):
     return rows
 
 
-GROUPS = {'BR-1': controls_br1, 'BR-2': controls_br2}
+def controls_br3(snapshots, change, out, packet):
+    s=snapshots['candidate-D'].wire()
+    a,v=r.Record.of(s['adapter']),r.Record.of(s['validation'])
+    rows=[]
+    children=copy.deepcopy(s['children'])
+    raw=('  '+json.dumps(children[0]['report'],indent=4,sort_keys=False)+'  \n').encode('ascii')
+    children[0]['legacy_receipt']=raw.decode('ascii')
+    children[0]['legacy_sha256']=r.digest(raw)
+    positive=workspace.snapshot(a,v,children)
+    answer=positive.wire()['answer']
+    actual=dict(result=answer['result'], current=workspace.current(positive),
+        bytes_preserved=positive.wire()['children'][0]['legacy_receipt'].encode('ascii')==raw,
+        digest_matches=answer['legacy_receipts'][0]['sha256']==r.digest(raw)==answer['evidence'][1]['receipt_sha256'])
+    rows.append(dict(id='BR3-noncanonical-positive',expected=dict(result='holds',current=True,
+                          bytes_preserved=True,digest_matches=True),observed=actual))
+    (out/'noncanonical-receipt.json').write_bytes(raw)
+    for field in ('bytes','digest','report'):
+        children=copy.deepcopy(s['children'])
+        if field=='bytes': children[0]['legacy_receipt']='{}\n'
+        elif field=='digest': children[0]['legacy_sha256']=r.digest(b'{}\n')
+        else: children[0]['report']['model_revision']='another revision'
+        negative=workspace.snapshot(a,v,children)
+        rows.append(dict(id='BR3-substitute-'+field,expected=dict(current=False,result='unknown',
+            attempt_status='invalid or stale evidence',reason='search incomplete',obligation='results.binding',
+            detail='receipt bytes, digest and report disagree'),
+            observed=dict(current=workspace.current(negative),**outcome(r.Record.of(negative.wire()['answer'])))))
+    return rows
+
+
+GROUPS = {'BR-1': controls_br1, 'BR-2': controls_br2, 'BR-3': controls_br3}
 
 
 def run(snapshots, change, out, packet, groups=None):

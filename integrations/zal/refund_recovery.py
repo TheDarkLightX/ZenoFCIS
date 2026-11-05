@@ -456,15 +456,33 @@ def check_children(adapter, out, *, limits, seconds):
             observations.verify(directory, directory / "model.zal", directory / "profile.json")
             replayed = True
         (directory / "accounting.json").write_bytes(result.encode(cost))
-        records.append(dict(amount=case["amount"], report=report, replayed=replayed, solver_seconds=seconds,
-                            legacy_receipt=(directory / "result.json").read_text(encoding="ascii"),
-                            legacy_sha256=result.digest((directory / "result.json").read_bytes()), accounting=cost))
+        raw = (directory / "result.json").read_bytes()
+        records.append(dict(amount=case["amount"], report=observations.decode(raw), replayed=replayed, solver_seconds=seconds,
+                            legacy_receipt=raw.decode('ascii'), legacy_sha256=result.digest(raw), accounting=cost))
     return records
+
+
+def bound_receipt(child):
+    """Retain exact legacy bytes; derive both the report and its digest from them."""
+    try:
+        raw = child['legacy_receipt'].encode('ascii')
+        report = observations.decode(raw)
+        digest = result.digest(raw)
+        result.require(report == child['report'] and digest == child['legacy_sha256'],
+                       'results.binding', 'receipt bytes, digest and report disagree')
+        return raw, report, digest
+    except (ValueError, KeyError, TypeError, AttributeError) as error:
+        raise result.Refusal('results.binding', 'receipt bytes, digest and report disagree') from error
 
 
 def close_parent(adapter, validation, children):
     """Only a matching closed adapter plus every checked child settles the parent."""
-    reports = [child["report"] for child in children]
+    try:
+        receipts = [bound_receipt(child) for child in children]
+    except result.Refusal as error:
+        return result.unknown('invalid or stale evidence', error.obligation,
+            bindings=bindings(adapter, []), scope=scope(adapter), detail=error.message)
+    reports = [report for _, report, _ in receipts]
     bound, declared_scope = bindings(adapter, reports), scope(adapter)
     if validation is None:
         return result.unknown("unresolved dependency", "adapter.validate", bindings=bound, scope=declared_scope,
@@ -519,13 +537,14 @@ def close_parent(adapter, validation, children):
                   trusted_encoding="app_effects and registered shell semantics", assumptions=declared_scope["assumptions"])]
     nodes += [dict(obligation=f"observation_game.verify.amount-{child['amount']}", evidence="certificate-checked",
                    checker="arena_check.check", trusted_encoding="observation_game.compile_game",
-                   assumptions=[adapter.wire()["question"]["shell"]], receipt_sha256=child["legacy_sha256"]) for child in children]
+                   assumptions=[adapter.wire()["question"]["shell"]], receipt_sha256=digest)
+              for child, (_, _, digest) in zip(children, receipts)]
     wording = POSITIVE if answer == "holds" else NEGATIVE
     if not adapter.wire()["question"]["completion"]:
         wording = "An observation-based strategy keeps the selected instruction's application count at most one within this scenario; completion is not claimed." if answer == "holds" else "No permitted observation-based strategy keeps the selected instruction safe within this scenario."
     return result.make(answer, bindings=bound, scope={**declared_scope,
                        "answer": wording}, nodes=nodes,
-                       obligations=obligations(adapter), legacy=[c["legacy_receipt"].encode("ascii") for c in children],
+                       obligations=obligations(adapter), legacy=[raw for raw, _, _ in receipts],
                        payload=dict(kind="strategy" if answer == "holds" else "counterstrategy",
                          value=[dict(amount=c["amount"], packet=c["report"]["packet"]) for c in children]))
 
