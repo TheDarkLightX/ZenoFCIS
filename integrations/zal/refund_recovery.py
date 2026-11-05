@@ -213,10 +213,59 @@ app_effects is the admitted parser; the original model evaluator is its semantic
             return reject("adapter.coverage", "public dispatch not injective for this model")
         if [case.get("amount") for case in cases] != amounts:
             return reject("adapter.coverage", "missing or extra source-derived amount case", True)
-        # Lowered artifacts are provenance. The independent tuple check above is
-        # the semantic reference; a source map's hash is not a correspondence proof.
-        if document.get("provenance") != app_effects.lower(source, binding_text):
-            return reject("adapter.emission", "source map or ordered effect plan differs")
+        # Check semantic plan fields from the parsed declarations and our entries.
+        # Never call the producer's lowering generator as a reference oracle.
+        files = document['provenance']
+        plan = json.loads(files['zal-effect-plan.json'])
+        mapping = json.loads(files['zal-source-map.json'])
+        if (files['zal-original.zal'] != source or files['zal-app-binding.json'] != binding_text or
+            plan['format'] != 'zal/effect-plan/1' or plan['revision'] != revision or
+            plan['source_sha256'] != result.digest(source.encode()) or plan['authority'] != 'none'):
+            return reject('adapter.emission', 'effect plan source or format differs')
+        labels = json.loads(binding_text)['ui']['channels']
+        if set(plan['channels']) != set(channels):
+            return reject('adapter.emission', 'effect plan channel coverage differs')
+        for name, channel in channels.items():
+            shown = plan['channels'][name]
+            payload = [{**labels[name]['fields'][field], 'name': field, 'low': lo, 'high': hi}
+                       for field, lo, hi in channel['fields']]
+            actual_payload = [{key: value for key, value in field.items() if key != 'field'}
+                              for field in shown['payload']]
+            if (shown['destination'] != channel['destination'] or shown['label'] != labels[name]['label'] or
+                shown['fields'] != labels[name]['fields'] or actual_payload != payload):
+                return reject('adapter.emission', 'effect plan channel, destination or payload differs')
+        expected_rules = []
+        for rule in model.rules:
+            if rule.id not in sends:
+                continue
+            source_sends = [dict(channel=channel, ordinal=ordinal, key=key,
+                                payload={field: term.render(True) for field, term in terms.items()})
+                            for ordinal, (channel, terms, key) in enumerate(sends[rule.id])]
+            expected_rules.append(dict(rule=rule.id, state=rule.source, event=rule.event,
+                                       guard=rule.guard.render(True), sends=source_sends))
+        if [{key: value for key, value in rule.items() if key != 'witness'}
+            for rule in plan['rules']] != expected_rules:
+            return reject('adapter.emission', 'effect plan ordered sends differ from parsed source')
+        admissible = [row for row in reference if all(behavior2.holds(formula,
+            behavior2._Step(row['input'][0], dict(row['input'][1]), None, {}))
+            for _, formula in model.invariants)]
+        for rule in plan['rules']:
+            witness = next((row for row in admissible if row['result']['rule'] == rule['rule'] and row['emitted']), None)
+            if (rule['witness'] is None) != (witness is None) or (
+                witness is not None and rule['witness']['deliveries'] != witness['emitted']):
+                return reject('adapter.emission', 'effect plan witness entries differ')
+        sending_pairs = {(row['input'][0], row['input'][2]) for row in admissible if row['emitted']}
+        never = sorted([state, event] for state in model.states for event in model.events
+                       if (state, event) not in sending_pairs)
+        if plan['never_sends'] != never or plan['tuples'] != len(admissible):
+            return reject('adapter.emission', 'effect plan source-domain coverage differs')
+        # These hashes establish only byte identity of retained generated artifacts.
+        artifact_paths = dict(source='zal-original.zal', binding='zal-app-binding.json',
+            project='project.zeno', policy='v2/policy.json', reference='tests/zal-authority-examples.txt',
+            ui='ui.json', effect_plan='zal-effect-plan.json')
+        if (mapping['revision'] != revision or any(mapping[name+'_sha256'] != result.digest(files[path].encode())
+                                                  for name, path in artifact_paths.items())):
+            return reject('adapter.emission', 'generated artifact provenance identity differs')
         for source_row, case in zip(eligible, cases):
             amount = source_row["input"][3]["amount"]
             payments = [entry for entry in source_row["emitted"] if entry["channel"] == "payment"]

@@ -2,6 +2,8 @@
 import argparse
 import copy
 import json
+import importlib.util
+from unittest.mock import patch
 from pathlib import Path
 from itertools import product
 import traceback
@@ -68,7 +70,43 @@ def controls_br1(snapshots, change, out, packet):
     return rows
 
 
-GROUPS = {'BR-1': controls_br1}
+def controls_br2(snapshots, change, out, packet):
+    a = r.Record.of(snapshots['candidate-D'].wire()['adapter'])
+    v = a.wire(); q = r.Record.of(v['question'])
+    path = packet/'reviews/build-review-1-probes/app_effects_plan_mutant.py'
+    spec = importlib.util.spec_from_file_location('repair_shared_lower_mutant', path)
+    mutant = importlib.util.module_from_spec(spec); spec.loader.exec_module(mutant)
+    rows = []
+    with patch.object(recovery, 'app_effects', mutant):
+        bad = recovery.produce(v['source'], v['binding'], q)
+        rejected = recovery.validate(v['source'], v['binding'], q, bad).wire()
+    (out/'shared-lowering-adapter.json').write_bytes(bad.raw)
+    rows.append(dict(id='BR2-shared-generator-destination', expected=dict(accepted=False,
+        obligation='adapter.emission', attempt_status='candidate-rejected', reason='certificate rejected'),
+        observed={k:rejected[k] for k in ('accepted','obligation','attempt_status','reason')}))
+    with patch.object(recovery.app_effects, 'lower', side_effect=AssertionError('validator called lower')):
+        accepted = recovery.validate(v['source'],v['binding'],q,a).wire()
+    rows.append(dict(id='BR2-independent-positive',expected=dict(accepted=True,obligation='adapter.validate'),
+                     observed={k:accepted[k] for k in ('accepted','obligation')}))
+    for field in ('channel','destination','payload','key','order'):
+        bad=v.copy(); bad=copy.deepcopy(v)
+        plan=json.loads(bad['provenance']['zal-effect-plan.json'])
+        if field == 'destination': plan['channels']['payment']['destination']='wrong-desk'
+        elif field == 'order': plan['rules'][0]['sends'].reverse()
+        elif field == 'payload': plan['rules'][0]['sends'][0]['payload']['amount']='paid'
+        elif field == 'channel': plan['rules'][0]['sends'][0]['channel']='audit'
+        else: plan['rules'][0]['sends'][0]['key']+=1
+        bad['provenance']['zal-effect-plan.json']=json.dumps(plan,indent=2)+'\n'
+        mapping=json.loads(bad['provenance']['zal-source-map.json'])
+        mapping['effect_plan_sha256']=r.digest(bad['provenance']['zal-effect-plan.json'].encode())
+        bad['provenance']['zal-source-map.json']=json.dumps(mapping,indent=2)+'\n'
+        rejected=recovery.validate(v['source'],v['binding'],q,r.Record.of(bad)).wire()
+        rows.append(dict(id='BR2-plan-'+field,expected=dict(accepted=False,obligation='adapter.emission'),
+                         observed={k:rejected[k] for k in ('accepted','obligation')}))
+    return rows
+
+
+GROUPS = {'BR-1': controls_br1, 'BR-2': controls_br2}
 
 
 def run(snapshots, change, out, packet, groups=None):
