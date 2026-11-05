@@ -32,9 +32,23 @@ def snapshot(adapter, validation, children):
         obligations=recovery.obligations(adapter), authority="none"))
 
 
+def context_failure(snapshot_record):
+    """The display is exactly the context reconstructed from the checked question."""
+    s = snapshot_record.wire()
+    adapter = r.Record.of(s['adapter'])
+    expected = ladder.plain_data(ladder.refund_context(adapter).data)
+    if s.get('context') != expected:
+        return r.unknown('invalid or stale evidence', 'results.binding',
+            bindings=s['answer']['bindings'], scope=recovery.scope(adapter),
+            detail='display context differs from the checked question')
+    return None
+
+
 def current(snapshot_record):
     """No saved freshness flag supplies admission authority; replay current inputs."""
     s = snapshot_record.wire()
+    if context_failure(snapshot_record) is not None:
+        return False
     if s['answer']['result'] not in ('holds', 'refuted', 'holds-vacuously') or s['validation'] is None:
         return False
     a = r.Record.of(s["adapter"])
@@ -233,6 +247,18 @@ def cards(snapshot_record, *, expanded, change=None, generated_explanation=None)
     r.require(type(expanded) in (tuple, list) and len(expanded) == len(CARDS) and
               all(type(flag) is bool for flag in expanded), "cards.layout", "one Boolean per card required")
     s = snapshot_record.wire(); a = s["adapter"]; answer = s["answer"]
+    failure = context_failure(snapshot_record)
+    if failure is not None:
+        # Do not parse or render the unbound context, even on the safety-only route.
+        value = failure.wire()
+        summary = dict(result=value['result'], attempt_status=value['attempt_status'],
+                       reason=value['reason'], open_obligations=value['obligations'])
+        return r.Record.of(dict(schema='zal/review-cards/1', semantic_input=None,
+            obligations=value['obligations'], result=value,
+            cards=[dict(name=name, expanded=flag, summary=summary, details=None)
+                   for name, flag in zip(CARDS, expanded)],
+            text=json.dumps(summary, sort_keys=True, indent=2),
+            cross_links=dict(source_snapshot=snapshot_record.sha256), execution_authority='none'))
     context = ladder.Context.from_data(s["context"])
     examples = []
     if a["question"]["completion"] and s["validation"] is not None and s["validation"]["accepted"]:
@@ -350,7 +376,7 @@ def stage(change, active_grant, approval, host, *, required_review=True):
         return refuse("evidence", "consequences differ from regeneration")
     if not consequence["correspondence"]["available"]:
         return refuse("evidence", "old question correspondence unresolved")
-    if not current(after) or not current(reasked) or contrast is not None and not current(contrast):
+    if not current(before) or not current(after) or not current(reasked) or contrast is not None and not current(contrast):
         return refuse("evidence", "evidence is not current and complete")
     return r.Record.of(dict(status="staged", obligation="admission.stage", change_sha256=change.sha256,
                             grant_sha256=active_grant.sha256, execution_authority="none",
