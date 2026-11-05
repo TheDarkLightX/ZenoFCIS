@@ -1,0 +1,384 @@
+"""Deterministic refund review cards and trusted-host staging predicates.
+
+All public values own canonical bytes. Generated proposals enter only the inert
+candidate path. A Host is a host-supplied context, not authentication by role name.
+This increment stages review; it does not execute or authorize delivery.
+"""
+from dataclasses import dataclass
+import json
+import math
+
+import ladder
+import observation_game as game
+import refund_recovery as recovery
+import results as r
+
+CARDS = ("question", "possible worlds", "destination and consequences", "evidence")
+CHANGE_CLASSES = frozenset(("weakened goal", "stronger assumptions", "permissions", "effects",
+                           "invalid evidence", "checker", "configuration", "observer"))
+
+
+def snapshot(adapter, validation, children):
+    """Regenerate and replay before freezing the complete small question."""
+    a = adapter.wire()
+    actual = recovery.validate(a["source"], a["binding"], r.Record.of(a["question"]), adapter)
+    r.require(validation is None or actual == validation, "results.binding", "validation differs from independent regeneration")
+    answer = recovery.close_parent(adapter, validation, children)
+    # Timings are retained in each bundle's accounting.json. They are not meaning,
+    # proof inputs or part of an approval's semantic identity.
+    semantic_children = [{key: value for key, value in child.items() if key != 'accounting'} for child in children]
+    return r.Record.of(dict(schema="zal/review-snapshot/1", adapter=a, validation=validation.wire() if validation else None,
+        children=semantic_children, answer=answer.wire(), context=ladder.plain_data(ladder.refund_context(adapter).data),
+        obligations=recovery.obligations(adapter), authority="none"))
+
+
+def current(snapshot_record):
+    """No saved freshness flag supplies admission authority; replay current inputs."""
+    s = snapshot_record.wire()
+    if s['answer']['result'] not in ('holds', 'refuted', 'holds-vacuously') or s['validation'] is None:
+        return False
+    a = r.Record.of(s["adapter"])
+    q = r.Record.of(s["adapter"]["question"])
+    checked = recovery.validate(s["adapter"]["source"], s["adapter"]["binding"], q, a)
+    if checked != r.Record.of(s["validation"]):
+        return False
+    if s["obligations"] != recovery.obligations(a):
+        return False
+    fresh = recovery.close_parent(a, checked, s["children"])
+    return fresh == r.Record.of(s["answer"]) and fresh.wire()["result"] in ("holds", "refuted", "holds-vacuously")
+
+
+def _prefixes(roots, edges):
+    """Retain a reachable witness prefix, with observed labels and own actions."""
+    prefixes = {root: [] for root in roots}
+    todo = list(roots)
+    for node in todo:
+        for action, target in edges[node]:
+            if target not in prefixes:
+                prefixes[target] = prefixes[node] + [dict(node=node, action=action, target=target)]
+                todo.append(target)
+    return prefixes
+
+
+def adequacy(snapshot_record):
+    s = snapshot_record.wire(); cases = []
+    if (s['validation'] is None or not s['validation']['accepted'] or
+        any(child['report']['status'] == 'UNKNOWN' for child in s['children'])):
+        return r.Record.of(dict(status='unknown', cases=[], open_obligations=s['answer']['obligations'],
+                                source_snapshot=snapshot_record.sha256))
+    for case, child in zip(s["adapter"]["cases"], s["children"]):
+        report = child["report"]
+        r.require(child["replayed"] and report["status"] in ("CHECKED", "UNREALIZABLE"),
+                  "cards.adequacy", "checked observation game required")
+        arena, meta = report["compilation"]["arena"], report["compilation"]["nodes"]
+        prefixes = _prefixes(arena["roots"], [node["edges"] for node in arena["nodes"]])
+        groups = {}
+        for i, node in enumerate(arena["nodes"]):
+            if i in prefixes and "state" in meta[i]:
+                groups.setdefault(node["observation"], []).append(i)
+        static = []
+        for observation, nodes in sorted(groups.items()):
+            values = sorted({case["counts"][meta[i]["state"]] for i in nodes})
+            static.append(dict(observation=observation, nodes=nodes, values=values,
+                adequate=len(values) == 1,
+                states=sorted({meta[i]["state"] for i in nodes}),
+                prefixes=[prefixes[i] for i in nodes]))
+        knowledge = report["packet"]["knowledge"]
+        history_classes, decisions = [], []
+        if knowledge:
+            histories = _prefixes(knowledge["roots"], knowledge["edges"])
+            winning = set(report["packet"]["certificate"]["winning"])
+            for i, node in enumerate(knowledge["nodes"]):
+                values = sorted({case["counts"][meta[j]["state"]] for j in node["belief"] if "state" in meta[j]})
+                states = sorted({meta[j].get("state") for j in node["belief"] if "state" in meta[j]})
+                phases = sorted({meta[j]["phase"] for j in node["belief"]})
+                row = dict(node=i, belief=node["belief"], own_action=node["action"], states=states,
+                           counts=values, phases=phases, owner=knowledge["owners"][i],
+                           history=histories[i], adequate=len(values) <= 1)
+                history_classes.append(row)
+                if node["action"] is None and phases == ["world"] and knowledge["owners"][i] == 0:
+                    legal = sorted(set.intersection(*[
+                        {action for action, _ in arena["nodes"][j]["edges"]} for j in node["belief"]]))
+                    winning_actions = sorted(action for action, target in knowledge["edges"][i] if target in winning)
+                    decisions.append(dict(**row, legal_actions=legal, winning_actions=winning_actions))
+        cases.append(dict(amount=case["amount"], state_classes=static, knowledge_classes=history_classes,
+                          recovery_decisions=decisions, empty_reachability=not prefixes,
+                          state_view_adequate=all(row["adequate"] for row in static)))
+    return r.Record.of(dict(observer=s["adapter"]["question"]["observer"], cases=cases,
+        rule="equal views imply equal answers; decision adequacy uses observation and own-action histories",
+        stale_on="observer or snapshot change", source_snapshot=snapshot_record.sha256))
+
+
+def effect_permissions(adapter):
+    a = adapter.wire(); permissions = []
+    if "retry" in a["question"]["allowed_actions"]:
+        for case in a["cases"]:
+            entry = case["payment"]
+            permissions.append(dict(operation="recovery-send", destination=entry["destination"],
+                channel=entry["channel"], payload_domain=[entry["payload"]], delivery_id="reuse original",
+                commit="original selected commit", principal="controller"))
+    return sorted(permissions, key=r.encode)
+
+
+def effects_evidence(before, candidate_adapter):
+    """An original-ID receipt cannot answer a changed instruction/effect question."""
+    old = before.wire(); prior = r.Record.of(old['adapter'])
+    if prior.sha256 != candidate_adapter.sha256:
+        return r.unknown('invalid or stale evidence', 'detectors.effects', bindings=old['answer']['bindings'],
+                         scope=old['answer']['scope'], detail='effect identity changed; separate review and fresh correspondence required')
+    return r.Record.of(old['answer'])
+
+
+def regenerate_obligations(source, binding, q):
+    """Regenerate from trusted source, never an incoming dependency list."""
+    regenerated = recovery.produce(source, binding, q)
+    validation = recovery.validate(source, binding, q, regenerated)
+    r.require(validation.wire()["accepted"], "detectors.invalidation", "source correspondence open")
+    return recovery.obligations(regenerated)
+
+
+def invalidation(before, after, submitted_obligations):
+    old, new = before.wire(), after.wire()
+    a = new["adapter"]
+    expected = regenerate_obligations(a["source"], a["binding"], r.Record.of(a["question"]))
+    if r.encode(submitted_obligations) != r.encode(expected):
+        return r.unknown("missing obligation", "detectors.invalidation", bindings=new["answer"]["bindings"],
+                          scope=new["answer"]["scope"], detail=dict(expected=expected, submitted=submitted_obligations))
+    changed = [key for key in r.BINDINGS if old["answer"]["bindings"][key] != new["answer"]["bindings"][key]]
+    dependency_change = old["obligations"] != expected
+    return r.Record.of(dict(status="recheck required" if changed or dependency_change else "unchanged",
+        changed_bindings=changed, changed_or_new_dependencies=dependency_change,
+        invalidated=[row["name"] for row in expected] if changed or dependency_change else [],
+        retained_before=before.sha256, retained_after=after.sha256,
+        method="conservative full refund-question recheck; no incremental proof reuse"))
+
+
+def correspondence(before, after, old_reasked):
+    """The old formula/domain/observer/premises stay fixed on the candidate behavior."""
+    old, new, asked = before.wire(), after.wire(), old_reasked.wire()
+    old_q, new_q, asked_q = [x["adapter"]["question"] for x in (old, new, asked)]
+    retained = ("formula", "observer", "shell", "receiver", "completion", "bound", "theory")
+    same_inputs = lambda a: [row["input"] for row in a["adapter"]["table"]]
+    good = (all(old_q[key] == asked_q[key] for key in retained) and
+            asked_q["allowed_actions"] == new_q["allowed_actions"] and
+            asked["adapter"]["source"] == new["adapter"]["source"] and
+            same_inputs(old) == same_inputs(new) == same_inputs(asked))
+    return dict(available=good, retained_fields=list(retained) + ["source domain"],
+                input_pairs=[dict(old=row, candidate=row) for row in same_inputs(old)] if good else [],
+                reason=None if good else "old question correspondence unresolved")
+
+
+def consequences(before, after, old_reasked, receiver_contrast=None):
+    old, new = before.wire(), after.wire()
+    old_a, new_a = old["adapter"], new["adapter"]
+    old_q, new_q = old_a["question"], new_a["question"]
+    classes, changes = [], {}
+    mapping = correspondence(before, after, old_reasked)
+    if old_q["formula"] != new_q["formula"]:
+        classes.append("weakened goal")
+        changes["weakened goal"] = dict(old=old_q["formula"], new=new_q["formula"],
+                old_reasked=old_reasked.wire()["answer"], correspondence=mapping)
+    if old_q["shell"] != new_q["shell"]:
+        classes.append("stronger assumptions")
+        changes["stronger assumptions"] = dict(old=old_q["shell"], new=new_q["shell"],
+            implication="unclassified assumption change; review required; old recheck retains old premises")
+    if old_q["observer"] != new_q["observer"]:
+        classes += ["observer", "stronger assumptions"]
+        changes["observer"] = dict(old=old_q["observer"], new=new_q["observer"])
+    if old_q["allowed_actions"] != new_q["allowed_actions"]:
+        classes.append("permissions")
+        changes["permissions"] = dict(old=old_q["allowed_actions"], new=new_q["allowed_actions"])
+    old_effects = effect_permissions(r.Record.of(old_a)); new_effects = effect_permissions(r.Record.of(new_a))
+    old_plan = json.loads(old_a["provenance"]["zal-effect-plan.json"])
+    new_plan = json.loads(new_a["provenance"]["zal-effect-plan.json"])
+    business_unchanged = ([row["emitted"] for row in old_a["table"]] == [row["emitted"] for row in new_a["table"]])
+    effect_changed = (old_plan != new_plan or old_effects != new_effects or
+                      [case["identity"] for case in old_a["cases"]] != [case["identity"] for case in new_a["cases"]])
+    if effect_changed:
+        classes.append("effects")
+    added = [effect for effect in new_effects if effect not in old_effects]
+    changes["effects"] = dict(business_outbox="unchanged" if business_unchanged else "changed",
+        allowed_actions=dict(old=old_q["allowed_actions"], new=new_q["allowed_actions"]),
+        old_permissions=old_effects, new_permissions=new_effects, newly_permitted_effects=added,
+        old_ordered_plan=old_plan, new_ordered_plan=new_plan,
+        required_receiver_contract=new_q["shell"],
+        premise_already_present=old_q["shell"]["receiver"] == new_q["shell"]["receiver"],
+        receiver_contrast=receiver_contrast.wire()["answer"] if receiver_contrast else None,
+        new_send_after_unknown=bool(added))
+    for name in ("checkers", "python_dependencies", "interpreter"):
+        if old["answer"]["bindings"][name] != new["answer"]["bindings"][name]:
+            classes.append("checker")
+    if old_q["bound"] != new_q["bound"] or old_q["theory"] != new_q["theory"]:
+        classes.append("configuration")
+    invalidated = invalidation(before, after, new["obligations"])
+    if invalidated.wire().get("status") != "unchanged":
+        classes.append("invalid evidence")
+    return r.Record.of(dict(schema="zal/review-consequences/1", classes=sorted(set(classes)), changes=changes,
+        old_claim=dict(formula=old_q["formula"], result=old["answer"], observer=old_q["observer"], assumptions=old_q["shell"]),
+        old_reasked=old_reasked.wire()["answer"], correspondence=mapping,
+        new_claim=new["answer"], invalidation=invalidated.wire(), effects=added,
+        before_sha256=before.sha256, after_sha256=after.sha256))
+
+
+def review_change(before, after, old_reasked, receiver_contrast=None):
+    change = consequences(before, after, old_reasked, receiver_contrast)
+    return r.Record.of(dict(schema="zal/review-change/1", before=before.wire(), after=after.wire(),
+        old_reasked=old_reasked.wire(), receiver_contrast=receiver_contrast.wire() if receiver_contrast else None,
+        consequences=change.wire(), audit=dict(previous_snapshot=before.sha256, candidate_snapshot=after.sha256,
+            retained="complete source, claims, results, bindings and receipts remain in both snapshots")))
+
+
+def cards(snapshot_record, *, expanded, change=None, generated_explanation=None):
+    """Synthesize text and JSON projections. Generated explanation has no authority."""
+    r.require(type(expanded) in (tuple, list) and len(expanded) == len(CARDS) and
+              all(type(flag) is bool for flag in expanded), "cards.layout", "one Boolean per card required")
+    s = snapshot_record.wire(); a = s["adapter"]; answer = s["answer"]
+    context = ladder.Context.from_data(s["context"])
+    examples = []
+    if a["question"]["completion"] and s["validation"] is not None and s["validation"]["accepted"]:
+        examples = [recovery.check_policy(r.Record.of(a), r.Record.of(s["validation"]), action)
+                    for action in a["question"]["allowed_actions"]]
+    ladder_view = ladder.refund_display(context, examples)
+    worlds = adequacy(snapshot_record).wire()
+    comparison = change.wire()["consequences"] if change else None
+    summaries = [dict(wording=ladder_view["rungs"]["question"], result=answer["result"],
+                    vacuous=answer["result"] == "holds-vacuously", scope=answer["scope"],
+                    critical_assumptions=answer["scope"]["assumptions"],
+                    old_claim=comparison["old_claim"] if comparison else None),
+                 dict(knowledge=[dict(amount=c["amount"], decisions=c["recovery_decisions"]) for c in worlds["cases"]],
+                      unknown="the uncertain reply does not reveal whether the instruction applied"),
+                 dict(destinations=[case["identity"] for case in a["cases"]],
+                      allowed_actions=a["question"]["allowed_actions"], receiver=a["question"]["shell"],
+                      consequences=comparison["changes"] if comparison else None),
+                 dict(strength=answer["scope"]["evidence_scope"], freshness=answer["freshness"],
+                      open_obligations=answer["obligations"] if answer["result"] == "unknown" else [],
+                      realization=answer["realization"], human_agreement=answer["human_agreement"], execution_authority="none")]
+    details = [ladder_view, worlds, dict(plan=a["provenance"], tuples=a["table"],
+               effects=effect_permissions(r.Record.of(a)), comparison=comparison),
+               dict(bindings=answer["bindings"], obligations=s["obligations"], validation=s["validation"],
+                    certificates=[child["report"] for child in s["children"]],
+                    replay="trusted registry: refund-observation-recovery/1; saved commands are never executed")]
+    projections = [dict(name=name, expanded=flag, summary=summary, details=detail if flag else None)
+                   for name, flag, summary, detail in zip(CARDS, expanded, summaries, details)]
+    text = "\n\n".join(card["name"].capitalize() + "\n" + json.dumps(card["summary"], sort_keys=True, indent=2) +
+            ("\n" + json.dumps(card["details"], sort_keys=True, indent=2) if card["expanded"] else "") for card in projections)
+    return r.Record.of(dict(schema="zal/review-cards/1", semantic_input=s["context"],
+        obligations=s["obligations"], result=answer, cards=projections, text=text,
+        cross_links=dict(source_snapshot=snapshot_record.sha256, adapter=r.digest(a),
+                         change=change.sha256 if change else None), execution_authority="none"))
+
+
+@dataclass(frozen=True)
+class Host:
+    """Trusted host input. Constructing or naming a principal does not authenticate it."""
+    principal: str
+    base_revision: str
+    now: float
+    previous_clock: float
+    revoked: frozenset
+
+    def __post_init__(self):
+        r.require(type(self.revoked) is frozenset, "admission.revoked", "immutable revocation snapshot required")
+
+
+def grant(*, principal, base_revision, classes, effects, issued_at, lifetime, revocation_id,
+          covered_changes=()):
+    r.require(type(lifetime) in (int, float) and math.isfinite(lifetime) and lifetime > 0 and
+              type(issued_at) in (int, float) and math.isfinite(issued_at),
+              "admission.lifetime_or_clock", "finite positive caller-set lifetime and valid issuance clock required")
+    r.require(bool(principal) and bool(base_revision) and bool(revocation_id), "admission.grant", "grant identity required")
+    return r.Record.of(dict(schema="zal/review-grant/1", principal=principal, base_revision=base_revision,
+        classes=sorted(set(classes)), effects=list(effects), issued_at=issued_at, lifetime=lifetime,
+        revocation_id=revocation_id, covered_changes=list(covered_changes), execution_authority="none"))
+
+
+def approval_binding(change, active_grant, principal):
+    return dict(change_sha256=change.sha256, grant_sha256=active_grant.sha256, principal=principal,
+                base_meaning=r.digest(change.wire()["before"]["context"]),
+                candidate_meaning=r.digest(change.wire()["after"]["context"]))
+
+
+def host_review(change, active_grant, host, *, response, review_id):
+    """Called by a trusted host after an actual response; fixtures label their origin."""
+    r.require(type(host) is Host and response in ("approved", "rejected") and bool(review_id),
+              "admission.required_review", "explicit host-bound review response required")
+    return r.Record.of(dict(schema="zal/review-approval/1", binding=approval_binding(change, active_grant, host.principal),
+                           response=response, review_id=review_id, recorded_at=host.now))
+
+
+def stage(change, active_grant, approval, host, *, required_review=True):
+    """Exact conjunctive staging. No effects, adoption, dispatch or renewal."""
+    def refuse(condition, detail):
+        return r.Record.of(dict(status="refused", obligation="admission." + condition,
+                               detail=detail, execution_authority="none"))
+    if active_grant is None:
+        return refuse("missing_grant", "a grant is required")
+    r.require(type(host) is Host, "admission.principal", "host context required")
+    g = active_grant.wire(); c = change.wire(); consequence = c["consequences"]
+    if g["principal"] != host.principal:
+        return refuse("principal", "host principal differs from grant")
+    if g["base_revision"] != host.base_revision or host.base_revision != r.digest(c["before"]["context"]):
+        return refuse("base", "current base differs from grant or reviewed change")
+    clocks = (host.now, host.previous_clock, g["issued_at"], g["lifetime"])
+    if (any(type(t) not in (int, float) or not math.isfinite(t) for t in clocks) or
+        g["lifetime"] <= 0 or not math.isfinite(g["issued_at"] + g["lifetime"]) or
+        host.now < host.previous_clock or host.now < g["issued_at"]):
+        return refuse("lifetime_or_clock", "invalid lifetime, future issuance, or clock rollback")
+    if host.now >= g["issued_at"] + g["lifetime"]:
+        return refuse("expired", "grant lifetime ended")
+    if g["revocation_id"] in host.revoked:
+        return refuse("revoked", "grant has been revoked")
+    if not set(consequence["classes"]) <= CHANGE_CLASSES or not set(consequence["classes"]) <= set(g["classes"]):
+        return refuse("change_subset", "detected change class is not covered")
+    if not {r.encode(e) for e in consequence["effects"]} <= {r.encode(e) for e in g["effects"]}:
+        return refuse("effect_subset", "new recovery effect is not covered")
+    covered = change.sha256 in g["covered_changes"]
+    if required_review and approval is None:
+        return refuse("required_review", "required response remains unanswered")
+    if approval is not None:
+        a = approval.wire()
+        if a["binding"] != approval_binding(change, active_grant, host.principal):
+            return refuse("approval_binding", "approval does not bind this exact change, evidence and grant")
+        if a["response"] != "approved":
+            return refuse("required_review", "review did not approve")
+    elif not covered:
+        return refuse("required_review", "neither exact approval nor explicit grant coverage")
+    # Regenerate detectors as well as obligations; a submitted summary is advisory.
+    before, after, reasked = [r.Record.of(c[key]) for key in ("before", "after", "old_reasked")]
+    contrast = r.Record.of(c["receiver_contrast"]) if c["receiver_contrast"] else None
+    if consequences(before, after, reasked, contrast).wire() != consequence:
+        return refuse("evidence", "consequences differ from regeneration")
+    if not consequence["correspondence"]["available"]:
+        return refuse("evidence", "old question correspondence unresolved")
+    if not current(after) or not current(reasked) or contrast is not None and not current(contrast):
+        return refuse("evidence", "evidence is not current and complete")
+    return r.Record.of(dict(status="staged", obligation="admission.stage", change_sha256=change.sha256,
+                            grant_sha256=active_grant.sha256, execution_authority="none",
+                            atomic_dispatch="requires later runtime enforcer"))
+
+
+def review_batch(pending, *, decisions_per_review):
+    r.require(type(decisions_per_review) is int and decisions_per_review > 0,
+              "admission.review_batch", "positive caller-set decision count required")
+    return r.Record.of(dict(visible=list(pending[:decisions_per_review]), pending=list(pending[decisions_per_review:]),
+                           approval="none; overflow remains pending"))
+
+
+def submit_generated(state, proposal, *, operation="candidate"):
+    """The only model-input path. It cannot call trusted-host admission functions."""
+    if operation in ("adoption", "result", "approval", "grant"):
+        return r.Record.of(dict(status="refused", obligation="ai." + operation, state=state.wire()))
+    r.require(operation == "candidate", "ai.pending", "unknown operation")
+    allowed = {"formula", "assumptions", "explanation", "wording", "interpretations"}
+    forbidden = set(proposal) - allowed
+    if forbidden:
+        target = next((name for name in ("adoption", "result", "approval", "grant") if name in forbidden), "adoption")
+        return r.Record.of(dict(status="refused", obligation="ai." + target, state=state.wire()))
+    choices = proposal.get("interpretations", [])
+    known = {entry['typed'] for entry in ladder.REGISTRY['refund_readings']}
+    if len(set(choices)) > 1 or proposal.get("formula") not in known:
+        return r.Record.of(dict(status="unresolved", obligation="ai.ambiguity", candidate=proposal,
+                               selected_interpretation=None, state=state.wire()))
+    # Candidate formalizations remain inert even when they happen to parse.
+    return r.Record.of(dict(status="pending", obligation="ai.pending", candidate=proposal, state=state.wire(),
+                           authority="none", review="trusted host review or explicit valid grant required"))

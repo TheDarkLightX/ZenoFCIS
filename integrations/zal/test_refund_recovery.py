@@ -14,11 +14,12 @@ import results
 
 def inputs(empty=False):
     source = (recovery.ROOT / "examples/zal-apps/refund/model.zal").read_text()
-    binding = json.loads((recovery.ROOT / "examples/zal-apps/refund/binding.json").read_text())
+    binding_text = (recovery.ROOT / "examples/zal-apps/refund/binding.json").read_text()
+    binding = json.loads(binding_text)
     if empty:
         source = source.replace("initial requested;", "initial draft;")
         binding["model_revision"] = app_effects.parse(source)[-1]
-    return source, json.dumps(binding)
+    return source, json.dumps(binding) if empty else binding_text
 
 
 def mutate(adapter, control):

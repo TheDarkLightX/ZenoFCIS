@@ -7,9 +7,11 @@ Python certificate check, not a kernel proof or native receiver qualification.
 from collections import deque
 import inspect
 import json
+import os
 from pathlib import Path
 import platform
 import sys
+import sysconfig
 import time
 
 import app_effects
@@ -297,19 +299,24 @@ app_effects is the admitted parser; the original model evaluator is its semantic
 def identities():
     """Conservative transitive Python/data identity, supplementing legacy bundles.
 
-All local ZAL/trace-game source and data are bound, including imported helpers
-omitted by the legacy source list. Loaded standard-library modules and the actual
-interpreter executable are bound too. Paths are provenance, never executable input.
+    All local ZAL/trace-game source and data are bound, including imported helpers
+    omitted by the legacy source list. The standard library and interpreter are
+    bound as a fixed set: unrelated harness imports cannot change freshness.
+    Paths are provenance, never executable input.
 """
     local = sorted({p for base in (ROOT / "integrations/zal", ROOT / "tools/trace_game")
                     for p in base.rglob("*") if p.is_file() and p.suffix in (".py", ".json", ".zal", ".txt")})
     dependencies = {str(p.relative_to(ROOT)): result.digest(p.read_bytes()) for p in local}
     standard = {}
-    for module in tuple(sys.modules.values()):
-        path = getattr(module, "__file__", None)
-        if path and (p := Path(path)).is_file() and not p.resolve().is_relative_to(ROOT):
-            standard[str(p.resolve())] = result.digest(p.read_bytes())
-    return dict(local=dependencies, imported_runtime=standard), dict(version=sys.version,
+    for directory, subdirs, files in os.walk(sysconfig.get_path("stdlib")):
+        # This route uses the standard library only. Installed packages and bytecode
+        # caches are not its source dependencies; .py and extension modules are bound.
+        subdirs[:] = sorted(d for d in subdirs if d not in ("site-packages", "dist-packages", "__pycache__"))
+        for name in sorted(files):
+            p = Path(directory) / name
+            if p.suffix in (".py", ".so", ".json"):
+                standard[str(p.resolve())] = result.digest(p.read_bytes())
+    return dict(local=dependencies, standard_library=standard), dict(version=sys.version,
         implementation=platform.python_implementation(), executable_sha256=result.digest(Path(sys.executable).read_bytes()))
 
 
@@ -339,7 +346,9 @@ def scope(adapter):
     a = adapter.wire()
     return dict(description=SCOPE_TEXT, question=a["question"], active_receiver_contract=a["question"]["shell"],
                 original_effect_plan_provenance=json.loads(a["provenance"]["zal-effect-plan.json"]),
-                assumptions=[a["question"]["shell"], "public amount before action; isolated recovery case"],
+                assumptions=[a["question"]["shell"], "public amount before action; isolated recovery case",
+                             "perfect observation reveals the physical outcome" if a["question"]["observer"] == "perfect"
+                             else "the physical outcome is hidden; own actions and responses are observed"],
                 complete_procedure="finite sure safety; bounded service reduced to explicit monitor",
                 evidence_scope="Python adapter certificate validation and independent arena certificate replay; no kernel proof")
 
@@ -349,9 +358,24 @@ def measured_check(model, profile, *, limits, seconds):
     game._limits(**limits)
     game.Budget(limits["max_states"], limits["max_edges"], limits["max_work"], seconds)
     work = dict(compiler=0, solver=0)
+    observed = dict(max_states=0, max_edges=0, solver_seconds=0)
+    solver_started = None
     old_trace = sys.gettrace()
     result.require(old_trace is None, "results.budget_record", "cannot replace an active trace observer")
     def observe(frame, event, arg):
+        nonlocal solver_started
+        if frame.f_code.co_filename == game.__file__:
+            if "keys" in frame.f_locals:
+                observed["max_states"] = max(observed["max_states"], len(frame.f_locals["keys"]))
+            observed["max_edges"] = max(observed["max_edges"], frame.f_locals.get("edge_count", 0))
+        if frame.f_code.co_filename == game.solve.__code__.co_filename:
+            if frame.f_code.co_name == "construct":
+                observed["max_states"] = max(observed["max_states"], len(frame.f_locals.get("nodes", [])))
+                observed["max_edges"] = max(observed["max_edges"], frame.f_locals.get("edge_count", 0))
+            if frame.f_code.co_name == "solve" and event == "call":
+                solver_started = time.perf_counter()
+            if frame.f_code.co_name == "solve" and event == "return" and solver_started is not None:
+                observed["solver_seconds"] = time.perf_counter() - solver_started
         if frame.f_code.co_name == "charge":
             if frame.f_code.co_filename == game.__file__:
                 work["compiler"] = max(work["compiler"], frame.f_locals.get("work", 0))
@@ -364,7 +388,7 @@ def measured_check(model, profile, *, limits, seconds):
         report = game.check(model, profile, **limits, seconds=seconds)
     finally:
         sys.settrace(old_trace)
-    return report, dict(search_work=work, wall_seconds=time.perf_counter()-wall,
+    return report, dict(search_work=work, observed=observed, wall_seconds=time.perf_counter()-wall,
                         cpu_seconds=time.process_time()-cpu, checker_work="not instrumented; independent legacy bounds")
 
 
@@ -382,7 +406,9 @@ def check_children(adapter, out, *, limits, seconds):
         if report["status"] != "UNKNOWN":
             observations.verify(directory, directory / "model.zal", directory / "profile.json")
             replayed = True
-        records.append(dict(amount=case["amount"], report=report, replayed=replayed,
+        (directory / "accounting.json").write_bytes(result.encode(cost))
+        records.append(dict(amount=case["amount"], report=report, replayed=replayed, solver_seconds=seconds,
+                            legacy_receipt=(directory / "result.json").read_text(encoding="ascii"),
                             legacy_sha256=result.digest((directory / "result.json").read_bytes()), accounting=cost))
     return records
 
@@ -398,6 +424,11 @@ def close_parent(adapter, validation, children):
     if v.get("candidate_sha256") != adapter.sha256:
         return result.unknown("invalid or stale evidence", "results.binding", bindings=bound, scope=declared_scope,
                               detail="adapter candidate differs from validation")
+    a = adapter.wire()
+    actual = validate(a["source"], a["binding"], result.Record.of(a["question"]), adapter)
+    if actual != validation:
+        return result.unknown("invalid or stale evidence", "results.binding", bindings=bound,
+                              scope=declared_scope, detail="validation differs from source reconstruction")
     if not v["accepted"]:
         return result.unknown("missing obligation" if v["attempt_status"] == "missing obligation" else "unresolved dependency",
                               v["obligation"], bindings=bound, scope=declared_scope, detail=v)
@@ -411,6 +442,21 @@ def close_parent(adapter, validation, children):
                            obligations=obligations(adapter))
     for case, child in zip(adapter.wire()["cases"], children):
         if child["report"]["status"] == "UNKNOWN":
+            stop = child["report"].get("stop", "")
+            limit = {"observation compilation work bound": "max_work", "solver work bound": "max_work",
+                     "observation compilation state bound": "max_states", "knowledge state bound": "max_states",
+                     "observation compilation edge bound": "max_edges", "knowledge edge bound": "max_edges",
+                     "solver time bound": "solver_seconds"}.get(stop)
+            if limit:
+                accounting = child["accounting"]
+                usage = sum(accounting["search_work"].values()) if limit == "max_work" else accounting["observed"][limit]
+                allowance = child["solver_seconds"] if limit == "solver_seconds" else child["report"]["limits"][limit]
+                budget = result.budget_record(limit_name=limit, allowance=allowance, observed=usage,
+                    unit="seconds" if limit == "solver_seconds" else "work charges" if limit == "max_work" else "states" if limit == "max_states" else "edges",
+                    coverage="compilation or strategy search incomplete: " + stop,
+                    measurement="observed invocation trace; compiler and solver charges recorded separately; whole-run times separate")
+                return result.unknown("budget", "results.budget_record", bindings=bound, scope=declared_scope,
+                                      detail=stop, budget=budget)
             return result.unknown("search incomplete", "observation_game.verify", bindings=bound,
                                   scope=declared_scope, detail=child["report"].get("stop"))
         if not child["replayed"]:
@@ -425,9 +471,13 @@ def close_parent(adapter, validation, children):
     nodes += [dict(obligation=f"observation_game.verify.amount-{child['amount']}", evidence="certificate-checked",
                    checker="arena_check.check", trusted_encoding="observation_game.compile_game",
                    assumptions=[adapter.wire()["question"]["shell"]], receipt_sha256=child["legacy_sha256"]) for child in children]
+    wording = POSITIVE if answer == "holds" else NEGATIVE
+    if not adapter.wire()["question"]["completion"]:
+        wording = "An observation-based strategy keeps the selected instruction's application count at most one within this scenario; completion is not claimed." if answer == "holds" else "No permitted observation-based strategy keeps the selected instruction safe within this scenario."
     return result.make(answer, bindings=bound, scope={**declared_scope,
-                       "answer": POSITIVE if answer == "holds" else NEGATIVE}, nodes=nodes,
-                       obligations=obligations(adapter), payload=dict(kind="strategy" if answer == "holds" else "counterstrategy",
+                       "answer": wording}, nodes=nodes,
+                       obligations=obligations(adapter), legacy=[c["legacy_receipt"].encode("ascii") for c in children],
+                       payload=dict(kind="strategy" if answer == "holds" else "counterstrategy",
                          value=[dict(amount=c["amount"], packet=c["report"]["packet"]) for c in children]))
 
 
@@ -441,6 +491,8 @@ the actual validated model transitions, including both uncertain outcomes.
     a = adapter.wire(); v = validation.wire()
     result.require(v['accepted'] and v['candidate_sha256'] == adapter.sha256,
                    'ladder.examples', 'adapter correspondence open')
+    result.require(validate(a['source'], a['binding'], result.Record.of(a['question']), adapter) == validation,
+                   'ladder.examples', 'adapter validation differs from source reconstruction')
     result.require(policy in a['question']['allowed_actions'], 'ladder.examples', 'policy is not legal')
     traces = []
     for case in a['cases']:
@@ -470,3 +522,57 @@ the actual validated model transitions, including both uncertain outcomes.
         claim='forall i in I: forall e in E: Safe(policy, i, e) and Complete(policy, i, e)',
         evidence='exhaustive fixed-policy traces on the validated adapter; not a kernel proof',
         traces=traces, counterexample=failed, existence_result='unchanged'))
+
+
+def normalize_case(adapter, validation, case_index, raw, *, observed_model=None, observed_profile=None):
+    """Replay one conditional legacy claim, retaining its literal receipt bytes.
+
+Failure classification is based on the named checker boundary. Unclassified
+failures remain process/checker failures, never a semantic refutation.
+"""
+    a = adapter.wire(); case = a['cases'][case_index]
+    report = observations.decode(raw)
+    bound = bindings(adapter, [report])
+    # A child has one source-derived start, not the combined public dispatch claim.
+    bound['claim'] = dict(schema='zal/result-binding/1', sha256=result.digest(dict(question=a['question'], amount=case['amount'])))
+    declared_scope = {**scope(adapter), 'case_amount': case['amount']}
+    expected = (case['model'].encode(), observations.encode(case['profile']))
+    actual = (expected[0] if observed_model is None else observed_model,
+              expected[1] if observed_profile is None else observed_profile)
+    if actual != expected:
+        return result.unknown('invalid or stale evidence', 'results.binding', bindings=bound,
+                              scope=declared_scope, detail='expected model or observer bytes changed', legacy=[raw])
+    model = behavior.parse(case['model'])
+    profile = game.parse_profile(case['profile'], model)
+    try:
+        game.verify(model, profile, report)
+    except ValueError as error:
+        message = str(error)
+        named = {
+            'stale observation subject': ('invalid or stale evidence', 'observation_game.verify'),
+            'observation result scope mismatch': ('invalid or stale evidence', 'observation_game.verify'),
+            'observation verdict mismatch': ('candidate-rejected', 'observation_game.verify'),
+            'winning closure': ('candidate-rejected', 'arena_check.safety'),
+            'losing rank decrease': ('candidate-rejected', 'arena_check.safety'),
+        }
+        attempt, obligation = named.get(message, ('process or checker failure', 'observation_game.verify'))
+        return result.unknown(attempt, obligation, bindings=bound, scope=declared_scope, detail=message, legacy=[raw])
+    closed = (validation is not None and validation.wire().get('accepted') and
+              validation == validate(a['source'], a['binding'], result.Record.of(a['question']), adapter))
+    node = dict(obligation='observation_game.verify', evidence='certificate-checked', checker='arena_check.check',
+                trusted_encoding='observation_game.compile_game and independently validated refund adapter',
+                assumptions=declared_scope['assumptions'])
+    return result.normalize_legacy(raw, route=THEORY, replayed=True, premise_closed=closed,
+                                   bindings=bound, scope=declared_scope, nodes=[node])
+
+
+def request_route(adapter, request):
+    """The fixed v1 route admits only its explicit finite recovery scenario."""
+    result.require(type(request) is dict and type(request.get('question')) is str,
+                   'results.route', 'a question request is required')
+    if request == dict(question='unrestricted eventual delivery', retries='unrestricted', horizon=None):
+        return result.make('unsupported', bindings=bindings(adapter, []), scope=scope(adapter),
+                           reason='outside every admitted cell')
+    if request == dict(question='refund instruction recovery', horizon=HORIZON):
+        return result.Record.of(dict(status='admitted', route=THEORY, question=adapter.wire()['question']))
+    return result.make('unsupported', bindings=bindings(adapter, []), scope=scope(adapter), reason='not implemented')

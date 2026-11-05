@@ -54,6 +54,9 @@ class Record:
     """Owned canonical bytes prevent input and output aliases from changing meaning."""
     raw: bytes
 
+    def __post_init__(self):
+        require(type(self.raw) is bytes, "results.binding", "immutable owned bytes required")
+
     @classmethod
     def of(cls, value):
         return cls(encode(value))
@@ -109,6 +112,10 @@ def make(result, *, bindings, scope, nodes=(), obligations=(), attempt=None,
         require(reason in UNSUPPORTED and attempt is None, "results.route", "unsupported reason")
     else:
         require(attempt is None and reason is None, "results.attempt", "settled result has no failed attempt")
+    if result in ("holds", "holds-vacuously", "refuted"):
+        require(not any(node.get("open_premises") for node in nodes) and
+                not any(obligation.get("status") == "open" for obligation in obligations),
+                "results.premise_closure", "an open premise prevents a settled result")
     require(result != "holds-vacuously" or bool(vacuity), "results.vacuity", "query-specific emptiness evidence required")
     require(attempt != "budget" or budget is not None, "results.budget_record", "budget stop needs measured usage")
     require(payload is None or set(payload) == {"kind", "value"} and payload["kind"] in PAYLOADS,
