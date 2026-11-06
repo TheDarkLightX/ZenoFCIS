@@ -145,7 +145,56 @@ def controls_b33(snapshots, change, out, packet):
     return rows
 
 
-GROUPS={'B3-1':controls_b31,'B3-2':controls_b32,'B3-3':controls_b33}
+def controls_b34(snapshots, change, out, packet):
+    rows=[]; a=snapshots['candidate-D'].wire()['adapter']; q=r.Record.of(a['question'])
+    for label in ('both-collide','channel-collision','field-collision','channels-swapped','fields-swapped',
+                  'payload-type-alias','extra-field','missing-field'):
+        data=copy.deepcopy(a); plan=json.loads(data['provenance']['zal-effect-plan.json'])
+        payment,audit=plan['channels']['payment'],plan['channels']['audit']
+        if label in ('both-collide','channel-collision'): payment['id']=audit['id']
+        if label in ('both-collide','field-collision'): payment['payload'][0]['field']=audit['payload'][0]['field']
+        elif label=='channels-swapped': payment['id'],audit['id']=audit['id'],payment['id']
+        elif label=='fields-swapped': payment['payload'][0]['field'],audit['payload'][0]['field']=audit['payload'][0]['field'],payment['payload'][0]['field']
+        elif label=='payload-type-alias': audit['payload'][0]['low']=False
+        elif label=='extra-field': payment['payload'][0]['unregistered']='field'
+        elif label=='missing-field': payment['payload'][0].pop('field')
+        data['provenance']['zal-effect-plan.json']=json.dumps(plan,indent=2)+'\n'
+        mapping=json.loads(data['provenance']['zal-source-map.json'])
+        mapping['effect_plan_sha256']=r.digest(data['provenance']['zal-effect-plan.json'].encode())
+        data['provenance']['zal-source-map.json']=json.dumps(mapping,indent=2)+'\n'
+        candidate=r.Record.of(data)
+        with patch.object(recovery.app_effects,'lower',side_effect=AssertionError('validator called lower')):
+            validation=recovery.validate(data['source'],data['binding'],q,candidate).wire()
+        rows.append(row('B34-'+label,EMISSION,{k:validation[k] for k in EMISSION}))
+        (out/('B34-'+label+'.json')).write_bytes(candidate.raw)
+    # A valid non-first witness is accepted after independent complete input
+    # decoding. Regenerate its byte hash without using the submitted source map
+    # or authority table as the semantic reference.
+    for label in ('genuine','alternate-witness'):
+        data=copy.deepcopy(a)
+        if label=='alternate-witness':
+            plan=json.loads(data['provenance']['zal-effect-plan.json'])
+            model,_,_,_,_,_=recovery.app_effects.parse(data['source'])
+            domain=recovery.witness_domain(model,json.loads(data['binding']),data['table'])
+            witness=plan['rules'][0]['witness']
+            encoded,source_row=next((key,value) for key,value in reversed(list(domain.items()))
+                if value['result']['rule']==plan['rules'][0]['rule'] and value['emitted'] and
+                ' '.join(map(str,key))!=witness['input'])
+            witness.update(input=' '.join(map(str,encoded)),deliveries=source_row['emitted'])
+            data['provenance']['zal-effect-plan.json']=json.dumps(plan,indent=2)+'\n'
+            mapping=json.loads(data['provenance']['zal-source-map.json'])
+            mapping['effect_plan_sha256']=r.digest(data['provenance']['zal-effect-plan.json'].encode())
+            mapping['states']={};mapping['events']={}
+            data['provenance']['zal-source-map.json']=json.dumps(mapping,indent=2)+'\n'
+        with patch.object(recovery.app_effects,'lower',side_effect=AssertionError('validator called lower')):
+            validation=recovery.validate(data['source'],data['binding'],q,r.Record.of(data)).wire()
+        rows.append(row('B34-'+label+'-positive',dict(accepted=True,obligation='adapter.validate'),
+            {k:validation[k] for k in ('accepted','obligation')}))
+        (out/('B34-'+label+'-positive.json')).write_bytes(r.encode(data))
+    return rows
+
+
+GROUPS={'B3-1':controls_b31,'B3-2':controls_b32,'B3-3':controls_b33,'B3-4':controls_b34}
 
 
 def run(snapshots, change, out, packet, groups=None):

@@ -52,6 +52,38 @@ WITNESS_STATE_FIRST = 150
 WITNESS_EVENT_FIRST = 120
 WITNESS_FACT_FIRST = 160
 WITNESS_INPUT_FIRST = 164
+# Versioned app-effects/1 schema allocation (app_effects.lower, lines 121-134).
+# Channels and payload schemas occupy disjoint ranges; payload integer types and
+# fields use successive pairs of global u16 IDs. These are format definitions.
+EFFECT_CHANNEL_FIRST = 600
+EFFECT_PAYLOAD_FIRST = 700
+EFFECT_VALUE_FIRST = 1000
+EFFECT_FIELD_STRIDE = 2
+SCHEMA_ID_STOP = 2**16
+
+
+def effect_channel_associations(channels, labels):
+    """Independent allocation from parsed declarations; no generated oracle."""
+    result.require(len(channels) <= EFFECT_PAYLOAD_FIRST-EFFECT_CHANNEL_FIRST,
+                   'adapter.emission', 'channel allocation overlaps payload schema range')
+    expected = {}
+    allocated = []
+    next_id = EFFECT_VALUE_FIRST
+    for index, name in enumerate(sorted(channels)):
+        channel = channels[name]
+        channel_id, payload_id = EFFECT_CHANNEL_FIRST+index, EFFECT_PAYLOAD_FIRST+index
+        allocated.extend((channel_id, payload_id))
+        payload = []
+        for field, low, high in channel['fields']:
+            field_id = next_id+1
+            allocated.extend((next_id, field_id))
+            next_id += EFFECT_FIELD_STRIDE
+            payload.append(dict(**labels[name]['fields'][field], name=field, field=field_id, low=low, high=high))
+        expected[name] = dict(destination=channel['destination'], fields=labels[name]['fields'],
+                              label=labels[name]['label'], id=channel_id, payload=payload)
+    result.require(len(set(allocated)) == len(allocated) and all(0 <= n < SCHEMA_ID_STOP for n in allocated),
+                   'adapter.emission', 'effect schema IDs overlap or exceed the declared u16 format')
+    return expected
 
 
 def witness_domain(model, binding, reference):
@@ -257,17 +289,9 @@ app_effects is the admitted parser; the original model evaluator is its semantic
             plan['source_sha256'] != result.digest(source.encode()) or plan['authority'] != 'none'):
             return reject('adapter.emission', 'effect plan source or format differs')
         labels = json.loads(binding_text)['ui']['channels']
-        if set(plan['channels']) != set(channels):
-            return reject('adapter.emission', 'effect plan channel coverage differs')
-        for name, channel in channels.items():
-            shown = plan['channels'][name]
-            payload = [{**labels[name]['fields'][field], 'name': field, 'low': lo, 'high': hi}
-                       for field, lo, hi in channel['fields']]
-            actual_payload = [{key: value for key, value in field.items() if key != 'field'}
-                              for field in shown['payload']]
-            if (shown['destination'] != channel['destination'] or shown['label'] != labels[name]['label'] or
-                shown['fields'] != labels[name]['fields'] or actual_payload != payload):
-                return reject('adapter.emission', 'effect plan channel, destination or payload differs')
+        associations = effect_channel_associations(channels, labels)
+        if result.encode(plan['channels']) != result.encode(associations):
+            return reject('adapter.emission', 'effect plan channel and payload-field association differs')
         expected_rules = []
         for rule in model.rules:
             if rule.id not in sends:
@@ -277,8 +301,8 @@ app_effects is the admitted parser; the original model evaluator is its semantic
                             for ordinal, (channel, terms, key) in enumerate(sends[rule.id])]
             expected_rules.append(dict(rule=rule.id, state=rule.source, event=rule.event,
                                        guard=rule.guard.render(True), sends=source_sends))
-        if [{key: value for key, value in rule.items() if key != 'witness'}
-            for rule in plan['rules']] != expected_rules:
+        if result.encode([{key: value for key, value in rule.items() if key != 'witness'}
+            for rule in plan['rules']]) != result.encode(expected_rules):
             return reject('adapter.emission', 'effect plan ordered sends differ from parsed source')
         admissible = [row for row in reference if all(behavior2.holds(formula,
             behavior2._Step(row['input'][0], dict(row['input'][1]), None, {}))
