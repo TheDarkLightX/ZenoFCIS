@@ -311,12 +311,21 @@ def checked_change(change, displayed=None):
     is consumed first; only a regenerated, exactly matching change is projected.
     """
     c = change.wire()
-    subject = displayed.wire() if displayed is not None else c['after']
+    candidates = ([displayed.wire()] if displayed is not None else
+                  [c.get('after'), c.get('before')] if type(c) is dict else [])
+    subject = next((s for s in candidates if type(s) is dict and type(s.get('adapter')) is dict), None)
 
     def invalid(detail):
-        adapter = r.Record.of(subject['adapter'])
+        bound = r.bind({key: None for key in r.BINDINGS})
+        scope = dict(description='unestablished comparison subject', assumptions=[])
+        try:
+            if subject is not None:
+                adapter = r.Record.of(subject['adapter'])
+                bound, scope = recovery.bindings(adapter, []), recovery.scope(adapter)
+        except (ValueError, KeyError, TypeError, AttributeError, IndexError):
+            pass  # No established source subject; retain explicit unbound identities.
         return None, r.unknown('invalid or stale evidence', 'results.binding',
-            bindings=recovery.bindings(adapter, []), scope=recovery.scope(adapter), detail=detail)
+            bindings=bound, scope=scope, detail=detail)
 
     try:
         if displayed is not None and r.Record.of(c['after']) != displayed:
@@ -484,9 +493,13 @@ def stage(change, active_grant, approval, host, *, required_review=True):
     if active_grant is None:
         return refuse("missing_grant", "a grant is required")
     r.require(type(host) is Host, "admission.principal", "host context required")
-    g = active_grant.wire(); c = change.wire(); consequence = c["consequences"]
+    g = active_grant.wire()
     if g["principal"] != host.principal:
         return refuse("principal", "host principal differs from grant")
+    consequence, failure = checked_change(change)
+    if failure is not None:
+        return refuse("evidence", failure.wire()['obligations'][0]['detail'])
+    c = change.wire()
     if g["base_revision"] != host.base_revision or host.base_revision != r.digest(c["before"]["context"]):
         return refuse("base", "current base differs from grant or reviewed change")
     clocks = (host.now, host.previous_clock, g["issued_at"], g["lifetime"])
@@ -513,9 +526,6 @@ def stage(change, active_grant, approval, host, *, required_review=True):
             return refuse("required_review", "review did not approve")
     elif not covered:
         return refuse("required_review", "neither exact approval nor explicit grant coverage")
-    _, failure = checked_change(change)
-    if failure is not None:
-        return refuse("evidence", failure.wire()['obligations'][0]['detail'])
     return r.Record.of(dict(status="staged", obligation="admission.stage", change_sha256=change.sha256,
                             grant_sha256=active_grant.sha256, execution_authority="none",
                             atomic_dispatch="requires later runtime enforcer"))

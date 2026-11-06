@@ -11,7 +11,7 @@ import results as r
 import refund_recovery as recovery
 import review_workspace as workspace
 from check_review_corpus import INVALID, EMISSION, answer, load, staged
-from test_review_workspace import build_snapshots, retry_change
+from test_review_workspace import build_snapshots, retry_change, admission_fixture
 
 
 def row(name, expected, observed):
@@ -54,6 +54,20 @@ def controls_b31(snapshots, change, out, packet):
         display=workspace.cards(snap,expanded=(False,)*len(workspace.CARDS),change=c).wire()
         rows.append(row('B31-'+name+'-positive',dict(result='holds',freshness='current',stage=dict(status='staged',obligation='admission.stage')),
             dict(result=display['result']['result'],freshness=display['cards'][3]['summary']['freshness'],stage=staged(workspace,c))))
+    host,grant,approval=admission_fixture(change)
+    for label in ('missing-before','missing-after','missing-contrast','before-array','after-null','change-array'):
+        data=change.wire()
+        if label=='missing-before': data.pop('before')
+        elif label=='missing-after': data.pop('after')
+        elif label=='missing-contrast': data.pop('receiver_contrast')
+        elif label=='before-array': data['before']=[]
+        elif label=='after-null': data['after']=None
+        else: data=[]
+        c=r.Record.of(data)
+        display=workspace.cards(good,expanded=(False,)*len(workspace.CARDS),change=c).wire()
+        stage=workspace.stage(c,grant,approval,host).wire()
+        rows.append(row('B31-envelope-'+label,dict(cards=INVALID,stage=dict(status='refused',obligation='admission.evidence')),
+            dict(cards=answer(display['result']),stage={k:stage[k] for k in ('status','obligation')})))
     return rows
 
 

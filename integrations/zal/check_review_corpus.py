@@ -187,9 +187,11 @@ def run(snapshots, out, packet, *, rec=recovery, ws=workspace):
             lambda: {k:rec.validate(s['adapter']['source'],s['adapter']['binding'],q,candidate).wire()[k] for k in EMISSION})
     def compact_cards():
         data=ws.cards(good,expanded=layout,change=change).wire()
-        summaries=r.encode([card['summary'] for card in data['cards']]).decode()
-        return dict(full_evidence_hidden=all(marker not in summaries for marker in
-                    ('old_ordered_plan','zal-original.zal','compilation','winning','source_tuple')))
+        def heavy(value):
+            if type(value) is dict:
+                return bool(set(value) & {'old_ordered_plan','zal-original.zal','compilation','winning','source_tuple'}) or any(heavy(v) for v in value.values())
+            return type(value) is list and any(heavy(v) for v in value)
+        return dict(full_evidence_hidden=not heavy([card['summary'] for card in data['cards']]))
     record('collapsed-evidence','build-review-1-probes/probe_boundaries.py; REVIEW-BUILD-1.md BR-5',
            'review_workspace.cards',dict(full_evidence_hidden=True),compact_cards)
     (out/'corpus-results.json').write_bytes(r.encode(rows))

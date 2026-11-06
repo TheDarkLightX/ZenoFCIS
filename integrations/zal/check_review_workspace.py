@@ -504,14 +504,35 @@ def main():
     from check_review_repairs2 import run as run_repairs2, GROUPS as ROUND2_GROUPS
     repair2_out = out / 'repairs2'; repair2_out.mkdir()
     repairs2 = run_repairs2(replay.snapshots, replay.change, repair2_out, packet)
+    # The complete historical defect corpus is the third appended replay section.
+    from check_review_corpus import run as run_corpus
+    corpus_out = out / 'corpus'; corpus_out.mkdir()
+    corpus = run_corpus(replay.snapshots, corpus_out, packet)
+    corpus_registration = json.loads((packet/'REGRESSION-CORPUS.json').read_text())
+    for path, digest in corpus_registration['retained_reproducers'].items():
+        require(r.digest((packet/path).read_bytes()) == digest, 'historical reproducer changed: '+path)
+    require(r.encode([{key: row[key] for key in ('id','expected')} for row in corpus]) ==
+            r.encode([{key: row[key] for key in ('id','expected')} for row in corpus_registration['controls']]),
+            'historical corpus inventory or registered outcome changed')
+    from check_review_repairs3 import run as run_repairs3, GROUPS as ROUND3_GROUPS
+    repair3_out = out / 'repairs3'; repair3_out.mkdir()
+    repairs3 = run_repairs3(replay.snapshots, replay.change, repair3_out, packet)
     registered_repairs = [row for section in replay.manifest['appended_sections'] for row in section['controls']]
-    require(r.encode([{key: row[key] for key in ('id', 'expected')} for row in repairs+repairs2]) == r.encode(registered_repairs),
+    require(r.encode([{key: row[key] for key in ('id', 'expected')} for row in repairs+repairs2+corpus+repairs3]) == r.encode(registered_repairs),
             'appended repair control inventory or expected outcome differs')
+    previous = json.loads((packet/'reviews/CONTROL-MANIFEST-5c6c6dd2.json').read_text())
+    require(r.encode(replay.manifest['controls']) == r.encode(previous['controls']) and
+            r.encode(replay.manifest['appended_sections'][:len(previous['appended_sections'])]) == r.encode(previous['appended_sections']),
+            'a previous control or appended section changed')
+    from check_review_repairs import GROUPS as ROUND1_GROUPS
     repair_gates = {section['finding']: all(row['matched'] for row in repairs
                     if row['id'] in {control['id'] for control in section['controls']})
-                    for section in replay.manifest['appended_sections'] if section['controls'] and section['finding'] != 'repair round 2'}
+                    for section in replay.manifest['appended_sections'] if section['finding'] in ROUND1_GROUPS}
     repair2_gates = {name: all(row['matched'] for row in repairs2 if row['id'].startswith(name.replace('-', '')+'-'))
                      for name in ROUND2_GROUPS}
+    repair3_gates = {name: all(row['matched'] for row in repairs3 if row['id'].startswith(name.replace('-', '')+'-'))
+                     for name in ROUND3_GROUPS}
+    corpus_passed = all(row['matched'] for row in corpus)
     groups = {
         'G1': ['A0', 'L1', 'L2', 'L3', 'T3', 'T4'],
         'G-ADAPT': ['A' + str(i) for i in range(9)],
@@ -530,6 +551,9 @@ def main():
                    repair_matched=sum(row['matched'] for row in repairs),
                    repair_round_2_gates=repair2_gates, repair_round_2_controls=len(repairs2),
                    repair_round_2_matched=sum(row['matched'] for row in repairs2),
+                   corpus_controls=len(corpus), corpus_matched=sum(row['matched'] for row in corpus),
+                   corpus_passed=corpus_passed, repair_round_3_gates=repair3_gates,
+                   repair_round_3_controls=len(repairs3), repair_round_3_matched=sum(row['matched'] for row in repairs3),
                    matched=len(matched), registered_controls=len(rows), machine=platform.node(),
                    wall_seconds=time.perf_counter()-wall, cpu_seconds=time.process_time()-cpu,
                    human_sessions=0, scope='registered finite refund model and mechanical controls; no kernel or settlement proof')
@@ -542,11 +566,15 @@ def main():
     lines += [name + ': ' + ('PASS' if passed else 'FAIL') for name, passed in repair_gates.items()]
     lines += [f"Repair round 2 controls: {sum(row['matched'] for row in repairs2)}/{len(repairs2)} matched"]
     lines += [name + ': ' + ('PASS' if passed else 'FAIL') for name, passed in repair2_gates.items()]
+    lines += [f"Regression corpus: {sum(row['matched'] for row in corpus)}/{len(corpus)} matched"]
+    lines += [f"Repair round 3 controls: {sum(row['matched'] for row in repairs3)}/{len(repairs3)} matched"]
+    lines += [name + ': ' + ('PASS' if passed else 'FAIL') for name, passed in repair3_gates.items()]
     lines += ['Practice: deferred by owner; human sessions 0']
     text = '\n'.join(lines) + '\n'
     (out / 'expected-output.txt').write_text(text)
     print(text, end='')
-    return 0 if all(gates.values()) and all(repair_gates.values()) and all(repair2_gates.values()) else 1
+    return 0 if (all(gates.values()) and all(repair_gates.values()) and all(repair2_gates.values()) and
+                 corpus_passed and all(repair3_gates.values())) else 1
 
 
 if __name__ == '__main__':
