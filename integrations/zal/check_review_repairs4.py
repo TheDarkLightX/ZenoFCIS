@@ -59,7 +59,32 @@ def controls_b41(snapshots, change, out, packet):
     return rows
 
 
-GROUPS={'B4-1':controls_b41}
+def controls_b42(snapshots, change, out, packet):
+    rows=[]; base,good,negative=[snapshots[k] for k in ('base-D','candidate-D','candidate-N')]
+    for label in ('explicit-null','missing-argument','matching'):
+        expected=dict(result='holds', premises_visible=True, old_visible=True,
+            comparison_obligations=[] if label=='matching' else ['comparison.receiver_contrast'],
+            stage=dict(status='staged' if label=='matching' else 'refused',
+                       obligation='admission.stage' if label=='matching' else 'admission.evidence'))
+        def observe(label=label):
+            c=(workspace.review_change(base,good,good) if label=='missing-argument' else
+               workspace.review_change(base,good,good,negative if label=='matching' else None))
+            display=workspace.cards(good,expanded=(False,)*len(workspace.CARDS),change=c).wire()
+            (out/('B42-'+label+'.json')).write_bytes(r.encode(dict(change=c.wire(),cards=display)))
+            return dict(result=display['result']['result'],
+                premises_visible=display['cards'][0]['summary']['critical_assumptions']==good.wire()['answer']['scope']['assumptions'],
+                old_visible=display['cards'][0]['summary']['old_claim']['result']['result']=='refuted',
+                comparison_obligations=[o['name'] for o in display['cards'][3]['summary']['comparison_obligations']],
+                stage=staged(workspace,c))
+        rows.append(row('B42-'+label,expected,observe))
+    c=workspace.review_change(negative,snapshots['safety-N'],negative,None)
+    rows.append(row('B42-null-other-review',dict(display='holds',open=[],stage=dict(status='staged',obligation='admission.stage')),
+        lambda:dict(display=workspace.cards(snapshots['safety-N'],expanded=(False,)*len(workspace.CARDS),change=c).wire()['result']['result'],
+            open=c.wire()['consequences']['open_obligations'],stage=staged(workspace,c))))
+    return rows
+
+
+GROUPS={'B4-1':controls_b41,'B4-2':controls_b42}
 
 
 def run(snapshots, change, out, packet, groups=None):

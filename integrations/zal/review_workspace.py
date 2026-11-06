@@ -243,6 +243,17 @@ def contrast_summary(answer):
                 critical_assumptions=answer['scope']['assumptions'])
 
 
+def comparison_obligations(before, after, receiver_contrast):
+    """The registered stop-to-retry review requires both receiver branches."""
+    old, new = before.wire()['adapter']['question'], after.wire()['adapter']['question']
+    retry_review = (old['allowed_actions'] == ['stop'] and
+                    new['allowed_actions'] == ['retry', 'stop'] and new['completion'])
+    if retry_review and receiver_contrast is None:
+        return [dict(name='comparison.receiver_contrast', status='open',
+                     detail='registered retry review requires matching opposing-receiver evidence')]
+    return []
+
+
 def consequences(before, after, old_reasked, receiver_contrast=None):
     old, new = before.wire(), after.wire()
     old_a, new_a = old["adapter"], new["adapter"]
@@ -289,6 +300,7 @@ def consequences(before, after, old_reasked, receiver_contrast=None):
     if invalidated.wire().get("status") != "unchanged":
         classes.append("invalid evidence")
     return r.Record.of(dict(schema="zal/review-consequences/1", classes=sorted(set(classes)), changes=changes,
+        open_obligations=comparison_obligations(before, after, receiver_contrast),
         old_claim=dict(formula=old_q["formula"], result=outcome_summary(old["answer"]),
                        observer=old_q["observer"], assumptions=old_q["shell"]),
         old_reasked=old_reasked.wire()["answer"], correspondence=mapping,
@@ -428,6 +440,7 @@ def cards(snapshot_record, *, expanded, change=None, generated_explanation=None)
                       attempt_status=answer['attempt_status'], reason=answer['reason'],
                       open_obligations=[dict(name=row['name'], status=row.get('status'))
                                         for row in answer['obligations']] if answer['result'] == 'unknown' else [],
+                      comparison_obligations=comparison['open_obligations'] if comparison else [],
                       realization=answer['realization'], human_agreement=answer['human_agreement'], execution_authority='none')]
     details = [dict(ladder=ladder_view, question=q, old_new_comparison=comparison), worlds,
                dict(plan=a['provenance'], tuples=a['table'], effects=effect_permissions(r.Record.of(a)), comparison=comparison),
@@ -499,6 +512,8 @@ def stage(change, active_grant, approval, host, *, required_review=True):
     consequence, failure = checked_change(change)
     if failure is not None:
         return refuse("evidence", failure.wire()['obligations'][0]['detail'])
+    if consequence['open_obligations']:
+        return refuse('evidence', consequence['open_obligations'])
     c = change.wire()
     if g["base_revision"] != host.base_revision or host.base_revision != r.digest(c["before"]["context"]):
         return refuse("base", "current base differs from grant or reviewed change")
