@@ -75,11 +75,13 @@ def run(snapshots, change, out, packet):
                     cards=cards['result']['result'],stale_cards=stale_cards['result']['result'],
                     receipt_preserved=saved['children'][0]['legacy_receipt']==children[0]['legacy_receipt'] and
                         parent['legacy_receipts'][0]['sha256']==children[0]['legacy_sha256'],
-                    details=all(card['details'] is not None for card in cards['cards']),stage=staged(workspace,contrast))
+                    failure_cards=len(cards['cards'])==len(workspace.CARDS) and all(
+                        card['summary']['result']=='unknown' and card['details'] is None for card in cards['cards']) and
+                        'invalid or stale evidence' in cards['text'],stage=staged(workspace,contrast))
             expected=dict(parent=dict(result='unknown',attempt_status='invalid or stale evidence',reason='search incomplete'),
                 obligation='results.binding',case=dict(result='unknown',attempt_status='invalid or stale evidence',reason='search incomplete'),
                 case_obligation='results.binding',snapshot='unknown',current=False,stale_current=False,cards='unknown',stale_cards='unknown',
-                receipt_preserved=True,details=True,stage=dict(status='refused',obligation='admission.evidence'))
+                receipt_preserved=True,failure_cards=True,stage=dict(status='refused',obligation='admission.evidence'))
             rows.append(row('B62-'+'-'.join(path)+'-'+label,expected,observe))
     for label,value in (('zero',0),('finite',0.5),('route-maximum',recovery.SOLVER_SECONDS)):
         edited=copy.deepcopy(children);edited[0]['solver_seconds']=value
