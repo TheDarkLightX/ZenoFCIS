@@ -8,6 +8,12 @@ from dataclasses import dataclass
 import hashlib
 import json
 import math
+import sys
+
+# Outside definition: largest finite IEEE-754 binary64 value. The shared budget
+# record requires finite numeric metadata; integer counts use the same magnitude
+# range without conversion, and additionally require an integer representation.
+MAX_FINITE_REAL = sys.float_info.max
 
 SCHEMA = "zal/result/1"
 RESULTS = ("holds", "holds-vacuously", "refuted", "unknown", "unsupported")
@@ -49,6 +55,24 @@ def require(ok, obligation, message):
         raise Refusal(obligation, message)
 
 
+def number(value, *, minimum=0, maximum=None, integer=False):
+    """Admit exact JSON numbers, checking integer bounds without coercion.
+
+    Booleans are not numbers here. Only floats reach isfinite; arbitrary-sized
+    integers can never overflow a hidden conversion in math.isfinite.
+    """
+    if type(value) not in ((int,) if integer else (int, float)):
+        return False
+    if minimum is not None and value < minimum:
+        return False
+    upper = maximum if maximum is not None else MAX_FINITE_REAL
+    if value > upper:
+        return False
+    if not integer and value < -MAX_FINITE_REAL:
+        return False
+    return type(value) is int or math.isfinite(value)
+
+
 @dataclass(frozen=True)
 class Record:
     """Owned canonical bytes prevent input and output aliases from changing meaning."""
@@ -83,9 +107,9 @@ def reason_for(attempt):
 
 def budget_record(*, limit_name, allowance, observed, unit, coverage, measurement):
     """Search work, checker work and whole-run times are distinct measurements."""
-    require(type(allowance) in (int, float) and math.isfinite(allowance) and allowance >= 0,
+    require(number(allowance),
             "results.budget_record", "invalid allowance")
-    require(type(observed) in (int, float) and math.isfinite(observed) and observed >= 0,
+    require(number(observed),
             "results.budget_record", "observed usage required")
     require(all(type(s) is str and s for s in (limit_name, unit, coverage, measurement)),
             "results.budget_record", "name, unit, incomplete coverage and measurement required")

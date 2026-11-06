@@ -36,6 +36,47 @@ def fields(value, path=()):
             yield from fields(item,path+(index,))
 
 
+# Boundary representatives are semantic input classes, not search limits.
+# 10**309 is beyond finite binary64; both Boolean values are distinct JSON types.
+BOUNDARIES=(('huge',10**309),('huge-negative',-(10**309)),('negative',-1),
+            ('fractional',0.5),('true',True),('false',False),('non-number','not a number'))
+JSON_PATH='@json'
+
+
+def deep_fields(value,path=()):
+    """Include numeric list positions and retained, serialized JSON artifacts."""
+    if type(value) is dict:
+        for key in sorted(value):
+            child=value[key];nested=path+(key,)
+            yield nested,child
+            yield from deep_fields(child,nested)
+    elif type(value) is list:
+        for index,child in enumerate(value):
+            nested=path+(index,)
+            yield nested,child
+            yield from deep_fields(child,nested)
+    elif type(value) is str and path and type(path[-1]) is str and (
+        path[-1].endswith('.json') or path[-1]=='legacy_receipt'):
+        try: decoded=json.loads(value)
+        except ValueError:return
+        yield from deep_fields(decoded,path+(JSON_PATH,))
+
+
+def mutation_inventory(name,value):
+    # The protected inventory remains the exact prefix, in its original order.
+    entries=[('DIFF',path,item,kind,None) for path,item in fields(value) for kind in KINDS]
+    entries += [('EMBED',path,item,kind,None) for path,item in deep_fields(value)
+                if JSON_PATH in path and type(path[-1]) is str for kind in KINDS]
+    entries += [('BOUNDARY',path,item,'boundary-'+label,replacement)
+                for path,item in deep_fields(value) if type(item) in (int,float)
+                for label,replacement in BOUNDARIES]
+    return entries
+
+
+def mutation_id(name,prefix,path,kind):
+    return prefix+'-'+name+'/'+path_name(path)+'/'+kind
+
+
 def path_name(path):
     return '/'.join(str(p) for p in path)
 
@@ -43,6 +84,19 @@ def path_name(path):
 def mutate(value,path,kind,replacement):
     # Envelopes contain JSON data only. Decoding canonical bytes gives a fresh
     # owned tree without deepcopy's per-object dispatch across the large change.
+    if JSON_PATH in path:
+        tree=json.loads(value) if type(value) is bytes else json.loads(r.encode(value))
+        def edit(node,parts):
+            part=parts[0]
+            if part==JSON_PATH:
+                inner=edit(json.loads(node),parts[1:])
+                return json.dumps(inner,indent=2)+'\n'
+            if len(parts)==1:
+                if kind=='delete':node.pop(part,None) if type(node) is dict else node.pop(part)
+                else:node[part]=copy.deepcopy(replacement)
+            else:node[part]=edit(node[part],parts[1:])
+            return node
+        return edit(tree,path)
     value=json.loads(value) if type(value) is bytes else json.loads(r.encode(value)); parent=value
     try:
         for part in path[:-1]: parent=parent[part]
@@ -347,15 +401,16 @@ def differential(snapshots,out,packet,selected=None,mutant_range=None):
                 baseline_result=consume(name,copy.deepcopy(value),rec,ws,base,(),change)
                 assert baseline_result['accepted'], ('invalid baseline',name,rec.__name__,baseline_result)
             stream=(out/('differential-'+name+'.jsonl')).open('x',buffering=1)
-            inventory=list(fields(now[name]));counts[name]=dict(fields=len(inventory),mutation_kinds=len(KINDS),mutants=len(inventory)*len(KINDS))
+            inventory=mutation_inventory(name,now[name]);counts[name]=dict(fields=len(list(fields(now[name]))),mutation_kinds=len(KINDS),mutants=len(inventory),boundary_mutants=sum(e[0]=='BOUNDARY' for e in inventory),embedded_mutants=sum(e[0]=='EMBED' for e in inventory))
             now_raw,old_raw=r.encode(now[name]),r.encode(old[name])
             start,stop=mutant_range or (0,counts[name]['mutants'])
             assert 0<=start<stop<=counts[name]['mutants'], 'invalid mutant range'
             print('Sweep '+name+': '+str(counts[name]),flush=True)
-            for index,(path,value,kind) in enumerate((path,value,kind) for path,value in inventory for kind in KINDS):
+            for index,(prefix,path,value,kind,boundary) in enumerate(inventory):
                 if not start<=index<stop:continue
-                replacement,available=(None,True) if kind=='delete' else alternative(path,value,kind,pool)
+                replacement,available=((boundary,True) if prefix=='BOUNDARY' else (None,True) if kind=='delete' else alternative(path,value,kind,pool))
                 label=name+'/'+path_name(path)+'/'+kind
+                identity=mutation_id(name,prefix,path,kind)
                 expected=dict(no_unregistered_acceptance=True)
                 current=consume(name,mutate(now_raw,path,kind,replacement),recovery,workspace,snapshots,path,now_change,now_stage)
                 historical_value=consume(name,mutate(old_raw,path,kind,replacement),original_rec,original_ws,original,path,old_change,old_stage)
@@ -366,7 +421,7 @@ def differential(snapshots,out,packet,selected=None,mutant_range=None):
                 if regression:regressions.append(label)
                 if current['accepted'] and historical_value['accepted']:accepted.append(label)
                 if kind=='same-type' and not available:singletons.append(label)
-                rows.append(dict(id='DIFF-'+label,expected=expected,inventory_index=index,
+                rows.append(dict(id=identity,expected=expected,inventory_index=index,inventory_kind=prefix,
                     observed=dict(no_unregistered_acceptance=not regression or exception is not None),
                     matched=not regression or exception is not None,field=path_name(path),envelope=name,mutation=kind,
                     replacement=replacement if kind!='delete' else None,same_type_alternative_available=available,
@@ -382,7 +437,7 @@ def differential(snapshots,out,packet,selected=None,mutant_range=None):
     summary=dict(counts=counts,mutants=len(rows),mutant_range=mutant_range,defects=regressions,exceptions=exceptions,both_accept=accepted,
         original_reference_cache_hits=reference_hits,identical_reference_outputs_rechecked=True,
         singleton_same_type_controls=singletons,wall_seconds=time.perf_counter()-started,
-        scope='Every recursive dictionary field in the five concrete envelopes; each list position retained. Hash-only targets are regenerated identity controls. All alternatives come from registered scenario fixtures; null is a singleton type.',
+        scope='Every recursive dictionary field in the five concrete envelopes; each list position retained. Hash-only targets are regenerated identity controls. Original alternatives come from registered scenario fixtures; null is a singleton type. Embedded JSON fields are also mutated. Every numeric leaf, including list positions and embedded JSON, receives huge integers, negative, fractional, Boolean and non-number representatives.',
         historical_revision='a463db07',historical_scope='Original recovery/workspace modules from Git as in the corpus; unchanged parser, game and shared results dependencies; both baseline identities regenerated.')
     (out/'differential-summary.json').write_bytes(r.encode(summary))
     return rows,summary
@@ -527,7 +582,7 @@ def result_matrix(snapshots,out,packet):
 
 def finish_replay(root,packet):
     summary=json.loads((root/'evidence/summary.json').read_text())
-    required=('gates','repair_gates','repair_round_2_gates','repair_round_3_gates','repair_round_4_gates','repair_round_5_gates')
+    required=('gates','repair_gates','repair_round_2_gates','repair_round_3_gates','repair_round_4_gates','repair_round_5_gates','repair_round_6_gates')
     assert all(all(summary[key].values()) for key in required)
     rows=[];counts={};both=[];defects=[];exceptions=[];singletons=[]
     for envelope in ('plan','snapshot','change','child','report'):
@@ -540,9 +595,21 @@ def finish_replay(root,packet):
     matrix_summary=json.loads((root/'sweeps-matrix/matrix-summary.json').read_text())
     manifest=json.loads((packet/'CONTROL-MANIFEST.json').read_text())
     section=next(s for s in manifest['appended_sections'] if s['finding']=='round 4 systematic sweeps')
-    assert r.encode([{k:e[k] for k in ('id','expected')} for e in rows+matrix])==r.encode(section['controls'])
+    legacy=[e for e in rows if e['id'].startswith('DIFF-')]+matrix
+    assert r.encode([{k:e[k] for k in ('id','expected')} for e in legacy])==r.encode(section['controls'])
+    extended=[e for e in rows if not e['id'].startswith('DIFF-')]
+    extension=next(s for s in manifest['appended_sections'] if s['finding']=='round 6 extended sweeps')
+    assert r.encode([{k:e[k] for k in ('id','expected')} for e in extended])==r.encode(extension['controls'])
     assert all(e['matched'] for e in rows+matrix)
     assert not defects and not exceptions
+    triage=json.loads((packet/'BOTH-ACCEPTED-TRIAGE.json').read_text())
+    assert not triage['unresolved_defects']
+    assert triage['cohorts']['round-5 historical']['mutants']==1725
+    triaged=[member['id'] for group in triage['groups'] if group['cohort']=='round-6 replay' for member in group['members']]
+    expected_triage=[e['id'] for e in rows if e['current']['accepted'] and e['original']['accepted']]
+    assert len(triaged)==len(set(triaged)) and sorted(triaged)==sorted(expected_triage)
+    for path,digest in triage['replay_inputs'].items():
+        assert r.digest((packet.parent/path).read_bytes())==digest
     summary.update(sweeps_status='complete',differential_controls=len(rows),differential_matched=len(rows),
         differential_counts=counts,differential_defects=defects,differential_exceptions=exceptions,
         differential_both_accept=len(both),differential_singleton_controls=len(singletons),

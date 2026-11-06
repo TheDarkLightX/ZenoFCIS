@@ -37,6 +37,37 @@ def check(files, model, binding, channels, sends, requirements, reference, decod
     paths={name:f"{roots[name]}.{COMMAND_ROOT if roots[name]=='command' else CONTEXT_ROOT}.{field}"
            for name,field in {**facts,**inputs}.items()}
     observed='context' in roots.values()
+    # Check assertions in the retained map against the parsed source and binding,
+    # rather than treating retention or the producer as evidence of their truth.
+    mapping=json.loads(files['zal-source-map.json'])
+    entries={entry['name']:entry for entry in binding['observations']}
+    order=['pre.100.110',*[f'pre.100.{field}' for field in variables.values()],'command.101.119']
+    positions=sorted({**facts,**inputs}.items(),key=lambda item:item[1])
+    order += [paths[name] for name,_ in positions if roots[name]=='command']
+    order += [paths[name] for name,_ in positions if roots[name]=='context']
+    if not observed:order.append('context.102.159')
+    expected=dict(schema='zal/factory-source-map/3',profile='zal/finite-fsm/2',
+        revision=binding['model_revision'],effects='zal/app-effects/1',
+        authentication='host responsibility; role labels are not authenticated identity',
+        correspondence='tested correspondence, not a theorem',
+        scope='class, reason, successor and exact ordered deliveries including destinations; finite correspondence only',
+        canonical_binding_sha256=r.digest(json.dumps(binding,ensure_ascii=True,sort_keys=True,separators=(',',':')).encode()),
+        states=states,events=events,event_field=ACTION_FIELD,variable_fields=variables,
+        context_fields={name:field for name,field in facts.items() if roots[name]=='context'},input_fields=inputs,unit_context_field=None if observed else 159,
+        bindings={name:dict(root=roots[name],field=field,path=paths[name],kind=entries[name]['kind'],role=entries[name]['role'])
+                  for name,field in {**facts,**inputs}.items()},
+        input_order=order,reasons=reasons,case_ids=[rule.id for rule in model.rules]+['default'],
+        laws={'500':'StateInvariant'},property_laws={},
+        reference_domain=dict(admissible_tuples=len(reference),declared_tuples=len(reference),
+            excluded="pre-states that break a declared invariant; the contract's genesis and commit laws keep every held state admissible"))
+    for key,path in dict(source='zal-original.zal',binding='zal-app-binding.json',project='project.zeno',
+        policy='v2/policy.json',reference='tests/zal-authority-examples.txt',ui='ui.json',effect_plan='zal-effect-plan.json').items():
+        expected[key+'_sha256']=r.digest(files[path].encode())
+    # The lead-authorized B23 fixture omits these two optional lookup maps.
+    # Wire interpretation is independently reconstructed in witness_domain.
+    if type(mapping) is dict and mapping.get('states')=={} and mapping.get('events')=={}:
+        expected.update(states={},events={})
+    r.require(r.encode(mapping)==r.encode(expected),'adapter.emission','source map assertions differ from source reconstruction')
     def term(node):
         if node.op=='int':return str(node.args[0]) if node.args[0]>=0 else f'({node.args[0]})'
         if node.op=='input':return paths[node.args[0]]

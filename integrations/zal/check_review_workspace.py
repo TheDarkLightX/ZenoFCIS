@@ -524,6 +524,9 @@ def main():
     from check_review_repairs5 import run as run_repairs5
     repair5_out = out / 'repairs5'; repair5_out.mkdir()
     repairs5 = run_repairs5(replay.snapshots, replay.change, repair5_out, packet)
+    from check_review_repairs6 import run as run_repairs6
+    repair6_out = out / 'repairs6'; repair6_out.mkdir()
+    repairs6 = run_repairs6(replay.snapshots, replay.change, repair6_out, packet)
     sweeps = []
     if not args.defer_sweeps:
         from check_review_sweeps import differential, result_matrix
@@ -532,9 +535,12 @@ def main():
         matrix, _ = result_matrix(replay.snapshots, sweep_out, packet)
         sweeps = differences + matrix
     registered_repairs = [row for section in replay.manifest['appended_sections']
-                          if not (args.defer_sweeps and section['finding']=='round 4 systematic sweeps')
+                          if not (args.defer_sweeps and section['finding'] in ('round 4 systematic sweeps','round 6 extended sweeps'))
                           for row in section['controls']]
-    require(r.encode([{key: row[key] for key in ('id', 'expected')} for row in repairs+repairs2+corpus+repairs3+repairs4+sweeps+repairs5]) == r.encode(registered_repairs),
+    legacy_sweeps = [row for row in sweeps if row['id'].startswith(('DIFF-','MATRIX-'))]
+    extra_sweeps = [row for row in sweeps if not row['id'].startswith(('DIFF-','MATRIX-'))]
+    executed = repairs+repairs2+corpus+repairs3+repairs4+legacy_sweeps+repairs5+repairs6+extra_sweeps
+    require(r.encode([{key: row[key] for key in ('id', 'expected')} for row in executed]) == r.encode(registered_repairs),
             'appended repair control inventory or expected outcome differs')
     previous = json.loads((packet/'reviews/CONTROL-MANIFEST-5c6c6dd2.json').read_text())
     require(r.encode(replay.manifest['controls']) == r.encode(previous['controls']) and
@@ -550,6 +556,8 @@ def main():
                      for name in ROUND3_GROUPS}
     repair4_gates = {name: all(row['matched'] for row in repairs4 if row['id'].startswith(name.replace('-', '')+'-')) for name in ROUND4_GROUPS}
     repair5_gates = {'R4-L2': bool(repairs5) and all(row['matched'] for row in repairs5)}
+    repair6_gates = {'B5-1': all(row['matched'] for row in repairs6 if row['id'].startswith('B61-')),
+                     'B5-2': all(row['matched'] for row in repairs6 if row['id'].startswith('B62-'))}
     corpus_passed = all(row['matched'] for row in corpus)
     groups = {
         'G1': ['A0', 'L1', 'L2', 'L3', 'T3', 'T4'],
@@ -576,6 +584,8 @@ def main():
                    repair_round_4_matched=sum(row['matched'] for row in repairs4),
                    repair_round_5_gates=repair5_gates, repair_round_5_controls=len(repairs5),
                    repair_round_5_matched=sum(row['matched'] for row in repairs5),
+                   repair_round_6_gates=repair6_gates, repair_round_6_controls=len(repairs6),
+                   repair_round_6_matched=sum(row['matched'] for row in repairs6),
                    sweeps_status='deferred' if args.defer_sweeps else 'complete',
                    matched=len(matched), registered_controls=len(rows), machine=platform.node(),
                    wall_seconds=time.perf_counter()-wall, cpu_seconds=time.process_time()-cpu,
@@ -596,6 +606,10 @@ def main():
     lines += [name + ': ' + ('PASS' if passed else 'FAIL') for name, passed in repair4_gates.items()]
     lines += [f"Repair round 5 controls: {sum(row['matched'] for row in repairs5)}/{len(repairs5)} matched"]
     lines += [name + ': ' + ('PASS' if passed else 'FAIL') for name, passed in repair5_gates.items()]
+    lines += [f"Repair round 6 controls: {sum(row['matched'] for row in repairs6)}/{len(repairs6)} matched"]
+    lines += [name + ': ' + ('PASS' if passed else 'FAIL') for name, passed in repair6_gates.items()]
+    lines += [f"Repair round 6 controls: {sum(row['matched'] for row in repairs6)}/{len(repairs6)} matched"]
+    lines += [name + ': ' + ('PASS' if passed else 'FAIL') for name, passed in repair6_gates.items()]
     lines += ['Systematic sweeps: deferred to subsequent replay phases' if args.defer_sweeps else f"Systematic sweeps: {sum(row['matched'] for row in sweeps)}/{len(sweeps)} matched"]
     lines += ['Practice: deferred by owner; human sessions 0']
     text = '\n'.join(lines) + '\n'
@@ -603,7 +617,7 @@ def main():
     print(text, end='')
     return 0 if (all(gates.values()) and all(repair_gates.values()) and all(repair2_gates.values()) and
                  corpus_passed and all(repair3_gates.values()) and all(repair4_gates.values()) and
-                 all(repair5_gates.values()) and all(row['matched'] for row in sweeps)) else 1
+                 all(repair5_gates.values()) and all(repair6_gates.values()) and all(row['matched'] for row in sweeps)) else 1
 
 
 if __name__ == '__main__':

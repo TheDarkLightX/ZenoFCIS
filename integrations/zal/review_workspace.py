@@ -6,7 +6,6 @@ This increment stages review; it does not execute or authorize delivery.
 """
 from dataclasses import dataclass
 import json
-import math
 
 import ladder
 import observation_game as game
@@ -533,8 +532,7 @@ class Host:
 
 def grant(*, principal, base_revision, classes, effects, issued_at, lifetime, revocation_id,
           covered_changes=()):
-    r.require(type(lifetime) in (int, float) and math.isfinite(lifetime) and lifetime > 0 and
-              type(issued_at) in (int, float) and math.isfinite(issued_at),
+    r.require(r.number(lifetime) and lifetime > 0 and r.number(issued_at, minimum=None),
               "admission.lifetime_or_clock", "finite positive caller-set lifetime and valid issuance clock required")
     r.require(bool(principal) and bool(base_revision) and bool(revocation_id), "admission.grant", "grant identity required")
     return r.Record.of(dict(schema="zal/review-grant/1", principal=principal, base_revision=base_revision,
@@ -584,8 +582,8 @@ def stage(change, active_grant, approval, host, *, required_review=True):
     if g["base_revision"] != host.base_revision or host.base_revision != r.digest(c["before"]["context"]):
         return refuse("base", "current base differs from grant or reviewed change")
     clocks = (host.now, host.previous_clock, g["issued_at"], g["lifetime"])
-    if (any(type(t) not in (int, float) or not math.isfinite(t) for t in clocks) or
-        g["lifetime"] <= 0 or not math.isfinite(g["issued_at"] + g["lifetime"]) or
+    if (any(not r.number(t, minimum=None) for t in clocks) or
+        g["lifetime"] <= 0 or not r.number(g["issued_at"] + g["lifetime"], minimum=None) or
         host.now < host.previous_clock or host.now < g["issued_at"]):
         return refuse("lifetime_or_clock", "invalid lifetime, future issuance, or clock rollback")
     if host.now >= g["issued_at"] + g["lifetime"]:

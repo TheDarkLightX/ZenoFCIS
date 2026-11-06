@@ -8,7 +8,6 @@ from collections import deque
 from dataclasses import dataclass
 import inspect
 import json
-import math
 import os
 from pathlib import Path
 import platform
@@ -584,7 +583,8 @@ def report_shape(report):
         result.require(type(report.get(field)) is dict, 'results.binding',
                        'receipt report '+field+' must be an object')
     result.require(set(report['limits']) == set(LEGACY_LIMITS.wire()) and
-                   all(type(value) is int for value in report['limits'].values()),
+                   all(result.number(value, integer=True, maximum=LEGACY_LIMITS.wire()[name])
+                       for name, value in report['limits'].items()),
                    'results.binding', 'receipt report limits must be the declared integer allowances')
     if report['status'] == 'UNKNOWN':
         result.require(type(report.get('stop')) is str, 'results.binding',
@@ -626,24 +626,28 @@ def child_envelope(case, child):
     result.require(type(child['replayed']) is bool and type(child['legacy_receipt']) is str and
                    type(child['legacy_sha256']) is str,
                    'results.binding', 'child replay or receipt metadata has invalid types')
-    seconds = child['solver_seconds']
-    result.require(type(seconds) in (int, float) and math.isfinite(seconds) and 0 <= seconds <= SOLVER_SECONDS,
-                   'results.binding', 'child solver allowance is outside the versioned route')
-    if 'accounting' in child:
-        cost = child['accounting']
+    invocation_metadata(child)
+
+
+def invocation_metadata(metadata):
+    """One admission path for child and raw-receipt invocation metadata."""
+    if 'solver_seconds' in metadata:
+        result.require(result.number(metadata['solver_seconds'], maximum=SOLVER_SECONDS),
+                       'results.binding', 'child solver allowance is outside the versioned route')
+    if 'accounting' in metadata:
+        cost = metadata['accounting']
         result.require(type(cost) is dict and {'search_work', 'observed'} <= set(cost) <=
                        {'search_work', 'observed', 'wall_seconds', 'cpu_seconds', 'checker_work'},
                        'results.binding', 'child accounting metadata is invalid')
         result.require(type(cost['search_work']) is dict and set(cost['search_work']) == {'compiler', 'solver'} and
-                       all(type(n) is int and n >= 0 for n in cost['search_work'].values()),
+                       all(result.number(n, integer=True) for n in cost['search_work'].values()),
                        'results.binding', 'child work counts must be nonnegative integers')
         observed = cost['observed']
         result.require(type(observed) is dict and set(observed) == {'max_states', 'max_edges', 'solver_seconds'} and
-                       all(type(observed[k]) is int and observed[k] >= 0 for k in ('max_states', 'max_edges')) and
-                       type(observed['solver_seconds']) in (int, float) and
-                       math.isfinite(observed['solver_seconds']) and observed['solver_seconds'] >= 0,
+                       all(result.number(observed[k], integer=True) for k in ('max_states', 'max_edges')) and
+                       result.number(observed['solver_seconds']),
                        'results.binding', 'child observed usage has invalid types')
-        result.require(all(type(cost[k]) in (int, float) and math.isfinite(cost[k]) and cost[k] >= 0
+        result.require(all(result.number(cost[k])
                            for k in ('wall_seconds', 'cpu_seconds') if k in cost) and
                        ('checker_work' not in cost or type(cost['checker_work']) is str),
                        'results.binding', 'child accounting fields have invalid types')
@@ -667,6 +671,8 @@ def consume_case(case, *, child=None, raw=None, accounting=None, solver_seconds=
             result.require(type(raw) is bytes, 'results.binding', 'original receipt bytes required')
             report = observations.decode(raw)
             report_shape(report)
+            invocation_metadata({**({'solver_seconds':solver_seconds} if solver_seconds is not None else {}),
+                                 **({'accounting':accounting} if accounting is not None else {})})
             digest, replayed = result.digest(raw), True
     except (ValueError, KeyError, TypeError, AttributeError) as error:
         detail = error.message if isinstance(error, result.Refusal) else type(error).__name__+': '+str(error)
