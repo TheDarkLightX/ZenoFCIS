@@ -8,6 +8,7 @@ from collections import deque
 from dataclasses import dataclass
 import inspect
 import json
+import math
 import os
 from pathlib import Path
 import platform
@@ -199,7 +200,7 @@ app_effects is the admitted parser; the original model evaluator is its semantic
         document = candidate.wire()
         if document.get("schema") != SCHEMA or document.get("source") != source or document.get("binding") != binding_text:
             return reject("adapter.validate", "source or binding differs")
-        if document.get("question") != v or document.get("revision") != revision:
+        if result.encode(document.get("question")) != result.encode(v) or document.get("revision") != revision:
             return reject("adapter.validate", "question or revision differs")
         public = json.loads(binding_text)["observations"]
         if not any(x.get("name") == "amount" and x.get("kind") == "input" and x.get("source") == "command" for x in public):
@@ -218,7 +219,7 @@ app_effects is the admitted parser; the original model evaluator is its semantic
                 entries.append(dict(ordinal=ordinal, channel=channel, key=key,
                                     destination=channels[channel]["destination"], payload=payload))
             reference.append(dict(input=[state, values, event, context], result=decision, emitted=entries))
-        if document.get("table") != reference:
+        if result.encode(document.get("table")) != result.encode(reference):
             return reject("adapter.emission", "full source tuple table differs")
         initial = result.encode([model.initial, model.initial_values()])
         queue, seen, prefixes = deque([initial]), {initial}, {initial: []}
@@ -236,15 +237,15 @@ app_effects is the admitted parser; the original model evaluator is its semantic
         wanted_coverage = dict(eligible_starts=[result.digest(row) for row in eligible],
                               source_domain=result.digest(reference), amount_public=True,
                               no_case_switch=True, no_shared_recovery_resources=True)
-        if document.get("coverage") != wanted_coverage:
+        if result.encode(document.get("coverage")) != result.encode(wanted_coverage):
             return reject("adapter.coverage", "source-derived eligible coverage differs", True)
-        if document.get("reachable") != [dict(configuration=json.loads(k), prefix=prefixes[k]) for k in sorted(seen)]:
+        if result.encode(document.get("reachable")) != result.encode([dict(configuration=json.loads(k), prefix=prefixes[k]) for k in sorted(seen)]):
             return reject("adapter.coverage", "source reachability or prefixes differ", True)
         cases = document.get("cases", [])
         amounts = [row["input"][3]["amount"] for row in eligible]
         if len(set(amounts)) != len(amounts):
             return reject("adapter.coverage", "public dispatch not injective for this model")
-        if [case.get("amount") for case in cases] != amounts:
+        if result.encode([case.get("amount") for case in cases]) != result.encode(amounts):
             return reject("adapter.coverage", "missing or extra source-derived amount case", True)
         # Check semantic plan fields from the parsed declarations and our entries.
         # Never call the producer's lowering generator as a reference oracle.
@@ -314,15 +315,17 @@ app_effects is the admitted parser; the original model evaluator is its semantic
         for source_row, case in zip(eligible, cases):
             amount = source_row["input"][3]["amount"]
             payments = [entry for entry in source_row["emitted"] if entry["channel"] == "payment"]
-            if len(payments) != 1 or case.get("payment") != payments[0] or case.get("source_tuple") != source_row or case.get("retained_entries") != source_row["emitted"]:
+            if (len(payments) != 1 or result.encode(case.get("payment")) != result.encode(payments[0]) or
+                result.encode(case.get("source_tuple")) != result.encode(source_row) or
+                result.encode(case.get("retained_entries")) != result.encode(source_row["emitted"])):
                 return reject("adapter.emission", "selected payment or retained audit differs")
             payment = payments[0]
             identity = dict(commit="selected business commit", delivery_id="original delivery ID",
                             ordinal=payment["ordinal"], destination=payment["destination"], payload=payment["payload"],
                             retry_reuses="commit, delivery ID, destination, payload")
-            if case.get("identity") != identity:
+            if result.encode(case.get("identity")) != result.encode(identity):
                 return reject("adapter.identity", "original instruction identity differs")
-            if case.get("step_count") != dict(original_event=1, synthetic_response=0, horizon=HORIZON):
+            if result.encode(case.get("step_count")) != result.encode(dict(original_event=1, synthetic_response=0, horizon=HORIZON)):
                 return reject("adapter.step_count", "response phase is not an original transition")
             states = {"start", "queued", "unknown0", "unknown1", "done", "missed", "duplicate"}
             parsed = behavior.parse(case["model"])
@@ -372,13 +375,13 @@ app_effects is the admitted parser; the original model evaluator is its semantic
                     elif decision["class"] != "Accept" or decision["state"] != target:
                         missing = state == "queued" and event == "applied" and decision["class"] == "Reject"
                         return reject("adapter.successors", "opposing successor or transition differs", missing)
-            if sorted(case["relation"]) != sorted([s, a, t] for (s, a), t in expected_relation.items()):
+            if result.encode(sorted(case["relation"])) != result.encode(sorted([s, a, t] for (s, a), t in expected_relation.items())):
                 return reject("adapter.successors", "submitted source-to-game relation differs")
             counts = {"start": 0, "queued": 0, "unknown0": 0, "unknown1": 1, "missed": 0, "done": 1, "duplicate": DUPLICATE_COUNT}
-            if case.get("counts") != counts:
+            if result.encode(case.get("counts")) != result.encode(counts):
                 return reject("adapter.step_count", "application count mapping differs")
             excluded = [dict(state=view.state, events=sorted(events - set(view.events))) for view in profile.states]
-            if case.get("excluded_events") != excluded:
+            if result.encode(case.get("excluded_events")) != result.encode(excluded):
                 return reject("adapter.actions", "excluded events differ")
         return result.Record.of(dict(accepted=True, obligation="adapter.validate", attempt_status=None, reason=None,
                 candidate_sha256=candidate.sha256, question_sha256=q.sha256, coverage=wanted_coverage,
@@ -563,6 +566,44 @@ class ConsumedCase:
     failure: object
 
 
+def child_envelope(case, child):
+    """The complete version-1 child metadata, bound to its source-derived case.
+
+    Zero seconds is a legal caller budget. The maximum is this versioned legacy
+    route's SOLVER_SECONDS, not a default for another profile.
+    """
+    required = {'amount', 'report', 'replayed', 'solver_seconds', 'legacy_receipt', 'legacy_sha256'}
+    result.require(type(child) is dict and required <= set(child) <= required | {'accounting'},
+                   'results.binding', 'child envelope fields are missing or invalid')
+    result.require(case is not None and type(child['amount']) is int and
+                   result.encode(child['amount']) == result.encode(case['amount']),
+                   'results.binding', 'child amount does not match its canonical source case')
+    result.require(type(child['replayed']) is bool and type(child['legacy_receipt']) is str and
+                   type(child['legacy_sha256']) is str,
+                   'results.binding', 'child replay or receipt metadata has invalid types')
+    seconds = child['solver_seconds']
+    result.require(type(seconds) in (int, float) and math.isfinite(seconds) and 0 <= seconds <= SOLVER_SECONDS,
+                   'results.binding', 'child solver allowance is outside the versioned route')
+    if 'accounting' in child:
+        cost = child['accounting']
+        result.require(type(cost) is dict and {'search_work', 'observed'} <= set(cost) <=
+                       {'search_work', 'observed', 'wall_seconds', 'cpu_seconds', 'checker_work'},
+                       'results.binding', 'child accounting metadata is invalid')
+        result.require(type(cost['search_work']) is dict and set(cost['search_work']) == {'compiler', 'solver'} and
+                       all(type(n) is int and n >= 0 for n in cost['search_work'].values()),
+                       'results.binding', 'child work counts must be nonnegative integers')
+        observed = cost['observed']
+        result.require(type(observed) is dict and set(observed) == {'max_states', 'max_edges', 'solver_seconds'} and
+                       all(type(observed[k]) is int and observed[k] >= 0 for k in ('max_states', 'max_edges')) and
+                       type(observed['solver_seconds']) in (int, float) and
+                       math.isfinite(observed['solver_seconds']) and observed['solver_seconds'] >= 0,
+                       'results.binding', 'child observed usage has invalid types')
+        result.require(all(type(cost[k]) in (int, float) and math.isfinite(cost[k]) and cost[k] >= 0
+                           for k in ('wall_seconds', 'cpu_seconds') if k in cost) and
+                       ('checker_work' not in cost or type(cost['checker_work']) is str),
+                       'results.binding', 'child accounting fields have invalid types')
+
+
 def consume_case(case, *, child=None, raw=None, accounting=None, solver_seconds=None):
     """Decode, validate shape and replay under the same typed boundary on both routes.
 
@@ -573,6 +614,7 @@ def consume_case(case, *, child=None, raw=None, accounting=None, solver_seconds=
     try:
         if child is not None:
             raw = child['legacy_receipt'].encode('ascii')
+            child_envelope(case, child)
             raw, report, digest = bound_receipt(child)
             accounting, solver_seconds = child.get('accounting'), child.get('solver_seconds')
             replayed = child['replayed']
@@ -675,7 +717,7 @@ def close_parent(adapter, validation, children):
         return result.unknown("missing obligation" if v["attempt_status"] == "missing obligation" else "unresolved dependency",
                               v["obligation"], bindings=bound, scope=declared_scope, detail=v)
     expected = [case["amount"] for case in adapter.wire()["cases"]]
-    if [child["amount"] for child in children] != expected:
+    if result.encode([child["amount"] for child in children]) != result.encode(expected):
         return result.unknown("missing obligation", "adapter.coverage", bindings=bound, scope=declared_scope,
                               detail="a source-derived child is missing")
     if not expected:
@@ -688,10 +730,10 @@ def close_parent(adapter, validation, children):
     answer = "refuted" if any(r["status"] == "UNREALIZABLE" for r in reports) else "holds"
     nodes = [dict(obligation="adapter.validate", evidence="certificate-checked", checker="refund_recovery.validate",
                   trusted_encoding="app_effects and registered shell semantics", assumptions=declared_scope["assumptions"])]
-    nodes += [dict(obligation=f"observation_game.verify.amount-{child['amount']}", evidence="certificate-checked",
+    nodes += [dict(obligation=f"observation_game.verify.amount-{case['amount']}", evidence="certificate-checked",
                    checker="arena_check.check", trusted_encoding="observation_game.compile_game",
                    assumptions=[adapter.wire()["question"]["shell"]], receipt_sha256=receipt.digest)
-              for child, receipt in zip(children, receipts)]
+              for case, receipt in zip(a['cases'], receipts)]
     wording = POSITIVE if answer == "holds" else NEGATIVE
     if not adapter.wire()["question"]["completion"]:
         wording = "An observation-based strategy keeps the selected instruction's application count at most one within this scenario; completion is not claimed." if answer == "holds" else "No permitted observation-based strategy keeps the selected instruction safe within this scenario."
@@ -700,7 +742,7 @@ def close_parent(adapter, validation, children):
                        obligations=obligations(adapter), legacy=legacy,
                        payload=dict(kind="strategy" if answer == "holds" else "counterstrategy",
                          value=[dict(amount=c['amount'], packet=receipt.report['packet'])
-                                for c, receipt in zip(children, receipts)]))
+                                for c, receipt in zip(a['cases'], receipts)]))
 
 
 def check_policy(adapter, validation, policy):

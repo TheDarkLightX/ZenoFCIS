@@ -26,12 +26,17 @@ def snapshot(adapter, validation, children):
     answer = recovery.close_parent(adapter, validation, children)
     # Timings are retained in each bundle's accounting.json. They are not meaning,
     # proof inputs or part of an approval's semantic identity.
-    semantic_children = [{key: value for key, value in child.items() if key != 'accounting'} for child in children]
+    invalid_envelope = (answer.wire()['attempt_status'] == 'invalid or stale evidence' and
+                        answer.wire()['obligations'][0]['name'] == 'results.binding')
+    semantic_children = [{key: value for key, value in child.items() if key != 'accounting' or invalid_envelope}
+                         if type(child) is dict else child for child in children]
     for saved, child in zip(semantic_children, children):
-        if (type(child.get('report')) is dict and child['report'].get('status') == 'UNKNOWN' and
+        if (not invalid_envelope and type(child) is dict and type(child.get('report')) is dict and child['report'].get('status') == 'UNKNOWN' and
             child.get('accounting') is not None):
             # Budget classification needs the measured charges, never wall/CPU time.
-            saved['accounting'] = {key: child['accounting'][key] for key in ('search_work', 'observed')}
+            cost = child['accounting']
+            saved['accounting'] = ({key: cost[key] for key in ('search_work', 'observed')}
+                                   if type(cost) is dict and {'search_work','observed'} <= set(cost) else cost)
     return r.Record.of(dict(schema="zal/review-snapshot/1", adapter=a, validation=validation.wire() if validation else None,
         children=semantic_children, answer=answer.wire(), context=ladder.plain_data(ladder.refund_context(adapter).data),
         obligations=recovery.obligations(adapter), authority="none"))
@@ -61,6 +66,9 @@ def checked_snapshot(snapshot_record):
     fresh = recovery.close_parent(adapter, checked if s['validation'] is not None else None, s['children'])
     if fresh != r.Record.of(s.get('answer')):
         return invalid('saved answer differs from checked evidence', fresh.wire()['bindings'])
+    if (fresh.wire()['attempt_status'] == 'invalid or stale evidence' and
+        fresh.wire()['obligations'][0]['name'] == 'results.binding'):
+        return None, fresh
     s['answer'] = fresh.wire()
     for child in s['children']:
         try:

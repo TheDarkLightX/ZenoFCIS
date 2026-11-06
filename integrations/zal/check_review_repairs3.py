@@ -96,7 +96,56 @@ def controls_b32(snapshots, change, out, packet):
     return rows
 
 
-GROUPS={'B3-1':controls_b31,'B3-2':controls_b32}
+def controls_b33(snapshots, change, out, packet):
+    rows=[]; good=snapshots['candidate-D']; s=good.wire()
+    a,v=r.Record.of(s['adapter']),r.Record.of(s['validation'])
+    mutations=[('amount-boolean',lambda c:c.update(amount=True)),('amount-float',lambda c:c.update(amount=1.0)),
+        ('amount-string',lambda c:c.update(amount='1')),('amount-missing',lambda c:c.pop('amount')),
+        ('replayed-integer',lambda c:c.update(replayed=1)),('replayed-missing',lambda c:c.pop('replayed')),
+        ('seconds-boolean',lambda c:c.update(solver_seconds=True)),('seconds-missing',lambda c:c.pop('solver_seconds')),
+        ('extra-field',lambda c:c.update(unregistered='metadata')),('accounting-array',lambda c:c.update(accounting=[])),
+        ('accounting-count-boolean',lambda c:c.update(accounting=dict(search_work=dict(compiler=True,solver=0),
+            observed=dict(max_states=0,max_edges=0,solver_seconds=0))))]
+    for label,mutate in mutations:
+        children=copy.deepcopy(s['children']); mutate(children[0])
+        snap=workspace.snapshot(a,v,children); value=snap.wire()['answer']
+        display=workspace.cards(snap,expanded=(True,)*len(workspace.CARDS)).wire()
+        c=workspace.review_change(snapshots['base-D'],snap,good,snapshots['candidate-N'])
+        expected=dict(answer=INVALID,current=False,receipt_preserved=True,payload_unestablished=True,
+            display_invalid=True,stage=dict(status='refused',obligation='admission.evidence'))
+        observed=dict(answer=answer(value),current=workspace.current(snap),
+            receipt_preserved=value['legacy_receipts'][0]==good.wire()['answer']['legacy_receipts'][0] and
+                display['result']['legacy_receipts'][0]==value['legacy_receipts'][0],
+            payload_unestablished=value['payload'] is None and value['evidence']==[],
+            display_invalid=answer(display['result'])==INVALID and display['cards'][3]['details'] is None,
+            stage=staged(workspace,c))
+        rows.append(row('B33-'+label,expected,observed))
+        (out/('B33-'+label+'.json')).write_bytes(r.encode(dict(snapshot=snap.wire(),display=display)))
+    for label,children in (('out-of-order',list(reversed(s['children']))),
+                           ('duplicate-case',[s['children'][0],s['children'][0],s['children'][2]]),
+                           ('extra-case',s['children']+[s['children'][0]])):
+        rows.append(row('B33-'+label,INVALID,answer(recovery.close_parent(a,v,children))))
+    for field,obligation,mutate in (
+        ('counts','adapter.step_count',lambda d:d['cases'][0]['counts'].update(unknown1=True)),
+        ('identity','adapter.identity',lambda d:d['cases'][0]['identity'].update(ordinal=False)),
+        ('step-count','adapter.step_count',lambda d:d['cases'][0]['step_count'].update(original_event=True)),
+        ('payment','adapter.emission',lambda d:d['cases'][0]['payment'].update(ordinal=False)),
+        ('table','adapter.emission',lambda d:d['table'][0]['input'][1].update(paid=False))):
+        data=a.wire(); mutate(data); candidate=r.Record.of(data)
+        validation=recovery.validate(data['source'],data['binding'],r.Record.of(data['question']),candidate).wire()
+        expected={**EMISSION,'obligation':obligation}
+        rows.append(row('B33-adapter-'+field,expected,{k:validation[k] for k in expected}))
+    value=good.wire()['answer']; cases=s['adapter']['cases']
+    display=workspace.cards(good,expanded=(True,)*len(workspace.CARDS)).wire()
+    rows.append(row('B33-source-labels-positive',dict(result='holds',payload_from_source=True,evidence_from_source=True,current=True,
+        stage=dict(status='staged',obligation='admission.stage')),dict(result=value['result'],
+            payload_from_source=r.encode([p['amount'] for p in value['payload']['value']])==r.encode([c['amount'] for c in cases]),
+            evidence_from_source=[n['obligation'] for n in value['evidence'][1:]]==[
+                'observation_game.verify.amount-'+str(c['amount']) for c in cases],current=workspace.current(good),stage=staged(workspace,change))))
+    return rows
+
+
+GROUPS={'B3-1':controls_b31,'B3-2':controls_b32,'B3-3':controls_b33}
 
 
 def run(snapshots, change, out, packet, groups=None):
