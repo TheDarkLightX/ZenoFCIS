@@ -169,7 +169,29 @@ def controls_domains(snapshots,change,out,packet):
     return rows
 
 
-GROUPS={'B4-1':controls_b41,'B4-2':controls_b42,'B4-3':controls_b43,'B4-P':controls_provenance,'B4-D':controls_domains}
+def controls_binding(snapshots,change,out,packet):
+    import hashlib
+    base=snapshots['candidate-D'].wire()['adapter'];rows=[]
+    for label in ('duplicate-observation','invalid-ui-title','genuine'):
+        def observe(label=label):
+            a=copy.deepcopy(base);binding=json.loads(a['binding'])
+            if label=='duplicate-observation':binding['observations'].append(copy.deepcopy(binding['observations'][0]))
+            elif label=='invalid-ui-title':binding['ui']['title']=0
+            if label!='genuine':
+                a['binding']=json.dumps(binding,sort_keys=True,indent=2)+'\n';files=a['provenance'];files['zal-app-binding.json']=a['binding']
+                mapping=json.loads(files['zal-source-map.json']);mapping['binding_sha256']=r.digest(a['binding'].encode())
+                mapping['canonical_binding_sha256']=hashlib.sha256(json.dumps(binding,ensure_ascii=True,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+                if label=='invalid-ui-title':
+                    ui=json.loads(files['ui.json']);ui['title']=0;files['ui.json']=json.dumps(ui,sort_keys=True,indent=2)+'\n';mapping['ui_sha256']=r.digest(files['ui.json'].encode())
+                files['zal-source-map.json']=json.dumps(mapping,sort_keys=True,indent=2)+'\n'
+            with patch.object(recovery.app_effects,'lower',side_effect=AssertionError('validator called lower')):
+                return validation(r.Record.of(a))
+        expected=EMISSION if label!='genuine' else dict(accepted=True,obligation='adapter.validate',attempt_status=None,reason=None)
+        rows.append(row('B4B-'+label,expected,observe))
+    return rows
+
+
+GROUPS={'B4-1':controls_b41,'B4-2':controls_b42,'B4-3':controls_b43,'B4-P':controls_provenance,'B4-D':controls_domains,'B4-B':controls_binding}
 
 
 def run(snapshots, change, out, packet, groups=None):

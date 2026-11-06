@@ -98,6 +98,34 @@ def interpret(model,channels,sends,row):
         deliveries.append({'ordinal':ordinal,'channel':channel,'destination':channels[channel]['destination'],'payload':payload,'key':key})
     return result,deliveries
 
+def parse_binding(model,channels,sends,revision,binding_text):
+    """Trusted binding admission, separately available without any code generator.
+
+    Reuses app-binding/1's existing byte/text limits and complete parser. Those
+    are format definitions, not new limits or defaults for another profile.
+    """
+    need(isinstance(binding_text,str) and len(binding_text)<=app_profile.MAX_BINDING_BYTES,'binding exceeds app profile byte budget')
+    need(len(binding_text.encode('utf-8'))<=app_profile.MAX_BINDING_BYTES,'binding exceeds app profile byte budget')
+    binding=json_value(binding_text)
+    app_profile._object(binding,{'format','model_revision','observations','ui'},'binding')
+    need(binding.get('model_revision')==revision,'effect model revision differs')
+    need(isinstance(binding['ui'],dict),'ui must be an object')
+    labels=binding['ui'].get('channels')
+    app_profile._keyed(labels,channels,'ui.channels')
+    for name,channel in channels.items():
+        entry=app_profile._object(labels[name],{'label','fields'},'channel '+name)
+        app_profile._text(entry['label'],'channel label')
+        app_profile._keyed(entry['fields'],[f[0] for f in channel['fields']],'payload labels')
+        for field,_,_ in channel['fields']:app_profile._label_unit(entry['fields'][field],'payload '+field)
+    base_binding=json_value(binding_text)
+    base_binding['model_revision']=model.revision
+    del base_binding['ui']['channels']
+    app_profile._parse_binding(model,dump(base_binding))
+    for rule in model.rules:
+        if sends.get(rule.id):need(binding['ui']['events'][rule.event]['consequential'] is True,'a sending event must be consequential')
+    return binding
+
+
 def lower(source,binding_text):
     model,base,channels,sends,requirements,revision=parse(source)
     need(isinstance(binding_text,str) and len(binding_text)<=app_profile.MAX_BINDING_BYTES,'binding exceeds app profile byte budget')

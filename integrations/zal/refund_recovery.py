@@ -17,6 +17,7 @@ import sysconfig
 import time
 
 import app_effects
+from app_effects import parse_binding as parse_effect_binding
 import behavior
 import behavior2
 import observation_game as game
@@ -242,7 +243,11 @@ app_effects is the admitted parser; the original model evaluator is its semantic
             return reject("adapter.validate", "source or binding differs")
         if result.encode(document.get("question")) != result.encode(v) or document.get("revision") != revision:
             return reject("adapter.validate", "question or revision differs")
-        public = json.loads(binding_text)["observations"]
+        try:
+            binding = parse_effect_binding(model, channels, sends, revision, binding_text)
+        except (behavior.Refusal, ValueError, KeyError, TypeError) as error:
+            return reject('adapter.emission', 'source binding admission failed: '+str(error))
+        public = binding["observations"]
         if not any(x.get("name") == "amount" and x.get("kind") == "input" and x.get("source") == "command" for x in public):
             return reject("adapter.coverage", "amount must be public before the controller acts")
 
