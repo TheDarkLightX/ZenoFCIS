@@ -8,7 +8,7 @@ import review_workspace as workspace
 import results as r
 from check_review_corpus import staged
 from check_review_repairs4 import row
-from check_review_sweeps import aggregate_values, boundary_wire, mutate, range_values, stage_fixture
+from check_review_sweeps import aggregate_values, boundary_wire, mutate, range_values, stage_fixture, repair_adapter_hashes, stage_mutant
 
 
 INVALID=dict(result='unknown',attempt_status='invalid or stale evidence',reason='search incomplete',obligation='results.binding')
@@ -18,6 +18,36 @@ BUDGET=dict(result='unknown',attempt_status='budget',reason='budget',obligation=
 def brief(value):
     value=value.wire() if isinstance(value,r.Record) else value
     return {key:value[key] for key in ('result','attempt_status','reason')} | dict(obligation=value['obligations'][0]['name'])
+
+
+def provenance_controls(snapshots,change):
+    rows=[];s=snapshots['candidate-D'].wire()
+    for label,literal,tag in (('positive','1e309','+infinity'),('negative','-1e309','-infinity')):
+        edited=copy.deepcopy(s);a=edited['adapter']
+        plan=json.loads(a['provenance']['zal-effect-plan.json'])
+        plan['channels']['audit']['id']=json.loads(literal)
+        a['provenance']['zal-effect-plan.json']=boundary_wire(plan,indent=2).decode('ascii')
+        repair_adapter_hashes(a)
+        raw=r.Record.of(edited)
+        def observe(raw=raw,tag=tag):
+            data=raw.wire();adapter=r.Record.of(data['adapter']);aa=adapter.wire()
+            validation=recovery.validate(aa['source'],aa['binding'],r.Record.of(aa['question']),adapter)
+            constructed=workspace.snapshot(adapter,validation,data['children'])
+            _,failure=workspace.checked_snapshot(raw)
+            cards=workspace.cards(raw,expanded=(True,)*len(workspace.CARDS)).wire()
+            built_cards=workspace.cards(constructed,expanded=(True,)*len(workspace.CARDS)).wire()
+            c=change.wire();c['after']=data
+            return dict(saved=brief(failure),cards=brief(cards['result']),current=workspace.current(raw),
+                constructed=brief(constructed.wire()['answer']),constructed_cards=brief(built_cards['result']),
+                scope_tag=failure.wire()['scope']['original_effect_plan_provenance']['channels']['audit']['id'],
+                original_plan_retained=constructed.wire()['adapter']['provenance']['zal-effect-plan.json']==aa['provenance']['zal-effect-plan.json'],
+                receipt_preserved=constructed.wire()['children'][0]['legacy_receipt']==s['children'][0]['legacy_receipt'],
+                stage={k:stage_mutant(workspace,r.Record.of(c),change)[k] for k in ('status','obligation')})
+        unresolved=dict(result='unknown',attempt_status='unresolved dependency',reason='search incomplete',obligation='adapter.validate')
+        rows.append(row('B81-provenance-exponent-'+label,dict(saved=INVALID,cards=INVALID,current=False,
+            constructed=unresolved,constructed_cards=unresolved,scope_tag=dict(schema='zal/rejected-number/1',value=tag),
+            original_plan_retained=True,receipt_preserved=True,stage=dict(status='refused',obligation='admission.evidence')),observe))
+    return rows
 
 
 def run(snapshots, change, out, packet):
@@ -98,5 +128,6 @@ def run(snapshots, change, out, packet):
         rows.append(row('B81-legal-'+label,dict(result='holds',current=True),
             lambda edited=edited:dict(result=workspace.snapshot(a,v,edited).wire()['answer']['result'],
                                      current=workspace.current(workspace.snapshot(a,v,edited)))))
+    rows+=provenance_controls(snapshots,change)
     (out/'repair8-results.json').write_bytes(r.encode(rows))
     return rows

@@ -486,7 +486,7 @@ def obligations(adapter):
 def scope(adapter):
     a = adapter.wire()
     return dict(description=SCOPE_TEXT, question=a["question"], active_receiver_contract=a["question"]["shell"],
-                original_effect_plan_provenance=json.loads(a["provenance"]["zal-effect-plan.json"]),
+                original_effect_plan_provenance=result.rejected_numbers(json.loads(a["provenance"]["zal-effect-plan.json"])),
                 assumptions=[a["question"]["shell"], "public amount before action; isolated recovery case",
                              "perfect observation reveals the physical outcome" if a["question"]["observer"] == "perfect"
                              else "the physical outcome is hidden; own actions and responses are observed"],

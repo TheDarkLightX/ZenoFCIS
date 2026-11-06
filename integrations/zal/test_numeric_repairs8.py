@@ -39,5 +39,15 @@ class NumericRepairsTests(unittest.TestCase):
         for value in (0,0.5,recovery.SOLVER_SECONDS):
             self.assertTrue(r.number(value,maximum=recovery.SOLVER_SECONDS))
 
+    def test_scope_provenance_keeps_nonfinite_rejections_serializable(self):
+        for literal in ('1e309','-1e309'):
+            plan='{"id":'+literal+'}'
+            adapter=r.Record.of(dict(question=dict(shell={},observer='partial'),
+                provenance={'zal-effect-plan.json':plan}))
+            scope=recovery.scope(adapter)
+            r.Record.of(scope)
+            self.assertEqual(scope['original_effect_plan_provenance']['id']['schema'],'zal/rejected-number/1')
+            self.assertEqual(adapter.wire()['provenance']['zal-effect-plan.json'],plan)
+
 
 if __name__=='__main__':unittest.main()
