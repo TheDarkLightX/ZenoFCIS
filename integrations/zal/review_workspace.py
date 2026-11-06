@@ -18,12 +18,16 @@ CHANGE_CLASSES = frozenset(("weakened goal", "stronger assumptions", "permission
                            "invalid evidence", "checker", "configuration", "observer"))
 
 
-def snapshot(adapter, validation, children):
+def snapshot(adapter, validation, children, *, request=None):
     """Regenerate and replay before freezing the complete small question."""
     a = adapter.wire()
     actual = recovery.validate(a["source"], a["binding"], r.Record.of(a["question"]), adapter)
     r.require(validation is None or actual == validation, "results.binding", "validation differs from independent regeneration")
     answer = recovery.close_parent(adapter, validation, children)
+    if request is not None:
+        routed = recovery.request_route(adapter, request)
+        if routed.wire().get('result') == 'unsupported':
+            answer = routed
     # Timings are retained in each bundle's accounting.json. They are not meaning,
     # proof inputs or part of an approval's semantic identity.
     invalid_envelope = (answer.wire()['attempt_status'] == 'invalid or stale evidence' and
@@ -37,12 +41,15 @@ def snapshot(adapter, validation, children):
             cost = child['accounting']
             saved['accounting'] = ({key: cost[key] for key in ('search_work', 'observed')}
                                    if type(cost) is dict and {'search_work','observed'} <= set(cost) else cost)
-    return r.Record.of(dict(schema="zal/review-snapshot/1", adapter=a, validation=validation.wire() if validation else None,
+    value = dict(schema="zal/review-snapshot/1", adapter=a, validation=validation.wire() if validation else None,
         children=semantic_children, answer=answer.wire(), context=ladder.plain_data(ladder.refund_context(adapter).data),
-        obligations=recovery.obligations(adapter), authority="none"))
+        obligations=recovery.obligations(adapter), authority="none")
+    if request is not None:
+        value.update(schema='zal/review-snapshot/2', request=request)
+    return r.Record.of(value)
 
 
-def checked_snapshot(snapshot_record):
+def _checked_snapshot(snapshot_record):
     """One consumption path for cards, freshness and admission; caches never decide."""
     s = snapshot_record.wire()
     adapter = r.Record.of(s['adapter'])
@@ -50,6 +57,11 @@ def checked_snapshot(snapshot_record):
         return None, r.unknown('invalid or stale evidence', 'results.binding',
             bindings=recovery.bindings(adapter, []) if bindings is None else bindings,
             scope=recovery.scope(adapter), detail=detail)
+    required = {'schema','adapter','validation','children','answer','context','obligations','authority'}
+    fields = required | ({'request'} if s.get('schema') == 'zal/review-snapshot/2' else set())
+    if (set(s) != fields or s.get('schema') not in ('zal/review-snapshot/1','zal/review-snapshot/2') or
+        s.get('authority') != 'none'):
+        return invalid('snapshot envelope fields, version or authority differ')
     expected = ladder.plain_data(ladder.refund_context(adapter).data)
     if r.encode(s.get('context')) != r.encode(expected):
         return invalid('display context differs from the checked question')
@@ -64,6 +76,10 @@ def checked_snapshot(snapshot_record):
     if type(s.get('children')) is not list:
         return invalid('saved receipt list is missing or invalid')
     fresh = recovery.close_parent(adapter, checked if s['validation'] is not None else None, s['children'])
+    if 'request' in s:
+        routed = recovery.request_route(adapter, s['request'])
+        if routed.wire().get('result') == 'unsupported':
+            fresh = routed
     if fresh != r.Record.of(s.get('answer')):
         return invalid('saved answer differs from checked evidence', fresh.wire()['bindings'])
     if (fresh.wire()['attempt_status'] == 'invalid or stale evidence' and
@@ -77,6 +93,22 @@ def checked_snapshot(snapshot_record):
             # Invalid evidence remains in the retained receipt and typed result.
             child['report'] = None
     return s, None
+
+
+def checked_snapshot(snapshot_record):
+    """Malformed saved envelopes refuse before projection, freshness or staging."""
+    try:
+        return _checked_snapshot(snapshot_record)
+    except (ValueError, KeyError, TypeError, AttributeError, IndexError, RecursionError) as error:
+        bound=r.bind({key:None for key in r.BINDINGS})
+        scope=dict(description='unestablished review snapshot',assumptions=[])
+        try:
+            adapter=r.Record.of(snapshot_record.wire()['adapter'])
+            bound,scope=recovery.bindings(adapter,[]),recovery.scope(adapter)
+        except (ValueError, KeyError, TypeError, AttributeError, IndexError, RecursionError):
+            pass
+        return None,r.unknown('invalid or stale evidence','results.binding',bindings=bound,scope=scope,
+                              detail='invalid snapshot envelope: '+str(error))
 
 
 def current(snapshot_record):
@@ -207,11 +239,15 @@ def correspondence(before, after, old_reasked):
     old_q, new_q, asked_q = [x["adapter"]["question"] for x in (old, new, asked)]
     retained = ("formula", "observer", "shell", "receiver", "completion", "bound", "theory")
     same_inputs = lambda a: [row["input"] for row in a["adapter"]["table"]]
+    eligible_inputs = lambda a: [case['source_tuple']['input'] for case in a['adapter']['cases']]
     good = (all(old_q[key] == asked_q[key] for key in retained) and
+            r.encode(old.get('request')) == r.encode(asked.get('request')) and
             asked_q["allowed_actions"] == new_q["allowed_actions"] and
             asked["adapter"]["source"] == new["adapter"]["source"] and
-            same_inputs(old) == same_inputs(new) == same_inputs(asked))
-    return dict(available=good, retained_fields=list(retained) + ["source domain"],
+            same_inputs(old) == same_inputs(new) == same_inputs(asked) and
+            r.encode(eligible_inputs(old)) == r.encode(eligible_inputs(new)) == r.encode(eligible_inputs(asked)))
+    return dict(available=good, retained_fields=list(retained) + ["source domain"] +
+                (['request'] if old.get('request') is not None or asked.get('request') is not None else []),
                 input_pairs=[dict(old=row, candidate=row) for row in same_inputs(old)] if good else [],
                 reason=None if good else "old question correspondence unresolved")
 
@@ -232,6 +268,7 @@ def receiver_correspondence(after, contrast):
     wanted = recovery.question(receiver='N' if q['receiver']=='D' else 'D',
         actions=q['allowed_actions'], observation=q['observer'], completion=q['completion']).wire()
     return (r.encode(other['question']) == r.encode(wanted) and
+            r.encode(after.wire().get('request')) == r.encode(contrast.wire().get('request')) and
             other['source'] == candidate['source'] and other['binding'] == candidate['binding'] and
             r.encode(other['coverage']['source_domain']) == r.encode(candidate['coverage']['source_domain']) and
             r.encode([row['input'] for row in other['table']]) ==
@@ -260,10 +297,19 @@ def consequences(before, after, old_reasked, receiver_contrast=None):
     old_q, new_q = old_a["question"], new_a["question"]
     classes, changes = [], {}
     mapping = correspondence(before, after, old_reasked)
+    reasked_answer=old_reasked.wire()['answer']
+    if not mapping['available']:
+        pending_bindings={**new['answer']['bindings'],
+            **{key:old['answer']['bindings'][key] for key in ('claim','domains','observers','semantics')}}
+        for key,value in (('arena',None),('certificates',None),('reductions',mapping)):
+            pending_bindings[key]=dict(schema='zal/result-binding/1',sha256=r.digest(value))
+        reasked_answer=r.unknown('unresolved dependency','comparison.correspondence',bindings=pending_bindings,
+            scope={key:value for key,value in old['answer']['scope'].items() if key!='answer'},
+            detail=dict(reason=mapping['reason'],candidate_snapshot=after.sha256)).wire()
     if old_q["formula"] != new_q["formula"]:
         classes.append("weakened goal")
         changes["weakened goal"] = dict(old=old_q["formula"], new=new_q["formula"],
-                old_reasked=old_reasked.wire()["answer"], correspondence=mapping)
+                old_reasked=reasked_answer, correspondence=mapping)
     if old_q["shell"] != new_q["shell"]:
         classes.append("stronger assumptions")
         changes["stronger assumptions"] = dict(old=old_q["shell"], new=new_q["shell"],
@@ -294,7 +340,9 @@ def consequences(before, after, old_reasked, receiver_contrast=None):
     for name in ("checkers", "python_dependencies", "interpreter"):
         if old["answer"]["bindings"][name] != new["answer"]["bindings"][name]:
             classes.append("checker")
-    if old_q["bound"] != new_q["bound"] or old_q["theory"] != new_q["theory"]:
+    if (old_q["bound"] != new_q["bound"] or old_q["theory"] != new_q["theory"] or
+        r.encode([c['source_tuple']['input'] for c in old_a['cases']]) !=
+        r.encode([c['source_tuple']['input'] for c in new_a['cases']])):
         classes.append("configuration")
     invalidated = invalidation(before, after, new["obligations"])
     if invalidated.wire().get("status") != "unchanged":
@@ -305,7 +353,7 @@ def consequences(before, after, old_reasked, receiver_contrast=None):
                                                   detail=mapping['reason'])]),
         old_claim=dict(formula=old_q["formula"], result=outcome_summary(old["answer"]),
                        observer=old_q["observer"], assumptions=old_q["shell"]),
-        old_reasked=old_reasked.wire()["answer"], correspondence=mapping,
+        old_reasked=reasked_answer, correspondence=mapping,
         new_claim=new["answer"], invalidation=invalidated.wire(), effects=added,
         before_sha256=before.sha256, after_sha256=after.sha256))
 
@@ -400,6 +448,7 @@ def cards(snapshot_record, *, expanded, change=None, generated_explanation=None)
             text=json.dumps(summary, sort_keys=True, indent=2),
             cross_links=dict(source_snapshot=snapshot_record.sha256), execution_authority='none'))
     a = s['adapter']; answer = s['answer']
+    previous = change.wire()['before']['answer'] if comparison else None
     context = ladder.Context.from_data(s["context"])
     examples = []
     if a["question"]["completion"] and s["validation"] is not None and s["validation"]["accepted"]:
@@ -410,11 +459,13 @@ def cards(snapshot_record, *, expanded, change=None, generated_explanation=None)
     q = a['question']
     changes = comparison['changes'] if comparison else {}
     effects = changes.get('effects', {})
-    summaries = [dict(wording=ladder_view['rungs']['question'], result=answer['result'],
+    summaries = [dict(wording=('No admitted route for the displayed request.' if answer['result']=='unsupported'
+                              else ladder_view['rungs']['question']), result=answer['result'],
                     vacuous=answer['result'] == 'holds-vacuously',
                     scenario=dict(description=answer['scope']['description'], bound=q['bound'],
                         eligible_amounts=[case['amount'] for case in a['cases']], observer=q['observer'],
                         allowed_actions=q['allowed_actions']),
+                    request=s.get('request'),
                     critical_assumptions=answer['scope']['assumptions'],
                     old_claim=comparison['old_claim'] if comparison else None,
                     old_reasked=outcome_summary(comparison['old_reasked']) if comparison else None,
@@ -443,6 +494,11 @@ def cards(snapshot_record, *, expanded, change=None, generated_explanation=None)
                       open_obligations=[dict(name=row['name'], status=row.get('status'))
                                         for row in answer['obligations']] if answer['result'] == 'unknown' else [],
                       comparison_obligations=comparison['open_obligations'] if comparison else [],
+                      previous=dict(scope=dict(description=previous['scope']['description'],
+                            question=previous['scope']['question'],assumptions=previous['scope']['assumptions']),
+                          attempt_status=previous['attempt_status'],reason=previous['reason'],budget=previous['budget'],
+                          open_obligations=[dict(name=o['name'],status=o.get('status')) for o in previous['obligations']]
+                            if previous['result']=='unknown' else []) if previous else None,
                       realization=answer['realization'], human_agreement=answer['human_agreement'], execution_authority='none')]
     details = [dict(ladder=ladder_view, question=q, old_new_comparison=comparison), worlds,
                dict(plan=a['provenance'], tuples=a['table'], effects=effect_permissions(r.Record.of(a)), comparison=comparison),
@@ -520,7 +576,10 @@ def stage(change, active_grant, approval, host, *, required_review=True):
     if not consequence['correspondence']['available']:
         return refuse('evidence', 'old question correspondence unresolved')
     for key in ('before', 'after', 'old_reasked', 'receiver_contrast'):
-        if c[key] is not None and not current(r.Record.of(c[key])):
+        # checked_change already regenerated these exact immutable records.
+        # Inspect the verified answers, without repeating the same checker calls.
+        if c[key] is not None and (c[key]['validation'] is None or
+            c[key]['answer']['result'] not in ('holds','refuted','holds-vacuously')):
             return refuse('evidence', 'comparison evidence is not current and complete: '+key)
     if g["base_revision"] != host.base_revision or host.base_revision != r.digest(c["before"]["context"]):
         return refuse("base", "current base differs from grant or reviewed change")

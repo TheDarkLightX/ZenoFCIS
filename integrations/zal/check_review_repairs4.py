@@ -117,7 +117,59 @@ def controls_b43(snapshots, change, out, packet):
     return rows
 
 
-GROUPS={'B4-1':controls_b41,'B4-2':controls_b42,'B4-3':controls_b43}
+def controls_provenance(snapshots,change,out,packet):
+    rows=[];base=snapshots['candidate-D'].wire()['adapter']
+    paths=('project.zeno','v2/policy.json','ui.json','tests/decision-examples.txt',
+           'tests/zal-authority-examples.txt','tests/zal_correspondence.rs')
+    mapping_keys={'project.zeno':'project_sha256','v2/policy.json':'policy_sha256',
+                  'ui.json':'ui_sha256','tests/zal-authority-examples.txt':'reference_sha256'}
+    for path in paths:
+        for kind in ('delete','other-type','same-type'):
+            def observe(path=path,kind=kind):
+                data=copy.deepcopy(base);files=data['provenance']
+                if kind=='delete':files.pop(path)
+                else:files[path]=[] if kind=='other-type' else 'D'
+                mapping=json.loads(files['zal-source-map.json'])
+                if path in mapping_keys and type(files.get(path)) is str:
+                    mapping[mapping_keys[path]]=r.digest(files[path].encode())
+                files['zal-source-map.json']=json.dumps(mapping,indent=2)+'\n'
+                with patch.object(recovery.app_effects,'lower',side_effect=AssertionError('validator called lower')):
+                    return validation(r.Record.of(data))
+            rows.append(row('B4P-'+path+'-'+kind,EMISSION,observe))
+    return rows
+
+
+def controls_domains(snapshots,change,out,packet):
+    from test_refund_recovery import inputs
+    from check_review_corpus import INVALID,answer
+    source,binding=inputs(True);q=recovery.question(receiver='D')
+    a=recovery.produce(source,binding,q);v=recovery.validate(source,binding,q,a)
+    empty=workspace.snapshot(a,v,[]);good=snapshots['candidate-D']
+    c=workspace.review_change(good,empty,empty)
+    def domain_observe():
+        d=workspace.cards(empty,expanded=(False,)*len(workspace.CARDS),change=c).wire()
+        consequence=c.wire()['consequences']
+        return dict(primary=d['result']['result'],reasked=d['cards'][0]['summary']['old_reasked'],
+            obligations=[x['name'] for x in consequence['open_obligations']],available=consequence['correspondence']['available'],
+            stage=staged(workspace,c))
+    rows=[row('B4D-eligible-domain',dict(primary='holds-vacuously',
+        reasked=dict(result='unknown',attempt_status='unresolved dependency',reason='search incomplete'),
+        obligations=['comparison.correspondence'],available=False,
+        stage=dict(status='refused',obligation='admission.evidence')),domain_observe)]
+    ss=good.wire();unsupported=workspace.snapshot(r.Record.of(ss['adapter']),r.Record.of(ss['validation']),ss['children'],
+        request=dict(question='unrestricted eventual delivery',retries='unrestricted',horizon=None))
+    for kind in ('null','array','missing'):
+        def observe(kind=kind):
+            data=unsupported.wire()
+            if kind=='missing':data.pop('request')
+            else:data['request']=None if kind=='null' else []
+            snap=r.Record.of(data);cc=workspace.review_change(good,snap,good)
+            return dict(cards=answer(workspace.cards(snap,expanded=(True,)*len(workspace.CARDS)).wire()['result']),stage=staged(workspace,cc))
+        rows.append(row('B4D-request-'+kind,dict(cards=INVALID,stage=dict(status='refused',obligation='admission.evidence')),observe))
+    return rows
+
+
+GROUPS={'B4-1':controls_b41,'B4-2':controls_b42,'B4-3':controls_b43,'B4-P':controls_provenance,'B4-D':controls_domains}
 
 
 def run(snapshots, change, out, packet, groups=None):

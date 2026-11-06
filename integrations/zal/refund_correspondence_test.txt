@@ -1,0 +1,30 @@
+//! ZAL initial state and finite reference decisions versus the library Authority.
+#[test]
+fn zal_whole_declared_domain_matches_authority() {
+    let contract = application::v2_contract::Contract::new();
+    let descriptor = contract.descriptor();
+    let authority = application::authority(&descriptor).unwrap_or_else(|e| panic!("{e}"));
+    let expected_initial: &[i128] = &@INITIAL@;
+    assert_eq!(application::genesis_numbers().unwrap_or_else(|e| panic!("{e}")),
+               expected_initial, "contract genesis differs from the ZAL initial state");
+    // This literal comes from the ZAL interpreter, independently of the contract emitter.
+    // Bind the entire table, including refusals, before claiming whole-domain coverage.
+    let reference = @REFERENCE@;
+    assert_eq!(include_str!("zal-authority-examples.txt"), reference,
+               "ZAL reference table changed: missing, repeated or altered decisions");
+    let rows = application::examples(reference)
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(!rows.is_empty());
+    let destinations: &[&[&str]] = @DESTINATIONS@;
+    for (index, row) in rows.iter().enumerate() {
+        let raw = application::wire(&descriptor, &row.inputs).unwrap();
+        let evaluation = authority.evaluate(zeno_fcis_synthesis::finite::v2_composition::Raw {state:&raw[0],command:&raw[1],context:&raw[2]});
+        let candidate = evaluation.result().unwrap();
+        let actual: Vec<_> = candidate.outbox().iter().map(|d|d.destination).collect();
+        let expected: Vec<_> = destinations[index].iter().map(|d|zeno_fcis_synthesis::finite::v2_composition::Atom::Text(d.as_bytes())).collect();
+        assert_eq!(actual,expected,"ZAL delivery destination differs");
+        let checked = application::check(&authority, row);
+        assert!(checked.is_ok(), "ZAL decision differs at inputs {:?}: {:?}", row.inputs, checked);
+    }
+    println!("ZAL whole-domain tuples checked: {}", rows.len());
+}

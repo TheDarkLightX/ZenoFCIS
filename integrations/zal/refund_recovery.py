@@ -22,6 +22,7 @@ import behavior2
 import observation_game as game
 import observations
 import results as result
+import refund_provenance
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA = "zal/refund-recovery-adapter/1"
@@ -318,6 +319,11 @@ app_effects is the admitted parser; the original model evaluator is its semantic
             behavior2._Step(row['input'][0], dict(row['input'][1]), None, {}))
             for _, formula in model.invariants)]
         decoded_inputs = witness_domain(model, json.loads(binding_text), reference)
+        try:
+            refund_provenance.check(files, model, json.loads(binding_text), channels, sends, requirements,
+                                    reference, decoded_inputs, associations)
+        except result.Refusal as error:
+            return reject(error.obligation, error.message)
         for rule in plan['rules']:
             witness = next((row for row in admissible if row['result']['rule'] == rule['rule'] and row['emitted']), None)
             if (rule['witness'] is None) != (witness is None):
@@ -858,9 +864,13 @@ def request_route(adapter, request):
     """The fixed v1 route admits only its explicit finite recovery scenario."""
     result.require(type(request) is dict and type(request.get('question')) is str,
                    'results.route', 'a question request is required')
+    bound = bindings(adapter, [])
+    bound['claim'] = dict(schema='zal/result-binding/1', sha256=result.digest(
+        dict(route=THEORY, request=request)))
+    declared_scope = {**scope(adapter), 'request':request}
     if request == dict(question='unrestricted eventual delivery', retries='unrestricted', horizon=None):
-        return result.make('unsupported', bindings=bindings(adapter, []), scope=scope(adapter),
+        return result.make('unsupported', bindings=bound, scope=declared_scope,
                            reason='outside every admitted cell')
     if request == dict(question='refund instruction recovery', horizon=HORIZON):
         return result.Record.of(dict(status='admitted', route=THEORY, question=adapter.wire()['question']))
-    return result.make('unsupported', bindings=bindings(adapter, []), scope=scope(adapter), reason='not implemented')
+    return result.make('unsupported', bindings=bound, scope=declared_scope, reason='not implemented')
