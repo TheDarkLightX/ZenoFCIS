@@ -53,6 +53,12 @@ def checked_snapshot(snapshot_record):
     if fresh != r.Record.of(s['answer']):
         return invalid('saved answer differs from checked evidence', fresh.wire()['bindings'])
     s['answer'] = fresh.wire()
+    for child in s['children']:
+        try:
+            child['report'] = recovery.bound_receipt(child)[1]
+        except r.Refusal:
+            # Invalid evidence remains in the retained receipt and typed result.
+            child['report'] = None
     return s, None
 
 
@@ -76,12 +82,21 @@ def _prefixes(roots, edges):
 
 
 def adequacy(snapshot_record):
-    s = snapshot_record.wire(); cases = []
+    s, failure = checked_snapshot(snapshot_record)
+    if failure is not None:
+        return r.Record.of(dict(status='unknown', cases=[], open_obligations=failure.wire()['obligations'],
+                                source_snapshot=snapshot_record.sha256))
+    return _adequacy(s, snapshot_record.sha256)
+
+
+def _adequacy(s, source_snapshot):
+    """Project only the receipt-derived reports of a consumed snapshot."""
+    cases = []
     if (s['answer']['result'] not in ('holds', 'refuted', 'holds-vacuously') or
         s['validation'] is None or not s['validation']['accepted'] or
         any(child['report']['status'] == 'UNKNOWN' for child in s['children'])):
         return r.Record.of(dict(status='unknown', cases=[], open_obligations=s['answer']['obligations'],
-                                source_snapshot=snapshot_record.sha256))
+                                source_snapshot=source_snapshot))
     for case, child in zip(s["adapter"]["cases"], s["children"]):
         report = child["report"]
         r.require(child["replayed"] and report["status"] in ("CHECKED", "UNREALIZABLE"),
@@ -122,7 +137,7 @@ def adequacy(snapshot_record):
                           state_view_adequate=all(row["adequate"] for row in static)))
     return r.Record.of(dict(observer=s["adapter"]["question"]["observer"], cases=cases,
         rule="equal views imply equal answers; decision adequacy uses observation and own-action histories",
-        stale_on="observer or snapshot change", source_snapshot=snapshot_record.sha256))
+        stale_on="observer or snapshot change", source_snapshot=source_snapshot))
 
 
 def effect_permissions(adapter):
@@ -292,7 +307,7 @@ def cards(snapshot_record, *, expanded, change=None, generated_explanation=None)
         examples = [recovery.check_policy(r.Record.of(a), r.Record.of(s["validation"]), action)
                     for action in a["question"]["allowed_actions"]]
     ladder_view = ladder.refund_display(context, examples)
-    worlds = adequacy(snapshot_record).wire()
+    worlds = _adequacy(s, snapshot_record.sha256).wire()
     comparison = change.wire()["consequences"] if change else None
     q = a['question']
     changes = comparison['changes'] if comparison else {}

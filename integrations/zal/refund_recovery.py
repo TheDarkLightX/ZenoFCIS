@@ -469,7 +469,7 @@ def bound_receipt(child):
         raw = child['legacy_receipt'].encode('ascii')
         report = observations.decode(raw)
         digest = result.digest(raw)
-        result.require(report == child['report'] and digest == child['legacy_sha256'],
+        result.require(result.encode(report) == result.encode(child['report']) and digest == child['legacy_sha256'],
                        'results.binding', 'receipt bytes, digest and report disagree')
         return raw, report, digest
     except (ValueError, KeyError, TypeError, AttributeError) as error:
@@ -595,7 +595,8 @@ def close_parent(adapter, validation, children):
                        "answer": wording}, nodes=nodes,
                        obligations=obligations(adapter), legacy=[raw for raw, _, _ in receipts],
                        payload=dict(kind="strategy" if answer == "holds" else "counterstrategy",
-                         value=[dict(amount=c["amount"], packet=c["report"]["packet"]) for c in children]))
+                         value=[dict(amount=c['amount'], packet=report['packet'])
+                                for c, (_, report, _) in zip(children, receipts)]))
 
 
 def check_policy(adapter, validation, policy):
