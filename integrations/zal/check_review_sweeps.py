@@ -41,7 +41,9 @@ def path_name(path):
 
 
 def mutate(value,path,kind,replacement):
-    value=copy.deepcopy(value); parent=value
+    # Envelopes contain JSON data only. Decoding canonical bytes gives a fresh
+    # owned tree without deepcopy's per-object dispatch across the large change.
+    value=json.loads(value) if type(value) is bytes else json.loads(r.encode(value)); parent=value
     try:
         for part in path[:-1]: parent=parent[part]
         if kind=='delete': parent.pop(path[-1],None)
@@ -194,18 +196,25 @@ def envelopes(snapshots,ws,accounting=None):
         child=child,report=good['children'][0]['report'])
 
 
-def stage_mutant(ws,c,baseline):
-    """Invoke admission even when the mutant removes its context or cache.
-
-    Host/grant come from the genuine fixture. Only derived approval identities
-    are rebound; malformed input cannot be rejected by a fixture helper first.
-    """
+def stage_fixture(ws,baseline):
+    """Only the two genuine baseline approval inputs; no mutant is retained."""
     base=baseline.wire()
     host=ws.Host('mechanical sweep principal',r.digest(base['before']['context']),110,110,frozenset())
     grant=ws.grant(principal=host.principal,base_revision=host.base_revision,
         classes=sorted(ws.CHANGE_CLASSES),effects=base['consequences']['effects'],
         issued_at=100,lifetime=20,revocation_id='mechanical-sweep-grant')
-    approval=ws.host_review(baseline,grant,host,response='approved',review_id='mechanical-not-human').wire()
+    approval=ws.host_review(baseline,grant,host,response='approved',review_id='mechanical-not-human')
+    return host,grant,approval
+
+
+def stage_mutant(ws,c,baseline,prepared=None):
+    """Invoke admission even when the mutant removes its context or cache.
+
+    Host/grant come from the genuine fixture. Only derived approval identities
+    are rebound; malformed input cannot be rejected by a fixture helper first.
+    """
+    host,grant,baseline_approval=prepared or stage_fixture(ws,baseline)
+    approval=baseline_approval.wire()
     approval['binding']['change_sha256']=c.sha256
     value=c.wire()
     for key,field in (('before','base_meaning'),('after','candidate_meaning')):
@@ -215,8 +224,11 @@ def stage_mutant(ws,c,baseline):
     return dict(accepted=result['status']=='staged',**{k:result[k] for k in ('status','obligation')})
 
 
-def consume(envelope,value,rec,ws,baseline,target,baseline_change):
+def consume(envelope,value,rec,ws,baseline,target,baseline_change,prepared_stage=None):
     try:
+        if envelope=='change':
+            repair_change_hashes(value,rec,target)
+            return stage_mutant(ws,r.Record.of(value),baseline_change,prepared_stage)
         good=baseline['candidate-D'].wire();a=r.Record.of(good['adapter']);v=r.Record.of(good['validation'])
         if envelope=='plan':
             if type(value) is dict and 'source_sha256' in value:value['source_sha256']=r.digest(good['adapter']['source'].encode())
@@ -226,9 +238,6 @@ def consume(envelope,value,rec,ws,baseline,target,baseline_change):
         if envelope=='snapshot':
             repair_snapshot_hashes(value,rec,target)
             return dict(accepted=ws.current(r.Record.of(value)))
-        if envelope=='change':
-            repair_change_hashes(value,rec,target)
-            return stage_mutant(ws,r.Record.of(value),baseline_change)
         children=copy.deepcopy(good['children'])
         if envelope=='report':
             children[0]['report']=value
@@ -243,7 +252,7 @@ def consume(envelope,value,rec,ws,baseline,target,baseline_change):
         return dict(accepted=False,exception=type(error).__name__,detail=str(error))
 
 
-def differential(snapshots,out,packet,selected=None):
+def differential(snapshots,out,packet,selected=None,mutant_range=None):
     started=time.perf_counter();rows=[]
     original_rec,original_ws,original=historical(out,snapshots)
     case=snapshots['candidate-D'].wire()['adapter']['cases'][0]
@@ -257,6 +266,20 @@ def differential(snapshots,out,packet,selected=None):
     # Identities are measured once on a frozen source tree. Only exact baseline
     # validator calls are memoized; each different candidate invokes the checker.
     with ExitStack() as stack:
+        # Historical lowering is deterministic on these exact source/binding
+        # bytes. Cache only those reference calls, never a submitted mutant.
+        # Return fresh mappings and replay ordinary lowering after the sweep.
+        lower=recovery.app_effects.lower;references={};reference_hits=0
+        for snap in snapshots.values():
+            a=snap.wire()['adapter'];key=(a['source'],a['binding'])
+            if key not in references:references[key]=r.Record.of(lower(*key))
+        def reference(source,binding):
+            nonlocal reference_hits
+            if type(source) is str and type(binding) is str and (source,binding) in references:
+                reference_hits+=1
+                return references[(source,binding)].wire()
+            return lower(source,binding)
+        stack.enter_context(patch.object(recovery.app_effects,'lower',new=reference))
         identities=recovery.identities();checker_ids=observations.identities()
         stack.enter_context(patch.object(observations,'identities',new=lambda:checker_ids))
         real_digest=r.digest
@@ -294,38 +317,70 @@ def differential(snapshots,out,packet,selected=None):
                 return bound_values[key].wire() if key in bound_values else bind(a,reports)
             stack.enter_context(patch.object(rec,'close_parent',new=close_cached))
             stack.enter_context(patch.object(rec,'bindings',new=bound_cached))
+        for ws,baseline in ((workspace,snapshots),(original_ws,original)):
+            comparison_args=tuple(baseline[key] for key in ('base-D','candidate-D','candidate-D','candidate-N'))
+            comparison_key=tuple(value.raw for value in comparison_args)
+            for function_name in ('consequences','review_change'):
+                function=getattr(ws,function_name)
+                baseline_result=function(*comparison_args)
+                def comparison_cached(before,after,reasked,contrast=None,function=function,
+                                      key=comparison_key,value=baseline_result):
+                    actual=tuple(item.raw if item is not None else None for item in (before,after,reasked,contrast))
+                    return value if actual==key else function(before,after,reasked,contrast)
+                stack.enter_context(patch.object(ws,function_name,new=comparison_cached))
+            if hasattr(ws,'checked_snapshot'):
+                checked=ws.checked_snapshot;checked_baselines={}
+                for snap in baseline.values():
+                    value,failure=checked(snap)
+                    assert failure is None
+                    checked_baselines[snap.raw]=r.Record.of(value)
+                def checked_cached(snap,checked=checked,known=checked_baselines):
+                    return (known[snap.raw].wire(),None) if snap.raw in known else checked(snap)
+                stack.enter_context(patch.object(ws,'checked_snapshot',new=checked_cached))
+            current=ws.current;current_baselines={s.raw:current(s) for s in baseline.values()}
+            def current_cached(snap,current=current,known=current_baselines):
+                return known[snap.raw] if snap.raw in known else current(snap)
+            stack.enter_context(patch.object(ws,'current',new=current_cached))
+        now_stage,old_stage=stage_fixture(workspace,now_change),stage_fixture(original_ws,old_change)
         for name in selected or now:
             for rec,ws,base,value,change in ((recovery,workspace,snapshots,now[name],now_change),(original_rec,original_ws,original,old[name],old_change)):
-                assert consume(name,copy.deepcopy(value),rec,ws,base,(),change)['accepted'], 'invalid baseline: '+name
+                baseline_result=consume(name,copy.deepcopy(value),rec,ws,base,(),change)
+                assert baseline_result['accepted'], ('invalid baseline',name,rec.__name__,baseline_result)
             stream=(out/('differential-'+name+'.jsonl')).open('x',buffering=1)
             inventory=list(fields(now[name]));counts[name]=dict(fields=len(inventory),mutation_kinds=len(KINDS),mutants=len(inventory)*len(KINDS))
+            now_raw,old_raw=r.encode(now[name]),r.encode(old[name])
+            start,stop=mutant_range or (0,counts[name]['mutants'])
+            assert 0<=start<stop<=counts[name]['mutants'], 'invalid mutant range'
             print('Sweep '+name+': '+str(counts[name]),flush=True)
-            for path,value in inventory:
-                for kind in KINDS:
-                    replacement,available=(None,True) if kind=='delete' else alternative(path,value,kind,pool)
-                    label=name+'/'+path_name(path)+'/'+kind
-                    expected=dict(no_unregistered_acceptance=True)
-                    current=consume(name,mutate(now[name],path,kind,replacement),recovery,workspace,snapshots,path,now_change)
-                    historical_value=consume(name,mutate(old[name],path,kind,replacement),original_rec,original_ws,original,path,old_change)
-                    regression=not historical_value['accepted'] and current['accepted']
-                    # No blanket exception is permitted. Every exception must
-                    # identify this exact mutant and cite the registration.
-                    exception=None
-                    if regression:regressions.append(label)
-                    if current['accepted'] and historical_value['accepted']:accepted.append(label)
-                    if kind=='same-type' and not available:singletons.append(label)
-                    rows.append(dict(id='DIFF-'+label,expected=expected,
-                        observed=dict(no_unregistered_acceptance=not regression or exception is not None),
-                        matched=not regression or exception is not None,field=path_name(path),envelope=name,mutation=kind,
-                        replacement=replacement if kind!='delete' else None,same_type_alternative_available=available,
-                        original=historical_value,current=current,registration_exception=exception))
-                    stream.write(r.encode(rows[-1]).decode())
+            for index,(path,value,kind) in enumerate((path,value,kind) for path,value in inventory for kind in KINDS):
+                if not start<=index<stop:continue
+                replacement,available=(None,True) if kind=='delete' else alternative(path,value,kind,pool)
+                label=name+'/'+path_name(path)+'/'+kind
+                expected=dict(no_unregistered_acceptance=True)
+                current=consume(name,mutate(now_raw,path,kind,replacement),recovery,workspace,snapshots,path,now_change,now_stage)
+                historical_value=consume(name,mutate(old_raw,path,kind,replacement),original_rec,original_ws,original,path,old_change,old_stage)
+                regression=not historical_value['accepted'] and current['accepted']
+                # No blanket exception is permitted. Every exception must
+                # identify this exact mutant and cite the registration.
+                exception=None
+                if regression:regressions.append(label)
+                if current['accepted'] and historical_value['accepted']:accepted.append(label)
+                if kind=='same-type' and not available:singletons.append(label)
+                rows.append(dict(id='DIFF-'+label,expected=expected,inventory_index=index,
+                    observed=dict(no_unregistered_acceptance=not regression or exception is not None),
+                    matched=not regression or exception is not None,field=path_name(path),envelope=name,mutation=kind,
+                    replacement=replacement if kind!='delete' else None,same_type_alternative_available=available,
+                    original=historical_value,current=current,registration_exception=exception))
+                stream.write(r.encode(rows[-1]).decode())
             stream.close()
             (out/('differential-'+name+'.json')).write_bytes(r.encode([x for x in rows if x['envelope']==name]))
             print('Sweep '+name+' complete',flush=True)
         assert all(real_digest(obj)==digest for obj,digest in fixed), 'identity input changed during sweep'
+        for key,value in references.items():
+            assert r.Record.of(lower(*key))==value, 'historical reference output changed'
     assert r.encode(recovery.identities())==r.encode(identities), 'source changed during sweep'
-    summary=dict(counts=counts,mutants=len(rows),defects=regressions,exceptions=exceptions,both_accept=accepted,
+    summary=dict(counts=counts,mutants=len(rows),mutant_range=mutant_range,defects=regressions,exceptions=exceptions,both_accept=accepted,
+        original_reference_cache_hits=reference_hits,identical_reference_outputs_rechecked=True,
         singleton_same_type_controls=singletons,wall_seconds=time.perf_counter()-started,
         scope='Every recursive dictionary field in the five concrete envelopes; each list position retained. Hash-only targets are regenerated identity controls. All alternatives come from registered scenario fixtures; null is a singleton type.',
         historical_revision='a463db07',historical_scope='Original recovery/workspace modules from Git as in the corpus; unchanged parser, game and shared results dependencies; both baseline identities regenerated.')
@@ -472,7 +527,7 @@ def result_matrix(snapshots,out,packet):
 
 def finish_replay(root,packet):
     summary=json.loads((root/'evidence/summary.json').read_text())
-    required=('gates','repair_gates','repair_round_2_gates','repair_round_3_gates','repair_round_4_gates')
+    required=('gates','repair_gates','repair_round_2_gates','repair_round_3_gates','repair_round_4_gates','repair_round_5_gates')
     assert all(all(summary[key].values()) for key in required)
     rows=[];counts={};both=[];defects=[];exceptions=[];singletons=[]
     for envelope in ('plan','snapshot','change','child','report'):
@@ -516,16 +571,20 @@ def main():
     parser.add_argument('--envelope',action='append',choices=('plan','snapshot','change','child','report'))
     parser.add_argument('--matrix-only',action='store_true')
     parser.add_argument('--append-manifest',action='store_true')
+    parser.add_argument('--mutant-range',type=int,nargs=2,metavar=('START','STOP'),
+        help='Explicit half-open inventory batch; final replay still requires the entire registered inventory')
     parser.add_argument('--finish-replay',type=Path)
     args=parser.parse_args()
     if args.finish_replay:return finish_replay(args.finish_replay,args.packet)
     if args.out is None:parser.error('--out is required')
+    if args.mutant_range and (args.matrix_only or not args.envelope or len(args.envelope)!=1):
+        parser.error('--mutant-range requires exactly one differential envelope')
     args.out.mkdir()
     snapshots=build_snapshots(args.out/'scenarios')
     if args.matrix_only:
         rows,summary=result_matrix(snapshots,args.out,args.packet)
     else:
-        rows,summary=differential(snapshots,args.out,args.packet,args.envelope)
+        rows,summary=differential(snapshots,args.out,args.packet,args.envelope,args.mutant_range)
     if args.append_manifest:
         assert args.matrix_only, 'register the full differential inventory with the matrix'
         manifest=json.loads((args.packet/'CONTROL-MANIFEST.json').read_text())

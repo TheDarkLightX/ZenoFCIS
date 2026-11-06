@@ -52,7 +52,8 @@ def controls_b21(snapshots, change, out, packet):
             # missing cache, retain the genuine comparison and bind the altered
             # snapshot explicitly so detector regeneration itself can refuse.
             c = workspace.review_change(snapshots['base-D'] if name == 'candidate-D' else original,
-                                        original if label == 'missing-answer' else snap, original)
+                                        original if label == 'missing-answer' else snap, original,
+                                        snapshots['candidate-N'] if name == 'candidate-D' else None)
             if label == 'missing-answer' and kind == 'mutated':
                 modified = c.wire(); modified['after'] = snap.wire(); c = r.Record.of(modified)
             host, grant, approval = admission_fixture(c)
@@ -128,15 +129,25 @@ def controls_b23(snapshots, change, out, packet):
     rows = [dict(id='B23-witness-plant-'+label, expected=expected,
                  observed={k: value[k] for k in keys}) for label, value in (('shared',shared),('restored',restored))]
     (out/'B23-witness-mutant-adapter.json').write_bytes(bad.raw)
-    # Deny access to all three prohibited generated semantic oracles.
+    # Lead R4-L2, 2026-11-06: a different valid witness keeps truthful auxiliary
+    # reference bytes. Neither that table nor the submitted maps is an oracle.
     positive = a.wire()
-    positive['provenance']['tests/zal-authority-examples.txt'] = 'not a semantic oracle\n'
+    plan = json.loads(positive['provenance']['zal-effect-plan.json'])
+    model, _, _, _, _, _ = recovery.app_effects.parse(data['source'])
+    domain = recovery.witness_domain(model, json.loads(data['binding']), data['table'])
+    witness = plan['rules'][0]['witness']
+    encoded, source_row = next((key, value) for key, value in reversed(list(domain.items()))
+        if value['result']['rule'] == plan['rules'][0]['rule'] and value['emitted'] and
+        ' '.join(map(str, key)) != witness['input'])
+    witness.update(input=' '.join(map(str, encoded)), deliveries=source_row['emitted'])
+    positive['provenance']['zal-effect-plan.json'] = json.dumps(plan, indent=2)+'\n'
     mapping = json.loads(positive['provenance']['zal-source-map.json'])
-    mapping['reference_sha256'] = r.digest(positive['provenance']['tests/zal-authority-examples.txt'].encode())
+    mapping['effect_plan_sha256'] = r.digest(positive['provenance']['zal-effect-plan.json'].encode())
     mapping['states'] = {}; mapping['events'] = {}
     positive['provenance']['zal-source-map.json'] = json.dumps(mapping,indent=2)+'\n'
     with patch.object(recovery.app_effects, 'lower', side_effect=AssertionError('validator called lower')):
         valid = recovery.validate(data['source'],data['binding'],q,r.Record.of(positive)).wire()
+    (out/'B23-independent-valid-witness-adapter.json').write_bytes(r.Record.of(positive).raw)
     rows.append(dict(id='B23-independent-valid-witness', expected=dict(accepted=True,obligation='adapter.validate'),
         observed={k:valid[k] for k in ('accepted','obligation')}))
     for label, input_text in (('trailing-field','152 0 120 1 1 0'),('missing-field','152 0 120 1'),
