@@ -513,11 +513,28 @@ def bound_receipt(child):
         raw = child['legacy_receipt'].encode('ascii')
         report = observations.decode(raw)
         digest = result.digest(raw)
+    except (ValueError, KeyError, TypeError, AttributeError) as error:
+        raise result.Refusal('results.binding', 'receipt decoding failed: '+type(error).__name__+': '+str(error)) from error
+    try:
         result.require(result.encode(report) == result.encode(child['report']) and digest == child['legacy_sha256'],
                        'results.binding', 'receipt bytes, digest and report disagree')
-        return raw, report, digest
     except (ValueError, KeyError, TypeError, AttributeError) as error:
         raise result.Refusal('results.binding', 'receipt bytes, digest and report disagree') from error
+    report_shape(report)
+    return raw, report, digest
+
+
+def report_shape(report):
+    """Only envelope/container shape; certificate semantics stay with the checker."""
+    result.require(type(report) is dict, 'results.binding', 'receipt report must be an object')
+    result.require(report.get('schema') == 'zal/observation-game-result/1' and
+                   report.get('status') in ('CHECKED', 'UNREALIZABLE', 'UNKNOWN'),
+                   'results.binding', 'receipt report schema or status is invalid')
+    fields = ('limits', 'scope') if report['status'] == 'UNKNOWN' else (
+        'limits', 'scope', 'packet', 'compilation', 'verdict', 'adequacy')
+    for field in fields:
+        result.require(type(report.get(field)) is dict, 'results.binding',
+                       'receipt report '+field+' must be an object')
 
 
 @dataclass(frozen=True)
@@ -530,6 +547,44 @@ class ReplayFailure:
     def normalize(self, *, bindings, scope, legacy):
         return result.unknown(self.attempt, self.obligation, bindings=bindings,
             scope=scope, detail=self.detail, budget=self.budget, legacy=legacy)
+
+
+@dataclass(frozen=True)
+class ConsumedCase:
+    raw: object
+    report: object
+    digest: object
+    failure: object
+
+
+def consume_case(case, *, child=None, raw=None, accounting=None, solver_seconds=None):
+    """Decode, validate shape and replay under the same typed boundary on both routes.
+
+    Raw bytes remain unchanged, including failed decoding. Only a decoded report
+    supplies report-dependent bindings; unavailable structure uses source-only
+    bindings. Checker/certificate/budget classification remains replay_case's job.
+    """
+    try:
+        if child is not None:
+            raw = child['legacy_receipt'].encode('ascii')
+            raw, report, digest = bound_receipt(child)
+            accounting, solver_seconds = child.get('accounting'), child.get('solver_seconds')
+            replayed = child['replayed']
+        else:
+            result.require(type(raw) is bytes, 'results.binding', 'original receipt bytes required')
+            report = observations.decode(raw)
+            report_shape(report)
+            digest, replayed = result.digest(raw), True
+    except (ValueError, KeyError, TypeError, AttributeError) as error:
+        detail = error.message if isinstance(error, result.Refusal) else type(error).__name__+': '+str(error)
+        return ConsumedCase(raw, None, None,
+            ReplayFailure('invalid or stale evidence', 'results.binding', detail))
+    try:
+        failure = (replay_case(case, report, accounting=accounting, solver_seconds=solver_seconds,
+                               replayed=replayed) if case is not None else None)
+    except Exception as error:
+        failure = ReplayFailure('process or checker failure', 'observation_game.verify', str(error))
+    return ConsumedCase(raw, report, digest, failure)
 
 
 # Outside definitions: the named stop reasons of observation_game and knowledge.
@@ -589,12 +644,14 @@ def replay_case(case, report, *, accounting=None, solver_seconds=None, replayed=
 
 def close_parent(adapter, validation, children):
     """Only a matching closed adapter plus every checked child settles the parent."""
-    try:
-        receipts = [bound_receipt(child) for child in children]
-    except result.Refusal as error:
-        return result.unknown('invalid or stale evidence', error.obligation,
-            bindings=bindings(adapter, []), scope=scope(adapter), detail=error.message)
-    reports = [report for _, report, _ in receipts]
+    a = adapter.wire()
+    receipts = [consume_case(a['cases'][i] if i < len(a['cases']) else None, child=child)
+                for i, child in enumerate(children)]
+    legacy = [receipt.raw for receipt in receipts if type(receipt.raw) is bytes]
+    invalid = next((receipt.failure for receipt in receipts if receipt.report is None), None)
+    if invalid is not None:
+        return invalid.normalize(bindings=bindings(adapter, []), scope=scope(adapter), legacy=legacy)
+    reports = [receipt.report for receipt in receipts]
     bound, declared_scope = bindings(adapter, reports), scope(adapter)
     if validation is None:
         return result.unknown("unresolved dependency", "adapter.validate", bindings=bound, scope=declared_scope,
@@ -619,28 +676,25 @@ def close_parent(adapter, validation, children):
         return result.make("holds-vacuously", bindings=bound, scope=declared_scope,
                            vacuity=dict(rule="Reach intersect Eligible is empty", eligible=[], coverage=v["coverage"]),
                            obligations=obligations(adapter))
-    for case, child, (raw, report, _) in zip(adapter.wire()['cases'], children, receipts):
-        failure = replay_case(case, report, accounting=child.get('accounting'),
-                              solver_seconds=child.get('solver_seconds'), replayed=child['replayed'])
-        if failure is not None:
-            return failure.normalize(bindings=bound, scope=declared_scope,
-                                     legacy=[receipt for receipt, _, _ in receipts])
+    for receipt in receipts:
+        if receipt.failure is not None:
+            return receipt.failure.normalize(bindings=bound, scope=declared_scope, legacy=legacy)
     answer = "refuted" if any(r["status"] == "UNREALIZABLE" for r in reports) else "holds"
     nodes = [dict(obligation="adapter.validate", evidence="certificate-checked", checker="refund_recovery.validate",
                   trusted_encoding="app_effects and registered shell semantics", assumptions=declared_scope["assumptions"])]
     nodes += [dict(obligation=f"observation_game.verify.amount-{child['amount']}", evidence="certificate-checked",
                    checker="arena_check.check", trusted_encoding="observation_game.compile_game",
-                   assumptions=[adapter.wire()["question"]["shell"]], receipt_sha256=digest)
-              for child, (_, _, digest) in zip(children, receipts)]
+                   assumptions=[adapter.wire()["question"]["shell"]], receipt_sha256=receipt.digest)
+              for child, receipt in zip(children, receipts)]
     wording = POSITIVE if answer == "holds" else NEGATIVE
     if not adapter.wire()["question"]["completion"]:
         wording = "An observation-based strategy keeps the selected instruction's application count at most one within this scenario; completion is not claimed." if answer == "holds" else "No permitted observation-based strategy keeps the selected instruction safe within this scenario."
     return result.make(answer, bindings=bound, scope={**declared_scope,
                        "answer": wording}, nodes=nodes,
-                       obligations=obligations(adapter), legacy=[raw for raw, _, _ in receipts],
+                       obligations=obligations(adapter), legacy=legacy,
                        payload=dict(kind="strategy" if answer == "holds" else "counterstrategy",
-                         value=[dict(amount=c['amount'], packet=report['packet'])
-                                for c, (_, report, _) in zip(children, receipts)]))
+                         value=[dict(amount=c['amount'], packet=receipt.report['packet'])
+                                for c, receipt in zip(children, receipts)]))
 
 
 def check_policy(adapter, validation, policy):
@@ -694,20 +748,21 @@ Failure classification is based on the named checker boundary. Unclassified
 failures remain process/checker failures, never a semantic refutation.
 """
     a = adapter.wire(); case = a['cases'][case_index]
-    report = observations.decode(raw)
-    bound = bindings(adapter, [report])
+    receipt = consume_case(case, raw=raw, accounting=accounting, solver_seconds=solver_seconds)
+    bound = bindings(adapter, [receipt.report] if receipt.report is not None else [])
     # A child has one source-derived start, not the combined public dispatch claim.
     bound['claim'] = dict(schema='zal/result-binding/1', sha256=result.digest(dict(question=a['question'], amount=case['amount'])))
     declared_scope = {**scope(adapter), 'case_amount': case['amount']}
+    if receipt.report is None:
+        return receipt.failure.normalize(bindings=bound, scope=declared_scope, legacy=[raw])
     expected = (case['model'].encode(), observations.encode(case['profile']))
     actual = (expected[0] if observed_model is None else observed_model,
               expected[1] if observed_profile is None else observed_profile)
     if actual != expected:
         return result.unknown('invalid or stale evidence', 'results.binding', bindings=bound,
                               scope=declared_scope, detail='expected model or observer bytes changed', legacy=[raw])
-    failure = replay_case(case, report, accounting=accounting, solver_seconds=solver_seconds)
-    if failure is not None:
-        return failure.normalize(bindings=bound, scope=declared_scope, legacy=[raw])
+    if receipt.failure is not None:
+        return receipt.failure.normalize(bindings=bound, scope=declared_scope, legacy=[raw])
     closed = (validation is not None and validation.wire().get('accepted') and
               validation == validate(a['source'], a['binding'], result.Record.of(a['question']), adapter))
     node = dict(obligation='observation_game.verify', evidence='certificate-checked', checker='arena_check.check',

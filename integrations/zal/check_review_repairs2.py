@@ -146,7 +146,72 @@ def controls_b23(snapshots, change, out, packet):
     return rows
 
 
-GROUPS = {'B2-1': controls_b21, 'B2-2': controls_b22, 'B2-3': controls_b23}
+def controls_b24(snapshots, change, out, packet):
+    s = snapshots['candidate-D'].wire()
+    adapter, validation = r.Record.of(s['adapter']), r.Record.of(s['validation'])
+    rows = []
+    samples = [('invalid-json', b'{\n', None, 'JSONDecodeError'),
+               ('array', b'[]\n', [], 'must be an object'),
+               ('null', b'null\n', None, 'must be an object'),
+               ('empty-object', b'{}\n', {}, 'schema or status'),
+               ('nul-byte', b'\x00', None, 'JSONDecodeError')]
+    for field in ('packet','compilation','scope'):
+        report = copy.deepcopy(s['children'][0]['report']); report[field] = []
+        samples.append(('shape-'+field, r.encode(report), report, field+' must be an object'))
+    for label, raw, report, diagnostic in samples:
+        children = copy.deepcopy(s['children'])
+        children[0].update(legacy_receipt=raw.decode('ascii'), legacy_sha256=r.digest(raw), report=report)
+        answers = [('parent', recovery.close_parent(adapter,validation,children)),
+                   ('case', recovery.normalize_case(adapter,validation,0,raw))]
+        (out/('B24-'+label+'.receipt')).write_bytes(raw)
+        for route, answer in answers:
+            value = answer.wire()
+            observed = {key:value[key] for key in ('result','attempt_status','reason')}
+            observed.update(obligation=value['obligations'][0]['name'],
+                diagnostic_retained=diagnostic in value['obligations'][0]['detail'],
+                exact_byte_identity=value['legacy_receipts'][0]==dict(sha256=r.digest(raw),bytes=len(raw)) and
+                    (out/('B24-'+label+'.receipt')).read_bytes()==raw,
+                source_only_bindings=all(value['bindings'][key] == dict(schema='zal/result-binding/1',sha256=r.digest([]))
+                                         for key in ('arena','certificates')))
+            expected = dict(result='unknown',attempt_status='invalid or stale evidence',reason='search incomplete',
+                obligation='results.binding',diagnostic_retained=True,exact_byte_identity=True,source_only_bindings=True)
+            rows.append(dict(id='B24-'+label+'-'+route,expected=expected,observed=observed))
+            (out/('B24-'+label+'-'+route+'.json')).write_bytes(answer.raw)
+        snap = workspace.snapshot(adapter,validation,children)
+        display = workspace.cards(snap,expanded=(False,)*len(workspace.CARDS)).wire()
+        require(display['result']['result']=='unknown' and display['cards'][3]['summary']['freshness']!='current',
+                'malformed evidence displayed as current')
+    raw = b'\xff\xfe{'
+    answer = recovery.normalize_case(adapter,validation,0,raw).wire()
+    (out/'B24-invalid-unicode.receipt').write_bytes(raw)
+    rows.append(dict(id='B24-invalid-unicode-case', expected=dict(result='unknown',
+        attempt_status='invalid or stale evidence',reason='search incomplete',obligation='results.binding',
+        diagnostic_retained=True,exact_byte_identity=True), observed=dict(
+        **{key:answer[key] for key in ('result','attempt_status','reason')},
+        obligation=answer['obligations'][0]['name'],
+        diagnostic_retained='UnicodeDecodeError' in answer['obligations'][0]['detail'],
+        exact_byte_identity=answer['legacy_receipts'][0]==dict(sha256=r.digest(raw),bytes=len(raw)))))
+    for route, answer in (('parent', recovery.close_parent(adapter,validation,s['children'])),
+                          ('case', recovery.normalize_case(adapter,validation,0,s['children'][0]['legacy_receipt'].encode('ascii')))):
+        value=answer.wire()
+        rows.append(dict(id='B24-valid-'+route, expected=dict(result='holds',attempt_status=None,reason=None,
+            exact_byte_identity=True), observed=dict(
+            **{key:value[key] for key in ('result','attempt_status','reason')},
+            exact_byte_identity=value['legacy_receipts'][0]['sha256']==s['children'][0]['legacy_sha256'])))
+    # The registered L6 zero-work fixture is an outside definition, not a new limit.
+    children = recovery.check_children(adapter,out/'B24-budget',
+        limits={**recovery.LEGACY_LIMITS.wire(),'max_work':0},seconds=recovery.SOLVER_SECONDS)
+    snap = workspace.snapshot(adapter,validation,children)
+    display = workspace.cards(snap,expanded=(False,)*len(workspace.CARDS)).wire()
+    value = display['result']
+    rows.append(dict(id='B24-budget-cards',expected=dict(result='unknown',attempt_status='budget',reason='budget',
+        allowance=0,observed=1),observed=dict(**{key:value[key] for key in ('result','attempt_status','reason')},
+        allowance=value['budget']['allowance'] if value['budget'] else None,
+        observed=value['budget']['observed'] if value['budget'] else None)))
+    return rows
+
+
+GROUPS = {'B2-1': controls_b21, 'B2-2': controls_b22, 'B2-3': controls_b23, 'B2-4': controls_b24}
 
 
 def run(snapshots, change, out, packet, groups=None):

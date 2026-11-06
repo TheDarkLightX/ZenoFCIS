@@ -27,6 +27,11 @@ def snapshot(adapter, validation, children):
     # Timings are retained in each bundle's accounting.json. They are not meaning,
     # proof inputs or part of an approval's semantic identity.
     semantic_children = [{key: value for key, value in child.items() if key != 'accounting'} for child in children]
+    for saved, child in zip(semantic_children, children):
+        if (type(child.get('report')) is dict and child['report'].get('status') == 'UNKNOWN' and
+            child.get('accounting') is not None):
+            # Budget classification needs the measured charges, never wall/CPU time.
+            saved['accounting'] = {key: child['accounting'][key] for key in ('search_work', 'observed')}
     return r.Record.of(dict(schema="zal/review-snapshot/1", adapter=a, validation=validation.wire() if validation else None,
         children=semantic_children, answer=answer.wire(), context=ladder.plain_data(ladder.refund_context(adapter).data),
         obligations=recovery.obligations(adapter), authority="none"))
