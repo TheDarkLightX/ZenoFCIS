@@ -542,7 +542,7 @@ def main():
                           for row in section['controls']]
     legacy_sweeps = [row for row in sweeps if row['id'].startswith(('DIFF-','MATRIX-'))]
     extra_sweeps = [row for row in sweeps if not row['id'].startswith(('DIFF-','MATRIX-'))]
-    executed = repairs+repairs2+corpus+repairs3+repairs4+legacy_sweeps+repairs5+repairs6+[x for x in extra_sweeps if x['id'].startswith(('EMBED-','BOUNDARY-'))]+[x for x in repairs8 if not x['id'].startswith('B81-provenance-exponent-')]+[x for x in extra_sweeps if x['id'].startswith(('RANGE-','AGGREGATE-'))]+[x for x in repairs8 if x['id'].startswith('B81-provenance-exponent-')]
+    executed = repairs+repairs2+corpus+repairs3+repairs4+legacy_sweeps+repairs5+repairs6+[x for x in extra_sweeps if x['id'].startswith(('EMBED-','BOUNDARY-'))]+[x for x in repairs8 if not x['id'].startswith(('B81-provenance-exponent-','B81-routing-'))]+[x for x in extra_sweeps if x['id'].startswith(('RANGE-','AGGREGATE-'))]+[x for x in repairs8 if x['id'].startswith(('B81-provenance-exponent-','B81-routing-'))]
     require(r.encode([{key: row[key] for key in ('id', 'expected')} for row in executed]) == r.encode(registered_repairs),
             'appended repair control inventory or expected outcome differs')
     previous = json.loads((packet/'reviews/CONTROL-MANIFEST-5c6c6dd2.json').read_text())

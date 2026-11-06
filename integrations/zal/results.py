@@ -74,12 +74,16 @@ def number(value, *, minimum=0, maximum=None, integer=False):
 
 
 def rejected_numbers(value):
-    """Retain rejected nonfinite metadata as inert, canonical JSON data.
+    """Retain rejected numeric metadata as inert, canonical JSON data.
 
     This projection is only for an already invalid evidence envelope. The tagged
     object remains inadmissible as a number; it cannot repair the evidence.
     Receipt strings are retained verbatim, including their original JSON tokens.
+    Out-of-range integers use exact hexadecimal text, which does not depend on
+    Python's decimal integer-string conversion limit.
     """
+    if type(value) is int and not number(value, minimum=None):
+        return dict(schema='zal/rejected-number/1', value=hex(value))
     if type(value) is float and not math.isfinite(value):
         return dict(schema='zal/rejected-number/1',
                     value='nan' if math.isnan(value) else '+infinity' if value > 0 else '-infinity')

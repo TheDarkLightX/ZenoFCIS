@@ -50,6 +50,35 @@ def provenance_controls(snapshots,change):
     return rows
 
 
+def routing_controls(snapshots,change):
+    rows=[];s=snapshots['candidate-D'].wire();a=r.Record.of(s['adapter']);v=r.Record.of(s['validation'])
+    for label,literal,tag in (('positive','1e309','+infinity'),('negative','-1e309','-infinity')):
+        for field in ('child','request'):
+            children=copy.deepcopy(s['children'])
+            if field=='child':
+                children[0]['solver_seconds']=json.loads(literal)
+                request=dict(question='unrestricted eventual delivery',retries='unrestricted',horizon=None)
+                reason='outside every admitted cell'
+            else:
+                request=dict(question='refund instruction recovery',horizon=json.loads(literal))
+                reason='not implemented'
+            def observe(children=children,request=request,field=field):
+                snap=workspace.snapshot(a,v,children,request=request);saved=snap.wire()
+                cards=workspace.cards(snap,expanded=(True,)*len(workspace.CARDS)).wire()
+                c=workspace.review_change(snapshots['base-D'],snap,snapshots['candidate-D'],snapshots['candidate-N'])
+                return dict(snapshot={k:saved['answer'][k] for k in ('result','attempt_status','reason')},
+                    cards={k:cards['result'][k] for k in ('result','attempt_status','reason')},
+                    retained_tag=saved['children'][0]['solver_seconds'] if field=='child' else saved['request']['horizon'],
+                    current=workspace.current(snap),serializable=r.encode(saved)==snap.raw,
+                    receipt_preserved=saved['children'][0]['legacy_receipt']==s['children'][0]['legacy_receipt'],
+                    stage=staged(workspace,c))
+            unsupported=dict(result='unsupported',attempt_status=None,reason=reason)
+            rows.append(row('B81-routing-'+field+'-exponent-'+label,dict(snapshot=unsupported,cards=unsupported,
+                retained_tag=dict(schema='zal/rejected-number/1',value=tag),current=False,serializable=True,
+                receipt_preserved=True,stage=dict(status='refused',obligation='admission.evidence')),observe))
+    return rows
+
+
 def run(snapshots, change, out, packet):
     rows=[];s=snapshots['candidate-D'].wire();a=r.Record.of(s['adapter']);v=r.Record.of(s['validation'])
     children=recovery.check_children(a,out/'zero-work',limits={**recovery.LEGACY_LIMITS.wire(),'max_work':0},seconds=recovery.SOLVER_SECONDS)
@@ -129,5 +158,6 @@ def run(snapshots, change, out, packet):
             lambda edited=edited:dict(result=workspace.snapshot(a,v,edited).wire()['answer']['result'],
                                      current=workspace.current(workspace.snapshot(a,v,edited)))))
     rows+=provenance_controls(snapshots,change)
+    rows+=routing_controls(snapshots,change)
     (out/'repair8-results.json').write_bytes(r.encode(rows))
     return rows

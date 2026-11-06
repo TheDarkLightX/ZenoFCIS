@@ -7,6 +7,12 @@ import results as r
 
 
 class NumericRepairsTests(unittest.TestCase):
+    def test_large_integer_retention_uses_lossless_text(self):
+        for value in (10**5000,-(10**5000)):
+            retained=r.rejected_numbers(dict(value=value))
+            self.assertEqual(retained['value'],dict(schema='zal/rejected-number/1',value=hex(value)))
+            r.Record.of(retained)
+
     def test_nonfinite_retention_is_inert_and_owned(self):
         for literal, name in (('1e309','+infinity'),('-1e309','-infinity')):
             value=dict(nested=[dict(solver_seconds=json.loads(literal))],legacy_receipt=literal)
@@ -48,6 +54,13 @@ class NumericRepairsTests(unittest.TestCase):
             r.Record.of(scope)
             self.assertEqual(scope['original_effect_plan_provenance']['id']['schema'],'zal/rejected-number/1')
             self.assertEqual(adapter.wire()['provenance']['zal-effect-plan.json'],plan)
+
+    def test_rejected_json_provenance_remains_owned_data(self):
+        plan='{"id":'
+        adapter=r.Record.of(dict(question=dict(shell={},observer='partial'),provenance={'zal-effect-plan.json':plan}))
+        scope=recovery.scope(adapter)
+        self.assertEqual(scope['original_effect_plan_provenance'],dict(schema='zal/rejected-json/1',value=plan))
+        r.Record.of(scope)
 
 
 if __name__=='__main__':unittest.main()

@@ -485,8 +485,15 @@ def obligations(adapter):
 
 def scope(adapter):
     a = adapter.wire()
+    raw_plan = a["provenance"]["zal-effect-plan.json"]
+    try:
+        provenance = json.loads(raw_plan)
+    except (ValueError, TypeError):
+        # A rejected artifact may itself be undecodable (including an integer
+        # token beyond the decoder's range). This is provenance, never an oracle.
+        provenance = dict(schema='zal/rejected-json/1', value=raw_plan)
     return dict(description=SCOPE_TEXT, question=a["question"], active_receiver_contract=a["question"]["shell"],
-                original_effect_plan_provenance=result.rejected_numbers(json.loads(a["provenance"]["zal-effect-plan.json"])),
+                original_effect_plan_provenance=result.rejected_numbers(provenance),
                 assumptions=[a["question"]["shell"], "public amount before action; isolated recovery case",
                              "perfect observation reveals the physical outcome" if a["question"]["observer"] == "perfect"
                              else "the physical outcome is hidden; own actions and responses are observed"],
@@ -877,6 +884,9 @@ def request_route(adapter, request):
     """The fixed v1 route admits only its explicit finite recovery scenario."""
     result.require(type(request) is dict and type(request.get('question')) is str,
                    'results.route', 'a question request is required')
+    # Nonfinite metadata cannot match either admitted literal request. Retain
+    # it as inert data so even the unsupported reply has canonical bindings.
+    request = result.rejected_numbers(request)
     bound = bindings(adapter, [])
     bound['claim'] = dict(schema='zal/result-binding/1', sha256=result.digest(
         dict(route=THEORY, request=request)))
