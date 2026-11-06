@@ -45,7 +45,7 @@ BOUNDARIES=(('huge',10**309),('huge-negative',-(10**309)),('negative',-1),
 JSON_PATH='@json'
 
 
-def numeric_boundary(value, path):
+def numeric_boundary(value, path, envelope):
     """Named route bounds, shared metadata magnitude, or exact source value.
 
     Other numeric leaves assert an exact source/certificate identity; their
@@ -53,6 +53,16 @@ def numeric_boundary(value, path):
     Real/exponent literals are decoded exactly as at the public Python/JSON API.
     Above binary64 they become nonfinite; adjacent huge reals may round together.
     """
+    if len(path)>=3 and path[-3]=='ranks' and path[-1]==1 and 'certificate' in path:
+        # arena_check.safety: witness ranks need not be solver-minimal. Their
+        # declared inclusive upper bound is len(owners), with edge-decrease
+        # obligations checked independently. Nodes use knowledge states for a
+        # partial-observation packet and concrete states otherwise.
+        index=path.index('certificate');packet=envelope
+        for part in path[:index]:
+            packet=json.loads(packet) if part==JSON_PATH else packet[part]
+        knowledge=packet['knowledge']
+        return len(knowledge['nodes'] if knowledge is not None else packet['game']['nodes'])
     if len(path) > 1 and path[-2] == 'limits' and path[-1] in recovery.LEGACY_LIMITS.wire():
         return recovery.LEGACY_LIMITS.wire()[path[-1]]
     if path[-1] == 'solver_seconds' and 'observed' not in path:
@@ -116,7 +126,7 @@ def mutation_inventory(name,value):
                 for label,replacement in BOUNDARIES]
     entries += [('RANGE',path,item,'range-'+label,replacement)
                 for path,item in deep_fields(value) if type(item) in (int,float)
-                for label,replacement in range_values(numeric_boundary(item,path))]
+                for label,replacement in range_values(numeric_boundary(item,path,value))]
     # Declared accounting aggregate: compiler + solver work. Each component is
     # independently legal at the integer exact-limit and one-past-sum boundary.
     entries += [('AGGREGATE',path,item,'aggregate-'+label,replacement)
