@@ -20,7 +20,8 @@ def controls_b21(snapshots, change, out, packet):
     rows = []
     premise = 'public amount before action; isolated recovery case'
     for label, name in (('cached-answer', 'candidate-N'), ('erased-premise', 'candidate-D'),
-                        ('obligations', 'candidate-D'), ('evidence', 'candidate-D')):
+                        ('obligations', 'candidate-D'), ('evidence', 'candidate-D'),
+                        ('missing-answer', 'candidate-N')):
         original = snapshots[name]
         data = original.wire()
         if label == 'cached-answer':
@@ -29,6 +30,8 @@ def controls_b21(snapshots, change, out, packet):
             data['answer']['scope']['assumptions'].remove(premise)
         elif label == 'obligations':
             data['obligations'].pop()
+        elif label == 'missing-answer':
+            data.pop('answer')
         else:
             data['answer']['evidence'] = []
         for kind, snap in (('unchanged', original), ('mutated', r.Record.of(data))):
@@ -45,8 +48,13 @@ def controls_b21(snapshots, change, out, packet):
                     d['result']['obligations'][0]['name'] == 'results.binding' and
                     d['cards'][3]['summary']['freshness'] != 'current' and premise in d['text']
                     for d in displays)
+            # Admission consumes current after regenerating consequences. For a
+            # missing cache, retain the genuine comparison and bind the altered
+            # snapshot explicitly so detector regeneration itself can refuse.
             c = workspace.review_change(snapshots['base-D'] if name == 'candidate-D' else original,
-                                        snap, original)
+                                        original if label == 'missing-answer' else snap, original)
+            if label == 'missing-answer' and kind == 'mutated':
+                modified = c.wire(); modified['after'] = snap.wire(); c = r.Record.of(modified)
             host, grant, approval = admission_fixture(c)
             stage = workspace.stage(c, grant, approval, host).wire()
             expected = dict(current=kind == 'unchanged', all_layouts_checked=True,
@@ -158,6 +166,8 @@ def controls_b24(snapshots, change, out, packet):
     for field in ('packet','compilation','scope'):
         report = copy.deepcopy(s['children'][0]['report']); report[field] = []
         samples.append(('shape-'+field, r.encode(report), report, field+' must be an object'))
+    report = copy.deepcopy(s['children'][0]['report']); report.update(status='UNKNOWN',stop=[])
+    samples.append(('shape-stop',r.encode(report),report,'stop must be a string'))
     for label, raw, report, diagnostic in samples:
         children = copy.deepcopy(s['children'])
         children[0].update(legacy_receipt=raw.decode('ascii'), legacy_sha256=r.digest(raw), report=report)

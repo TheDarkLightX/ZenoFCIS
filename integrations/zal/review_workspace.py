@@ -50,12 +50,16 @@ def checked_snapshot(snapshot_record):
         return invalid('display context differs from the checked question')
     a = adapter.wire()
     checked = recovery.validate(a['source'], a['binding'], r.Record.of(a['question']), adapter)
+    if 'validation' not in s:
+        return invalid('saved validation is missing')
     if s['validation'] is not None and checked != r.Record.of(s['validation']):
         return invalid('saved validation differs from source reconstruction')
-    if r.encode(s['obligations']) != r.encode(recovery.obligations(adapter)):
+    if r.encode(s.get('obligations')) != r.encode(recovery.obligations(adapter)):
         return invalid('saved obligations differ from source reconstruction')
+    if type(s.get('children')) is not list:
+        return invalid('saved receipt list is missing or invalid')
     fresh = recovery.close_parent(adapter, checked if s['validation'] is not None else None, s['children'])
-    if fresh != r.Record.of(s['answer']):
+    if fresh != r.Record.of(s.get('answer')):
         return invalid('saved answer differs from checked evidence', fresh.wire()['bindings'])
     s['answer'] = fresh.wire()
     for child in s['children']:
@@ -440,15 +444,15 @@ def stage(change, active_grant, approval, host, *, required_review=True):
             return refuse("required_review", "review did not approve")
     elif not covered:
         return refuse("required_review", "neither exact approval nor explicit grant coverage")
-    # Regenerate detectors as well as obligations; a submitted summary is advisory.
     before, after, reasked = [r.Record.of(c[key]) for key in ("before", "after", "old_reasked")]
     contrast = r.Record.of(c["receiver_contrast"]) if c["receiver_contrast"] else None
+    if not current(before) or not current(after) or not current(reasked) or contrast is not None and not current(contrast):
+        return refuse("evidence", "evidence is not current and complete")
+    # Detectors only consume checked snapshots; a submitted summary is advisory.
     if consequences(before, after, reasked, contrast).wire() != consequence:
         return refuse("evidence", "consequences differ from regeneration")
     if not consequence["correspondence"]["available"]:
         return refuse("evidence", "old question correspondence unresolved")
-    if not current(before) or not current(after) or not current(reasked) or contrast is not None and not current(contrast):
-        return refuse("evidence", "evidence is not current and complete")
     return r.Record.of(dict(status="staged", obligation="admission.stage", change_sha256=change.sha256,
                             grant_sha256=active_grant.sha256, execution_authority="none",
                             atomic_dispatch="requires later runtime enforcer"))

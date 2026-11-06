@@ -535,6 +535,12 @@ def report_shape(report):
     for field in fields:
         result.require(type(report.get(field)) is dict, 'results.binding',
                        'receipt report '+field+' must be an object')
+    result.require(set(report['limits']) == set(LEGACY_LIMITS.wire()) and
+                   all(type(value) is int for value in report['limits'].values()),
+                   'results.binding', 'receipt report limits must be the declared integer allowances')
+    if report['status'] == 'UNKNOWN':
+        result.require(type(report.get('stop')) is str, 'results.binding',
+                       'receipt report stop must be a string')
 
 
 @dataclass(frozen=True)
