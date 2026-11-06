@@ -274,6 +274,41 @@ def review_change(before, after, old_reasked, receiver_contrast=None):
             retained="complete source, claims, results, bindings and receipts remain in both snapshots")))
 
 
+def checked_change(change, displayed=None):
+    """Consume one exact comparison for both display and admission.
+
+    Submitted summaries and audit identities are caches. Every retained snapshot
+    is consumed first; only a regenerated, exactly matching change is projected.
+    """
+    c = change.wire()
+    subject = displayed.wire() if displayed is not None else c['after']
+
+    def invalid(detail):
+        adapter = r.Record.of(subject['adapter'])
+        return None, r.unknown('invalid or stale evidence', 'results.binding',
+            bindings=recovery.bindings(adapter, []), scope=recovery.scope(adapter), detail=detail)
+
+    try:
+        if displayed is not None and r.Record.of(c['after']) != displayed:
+            return invalid('change candidate differs from displayed snapshot')
+        records = [r.Record.of(c[key]) for key in ('before', 'after', 'old_reasked')]
+        contrast = r.Record.of(c['receiver_contrast']) if c['receiver_contrast'] is not None else None
+        for record in records + ([contrast] if contrast is not None else []):
+            consumed, failure = checked_snapshot(record)
+            if (failure is not None or consumed['validation'] is None or
+                consumed['answer']['result'] not in ('holds', 'refuted', 'holds-vacuously')):
+                return invalid('comparison snapshot evidence is not current and complete')
+        expected = review_change(*records, contrast)
+        if expected != change:
+            return invalid('comparison differs from checked regeneration')
+        comparison = expected.wire()['consequences']
+        if not comparison['correspondence']['available']:
+            return invalid('old question correspondence unresolved')
+        return comparison, None
+    except (ValueError, KeyError, TypeError, AttributeError, IndexError) as error:
+        return invalid('invalid comparison: '+str(error))
+
+
 def summary_text(value, prefix=''):
     """Readable field-level text. Lists retain every item; nothing is truncated."""
     lines = []
@@ -296,6 +331,9 @@ def cards(snapshot_record, *, expanded, change=None, generated_explanation=None)
     r.require(type(expanded) in (tuple, list) and len(expanded) == len(CARDS) and
               all(type(flag) is bool for flag in expanded), "cards.layout", "one Boolean per card required")
     s, failure = checked_snapshot(snapshot_record)
+    comparison = None
+    if failure is None and change is not None:
+        comparison, failure = checked_change(change, snapshot_record)
     if failure is not None:
         # Do not parse or render the unbound context, even on the safety-only route.
         value = failure.wire()
@@ -317,7 +355,6 @@ def cards(snapshot_record, *, expanded, change=None, generated_explanation=None)
                     for action in a["question"]["allowed_actions"]]
     ladder_view = ladder.refund_display(context, examples)
     worlds = _adequacy(s, snapshot_record.sha256).wire()
-    comparison = change.wire()["consequences"] if change else None
     q = a['question']
     changes = comparison['changes'] if comparison else {}
     effects = changes.get('effects', {})
@@ -444,15 +481,9 @@ def stage(change, active_grant, approval, host, *, required_review=True):
             return refuse("required_review", "review did not approve")
     elif not covered:
         return refuse("required_review", "neither exact approval nor explicit grant coverage")
-    before, after, reasked = [r.Record.of(c[key]) for key in ("before", "after", "old_reasked")]
-    contrast = r.Record.of(c["receiver_contrast"]) if c["receiver_contrast"] else None
-    if not current(before) or not current(after) or not current(reasked) or contrast is not None and not current(contrast):
-        return refuse("evidence", "evidence is not current and complete")
-    # Detectors only consume checked snapshots; a submitted summary is advisory.
-    if consequences(before, after, reasked, contrast).wire() != consequence:
-        return refuse("evidence", "consequences differ from regeneration")
-    if not consequence["correspondence"]["available"]:
-        return refuse("evidence", "old question correspondence unresolved")
+    _, failure = checked_change(change)
+    if failure is not None:
+        return refuse("evidence", failure.wire()['obligations'][0]['detail'])
     return r.Record.of(dict(status="staged", obligation="admission.stage", change_sha256=change.sha256,
                             grant_sha256=active_grant.sha256, execution_authority="none",
                             atomic_dispatch="requires later runtime enforcer"))
