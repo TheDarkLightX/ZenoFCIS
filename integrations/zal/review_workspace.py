@@ -32,34 +32,35 @@ def snapshot(adapter, validation, children):
         obligations=recovery.obligations(adapter), authority="none"))
 
 
-def context_failure(snapshot_record):
-    """The display is exactly the context reconstructed from the checked question."""
+def checked_snapshot(snapshot_record):
+    """One consumption path for cards, freshness and admission; caches never decide."""
     s = snapshot_record.wire()
     adapter = r.Record.of(s['adapter'])
+    def invalid(detail, bindings=None):
+        return None, r.unknown('invalid or stale evidence', 'results.binding',
+            bindings=recovery.bindings(adapter, []) if bindings is None else bindings,
+            scope=recovery.scope(adapter), detail=detail)
     expected = ladder.plain_data(ladder.refund_context(adapter).data)
-    if s.get('context') != expected:
-        return r.unknown('invalid or stale evidence', 'results.binding',
-            bindings=s['answer']['bindings'], scope=recovery.scope(adapter),
-            detail='display context differs from the checked question')
-    return None
+    if r.encode(s.get('context')) != r.encode(expected):
+        return invalid('display context differs from the checked question')
+    a = adapter.wire()
+    checked = recovery.validate(a['source'], a['binding'], r.Record.of(a['question']), adapter)
+    if s['validation'] is not None and checked != r.Record.of(s['validation']):
+        return invalid('saved validation differs from source reconstruction')
+    if r.encode(s['obligations']) != r.encode(recovery.obligations(adapter)):
+        return invalid('saved obligations differ from source reconstruction')
+    fresh = recovery.close_parent(adapter, checked if s['validation'] is not None else None, s['children'])
+    if fresh != r.Record.of(s['answer']):
+        return invalid('saved answer differs from checked evidence', fresh.wire()['bindings'])
+    s['answer'] = fresh.wire()
+    return s, None
 
 
 def current(snapshot_record):
     """No saved freshness flag supplies admission authority; replay current inputs."""
-    s = snapshot_record.wire()
-    if context_failure(snapshot_record) is not None:
-        return False
-    if s['answer']['result'] not in ('holds', 'refuted', 'holds-vacuously') or s['validation'] is None:
-        return False
-    a = r.Record.of(s["adapter"])
-    q = r.Record.of(s["adapter"]["question"])
-    checked = recovery.validate(s["adapter"]["source"], s["adapter"]["binding"], q, a)
-    if checked != r.Record.of(s["validation"]):
-        return False
-    if s["obligations"] != recovery.obligations(a):
-        return False
-    fresh = recovery.close_parent(a, checked, s["children"])
-    return fresh == r.Record.of(s["answer"]) and fresh.wire()["result"] in ("holds", "refuted", "holds-vacuously")
+    s, failure = checked_snapshot(snapshot_record)
+    return failure is None and s['validation'] is not None and s['answer']['result'] in (
+        'holds', 'refuted', 'holds-vacuously')
 
 
 def _prefixes(roots, edges):
@@ -270,19 +271,21 @@ def cards(snapshot_record, *, expanded, change=None, generated_explanation=None)
     """Synthesize text and JSON projections. Generated explanation has no authority."""
     r.require(type(expanded) in (tuple, list) and len(expanded) == len(CARDS) and
               all(type(flag) is bool for flag in expanded), "cards.layout", "one Boolean per card required")
-    s = snapshot_record.wire(); a = s["adapter"]; answer = s["answer"]
-    failure = context_failure(snapshot_record)
+    s, failure = checked_snapshot(snapshot_record)
     if failure is not None:
         # Do not parse or render the unbound context, even on the safety-only route.
         value = failure.wire()
         summary = dict(result=value['result'], attempt_status=value['attempt_status'],
-                       reason=value['reason'], open_obligations=value['obligations'])
+                       reason=value['reason'], freshness=value['freshness'],
+                       critical_assumptions=value['scope']['assumptions'],
+                       open_obligations=value['obligations'])
         return r.Record.of(dict(schema='zal/review-cards/1', semantic_input=None,
             obligations=value['obligations'], result=value,
             cards=[dict(name=name, expanded=flag, summary=summary, details=None)
                    for name, flag in zip(CARDS, expanded)],
             text=json.dumps(summary, sort_keys=True, indent=2),
             cross_links=dict(source_snapshot=snapshot_record.sha256), execution_authority='none'))
+    a = s['adapter']; answer = s['answer']
     context = ladder.Context.from_data(s["context"])
     examples = []
     if a["question"]["completion"] and s["validation"] is not None and s["validation"]["accepted"]:
