@@ -2,9 +2,11 @@
 import argparse
 import copy
 import json
+import importlib.util
 from itertools import product
 from pathlib import Path
 import traceback
+from unittest.mock import patch
 
 import results as r
 import observations
@@ -102,7 +104,49 @@ def controls_b22(snapshots, change, out, packet):
     return rows
 
 
-GROUPS = {'B2-1': controls_b21, 'B2-2': controls_b22}
+def controls_b23(snapshots, change, out, packet):
+    a = r.Record.of(snapshots['candidate-D'].wire()['adapter'])
+    data = a.wire(); q = r.Record.of(data['question'])
+    path = packet/'reviews/build-review-2-probes/app_effects_witness_mutant.py'
+    spec = importlib.util.spec_from_file_location('repair_witness_mutant', path)
+    mutant = importlib.util.module_from_spec(spec); spec.loader.exec_module(mutant)
+    with patch.object(recovery, 'app_effects', mutant):
+        bad = recovery.produce(data['source'], data['binding'], q)
+        shared = recovery.validate(data['source'], data['binding'], q, bad).wire()
+    restored = recovery.validate(data['source'], data['binding'], q, bad).wire()
+    expected = dict(accepted=False, obligation='adapter.emission', attempt_status='candidate-rejected',
+                    reason='certificate rejected')
+    keys = tuple(expected)
+    rows = [dict(id='B23-witness-plant-'+label, expected=expected,
+                 observed={k: value[k] for k in keys}) for label, value in (('shared',shared),('restored',restored))]
+    (out/'B23-witness-mutant-adapter.json').write_bytes(bad.raw)
+    # Deny access to all three prohibited generated semantic oracles.
+    positive = a.wire()
+    positive['provenance']['tests/zal-authority-examples.txt'] = 'not a semantic oracle\n'
+    mapping = json.loads(positive['provenance']['zal-source-map.json'])
+    mapping['reference_sha256'] = r.digest(positive['provenance']['tests/zal-authority-examples.txt'].encode())
+    mapping['states'] = {}; mapping['events'] = {}
+    positive['provenance']['zal-source-map.json'] = json.dumps(mapping,indent=2)+'\n'
+    with patch.object(recovery.app_effects, 'lower', side_effect=AssertionError('validator called lower')):
+        valid = recovery.validate(data['source'],data['binding'],q,r.Record.of(positive)).wire()
+    rows.append(dict(id='B23-independent-valid-witness', expected=dict(accepted=True,obligation='adapter.validate'),
+        observed={k:valid[k] for k in ('accepted','obligation')}))
+    for label, input_text in (('trailing-field','152 0 120 1 1 0'),('missing-field','152 0 120 1'),
+                              ('bad-boolean','152 0 120 1 2'),('unknown-state','999 0 120 1 1'),
+                              ('invalid-integer','152 0 120 1 false')):
+        malformed = copy.deepcopy(data)
+        plan = json.loads(malformed['provenance']['zal-effect-plan.json'])
+        plan['rules'][0]['witness']['input'] = input_text
+        malformed['provenance']['zal-effect-plan.json'] = json.dumps(plan,indent=2)+'\n'
+        mapping = json.loads(malformed['provenance']['zal-source-map.json'])
+        mapping['effect_plan_sha256'] = r.digest(malformed['provenance']['zal-effect-plan.json'].encode())
+        malformed['provenance']['zal-source-map.json'] = json.dumps(mapping,indent=2)+'\n'
+        invalid = recovery.validate(data['source'],data['binding'],q,r.Record.of(malformed)).wire()
+        rows.append(dict(id='B23-'+label,expected=expected,observed={k:invalid[k] for k in keys}))
+    return rows
+
+
+GROUPS = {'B2-1': controls_b21, 'B2-2': controls_b22, 'B2-3': controls_b23}
 
 
 def run(snapshots, change, out, packet, groups=None):

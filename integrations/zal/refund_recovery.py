@@ -45,6 +45,38 @@ POSITIVE = ("Under the displayed receiver contract and checked correspondence to
             "model's selected instruction, an observation-based strategy can apply that instruction "
             "exactly once within this three-transition scenario.")
 NEGATIVE = "No permitted observation-based strategy applies the instruction exactly once within this scenario"
+# Declared profile-2 witness wire encoding (factory.py profile2 allocation).
+# These schema IDs are outside format definitions, not search/size limits.
+WITNESS_STATE_FIRST = 150
+WITNESS_EVENT_FIRST = 120
+WITNESS_FACT_FIRST = 160
+WITNESS_INPUT_FIRST = 164
+
+
+def witness_domain(model, binding, reference):
+    """Decode table for the complete declared wire input, derived only from source.
+
+    Order: state, declared variables, event, command fields, server-context fields.
+    Within each root fields follow their declared schema IDs. A context-free
+    binding has the format's explicit zero unit context. No generated map/table
+    or lowering function supplies any part of this reference.
+    """
+    roots = {entry['name']: entry['source'] for entry in binding['observations']}
+    fields = [(WITNESS_FACT_FIRST+i, name, True) for i, name in enumerate(model.facts)]
+    fields += [(WITNESS_INPUT_FIRST+i, item.name, False) for i, item in enumerate(model.inputs)]
+    states = {name: WITNESS_STATE_FIRST+i for i, name in enumerate(model.states)}
+    events = {name: WITNESS_EVENT_FIRST+i for i, name in enumerate(model.events)}
+    decoded = {}
+    for row in reference:
+        state, values, event, context = row['input']
+        encoded = [states[state], *[values[v.name] for v in model.variables], events[event]]
+        for root in ('command', 'server-context'):
+            encoded += [int(context[name]) if fact else context[name]
+                        for _, name, fact in sorted(fields) if roots[name] == root]
+        if 'server-context' not in roots.values():
+            encoded.append(0)
+        decoded[tuple(encoded)] = row
+    return decoded
 
 
 def question(*, receiver, actions=("stop", "retry"), observation="partial", completion=True):
@@ -250,11 +282,23 @@ app_effects is the admitted parser; the original model evaluator is its semantic
         admissible = [row for row in reference if all(behavior2.holds(formula,
             behavior2._Step(row['input'][0], dict(row['input'][1]), None, {}))
             for _, formula in model.invariants)]
+        decoded_inputs = witness_domain(model, json.loads(binding_text), reference)
         for rule in plan['rules']:
             witness = next((row for row in admissible if row['result']['rule'] == rule['rule'] and row['emitted']), None)
-            if (rule['witness'] is None) != (witness is None) or (
-                witness is not None and rule['witness']['deliveries'] != witness['emitted']):
+            if (rule['witness'] is None) != (witness is None):
                 return reject('adapter.emission', 'effect plan witness entries differ')
+            if witness is not None:
+                try:
+                    supplied = rule['witness']
+                    if type(supplied) is not dict or set(supplied) != {'input', 'deliveries'} or type(supplied['input']) is not str:
+                        return reject('adapter.emission', 'effect plan witness input encoding differs')
+                    decoded = decoded_inputs.get(tuple(int(part) for part in supplied['input'].split()))
+                except (ValueError, TypeError):
+                    return reject('adapter.emission', 'effect plan witness input encoding differs')
+                if (decoded is None or decoded not in admissible or decoded['result']['class'] != 'Accept' or
+                    decoded['result']['rule'] != rule['rule'] or not decoded['emitted'] or
+                    result.encode(supplied['deliveries']) != result.encode(decoded['emitted'])):
+                    return reject('adapter.emission', 'effect plan witness input, admission or ordered emissions differ')
         sending_pairs = {(row['input'][0], row['input'][2]) for row in admissible if row['emitted']}
         never = sorted([state, event] for state in model.states for event in model.events
                        if (state, event) not in sending_pairs)
