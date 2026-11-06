@@ -1,0 +1,95 @@
+"""Round 4 controls; caller holds the shared heavy lane. No network."""
+import argparse
+import copy
+import json
+from pathlib import Path
+import traceback
+from unittest.mock import patch
+
+import results as r
+import refund_recovery as recovery
+import review_workspace as workspace
+from check_review_corpus import EMISSION, load, staged
+from test_review_workspace import build_snapshots, retry_change
+
+
+def row(name, expected, function):
+    # The expectation exists before the invocation, including in the matrix.
+    try:
+        observed = function()
+    except Exception:
+        observed = dict(error=traceback.format_exc())
+    return dict(id=name, expected=expected, observed=observed,
+                matched=r.encode(expected) == r.encode(observed))
+
+
+def plan_adapter(adapter, plan):
+    a = adapter.wire()
+    a['provenance']['zal-effect-plan.json'] = json.dumps(plan, indent=2)+'\n'
+    mapping = json.loads(a['provenance']['zal-source-map.json'])
+    mapping['effect_plan_sha256'] = r.digest(a['provenance']['zal-effect-plan.json'].encode())
+    a['provenance']['zal-source-map.json'] = json.dumps(mapping, indent=2)+'\n'
+    return r.Record.of(a)
+
+
+def validation(candidate):
+    a = candidate.wire()
+    value = recovery.validate(a['source'], a['binding'], r.Record.of(a['question']), candidate).wire()
+    return {k: value[k] for k in EMISSION}
+
+
+def controls_b41(snapshots, change, out, packet):
+    rows=[]; a=r.Record.of(snapshots['candidate-D'].wire()['adapter'])
+    mutant=load('round4_erased_premises', packet/'reviews/build-review-4-probes/app_effects_assumptions_mutant.py')
+    data=a.wire(); q=r.Record.of(data['question'])
+    with patch.object(recovery, 'app_effects', mutant):
+        planted=recovery.produce(data['source'], data['binding'], q)
+        rows.append(row('B41-erased-premise-active', EMISSION, lambda: validation(planted)))
+    rows.append(row('B41-erased-premise-restored', EMISSION, lambda: validation(planted)))
+    plan=json.loads(data['provenance']['zal-effect-plan.json'])
+    plan['assumptions'][1]='receiver applies again'
+    substituted=plan_adapter(a,plan)
+    rows.append(row('B41-premise-substitution', EMISSION, lambda: validation(substituted)))
+    for receiver in ('D','N'):
+        candidate=r.Record.of(snapshots['candidate-'+receiver].wire()['adapter'])
+        with patch.object(recovery.app_effects,'lower',side_effect=AssertionError('validator called lower')):
+            rows.append(row('B41-genuine-'+receiver, dict(accepted=True,obligation='adapter.validate',attempt_status=None,reason=None),
+                            lambda: validation(candidate)))
+    (out/'erased-premise-adapter.json').write_bytes(planted.raw)
+    return rows
+
+
+GROUPS={'B4-1':controls_b41}
+
+
+def run(snapshots, change, out, packet, groups=None):
+    rows=[]
+    for name in groups or GROUPS:
+        rows += GROUPS[name](snapshots, change, out, packet)
+    (out/'repair4-results.json').write_bytes(r.encode(rows))
+    return rows
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--packet', required=True, type=Path)
+    parser.add_argument('--out', required=True, type=Path)
+    parser.add_argument('--group', action='append', choices=GROUPS)
+    parser.add_argument('--append-manifest', action='store_true')
+    args=parser.parse_args(); args.out.mkdir()
+    snapshots=build_snapshots(args.out/'scenarios')
+    rows=run(snapshots,retry_change(snapshots),args.out,args.packet,args.group)
+    if args.append_manifest:
+        manifest=json.loads((args.packet/'CONTROL-MANIFEST.json').read_text())
+        for group in args.group or GROUPS:
+            if any(s['finding']==group for s in manifest['appended_sections']): raise AssertionError('already registered')
+            manifest['appended_sections'].append(dict(date='2026-11-06',finding=group,purpose='Round 4 boundary regression controls',
+                controls=[{k:e[k] for k in ('id','expected')} for e in rows if e['id'].startswith(group.replace('-','')+'-')]))
+        (args.packet/'CONTROL-MANIFEST.json').write_text(json.dumps(manifest,indent=2)+'\n')
+    for entry in rows:
+        if not entry['matched']: print(r.encode(entry).decode(),end='')
+    print(f"Round 4: {sum(e['matched'] for e in rows)}/{len(rows)} matched")
+    return 0 if all(e['matched'] for e in rows) else 1
+
+
+if __name__=='__main__': raise SystemExit(main())

@@ -60,6 +60,13 @@ EFFECT_PAYLOAD_FIRST = 700
 EFFECT_VALUE_FIRST = 1000
 EFFECT_FIELD_STRIDE = 2
 SCHEMA_ID_STOP = 2**16
+# Original zal/effect-plan/1 premises (app_effects.lower's versioned format).
+# These describe retained provenance, separately from the active D/N question.
+PLAN_ASSUMPTIONS = ('host authenticates context',
+                    'receiver deduplicates original delivery IDs',
+                    'send success is not external settlement')
+PLAN_FIELDS = frozenset(('format', 'revision', 'source_sha256', 'authority',
+                         'channels', 'rules', 'never_sends', 'tuples', 'assumptions'))
 
 
 def effect_channel_associations(channels, labels):
@@ -284,6 +291,9 @@ app_effects is the admitted parser; the original model evaluator is its semantic
         files = document['provenance']
         plan = json.loads(files['zal-effect-plan.json'])
         mapping = json.loads(files['zal-source-map.json'])
+        if (type(plan) is not dict or set(plan) != PLAN_FIELDS or
+            result.encode(plan['assumptions']) != result.encode(list(PLAN_ASSUMPTIONS))):
+            return reject('adapter.emission', 'effect plan envelope or original versioned premises differ')
         if (files['zal-original.zal'] != source or files['zal-app-binding.json'] != binding_text or
             plan['format'] != 'zal/effect-plan/1' or plan['revision'] != revision or
             plan['source_sha256'] != result.digest(source.encode()) or plan['authority'] != 'none'):
@@ -327,7 +337,7 @@ app_effects is the admitted parser; the original model evaluator is its semantic
         sending_pairs = {(row['input'][0], row['input'][2]) for row in admissible if row['emitted']}
         never = sorted([state, event] for state in model.states for event in model.events
                        if (state, event) not in sending_pairs)
-        if plan['never_sends'] != never or plan['tuples'] != len(admissible):
+        if result.encode(plan['never_sends']) != result.encode(never) or result.encode(plan['tuples']) != result.encode(len(admissible)):
             return reject('adapter.emission', 'effect plan source-domain coverage differs')
         # These hashes establish only byte identity of retained generated artifacts.
         artifact_paths = dict(source='zal-original.zal', binding='zal-app-binding.json',
