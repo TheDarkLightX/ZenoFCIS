@@ -213,6 +213,28 @@ def outcome_summary(answer):
     return {key: answer[key] for key in ('result', 'attempt_status', 'reason')}
 
 
+def receiver_correspondence(after, contrast):
+    """Exactly the candidate question under the other receiver premise.
+
+    A perfect-observation result remains a separate question. It cannot answer
+    the registered contrast for a partial-observation candidate.
+    """
+    candidate, other = after.wire()['adapter'], contrast.wire()['adapter']
+    q = candidate['question']
+    wanted = recovery.question(receiver='N' if q['receiver']=='D' else 'D',
+        actions=q['allowed_actions'], observation=q['observer'], completion=q['completion']).wire()
+    return (r.encode(other['question']) == r.encode(wanted) and
+            other['source'] == candidate['source'] and other['binding'] == candidate['binding'] and
+            r.encode(other['coverage']['source_domain']) == r.encode(candidate['coverage']['source_domain']) and
+            r.encode([row['input'] for row in other['table']]) ==
+            r.encode([row['input'] for row in candidate['table']]))
+
+
+def contrast_summary(answer):
+    return dict(**outcome_summary(answer), question=answer['scope']['question'],
+                critical_assumptions=answer['scope']['assumptions'])
+
+
 def consequences(before, after, old_reasked, receiver_contrast=None):
     old, new = before.wire(), after.wire()
     old_a, new_a = old["adapter"], new["adapter"]
@@ -298,6 +320,8 @@ def checked_change(change, displayed=None):
             if (failure is not None or consumed['validation'] is None or
                 consumed['answer']['result'] not in ('holds', 'refuted', 'holds-vacuously')):
                 return invalid('comparison snapshot evidence is not current and complete')
+        if contrast is not None and not receiver_correspondence(records[1], contrast):
+            return invalid('receiver contrast changes a question field other than the receiver premise')
         expected = review_change(*records, contrast)
         if expected != change:
             return invalid('comparison differs from checked regeneration')
@@ -381,7 +405,7 @@ def cards(snapshot_record, *, expanded, change=None, generated_explanation=None)
                         newly_permitted_effects=effects['newly_permitted_effects'],
                         new_send_after_unknown=effects['new_send_after_unknown'],
                         required_receiver_contract=effects['required_receiver_contract'],
-                        receiver_contrast=outcome_summary(effects['receiver_contrast']) if effects['receiver_contrast'] else None,
+                        receiver_contrast=contrast_summary(effects['receiver_contrast']) if effects['receiver_contrast'] else None,
                         stronger_assumptions=changes.get('stronger assumptions'), observer=changes.get('observer')) if comparison else None),
                  dict(strength=answer['scope']['evidence_scope'], freshness=answer['freshness'],
                       attempt_status=answer['attempt_status'], reason=answer['reason'],

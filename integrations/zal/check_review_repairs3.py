@@ -57,7 +57,46 @@ def controls_b31(snapshots, change, out, packet):
     return rows
 
 
-GROUPS={'B3-1':controls_b31}
+def controls_b32(snapshots, change, out, packet):
+    rows=[]; good=snapshots['candidate-D']; negative=snapshots['candidate-N']
+    for label,contrast in (('observer',snapshots['perfect-N']),('formula',snapshots['safety-N']),
+                           ('actions',snapshots['base-N']),('same-receiver',good)):
+        c=workspace.review_change(snapshots['base-D'],good,good,contrast)
+        display=workspace.cards(good,expanded=(False,)*len(workspace.CARDS),change=c).wire()
+        rows.append(row('B32-'+label,dict(cards=INVALID,stage=dict(status='refused',obligation='admission.evidence')),
+            dict(cards=answer(display['result']),stage=staged(workspace,c))))
+        (out/('B32-'+label+'.json')).write_bytes(r.encode(dict(change=c.wire(),cards=display)))
+    # Direct correspondence checks isolate each registered field. Invalid bound
+    # requests remain outside this fixed route; they cannot gain a contrast.
+    for field in ('source','binding','source-domain','input-domain','bound','theory'):
+        data=negative.wire(); a=data['adapter']
+        if field in ('source','binding'): a[field]+='\n'
+        elif field=='source-domain': a['coverage']['source_domain']='changed domain'
+        elif field=='input-domain': a['table'].pop()
+        elif field=='bound': a['question']['bound']+=1
+        else: a['question']['theory']='other theory'
+        rows.append(row('B32-correspondence-'+field,dict(available=False),
+            dict(available=workspace.receiver_correspondence(good,r.Record.of(data)))))
+    for name,expected in (('candidate-N','refuted'),('perfect-N','holds')):
+        snap=snapshots[name]
+        display=workspace.cards(snap,expanded=(False,)*len(workspace.CARDS)).wire()
+        summary=display['cards'][0]['summary']
+        rows.append(row('B32-separate-'+name,dict(result=expected,current=True,own_observer=True,own_premises=True,no_contrast=True),
+            dict(result=display['result']['result'],current=workspace.current(snap),
+                own_observer=summary['scenario']['observer']==snap.wire()['adapter']['question']['observer'],
+                own_premises=all(str(p) in display['text'] for p in snap.wire()['answer']['scope']['assumptions'] if type(p) is str),
+                no_contrast=display['cards'][2]['summary']['consequences'] is None)))
+    display=workspace.cards(good,expanded=(False,)*len(workspace.CARDS),change=change).wire()
+    summary=display['cards'][2]['summary']['consequences']['receiver_contrast']
+    rows.append(row('B32-matching-contrast-positive',dict(result='refuted',same_question=True,premises_visible=True,
+        stage=dict(status='staged',obligation='admission.stage')),dict(result=summary['result'],
+            same_question=r.encode(summary['question'])==r.encode(negative.wire()['adapter']['question']),
+            premises_visible=summary['critical_assumptions']==negative.wire()['answer']['scope']['assumptions'] and
+                all(str(p) in display['text'] for p in summary['critical_assumptions'] if type(p) is str),stage=staged(workspace,change))))
+    return rows
+
+
+GROUPS={'B3-1':controls_b31,'B3-2':controls_b32}
 
 
 def run(snapshots, change, out, packet, groups=None):
