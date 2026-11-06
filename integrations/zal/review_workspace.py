@@ -300,7 +300,9 @@ def consequences(before, after, old_reasked, receiver_contrast=None):
     if invalidated.wire().get("status") != "unchanged":
         classes.append("invalid evidence")
     return r.Record.of(dict(schema="zal/review-consequences/1", classes=sorted(set(classes)), changes=changes,
-        open_obligations=comparison_obligations(before, after, receiver_contrast),
+        open_obligations=comparison_obligations(before, after, receiver_contrast) +
+            ([] if mapping['available'] else [dict(name='comparison.correspondence', status='open',
+                                                  detail=mapping['reason'])]),
         old_claim=dict(formula=old_q["formula"], result=outcome_summary(old["answer"]),
                        observer=old_q["observer"], assumptions=old_q["shell"]),
         old_reasked=old_reasked.wire()["answer"], correspondence=mapping,
@@ -346,17 +348,14 @@ def checked_change(change, displayed=None):
         contrast = r.Record.of(c['receiver_contrast']) if c['receiver_contrast'] is not None else None
         for record in records + ([contrast] if contrast is not None else []):
             consumed, failure = checked_snapshot(record)
-            if (failure is not None or consumed['validation'] is None or
-                consumed['answer']['result'] not in ('holds', 'refuted', 'holds-vacuously')):
-                return invalid('comparison snapshot evidence is not current and complete')
+            if failure is not None:
+                return invalid('comparison snapshot integrity failed')
         if contrast is not None and not receiver_correspondence(records[1], contrast):
             return invalid('receiver contrast changes a question field other than the receiver premise')
         expected = review_change(*records, contrast)
         if expected != change:
             return invalid('comparison differs from checked regeneration')
         comparison = expected.wire()['consequences']
-        if not comparison['correspondence']['available']:
-            return invalid('old question correspondence unresolved')
         return comparison, None
     except (ValueError, KeyError, TypeError, AttributeError, IndexError) as error:
         return invalid('invalid comparison: '+str(error))
@@ -419,7 +418,9 @@ def cards(snapshot_record, *, expanded, change=None, generated_explanation=None)
                     critical_assumptions=answer['scope']['assumptions'],
                     old_claim=comparison['old_claim'] if comparison else None,
                     old_reasked=outcome_summary(comparison['old_reasked']) if comparison else None,
-                    new_outcome=outcome_summary(answer)),
+                    new_outcome=outcome_summary(answer),
+                    open_obligations=answer['obligations'] if answer['result']=='unknown' else [],
+                    comparison_obligations=comparison['open_obligations'] if comparison else []),
                  dict(knowledge=[dict(amount=c['amount'], decisions=[
                         {key:d[key] for key in ('states','counts','legal_actions','winning_actions')}
                         for d in c['recovery_decisions']]) for c in worlds['cases']],
@@ -438,6 +439,7 @@ def cards(snapshot_record, *, expanded, change=None, generated_explanation=None)
                         stronger_assumptions=changes.get('stronger assumptions'), observer=changes.get('observer')) if comparison else None),
                  dict(strength=answer['scope']['evidence_scope'], freshness=answer['freshness'],
                       attempt_status=answer['attempt_status'], reason=answer['reason'],
+                      budget=answer['budget'],
                       open_obligations=[dict(name=row['name'], status=row.get('status'))
                                         for row in answer['obligations']] if answer['result'] == 'unknown' else [],
                       comparison_obligations=comparison['open_obligations'] if comparison else [],
@@ -515,6 +517,11 @@ def stage(change, active_grant, approval, host, *, required_review=True):
     if consequence['open_obligations']:
         return refuse('evidence', consequence['open_obligations'])
     c = change.wire()
+    if not consequence['correspondence']['available']:
+        return refuse('evidence', 'old question correspondence unresolved')
+    for key in ('before', 'after', 'old_reasked', 'receiver_contrast'):
+        if c[key] is not None and not current(r.Record.of(c[key])):
+            return refuse('evidence', 'comparison evidence is not current and complete: '+key)
     if g["base_revision"] != host.base_revision or host.base_revision != r.digest(c["before"]["context"]):
         return refuse("base", "current base differs from grant or reviewed change")
     clocks = (host.now, host.previous_clock, g["issued_at"], g["lifetime"])

@@ -84,7 +84,40 @@ def controls_b42(snapshots, change, out, packet):
     return rows
 
 
-GROUPS={'B4-1':controls_b41,'B4-2':controls_b42}
+def controls_b43(snapshots, change, out, packet):
+    good=snapshots['candidate-D']; s=good.wire()
+    a,v=r.Record.of(s['adapter']),r.Record.of(s['validation'])
+    children=recovery.check_children(a,out/'zero-work',limits={**recovery.LEGACY_LIMITS.wire(),'max_work':0},seconds=recovery.SOLVER_SECONDS)
+    budget=workspace.snapshot(a,v,children)
+    opened=workspace.snapshot(a,None,s['children'])
+    rows=[]
+    for label,snap,attempt,obligation in (
+        ('zero-work',budget,'budget','results.budget_record'),
+        ('open-correspondence',opened,'unresolved dependency','adapter.validate')):
+        c=workspace.review_change(good,snap,snap,snapshots['candidate-N'])
+        expected=dict(result='unknown',attempt=attempt,reason=r.reason_for(attempt),old='holds',reasked='unknown',
+            scope_visible=True,premises_visible=True,open_obligations=[obligation],budget_visible=label=='zero-work',
+            measured_work=1 if label=='zero-work' else None,details_preserved=True,
+            stage=dict(status='refused',obligation='admission.evidence'))
+        def observe(snap=snap,c=c):
+            d=workspace.cards(snap,expanded=(False,)*len(workspace.CARDS),change=c).wire()
+            full=workspace.cards(snap,expanded=(True,)*len(workspace.CARDS),change=c).wire()
+            q,e=d['cards'][0]['summary'],d['cards'][3]['summary']
+            (out/('B43-'+label+'.json')).write_bytes(r.encode(dict(snapshot=snap.wire(),change=c.wire(),cards=d,expanded=full)))
+            return dict(result=d['result']['result'],attempt=d['result']['attempt_status'],reason=d['result']['reason'],
+                old=q['old_claim']['result']['result'],reasked=q['old_reasked']['result'],
+                scope_visible=q['scenario']['bound']==recovery.HORIZON,
+                premises_visible=q['critical_assumptions']==snap.wire()['answer']['scope']['assumptions'],
+                open_obligations=[o['name'] for o in e['open_obligations']],budget_visible='max_work' in d['text'],
+                measured_work=e['budget']['observed'] if e['budget'] else None,
+                details_preserved=all(x.get('details_ref') for x in d['cards']) and
+                    all(x['details'] is not None for x in full['cards']) and
+                    full['cards'][3]['details']['receipts']!=[],stage=staged(workspace,c))
+        rows.append(row('B43-'+label,expected,observe))
+    return rows
+
+
+GROUPS={'B4-1':controls_b41,'B4-2':controls_b42,'B4-3':controls_b43}
 
 
 def run(snapshots, change, out, packet, groups=None):
