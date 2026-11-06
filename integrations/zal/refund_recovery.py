@@ -642,6 +642,8 @@ def invocation_metadata(metadata):
         result.require(type(cost['search_work']) is dict and set(cost['search_work']) == {'compiler', 'solver'} and
                        all(result.number(n, integer=True) for n in cost['search_work'].values()),
                        'results.binding', 'child work counts must be nonnegative integers')
+        result.require(result.number(sum(cost['search_work'].values()), integer=True),
+                       'results.binding', 'aggregate child search work is outside the finite numeric range')
         observed = cost['observed']
         result.require(type(observed) is dict and set(observed) == {'max_states', 'max_edges', 'solver_seconds'} and
                        all(result.number(observed[k], integer=True) for k in ('max_states', 'max_edges')) and

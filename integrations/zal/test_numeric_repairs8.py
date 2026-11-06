@@ -1,0 +1,43 @@
+"""Numeric admission and inert rejection retention, without solver calls."""
+import json
+import unittest
+
+import refund_recovery as recovery
+import results as r
+
+
+class NumericRepairsTests(unittest.TestCase):
+    def test_nonfinite_retention_is_inert_and_owned(self):
+        for literal, name in (('1e309','+infinity'),('-1e309','-infinity')):
+            value=dict(nested=[dict(solver_seconds=json.loads(literal))],legacy_receipt=literal)
+            with self.assertRaises(ValueError):r.encode(value)
+            retained=r.rejected_numbers(value)
+            self.assertEqual(retained['nested'][0]['solver_seconds'],dict(schema='zal/rejected-number/1',value=name))
+            self.assertFalse(r.number(retained['nested'][0]['solver_seconds']))
+            self.assertEqual(retained['legacy_receipt'],literal)
+            r.encode(retained)
+            retained['nested'].clear()
+            self.assertEqual(len(value['nested']),1)
+
+    def test_work_aggregate_at_limit_and_one_above(self):
+        maximum=int(r.MAX_FINITE_REAL)
+        cost=dict(search_work=dict(compiler=maximum-1,solver=1),
+                  observed=dict(max_states=0,max_edges=0,solver_seconds=0))
+        recovery.invocation_metadata(dict(accounting=cost))
+        cost['search_work']['compiler']=maximum
+        with self.assertRaisesRegex(r.Refusal,'results.binding: aggregate child search work'):
+            recovery.invocation_metadata(dict(accounting=cost))
+
+    def test_number_boundaries_without_integer_coercion(self):
+        maximum=int(r.MAX_FINITE_REAL)
+        self.assertTrue(r.number(maximum,integer=True))
+        self.assertFalse(r.number(maximum+1,integer=True))
+        for literal in ('1e309','-1e309'):
+            self.assertFalse(r.number(json.loads(literal)))
+        for value in (True,False,'0',{},[],None):
+            self.assertFalse(r.number(value))
+        for value in (0,0.5,recovery.SOLVER_SECONDS):
+            self.assertTrue(r.number(value,maximum=recovery.SOLVER_SECONDS))
+
+
+if __name__=='__main__':unittest.main()

@@ -33,6 +33,8 @@ def snapshot(adapter, validation, children, *, request=None):
                         answer.wire()['obligations'][0]['name'] == 'results.binding')
     semantic_children = [{key: value for key, value in child.items() if key != 'accounting' or invalid_envelope}
                          if type(child) is dict else child for child in children]
+    if invalid_envelope:
+        semantic_children = r.rejected_numbers(semantic_children)
     for saved, child in zip(semantic_children, children):
         if (not invalid_envelope and type(child) is dict and type(child.get('report')) is dict and child['report'].get('status') == 'UNKNOWN' and
             child.get('accounting') is not None):

@@ -5,8 +5,10 @@ Historical validators are loaded from Git exactly as in check_review_corpus.
 """
 import argparse
 import copy
+import gzip
 from contextlib import ExitStack
 import json
+import re
 from pathlib import Path
 import subprocess
 import time
@@ -43,6 +45,48 @@ BOUNDARIES=(('huge',10**309),('huge-negative',-(10**309)),('negative',-1),
 JSON_PATH='@json'
 
 
+def numeric_boundary(value, path):
+    """Named route bounds, shared metadata magnitude, or exact source value.
+
+    Other numeric leaves assert an exact source/certificate identity; their
+    baseline value is the semantic boundary, not an invented operational cap.
+    Real/exponent literals are decoded exactly as at the public Python/JSON API.
+    Above binary64 they become nonfinite; adjacent huge reals may round together.
+    """
+    if len(path) > 1 and path[-2] == 'limits' and path[-1] in recovery.LEGACY_LIMITS.wire():
+        return recovery.LEGACY_LIMITS.wire()[path[-1]]
+    if path[-1] == 'solver_seconds' and 'observed' not in path:
+        return recovery.SOLVER_SECONDS
+    if 'accounting' in path:
+        return int(r.MAX_FINITE_REAL)
+    return value
+
+
+def range_values(limit):
+    for label, value in (('limit', limit), ('past', limit + 1)):
+        yield label+'-integer', value
+        for form, suffix in (('real', '.0'), ('exponent', 'e0')):
+            yield label+'-'+form, dict(json_number=str(value)+suffix)
+    yield 'overflow-integer', 10**309
+    yield 'overflow-negative-integer', -(10**309)
+    yield 'overflow-exponent', dict(json_number='1e309')
+    yield 'overflow-negative-exponent', dict(json_number='-1e309')
+
+
+def boundary_wire(value, *, indent=None):
+    """Test transport of valid JSON real tokens, never bare Infinity/NaN.
+
+    This encoder is only a hostile-input transport. Canonical result encoding
+    stays strict. Quoted strings (especially receipt bytes) are untouched.
+    """
+    raw=json.dumps(value, sort_keys=True, ensure_ascii=True, indent=indent,
+                   separators=(',', ':') if indent is None else None)
+    raw=re.sub(r'("(?:\\.|[^"\\])*")|(-?Infinity|NaN)',
+        lambda match: match[1] if match[1] is not None else
+        {'Infinity':'1e309','-Infinity':'-1e309','NaN':'1e309'}[match[2]], raw)
+    return (raw+'\n').encode('ascii')
+
+
 def deep_fields(value,path=()):
     """Include numeric list positions and retained, serialized JSON artifacts."""
     if type(value) is dict:
@@ -70,7 +114,26 @@ def mutation_inventory(name,value):
     entries += [('BOUNDARY',path,item,'boundary-'+label,replacement)
                 for path,item in deep_fields(value) if type(item) in (int,float)
                 for label,replacement in BOUNDARIES]
+    entries += [('RANGE',path,item,'range-'+label,replacement)
+                for path,item in deep_fields(value) if type(item) in (int,float)
+                for label,replacement in range_values(numeric_boundary(item,path))]
+    # Declared accounting aggregate: compiler + solver work. Each component is
+    # independently legal at the integer exact-limit and one-past-sum boundary.
+    entries += [('AGGREGATE',path,item,'aggregate-'+label,replacement)
+                for path,item in deep_fields(value) if path[-1]=='search_work' and type(item) is dict
+                for label,replacement in aggregate_values()]
     return entries
+
+
+def aggregate_values():
+    maximum=int(r.MAX_FINITE_REAL)
+    for label,total in (('limit',maximum),('past',maximum+1)):
+        for form in ('integer','real','exponent'):
+            compiler=total-1
+            if form!='integer':compiler=dict(json_number=str(compiler)+('.0' if form=='real' else 'e0'))
+            yield label+'-'+form,dict(compiler=compiler,solver=1)
+    for label,literal in (('overflow','1e309'),('overflow-negative','-1e309')):
+        yield label,dict(compiler=dict(json_number=literal),solver=1)
 
 
 def mutation_id(name,prefix,path,kind):
@@ -84,13 +147,19 @@ def path_name(path):
 def mutate(value,path,kind,replacement):
     # Envelopes contain JSON data only. Decoding canonical bytes gives a fresh
     # owned tree without deepcopy's per-object dispatch across the large change.
+    if kind.startswith(('range-','aggregate-')):
+        def decode(item):
+            if type(item) is dict:
+                return json.loads(item['json_number']) if set(item)=={'json_number'} else {k:decode(v) for k,v in item.items()}
+            return item
+        replacement=decode(replacement)
     if JSON_PATH in path:
         tree=json.loads(value) if type(value) is bytes else json.loads(r.encode(value))
         def edit(node,parts):
             part=parts[0]
             if part==JSON_PATH:
                 inner=edit(json.loads(node),parts[1:])
-                return json.dumps(inner,indent=2)+'\n'
+                return (boundary_wire(inner,indent=2).decode('ascii') if kind.startswith(('range-','aggregate-')) else json.dumps(inner,indent=2)+'\n')
             if len(parts)==1:
                 if kind=='delete':node.pop(part,None) if type(node) is dict else node.pop(part)
                 else:node[part]=copy.deepcopy(replacement)
@@ -278,24 +347,31 @@ def stage_mutant(ws,c,baseline,prepared=None):
     return dict(accepted=result['status']=='staged',**{k:result[k] for k in ('status','obligation')})
 
 
-def consume(envelope,value,rec,ws,baseline,target,baseline_change,prepared_stage=None):
+def consume(envelope,value,rec,ws,baseline,target,baseline_change,prepared_stage=None, numeric=False):
     try:
         if envelope=='change':
-            repair_change_hashes(value,rec,target)
-            return stage_mutant(ws,r.Record.of(value),baseline_change,prepared_stage)
+            try:repair_change_hashes(value,rec,target)
+            except ValueError:
+                if not numeric:raise
+            return stage_mutant(ws,r.Record(boundary_wire(value)) if numeric else r.Record.of(value),baseline_change,prepared_stage)
         good=baseline['candidate-D'].wire();a=r.Record.of(good['adapter']);v=r.Record.of(good['validation'])
         if envelope=='plan':
             if type(value) is dict and 'source_sha256' in value:value['source_sha256']=r.digest(good['adapter']['source'].encode())
-            candidate=plan_adapter(a,value)
+            if numeric:
+                data=a.wire();data['provenance']['zal-effect-plan.json']=boundary_wire(value,indent=2).decode('ascii')
+                repair_adapter_hashes(data);candidate=r.Record(boundary_wire(data))
+            else:candidate=plan_adapter(a,value)
             d=candidate.wire();ans=rec.validate(d['source'],d['binding'],r.Record.of(d['question']),candidate).wire()
             return dict(accepted=ans['accepted'],obligation=ans['obligation'])
         if envelope=='snapshot':
-            repair_snapshot_hashes(value,rec,target)
-            return dict(accepted=ws.current(r.Record.of(value)))
+            try:repair_snapshot_hashes(value,rec,target)
+            except ValueError:
+                if not numeric:raise
+            return dict(accepted=ws.current(r.Record(boundary_wire(value)) if numeric else r.Record.of(value)))
         children=copy.deepcopy(good['children'])
         if envelope=='report':
             children[0]['report']=value
-            children[0]['legacy_receipt']=r.encode(value).decode('ascii')
+            children[0]['legacy_receipt']=(boundary_wire(value) if numeric else r.encode(value)).decode('ascii')
             repair_child_hashes(children[0],('report',))
         else:
             children[0]=value;repair_child_hashes(children[0],target)
@@ -364,7 +440,8 @@ def differential(snapshots,out,packet,selected=None,mutant_range=None):
                 bound_values[(a.raw,r.encode(reports))]=r.Record.of(bind(a,reports))
                 bound_values[(a.raw,r.encode([]))]=r.Record.of(bind(a,[]))
             def close_cached(a,v,children,close_parent=close_parent,closures=closures):
-                key=(a.raw,v.raw if v is not None else None,r.encode(children))
+                try:key=(a.raw,v.raw if v is not None else None,r.encode(children))
+                except ValueError:return close_parent(a,v,children)
                 return closures[key] if key in closures else close_parent(a,v,children)
             def bound_cached(a,reports,bind=bind,bound_values=bound_values):
                 key=(a.raw,r.encode(reports))
@@ -401,29 +478,31 @@ def differential(snapshots,out,packet,selected=None,mutant_range=None):
                 baseline_result=consume(name,copy.deepcopy(value),rec,ws,base,(),change)
                 assert baseline_result['accepted'], ('invalid baseline',name,rec.__name__,baseline_result)
             stream=(out/('differential-'+name+'.jsonl')).open('x',buffering=1)
-            inventory=mutation_inventory(name,now[name]);counts[name]=dict(fields=len(list(fields(now[name]))),mutation_kinds=len(KINDS),mutants=len(inventory),boundary_mutants=sum(e[0]=='BOUNDARY' for e in inventory),embedded_mutants=sum(e[0]=='EMBED' for e in inventory))
+            inventory=mutation_inventory(name,now[name]);counts[name]=dict(fields=len(list(fields(now[name]))),mutation_kinds=len(KINDS),mutants=len(inventory),boundary_mutants=sum(e[0]=='BOUNDARY' for e in inventory),embedded_mutants=sum(e[0]=='EMBED' for e in inventory),numeric_mutants=sum(e[0]=='RANGE' for e in inventory),aggregate_mutants=sum(e[0]=='AGGREGATE' for e in inventory))
             now_raw,old_raw=r.encode(now[name]),r.encode(old[name])
             start,stop=mutant_range or (0,counts[name]['mutants'])
             assert 0<=start<stop<=counts[name]['mutants'], 'invalid mutant range'
             print('Sweep '+name+': '+str(counts[name]),flush=True)
             for index,(prefix,path,value,kind,boundary) in enumerate(inventory):
                 if not start<=index<stop:continue
-                replacement,available=((boundary,True) if prefix=='BOUNDARY' else (None,True) if kind=='delete' else alternative(path,value,kind,pool))
+                numeric=prefix in ('RANGE','AGGREGATE')
+                replacement,available=((boundary,True) if prefix in ('BOUNDARY','RANGE','AGGREGATE') else (None,True) if kind=='delete' else alternative(path,value,kind,pool))
                 label=name+'/'+path_name(path)+'/'+kind
                 identity=mutation_id(name,prefix,path,kind)
-                expected=dict(no_unregistered_acceptance=True)
-                current=consume(name,mutate(now_raw,path,kind,replacement),recovery,workspace,snapshots,path,now_change,now_stage)
-                historical_value=consume(name,mutate(old_raw,path,kind,replacement),original_rec,original_ws,original,path,old_change,old_stage)
+                expected=dict(no_unregistered_acceptance=True,**({'typed_outcome':True} if numeric else {}))
+                current=consume(name,mutate(now_raw,path,kind,replacement),recovery,workspace,snapshots,path,now_change,now_stage,numeric=numeric)
+                historical_value=consume(name,mutate(old_raw,path,kind,replacement),original_rec,original_ws,original,path,old_change,old_stage,numeric=numeric)
                 regression=not historical_value['accepted'] and current['accepted']
                 # No blanket exception is permitted. Every exception must
                 # identify this exact mutant and cite the registration.
                 exception=None
-                if regression:regressions.append(label)
+                typed=not numeric or 'exception' not in current
+                if regression or not typed:regressions.append(label)
                 if current['accepted'] and historical_value['accepted']:accepted.append(label)
                 if kind=='same-type' and not available:singletons.append(label)
                 rows.append(dict(id=identity,expected=expected,inventory_index=index,inventory_kind=prefix,
-                    observed=dict(no_unregistered_acceptance=not regression or exception is not None),
-                    matched=not regression or exception is not None,field=path_name(path),envelope=name,mutation=kind,
+                    observed=dict(no_unregistered_acceptance=not regression or exception is not None,**({'typed_outcome':typed} if numeric else {})),
+                    matched=(not regression or exception is not None) and typed,field=path_name(path),envelope=name,mutation=kind,
                     replacement=replacement if kind!='delete' else None,same_type_alternative_available=available,
                     original=historical_value,current=current,registration_exception=exception))
                 stream.write(r.encode(rows[-1]).decode())
@@ -437,7 +516,7 @@ def differential(snapshots,out,packet,selected=None,mutant_range=None):
     summary=dict(counts=counts,mutants=len(rows),mutant_range=mutant_range,defects=regressions,exceptions=exceptions,both_accept=accepted,
         original_reference_cache_hits=reference_hits,identical_reference_outputs_rechecked=True,
         singleton_same_type_controls=singletons,wall_seconds=time.perf_counter()-started,
-        scope='Every recursive dictionary field in the five concrete envelopes; each list position retained. Hash-only targets are regenerated identity controls. Original alternatives come from registered scenario fixtures; null is a singleton type. Embedded JSON fields are also mutated. Every numeric leaf, including list positions and embedded JSON, receives huge integers, negative, fractional, Boolean and non-number representatives.',
+        scope='Every recursive dictionary field in the five concrete envelopes; each list position retained. Hash-only targets are regenerated identity controls. Original alternatives come from registered scenario fixtures; null is a singleton type. Embedded JSON fields are also mutated. Every numeric leaf, including list positions and embedded JSON, receives the protected seven representatives plus exact source/route/metadata limits and one past, as integers and decoded JSON reals/exponents, and both overflow signs. Declared search-work aggregates receive exact-limit/one-past and overflow cases. Real tokens use ordinary JSON binary64 decoding; adjacent huge real literals can round to the same finite value. New numeric cases additionally require a typed product outcome.',
         historical_revision='a463db07',historical_scope='Original recovery/workspace modules from Git as in the corpus; unchanged parser, game and shared results dependencies; both baseline identities regenerated.')
     (out/'differential-summary.json').write_bytes(r.encode(summary))
     return rows,summary
@@ -582,7 +661,7 @@ def result_matrix(snapshots,out,packet):
 
 def finish_replay(root,packet):
     summary=json.loads((root/'evidence/summary.json').read_text())
-    required=('gates','repair_gates','repair_round_2_gates','repair_round_3_gates','repair_round_4_gates','repair_round_5_gates','repair_round_6_gates')
+    required=('gates','repair_gates','repair_round_2_gates','repair_round_3_gates','repair_round_4_gates','repair_round_5_gates','repair_round_6_gates','repair_round_8_gates')
     assert all(all(summary[key].values()) for key in required)
     rows=[];counts={};both=[];defects=[];exceptions=[];singletons=[]
     for envelope in ('plan','snapshot','change','child','report'):
@@ -597,15 +676,19 @@ def finish_replay(root,packet):
     section=next(s for s in manifest['appended_sections'] if s['finding']=='round 4 systematic sweeps')
     legacy=[e for e in rows if e['id'].startswith('DIFF-')]+matrix
     assert r.encode([{k:e[k] for k in ('id','expected')} for e in legacy])==r.encode(section['controls'])
-    extended=[e for e in rows if not e['id'].startswith('DIFF-')]
+    extended=[e for e in rows if e['id'].startswith(('EMBED-','BOUNDARY-'))]
     extension=next(s for s in manifest['appended_sections'] if s['finding']=='round 6 extended sweeps')
     assert r.encode([{k:e[k] for k in ('id','expected')} for e in extended])==r.encode(extension['controls'])
+    numeric=[e for e in rows if e['id'].startswith(('RANGE-','AGGREGATE-'))]
+    numeric_section=next(s for s in manifest['appended_sections'] if s['finding']=='round 8 numeric sweeps')
+    assert r.encode([{k:e[k] for k in ('id','expected')} for e in numeric])==r.encode(numeric_section['controls'])
     assert all(e['matched'] for e in rows+matrix)
     assert not defects and not exceptions
-    triage=json.loads((packet/'BOTH-ACCEPTED-TRIAGE.json').read_text())
+    triage_file=packet/numeric_section['triage_file']
+    with gzip.open(triage_file,'rt') as stream:triage=json.load(stream)
     assert not triage['unresolved_defects']
     assert triage['cohorts']['round-5 historical']['mutants']==1725
-    triaged=[member['id'] for group in triage['groups'] if group['cohort']=='round-6 replay' for member in group['members']]
+    triaged=[member['id'] for group in triage['groups'] if group['cohort']==numeric_section['triage_cohort'] for member in group['members']]
     expected_triage=[e['id'] for e in rows if e['current']['accepted'] and e['original']['accepted']]
     assert len(triaged)==len(set(triaged)) and sorted(triaged)==sorted(expected_triage)
     for path,digest in triage['replay_inputs'].items():

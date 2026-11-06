@@ -73,6 +73,23 @@ def number(value, *, minimum=0, maximum=None, integer=False):
     return type(value) is int or math.isfinite(value)
 
 
+def rejected_numbers(value):
+    """Retain rejected nonfinite metadata as inert, canonical JSON data.
+
+    This projection is only for an already invalid evidence envelope. The tagged
+    object remains inadmissible as a number; it cannot repair the evidence.
+    Receipt strings are retained verbatim, including their original JSON tokens.
+    """
+    if type(value) is float and not math.isfinite(value):
+        return dict(schema='zal/rejected-number/1',
+                    value='nan' if math.isnan(value) else '+infinity' if value > 0 else '-infinity')
+    if type(value) is dict:
+        return {key: rejected_numbers(item) for key, item in value.items()}
+    if type(value) is list:
+        return [rejected_numbers(item) for item in value]
+    return value
+
+
 @dataclass(frozen=True)
 class Record:
     """Owned canonical bytes prevent input and output aliases from changing meaning."""
