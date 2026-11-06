@@ -68,8 +68,8 @@ class Replay:
         self.repair_fixture_directory = repair_fixture_directory
         self.manifest = json.loads((packet / 'CONTROL-MANIFEST.json').read_text())
         check_registration(self.manifest, (packet / 'REGISTRATION.md').read_text())
-        self.rebinding = next(section for section in self.manifest['appended_sections']
-                              if section['finding'] == 'source-bound fixture replay')
+        self.rebinding = next(section for section in reversed(self.manifest['appended_sections'])
+                              if 'fixture_rebindings' in section)
         baseline = (packet / self.rebinding['baseline_manifest_file']).read_bytes()
         require(r.digest(baseline) == self.rebinding['baseline_manifest_sha256'], 'baseline manifest identity')
         require(json.loads(baseline)['controls'] == self.manifest['controls'], 'original controls changed')
@@ -501,12 +501,17 @@ def main():
     from check_review_repairs import run as run_repairs
     repair_out = out / 'repairs'; repair_out.mkdir()
     repairs = run_repairs(replay.snapshots, replay.change, repair_out, packet)
+    from check_review_repairs2 import run as run_repairs2, GROUPS as ROUND2_GROUPS
+    repair2_out = out / 'repairs2'; repair2_out.mkdir()
+    repairs2 = run_repairs2(replay.snapshots, replay.change, repair2_out, packet)
     registered_repairs = [row for section in replay.manifest['appended_sections'] for row in section['controls']]
-    require([{key: row[key] for key in ('id', 'expected')} for row in repairs] == registered_repairs,
+    require(r.encode([{key: row[key] for key in ('id', 'expected')} for row in repairs+repairs2]) == r.encode(registered_repairs),
             'appended repair control inventory or expected outcome differs')
     repair_gates = {section['finding']: all(row['matched'] for row in repairs
                     if row['id'] in {control['id'] for control in section['controls']})
-                    for section in replay.manifest['appended_sections'] if section['controls']}
+                    for section in replay.manifest['appended_sections'] if section['controls'] and section['finding'] != 'repair round 2'}
+    repair2_gates = {name: all(row['matched'] for row in repairs2 if row['id'].startswith(name.replace('-', '')+'-'))
+                     for name in ROUND2_GROUPS}
     groups = {
         'G1': ['A0', 'L1', 'L2', 'L3', 'T3', 'T4'],
         'G-ADAPT': ['A' + str(i) for i in range(9)],
@@ -523,6 +528,8 @@ def main():
     (out / 'supplemental.json').write_bytes(r.encode(replay.extra))
     summary = dict(gates=gates, repair_gates=repair_gates, repair_controls=len(repairs),
                    repair_matched=sum(row['matched'] for row in repairs),
+                   repair_round_2_gates=repair2_gates, repair_round_2_controls=len(repairs2),
+                   repair_round_2_matched=sum(row['matched'] for row in repairs2),
                    matched=len(matched), registered_controls=len(rows), machine=platform.node(),
                    wall_seconds=time.perf_counter()-wall, cpu_seconds=time.process_time()-cpu,
                    human_sessions=0, scope='registered finite refund model and mechanical controls; no kernel or settlement proof')
@@ -533,11 +540,13 @@ def main():
     lines += [name + ': ' + ('PASS' if passed else 'FAIL') for name, passed in gates.items()]
     lines += [f"Repair controls: {sum(row['matched'] for row in repairs)}/{len(repairs)} matched"]
     lines += [name + ': ' + ('PASS' if passed else 'FAIL') for name, passed in repair_gates.items()]
+    lines += [f"Repair round 2 controls: {sum(row['matched'] for row in repairs2)}/{len(repairs2)} matched"]
+    lines += [name + ': ' + ('PASS' if passed else 'FAIL') for name, passed in repair2_gates.items()]
     lines += ['Practice: deferred by owner; human sessions 0']
     text = '\n'.join(lines) + '\n'
     (out / 'expected-output.txt').write_text(text)
     print(text, end='')
-    return 0 if all(gates.values()) and all(repair_gates.values()) else 1
+    return 0 if all(gates.values()) and all(repair_gates.values()) and all(repair2_gates.values()) else 1
 
 
 if __name__ == '__main__':
