@@ -51,7 +51,7 @@ def check(files, model, binding, channels, sends, requirements, reference, decod
         authentication='host responsibility; role labels are not authenticated identity',
         correspondence='tested correspondence, not a theorem',
         scope='class, reason, successor and exact ordered deliveries including destinations; finite correspondence only',
-        canonical_binding_sha256=r.digest(json.dumps(binding,ensure_ascii=True,sort_keys=True,separators=(',',':')).encode()),
+        canonical_binding_sha256=r.digest(r.json_text(binding,ensure_ascii=True,sort_keys=True,separators=(',',':')).encode()),
         states=states,events=events,event_field=ACTION_FIELD,variable_fields=variables,
         context_fields={name:field for name,field in facts.items() if roots[name]=='context'},input_fields=inputs,unit_context_field=None if observed else 159,
         bindings={name:dict(root=roots[name],field=field,path=paths[name],kind=entries[name]['kind'],role=entries[name]['role'])
@@ -130,7 +130,7 @@ def check(files, model, binding, channels, sends, requirements, reference, decod
         roots=dict(state=STATE_ROOT,command=COMMAND_ROOT,context=CONTEXT_ROOT),
         leaf_bindings={**({'106':['Bool']} if facts else {}),'599':['Text',1,max(len(c['destination']) for c in channels.values())]},
         variables={},cases=cases,genesis={'110':states[model.initial],**{str(variables[v.name]):v.initial for v in model.variables}},law_kinds=kinds,delivery_laws=laws)
-    r.require(files['v2/policy.json']==json.dumps(policy,sort_keys=True,indent=2)+'\n','adapter.emission','native policy differs from registered source semantics')
+    r.require(files['v2/policy.json']==r.json_text(policy,sort_keys=True,indent=2)+'\n','adapter.emission','native policy differs from registered source semantics')
     ui=binding['ui'];labels={'pre.100.110':ui['control'],'command.101.119':ui['action']}
     labels.update({f'pre.100.{field}':ui['variables'][name] for name,field in variables.items()})
     labels.update({paths[item['name']]:{k:item[k] for k in ('label','unit')} for item in binding['observations']})
@@ -146,7 +146,7 @@ def check(files, model, binding, channels, sends, requirements, reference, decod
             contextFields=[paths[name] for name,_ in order if roots[name]=='context']+([] if observed else ['context.102.159']),
             detailFields=[],fixedFields=[],format='zenoui/requirements/2',groupCommands=True,groups=[],maxColumns=2,
             maxExpandedExpertPanels=0,maxVisibleForms=1,primaryFields=[paths[name] for name,_ in order if roots[name]=='command'],projections=[],quoteOverrides={}))
-    r.require(files['ui.json']==json.dumps(metadata,sort_keys=True,indent=2)+'\n','adapter.emission','native UI differs from registered binding labels')
+    r.require(files['ui.json']==r.json_text(metadata,sort_keys=True,indent=2)+'\n','adapter.emission','native UI differs from registered binding labels')
     inverse={r.encode(row['input']):wire for wire,row in decoded.items()}
     def line(row):
         wire=inverse[r.encode(row['input'])];d=row['result']
@@ -168,6 +168,8 @@ def check(files, model, binding, channels, sends, requirements, reference, decod
     if rejects:journey.append(line(rejects[0]))
     r.require(files['tests/decision-examples.txt']=='\n'.join(journey)+'\n','adapter.emission','native decision journey differs from source execution')
     template=Path(__file__).with_name('refund_correspondence_test.txt').read_text()
-    destinations='&['+','.join('&['+','.join(json.dumps(e['destination']) for e in row['emitted'])+']' for row in reference)+']'
-    expected=template.replace('@INITIAL@',json.dumps([states[model.initial],*[v.initial for v in model.variables]])).replace('@REFERENCE@',json.dumps('\n'.join(table)+'\n')).replace('@DESTINATIONS@',destinations)
+    destinations='&['+','.join('&['+','.join(r.json_text(e['destination']) for e in row['emitted'])+']' for row in reference)+']'
+    initial_json=r.json_text([states[model.initial],*[v.initial for v in model.variables]])
+    reference_json=r.json_text('\n'.join(table)+'\n')
+    expected=template.replace('@INITIAL@',initial_json).replace('@REFERENCE@',reference_json).replace('@DESTINATIONS@',destinations)
     r.require(files['tests/zal_correspondence.rs']==expected,'adapter.emission','retained native qualification fixture differs from checked source table')

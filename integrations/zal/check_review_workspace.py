@@ -2,6 +2,7 @@
 """Replay the frozen review-workspace manifest; caller holds the shared heavy lane."""
 import argparse
 import copy
+import gzip
 from dataclasses import asdict, replace
 import importlib.util
 from itertools import product
@@ -72,6 +73,8 @@ class Replay:
                               if 'fixture_rebindings' in section)
         baseline = (packet / self.rebinding['baseline_manifest_file']).read_bytes()
         require(r.digest(baseline) == self.rebinding['baseline_manifest_sha256'], 'baseline manifest identity')
+        if self.rebinding['baseline_manifest_file'].endswith('.gz'):
+            baseline = gzip.decompress(baseline)
         require(json.loads(baseline)['controls'] == self.manifest['controls'], 'original controls changed')
         self.snapshots = build_snapshots(out / 'scenarios')
         self.change = retry_change(self.snapshots)
@@ -530,6 +533,9 @@ def main():
     from check_review_repairs8 import run as run_repairs8
     repair8_out = out / 'repairs8'; repair8_out.mkdir()
     repairs8 = run_repairs8(replay.snapshots, replay.change, repair8_out, packet)
+    from check_review_repairs9 import run as run_repairs9
+    repair9_out = out / 'repairs9'; repair9_out.mkdir()
+    repairs9 = run_repairs9(replay.snapshots, replay.change, repair9_out, packet)
     sweeps = []
     if not args.defer_sweeps:
         from check_review_sweeps import differential, result_matrix
@@ -542,7 +548,7 @@ def main():
                           for row in section['controls']]
     legacy_sweeps = [row for row in sweeps if row['id'].startswith(('DIFF-','MATRIX-'))]
     extra_sweeps = [row for row in sweeps if not row['id'].startswith(('DIFF-','MATRIX-'))]
-    executed = repairs+repairs2+corpus+repairs3+repairs4+legacy_sweeps+repairs5+repairs6+[x for x in extra_sweeps if x['id'].startswith(('EMBED-','BOUNDARY-'))]+[x for x in repairs8 if not x['id'].startswith(('B81-provenance-exponent-','B81-routing-'))]+[x for x in extra_sweeps if x['id'].startswith(('RANGE-','AGGREGATE-'))]+[x for x in repairs8 if x['id'].startswith(('B81-provenance-exponent-','B81-routing-'))]
+    executed = repairs+repairs2+corpus+repairs3+repairs4+legacy_sweeps+repairs5+repairs6+[x for x in extra_sweeps if x['id'].startswith(('EMBED-','BOUNDARY-'))]+[x for x in repairs8 if not x['id'].startswith(('B81-provenance-exponent-','B81-routing-'))]+[x for x in extra_sweeps if x['id'].startswith(('RANGE-','AGGREGATE-'))]+[x for x in repairs8 if x['id'].startswith(('B81-provenance-exponent-','B81-routing-'))]+repairs9
     require(r.encode([{key: row[key] for key in ('id', 'expected')} for row in executed]) == r.encode(registered_repairs),
             'appended repair control inventory or expected outcome differs')
     previous = json.loads((packet/'reviews/CONTROL-MANIFEST-5c6c6dd2.json').read_text())
@@ -563,6 +569,7 @@ def main():
                      'B5-2': all(row['matched'] for row in repairs6 if row['id'].startswith('B62-'))}
     repair8_gates = {name: all(row['matched'] for row in repairs8 if row['id'].startswith(prefix))
                      for name,prefix in (('B6-1','B81-'),('B6-2','B82-'))}
+    repair9_gates = {'B6-1 encoding boundary': bool(repairs9) and all(row['matched'] for row in repairs9)}
     corpus_passed = all(row['matched'] for row in corpus)
     groups = {
         'G1': ['A0', 'L1', 'L2', 'L3', 'T3', 'T4'],
@@ -593,6 +600,8 @@ def main():
                    repair_round_6_matched=sum(row['matched'] for row in repairs6),
                    repair_round_8_gates=repair8_gates, repair_round_8_controls=len(repairs8),
                    repair_round_8_matched=sum(row['matched'] for row in repairs8),
+                   repair_round_9_gates=repair9_gates, repair_round_9_controls=len(repairs9),
+                   repair_round_9_matched=sum(row['matched'] for row in repairs9),
                    sweeps_status='deferred' if args.defer_sweeps else 'complete',
                    matched=len(matched), registered_controls=len(rows), machine=platform.node(),
                    wall_seconds=time.perf_counter()-wall, cpu_seconds=time.process_time()-cpu,
@@ -619,6 +628,8 @@ def main():
     lines += [name + ': ' + ('PASS' if passed else 'FAIL') for name, passed in repair6_gates.items()]
     lines += [f"Repair round 8 controls: {sum(row['matched'] for row in repairs8)}/{len(repairs8)} matched"]
     lines += [name + ': ' + ('PASS' if passed else 'FAIL') for name, passed in repair8_gates.items()]
+    lines += [f"Repair round 9 controls: {sum(row['matched'] for row in repairs9)}/{len(repairs9)} matched"]
+    lines += [name + ': ' + ('PASS' if passed else 'FAIL') for name, passed in repair9_gates.items()]
     lines += ['Systematic sweeps: deferred to subsequent replay phases' if args.defer_sweeps else f"Systematic sweeps: {sum(row['matched'] for row in sweeps)}/{len(sweeps)} matched"]
     lines += ['Practice: deferred by owner; human sessions 0']
     text = '\n'.join(lines) + '\n'
@@ -626,7 +637,8 @@ def main():
     print(text, end='')
     return 0 if (all(gates.values()) and all(repair_gates.values()) and all(repair2_gates.values()) and
                  corpus_passed and all(repair3_gates.values()) and all(repair4_gates.values()) and
-                 all(repair5_gates.values()) and all(repair6_gates.values()) and all(repair8_gates.values()) and all(row['matched'] for row in sweeps)) else 1
+                 all(repair5_gates.values()) and all(repair6_gates.values()) and all(repair8_gates.values()) and
+                 all(repair9_gates.values()) and all(row['matched'] for row in sweeps)) else 1
 
 
 if __name__ == '__main__':

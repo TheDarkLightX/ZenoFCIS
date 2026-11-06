@@ -34,9 +34,19 @@ REFUND_ROUTE = "refund-observation-recovery/1"
 FAIR_GAME_WARNING = "A player may satisfy this legacy fair-game result by falsifying a recurrence assumption."
 
 
+def json_text(value, **formatting):
+    """One numeric retention boundary for canonical bytes and formatted views.
+
+    Projection is not admission: rejected numbers become inert objects and must
+    still fail the route's numeric or exact-source checks. Finite admitted data
+    and strings (including original receipt JSON) keep their exact values.
+    """
+    return json.dumps(rejected_numbers(value), allow_nan=False, **formatting)
+
+
 def encode(value):
-    return (json.dumps(value, sort_keys=True, ensure_ascii=True,
-                       separators=(",", ":"), allow_nan=False) + "\n").encode()
+    return (json_text(value, sort_keys=True, ensure_ascii=True,
+                      separators=(",", ":")) + "\n").encode()
 
 
 def digest(value):
@@ -76,8 +86,8 @@ def number(value, *, minimum=0, maximum=None, integer=False):
 def rejected_numbers(value):
     """Retain rejected numeric metadata as inert, canonical JSON data.
 
-    This projection is only for an already invalid evidence envelope. The tagged
-    object remains inadmissible as a number; it cannot repair the evidence.
+    Retention can precede validation, including hashing an incoming envelope.
+    The tagged object remains inadmissible as a number; it cannot repair evidence.
     Receipt strings are retained verbatim, including their original JSON tokens.
     Out-of-range integers use exact hexadecimal text, which does not depend on
     Python's decimal integer-string conversion limit.
@@ -89,7 +99,7 @@ def rejected_numbers(value):
                     value='nan' if math.isnan(value) else '+infinity' if value > 0 else '-infinity')
     if type(value) is dict:
         return {key: rejected_numbers(item) for key, item in value.items()}
-    if type(value) is list:
+    if type(value) in (list, tuple):
         return [rejected_numbers(item) for item in value]
     return value
 

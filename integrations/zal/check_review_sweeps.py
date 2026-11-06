@@ -671,7 +671,7 @@ def result_matrix(snapshots,out,packet):
 
 def finish_replay(root,packet):
     summary=json.loads((root/'evidence/summary.json').read_text())
-    required=('gates','repair_gates','repair_round_2_gates','repair_round_3_gates','repair_round_4_gates','repair_round_5_gates','repair_round_6_gates','repair_round_8_gates')
+    required=('gates','repair_gates','repair_round_2_gates','repair_round_3_gates','repair_round_4_gates','repair_round_5_gates','repair_round_6_gates','repair_round_8_gates','repair_round_9_gates')
     assert all(all(summary[key].values()) for key in required)
     rows=[];counts={};both=[];defects=[];exceptions=[];singletons=[]
     for envelope in ('plan','snapshot','change','child','report'):

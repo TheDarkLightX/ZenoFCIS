@@ -446,7 +446,7 @@ def cards(snapshot_record, *, expanded, change=None, generated_explanation=None)
             obligations=value['obligations'], result=value,
             cards=[dict(name=name, expanded=flag, summary=summary, details=None)
                    for name, flag in zip(CARDS, expanded)],
-            text=json.dumps(summary, sort_keys=True, indent=2),
+            text=r.json_text(summary, sort_keys=True, indent=2),
             cross_links=dict(source_snapshot=snapshot_record.sha256), execution_authority='none'))
     a = s['adapter']; answer = s['answer']
     previous = change.wire()['before']['answer'] if comparison else None
@@ -512,7 +512,7 @@ def cards(snapshot_record, *, expanded, change=None, generated_explanation=None)
                                          change=change.sha256 if change else None))
                    for name, flag, summary, detail in zip(CARDS, expanded, summaries, details)]
     text = '\n\n'.join(card['name'].capitalize() + '\n' + summary_text(card['summary']) +
-            ('\n' + json.dumps(card['details'], sort_keys=True, indent=2) if card['expanded'] else '') for card in projections)
+            ('\n' + r.json_text(card['details'], sort_keys=True, indent=2) if card['expanded'] else '') for card in projections)
     return r.Record.of(dict(schema="zal/review-cards/1", semantic_input=s["context"],
         obligations=s["obligations"], result=answer, cards=projections, text=text,
         cross_links=dict(source_snapshot=snapshot_record.sha256, adapter=r.digest(a),
