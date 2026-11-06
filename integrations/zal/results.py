@@ -83,7 +83,7 @@ def number(value, *, minimum=0, maximum=None, integer=False):
     return type(value) is int or math.isfinite(value)
 
 
-def rejected_numbers(value):
+def rejected_numbers(value, *, reject_nonfinite=False):
     """Retain rejected numeric metadata as inert, canonical JSON data.
 
     Retention can precede validation, including hashing an incoming envelope.
@@ -91,17 +91,43 @@ def rejected_numbers(value):
     Receipt strings are retained verbatim, including their original JSON tokens.
     Out-of-range integers use exact hexadecimal text, which does not depend on
     Python's decimal integer-string conversion limit.
+
+    The validator can reject nonfinite decoded provenance before comparison,
+    preserving its registered malformed-candidate classification. The iterative
+    walk adds no Python recursion-depth limit to the existing JSON encoder.
+    Its frames, active-container set and projected containers are invocation-owned.
     """
-    if type(value) is int and not number(value, minimum=None):
-        return dict(schema='zal/rejected-number/1', value=hex(value))
-    if type(value) is float and not math.isfinite(value):
-        return dict(schema='zal/rejected-number/1',
-                    value='nan' if math.isnan(value) else '+infinity' if value > 0 else '-infinity')
-    if type(value) is dict:
-        return {key: rejected_numbers(item) for key, item in value.items()}
-    if type(value) in (list, tuple):
-        return [rejected_numbers(item) for item in value]
-    return value
+    root = [None]
+    frames = [(iter(((0, value),)), root, None)]
+    active = set()
+    while frames:
+        items, target, owner = frames[-1]
+        try:
+            key, item = next(items)
+        except StopIteration:
+            frames.pop()
+            if owner is not None:
+                active.remove(owner)
+            continue
+        if type(item) is int and not number(item, minimum=None):
+            target[key] = dict(schema='zal/rejected-number/1', value=hex(item))
+        elif type(item) is float and not math.isfinite(item):
+            if reject_nonfinite:
+                raise ValueError('nonfinite numeric provenance')
+            target[key] = dict(schema='zal/rejected-number/1',
+                value='nan' if math.isnan(item) else '+infinity' if item > 0 else '-infinity')
+        elif type(item) in (dict, list, tuple):
+            identity = id(item)
+            if identity in active:
+                raise ValueError('Circular reference detected')
+            projected = {} if type(item) is dict else [None] * len(item)
+            target[key] = projected
+            active.add(identity)
+            children = iter(item.items()) if type(item) is dict else enumerate(item)
+            frames.append((children, projected, identity))
+        else:
+            target[key] = item
+    return root[0]
 
 
 @dataclass(frozen=True)

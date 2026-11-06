@@ -161,5 +161,9 @@ def run(snapshots, change, out, packet):
                 legacy_format_unchanged=all(formatter(value, sort_keys=True) == json.dumps(value, sort_keys=True) for value in calls))
         rows.append(row('B91-encoding-validator-line-' + str(site),
                         dict(accepted=True, site_executed=True, legacy_format_unchanged=True), observe_site))
+    for name in ('nested-json.receipt', 'decoder-recursion.receipt'):
+        raw = (packet / 'reviews/build-review-3-probes' / name).read_bytes()
+        rows.append(row('B91-encoding-depth-' + name.removesuffix('.receipt'), dict(exact=True),
+            lambda raw=raw: dict(exact=r.encode(json.loads(raw)) == raw + b'\n')))
     (out / 'repair9-results.json').write_bytes(r.encode(rows))
     return rows

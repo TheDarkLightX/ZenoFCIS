@@ -296,6 +296,9 @@ app_effects is the admitted parser; the original model evaluator is its semantic
         files = document['provenance']
         plan = json.loads(files['zal-effect-plan.json'])
         mapping = json.loads(files['zal-source-map.json'])
+        # Nonfinite decoded provenance is malformed evidence, as before the
+        # shared retention encoder became total on rejected numeric values.
+        result.rejected_numbers(plan, reject_nonfinite=True)
         if (type(plan) is not dict or set(plan) != PLAN_FIELDS or
             result.encode(plan['assumptions']) != result.encode(list(PLAN_ASSUMPTIONS))):
             return reject('adapter.emission', 'effect plan envelope or original versioned premises differ')
