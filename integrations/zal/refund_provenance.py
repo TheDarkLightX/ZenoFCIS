@@ -8,7 +8,6 @@ import json
 from pathlib import Path
 import results as r
 from finite_resources import LEGACY, component_allowance
-
 # Outside format definitions: factory profile-2 and app-effects/1 allocation.
 STATE_ROOT, COMMAND_ROOT, CONTEXT_ROOT = 100, 101, 102
 CONTROL_FIELD, ACTION_FIELD, VARIABLE_FIRST = 110, 119, 170
@@ -19,8 +18,6 @@ COMPONENT_STEPS = LEGACY.component_steps
 FILES = frozenset(('project.zeno','v2/policy.json','ui.json','tests/decision-examples.txt',
     'tests/zal-authority-examples.txt','tests/zal_correspondence.rs','zal-source-map.json',
     'zal-original.zal','zal-app-binding.json','zal-effect-plan.json'))
-
-
 def check(files, model, binding, channels, sends, requirements, reference, decoded, associations,
           *, component_steps=COMPONENT_STEPS):
     component_allowance(component_steps)

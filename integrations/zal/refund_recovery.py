@@ -659,9 +659,6 @@ def child_envelope(case, child):
     result.require(type(child['replayed']) is bool and type(child['legacy_receipt']) is str and
                    type(child['legacy_sha256']) is str,
                    'results.binding', 'child replay or receipt metadata has invalid types')
-    result.require(type(child['report']) is dict and
-                   (child['report'].get('schema') == 'zal/observation-game-result/2') == modern,
-                   'results.binding', 'invocation and receipt versions differ')
     policy = ResourcePolicy.parse(child['report']['resource_policy']) if modern else LEGACY
     invocation_metadata(child, exact_counts=modern, solver_ceiling=policy.solver_seconds)
 
@@ -707,6 +704,11 @@ def consume_case(case, *, child=None, raw=None, accounting=None, solver_seconds=
             raw = child['legacy_receipt'].encode('ascii')
             child_envelope(case, child)
             raw, report, digest = bound_receipt(child)
+            # Decode/shape diagnostics precede the version cross-check. The
+            # bound receipt is already an object, with its exact bytes checked.
+            result.require((report['schema'] == 'zal/observation-game-result/2') ==
+                           (child.get('schema') == 'zal/refund-invocation/2'),
+                           'results.binding', 'invocation and receipt versions differ')
             accounting, solver_seconds = child.get('accounting'), child.get('solver_seconds')
             replayed = child['replayed']
         else:
