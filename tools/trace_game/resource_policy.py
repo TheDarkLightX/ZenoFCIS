@@ -14,6 +14,9 @@ COMPONENT_STEPS_MAX = (1 << 64) - 1
 # Native contract runtime IDs narrow authoring StableId(u32) to u16:
 # crates/zeno-fcis-contract/src/internals/declarations.rs::small_id.
 SCHEMA_ID_STOP = 1 << 16
+# Buffered binary read(n) takes Py_ssize_t. Readers request allowance + 1
+# to detect an over-budget input without silently truncating it.
+READ_ALLOWANCE_MAX = sys.maxsize - 1
 
 
 def finite_seconds(value):
@@ -45,6 +48,8 @@ class ResourcePolicy:
             raise ValueError('nonnegative caller work allowance required')
         if self.component_steps > COMPONENT_STEPS_MAX:
             raise ValueError('component step allowance exceeds native u64 format')
+        if self.max_source_bytes > READ_ALLOWANCE_MAX or self.max_artifact_bytes > READ_ALLOWANCE_MAX:
+            raise ValueError('byte allowance exceeds the buffered-read integer type')
         for value in (self.solver_seconds, self.checker_seconds):
             if not finite_seconds(value):
                 raise ValueError('finite nonnegative caller deadline required')

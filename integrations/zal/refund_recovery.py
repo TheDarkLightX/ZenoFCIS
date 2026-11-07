@@ -545,11 +545,17 @@ def measured_check(model, profile, *, limits, seconds):
     wall, cpu = time.perf_counter(), time.process_time()
     try:
         sys.settrace(observe)
-        report = game.check(model, profile, **limits, seconds=seconds)
+        if profile.policy is None:
+            report = game.check(model, profile, **limits, seconds=seconds)
+        else:
+            result.require(limits == profile.policy.search_limits() and seconds == profile.policy.solver_seconds,
+                           'results.binding', 'invocation allowances differ from explicit version-2 policy')
+            report = game.check_with_policy(model, profile, policy=profile.policy)
     finally:
         sys.settrace(old_trace)
     return report, dict(search_work=work, observed=observed, wall_seconds=time.perf_counter()-wall,
-                        cpu_seconds=time.process_time()-cpu, checker_work="not instrumented; independent legacy bounds")
+                        cpu_seconds=time.process_time()-cpu, checker_work=("not instrumented; independent legacy bounds"
+                            if profile.policy is None else "not instrumented; independent caller policy"))
 
 
 def check_children(adapter, out, *, limits, seconds):

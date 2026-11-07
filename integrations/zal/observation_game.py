@@ -278,7 +278,20 @@ def _adequacy(profile, arena):
                 bad_nodes=len(arena["objective"]["states"]))
 
 
-def check(model, profile, *, max_states=None, max_edges=None, max_work=None, seconds=None):
+def check(model, profile, *, max_states=LEGACY.max_states, max_edges=LEGACY.max_edges,
+          max_work=LEGACY.max_work, seconds=LEGACY.solver_seconds):
+    """The unchanged version-1 entry point, including its introspectable defaults."""
+    need(profile.policy is None, 'version-2 generation requires check_with_policy')
+    return _check(model, profile, max_states=max_states, max_edges=max_edges, max_work=max_work, seconds=seconds)
+
+
+def check_with_policy(model, profile, *, policy):
+    """Version 2 requires its caller's full policy; no smaller-profile defaults."""
+    need(type(policy) is ResourcePolicy and profile.policy == policy, 'explicit matching version-2 policy required')
+    return _check(model, profile, **policy.search_limits(), seconds=policy.solver_seconds)
+
+
+def _check(model, profile, *, max_states, max_edges, max_work, seconds):
     """Independent backend certificate replay; no certificate for incomplete work."""
     profile = parse_profile(profile.wire(), model)
     limits = selected_limits(profile, max_states, max_edges, max_work)

@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 from game_spec import need
 from resource_policy import (LEGACY, ResourcePolicy, LEGACY_ARENA_LABEL_CHARS,
-                             LEGACY_ARENA_BYTES, PARITY_PRIORITY_MAX)
+                             LEGACY_ARENA_BYTES, PARITY_PRIORITY_MAX, READ_ALLOWANCE_MAX)
 
 
 @dataclass(frozen=True)
@@ -78,7 +78,8 @@ def load(path, *, max_bytes=None, policy=None):
     # Explicit arenas may be larger than the contract game/1 input.
     need(policy is None or max_bytes is not None, 'explicit version-2 arena byte allowance required')
     max_bytes = LEGACY_ARENA_BYTES if max_bytes is None else max_bytes
-    need(type(max_bytes) is int and max_bytes > 0, 'positive caller arena byte allowance required')
+    need(type(max_bytes) is int and 0 < max_bytes <= READ_ALLOWANCE_MAX,
+         'positive caller arena byte allowance must fit buffered-read type')
     with path.open('rb') as stream: raw = stream.read(max_bytes + 1)
     need(len(raw) <= max_bytes, 'arena byte bound')
     import json

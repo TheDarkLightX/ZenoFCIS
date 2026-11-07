@@ -12,6 +12,7 @@ import observation_game
 import relational_observation
 import json_numbers
 from finite_resources import LEGACY, ResourcePolicy, parser_policy
+from resource_policy import READ_ALLOWANCE_MAX
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -33,7 +34,8 @@ def sha(raw):
 
 
 def read(path, maximum):
-    need(type(maximum) is int and maximum > 0, 'positive caller byte allowance required')
+    need(type(maximum) is int and 0 < maximum <= READ_ALLOWANCE_MAX,
+         'positive caller byte allowance must fit buffered-read type')
     need(not path.is_symlink() and path.is_file(), "regular input file required")
     with path.open("rb") as stream:
         raw = stream.read(maximum + 1)
@@ -90,6 +92,9 @@ def prepare(mode, model_bytes, profile_bytes, *, resource_policy=None):
 
 def evaluate(mode, model, profile, limits):
     if mode == "game":
+        if profile.policy is not None:
+            need(limits == profile.policy.search_limits(), 'caller limits differ from version-2 policy')
+            return observation_game.check_with_policy(model, profile, policy=profile.policy)
         return observation_game.check(model, profile, **limits)
     return relational_observation.check(model, profile, **limits)
 

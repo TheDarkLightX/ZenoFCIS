@@ -1,6 +1,8 @@
 """Review 7 regressions and explicit version-2 qualification. Caller holds heavy.lock."""
 import copy
 import json
+import inspect
+import sys
 from dataclasses import replace
 from unittest.mock import patch
 
@@ -130,7 +132,7 @@ def decoding_cases(snapshots, change, out):
     return rows
 
 
-def policy_cases(out):
+def policy_cases(out, legacy_snapshots):
     rows = []
     # Explicit regression data: the next integer above each review-7 ceiling.
     policy = replace(LEGACY, max_states=LEGACY.max_states + 1, max_edges=LEGACY.max_edges + 1,
@@ -197,7 +199,7 @@ def policy_cases(out):
     profile_data['states'][0]['observation'] = 'x' * (LEGACY.max_label_chars + 1)
     profile = game.parse_profile(profile_data, model)
     def monitored():
-        report = game.check(model, profile)
+        report = game.check_with_policy(model, profile, policy=policy)
         game.verify(model, profile, report)
         return dict(status=report['status'], replay=True)
     rows.append(row('B713-wide-monitors-and-label', dict(status='CHECKED', replay=True), monitored))
@@ -211,7 +213,7 @@ def policy_cases(out):
     incomplete = copy.deepcopy(case['profile']); del incomplete['resource_policy']
     rows.append(row('B713-missing-profile-policy', dict(refused=True),
                     lambda: rejects(lambda: game.parse_profile(incomplete, model))))
-    small_report = game.check(model, game.parse_profile(case['profile'], model))
+    small_report = game.check_with_policy(model, game.parse_profile(case['profile'], model), policy=policy)
     small_arena = arena_parse(small_report['packet']['game'], policy=policy)
     rows.append(row('B713-missing-search-budget', dict(refused=True), lambda: rejects(lambda: solve(small_arena))))
     rows.append(row('B713-missing-checker-policy', dict(refused=True),
@@ -281,10 +283,24 @@ def policy_cases(out):
     rows.append(row('B713-explicit-arena-byte-policy', dict(missing=True, explicit=True),
         lambda: dict(missing=rejects(lambda: arena_load(arena_path, policy=policy))['refused'],
                      explicit=arena_load(arena_path, policy=policy, max_bytes=policy.max_artifact_bytes) == small_arena)))
+    rows.append(row('B713-legacy-signature-compatibility', dict(exact=True),
+        lambda: dict(exact={name: inspect.signature(game.check).parameters[name].default for name in
+                            ('max_states', 'max_edges', 'max_work')} == LEGACY.search_limits() and
+                           inspect.signature(game.check).parameters['seconds'].default == LEGACY.solver_seconds)))
+    rows.append(row('B713-byte-format-bound', dict(at_limit=True, beyond=True),
+        lambda: dict(at_limit=replace(policy, max_source_bytes=sys.maxsize - 1).max_source_bytes == sys.maxsize - 1,
+                     beyond=rejects(lambda: replace(policy, max_source_bytes=sys.maxsize))['refused'])))
+    def configuration():
+        change = workspace.review_change(legacy_snapshots['candidate-D'], snapshots['candidate-D'],
+                                          snapshots['candidate-D'], snapshots['candidate-N']).wire()
+        return dict(configuration='configuration' in change['consequences']['classes'],
+                    old=change['consequences']['old_claim']['result']['result'],
+                    new=change['consequences']['new_claim']['result'])
+    rows.append(row('B713-policy-consequences', dict(configuration=True, old='holds', new='holds'), configuration))
     return rows
 
 
 def run(snapshots, change, out, packet):
-    rows = admission_cases(change, out) + decoding_cases(snapshots, change, out) + policy_cases(out)
+    rows = admission_cases(change, out) + decoding_cases(snapshots, change, out) + policy_cases(out, snapshots)
     (out / 'repair11-results.json').write_bytes(r.encode(rows))
     return rows
