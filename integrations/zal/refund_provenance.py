@@ -7,20 +7,23 @@ it does not execute Rust or qualify a receiver.
 import json
 from pathlib import Path
 import results as r
+from finite_resources import LEGACY, component_allowance
 
 # Outside format definitions: factory profile-2 and app-effects/1 allocation.
 STATE_ROOT, COMMAND_ROOT, CONTEXT_ROOT = 100, 101, 102
 CONTROL_FIELD, ACTION_FIELD, VARIABLE_FIRST = 110, 119, 170
 VARIABLE_TYPE_FIRST, INPUT_TYPE_FIRST, REASON_FIRST = 107, 111, 200
 DESTINATION_TYPE = 599
-# Existing generated component budget, factory.lower_machine; no search cap.
-COMPONENT_STEPS = 64
+# Frozen legacy fixture value; new policies pass their native allowance explicitly.
+COMPONENT_STEPS = LEGACY.component_steps
 FILES = frozenset(('project.zeno','v2/policy.json','ui.json','tests/decision-examples.txt',
     'tests/zal-authority-examples.txt','tests/zal_correspondence.rs','zal-source-map.json',
     'zal-original.zal','zal-app-binding.json','zal-effect-plan.json'))
 
 
-def check(files, model, binding, channels, sends, requirements, reference, decoded, associations):
+def check(files, model, binding, channels, sends, requirements, reference, decoded, associations,
+          *, component_steps=COMPONENT_STEPS):
+    component_allowance(component_steps)
     r.require(type(files) is dict and set(files)==FILES and all(type(v) is str for v in files.values()),
               'adapter.emission','retained provenance artifact envelope differs')
     # The admitted business identities have this exact profile. Any extension
@@ -103,7 +106,7 @@ def check(files, model, binding, channels, sends, requirements, reference, decod
         declarations.append(f'channel {600+index} {name} destination 599 payload {700+index};')
     declarations+=['component 400 control {','  owns 100;','  reads pre.100;','  writes post.100;','  contexts context.102;']
     declarations += [f"  outbox outbox.{associations[name]['id']};" for name in sorted(channels)]
-    declarations += [f'  budget steps {COMPONENT_STEPS};','}','merge [400];',
+    declarations += [f'  budget steps {component_steps};','}','merge [400];',
         'law 500 declared_control_domain on commit, genesis = '+' || '.join(f'post.100.110 == {sid}' for sid in states.values())+';']
     laws={};kinds={'500':'StateInvariant'}
     for index,(name,channel,op,count) in enumerate(requirements,800):

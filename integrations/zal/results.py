@@ -10,10 +10,13 @@ import json
 import math
 import sys
 
-# Outside definition: largest finite IEEE-754 binary64 value. The shared budget
-# record requires finite numeric metadata; integer counts use the same magnitude
-# range without conversion, and additionally require an integer representation.
+# Outside definition: largest finite IEEE-754 binary64 value for real metadata.
+# Exact integer counts have no binary64 ceiling. The old retention encoding and
+# invocation schema keep their frozen format for byte/receipt compatibility.
 MAX_FINITE_REAL = sys.float_info.max
+LEGACY_COUNT_MAX = int(MAX_FINITE_REAL)
+EXACT_INTEGER_SCHEMAS = frozenset(('zal/refund-invocation/2', 'zal/count-budget/2',
+                                  'zal/observation-resource-policy/2'))
 
 SCHEMA = "zal/result/1"
 RESULTS = ("holds", "holds-vacuously", "refuted", "unknown", "unsupported")
@@ -75,8 +78,8 @@ def number(value, *, minimum=0, maximum=None, integer=False):
         return False
     if minimum is not None and value < minimum:
         return False
-    upper = maximum if maximum is not None else MAX_FINITE_REAL
-    if value > upper:
+    upper = maximum if maximum is not None else (None if integer else MAX_FINITE_REAL)
+    if upper is not None and value > upper:
         return False
     if not integer and value < -MAX_FINITE_REAL:
         return False
@@ -98,10 +101,10 @@ def rejected_numbers(value, *, reject_nonfinite=False):
     Its frames, active-container set and projected containers are invocation-owned.
     """
     root = [None]
-    frames = [(iter(((0, value),)), root, None)]
+    frames = [(iter(((0, value),)), root, None, False)]
     active = set()
     while frames:
-        items, target, owner = frames[-1]
+        items, target, owner, exact_integers = frames[-1]
         try:
             key, item = next(items)
         except StopIteration:
@@ -109,7 +112,7 @@ def rejected_numbers(value, *, reject_nonfinite=False):
             if owner is not None:
                 active.remove(owner)
             continue
-        if type(item) is int and not number(item, minimum=None):
+        if type(item) is int and not exact_integers and not number(item, minimum=None):
             target[key] = dict(schema='zal/rejected-number/1', value=hex(item))
         elif type(item) is float and not math.isfinite(item):
             if reject_nonfinite:
@@ -124,7 +127,9 @@ def rejected_numbers(value, *, reject_nonfinite=False):
             target[key] = projected
             active.add(identity)
             children = iter(item.items()) if type(item) is dict else enumerate(item)
-            frames.append((children, projected, identity))
+            frames.append((children, projected, identity, exact_integers or
+                           type(item) is dict and type(item.get('schema')) is str and
+                           item['schema'] in EXACT_INTEGER_SCHEMAS))
         else:
             target[key] = item
     return root[0]
@@ -162,15 +167,16 @@ def reason_for(attempt):
         attempt, "search incomplete")
 
 
-def budget_record(*, limit_name, allowance, observed, unit, coverage, measurement):
+def budget_record(*, limit_name, allowance, observed, unit, coverage, measurement, exact_counts=False):
     """Search work, checker work and whole-run times are distinct measurements."""
-    require(number(allowance),
+    require(number(allowance, integer=exact_counts and unit != 'seconds'),
             "results.budget_record", "invalid allowance")
-    require(number(observed),
+    require(number(observed, integer=exact_counts and unit != 'seconds'),
             "results.budget_record", "observed usage required")
     require(all(type(s) is str and s for s in (limit_name, unit, coverage, measurement)),
             "results.budget_record", "name, unit, incomplete coverage and measurement required")
-    return dict(limit_name=limit_name, allowance=allowance, observed=observed,
+    return dict(**({'schema': 'zal/count-budget/2'} if exact_counts else {}),
+                limit_name=limit_name, allowance=allowance, observed=observed,
                 unit=unit, complete=False, incomplete_coverage=coverage, measurement=measurement)
 
 

@@ -7,15 +7,16 @@ The symbolic and controlled-English parsers build exactly the same value.
 from __future__ import annotations
 
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 import itertools
 import json
 import re
+from finite_resources import LEGACY, LEGACY_PARSER, ParserPolicy
 
 
 PROFILE = "zal/finite-fsm/1"
-MAX_SOURCE = 64 * 1024
+MAX_SOURCE = LEGACY.max_source_bytes
 NAME = r"[a-z][a-z0-9_]{0,31}"
 FUTURE = {"effects", "liveness", "fairness", "arithmetic", "concurrency"}
 
@@ -201,6 +202,7 @@ class Model:
     rules: tuple[Rule, ...]
     invariants: tuple[tuple[str, Formula], ...]
     obligations: tuple[tuple[str, str], ...] = ()
+    parser_policy: ParserPolicy = field(default=LEGACY_PARSER, compare=False, repr=False)
 
     def __post_init__(self):
         validate_model(self)
@@ -272,7 +274,9 @@ def validate_model(model: Model):
         return isinstance(value, str) and re.fullmatch(NAME, value) and value not in reserved
     if not valid_name(model.name) or not valid_name(model.default):
         raise Refusal("Invalid machine or default reason name")
-    for label, values, maximum, minimum in [("states", model.states, 8, 1), ("events", model.events, 8, 1), ("facts", model.facts, 4, 0)]:
+    if type(model.parser_policy) is not ParserPolicy:
+        raise Refusal('owned parser policy required')
+    for label, values, maximum, minimum in [("states", model.states, model.parser_policy.states, 1), ("events", model.events, model.parser_policy.events, 1), ("facts", model.facts, 4, 0)]:
         if not isinstance(values, tuple) or not minimum <= len(values) <= maximum or any(not valid_name(x) for x in values) or tuple(sorted(set(values))) != values:
             raise Refusal(f"IR {label} must be bounded, distinct, canonically sorted owned names")
     if model.initial not in model.states:
@@ -312,7 +316,7 @@ def validate_model(model: Model):
             raise Refusal("Invalid unresolved obligation")
     if tuple(sorted(model.obligations)) != model.obligations:
         raise Refusal("Unresolved obligations must be canonically sorted")
-    if any(len(model.render(english).encode("ascii")) > MAX_SOURCE for english in [False, True]):
+    if any(len(model.render(english).encode("ascii")) > model.parser_policy.source_bytes for english in [False, True]):
         raise Refusal("Canonical symbolic or English model exceeds 64 KiB")
 
 
@@ -432,8 +436,10 @@ def help_topic(model: Model, topic="", renderer_identity="unbound"):
             "method": "built-in grammar/model metadata; no language model", "authority": "none"}
 
 
-def parse(text: str, syntax="symbolic") -> Model:
-    if not isinstance(text, str) or len(text.encode()) > MAX_SOURCE or not text.isascii():
+def parse(text: str, syntax="symbolic", *, parser_policy=LEGACY_PARSER) -> Model:
+    if type(parser_policy) is not ParserPolicy:
+        raise Refusal('owned parser policy required')
+    if not isinstance(text, str) or len(text.encode()) > parser_policy.source_bytes or not text.isascii():
         raise Refusal("Source must be ASCII text at most 64 KiB")
     if syntax not in {"symbolic", "english"}:
         raise Refusal("Choose symbolic or english syntax")
@@ -485,7 +491,7 @@ def parse(text: str, syntax="symbolic") -> Model:
             raise Refusal(f"{key} needs {'0' if empty else '1'}..{maximum} distinct names", location=locations[key])
         return tuple(sorted(raw))
 
-    states, events, facts = names("states", 8), names("events", 8), names("facts", 4, True)
+    states, events, facts = names("states", parser_policy.states), names("events", parser_policy.events), names("facts", 4, True)
     reserved = {"none", "true", "false", "state", "not", "and", "or", "is", "default"}
     if reserved & (set(states) | set(events) | set(facts)):
         key = next(key for key, values in [("states", states), ("events", events), ("facts", facts)] if reserved & set(values))
@@ -515,7 +521,7 @@ def parse(text: str, syntax="symbolic") -> Model:
         with at_source(locations[("invariant", name)]):
             invariants.append((name, parse_formula(formula, (), states, english, invariant=True)))
     return Model(fields["name"], states, events, facts, fields["initial"], fields["default"],
-                 tuple(sorted(rules, key=lambda r: r.id)), tuple(sorted(invariants)), tuple(sorted(obligations)))
+                 tuple(sorted(rules, key=lambda r: r.id)), tuple(sorted(invariants)), tuple(sorted(obligations)), parser_policy)
 
 
 def witness(state, event, context):

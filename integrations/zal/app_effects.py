@@ -14,6 +14,7 @@ import app_profile
 import behavior2 as b
 import factory
 import json_numbers
+from finite_resources import LEGACY, parser_policy, SCHEMA_ID_STOP
 
 def need(ok, message):
     if not ok: raise b.Refusal('app-effects: '+message)
@@ -23,8 +24,9 @@ def dump(value): return json.dumps(value,sort_keys=True,indent=2)+'\n'
 def json_value(text):
     return json.loads(text,object_pairs_hook=app_profile._pairs,**json_numbers.hooks(json_numbers.raising(b.Refusal,'app-effects: ')))
 
-def parse(source):
-    need(isinstance(source,str) and source.isascii() and len(source)<=b.MAX_SOURCE,'source must fit finite-fsm/2 ASCII source budget')
+def parse(source, *, resource_policy=None):
+    allowance = parser_policy(resource_policy)
+    need(isinstance(source,str) and source.isascii() and len(source)<=allowance.source_bytes,'source must fit caller ASCII source budget')
     base, channels, raw_sends, requirements = [], {}, {}, []
     marker = 0
     for line in source.splitlines():
@@ -59,7 +61,7 @@ def parse(source):
             base.append(head+';')
         else: base.append(line)
     need(marker==1 and channels,'one effects 1 declaration and at least one channel required')
-    base='\n'.join(base)+'\n';model=b.parse(base)
+    base='\n'.join(base)+'\n';model=b.parse(base, parser_policy=allowance)
     need(model.profile==b.PROFILE,'native effect app supports finite-fsm/2 only')
     rules={r.id:r for r in model.rules};sends={}
     for name,items in raw_sends.items():
@@ -126,8 +128,8 @@ def parse_binding(model,channels,sends,revision,binding_text):
     return binding
 
 
-def lower(source,binding_text):
-    model,base,channels,sends,requirements,revision=parse(source)
+def lower(source,binding_text, *, resource_policy=None):
+    model,base,channels,sends,requirements,revision=parse(source, resource_policy=resource_policy)
     need(isinstance(binding_text,str) and len(binding_text)<=app_profile.MAX_BINDING_BYTES,'binding exceeds app profile byte budget')
     need(len(binding_text.encode('utf-8'))<=app_profile.MAX_BINDING_BYTES,'binding exceeds app profile byte budget')
     binding=json_value(binding_text)
@@ -144,7 +146,7 @@ def lower(source,binding_text):
     for rule in model.rules:
         if sends.get(rule.id): need(binding['ui']['events'][rule.event]['consequential'] is True,'a sending event must be consequential')
     base_binding=json_value(binding_text);base_binding['model_revision']=model.revision;del base_binding['ui']['channels']
-    files=app_profile.lower(base,dump(base_binding))
+    files=app_profile.lower(base,dump(base_binding), resource_policy=resource_policy)
     mapping=json_value(files['zal-source-map.json']);policy=json_value(files['v2/policy.json'])
     ids={name:600+i for i,name in enumerate(sorted(channels))}
     # Each payload has distinct schema/field IDs; derive them from the declarations.
@@ -159,14 +161,16 @@ def lower(source,binding_text):
             types[(name,f)]=next_id;fields[name][f]=next_id+1;next_id+=2
             declarations += [f'type {types[(name,f)]} int Value_{name}_{f} in {low}..={high};',f'field {fields[name][f]} {payload_ids[name]} {f} {types[(name,f)]};']
         declarations.append(f'channel {ids[name]} {name} destination 599 payload {payload_ids[name]};')
-    need(next_id<=65536 and len(channels)<=100,'effect declarations exceed disjoint u16 schema ID allocation: channels 600..699, payloads 700..799')
+    need(next_id<=SCHEMA_ID_STOP and len(channels)<=100,'effect declarations exceed disjoint u16 schema ID allocation: channels 600..699, payloads 700..799')
     term,_=factory.profile2_expressions(model,_paths={n:v['path'] for n,v in mapping['bindings'].items()},_event_path='command.101.119')
     for case in policy['cases']:
         case['outbox']=[{'ordinal':i,'channel':ids[channel],'destination':channels[channel]['destination'],
             'payload':{str(fields[channel][f]):term(t,('pre','pre')) for f,t in terms.items()},'idempotency_ordinal':key}
             for i,(channel,terms,key) in enumerate(sends.get(case['rule'],()))]
     project=files['project.zeno'].replace('component 400 control {','\n'.join(declarations)+'\ncomponent 400 control {')
-    project=project.replace('  budget steps 64;', ''.join(f'  outbox outbox.{n};\n' for n in ids.values())+'  budget steps 64;')
+    steps = LEGACY.component_steps if resource_policy is None else resource_policy.component_steps
+    project=project.replace(f'  budget steps {steps};', ''.join(f'  outbox outbox.{n};\n' for n in ids.values())+f'  budget steps {steps};')
+    factory.check_declaration_ids(project)
     maximum=max(map(len,sends.values()))
     policy['delivery_laws']={}
     for i,(name,channel,op,count) in enumerate(requirements,800):

@@ -23,20 +23,20 @@ import observation_game as game
 import observations
 import results as result
 import refund_provenance
+from finite_resources import LEGACY, ResourcePolicy, parser_policy, SCHEMA_ID_STOP
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA = "zal/refund-recovery-adapter/1"
+SCHEMA_2 = "zal/refund-recovery-adapter/2"
 THEORY = result.REFUND_ROUTE
 FORMULA = "exists sigma in S: forall i in I: forall e in E: Safe and Complete"
 # Structural scenario: approval, one uncertain attempt, then one recovery action.
 HORIZON = 3
 # Count 2 is the first safety violation; this scenario makes no larger count.
 DUPLICATE_COUNT = 2
-# Named outside definitions from observation_game.check and knowledge.Budget.
-# Never silently choose another profile's limits. This route is explicitly versioned.
-LEGACY_LIMITS = result.Record.of({name: inspect.signature(game.check).parameters[name].default
-                                 for name in ("max_states", "max_edges", "max_work")})
-SOLVER_SECONDS = inspect.signature(game.check).parameters["seconds"].default
+# Frozen registered version-1 allowances. Version 2 carries its caller policy.
+LEGACY_LIMITS = result.Record.of(LEGACY.search_limits())
+SOLVER_SECONDS = LEGACY.solver_seconds
 # Exact parser semantic identities measured at the registration's source 3f4fa04c.
 # Destination changes are outside these business semantics, and are compared separately.
 BUSINESS_REVISIONS = frozenset(("599809c8521ad7f1016b5374472aeec8015c991b016bfd9f34b7a2e36fc11725",
@@ -60,7 +60,6 @@ EFFECT_CHANNEL_FIRST = 600
 EFFECT_PAYLOAD_FIRST = 700
 EFFECT_VALUE_FIRST = 1000
 EFFECT_FIELD_STRIDE = 2
-SCHEMA_ID_STOP = 2**16
 # Original zal/effect-plan/1 premises (app_effects.lower's versioned format).
 # These describe retained provenance, separately from the active D/N question.
 PLAN_ASSUMPTIONS = ('host authenticates context',
@@ -142,9 +141,10 @@ def admitted_question(q):
     return value
 
 
-def source_table(source):
+def source_table(source, *, resource_policy=None):
     """Producer path. The validator below deliberately does not call this."""
-    model, _, channels, sends, _, revision = app_effects.parse(source)
+    model, _, channels, sends, _, revision = app_effects.parse(source,
+        **({} if resource_policy is None else {'resource_policy': resource_policy}))
     result.require(model.revision in BUSINESS_REVISIONS, "results.route", "outside every admitted cell")
     rows = []
     for row in model.inputs_domain():
@@ -166,7 +166,7 @@ def source_table(source):
     return model, revision, rows, reachable, eligible
 
 
-def produce_case(row, q):
+def produce_case(row, q, *, resource_policy=None):
     amount = row["input"][3]["amount"]
     states = ["start", "queued", "unknown0", "unknown1", "done", "missed", "duplicate"]
     actions = q["allowed_actions"]
@@ -183,14 +183,15 @@ def produce_case(row, q):
          "events " + ", ".join(events) + ";", "context none;", "initial start;",
          "step atomic; frame control_only;", "default reject not_enabled unchanged;",
          *[f"rule r{i}: {s} + {a} [true] -> accept {t};" for i, (s, a, t) in enumerate(edges)]]) + "\n"
-    model = behavior.parse(text)
+    model = behavior.parse(text, parser_policy=parser_policy(resource_policy))
     views = [dict(state="start", owner=1, observation=f"amount_{amount}_approval", events=["approve"]),
              dict(state="queued", owner=1, observation=f"amount_{amount}_queued", events=["applied", "absent"])]
     views += [dict(state=s, owner=0, observation=f"amount_{amount}_unknown", events=actions)
               for s in ("unknown0", "unknown1")]
     views += [dict(state=s, owner=1, observation=f"amount_{amount}_finished", events=["hold"])
               for s in ("done", "missed", "duplicate")]
-    profile = game.parse_profile(dict(schema=game.SCHEMA, model_revision=model.revision,
+    profile = game.parse_profile(dict(schema=game.SCHEMA if resource_policy is None else game.SCHEMA_2,
+                  **({} if resource_policy is None else {'resource_policy': resource_policy.wire()}), model_revision=model.revision,
                   observation=q["observer"], bad_states=["duplicate"], states=views,
                   costs=[dict(event=e, units=0) for e in events], max_cost=None,
                   service_states=["done"] if q["completion"] else [],
@@ -206,12 +207,14 @@ def produce_case(row, q):
         excluded_events=[dict(state=v.state, events=sorted(set(events) - set(v.events))) for v in profile.states])
 
 
-def produce(source, binding_text, q):
+def produce(source, binding_text, q, *, resource_policy=None):
     value = admitted_question(q)
-    model, revision, rows, reachable, eligible = source_table(source)
-    files = app_effects.lower(source, binding_text)
-    cases = [produce_case(row, value) for row in eligible]
-    return result.Record.of(dict(schema=SCHEMA, question=value, source=source, binding=binding_text,
+    model, revision, rows, reachable, eligible = source_table(source, resource_policy=resource_policy)
+    files = app_effects.lower(source, binding_text,
+        **({} if resource_policy is None else {'resource_policy': resource_policy}))
+    cases = [produce_case(row, value, resource_policy=resource_policy) for row in eligible]
+    return result.Record.of(dict(schema=SCHEMA if resource_policy is None else SCHEMA_2,
+        **({} if resource_policy is None else {'resource_policy': resource_policy.wire()}), question=value, source=source, binding=binding_text,
         revision=revision, table=rows,
         reachable=[dict(configuration=json.loads(key), prefix=prefix) for key, prefix in sorted(reachable.items())],
         cases=cases, provenance=files,
@@ -235,10 +238,13 @@ app_effects is the admitted parser; the original model evaluator is its semantic
 
     try:
         v = admitted_question(q)
-        model, _, channels, sends, requirements, revision = app_effects.parse(source)
-        result.require(model.revision in BUSINESS_REVISIONS, "results.route", "outside every admitted cell")
         document = candidate.wire()
-        if document.get("schema") != SCHEMA or document.get("source") != source or document.get("binding") != binding_text:
+        modern = document.get('schema') == SCHEMA_2
+        resource_policy = ResourcePolicy.parse(document['resource_policy']) if modern else None
+        model, _, channels, sends, requirements, revision = app_effects.parse(source,
+            **({} if resource_policy is None else {'resource_policy': resource_policy}))
+        result.require(model.revision in BUSINESS_REVISIONS, "results.route", "outside every admitted cell")
+        if document.get("schema") not in (SCHEMA, SCHEMA_2) or document.get("source") != source or document.get("binding") != binding_text:
             return reject("adapter.validate", "source or binding differs")
         if result.encode(document.get("question")) != result.encode(v) or document.get("revision") != revision:
             return reject("adapter.validate", "question or revision differs")
@@ -328,7 +334,8 @@ app_effects is the admitted parser; the original model evaluator is its semantic
         decoded_inputs = witness_domain(model, json.loads(binding_text), reference)
         try:
             refund_provenance.check(files, model, json.loads(binding_text), channels, sends, requirements,
-                                    reference, decoded_inputs, associations)
+                                    reference, decoded_inputs, associations,
+                                    component_steps=LEGACY.component_steps if resource_policy is None else resource_policy.component_steps)
         except result.Refusal as error:
             return reject(error.obligation, error.message)
         for rule in plan['rules']:
@@ -375,8 +382,10 @@ app_effects is the admitted parser; the original model evaluator is its semantic
             if result.encode(case.get("step_count")) != result.encode(dict(original_event=1, synthetic_response=0, horizon=HORIZON)):
                 return reject("adapter.step_count", "response phase is not an original transition")
             states = {"start", "queued", "unknown0", "unknown1", "done", "missed", "duplicate"}
-            parsed = behavior.parse(case["model"])
+            parsed = behavior.parse(case["model"], parser_policy=parser_policy(resource_policy))
             profile = game.parse_profile(case["profile"], parsed)
+            if profile.policy != resource_policy:
+                return reject('adapter.validate', 'case resource policy differs from adapter policy')
             if set(parsed.states) != states or parsed.initial != "start" or parsed.facts or parsed.invariants or parsed.obligations:
                 return reject("adapter.successors", "game state domain or initial state differs")
             actions = set(v["allowed_actions"])
@@ -546,20 +555,23 @@ def measured_check(model, profile, *, limits, seconds):
 def check_children(adapter, out, *, limits, seconds):
     """Caller must hold the appropriate lane. Each output directory is fresh."""
     records = []
-    for case in adapter.wire()["cases"]:
-        model = behavior.parse(case["model"])
+    a = adapter.wire()
+    policy = ResourcePolicy.parse(a['resource_policy']) if a['schema'] == SCHEMA_2 else None
+    for case in a["cases"]:
+        model = behavior.parse(case["model"], parser_policy=parser_policy(policy))
         profile = game.parse_profile(case["profile"], model)
         report, cost = measured_check(model, profile, limits=limits, seconds=seconds)
         directory = Path(out) / f"amount-{case['amount']}"
         observations.write_bundle(directory, "game", case["model"].encode(), observations.encode(profile.wire()),
-                                  report, observations.identities(), limits)
+                                  report, observations.identities(), limits, resource_policy=policy)
         replayed = False
         if report["status"] != "UNKNOWN":
-            observations.verify(directory, directory / "model.zal", directory / "profile.json")
+            observations.verify(directory, directory / "model.zal", directory / "profile.json", resource_policy=policy)
             replayed = True
         (directory / "accounting.json").write_bytes(result.encode(cost))
         raw = (directory / "result.json").read_bytes()
-        records.append(dict(amount=case["amount"], report=observations.decode(raw), replayed=replayed, solver_seconds=seconds,
+        records.append(dict(**({} if policy is None else {'schema': 'zal/refund-invocation/2'}),
+                            amount=case["amount"], report=observations.decode(raw), replayed=replayed, solver_seconds=seconds,
                             legacy_receipt=raw.decode('ascii'), legacy_sha256=result.digest(raw), accounting=cost))
     return records
 
@@ -584,7 +596,7 @@ def bound_receipt(child):
 def report_shape(report):
     """Only envelope/container shape; certificate semantics stay with the checker."""
     result.require(type(report) is dict, 'results.binding', 'receipt report must be an object')
-    result.require(report.get('schema') == 'zal/observation-game-result/1' and
+    result.require(report.get('schema') in ('zal/observation-game-result/1', 'zal/observation-game-result/2') and
                    report.get('status') in ('CHECKED', 'UNREALIZABLE', 'UNKNOWN'),
                    'results.binding', 'receipt report schema or status is invalid')
     fields = ('limits', 'scope') if report['status'] == 'UNKNOWN' else (
@@ -592,8 +604,10 @@ def report_shape(report):
     for field in fields:
         result.require(type(report.get(field)) is dict, 'results.binding',
                        'receipt report '+field+' must be an object')
+    modern = report['schema'] == 'zal/observation-game-result/2'
+    policy = ResourcePolicy.parse(report['resource_policy']) if modern else LEGACY
     result.require(set(report['limits']) == set(LEGACY_LIMITS.wire()) and
-                   all(result.number(value, integer=True, maximum=LEGACY_LIMITS.wire()[name])
+                   all(result.number(value, integer=True, maximum=policy.search_limits()[name])
                        for name, value in report['limits'].items()),
                    'results.binding', 'receipt report limits must be the declared integer allowances')
     if report['status'] == 'UNKNOWN':
@@ -624,10 +638,13 @@ class ConsumedCase:
 def child_envelope(case, child):
     """The complete version-1 child metadata, bound to its source-derived case.
 
-    Zero seconds is a legal caller budget. The maximum is this versioned legacy
-    route's SOLVER_SECONDS, not a default for another profile.
+    Zero seconds is a legal caller budget. Version 1 keeps its frozen wire
+    allowances; version 2 carries an explicit policy and exact integer counts.
     """
     required = {'amount', 'report', 'replayed', 'solver_seconds', 'legacy_receipt', 'legacy_sha256'}
+    modern = type(child) is dict and child.get('schema') == 'zal/refund-invocation/2'
+    if modern:
+        required.add('schema')
     result.require(type(child) is dict and required <= set(child) <= required | {'accounting'},
                    'results.binding', 'child envelope fields are missing or invalid')
     result.require(case is not None and type(child['amount']) is int and
@@ -636,13 +653,17 @@ def child_envelope(case, child):
     result.require(type(child['replayed']) is bool and type(child['legacy_receipt']) is str and
                    type(child['legacy_sha256']) is str,
                    'results.binding', 'child replay or receipt metadata has invalid types')
-    invocation_metadata(child)
+    result.require(type(child['report']) is dict and
+                   (child['report'].get('schema') == 'zal/observation-game-result/2') == modern,
+                   'results.binding', 'invocation and receipt versions differ')
+    policy = ResourcePolicy.parse(child['report']['resource_policy']) if modern else LEGACY
+    invocation_metadata(child, exact_counts=modern, solver_ceiling=policy.solver_seconds)
 
 
-def invocation_metadata(metadata):
+def invocation_metadata(metadata, *, exact_counts=False, solver_ceiling=SOLVER_SECONDS):
     """One admission path for child and raw-receipt invocation metadata."""
     if 'solver_seconds' in metadata:
-        result.require(result.number(metadata['solver_seconds'], maximum=SOLVER_SECONDS),
+        result.require(result.number(metadata['solver_seconds'], maximum=solver_ceiling),
                        'results.binding', 'child solver allowance is outside the versioned route')
     if 'accounting' in metadata:
         cost = metadata['accounting']
@@ -650,13 +671,16 @@ def invocation_metadata(metadata):
                        {'search_work', 'observed', 'wall_seconds', 'cpu_seconds', 'checker_work'},
                        'results.binding', 'child accounting metadata is invalid')
         result.require(type(cost['search_work']) is dict and set(cost['search_work']) == {'compiler', 'solver'} and
-                       all(result.number(n, integer=True) for n in cost['search_work'].values()),
+                       all(result.number(n, integer=True, maximum=None if exact_counts else result.LEGACY_COUNT_MAX)
+                           for n in cost['search_work'].values()),
                        'results.binding', 'child work counts must be nonnegative integers')
-        result.require(result.number(sum(cost['search_work'].values()), integer=True),
-                       'results.binding', 'aggregate child search work is outside the finite numeric range')
+        result.require(result.number(sum(cost['search_work'].values()), integer=True,
+                                     maximum=None if exact_counts else result.LEGACY_COUNT_MAX),
+                       'results.binding', 'aggregate child work exceeds the frozen version-1 metadata encoding')
         observed = cost['observed']
         result.require(type(observed) is dict and set(observed) == {'max_states', 'max_edges', 'solver_seconds'} and
-                       all(result.number(observed[k], integer=True) for k in ('max_states', 'max_edges')) and
+                       all(result.number(observed[k], integer=True, maximum=None if exact_counts else result.LEGACY_COUNT_MAX)
+                           for k in ('max_states', 'max_edges')) and
                        result.number(observed['solver_seconds']),
                        'results.binding', 'child observed usage has invalid types')
         result.require(all(result.number(cost[k])
@@ -683,8 +707,11 @@ def consume_case(case, *, child=None, raw=None, accounting=None, solver_seconds=
             result.require(type(raw) is bytes, 'results.binding', 'original receipt bytes required')
             report = observations.decode(raw)
             report_shape(report)
+            modern = report['schema'] == 'zal/observation-game-result/2'
+            policy = ResourcePolicy.parse(report['resource_policy']) if modern else LEGACY
             invocation_metadata({**({'solver_seconds':solver_seconds} if solver_seconds is not None else {}),
-                                 **({'accounting':accounting} if accounting is not None else {})})
+                                 **({'accounting':accounting} if accounting is not None else {})},
+                                exact_counts=modern, solver_ceiling=policy.solver_seconds)
             digest, replayed = result.digest(raw), True
     except (ValueError, KeyError, TypeError, AttributeError) as error:
         detail = error.message if isinstance(error, result.Refusal) else type(error).__name__+': '+str(error)
@@ -727,20 +754,23 @@ def replay_case(case, report, *, accounting=None, solver_seconds=None, replayed=
         budget = result.budget_record(limit_name=limit, allowance=allowance, observed=usage,
             unit='seconds' if limit == 'solver_seconds' else 'work charges' if limit == 'max_work' else 'states' if limit == 'max_states' else 'edges',
             coverage='compilation or strategy search incomplete: ' + stop,
-            measurement='observed invocation trace; compiler and solver charges recorded separately; whole-run times separate')
+            measurement='observed invocation trace; compiler and solver charges recorded separately; whole-run times separate',
+            exact_counts=report['schema'] == 'zal/observation-game-result/2')
         return ReplayFailure('budget', 'results.budget_record', stop, budget)
     if not replayed:
         return ReplayFailure('unresolved dependency', 'observation_game.verify', 'child replay open')
     try:
-        model = behavior.parse(case['model'])
+        policy = ResourcePolicy.parse(case['profile']['resource_policy']) if case['profile']['schema'] == game.SCHEMA_2 else None
+        model = behavior.parse(case['model'], parser_policy=parser_policy(policy))
         profile = game.parse_profile(case['profile'], model)
         game.verify(model, profile, report)
     except game.Limit as error:
         # verify repeats bounded search. Measure a separate replay of that allowance
         # instead of claiming an unobserved count for this exception.
-        measured, usage = measured_check(model, profile, limits=report['limits'], seconds=SOLVER_SECONDS)
+        seconds = SOLVER_SECONDS if policy is None else policy.solver_seconds
+        measured, usage = measured_check(model, profile, limits=report['limits'], seconds=seconds)
         if measured.get('status') == 'UNKNOWN':
-            return replay_case(case, measured, accounting=usage, solver_seconds=SOLVER_SECONDS)
+            return replay_case(case, measured, accounting=usage, solver_seconds=seconds)
         return ReplayFailure('process or checker failure', 'observation_game.verify', str(error))
     except behavior.Refusal as error:
         attempt = ('invalid or stale evidence' if str(error) in
@@ -822,8 +852,9 @@ the actual validated model transitions, including both uncertain outcomes.
                    'ladder.examples', 'adapter validation differs from source reconstruction')
     result.require(policy in a['question']['allowed_actions'], 'ladder.examples', 'policy is not legal')
     traces = []
+    resources = ResourcePolicy.parse(a['resource_policy']) if a['schema'] == SCHEMA_2 else None
     for case in a['cases']:
-        model = behavior.parse(case['model'])
+        model = behavior.parse(case['model'], parser_policy=parser_policy(resources))
         profile = game.parse_profile(case['profile'], model)
         views = {view.state: view for view in profile.states}
         frontier = [(model.initial, [], [case['counts'][model.initial]])]

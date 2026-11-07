@@ -1,5 +1,6 @@
 """Bounded subset construction and safety fixed points. Untrusted search only."""
 import time
+from resource_policy import LEGACY, finite_seconds
 
 
 class Limit(ValueError):
@@ -7,14 +8,16 @@ class Limit(ValueError):
 
 
 class Budget:
-    def __init__(self, states=10000, edges=100000, work=1000000, seconds=30):
-        for value, maximum in ((states, 10000), (edges, 100000), (work, 1000000)):
-            if type(value) is not int or not 0 <= value <= maximum: raise ValueError('invalid budget')
-        if type(seconds) not in (int, float) or not 0 <= seconds <= 30: raise ValueError('invalid time budget')
+    def __init__(self, states=LEGACY.max_states, edges=LEGACY.max_edges,
+                 work=LEGACY.max_work, seconds=LEGACY.solver_seconds):
+        for value in (states, edges, work):
+            if type(value) is not int or value < 0: raise ValueError('invalid budget')
+        if not finite_seconds(seconds): raise ValueError('invalid time budget')
         self.states, self.edges, self.maximum = states, edges, work
         self.work = 0; self.end = time.monotonic() + seconds
 
     def charge(self, n=1):
+        if type(n) is not int or n < 0: raise ValueError('nonnegative integer charge required')
         self.work += n
         if self.work > self.maximum: raise Limit('solver work bound')
         if time.monotonic() >= self.end: raise Limit('solver time bound')
@@ -79,6 +82,8 @@ def safety_certificate(owners, edges, bad, budget):
 
 
 def solve(arena, budget=None):
+    if arena.schema.endswith('/2') and budget is None:
+        raise ValueError('explicit version-2 search budget required')
     budget = budget or Budget()
     try:
         budget.charge(0)
@@ -88,7 +93,7 @@ def solve(arena, budget=None):
             roots=list(arena.roots), bad=[i in arena.marks for i in range(len(arena.owners))])
         if len(graph['owners']) > budget.states or sum(map(len, graph['edges'])) > budget.edges: raise Limit('arena bound')
         cert = safety_certificate(graph['owners'], graph['edges'], graph['bad'], budget)
-        packet = dict(schema='zeno-fcis/arena-certificate/1', game=arena.wire(),
+        packet = dict(schema='zeno-fcis/arena-certificate/2' if arena.schema.endswith('/2') else 'zeno-fcis/arena-certificate/1', game=arena.wire(),
                     knowledge=graph if arena.partial else None, certificate=cert)
         budget.charge(0)  # Include certificate assembly in the solver deadline.
         return packet

@@ -8,7 +8,7 @@ Profile 1 keeps its canonical model; parser source-position helpers are shared.
 from __future__ import annotations
 
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 import itertools
 import json
@@ -17,11 +17,12 @@ from types import MappingProxyType
 
 from behavior import FUTURE, NAME, Refusal, at_source, canonical, grammar_refusal, source_lines
 from diagnostics import describe as source_diagnostic
+from finite_resources import LEGACY, LEGACY_PARSER, ParserPolicy
 
 
 PROFILE = "zal/finite-fsm/2"
 PROFILE_3 = "zal/finite-fsm/3"
-MAX_SOURCE = 64 * 1024
+MAX_SOURCE = LEGACY.max_source_bytes
 MAX_STATEMENTS = 96
 MAX_LITERAL = 32767
 MAX_RANGE = 64
@@ -685,6 +686,7 @@ class Machine:
     games: tuple[tuple[str, str, str, Expr | tuple[Expr, ...]], ...] = ()
     symmetries: tuple = ()
     profile: str = PROFILE
+    parser_policy: ParserPolicy = field(default=LEGACY_PARSER, compare=False, repr=False)
 
     def __post_init__(self):
         if type(self.symmetries) is not tuple:
@@ -903,7 +905,9 @@ def validate_machine(model: Machine):
         return isinstance(value, str) and re.fullmatch(NAME, value) and value not in RESERVED
     if not valid_name(model.name) or not valid_name(model.default):
         raise Refusal("Invalid machine or default reason name")
-    for label, values, maximum, minimum in [("states", model.states, 8, 1), ("events", model.events, 8, 1),
+    if type(model.parser_policy) is not ParserPolicy:
+        raise Refusal('owned parser policy required')
+    for label, values, maximum, minimum in [("states", model.states, model.parser_policy.states, 1), ("events", model.events, model.parser_policy.events, 1),
                                             ("facts", model.facts, 4, 0)]:
         if (not isinstance(values, tuple) or not minimum <= len(values) <= maximum
                 or any(not valid_name(x) for x in values) or tuple(sorted(set(values))) != values):
@@ -1063,7 +1067,7 @@ def validate_machine(model: Machine):
         raise Refusal("Unresolved obligations must be canonically sorted")
     from symmetry2 import validate_declarations
     validate_declarations(model)
-    if any(len(model.render(english).encode("ascii")) > MAX_SOURCE for english in [False, True]):
+    if any(len(model.render(english).encode("ascii")) > model.parser_policy.source_bytes for english in [False, True]):
         raise Refusal("Canonical symbolic or English model exceeds 64 KiB")
 
 
@@ -1158,8 +1162,10 @@ def _outcome_parts(rid, text, english, declarations, states, profile=PROFILE):
     return accepted[1], None, tuple(sorted(updates, key=lambda u: u.variable))
 
 
-def parse(text: str, syntax="symbolic") -> Machine:
-    if not isinstance(text, str) or len(text.encode()) > MAX_SOURCE or not text.isascii():
+def parse(text: str, syntax="symbolic", *, parser_policy=LEGACY_PARSER) -> Machine:
+    if type(parser_policy) is not ParserPolicy:
+        raise Refusal('owned parser policy required')
+    if not isinstance(text, str) or len(text.encode()) > parser_policy.source_bytes or not text.isascii():
         raise Refusal("Source must be ASCII text at most 64 KiB")
     if syntax not in {"symbolic", "english"}:
         raise Refusal("Choose symbolic or english syntax")
@@ -1207,7 +1213,7 @@ def parse(text: str, syntax="symbolic") -> Machine:
             raise Refusal(f"{key} needs {'0' if empty else '1'}..{maximum} distinct names", location=locations[key])
         return tuple(sorted(raw))
 
-    states, events, facts = names("states", 8), names("events", 8), names("facts", 4, True)
+    states, events, facts = names("states", parser_policy.states), names("events", parser_policy.events), names("facts", 4, True)
     inputs = tuple(sorted((Input(n, int(lo), int(hi)) for n, lo, hi in found["input"]), key=lambda i: i.name))
     variables = tuple(sorted((Variable(n, int(lo), int(hi), int(v)) for n, lo, hi, v in found["var"]),
                              key=lambda v: v.name))
@@ -1264,7 +1270,7 @@ def parse(text: str, syntax="symbolic") -> Machine:
         return Machine(fields["name"], states, events, facts, inputs, variables, fields["initial"], fields["default"],
                        tuple(sorted(rules, key=lambda r: r.id)), collections["invariant"], collections["require"],
                        collections["fairness"], collections["property"], tuple(sorted(found["unresolved"])),
-                       players, tuple(sorted(games)), symmetries, profile)
+                       players, tuple(sorted(games)), symmetries, profile, parser_policy)
     except Refusal as error:
         # Admission is still the single validator of ranges and the owned IR.
         # Add the declaration's physical position without changing its verdict.

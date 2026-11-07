@@ -210,9 +210,9 @@ def effects_evidence(before, candidate_adapter):
     return r.Record.of(old['answer'])
 
 
-def regenerate_obligations(source, binding, q):
+def regenerate_obligations(source, binding, q, *, resource_policy=None):
     """Regenerate from trusted source, never an incoming dependency list."""
-    regenerated = recovery.produce(source, binding, q)
+    regenerated = recovery.produce(source, binding, q, resource_policy=resource_policy)
     validation = recovery.validate(source, binding, q, regenerated)
     r.require(validation.wire()["accepted"], "detectors.invalidation", "source correspondence open")
     return recovery.obligations(regenerated)
@@ -221,7 +221,8 @@ def regenerate_obligations(source, binding, q):
 def invalidation(before, after, submitted_obligations):
     old, new = before.wire(), after.wire()
     a = new["adapter"]
-    expected = regenerate_obligations(a["source"], a["binding"], r.Record.of(a["question"]))
+    policy = game.ResourcePolicy.parse(a['resource_policy']) if a['schema'] == recovery.SCHEMA_2 else None
+    expected = regenerate_obligations(a["source"], a["binding"], r.Record.of(a["question"]), resource_policy=policy)
     if r.encode(submitted_obligations) != r.encode(expected):
         return r.unknown("missing obligation", "detectors.invalidation", bindings=new["answer"]["bindings"],
                           scope=new["answer"]["scope"], detail=dict(expected=expected, submitted=submitted_obligations))
@@ -342,6 +343,7 @@ def consequences(before, after, old_reasked, receiver_contrast=None):
         if old["answer"]["bindings"][name] != new["answer"]["bindings"][name]:
             classes.append("checker")
     if (old_q["bound"] != new_q["bound"] or old_q["theory"] != new_q["theory"] or
+        r.encode(old_a.get('resource_policy')) != r.encode(new_a.get('resource_policy')) or
         r.encode([c['source_tuple']['input'] for c in old_a['cases']]) !=
         r.encode([c['source_tuple']['input'] for c in new_a['cases']])):
         classes.append("configuration")
@@ -373,10 +375,7 @@ def checked_change(change, displayed=None):
     Submitted summaries and audit identities are caches. Every retained snapshot
     is consumed first; only a regenerated, exactly matching change is projected.
     """
-    c = change.wire()
-    candidates = ([displayed.wire()] if displayed is not None else
-                  [c.get('after'), c.get('before')] if type(c) is dict else [])
-    subject = next((s for s in candidates if type(s) is dict and type(s.get('adapter')) is dict), None)
+    subject = None
 
     def invalid(detail):
         bound = r.bind({key: None for key in r.BINDINGS})
@@ -385,12 +384,17 @@ def checked_change(change, displayed=None):
             if subject is not None:
                 adapter = r.Record.of(subject['adapter'])
                 bound, scope = recovery.bindings(adapter, []), recovery.scope(adapter)
-        except (ValueError, KeyError, TypeError, AttributeError, IndexError):
+        except (ValueError, KeyError, TypeError, AttributeError, IndexError, RecursionError):
             pass  # No established source subject; retain explicit unbound identities.
+        scope = {**scope, 'saved_change': dict(sha256=change.sha256, bytes=len(change.raw))}
         return None, r.unknown('invalid or stale evidence', 'results.binding',
             bindings=bound, scope=scope, detail=detail)
 
     try:
+        c = change.wire()
+        candidates = ([displayed.wire()] if displayed is not None else
+                      [c.get('after'), c.get('before')] if type(c) is dict else [])
+        subject = next((s for s in candidates if type(s) is dict and type(s.get('adapter')) is dict), None)
         if displayed is not None and r.Record.of(c['after']) != displayed:
             return invalid('change candidate differs from displayed snapshot')
         records = [r.Record.of(c[key]) for key in ('before', 'after', 'old_reasked')]
@@ -406,7 +410,7 @@ def checked_change(change, displayed=None):
             return invalid('comparison differs from checked regeneration')
         comparison = expected.wire()['consequences']
         return comparison, None
-    except (ValueError, KeyError, TypeError, AttributeError, IndexError) as error:
+    except (ValueError, KeyError, TypeError, AttributeError, IndexError, RecursionError) as error:
         return invalid('invalid comparison: '+str(error))
 
 
@@ -447,7 +451,7 @@ def cards(snapshot_record, *, expanded, change=None, generated_explanation=None)
             cards=[dict(name=name, expanded=flag, summary=summary, details=None)
                    for name, flag in zip(CARDS, expanded)],
             text=r.json_text(summary, sort_keys=True, indent=2),
-            cross_links=dict(source_snapshot=snapshot_record.sha256), execution_authority='none'))
+            cross_links=dict(source_snapshot=snapshot_record.sha256, change=change.sha256 if change else None), execution_authority='none'))
     a = s['adapter']; answer = s['answer']
     previous = change.wire()['before']['answer'] if comparison else None
     context = ladder.Context.from_data(s["context"])
@@ -556,15 +560,72 @@ def host_review(change, active_grant, host, *, response, review_id):
                            response=response, review_id=review_id, recorded_at=host.now))
 
 
+def saved_admission(record, kind):
+    """Consume the complete saved schema before any indexing or membership.
+
+    Shape is separate from the live grant, clock and exact approval predicates.
+    A saved approval is checked even when a grant also covers the change.
+    """
+    obligation = 'admission.' + kind
+    try:
+        value = record.wire()
+    except (ValueError, TypeError, AttributeError, RecursionError) as error:
+        raise r.Refusal(obligation, 'cannot decode saved ' + kind + ': ' + str(error)) from error
+    fields = (set(('schema', 'principal', 'base_revision', 'classes', 'effects',
+                   'issued_at', 'lifetime', 'revocation_id', 'covered_changes', 'execution_authority'))
+              if kind == 'grant' else set(('schema', 'binding', 'response', 'review_id', 'recorded_at')))
+    r.require(type(value) is dict and set(value) == fields and
+              value['schema'] == 'zal/review-' + kind + '/1', obligation, 'invalid saved ' + kind + ' schema or fields')
+    text = lambda item: type(item) is str and bool(item)
+    digest = lambda item: (type(item) is str and len(item) == len(r.digest(b'')) and
+                           all(c in '0123456789abcdef' for c in item))
+    if kind == 'grant':
+        r.require(all(text(value[key]) for key in ('principal', 'base_revision', 'revocation_id')) and
+                  value['execution_authority'] == 'none', obligation, 'invalid grant identity or authority')
+        r.require(type(value['classes']) is list and all(type(c) is str and c in CHANGE_CLASSES for c in value['classes']),
+                  obligation, 'grant classes must be registered strings in a list')
+        r.require(type(value['covered_changes']) is list and all(digest(d) for d in value['covered_changes']),
+                  obligation, 'grant coverage must be a list of exact SHA-256 digests')
+        effects = value['effects']
+        effect_fields = {'operation', 'destination', 'channel', 'payload_domain', 'delivery_id', 'commit', 'principal'}
+        r.require(type(effects) is list, obligation, 'grant effects must be a list')
+        for effect in effects:
+            r.require(type(effect) is dict and set(effect) == effect_fields and
+                      all(text(effect[key]) for key in effect_fields - {'payload_domain'}) and
+                      effect['operation'] == 'recovery-send' and effect['delivery_id'] == 'reuse original' and
+                      effect['commit'] == 'original selected commit' and effect['principal'] == 'controller' and
+                      type(effect['payload_domain']) is list and all(type(payload) is dict and
+                          all(text(k) and type(v) is int for k, v in payload.items())
+                          for payload in effect['payload_domain']), obligation, 'invalid typed recovery effect')
+        r.require(r.number(value['issued_at'], minimum=None) and r.number(value['lifetime']) and value['lifetime'] > 0,
+                  'admission.lifetime_or_clock', 'invalid saved issuance clock or lifetime')
+    else:
+        r.require(text(value['review_id']) and value['response'] in ('approved', 'rejected') and
+                  r.number(value['recorded_at'], minimum=None), obligation, 'invalid saved review response or clock')
+        binding = value['binding']
+        r.require(type(binding) is dict and set(binding) ==
+                  {'change_sha256', 'grant_sha256', 'principal', 'base_meaning', 'candidate_meaning'} and
+                  all(text(v) for v in binding.values()), 'admission.approval_binding', 'invalid saved approval binding')
+    return value
+
+
 def stage(change, active_grant, approval, host, *, required_review=True):
-    """Exact conjunctive staging. No effects, adoption, dispatch or renewal."""
+    """Validate saved schemas, replay evidence, then check every live predicate."""
     def refuse(condition, detail):
         return r.Record.of(dict(status="refused", obligation="admission." + condition,
                                detail=detail, execution_authority="none"))
     if active_grant is None:
         return refuse("missing_grant", "a grant is required")
     r.require(type(host) is Host, "admission.principal", "host context required")
-    g = active_grant.wire()
+    try:
+        g = saved_admission(active_grant, 'grant')
+        a = saved_admission(approval, 'approval') if approval is not None else None
+    except (ValueError, KeyError, TypeError, AttributeError, IndexError, RecursionError) as error:
+        condition = error.obligation.removeprefix('admission.') if isinstance(error, r.Refusal) else 'grant'
+        return refuse(condition, 'invalid saved admission record: ' + str(error))
+    if (type(host.principal) is not str or type(host.base_revision) is not str or
+        any(type(identity) is not str or not identity for identity in host.revoked) or type(required_review) is not bool):
+        return refuse('grant', 'invalid host revocation or review context')
     if g["principal"] != host.principal:
         return refuse("principal", "host principal differs from grant")
     consequence, failure = checked_change(change)
@@ -600,9 +661,10 @@ def stage(change, active_grant, approval, host, *, required_review=True):
     if required_review and approval is None:
         return refuse("required_review", "required response remains unanswered")
     if approval is not None:
-        a = approval.wire()
         if a["binding"] != approval_binding(change, active_grant, host.principal):
             return refuse("approval_binding", "approval does not bind this exact change, evidence and grant")
+        if not g['issued_at'] <= a['recorded_at'] <= host.now:
+            return refuse('approval', 'review clock is outside the live grant interval')
         if a["response"] != "approved":
             return refuse("required_review", "review did not approve")
     elif not covered:

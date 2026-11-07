@@ -164,21 +164,25 @@ def _metadata(model, binding, entries, mapping):
     return metadata
 
 
-def lower(source, binding_text):
+def lower(source, binding_text, *, resource_policy=None):
     """Lower a ZAL2 source and explicit binding into an owned contract file map.
 
     Command values are caller inputs. Server context must be authenticated and
     supplied by the host; a role label or this adapter does not authenticate it.
     """
     _need(type(source) is str, "ZAL source must be text")
-    _need(len(source) <= behavior2.MAX_SOURCE, "ZAL source exceeds 64 KiB")
+    from finite_resources import parser_policy, LEGACY
+    allowance = parser_policy(resource_policy)
+    _need(len(source) <= allowance.source_bytes,
+          "ZAL source exceeds 64 KiB" if resource_policy is None else "ZAL source exceeds caller source allowance")
     try:
-        model = behavior2.parse(source)
+        model = behavior2.parse(source, parser_policy=allowance)
     except UnicodeError as error:
         raise behavior2.Refusal("app-binding: invalid source Unicode") from error
     binding, entries, raw_binding = _parse_binding(model, binding_text)
     origins = {name: "command" if item["source"] == "command" else "context" for name, item in entries.items()}
-    files = factory.lower_machine(model, _bindings=origins)
+    files = factory.lower_machine(model, _bindings=origins,
+        component_steps=LEGACY.component_steps if resource_policy is None else resource_policy.component_steps)
     mapping = json.loads(files["zal-source-map.json"])
     ui = _metadata(model, binding, entries, mapping)
     ui_text = json.dumps(ui, ensure_ascii=True, indent=2) + "\n"

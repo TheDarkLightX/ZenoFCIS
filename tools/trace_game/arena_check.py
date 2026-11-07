@@ -1,6 +1,7 @@
 """Independent local arena certificate checks; no solver or graph-builder imports."""
 import time
 from arena_spec import parse, need
+from resource_policy import LEGACY, ResourcePolicy
 
 
 def mapping(rows, domain, message):
@@ -14,20 +15,20 @@ def mapping(rows, domain, message):
     return result
 
 
-def knowledge_graph(arena, g):
+def knowledge_graph(arena, g, *, policy):
     """Check every submitted subset equation and reachability, without subset search."""
     need(type(g) is dict and set(g) == {'nodes','roots','owners','bad','edges'}, 'knowledge fields')
     nodes, owners, bad, edges = (g[k] for k in ('nodes','owners','bad','edges'))
     n = len(nodes)
-    need(0 < n <= 10000 and len(owners) == len(bad) == len(edges) == n, 'knowledge state coverage')
-    need(sum(map(len, edges)) <= 100000, 'knowledge edge bound')
-    index = {}; end = time.monotonic() + 30; work = 0
+    need(0 < n <= policy.max_states and len(owners) == len(bad) == len(edges) == n, 'knowledge state coverage')
+    need(sum(map(len, edges)) <= policy.max_edges, 'knowledge edge bound')
+    index = {}; end = time.monotonic() + policy.checker_seconds; work = 0
     for i, node in enumerate(nodes):
         need(type(node) is dict and set(node) == {'belief','action'}, 'knowledge reads hidden state')
         B, a = node['belief'], node['action']
         need(type(B) is list, 'belief encoding')
         work += len(B)
-        need(work <= 1000000 and time.monotonic() < end, 'knowledge checker bound')
+        need(work <= policy.max_work and time.monotonic() < end, 'knowledge checker bound')
         need(type(B) is list and B and all(type(s) is int and 0 <= s < len(arena.owners) for s in B)
              and B == sorted(set(B)), 'belief encoding')
         need(len({arena.observations[s] for s in B}) == 1, 'belief observation uniformity')
@@ -56,7 +57,7 @@ def knowledge_graph(arena, g):
             targets = set()
             for s in B:
                 work += len(arena.edges[s]) + 1
-                need(work <= 1000000 and time.monotonic() < end, 'knowledge checker bound')
+                need(work <= policy.max_work and time.monotonic() < end, 'knowledge checker bound')
                 targets.update(t for action, t in arena.edges[s] if a is None or action == a)
             expected = groups(targets)
         need(edges[i] == expected and all(type(t) is int for _, t in edges[i]), 'knowledge transition coverage')
@@ -92,13 +93,17 @@ def safety(owners, edges, bad, cert):
     return W
 
 
-def check(packet, expected=None):
-    need(packet['schema'] == 'zeno-fcis/arena-certificate/1', 'arena certificate schema')
+def check(packet, expected=None, *, policy=None):
+    need(packet['schema'] in ('zeno-fcis/arena-certificate/1', 'zeno-fcis/arena-certificate/2'), 'arena certificate schema')
+    modern = packet['schema'].endswith('/2')
+    need(not modern or type(policy) is ResourcePolicy, 'explicit certificate resource policy required')
+    policy = policy if modern else LEGACY
     need(set(packet) == {'schema','game','knowledge','certificate'}, 'certificate packet fields')
-    arena = parse(packet['game'])
+    arena = parse(packet['game'], policy=policy)
+    need(arena.schema.endswith('/2') == modern, 'arena and certificate versions differ')
     if expected is not None: need(arena == expected, 'arena subject mismatch')
     if arena.partial:
-        owners, edges, bad, roots = knowledge_graph(arena, packet['knowledge'])
+        owners, edges, bad, roots = knowledge_graph(arena, packet['knowledge'], policy=policy)
     else:
         need(packet['knowledge'] is None, 'perfect information knowledge field')
         owners, edges, roots = arena.owners, arena.edges, arena.roots
@@ -108,7 +113,7 @@ def check(packet, expected=None):
         need(cert['kind'] == 'safety', 'certificate objective')
         W = safety(owners, edges, bad, cert)
     else:
-        W = omega(arena, cert)
+        W = omega(arena, cert, policy=policy)
     root_mapping = [dict(knowledge_root=i, concrete_roots=list(packet['knowledge']['nodes'][i]['belief']))
                     for i in roots] if arena.partial else []
     concrete_winning = {s for row in root_mapping if row['knowledge_root'] in W
@@ -151,12 +156,14 @@ def cyclic_components(vertices, edges):
         if len(C)>1 or root in edges[root]: yield C
 
 
-def omega(arena,cert):
+def omega(arena,cert, *, policy=None):
     """Check positional witnesses by closure and *all* adverse priority cycles.
 
     An SCC's largest priority alone is insufficient: it may contain a smaller
     adverse subcycle. Check each priority-induced subgraph separately.
     """
+    need(not arena.schema.endswith('/2') or type(policy) is ResourcePolicy, 'explicit omega resource policy required')
+    policy = LEGACY if policy is None else policy
     need(cert['kind']==arena.kind,'certificate objective')
     need(set(cert)==({'kind','winning','strategy','counterstrategy','ranks'} if arena.kind=='reachability'
                      else {'kind','winning','strategy','counterstrategy'}),'omega certificate fields')
@@ -170,7 +177,7 @@ def omega(arena,cert):
     elif arena.kind=='buchi': p=tuple(2 if i in arena.marks else 1 for i in range(n))
     elif arena.kind=='co-buchi': p=tuple(0 if i in arena.marks else 1 for i in range(n))
     else: p=None
-    end=time.monotonic()+30; work=0
+    end=time.monotonic()+policy.checker_seconds; work=0
     for player,R in enumerate(regions):
         selected={}
         for i in R:
@@ -193,7 +200,7 @@ def omega(arena,cert):
             if d % 2 == player: continue
             vertices={i for i in R if p[i]<=d}
             work+=len(R)+sum(len(selected[i]) for i in vertices)
-            need(work<=1000000 and time.monotonic()<end,'omega checker bound')
+            need(work<=policy.max_work and time.monotonic()<end,'omega checker bound')
             for C in cyclic_components(vertices,selected):
                 need(not any(p[i]==d for i in C),'adverse parity cycle')
     return W

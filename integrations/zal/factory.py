@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -17,6 +18,17 @@ import tempfile
 from behavior import Formula, Model, Refusal, check
 import behavior2
 from workflow import checker_identity
+from finite_resources import LEGACY, component_allowance, SCHEMA_ID_STOP
+
+
+def check_declaration_ids(project):
+    """Larger parser allowances cannot bypass the native allocator's format."""
+    # Spec elaborate.rs sorts/checks IDs separately for each declaration kind.
+    # Contract internals/declarations.rs small_id narrows these IDs to u16.
+    ids = [(kind, int(value)) for kind, value in re.findall(
+        r'(?m)^(project|namespace|type|field|variant|reason|component|law|channel)\s+([0-9]+)\b', project)]
+    if len(ids) != len(set(ids)) or any(not 0 < value < SCHEMA_ID_STOP for _, value in ids):
+        raise Refusal('native declaration IDs overlap or exceed the u16 format')
 
 
 CORRESPONDENCE_TEST = '''//! ZAL initial state and finite reference decisions versus the library Authority.
@@ -51,9 +63,10 @@ def correspondence_test(table, initial):
             .replace("@REFERENCE@", json.dumps("\n".join(table) + "\n")))
 
 
-def lower(model: Model) -> dict[str, str]:
+def lower(model: Model, *, component_steps=LEGACY.component_steps) -> dict[str, str]:
+    component_allowance(component_steps)
     if isinstance(model, behavior2.Machine):
-        return lower_machine(model)
+        return lower_machine(model, component_steps=component_steps)
     report = check(model, checker_identity())
     if report["status"] != "pass-with-scope":
         raise Refusal("Lowering needs passing finite-profile checks and no unresolved obligations")
@@ -88,7 +101,7 @@ def lower(model: Model) -> dict[str, str]:
     project.extend(f"variant {eid} 101 event_{name} none;" for name, eid in events.items())
     project.extend(f"reason {rid} refused_{name} precedence {i};" for i, (name, rid) in enumerate(reasons.items()))
     project.extend(["component 400 control {", "  owns 100;", "  reads pre.100;", "  writes post.100;",
-                    "  contexts context.102;", "  budget steps 64;", "}", "merge [400];"])
+                    "  contexts context.102;", f"  budget steps {component_steps};", "}", "merge [400];"])
     # Required structural law is explicitly type-only, not evidence about intent.
     shape = " || ".join(f"post.100.110 == {sid}" for sid in states.values())
     project.append(f"law 500 declared_control_domain on commit, genesis = {shape};")
@@ -144,6 +157,7 @@ def lower(model: Model) -> dict[str, str]:
                "states": states, "events": events, "context_fields": facts, "reasons": reasons,
                "case_ids": [r.id for r in model.rules] + ["default"],
                "scope": "class, reason, successor and empty deliveries; not Step or publication identity equivalence"}
+    check_declaration_ids('\n'.join(project))
     return {"project.zeno": "\n".join(project) + "\n", "v2/policy.json": json.dumps(policy, indent=2) + "\n",
             "tests/decision-examples.txt": "\n".join(journey) + "\n",
             "tests/zal-authority-examples.txt": "\n".join(table) + "\n",
@@ -258,8 +272,9 @@ def profile2_proposal(model, kind, name, formula, first_id):
     return tuple(laws)
 
 
-def lower_machine(model: behavior2.Machine, *, _bindings=None) -> dict[str, str]:
+def lower_machine(model: behavior2.Machine, *, _bindings=None, component_steps=LEGACY.component_steps) -> dict[str, str]:
     """Lower profile 2 to the contract; constructs without a contract form refuse by name."""
+    component_allowance(component_steps)
     if model.players or model.games:
         raise Refusal("unsupported lowering: game players and properties; use export-game")
     safety = []
@@ -327,7 +342,7 @@ def lower_machine(model: behavior2.Machine, *, _bindings=None) -> dict[str, str]
     project.extend(f"variant {eid} {101 if bindings is None else 103} event_{name} none;" for name, eid in events.items())
     project.extend(f"reason {rid} refused_{name} precedence {i};" for i, (name, rid) in enumerate(reasons.items()))
     project.extend(["component 400 control {", "  owns 100;", "  reads pre.100;", "  writes post.100;",
-                    "  contexts context.102;", "  budget steps 64;", "}", "merge [400];"])
+                    "  contexts context.102;", f"  budget steps {component_steps};", "}", "merge [400];"])
     shape = " || ".join(f"post.100.110 == {sid}" for sid in states.values())
     project.append(f"law 500 declared_control_domain on commit, genesis = {shape};")
     kinds = {"500": "StateInvariant"}
@@ -442,6 +457,7 @@ def lower_machine(model: behavior2.Machine, *, _bindings=None) -> dict[str, str]
                                  for name, field in {**facts, **inputs}.items()},
                        context_fields={name: field for name, field in facts.items() if bindings[name] == "context"},
                        unit_context_field=None if observed else 159)
+    check_declaration_ids('\n'.join(project))
     return {"project.zeno": "\n".join(project) + "\n", "v2/policy.json": json.dumps(policy, indent=2) + "\n",
             "tests/decision-examples.txt": "\n".join(journey) + "\n",
             "tests/zal-authority-examples.txt": "\n".join(table) + "\n",

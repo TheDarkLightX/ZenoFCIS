@@ -16,9 +16,11 @@ if str(TRACE_TOOLS) not in sys.path:
 from arena_spec import parse as parse_arena
 from arena_check import check as check_certificate
 from knowledge import Budget, Limit, solve
+from resource_policy import LEGACY, ResourcePolicy
 
 SCHEMA = "zal/observation-game/1"
-MAX_WORK = 1_000_000
+SCHEMA_2 = "zal/observation-game/2"
+MAX_WORK = LEGACY.max_work
 
 
 def need(condition, message):
@@ -51,15 +53,19 @@ class Profile:
     max_cost: int | None
     service_states: tuple
     response_bound: int | None
+    policy: ResourcePolicy | None = None
 
     def wire(self):
-        return dict(schema=SCHEMA, model_revision=self.model_revision,
+        value = dict(schema=SCHEMA if self.policy is None else SCHEMA_2, model_revision=self.model_revision,
                     observation=self.observation, bad_states=list(self.bad_states),
                     states=[dict(state=s.state, owner=s.owner, observation=s.observation,
                                  events=list(s.events)) for s in self.states],
                     costs=[dict(event=e, units=u) for e, u in self.costs],
                     max_cost=self.max_cost, service_states=list(self.service_states),
                     response_bound=self.response_bound)
+        if self.policy is not None:
+            value['resource_policy'] = self.policy.wire()
+        return value
 
     @property
     def revision(self):
@@ -71,18 +77,25 @@ def parse_profile(value, model):
          "observation games require context-free zal/finite-fsm/1 without unresolved obligations")
     fields = {"schema", "model_revision", "observation", "bad_states", "states", "costs",
               "max_cost", "service_states", "response_bound"}
-    need(type(value) is dict and set(value) == fields, "observation profile fields")
-    need(value["schema"] == SCHEMA, "observation profile schema")
+    need(type(value) is dict, 'observation profile object')
+    modern = value.get('schema') == SCHEMA_2
+    need(set(value) == fields | ({'resource_policy'} if modern else set()), "observation profile fields")
+    need(value["schema"] in (SCHEMA, SCHEMA_2), "observation profile schema")
+    try:
+        policy = ResourcePolicy.parse(value['resource_policy']) if modern else None
+    except (ValueError, TypeError) as error:
+        raise Refusal('invalid observation resource policy: ' + str(error)) from error
+    limits = policy if modern else LEGACY
     need(value["model_revision"] == model.revision, "observation model revision mismatch")
     need(value["observation"] in ("partial", "perfect"), "observation mode")
     bad = names(value["bad_states"], model.states, "bad states")
     service = names(value["service_states"], model.states, "service states")
     bound, cost_bound = value["response_bound"], value["max_cost"]
-    need(bound is None or type(bound) is int and 0 <= bound <= 64, "response bound 0..64 or null")
+    need(bound is None or type(bound) is int and 0 <= bound <= limits.max_response, "response bound outside profile allowance")
     need((bound is None and not service) or (bound is not None and bool(service)),
          "service states require an explicit response bound")
-    need(cost_bound is None or type(cost_bound) is int and 0 <= cost_bound <= 255,
-         "abstract cost bound 0..255 or null")
+    need(cost_bound is None or type(cost_bound) is int and 0 <= cost_bound <= limits.max_cost,
+         "abstract cost bound outside profile allowance")
     rows = value["states"]
     need(type(rows) is list and len(rows) == len(model.states), "complete state views required")
     views = []
@@ -92,8 +105,9 @@ def parse_profile(value, model):
         need(type(row["state"]) is str and row["state"] in model.states, "state view name")
         need(type(row["owner"]) is int and row["owner"] in (0, 1), "state owner")
         obs = row["observation"]
-        need(type(obs) is str and 0 < len(obs) <= 128 and all(32 <= ord(c) < 127 for c in obs),
-             "printable observation label of 1..128 characters")
+        # Printable ASCII is the observation-label wire alphabet, not a budget.
+        need(type(obs) is str and 0 < len(obs) <= limits.max_label_chars and all(32 <= ord(c) < 127 for c in obs),
+             "printable observation label within caller allowance required")
         events = names(row["events"], model.events, "nonempty permitted event alphabet", True)
         views.append(StateView(row["state"], row["owner"], obs, events))
     need({s.state for s in views} == set(model.states), "duplicate or missing state view")
@@ -109,28 +123,42 @@ def parse_profile(value, model):
     for row in costs:
         need(type(row) is dict and set(row) == {"event", "units"}, "cost row fields")
         need(type(row["event"]) is str and row["event"] in model.events, "cost event")
-        need(type(row["units"]) is int and 0 <= row["units"] <= 255, "cost units 0..255")
+        need(type(row["units"]) is int and 0 <= row["units"] <= limits.max_cost, "cost units outside profile allowance")
         charged.append((row["event"], row["units"]))
     need({e for e, _ in charged} == set(model.events), "duplicate or missing event cost")
     return Profile(model.revision, value["observation"], bad,
                    tuple(sorted(views, key=lambda s: s.state)), tuple(sorted(charged)),
-                   cost_bound, service, bound)
+                   cost_bound, service, bound, policy)
 
 
 def _limits(max_states, max_edges, max_work):
-    for value, maximum in ((max_states, 10_000), (max_edges, 100_000), (max_work, MAX_WORK)):
-        need(type(value) is int and 0 <= value <= maximum, "invalid observation checking limit")
+    for value in (max_states, max_edges, max_work):
+        need(type(value) is int and value >= 0, "invalid observation checking limit")
 
 
-def compile_game(model, profile, *, max_states=10_000, max_edges=100_000, max_work=MAX_WORK):
+def selected_limits(profile, max_states, max_edges, max_work):
+    """Only version 1 selects its frozen compatibility allowances implicitly."""
+    supplied = dict(max_states=max_states, max_edges=max_edges, max_work=max_work)
+    base = LEGACY if profile.policy is None else profile.policy
+    selected = {name: getattr(base, name) if value is None else value for name, value in supplied.items()}
+    _limits(**selected)
+    if profile.policy is None:
+        need(all(v <= LEGACY.search_limits()[k] for k, v in selected.items()), 'version-1 observation allowance exceeded')
+    else:
+        need(selected == profile.policy.search_limits(), 'version-2 allowances must match explicit profile policy')
+    return selected
+
+
+def compile_game(model, profile, *, max_states=None, max_edges=None, max_work=None):
     """Build every reachable monitored node; limits raise Limit, never truncate.
 
 Environment events are private physical choices. Controller event responses
 expose class/reason before the next projected world. Rule identifiers are not
 observations. Cost and response monitors add no secret controller inputs.
 """
-    _limits(max_states, max_edges, max_work)
     profile = parse_profile(profile.wire(), model)
+    limits = selected_limits(profile, max_states, max_edges, max_work)
+    max_states, max_edges, max_work = (limits[k] for k in ('max_states', 'max_edges', 'max_work'))
     views = {v.state: v for v in profile.states}
     costs = dict(profile.costs)
     work = 0
@@ -213,8 +241,8 @@ observations. Cost and response monitors add no secret controller inputs.
         if is_bad:
             marks.append(i)
 
-    arena = parse_arena(dict(schema="zeno-fcis/arena/1", observation=profile.observation,
-                             roots=[root], objective=dict(kind="safety", states=marks), nodes=nodes))
+    arena = parse_arena(dict(schema="zeno-fcis/arena/1" if profile.policy is None else 'zeno-fcis/arena/2', observation=profile.observation,
+                             roots=[root], objective=dict(kind="safety", states=marks), nodes=nodes), policy=profile.policy)
     return dict(arena=arena, nodes=metadata, transitions=transitions, work=work,
                 excluded_events=[dict(state=v.state, events=sorted(set(model.events)-set(v.events)))
                                  for v in profile.states])
@@ -230,7 +258,7 @@ def _advance(profile, costs, state, spent, elapsed, served, event, decision):
 
 
 def _header(model, profile, limits):
-    return dict(schema="zal/observation-game-result/1", model_revision=model.revision,
+    header = dict(schema="zal/observation-game-result/1" if profile.policy is None else 'zal/observation-game-result/2', model_revision=model.revision,
                   profile_revision=profile.revision, authority="none", limits=limits,
                   scope=dict(semantics="context-free finite ZAL model; declared environment only",
                              objective="sure safety", observation=profile.observation,
@@ -239,6 +267,9 @@ def _header(model, profile, limits):
                              cost="declared abstract event units; no runtime or time bound",
                              completion="not claimed" if profile.response_bound is None else
                              "first service visit within the declared number of original model transitions"))
+    if profile.policy is not None:
+        header['resource_policy'] = profile.policy.wire()
+    return header
 
 
 def _adequacy(profile, arena):
@@ -247,21 +278,24 @@ def _adequacy(profile, arena):
                 bad_nodes=len(arena["objective"]["states"]))
 
 
-def check(model, profile, *, max_states=10_000, max_edges=100_000, max_work=MAX_WORK, seconds=30):
+def check(model, profile, *, max_states=None, max_edges=None, max_work=None, seconds=None):
     """Independent backend certificate replay; no certificate for incomplete work."""
-    _limits(max_states, max_edges, max_work)
     profile = parse_profile(profile.wire(), model)
-    limits = dict(max_states=max_states, max_edges=max_edges, max_work=max_work)
+    limits = selected_limits(profile, max_states, max_edges, max_work)
+    max_states, max_edges, max_work = (limits[k] for k in ('max_states', 'max_edges', 'max_work'))
+    allowance = LEGACY.solver_seconds if profile.policy is None else profile.policy.solver_seconds
+    seconds = allowance if seconds is None else seconds
+    need(type(seconds) in (int, float) and 0 <= seconds <= allowance, 'solver allowance differs from profile policy')
     result = _header(model, profile, limits)
     try:
         # Compile and solve share the work allowance; the checker has its own
-        # fixed independent bounds as documented by arena_check.
+        # independently charged checker allowance from the same caller policy.
         compiled = compile_game(model, profile, max_states=max_states, max_edges=max_edges, max_work=max_work)
         packet = solve(compiled["arena"], Budget(max_states, max_edges, max_work-compiled["work"], seconds))
         if packet.get("status") == "UNKNOWN":
             result.update(status="UNKNOWN", stop=packet["stop"], work=compiled["work"]+packet["work"])
             return result
-        verdict = check_certificate(packet, compiled["arena"])
+        verdict = check_certificate(packet, compiled["arena"], policy=profile.policy)
         result.update(status="CHECKED" if not verdict["losing_concrete_roots"] else "UNREALIZABLE",
                       packet=packet, verdict=verdict,
                       compilation={**compiled, "arena": compiled["arena"].wire()},
@@ -280,7 +314,7 @@ certificate checker, not that repeated search, establishes the game verdict.
 Neither work units nor the solver deadline measure native runtime resources.
 """
     profile = parse_profile(profile.wire(), model)
-    need(type(result) is dict and result.get("schema") == "zal/observation-game-result/1",
+    need(type(result) is dict and result.get("schema") == ('zal/observation-game-result/1' if profile.policy is None else 'zal/observation-game-result/2'),
          "observation result schema")
     need(result.get("model_revision") == model.revision and result.get("profile_revision") == profile.revision,
          "stale observation subject")
@@ -288,17 +322,18 @@ Neither work units nor the solver deadline measure native runtime resources.
     limits = result.get("limits")
     need(type(limits) is dict and set(limits) == {"max_states", "max_edges", "max_work"},
          "observation result limits")
-    _limits(**limits)
+    selected_limits(profile, **limits)
     header = _header(model, profile, limits)
     need(set(result) == set(header) | {"status", "packet", "verdict", "compilation", "adequacy"}
          and all(canonical(result[k]) == canonical(v) for k, v in header.items()), "observation result scope mismatch")
     compiled = compile_game(model, profile, **limits)
     need(canonical(result.get("compilation")) == canonical({**compiled, "arena": compiled["arena"].wire()}),
          "observation adapter mismatch")
-    budget = Budget(limits["max_states"], limits["max_edges"], limits["max_work"]-compiled["work"])
+    budget = Budget(limits["max_states"], limits["max_edges"], limits["max_work"]-compiled["work"],
+                    LEGACY.solver_seconds if profile.policy is None else profile.policy.solver_seconds)
     replay = solve(compiled["arena"], budget)
     need(replay.get("status") != "UNKNOWN", "observation search allowance cannot reproduce completion")
-    verdict = check_certificate(result["packet"], compiled["arena"])
+    verdict = check_certificate(result["packet"], compiled["arena"], policy=profile.policy)
     expected = "CHECKED" if not verdict["losing_concrete_roots"] else "UNREALIZABLE"
     need(result["status"] == expected and canonical(result.get("verdict")) == canonical(verdict), "observation verdict mismatch")
     need(canonical(result["adequacy"]) == canonical(_adequacy(profile, compiled["arena"].wire())), "observation adequacy mismatch")

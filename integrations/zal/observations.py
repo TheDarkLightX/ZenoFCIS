@@ -11,15 +11,16 @@ import behavior2
 import observation_game
 import relational_observation
 import json_numbers
+from finite_resources import LEGACY, ResourcePolicy, parser_policy
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 SCHEMA = "zal/observation-bundle/1"
-MAX_RESULT = 64 * 1024 * 1024
+MAX_RESULT = LEGACY.max_artifact_bytes
 SOURCES = tuple("integrations/zal/" + name for name in (
     "observations.py", "observation_game.py", "relational_observation.py",
-    "behavior.py", "behavior2.py", "diagnostics.py", "symmetry2.py")) + tuple(
-    "tools/trace_game/" + name for name in ("knowledge.py", "arena_spec.py", "arena_check.py", "game_spec.py"))
+    "behavior.py", "behavior2.py", "diagnostics.py", "symmetry2.py", "finite_resources.py")) + tuple(
+    "tools/trace_game/" + name for name in ("knowledge.py", "arena_spec.py", "arena_check.py", "game_spec.py", "resource_policy.py"))
 
 
 def need(condition, message):
@@ -32,6 +33,7 @@ def sha(raw):
 
 
 def read(path, maximum):
+    need(type(maximum) is int and maximum > 0, 'positive caller byte allowance required')
     need(not path.is_symlink() and path.is_file(), "regular input file required")
     with path.open("rb") as stream:
         raw = stream.read(maximum + 1)
@@ -52,8 +54,17 @@ def no_number(_):
 
 
 def decode(raw):
-    return json.loads(raw, object_pairs_hook=unique, parse_float=no_number, parse_constant=no_number,
-                      parse_int=json_numbers.integer_hook(json_numbers.raising(ValueError)))
+    try:
+        return json.loads(raw, object_pairs_hook=unique, parse_float=no_number, parse_constant=no_number,
+                          parse_int=json_numbers.integer_hook(json_numbers.raising(ValueError)))
+    except ValueError:
+        # Only version 2 has real-valued caller deadlines in its receipt/header.
+        # Every version-1 receipt retains its integer-only token format.
+        value = json.loads(raw, object_pairs_hook=unique, **json_numbers.hooks(json_numbers.raising(ValueError)))
+        need(type(value) is dict and value.get('schema') in
+             ('zal/observation-game/2', 'zal/observation-game-result/2', 'zal/observation-bundle/2'),
+             'JSON requires integers in the version-1 format')
+        return value
 
 
 def encode(value):
@@ -64,10 +75,13 @@ def identities():
     return {name: sha(read(ROOT / name, 1024 * 1024)) for name in SOURCES}
 
 
-def prepare(mode, model_bytes, profile_bytes):
+def prepare(mode, model_bytes, profile_bytes, *, resource_policy=None):
     value = decode(profile_bytes)
     if mode == "game":
-        model = behavior.parse(model_bytes.decode("utf-8"))
+        if value.get('schema') == observation_game.SCHEMA_2:
+            need(type(resource_policy) is ResourcePolicy and value['resource_policy'] == resource_policy.wire(),
+                 'explicit expected observation resource policy required')
+        model = behavior.parse(model_bytes.decode("utf-8"), parser_policy=parser_policy(resource_policy))
         return model, observation_game.parse_profile(value, model)
     need(mode == "relational", "observation mode")
     model = behavior2.parse(model_bytes.decode("utf-8"))
@@ -87,12 +101,15 @@ def safe_output(directory):
     need(not directory.exists(), "fresh evidence directory required")
 
 
-def write_bundle(directory, mode, model_bytes, profile_bytes, report, sources, limits):
+def write_bundle(directory, mode, model_bytes, profile_bytes, report, sources, limits, *, resource_policy=None):
     safe_output(directory)
     result_bytes = encode(report)
-    need(len(result_bytes) <= MAX_RESULT, "result byte bound")
+    policy = LEGACY if resource_policy is None else resource_policy
+    need(type(policy) is ResourcePolicy, 'owned bundle resource policy required')
+    need(len(result_bytes) <= policy.max_artifact_bytes, "result byte bound")
     artifacts = {"model.zal": model_bytes, "profile.json": profile_bytes, "result.json": result_bytes}
-    binding = dict(schema=SCHEMA, mode=mode, authority="none", sources=sources,
+    binding = dict(schema=SCHEMA if resource_policy is None else 'zal/observation-bundle/2',
+                   **({} if resource_policy is None else {'resource_policy': policy.wire()}), mode=mode, authority="none", sources=sources,
                    python=list(sys.version_info[:3]), limits=limits,
                    artifacts={name: sha(raw) for name, raw in artifacts.items()})
     directory.mkdir(parents=True, exist_ok=False)
@@ -101,14 +118,20 @@ def write_bundle(directory, mode, model_bytes, profile_bytes, report, sources, l
             stream.write(raw)
 
 
-def verify(directory, model_path, profile_path):
+def verify(directory, model_path, profile_path, *, resource_policy=None):
     """Verify exact expected input bytes and current checker sources; never run saved commands."""
     need(not directory.is_symlink(), "symbolic-link bundle refused")
     before = identities()
-    binding = decode(read(directory / "binding.json", 64 * 1024))
+    policy = LEGACY if resource_policy is None else resource_policy
+    need(type(policy) is ResourcePolicy, 'owned bundle resource policy required')
+    binding = decode(read(directory / "binding.json", policy.max_source_bytes))
+    modern = resource_policy is not None
     need(type(binding) is dict and set(binding) == {
-        "schema", "mode", "authority", "sources", "python", "limits", "artifacts"}, "bundle fields")
-    need(binding["schema"] == SCHEMA and binding["authority"] == "none", "bundle identity")
+        "schema", "mode", "authority", "sources", "python", "limits", "artifacts"} |
+        ({'resource_policy'} if modern else set()), "bundle fields")
+    need(binding["schema"] == ('zal/observation-bundle/2' if modern else SCHEMA) and binding["authority"] == "none", "bundle identity")
+    if modern:
+        need(binding['resource_policy'] == policy.wire(), 'bundle resource policy mismatch')
     need(binding["mode"] in ("game", "relational"), "bundle mode")
     need(encode(binding["sources"]) == encode(before), "checker source drift")
     need(encode(binding["python"]) == encode(list(sys.version_info[:3])), "Python version drift")
@@ -116,12 +139,12 @@ def verify(directory, model_path, profile_path):
          "bundle limits")
     need(type(binding["artifacts"]) is dict and set(binding["artifacts"]) == {
         "model.zal", "profile.json", "result.json"}, "bundle artifact coverage")
-    files = {name: read(directory / name, MAX_RESULT if name == "result.json" else 64 * 1024)
+    files = {name: read(directory / name, policy.max_artifact_bytes if name == "result.json" else policy.max_source_bytes)
              for name in binding["artifacts"]}
     need(all(binding["artifacts"][name] == sha(raw) for name, raw in files.items()), "bundle artifact drift")
-    need(files["model.zal"] == read(model_path, 64 * 1024) and
-         files["profile.json"] == read(profile_path, 64 * 1024), "expected observation subject mismatch")
-    model, profile = prepare(binding["mode"], files["model.zal"], files["profile.json"])
+    need(files["model.zal"] == read(model_path, policy.max_source_bytes) and
+         files["profile.json"] == read(profile_path, policy.max_source_bytes), "expected observation subject mismatch")
+    model, profile = prepare(binding["mode"], files["model.zal"], files["profile.json"], resource_policy=resource_policy)
     report = decode(files["result.json"])
     need(type(report) is dict and report.get("status") != "UNKNOWN", "UNKNOWN is not completion evidence")
     if binding["mode"] == "game":
