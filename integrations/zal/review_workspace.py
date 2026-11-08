@@ -82,6 +82,11 @@ def _checked_snapshot(snapshot_record):
         if routed.wire().get('result') == 'unsupported':
             fresh = routed
     if fresh != r.Record.of(s.get('answer')):
+        # A current version-2 replay can exhaust independently of the saved
+        # successful invocation. Keep its typed stop; it admits no saved verdict.
+        if (a.get('schema') == recovery.SCHEMA_2 and fresh.wire()['attempt_status'] == 'budget' and
+            r.encode(fresh.wire()['bindings']) == r.encode(s.get('answer', {}).get('bindings'))):
+            return None, fresh
         return invalid('saved answer differs from checked evidence', fresh.wire()['bindings'])
     if (fresh.wire()['attempt_status'] == 'invalid or stale evidence' and
         fresh.wire()['obligations'][0]['name'] == 'results.binding'):
@@ -402,6 +407,8 @@ def checked_change(change, displayed=None):
         for record in records + ([contrast] if contrast is not None else []):
             consumed, failure = checked_snapshot(record)
             if failure is not None:
+                if failure.wire()['attempt_status'] == 'budget':
+                    return None, failure
                 return invalid('comparison snapshot integrity failed')
         if contrast is not None and not receiver_correspondence(records[1], contrast):
             return invalid('receiver contrast changes a question field other than the receiver premise')
@@ -446,6 +453,8 @@ def cards(snapshot_record, *, expanded, change=None, generated_explanation=None)
                        reason=value['reason'], freshness=value['freshness'],
                        critical_assumptions=value['scope']['assumptions'],
                        open_obligations=value['obligations'])
+        if value['attempt_status'] == 'budget':
+            summary['budget'] = value['budget']
         return r.Record.of(dict(schema='zal/review-cards/1', semantic_input=None,
             obligations=value['obligations'], result=value,
             cards=[dict(name=name, expanded=flag, summary=summary, details=None)

@@ -320,9 +320,45 @@ def source_cases(out):
     return rows
 
 
+def replay_exhaustion_cases(out):
+    from check_review_sweeps import stage_fixture
+    rows = []
+    for mode in ('partial', 'perfect'):
+        saved = r.Record((out / ('tight-' + mode + '-0-snapshot.json')).read_bytes())
+        s = saved.wire(); adapter = r.Record.of(s['adapter']); validation = r.Record.of(s['validation'])
+        comparison = workspace.review_change(saved, saved, saved)
+        host, grant, approval = stage_fixture(workspace, comparison)
+        def observe(saved=saved, s=s, adapter=adapter, validation=validation, comparison=comparison,
+                    host=host, grant=grant, approval=approval):
+            def exhausted(self, count=1):
+                raise arena_check.CheckerLimit('checker_seconds', self.policy.checker_seconds,
+                                               self.policy.checker_seconds + 1)
+            with patch.object(arena_check.CheckerBudget, 'charge', exhausted):
+                parent = recovery.close_parent(adapter, validation, s['children']).wire()
+                single = recovery.normalize_case(adapter, validation, 0, s['children'][0]['legacy_receipt'].encode('ascii')).wire()
+                _, failure = workspace.checked_snapshot(saved)
+                _, change_failure = workspace.checked_change(comparison)
+                cards = [workspace.cards(saved, expanded=(v,) * len(workspace.CARDS)).wire() for v in (False, True)]
+                stage = workspace.stage(comparison, grant, approval, host).wire()
+                forged = copy.deepcopy(s); forged['answer']['bindings']['checkers']['sha256'] = '0' * 64
+                _, stale = workspace.checked_snapshot(r.Record.of(forged))
+            values = [parent, single, failure.wire(), change_failure.wire(), *[c['result'] for c in cards]]
+            return dict(typed=all(v['result'] == 'unknown' and v['attempt_status'] == v['reason'] == 'budget' and
+                                v['budget']['limit_name'] == 'checker_seconds' and v['budget']['allowance'] == 30 and
+                                v['budget']['observed'] == 31 and v['budget']['complete'] is False and
+                                v['budget']['incomplete_coverage'] for v in values),
+                visible=all(c['cards'][0]['summary']['budget'] == c['result']['budget'] and 'checker_seconds' in c['text'] for c in cards),
+                stage=stage['status'] == 'refused' and stage['obligation'] == 'admission.evidence',
+                stale_identity=stale.wire()['attempt_status'] == 'invalid or stale evidence',
+                saved_bytes=saved.raw == r.encode(s))
+        rows.append(row('B811-current-replay-budget-' + mode,
+                        dict(typed=True, visible=True, stage=True, stale_identity=True, saved_bytes=True), observe))
+    return rows
+
+
 def run(out):
     out.mkdir(parents=True, exist_ok=False)
-    rows = checker_cases(out) + reader_cases(out) + writer_cases(out) + route_cases(out) + source_cases(out)
+    rows = checker_cases(out) + reader_cases(out) + writer_cases(out) + route_cases(out) + source_cases(out) + replay_exhaustion_cases(out)
     (out / 'repair13-results.json').write_bytes(r.encode(rows))
     return rows
 
