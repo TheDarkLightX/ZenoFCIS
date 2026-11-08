@@ -12,7 +12,7 @@ import observation_game
 import relational_observation
 import json_numbers
 from finite_resources import LEGACY, ResourcePolicy, parser_policy
-from resource_policy import READ_ALLOWANCE_MAX
+from resource_policy import READ_ALLOWANCE_MAX, read_bounded
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -38,9 +38,7 @@ def read(path, maximum):
          'positive caller byte allowance must fit buffered-read type')
     need(not path.is_symlink() and path.is_file(), "regular input file required")
     with path.open("rb") as stream:
-        raw = stream.read(maximum + 1)
-    need(len(raw) <= maximum, "input byte bound")
-    return raw
+        return read_bounded(stream, maximum, "input byte bound")
 
 
 def unique(items):
@@ -73,8 +71,18 @@ def encode(value):
     return (json.dumps(value, sort_keys=True, indent=2, ensure_ascii=True) + "\n").encode("ascii")
 
 
-def identities():
-    return {name: sha(read(ROOT / name, 1024 * 1024)) for name in SOURCES}
+def identities(*, resource_policy=None):
+    # Version 1 retains its registered source-admission behavior explicitly.
+    if resource_policy is None:
+        return {name: sha(read(ROOT / name, 1024 * 1024)) for name in SOURCES}
+    need(type(resource_policy) is ResourcePolicy, 'owned checker resource policy required')
+    sources = {}
+    for name in SOURCES:
+        path = ROOT / name
+        need(not path.is_symlink() and path.is_file(), "regular input file required")
+        with path.open('rb') as stream:
+            sources[name] = hashlib.file_digest(stream, 'sha256').hexdigest()
+    return sources
 
 
 def prepare(mode, model_bytes, profile_bytes, *, resource_policy=None):
@@ -117,8 +125,13 @@ def write_bundle(directory, mode, model_bytes, profile_bytes, report, sources, l
                    **({} if resource_policy is None else {'resource_policy': policy.wire()}), mode=mode, authority="none", sources=sources,
                    python=list(sys.version_info[:3]), limits=limits,
                    artifacts={name: sha(raw) for name, raw in artifacts.items()})
+    artifacts['binding.json'] = encode(binding)
+    if resource_policy is not None:
+        for name, raw in artifacts.items():
+            need(len(raw) <= (policy.max_artifact_bytes if name == 'result.json' else policy.max_source_bytes),
+                 'result byte bound' if name == 'result.json' else 'input byte bound')
     directory.mkdir(parents=True, exist_ok=False)
-    for name, raw in {**artifacts, "binding.json": encode(binding)}.items():
+    for name, raw in artifacts.items():
         with (directory / name).open("xb") as stream:
             stream.write(raw)
 
@@ -126,7 +139,7 @@ def write_bundle(directory, mode, model_bytes, profile_bytes, report, sources, l
 def verify(directory, model_path, profile_path, *, resource_policy=None):
     """Verify exact expected input bytes and current checker sources; never run saved commands."""
     need(not directory.is_symlink(), "symbolic-link bundle refused")
-    before = identities()
+    before = identities() if resource_policy is None else identities(resource_policy=resource_policy)
     policy = LEGACY if resource_policy is None else resource_policy
     need(type(policy) is ResourcePolicy, 'owned bundle resource policy required')
     binding = decode(read(directory / "binding.json", policy.max_source_bytes))
@@ -159,7 +172,8 @@ def verify(directory, model_path, profile_path, *, resource_policy=None):
     else:
         replay = evaluate("relational", model, profile, binding["limits"])
         need(encode(replay) == encode(report), "relational replay mismatch")
-    need(before == identities(), "checker source drift during replay")
+    after = identities() if resource_policy is None else identities(resource_policy=resource_policy)
+    need(before == after, "checker source drift during replay")
     return report
 
 

@@ -475,12 +475,14 @@ def identities():
 
 def bindings(adapter, reports):
     a = adapter.wire(); dependencies, interpreter = identities()
+    policy = ResourcePolicy.parse(a['resource_policy']) if a['schema'] == SCHEMA_2 else None
+    checkers = observations.identities() if policy is None else observations.identities(resource_policy=policy)
     return result.bind(dict(source=a["source"].encode(), elaborated_model=a["table"], claim=a["question"],
         semantics=dict(theory=THEORY, shell=a["question"]["shell"]),
         observers=[c["profile"] for c in a["cases"]], domains=a["coverage"],
         arena=[r.get("compilation") for r in reports], fairness_event_mapping=[c["step_count"] for c in a["cases"]],
         reductions=dict(adapter=adapter.sha256, split=a["coverage"]), obligations=obligations(adapter),
-        certificates=[r.get("packet") for r in reports], checkers=observations.identities(),
+        certificates=[r.get("packet") for r in reports], checkers=checkers,
         python_dependencies=dependencies, interpreter=interpreter))
 
 
@@ -568,8 +570,9 @@ def check_children(adapter, out, *, limits, seconds):
         profile = game.parse_profile(case["profile"], model)
         report, cost = measured_check(model, profile, limits=limits, seconds=seconds)
         directory = Path(out) / f"amount-{case['amount']}"
+        checkers = observations.identities() if policy is None else observations.identities(resource_policy=policy)
         observations.write_bundle(directory, "game", case["model"].encode(), observations.encode(profile.wire()),
-                                  report, observations.identities(), limits, resource_policy=policy)
+                                  report, checkers, limits, resource_policy=policy)
         replayed = False
         if report["status"] != "UNKNOWN":
             observations.verify(directory, directory / "model.zal", directory / "profile.json", resource_policy=policy)
@@ -619,6 +622,21 @@ def report_shape(report):
     if report['status'] == 'UNKNOWN':
         result.require(type(report.get('stop')) is str, 'results.binding',
                        'receipt report stop must be a string')
+        if modern and 'checker_budget' in report:
+            record = report['checker_budget']
+            result.require(type(record) is dict and set(record) ==
+                           {'limit_name', 'allowance', 'observed', 'unit', 'coverage', 'measurement'},
+                           'results.binding', 'checker budget record fields')
+            name = record['limit_name']
+            result.require(name in ('max_work', 'checker_seconds') and
+                           record['allowance'] == getattr(policy, name) and
+                           report['stop'] == 'certificate checker ' + name + ' bound' and
+                           record['unit'] == ('seconds' if name == 'checker_seconds' else 'work charges'),
+                           'results.binding', 'checker budget differs from the bound policy')
+            result.budget_record(**record, exact_counts=True)
+            result.require(record['observed'] >= record['allowance'] if name == 'checker_seconds' else
+                           record['observed'] > record['allowance'],
+                           'results.binding', 'checker budget stop must record exhaustion')
 
 
 @dataclass(frozen=True)
@@ -751,6 +769,13 @@ def replay_case(case, report, *, accounting=None, solver_seconds=None, replayed=
     """
     if report.get('status') == 'UNKNOWN':
         stop = report.get('stop', 'search incomplete')
+        if report['schema'] == 'zal/observation-game-result/2' and 'checker_budget' in report:
+            # Retain the observed invocation, just as for search accounting.
+            # Re-timing it would change saved cards on every replay. This stop
+            # establishes no verdict or attestation of historical resource use.
+            report_shape(report)
+            budget = result.budget_record(**report['checker_budget'], exact_counts=True)
+            return ReplayFailure('budget', 'results.budget_record', stop, budget)
         limit = BUDGET_STOPS.get(stop)
         if limit is None:
             return ReplayFailure('search incomplete', 'observation_game.verify', stop)
@@ -772,6 +797,9 @@ def replay_case(case, report, *, accounting=None, solver_seconds=None, replayed=
         model = behavior.parse(case['model'], parser_policy=parser_policy(policy))
         profile = game.parse_profile(case['profile'], model)
         game.verify(model, profile, report)
+    except game.CheckerLimit as error:
+        return ReplayFailure('budget', 'results.budget_record', str(error),
+                             result.budget_record(**error.record, exact_counts=True))
     except game.Limit as error:
         # verify repeats bounded search. Measure a separate replay of that allowance
         # instead of claiming an unobserved count for this exception.

@@ -6,6 +6,7 @@ are caller policy, not mathematical constants. Zero work/time is the explicit
 registered incomplete-search control; storage/format allowances are positive.
 """
 from dataclasses import asdict, dataclass, fields
+import io
 import math
 import sys
 
@@ -14,9 +15,29 @@ COMPONENT_STEPS_MAX = (1 << 64) - 1
 # Native contract runtime IDs narrow authoring StableId(u32) to u16:
 # crates/zeno-fcis-contract/src/internals/declarations.rs::small_id.
 SCHEMA_ID_STOP = 1 << 16
-# Buffered binary read(n) takes Py_ssize_t. Readers request allowance + 1
-# to detect an over-budget input without silently truncating it.
+# Registered version-2 byte-count format: a Py_ssize_t length plus one
+# sentinel byte. This is not an allocation request; readers stream actual bytes.
 READ_ALLOWANCE_MAX = sys.maxsize - 1
+
+
+def read_bounded(stream, maximum, message):
+    """Count actual bytes, stopping at allowance + 1, with a standard IO buffer.
+
+    The fixed buffer is an IO batching choice, never an input-size ceiling.
+    Neither the buffer allocation nor readinto's request grows with the allowance.
+    """
+    buffer = bytearray(io.DEFAULT_BUFFER_SIZE)
+    view = memoryview(buffer)
+    raw = bytearray()
+    total = 0
+    while True:
+        count = stream.readinto(view[:min(len(buffer), maximum + 1 - total)])
+        if not count:
+            return bytes(raw)
+        total += count
+        if total > maximum:
+            raise ValueError(message)
+        raw.extend(view[:count])
 
 
 def finite_seconds(value):

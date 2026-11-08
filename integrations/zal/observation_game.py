@@ -14,7 +14,7 @@ TRACE_TOOLS = Path(__file__).resolve().parents[2] / "tools" / "trace_game"
 if str(TRACE_TOOLS) not in sys.path:
     sys.path.insert(0, str(TRACE_TOOLS))
 from arena_spec import parse as parse_arena
-from arena_check import check as check_certificate
+from arena_check import check as check_certificate, CheckerLimit
 from knowledge import Budget, Limit, solve
 from resource_policy import LEGACY, ResourcePolicy
 
@@ -313,6 +313,9 @@ def _check(model, profile, *, max_states, max_edges, max_work, seconds):
                       packet=packet, verdict=verdict,
                       compilation={**compiled, "arena": compiled["arena"].wire()},
                       adequacy=_adequacy(profile, packet["game"]))
+        return result
+    except CheckerLimit as error:
+        result.update(status='UNKNOWN', stop=str(error), checker_budget=error.record)
         return result
     except (ValueError, RecursionError) as error:
         result.update(status="UNKNOWN", stop=str(error) or "recursion bound")
