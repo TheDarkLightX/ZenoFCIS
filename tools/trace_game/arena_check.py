@@ -162,13 +162,13 @@ def check(packet, expected=None, *, policy=None):
         W = safety(owners, edges, bad, cert, budget=budget)
     else:
         W = omega(arena, cert, policy=policy, budget=budget)
-    root_mapping = [dict(knowledge_root=i, concrete_roots=list(packet['knowledge']['nodes'][i]['belief']))
+    root_mapping = [dict(knowledge_root=i, concrete_roots=list(visits(packet['knowledge']['nodes'][i]['belief'], budget)))
                     for i in visits(roots, budget)] if arena.partial else []
     concrete_winning = {s for row in visits(root_mapping, budget) if row['knowledge_root'] in W
                         for s in visits(row['concrete_roots'], budget)} if arena.partial else W
     winning = [i for i in visits(arena.roots, budget) if i in concrete_winning]
     losing = [i for i in visits(arena.roots, budget) if i not in concrete_winning]
-    result = dict(evidence='certified winning strategy' if set(roots) <= W else 'certified unrealizability',
+    result = dict(evidence='certified winning strategy' if set(visits(roots, budget)) <= W else 'certified unrealizability',
                 objective=arena.kind, winning_roots=list(winning), losing_roots=list(losing),
                 winning_concrete_roots=winning, losing_concrete_roots=losing,
                 winning_knowledge_roots=[i for i in visits(roots, budget) if i in W] if arena.partial else [],
