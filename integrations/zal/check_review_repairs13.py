@@ -189,14 +189,14 @@ def reader_cases(out):
     tiny = out / 'tiny.json'; tiny.write_bytes(b'{}\n')
     arena_file = out / 'arena.json'
     arena_file.write_text(json.dumps(packet()[0]['game']))
-    assert arena_file.stat().st_size == 187  # Review's exact valid input.
+    assert len(arena_file.read_bytes()) == 187  # Review's exact valid input.
     for maximum in (4096, 1 << 40, sys.maxsize - 1):
         rows.append(row('B812-tiny-' + str(maximum), b'{}\n'.hex(), lambda maximum=maximum: observations.read(tiny, maximum).hex()))
         rows.append(row('B812-arena-' + str(maximum), True,
             lambda maximum=maximum: arena_load(arena_file, policy=LEGACY, max_bytes=maximum) == packet()[1]))
     for name, path, load in (('input', tiny, observations.read), ('arena', arena_file,
         lambda path, maximum: arena_load(path, policy=LEGACY, max_bytes=maximum))):
-        size = path.stat().st_size
+        size = len(path.read_bytes())
         rows.append(row('B812-boundary-' + name, dict(exact=True, short=True),
             lambda path=path, load=load, size=size, name=name: dict(exact=bool(load(path, size)),
                 short=refused(lambda: load(path, size-1), 'input byte bound' if name == 'input' else 'arena byte bound'))))
