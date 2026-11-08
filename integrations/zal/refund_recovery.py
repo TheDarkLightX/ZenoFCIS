@@ -619,6 +619,10 @@ def report_shape(report):
                    all(result.number(value, integer=True, maximum=policy.search_limits()[name])
                        for name, value in report['limits'].items()),
                    'results.binding', 'receipt report limits must be the declared integer allowances')
+    # Version 1 retains its smaller-allowance wire. Version 2 generation records
+    # exactly its policy's allowances (observation_game.selected_limits).
+    result.require(not modern or result.encode(report['limits']) == result.encode(policy.search_limits()),
+                   'results.binding', 'version-2 receipt limits must equal its exact policy allowances')
     if report['status'] == 'UNKNOWN':
         result.require(type(report.get('stop')) is str, 'results.binding',
                        'receipt report stop must be a string')
@@ -760,6 +764,46 @@ BUDGET_STOPS = {
 }
 
 
+# Outside definition: the fields observation_game._check adds to a version-2
+# header for each UNKNOWN stop (search work, checker budget, or neither).
+UNKNOWN_STOP_FIELDS = (frozenset(), frozenset(('work',)), frozenset(('checker_budget',)))
+
+
+def receipt_admission(case, report, *, solver_seconds=None):
+    """Bind a version-2 receipt to its requested case before any status dispatch.
+
+    The source-derived case, never the receipt, supplies the version, model and
+    profile revisions, resource policy, header/scope and exact search allowances,
+    using observation_game's own header rule. Child and raw receipts share this
+    admission through replay_case. An UNKNOWN stop record is then checked for its
+    registered fields; its observed usage is retained, never re-timed. Version 1
+    receipts for version-1 cases keep their registered route unchanged.
+    """
+    declared = case.get('profile') if type(case) is dict else None
+    modern_case = type(declared) is dict and declared.get('schema') == game.SCHEMA_2
+    modern_receipt = type(report) is dict and report.get('schema') == 'zal/observation-game-result/2'
+    if not (modern_case or modern_receipt):
+        return
+    result.require(modern_case and modern_receipt, 'results.binding',
+                   'receipt version differs from the requested case')
+    policy = ResourcePolicy.parse(case['profile']['resource_policy'])
+    model = behavior.parse(case['model'], parser_policy=parser_policy(policy))
+    profile = game.parse_profile(case['profile'], model)
+    header = game._header(model, profile, policy.search_limits())
+    for names, message in ((('model_revision', 'profile_revision'), 'stale observation subject'),
+                           (('resource_policy',), 'receipt resource policy differs from the requested case'),
+                           (('limits',), 'receipt search limits differ from the exact case policy'),
+                           (tuple(header), 'observation result scope mismatch')):
+        result.require(all(name in report and result.encode(report[name]) == result.encode(header[name])
+                           for name in names), 'results.binding', message)
+    result.require(solver_seconds is None or result.encode(solver_seconds) == result.encode(policy.solver_seconds),
+                   'results.binding', 'invocation solver allowance differs from the exact case policy')
+    if report.get('status') == 'UNKNOWN':
+        result.require(frozenset(report) - frozenset(header) - {'status', 'stop'} in UNKNOWN_STOP_FIELDS and
+                       ('work' not in report or result.number(report['work'], integer=True)),
+                       'results.binding', 'version-2 stop record fields')
+
+
 def replay_case(case, report, *, accounting=None, solver_seconds=None, replayed=True):
     """One typed failure path shared by parent closure and single-case replay.
 
@@ -767,6 +811,11 @@ def replay_case(case, report, *, accounting=None, solver_seconds=None, replayed=
     certificate refusals and Limit for resource stops. Other exceptions are actual
     process/checker failures. An unrecognized certificate refusal stays rejected.
     """
+    try:
+        receipt_admission(case, report, solver_seconds=solver_seconds)
+    except (ValueError, KeyError, TypeError, AttributeError) as error:
+        detail = error.message if isinstance(error, result.Refusal) else type(error).__name__+': '+str(error)
+        return ReplayFailure('invalid or stale evidence', 'results.binding', detail)
     if report.get('status') == 'UNKNOWN':
         stop = report.get('stop', 'search incomplete')
         if report['schema'] == 'zal/observation-game-result/2' and 'checker_budget' in report:
