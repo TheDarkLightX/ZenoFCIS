@@ -535,9 +535,13 @@ def measured_check(model, profile, *, limits, seconds):
                 observed["max_states"] = max(observed["max_states"], len(frame.f_locals.get("nodes", [])))
                 observed["max_edges"] = max(observed["max_edges"], frame.f_locals.get("edge_count", 0))
             if frame.f_code.co_name == "solve" and event == "call":
-                solver_started = time.perf_counter()
+                # Version 2 observes the complete solver window from Budget's
+                # monotonic deadline, which is created before solve is entered.
+                solver_started = (frame.f_locals['budget'].end - seconds
+                                  if profile.policy is not None else time.perf_counter())
             if frame.f_code.co_name == "solve" and event == "return" and solver_started is not None:
-                observed["solver_seconds"] = time.perf_counter() - solver_started
+                observed["solver_seconds"] = ((time.monotonic() if profile.policy is not None else time.perf_counter())
+                                              - solver_started)
         if frame.f_code.co_name == "charge":
             if frame.f_code.co_filename == game.__file__:
                 work["compiler"] = max(work["compiler"], frame.f_locals.get("work", 0))
@@ -626,21 +630,6 @@ def report_shape(report):
     if report['status'] == 'UNKNOWN':
         result.require(type(report.get('stop')) is str, 'results.binding',
                        'receipt report stop must be a string')
-        if modern and 'checker_budget' in report:
-            record = report['checker_budget']
-            result.require(type(record) is dict and set(record) ==
-                           {'limit_name', 'allowance', 'observed', 'unit', 'coverage', 'measurement'},
-                           'results.binding', 'checker budget record fields')
-            name = record['limit_name']
-            result.require(name in ('max_work', 'checker_seconds') and
-                           record['allowance'] == getattr(policy, name) and
-                           report['stop'] == 'certificate checker ' + name + ' bound' and
-                           record['unit'] == ('seconds' if name == 'checker_seconds' else 'work charges'),
-                           'results.binding', 'checker budget differs from the bound policy')
-            result.budget_record(**record, exact_counts=True)
-            result.require(record['observed'] >= record['allowance'] if name == 'checker_seconds' else
-                           record['observed'] > record['allowance'],
-                           'results.binding', 'checker budget stop must record exhaustion')
 
 
 @dataclass(frozen=True)
@@ -769,14 +758,14 @@ BUDGET_STOPS = {
 UNKNOWN_STOP_FIELDS = (frozenset(), frozenset(('work',)), frozenset(('checker_budget',)))
 
 
-def receipt_admission(case, report, *, solver_seconds=None):
+def receipt_admission(case, report, *, accounting=None, solver_seconds=None):
     """Bind a version-2 receipt to its requested case before any status dispatch.
 
     The source-derived case, never the receipt, supplies the version, model and
     profile revisions, resource policy, header/scope and exact search allowances,
     using observation_game's own header rule. Child and raw receipts share this
-    admission through replay_case. An UNKNOWN stop record is then checked for its
-    registered fields; its observed usage is retained, never re-timed. Version 1
+    admission through replay_case. One UNKNOWN stop validator checks fields and
+    exhaustion by the named stop's raising rule. Usage is never re-timed. Version 1
     receipts for version-1 cases keep their registered route unchanged.
     """
     declared = case.get('profile') if type(case) is dict else None
@@ -802,6 +791,38 @@ def receipt_admission(case, report, *, solver_seconds=None):
         result.require(frozenset(report) - frozenset(header) - {'status', 'stop'} in UNKNOWN_STOP_FIELDS and
                        ('work' not in report or result.number(report['work'], integer=True)),
                        'results.binding', 'version-2 stop record fields')
+        if 'checker_budget' in report:
+            record = report['checker_budget']
+            result.require(type(record) is dict and set(record) ==
+                           {'limit_name', 'allowance', 'observed', 'unit', 'coverage', 'measurement'},
+                           'results.binding', 'checker budget record fields')
+            name = record['limit_name']
+            result.require(name in ('max_work', 'checker_seconds') and
+                           record['allowance'] == getattr(policy, name) and
+                           report['stop'] == 'certificate checker ' + name + ' bound' and
+                           record['unit'] == ('seconds' if name == 'checker_seconds' else 'work charges'),
+                           'results.binding', 'checker budget differs from the bound policy')
+            result.budget_record(**record, exact_counts=True)
+            result.require(record['observed'] >= record['allowance'] if name == 'checker_seconds' else
+                           record['observed'] > record['allowance'],
+                           'results.binding', 'checker budget stop must record exhaustion')
+        else:
+            stop = report['stop']
+            limit = BUDGET_STOPS.get(stop)
+            result.require(stop not in ('certificate checker max_work bound', 'certificate checker checker_seconds bound') and
+                           ('work' in report) == (stop in ('solver work bound', 'solver time bound') or
+                           'work' in report and limit is None),
+                           'results.binding', 'search stop record fields differ from its raising rule')
+            if limit is not None:
+                if accounting is None or limit == 'solver_seconds' and solver_seconds is None:
+                    return ReplayFailure('missing obligation', 'results.budget_record',
+                                         'budget stop requires observed invocation usage and allowance: ' + stop)
+                usage = (sum(accounting['search_work'].values()) if limit == 'max_work'
+                         else accounting['observed'][limit])
+                allowance = getattr(policy, limit)
+                exhausted = usage >= allowance if limit in ('max_states', 'solver_seconds') else usage > allowance
+                result.require(exhausted and (stop != 'solver work bound' or report['work'] > allowance),
+                               'results.binding', 'search budget stop must record exhaustion of the exact case allowance')
 
 
 def replay_case(case, report, *, accounting=None, solver_seconds=None, replayed=True):
@@ -812,7 +833,9 @@ def replay_case(case, report, *, accounting=None, solver_seconds=None, replayed=
     process/checker failures. An unrecognized certificate refusal stays rejected.
     """
     try:
-        receipt_admission(case, report, solver_seconds=solver_seconds)
+        admission_failure = receipt_admission(case, report, accounting=accounting, solver_seconds=solver_seconds)
+        if admission_failure is not None:
+            return admission_failure
     except (ValueError, KeyError, TypeError, AttributeError) as error:
         detail = error.message if isinstance(error, result.Refusal) else type(error).__name__+': '+str(error)
         return ReplayFailure('invalid or stale evidence', 'results.binding', detail)
@@ -822,13 +845,12 @@ def replay_case(case, report, *, accounting=None, solver_seconds=None, replayed=
             # Retain the observed invocation, just as for search accounting.
             # Re-timing it would change saved cards on every replay. This stop
             # establishes no verdict or attestation of historical resource use.
-            report_shape(report)
             budget = result.budget_record(**report['checker_budget'], exact_counts=True)
             return ReplayFailure('budget', 'results.budget_record', stop, budget)
         limit = BUDGET_STOPS.get(stop)
         if limit is None:
             return ReplayFailure('search incomplete', 'observation_game.verify', stop)
-        if accounting is None:
+        if accounting is None or limit == 'solver_seconds' and solver_seconds is None:
             return ReplayFailure('missing obligation', 'results.budget_record',
                                  'budget stop requires observed invocation usage: ' + stop)
         usage = sum(accounting['search_work'].values()) if limit == 'max_work' else accounting['observed'][limit]
