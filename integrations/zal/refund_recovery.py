@@ -537,11 +537,13 @@ def measured_check(model, profile, *, limits, seconds):
             if frame.f_code.co_name == "solve" and event == "call":
                 # Version 2 observes the complete solver window from Budget's
                 # monotonic deadline, which is created before solve is entered.
-                solver_started = (frame.f_locals['budget'].end - seconds
+                # Subtract the deadline before adding seconds: an unchanged
+                # clock at exhaustion must not round below the allowance.
+                solver_started = (frame.f_locals['budget'].end
                                   if profile.policy is not None else time.perf_counter())
             if frame.f_code.co_name == "solve" and event == "return" and solver_started is not None:
-                observed["solver_seconds"] = ((time.monotonic() if profile.policy is not None else time.perf_counter())
-                                              - solver_started)
+                observed["solver_seconds"] = ((time.monotonic() - solver_started) + seconds
+                                              if profile.policy is not None else time.perf_counter() - solver_started)
         if frame.f_code.co_name == "charge":
             if frame.f_code.co_filename == game.__file__:
                 work["compiler"] = max(work["compiler"], frame.f_locals.get("work", 0))
@@ -753,9 +755,22 @@ BUDGET_STOPS = {
 }
 
 
+# Outside definition: knowledge.solve returns every solver stop with work.
+# Raise sites: knowledge.Budget.charge (work/time) and knowledge.construct
+# intern/edge_count (knowledge state/edge); observation_game._check copies work.
+WORK_CARRYING_STOPS = frozenset(('solver work bound', 'solver time bound',
+                                  'knowledge state bound', 'knowledge edge bound'))
+
 # Outside definition: the fields observation_game._check adds to a version-2
 # header for each UNKNOWN stop (search work, checker budget, or neither).
 UNKNOWN_STOP_FIELDS = (frozenset(), frozenset(('work',)), frozenset(('checker_budget',)))
+
+
+def search_budget_usage(accounting, limit, limits, solver_seconds):
+    """Read saved usage and its caller-selected allowance; never re-time it."""
+    usage = sum(accounting['search_work'].values()) if limit == 'max_work' else accounting['observed'][limit]
+    allowance = solver_seconds if limit == 'solver_seconds' else limits[limit]
+    return usage, allowance
 
 
 def receipt_admission(case, report, *, accounting=None, solver_seconds=None):
@@ -810,16 +825,14 @@ def receipt_admission(case, report, *, accounting=None, solver_seconds=None):
             stop = report['stop']
             limit = BUDGET_STOPS.get(stop)
             result.require(stop not in ('certificate checker max_work bound', 'certificate checker checker_seconds bound') and
-                           ('work' in report) == (stop in ('solver work bound', 'solver time bound') or
+                           ('work' in report) == (stop in WORK_CARRYING_STOPS or
                            'work' in report and limit is None),
                            'results.binding', 'search stop record fields differ from its raising rule')
             if limit is not None:
                 if accounting is None or limit == 'solver_seconds' and solver_seconds is None:
                     return ReplayFailure('missing obligation', 'results.budget_record',
                                          'budget stop requires observed invocation usage and allowance: ' + stop)
-                usage = (sum(accounting['search_work'].values()) if limit == 'max_work'
-                         else accounting['observed'][limit])
-                allowance = getattr(policy, limit)
+                usage, allowance = search_budget_usage(accounting, limit, policy.search_limits(), policy.solver_seconds)
                 exhausted = usage >= allowance if limit in ('max_states', 'solver_seconds') else usage > allowance
                 result.require(exhausted and (stop != 'solver work bound' or report['work'] > allowance),
                                'results.binding', 'search budget stop must record exhaustion of the exact case allowance')
@@ -853,8 +866,7 @@ def replay_case(case, report, *, accounting=None, solver_seconds=None, replayed=
         if accounting is None or limit == 'solver_seconds' and solver_seconds is None:
             return ReplayFailure('missing obligation', 'results.budget_record',
                                  'budget stop requires observed invocation usage: ' + stop)
-        usage = sum(accounting['search_work'].values()) if limit == 'max_work' else accounting['observed'][limit]
-        allowance = solver_seconds if limit == 'solver_seconds' else report['limits'][limit]
+        usage, allowance = search_budget_usage(accounting, limit, report['limits'], solver_seconds)
         budget = result.budget_record(limit_name=limit, allowance=allowance, observed=usage,
             unit='seconds' if limit == 'solver_seconds' else 'work charges' if limit == 'max_work' else 'states' if limit == 'max_states' else 'edges',
             coverage='compilation or strategy search incomplete: ' + stop,
