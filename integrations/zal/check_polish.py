@@ -42,6 +42,12 @@ def run(logs):
     with tempfile.TemporaryDirectory(prefix="zal-polish-controls-") as directory:
         work = Path(directory) / "integrations/zal"
         shutil.copytree(ZAL, work, ignore=shutil.ignore_patterns("__pycache__", "node_modules"))
+        # Preserve the production import layout and include the finite parser's
+        # shared policy, as check_behavior2 does. Missing imports are not controls.
+        tools = Path(directory) / "tools"
+        (tools / "trace_game").mkdir(parents=True)
+        shutil.copyfile(ZAL.parents[1] / "tools/trace_game/resource_policy.py", tools / "trace_game/resource_policy.py")
+        shutil.copyfile(ZAL.parents[1] / "tools/guide_help.py", tools / "guide_help.py")
         for label, name, anchor, mutation, test in CONTROLS:
             original = sources[name].decode()
             if original.count(anchor) != 1:

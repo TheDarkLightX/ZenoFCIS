@@ -6,6 +6,7 @@ to fail there, and then requires every named test to pass on the unmutated copy.
 The live source tree is never written.
 """
 import hashlib
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -69,7 +70,8 @@ CONTROLS = [
 def run(work, test):
     result = subprocess.run([sys.executable, "-B", "-m", "unittest", test], cwd=work, text=True,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600,
-                            env={"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"})
+                            env={"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1",
+                                 **({"TMPDIR": os.environ["TMPDIR"]} if "TMPDIR" in os.environ else {})})
     return result.returncode, result.stdout
 
 
@@ -80,8 +82,14 @@ def digest():
 def main():
     before = digest()
     with tempfile.TemporaryDirectory(prefix="zal-tool-defects-") as directory:
-        work = Path(directory) / "zal"
+        work = Path(directory) / "integrations/zal"
         shutil.copytree(ZAL, work, ignore=shutil.ignore_patterns("__pycache__", "*.lock"))
+        # Preserve the production import layout and include the finite parser's
+        # shared policy, as check_behavior2 does. Missing imports are not controls.
+        tools = Path(directory) / "tools"
+        (tools / "trace_game").mkdir(parents=True)
+        shutil.copyfile(ZAL.parents[1] / "tools/trace_game/resource_policy.py", tools / "trace_game/resource_policy.py")
+        shutil.copyfile(ZAL.parents[1] / "tools/guide_help.py", tools / "guide_help.py")
         for label, test, filename, replacements in CONTROLS:
             path = work / filename
             original = path.read_text()
