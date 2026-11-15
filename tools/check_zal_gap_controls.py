@@ -13,6 +13,16 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('SP18', 'stale-review-accepted', 'integrations/zal/extended_review.py',
+     "need(p is not None and base == self.model.revision == p['base_revision'] and revision == p['revision'],", "need(p is not None,",
+     'test_extended_review.ExtendedReviewTests.test_model_proposal_terminal_review_and_stale_refusal'),
+    ('SP18', 'failed-current-card-accepted', 'integrations/zal/extended_review.py',
+     "need(fresh == self.evidence and fresh['status'] == 'pass-with-scope',", "need(fresh == self.evidence,",
+     'test_extended_review.ExtendedReviewTests.test_T1_T2_T3_failed_shift_cards_cannot_be_accepted'),
+    ('SP18', 'mcp-auto-accepts-current', 'integrations/zal/extended_review.py',
+     "        if name == 'zal_propose':\n            self.agent_act", "        if name == 'zal_propose':\n            self.accept_current_human(self.model.revision,self.display_digest())\n            self.agent_act",
+     'test_extended_review.ExtendedReviewTests.test_mcp_cannot_supply_an_answer_or_accept_current'),
+
     ('SP16', 'model-enumerator-skips-zero-model', 'integrations/zal/ladder_same_under.py',
      '        yield domains, tables', '        if any(values): yield domains, tables',
      'test_same_under.SameUnderTests.test_T1_closed_count_and_reserve_product_agreement'),
@@ -91,7 +101,7 @@ CONTROLS = [
      'test_record_arithmetic_handoff_sources.SourcePinProducerTests.test_write_and_check_name_changed_source'),
     ('DF5', 'uncaught-review-refusal', 'integrations/zal/terminal.py',
      'except (Refusal, ValueError, TypeError, KeyError, OSError) as error:', 'except OSError as error:',
-     'test_shared.SharedTests.test_profile2_init_is_a_named_json_refusal'),
+     'test_shared.SharedTests.test_unsupported_profile_is_a_named_json_refusal'),
     ('SP2', 'provenance-bypass', 'integrations/zal/table_export.py',
      'need(canonical(fresh) == canonical(table),', 'need(True,',
      'test_table_export.TableExportTests.test_T1_missing_or_altered_rows_and_stale_source_refuse'),

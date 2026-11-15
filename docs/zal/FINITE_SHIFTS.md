@@ -300,3 +300,32 @@ Unsatisfiable premises yield `vacuous`, never a positive equivalence. A positive
 result reads `same-on-models-up-to-N`, with all restrictions on its evidence card.
 The existing `same` normal-form comparison is unchanged. `ladder_tools.same_under`
 provides the same operation on revision-bound catalog statements.
+
+## Cooperative review of additional kinds
+
+`terminal.py init --source FILE --workspace NEW.json [--budget-work B]` admits
+profile-2/3 and typed machines, ladder JSON, ontology JSON, shift/value requests
+and evidence cards. Shift/value requests require the caller's B; relative source
+references resolve beside FILE. Profile-1 workspaces retain their existing format.
+The new workspace format is `zal/shared-workspace/2`.
+
+Use `show`, `propose FILE`, `candidate` (or `review`), `story`, `diff`, and the
+existing displayed-candidate `accept` gesture. Review includes the rendering,
+checker report, concrete witnesses and exact statement/behavior changes. Acceptance
+binds revision, English rendering digest, card digest and checker identity and
+rechecks validity. Stale, failed, unfinished and unverified checks block acceptance.
+Ladder acceptance agrees to the statement meaning; it is not a truth certificate.
+Ontology consistency is conditional on its admitted rule profile.
+
+Bare evidence cards are review-only: a digest does not authenticate their claims.
+For replayable shift evidence, use `zal/review-evidence/1` with `request` (the shift
+request) and `evidence_card`. The card must match fresh checking; the only allowed
+annotation change is keeping optimality explicitly `unresolved`. Value requests
+can collect empirical samples. Acceptance retains those samples, rechecks the
+semantic/count evidence, and continues to label the cost estimated. It does not
+present a fresh measurement or convert a sample into a certified bound.
+
+MCP `zal_propose` uses the same kinds and accepts only proposals. There is no
+accept or owner-answer tool. These local files and gestures coordinate cooperating
+clients; they do not authenticate a person against a process that can replace both
+the workspace and its history, and confer no execution/publication authority.

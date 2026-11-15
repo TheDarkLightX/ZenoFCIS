@@ -48,6 +48,9 @@ class SharedWorkspace:
         if len(raw) > MAX_SNAPSHOT:
             raise Refusal("Shared workspace exceeds32MiB")
         saved = json.loads(raw)
+        if isinstance(saved, dict) and set(saved) == {"schema", "session"} and saved["schema"] == "zal/shared-workspace/2":
+            from extended_review import Session as ExtendedSession
+            return ExtendedSession.restore(saved["session"])
         if not isinstance(saved, dict) or set(saved) != {"schema", "session"} or saved["schema"] != "zal/shared-workspace/1":
             raise Refusal("Unknown shared workspace format")
         data = saved["session"]
@@ -75,7 +78,7 @@ class SharedWorkspace:
         return session
 
     def save(self, session):
-        data = canonical({"schema": "zal/shared-workspace/1", "session": session.view()}) + "\n"
+        data = canonical({"schema": getattr(session, "workspace_schema", "zal/shared-workspace/1"), "session": session.view()}) + "\n"
         if len(data) > MAX_SNAPSHOT:
             raise Refusal("Shared workspace exceeds32MiB")
         descriptor, temporary = tempfile.mkstemp(prefix=".zal-write-", dir=self.path.parent)
@@ -89,17 +92,14 @@ class SharedWorkspace:
             if os.path.exists(temporary):
                 os.unlink(temporary)
 
-    def initialize(self, source):
-        # This cooperative review workspace currently stores finite-fsm/1 only.
-        header = re.match(r"\s*(?:zal\s+(2|3)|ZAL version (2|3))\b", source)
-        if header:
-            raise Refusal("Review workspace does not support zal/finite-fsm/" +
-                          (header.group(1) or header.group(2)) +
-                          "; use run.py render, check and diff for this profile")
+    def initialize(self, source, *, base='.', budget_work=None):
+        from extended_review import extended, Document, Session as ExtendedSession
         with self.locked():
             if self.path.exists() or self.path.is_symlink():
                 raise Refusal("Workspace already exists; existing edits are preserved")
-            self.save(Session(parse(source)))
+            session = (ExtendedSession(Document.parse(source, base=base, budget_work=budget_work))
+                       if extended(source) else Session(parse(source)))
+            self.save(session)
 
     def use(self, action):
         with self.locked():

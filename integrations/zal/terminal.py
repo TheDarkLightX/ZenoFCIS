@@ -146,6 +146,8 @@ def explanation_command(session, name, args, line):
 
 
 def command(session, line):
+    if getattr(session, "extended", False):
+        return session.command(line)
     if is_ladder(line):
         return ladder_command(line)
     words = shlex.split(line)
@@ -235,6 +237,8 @@ class ReviewClient:
         self.awaiting_current = None
 
     def execute(self, line):
+        if line.strip() == "review":
+            line = "candidate"
         words = line.split() if is_ladder(line) else shlex.split(line)
         self.awaiting_display = None
         self.awaiting_current = None
@@ -381,6 +385,9 @@ def guard_lines(node, indent="    "):
 
 def _human_text(result):
     """Readable abstraction-level presentation; JSON is an explicit option."""
+    if isinstance(result, dict) and result.get("kind") == "extended-review":
+        from extended_review import human_text as extended_text
+        return extended_text(result)
     if isinstance(result, dict) and str(result.get("kind", "")).startswith("ladder-"):
         return ladder_tools.human_text(result)
     if isinstance(result, dict) and result.get("kind") in {"why-not", "what-if", "narrative"}:
@@ -495,17 +502,19 @@ def main():
     parser.add_argument("--workspace", type=Path, required=True)
     parser.add_argument("--source", type=Path, default=Path(__file__).parent / "examples/order.zal")
     parser.add_argument("--json", action="store_true", help="Print structured results instead of the human review view")
+    parser.add_argument("--budget-work", type=int, help="Caller allowance required for shift/value review")
     options = parser.parse_args()
     workspace = SharedWorkspace(options.workspace)
     if options.mode == "init":
-        with options.source.open(encoding="ascii") as stream:
-            workspace.initialize(stream.read(65537))
+        from behavior import MAX_SOURCE
+        with options.source.open(encoding="utf-8") as stream:
+            workspace.initialize(stream.read(MAX_SOURCE + 1), base=options.source.resolve().parent, budget_work=options.budget_work)
         print(json.dumps({"status": "initialized", "agreement": "seed-example"}) if options.json else
               "Created a seed workspace; human agreement and realization remain separate.")
         return
     client = ReviewClient(workspace)
     if not options.json:
-        print("ZAL human review · finite-fsm/1 · no production authority\n" + HELP)
+        print("ZAL human review · no production authority\n" + HELP)
         client.present(client.execute("show"))
     while True:
         try:

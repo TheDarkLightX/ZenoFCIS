@@ -243,6 +243,8 @@ class Bridge:
             revision = arguments.get("revision", arguments.get("base_revision"))
             if revision != session.model.revision:
                 raise Refusal("Stale revision; call zal_read again")
+            if getattr(session, "extended", False):
+                return session.mcp(name, arguments)
             if name == "zal_check":
                 return check(session.model, checker_identity())
             if name == "zal_explain":

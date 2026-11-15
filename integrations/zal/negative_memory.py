@@ -335,8 +335,10 @@ def facilities():
     from mcp import TOOLS
     from zal_notation.lenses import SPECS
     from symmetry2 import DECLARATION_KINDS
+    from extended_review import REVIEW_KINDS
     return sorted({'tool:' + t['name'] for t in TOOLS} | {'lens:' + name for name in SPECS}
-                  | {'symmetry:' + name for name in DECLARATION_KINDS})
+                  | {'symmetry:' + name for name in DECLARATION_KINDS}
+                  | {'review-kind:' + name for name in REVIEW_KINDS})
 
 
 def _status(record, to, reason, **extra):
