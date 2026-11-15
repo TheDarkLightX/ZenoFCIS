@@ -1167,6 +1167,9 @@ PROBE_KINDS = ("depends", "values", "distinguish", "implies", "count", "reachabl
 
 
 def render_act(a: Act, ctx: Context, english: bool) -> str:
+    if a.kind == "soft":
+        import negative_memory
+        return negative_memory.render_act(a, english)
     # BEGIN version-space act rendering
     import loop_versions
     if a.kind in loop_versions.ACT_KINDS:
@@ -1466,6 +1469,9 @@ def parse_statement(line: str, ctx: Context, english: bool) -> Act:
     line = line.strip()
     if len(line) > MAX_LINE:
         raise Refusal("zal-statement-too-long")
+    if line.startswith(("soft ", "Soft negative ")):
+        import negative_memory
+        return negative_memory.parse_act(line, english)
     # BEGIN version-space act parsing
     import loop_versions
     if loop_versions.is_statement(line, english):

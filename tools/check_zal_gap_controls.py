@@ -13,6 +13,15 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('NM1', 'soft-record-prunes', 'integrations/zal/negative_memory.py',
+     "'reason': reason, 'prune': False", "'reason': reason, 'prune': True",
+     'test_negative_memory.NegativeTests.test_N1_soft_never_prunes_candidate_is_fully_judged'),
+    ('NM1', 'budget-record-hard', 'integrations/zal/negative_memory.py',
+     "if budget_stop:\n            kind = 'failure'", "if budget_stop:\n            kind = 'counterexample'",
+     'test_negative_memory.NegativeTests.test_N3_unknown_and_budget_stop_never_become_hard'),
+    ('NM1', 'changed-problem-matches', 'integrations/zal/negative_memory.py',
+     "if record['problem'] != current['problem']:", "if False:",
+     'test_negative_memory.NegativeTests.test_N2_all_scope_components_must_match'),
     ('SP3', 'route-drops-exact', 'integrations/zal/finite_routes.py',
      "'exact': options.exact", "'exact': False",
      'test_finite_routes.RouteTests.test_exact_cli_and_mcp_preserve_requested_direction'),

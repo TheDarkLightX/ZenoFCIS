@@ -316,14 +316,19 @@ class LoopWorkspace:
             versions.validate_snapshot(state)
         if state.get("learn"):
             L.validate_snapshot(state)
+        import negative_memory as NM
+        NM.additions(self, state)
         return state
 
     def save(self, state: dict) -> None:
+        import negative_memory as NM
+        negative_entries = NM.additions(self, state)
         body = json.dumps({"schema": SCHEMA, "loop": state}, ensure_ascii=True, sort_keys=True,
                           separators=(",", ":")) + "\n"
         if len(body) > MAX_BYTES:
             raise Refusal("Loop workspace exceeds its size bound")
         self._atomic(self.path, body)
+        NM.journal(self).append(negative_entries)
         self._atomic(self.view_path, json.dumps(self.view(state), ensure_ascii=True, sort_keys=True, indent=1) + "\n")
 
     @staticmethod
@@ -413,6 +418,9 @@ class LoopWorkspace:
         event = {"seq": len(events) + 1, "author": author, "act": a.data(),
                  "symbolic": Z.render_act(a, ctx, False), "english": Z.render_act(a, ctx, True),
                  "prev": events[-1]["hash"] if events else None}
+        if a.kind == "soft" or author == "judge":
+            import negative_memory as NM
+            event["negative_context"] = NM.context(state)
         if reply_to is not None:
             event["reply_to"] = reply_to
         if detail is not None:
@@ -453,7 +461,7 @@ class LoopWorkspace:
                 raise Refusal("capture statements require a capture workspace")
             if a.kind in JUDGE_KINDS + versions.JUDGE_KINDS:
                 raise Refusal("judge statements cannot be submitted")
-            if doc.author == "owner" and a.kind not in ("answer", "rule") + versions.OWNER_KINDS + L.OWNER_KINDS:
+            if doc.author == "owner" and a.kind not in ("answer", "rule", "soft") + versions.OWNER_KINDS + L.OWNER_KINDS:
                 raise Refusal("the owner channel carries answers and rules only")
             if doc.author == "model" and a.kind in ("answer",) + versions.OWNER_KINDS + L.OWNER_KINDS:
                 raise Refusal("a model cannot answer for the owner")
@@ -485,6 +493,11 @@ class LoopWorkspace:
         return state["events"][start:]
 
     def _dispatch(self, state, ctx, kind: str, acts: list, seq: int) -> None:
+        if kind == "soft":
+            import negative_memory as NM
+            NM.soft_payload(json.loads(acts[0].get("payload")))
+            self._fact(state, ctx, acts[0].id, "soft negative recorded; it never prunes", seq)
+            return
         if state.get("version_space"):
             versions.handle(self, state, ctx, acts[0], seq)
             return
@@ -1356,7 +1369,7 @@ class LoopWorkspace:
     def say(self, statement: str) -> list:
         """The owner states one teach-back rule, in either surface."""
         statement = statement.strip()
-        if not (statement.startswith("Rule ") or statement.startswith("rule ")):
+        if not (statement.startswith("Rule ") or statement.startswith("rule ") or statement.startswith("soft ") or statement.startswith("Soft negative ")):
             raise Refusal("the owner states rules here: rule ID: where COND -> DECISION;  or  "
                           "Rule ID: where COND, the core will DECISION.")
         with self.locked():
@@ -1564,8 +1577,12 @@ def terminal(argv: list) -> int:
     answer.add_argument("option")
     say = sub.add_parser("say", help="state a teach-back rule")
     say.add_argument("statement")
+    negatives = sub.add_parser("negatives", help="read scoped negative records; no pruning")
+    negatives.add_argument("--kind", choices=["soft", "failure", "counterexample", "impossibility"])
+    negatives.add_argument("--active", action="store_true")
+    negatives.add_argument("--export", choices=["nm"])
     next_ = sub.add_parser("next", help="ask the next open contract question")
-    for p in (init, show, answer, say, stop, next_):
+    for p in (init, show, answer, say, stop, next_, negatives):
         p.add_argument("--workspace", type=Path, required=True)
         p.add_argument("--cli", type=Path)
     options = parser.parse_args(argv)
@@ -1591,6 +1608,10 @@ def terminal(argv: list) -> int:
                                   specification=options.specification, version_limits=limits)
             print(json.dumps({"status": "initialized", "subject": view["subject"], "incumbent": view["incumbent"],
                               "authority": "none"}, indent=1))
+        elif options.command == "negatives":
+            import negative_memory as NM
+            result = NM.records(workspace, workspace.load(), kind=options.kind, active=options.active)
+            print(json.dumps([NM.export_nm(r) for r in result['records']] if options.export else result))
         elif options.command == "show":
             if options.packet:
                 print(workspace.packet(english=not options.symbolic), end="")
@@ -1633,6 +1654,9 @@ def mcp_call(name: str, arguments: dict) -> dict:
     if not path:
         raise Refusal("Set ZAL_LOOP_WORKSPACE to the loop workspace in the MCP server's environment")
     workspace = LoopWorkspace(path)
+    if name == "zal_loop_negatives":
+        import negative_memory as NM
+        return NM.records(workspace, workspace.load(), kind=arguments.get("kind"), active=arguments.get("active", False))
     if name == "zal_loop_read":
         state = workspace.load()
         last = int(arguments.get("last", 20))

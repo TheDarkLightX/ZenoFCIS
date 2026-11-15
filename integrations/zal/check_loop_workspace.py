@@ -147,7 +147,7 @@ def mcp_session(path: Path, head: str, env: dict, report: dict) -> None:
                           "zal_arithmetic_replay"],
            f"explanation, ladder, ontology and arithmetic handoff tools follow the capture tools: {names}")
     from finite_routes import tool_definitions
-    expect(names[35:] == [d['name'] for d in tool_definitions()] + ['zal_shift_check'],
+    expect(names[35:] == ['zal_loop_negatives'] + [d['name'] for d in tool_definitions()] + ['zal_shift_check'],
            'finite API and shift tools follow existing tools')
     expect(not any(w in n for n in names for w in ("answer", "say", "accept")), f"no answer or say tool: {names}")
     expect(replies[3]["result"]["isError"] and "cannot answer" in replies[3]["result"]["content"][0]["text"],

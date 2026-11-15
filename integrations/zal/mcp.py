@@ -125,6 +125,10 @@ from arithmetic_handoff_tools import tool_definitions as arithmetic_definitions
 
 TOOLS += arithmetic_definitions()
 
+TOOLS += [{"name": "zal_loop_negatives", "description": "Read scoped hard and soft negative records. Retrieval never prunes or accepts.",
+           "inputSchema": schema({"kind": {"type": "string", "enum": ["soft", "failure", "counterexample", "impossibility"]},
+                                  "active": {"type": "boolean"}}, [])}]
+
 from finite_routes import tool_definitions as finite_definitions
 TOOLS += finite_definitions()
 
