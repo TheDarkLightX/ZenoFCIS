@@ -119,3 +119,35 @@ proposed disconnected counterexample needs more vertices. The five-vertex
 triangle-plus-disjoint-edge fixture demonstrates C1 failure and C2 preservation
 when connectivity is omitted; the empty graph supplies a nonvacuous positive
 control in that same two-instance problem.
+
+### Public finite APIs (SP3)
+
+`run.py relation --left LEFT.json --right RIGHT.json --relation equivalence`
+exposes `check_relation`; add `--exact` for exact abstraction,
+`--input-map`, `--left-observation`, `--right-observation` for JSON arrays,
+and `--require-provenance` to regenerate both source tables before comparing.
+Without provenance this judges the supplied finite tables only. It does not
+establish the full answer universe of a problem or a total representation shift.
+
+`run.py lens source CONTRACT.json --out SOURCE.json` creates an existing lens
+source from finite-library contract data. Then use `lens discover SOURCE.json`,
+`lens apply SOURCE.json --lens parity-quotient --budget-work N --out APP.json`,
+`lens check SOURCE.json --application APP.json --budget-work N --out RECEIPT.json`,
+`lens verify SOURCE.json --application APP.json --receipt RECEIPT.json`, and
+`lens restore SOURCE.json --application APP.json`. An entry may instead be
+`{"library": LIBRARY, "entry_digest": DIGEST}`. Construction and restore are
+queries. Receipt verification reproduces a receipt, including a refuted one;
+its evidence card never converts that into a positive semantic verdict.
+
+`run.py finite-library fit|distinguish|meet|product --left A.json --right B.json
+--budget-work N` and `finite-library projection --left A.json --mapping MAP.json
+--budget-work N` call the existing APIs. Product retains the API's disjoint
+resource-declaration requirement. Incomplete work remains Unknown.
+
+All routes return the API result under `result`, a separate seven-field
+`evidence_card`, and `exit_code`. `--out` preserves the raw API result in a new
+file so commands can be chained directly. MCP has matching read-only
+`zal_relation_check`, `zal_lens_source|discover|apply|check|verify|restore`, and
+`zal_finite_fit|distinguish|projection|meet|product` tools. They accept JSON values
+instead of file arguments. Their scope is the existing finite API scope; no
+acceptance or optimality is implied.

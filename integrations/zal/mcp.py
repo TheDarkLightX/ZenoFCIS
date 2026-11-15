@@ -125,6 +125,9 @@ from arithmetic_handoff_tools import tool_definitions as arithmetic_definitions
 
 TOOLS += arithmetic_definitions()
 
+from finite_routes import tool_definitions as finite_definitions
+TOOLS += finite_definitions()
+
 TOOLS += [{"name": "zal_shift_check", "description": "Enumerate the pinned problems and check C1, nonvacuity and C2. Read-only; no owner acceptance or cost claim.",
            "inputSchema": schema({"card_path": STRING, "budget_work": {"type": "integer", "minimum": 0}},
                                  ["card_path", "budget_work"])}]
@@ -198,6 +201,9 @@ class Bridge:
             return dispatch(name, arguments)
         if name.startswith("zal_arithmetic_"):
             from arithmetic_handoff_tools import dispatch
+            return dispatch(name, arguments)
+        if name == "zal_relation_check" or name.startswith(("zal_lens_", "zal_finite_")):
+            from finite_routes import dispatch
             return dispatch(name, arguments)
         validate(arguments, tool["inputSchema"])
         if name == "zal_shift_check":

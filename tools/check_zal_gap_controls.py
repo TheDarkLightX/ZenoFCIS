@@ -13,6 +13,9 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('SP3', 'route-drops-exact', 'integrations/zal/finite_routes.py',
+     "'exact': options.exact", "'exact': False",
+     'test_finite_routes.RouteTests.test_exact_cli_and_mcp_preserve_requested_direction'),
     ('DF1', 'inventory-digest', 'integrations/zal/word_kernel.py',
      'need(actual[name] == expected[name],', 'need(True,',
      'test_zal_word_kernel.Pure.test_source_inventory_names_and_bytes'),

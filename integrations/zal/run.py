@@ -99,6 +99,8 @@ def main(argv=None):
     sub.add_parser("word-kernel", help="Read, question, synthesize and replay source-bound u64 machine kernels")
     import table_export
     table_export.add_command(sub)
+    import finite_routes
+    finite_routes.add_commands(sub)
     import shift_check
     shift_check.add_command(sub)
     import loop_coverage
@@ -148,6 +150,8 @@ def main(argv=None):
     options = parser.parse_args(argv)
     if options.command == "table":
         return table_export.main(options)
+    if options.command in {"relation", "lens", "finite-library"}:
+        return finite_routes.main(options)
     if options.command == "shift-check":
         return shift_check.main(options)
     if options.command == "coverage":
