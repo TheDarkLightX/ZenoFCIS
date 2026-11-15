@@ -1,4 +1,7 @@
 """The source pin producer records only bytes that exist at the named revision."""
+import contextlib
+import io
+import json
 from hashlib import sha256
 from pathlib import Path
 import subprocess
@@ -33,6 +36,17 @@ class SourcePinProducerTests(unittest.TestCase):
         self.assertEqual(fresh["files"], {"bound.rs": sha256(b"fn bound() {}\n").hexdigest()})
         self.assertEqual({k: v for k, v in fresh.items() if k not in ("base_revision", "files")},
                          {"schema": self.pin["schema"], "repository": "r"})
+
+    def test_write_and_check_name_changed_source(self):
+        pin_path = self.root / "pin.json"
+        pin_path.write_text(json.dumps(self.pin))
+        with patch.object(producer.adapter, "PIN", pin_path), contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(producer.main(["--check"]), 1)
+            self.assertIn("stale: bound.rs", output.getvalue())
+            self.assertEqual(producer.main(["--write"]), 0)
+            self.assertEqual(producer.main(["--check"]), 0)
+            (self.root / "bound.rs").write_bytes(b"changed")
+            self.assertEqual(producer.main(["--check"]), 1)
 
     def test_refuses_bytes_that_differ_at_the_revision(self):
         (self.root / "bound.rs").write_bytes(b"fn changed() {}\n")

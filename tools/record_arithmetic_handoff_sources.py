@@ -40,12 +40,13 @@ def render(pin):
     return json.dumps(pin, indent=2, sort_keys=True) + "\n"
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--revision", help="the revision whose bytes the pin records")
+    mode.add_argument("--revision", help="refresh against this revision (legacy spelling)")
+    mode.add_argument("--write", action="store_true", help="refresh against HEAD; no runtime qualification")
     mode.add_argument("--check", action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     pin = json.loads(adapter.PIN.read_text())
     if args.check:
         stale = sorted(n for n, d in pin["files"].items() if adapter.source_digest(n) != d)
@@ -53,7 +54,7 @@ def main():
             print("stale:", name)
         print(f"source pin: {len(pin['files'])} files, {len(stale)} stale")
         return 1 if stale else 0
-    fresh = produce(pin, args.revision)
+    fresh = produce(pin, args.revision or "HEAD")
     changed = sorted(n for n in pin["files"] if fresh["files"][n] != pin["files"][n])
     adapter.PIN.write_text(render(fresh))
     for name in changed:
