@@ -33,7 +33,7 @@ def check(abstract,concrete,initial_a,initial_c,images,projections,macros,requir
                 elif phase[0]==name and phase[2]==position:matching=tuple(i for i in phase[1] if words[i][position]==letter)
                 else:matching=()
                 if not matching:
-                    if accepted and 'C1' in required:bad.add('C1')
+                    if accepted:bad.add('C1' if 'C1' in required else 'projection')
                     continue
                 if all(position+1==len(words[i]) for i in matching):target=target_letter;next_phase=None
                 else:

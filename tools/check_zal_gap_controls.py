@@ -13,6 +13,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('A2-12', 'C2-only-projection-fault-ignored', 'integrations/zal/simulation.py',
+     "if step.accepted:fail('C1' if 'C1' in required else 'projection',",
+     "if step.accepted and 'C1' in required:fail('C1' if 'C1' in required else 'projection',",
+     'test_simulation.SimulationTests.test_declared_projection_fault_is_checked_even_without_C1'),
     ('A2-05', 'model-table-work-not-charged', 'integrations/zal/shift_check.py',
      "syntax=reference.get('syntax', 'symbolic'), _work=work,", "syntax=reference.get('syntax', 'symbolic'),",
      'test_shift_work.EndpointWorkTests.test_model_and_export_rows_are_in_the_same_invocation_meter'),

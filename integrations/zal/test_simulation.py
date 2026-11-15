@@ -99,6 +99,63 @@ class SimulationTests(unittest.TestCase):
         for row in document['letters']:row['image']['event']='tick'
         self.assertEqual(self.run_map(document)['status'],'Found')
 
+    def test_declared_projection_fault_is_checked_even_without_C1(self):
+        self.concrete.write_text(BASE.replace('states a, b;','states ready, pending, bad;').replace('events tick;','events debit, credit;').replace('initial a;','initial ready;').split('rule a_tick:')[0]+"""rule begin: ready + debit [true] -> accept pending;
+rule finish: pending + credit [true] -> accept ready;
+rule unexpected: ready + credit [true] -> accept bad;
+""")
+        concrete=M.table(M.read_source(self.concrete),Work(BUDGET))
+        for required in (['C2'],['nonvacuity']):
+            document={'schema':S.PROFILE,'state_map':[{'state':'a'} for _ in concrete.configurations],
+                      'letters':[{'concrete':letter('debit'),'image':{'macro':'m','position':0}},
+                                 {'concrete':letter('credit'),'image':{'macro':'m','position':1}}],
+                      'macros':[{'id':'m','abstract':letter('tick'),'sequences':[[letter('debit'),letter('credit')]]}],
+                      'observe':['class','reason'],'semantic_bounds':bounds(macro=2),'required':required}
+            result=self.run_map(document)
+            self.assertEqual(result['status'],'Refuted',required)
+            failure=next(f for f in result['failures'] if f['obligation']=='projection')
+            self.assertEqual(failure['reason'],'macro-out-of-order')
+            self.assertEqual(failure['trace'],[letter('credit')]);self.assertEqual(failure['projection_undefined_at'],0)
+            self.assertEqual(failure['concrete_final_configuration']['state'],'bad')
+            self.assertEqual(result['evidence_card']['result']['validity'],'invalid')
+            self.assertFalse(result['evidence_card']['shift_obligations']['total_transfer'])
+            self.assertEqual(result['claims'][required[0]]['status'],'blocked')
+            self.assertIn('bad',{c['state'] for c in result['reached']})
+            self.assertIn('projection-fault-blocks:'+required[0],result['evidence_card']['result']['unresolved_obligations'])
+            from oracles import simulation_oracle as oracle
+            reference_abstract={s:{'tick':(True,s,None)} for s in ('a','b')}
+            reference_concrete={'ready':{'debit':(True,'pending',None),'credit':(True,'bad',None)},
+                      'pending':{'debit':(False,'pending','closed'),'credit':(True,'ready',None)},
+                      'bad':{'debit':(False,'bad','closed'),'credit':(False,'bad','closed')}}
+            bad,vacuous=oracle.check(reference_abstract,reference_concrete,'a','ready',{s:'a' for s in reference_concrete},
+                                    {'debit':('m',0),'credit':('m',1)},
+                                    {'m':('tick',(('debit','credit'),))},set(required),2,0)
+            self.assertEqual(bad,{'projection'});self.assertEqual(vacuous,set())
+            work=result['evidence_card']['evidence']['coverage']['work']
+            for budget in range(work):
+                partial=self.run_map(document,budget)
+                self.assertNotEqual(partial['status'],'Found')
+                self.assertEqual(partial['evidence_card']['evidence']['coverage']['work'],budget)
+        # A C2-only map can still pass when its defined projection realises all
+        # enabled abstract letters, even where C1 would fail.
+        self.abstract.write_text(BASE.replace('rule b_tick: b + tick [true] -> accept b;',''))
+        good=deepcopy(document);good['required']=['C2'];good['macros']=[]
+        good['letters']=[{'concrete':letter(e),'image':letter('tick')} for e in ('debit','credit')]
+        good['state_map']=[{'state':'b' if json.loads(c)['state']=='bad' else 'a'} for c in concrete.configurations]
+        self.assertEqual(self.run_map(good)['status'],'Found')
+        c1=deepcopy(good);c1['required']=['C1']
+        self.assertEqual(self.run_map(c1)['status'],'Refuted')
+        for label,proposal in (('known',good),('bad-projection',{**document,'required':['C2']})):
+            (self.root/(label+'.json')).write_text(json.dumps(proposal))
+        scope=self.root/'projection-list.json';scope.write_text(json.dumps({'schema':'zal/simulation-candidates/1',
+            'candidates':[{'id':n,'path':n+'.json','budget_work':BUDGET} for n in ('known','bad-projection')]}))
+        result=S.candidates(self.abstract,self.concrete,scope,budget_work=BUDGET)
+        self.assertEqual(result['status'],'Found');self.assertEqual(result['selected_candidate'],'known')
+        evidence=result['evidence_card']['evidence']
+        self.assertEqual([e['candidate'] for e in evidence['exclusions']],['bad-projection'])
+        self.assertTrue(all(w['candidate']=='bad-projection' for w in evidence['witnesses']))
+        self.assertTrue(evidence['coverage']['completed'])
+
     def test_T1_no_proposed_outcomes_and_bad_successor(self):
         document=self.identity_map();document['outcomes']=[]
         with self.assertRaisesRegex(ValueError,'unknown keys'):self.run_map(document)
@@ -119,6 +176,7 @@ class SimulationTests(unittest.TestCase):
         result=self.run_map(document)
         self.assertEqual(result['status'],'Refuted')
         self.assertEqual(next(f for f in result['failures'] if f['obligation']=='C1')['reason'],'macro-out-of-order')
+        self.assertEqual(result['claims']['C2']['status'],'blocked')
 
     def test_T2_missing_realisation_deadlock_and_vacuity(self):
         self.abstract.write_text(BASE.replace('events tick;','events tick, reset;')+'rule reset_a: a + reset [true] -> accept a;\n')

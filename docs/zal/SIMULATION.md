@@ -27,8 +27,12 @@ observe is a nonempty subset of class/reason. C1 checks mapped outcomes and
 successor images. Accepted tau steps and accepted intermediate macro letters
 have no projected output and must preserve the abstract image; a final macro
 letter emits its named abstract letter. Rejected internal letters do not advance
-a macro or count as tau transitions. A different accepted macro letter in the
-middle is refuted; an ordinary mapped letter may interleave and is checked at
+a macro or count as tau transitions. Declared macro projection must be defined
+on every reached accepted history, at every requested strength. An out-of-order
+accepted macro letter refutes C1 when requested, otherwise it is a projection
+fault; remaining claims are blocked rather than reported checked. Thus C2-only
+checks cannot silently omit configurations reached through an undefined prefix.
+A different accepted macro letter in the middle is refuted; an ordinary mapped letter may interleave and is checked at
 the current image. Product phases are part of reachability, so admitting a second
 debit while credit is pending cannot disappear into a state-only quotient.
 

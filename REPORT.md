@@ -411,3 +411,30 @@ pass. Offline arithmetic qualification completes 2,304 selector cases with no
 failures, explicitly leaving native, formal and universal refinement open.
 The design artifact gate now requires the note and both complete seven-rung
 sets; it cannot silently skip a missing delivered file.
+
+
+## Final combined run and item 12 projection correction
+
+The 504-test combined run completes: 503 pass and one QA diagnostic assertion
+fails. Admission now reports source schema-header mismatch before digest
+mismatch for a replaced `{}` file; the stale acceptance-block test is corrected
+in the final QA follow-up. The 2,000 mirrored-machine differential completes;
+its result is included in those passing checks. No unfinished run is counted.
+
+A new C2-only control reaches a concrete deadlock through an accepted out-of-order
+macro letter. Previously the projection discarded that branch and returned
+Found. Every declared macro projection now must be defined on reached accepted
+histories, even without C1. An undefined projection is named `projection` when C1
+is absent; other requested claims are blocked rather than checked. With C1 it
+retains the existing C1 witness and blocks claims whose coverage depended on that
+projection. The witness records the invalid letter, undefined position, abstract
+prefix and final concrete state. A separately defined C2-only map still gets
+Found where C1 fails, so undeclared C1 is not silently imposed. A list retains
+that Found and excludes the invalid projection with tagged witnesses.
+
+The new projection assertion fails before the fix. After it, 38 simulation,
+route and machine-lens checks pass. After strengthening blocked-status evidence,
+all 17 simulation checks pass, including pinned native positive/negative agreement,
+independent oracle agreement and every work boundary of the new negative map.
+A temporary test-variable collision was corrected before that final pass. All
+four A2-12 controls fail their named assertions, restore exact bytes and pass.

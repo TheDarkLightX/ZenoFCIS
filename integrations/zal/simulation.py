@@ -68,10 +68,12 @@ def check(abstract,concrete,document,*,budget_work,_work=None):
             need(document[label+'_sha256']==source.version,label+' digest mismatch; actual '+source.version)
     version=identity();problem=abstract.problem(version);target=concrete.problem(version)
     work=P.Work(budget_work) if _work is None else _work
-    failures={};claims=dict.fromkeys(required,0);visited=[];completed=False;unresolved=[]
+    failures={};claims=dict.fromkeys(required,0);visited=[];completed=False;unresolved=[];projection_fault=False
     a=c=None;product_parents={};product_edges={};mapping={};reached=();letters={};macros={};cl={}
 
     def fail(obligation,**witness):
+        nonlocal projection_fault
+        if witness.get('reason')=='macro-out-of-order':projection_fault=True
         failures.setdefault(obligation,{'obligation':obligation,**witness})
 
     def observed(step):
@@ -157,7 +159,7 @@ def check(abstract,concrete,document,*,budget_work,_work=None):
                         choices=tuple(i for i in phase[1] if sequences[i][pos]==letter)
                     else:choices=()
                     if not choices:
-                        if step.accepted and 'C1' in required:fail('C1',trace=product_trace(node)+[json.loads(c.letters[letter])],reason='macro-out-of-order')
+                        if step.accepted:fail('C1' if 'C1' in required else 'projection',trace=product_trace(node)+[json.loads(c.letters[letter])],reason='macro-out-of-order')
                         continue
                     final=all(len(sequences[i])==pos+1 for i in choices)
                     if final:
@@ -228,6 +230,8 @@ def check(abstract,concrete,document,*,budget_work,_work=None):
         unresolved=['verification-budget-exhausted']
     if completed:
         unresolved.extend('vacuous:'+o for o in sorted(required) if not claims[o])
+    if projection_fault:
+        unresolved.extend('projection-fault-blocks:'+o for o in sorted(required) if o not in failures)
     status='Refuted' if failures else 'Unknown' if unresolved else 'Found'
     # Witnesses carry the abstract image of the concrete trace prefix. Failed
     # macro parsing is named rather than inventing a completed abstract step.
@@ -279,7 +283,7 @@ def check(abstract,concrete,document,*,budget_work,_work=None):
     M.unchanged(abstract);M.unchanged(concrete);identity()
     return {'schema':'zal/simulation-result/1','status':status,'candidate_sha256':digest(document),
             'reached':[json.loads(c.configurations[i]) for i in reached] if c else [],
-            'claims':{o:{'cases':claims[o],'status':'failed' if o in failures else 'incomplete' if not completed else 'checked' if claims[o] else 'vacuous'} for o in sorted(required)},
+            'claims':{o:{'cases':claims[o],'status':'failed' if o in failures else 'blocked' if projection_fault else 'incomplete' if not completed else 'checked' if claims[o] else 'vacuous'} for o in sorted(required)},
             'failures':list(failures.values()),'evidence_card':evidence,'authority':'none'}
 
 
