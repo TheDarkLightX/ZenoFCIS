@@ -11,7 +11,7 @@ Finite verdicts are finite checked on the declared domain. No owner acceptance.
 | 3 | DONE | 55 affected tests; A2-03 target-admission defect caught/restored. |
 | 4 | DONE | 58 affected tests; A2-04 runtime value-bound omission caught/restored. |
 | 5 | DONE | 61 affected tests; A2-05 false completion control caught/restored. |
-| 6 | NOT STARTED | |
+| 6 | DONE | 82/83 broad checks passed; corrected test API, six final focused pass; serial A2-06 caught/restored. |
 | 7 | NOT STARTED | |
 | 8 | NOT STARTED | |
 | 9 | NOT STARTED | |
@@ -102,3 +102,22 @@ fail; 61 affected tests pass after. Budget boundaries (0, exact incumbent cost,
 one step into the next candidate, full scope) and all-Refuted lists are checked.
 A2-05 copies first-candidate completion; the corrupted-evidence regression catches
 it, then production bytes restore and the assertion passes.
+
+## Item 6: exchange structure policy
+
+MAX_JSON_NODES derives from MAX_BYTES: each JSON occurrence needs at least one
+byte, so valid exchange-sized JSON cannot hit a smaller unrelated node cap.
+MAX_JSON_DEPTH derives from two JSON containers per existing notation term level.
+Both are explicit caller parameters of canonical(), with strict positive-integer
+admission. The byte allowance and unrelated string/number policies are unchanged.
+CLI result.json/evidence.json and stdout agree on the 2,500-instance review card;
+all 4,096 instances serialize as well. The old 50k-node normalizer refusal now
+asserts successful normalization, and the formerly refused combined SVG sources
+round-trip exactly. The internal-reader inventory follows the renamed evaluator
+helper without widening numeric admission. One initial test run overlapped a
+control after its command yielded a session; that qualification is discarded.
+The serial broad run passes 82/83 checks; its sole error was a new test treating
+the normalizer packet as a string. After fixing that test API, all six affected
+focused checks pass. The other 77 checks are reused from the serial broad run,
+with no intervening production changes. Serial A2-06 restores the old 50k cap,
+its CLI assertion fails, production bytes restore, and the restored check passes.

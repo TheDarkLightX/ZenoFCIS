@@ -13,6 +13,14 @@ MAX_NODES = 512
 MAX_DEPTH = 64
 MAX_EDGES = 2048
 MAX_PRIMITIVES = 128
+# Every JSON occurrence (including object keys) needs at least one byte. Thus
+# the existing exchange byte profile implies this node ceiling; valid output
+# below MAX_BYTES cannot hit an unrelated 50,000-node cliff.
+MAX_JSON_NODES = MAX_BYTES
+# A notation term level has a node object and its child container. The existing
+# MAX_DEPTH term profile therefore needs at most two JSON container levels per
+# term level. Callers with another format may supply their own positive bound.
+MAX_JSON_DEPTH = 2 * MAX_DEPTH
 COLORS = {"ink", "accent", "muted", "paper", "none"}
 
 
@@ -36,19 +44,20 @@ def name(value: Any, where: str = "name") -> None:
     need(all(ord(c) >= 32 and c not in "\x7f" for c in value), f"{where}: control characters forbidden")
 
 
-def _bounded(value: Any, depth: int = 0, counter: list[int] | None = None) -> None:
+def _bounded(value: Any, depth: int = 0, counter: list[int] | None = None, *,
+             max_nodes: int = MAX_JSON_NODES, max_depth: int = MAX_JSON_DEPTH) -> None:
     if counter is None:
         counter = [0]
     counter[0] += 1
-    need(counter[0] <= 50000 and depth <= 150, "JSON structure budget exceeded")
+    need(counter[0] <= max_nodes and depth <= max_depth, "JSON structure budget exceeded")
     if type(value) is dict:
         for k, v in value.items():
             need(type(k) is str, "JSON keys must be strings")
-            _bounded(k, depth + 1, counter)
-            _bounded(v, depth + 1, counter)
+            _bounded(k, depth + 1, counter, max_nodes=max_nodes, max_depth=max_depth)
+            _bounded(v, depth + 1, counter, max_nodes=max_nodes, max_depth=max_depth)
     elif type(value) is list:
         for v in value:
-            _bounded(v, depth + 1, counter)
+            _bounded(v, depth + 1, counter, max_nodes=max_nodes, max_depth=max_depth)
     elif type(value) is str:
         need(len(value) <= 16000, "JSON string budget exceeded")
         need(all(ord(c) >= 32 or c in "\n\r\t" for c in value), "JSON contains unsupported control characters")
@@ -61,8 +70,10 @@ def _bounded(value: Any, depth: int = 0, counter: list[int] | None = None) -> No
             need(value.bit_length() <= 4096, "integer size budget exceeded")
 
 
-def canonical(value: Any) -> str:
-    _bounded(value)
+def canonical(value: Any, *, max_nodes: int = MAX_JSON_NODES, max_depth: int = MAX_JSON_DEPTH) -> str:
+    need(type(max_nodes) is int and max_nodes > 0 and type(max_depth) is int and max_depth > 0,
+         "positive integer JSON structure limits required")
+    _bounded(value, max_nodes=max_nodes, max_depth=max_depth)
     result = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
     need(len(result.encode("utf-8")) <= MAX_BYTES, "serialized data budget exceeded")
     return result

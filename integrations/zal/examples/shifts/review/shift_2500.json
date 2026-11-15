@@ -1,0 +1,40 @@
+{
+  "schema": "zal/shift-card/1",
+  "source": {
+    "kind": "problem-card",
+    "path": "prob_2500.json",
+    "sha256": "d4b831a9671174cddc81ce943deac0d67095e2f169606b71cb644b7d61ac1d97"
+  },
+  "target": {
+    "kind": "problem-card",
+    "path": "prob_2500.json",
+    "sha256": "d4b831a9671174cddc81ce943deac0d67095e2f169606b71cb644b7d61ac1d97"
+  },
+  "encoder": {
+    "schema": "zal/finite-expression/1",
+    "expression": [
+      "var",
+      "x"
+    ]
+  },
+  "decoder": {
+    "interface": "g: D x Y' -> Y",
+    "program": {
+      "schema": "zal/finite-expression/1",
+      "expression": [
+        "var",
+        "z"
+      ]
+    }
+  },
+  "required": [
+    "C1",
+    "nonvacuity",
+    "C2"
+  ],
+  "strength": "exact",
+  "semantic_bound": {
+    "steps": 4,
+    "reason": "identity"
+  }
+}

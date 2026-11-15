@@ -1,0 +1,29 @@
+{
+  "schema": "zal/problem-card/1",
+  "id": "zero-of-2500",
+  "types": {
+    "Input": "int 0..=2499",
+    "Answer": "int 0..=0"
+  },
+  "instance_type": "Input",
+  "answer_type": "Answer",
+  "predicate": {
+    "schema": "zal/finite-expression/1",
+    "expression": [
+      "eq",
+      [
+        "var",
+        "y"
+      ],
+      [
+        "const",
+        0
+      ]
+    ]
+  },
+  "semantic_bound": {
+    "steps": 100,
+    "reason": "QA predicate uses fewer than 100 visited terms"
+  },
+  "assumptions": []
+}

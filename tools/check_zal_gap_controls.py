@@ -13,6 +13,9 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('A2-06', 'json-output-node-cliff-restored', 'integrations/zal/zal_notation/core.py',
+     "MAX_JSON_NODES = MAX_BYTES", "MAX_JSON_NODES = 50000",
+     'test_shift_review.StructureReview.test_2500_and_full_profile_result_can_be_serialized'),
     ('A2-05', 'list-coverage-copied-from-first', 'integrations/zal/shift_check.py',
      "all(r['result']['evidence_card']['evidence']['coverage']['completed'] for r in replies)",
      "replies[0]['result']['evidence_card']['evidence']['coverage']['completed']",

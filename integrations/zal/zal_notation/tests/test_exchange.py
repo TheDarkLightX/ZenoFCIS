@@ -41,10 +41,9 @@ class ExchangeTests(unittest.TestCase):
         with self.assertRaises(NotationError):
             recover_source(changed)
 
-    def test_combined_source_budget_refused_before_unrecoverable_export(self):
-        # These three documents are individually admissible.  Their aggregate
-        # exceeds the same structure limit enforced when recovering metadata.
-        # Previously this emitted a 751 KB SVG which could not be recovered.
+    def test_combined_source_within_byte_profile_roundtrips(self):
+        # The former 50,000-node cap refused this valid aggregate. Its byte
+        # size is within the exchange profile and it must recover exactly.
         fields = {f"f{i}": "bool" for i in range(32)}
         grammar = {
             "schema": "zal.grammar/1", "id": "test/recover-budget",
@@ -61,8 +60,9 @@ class ExchangeTests(unittest.TestCase):
                                    for _ in range(8)]
         validate_model(grammar, document)
         validate_pack(grammar, notation)
-        with self.assertRaisesRegex(NotationError, "JSON structure budget exceeded"):
-            render_svg(grammar, document, notation, folded=("root",))
+        svg = render_svg(grammar, document, notation, folded=("root",))
+        source = recover_source(svg)
+        self.assertEqual((source['grammar'], source['model'], source['notation']), (grammar, document, notation))
 
 
 if __name__ == "__main__":

@@ -292,3 +292,42 @@ class ListEvidenceReview(unittest.TestCase):
             self.assertEqual(result['status'],'Refuted')
             self.assertTrue(result['evidence_card']['evidence']['coverage']['completed'])
             self.assert_card(result,BUDGET)
+
+
+class StructureReview(unittest.TestCase):
+    def test_2500_and_full_profile_result_can_be_serialized(self):
+        from zal_notation.core import canonical,loads
+        import subprocess,sys
+        path=REPROS/'shift_2500.json'
+        # Preserve the review card's pinned bytes as an actual CLI regression.
+        with tempfile.TemporaryDirectory() as tmp:
+            output=Path(tmp)/'out'
+            call=subprocess.run([sys.executable,'-B',str(Path(judge.__file__).with_name('run.py')),
+                                 'shift-check',str(path),'--budget-work','100000','--out',str(output)],capture_output=True,text=True)
+            self.assertEqual(call.returncode,0,call.stderr)
+            result=loads(call.stdout)
+            self.assertEqual(result['status'],'Found')
+            self.assertEqual(len(result['rows']),2500)
+            self.assertTrue(result['evidence_card']['evidence']['coverage']['completed'])
+            self.assertEqual(loads((output/'result.json').read_text()),result)
+            self.assertEqual(loads((output/'evidence.json').read_text()),result['evidence_card'])
+        from zal_notation.reasoning import MAX_CASES
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);document=problem(['const',True],input_type=f'int 0..={MAX_CASES-1}',answer_type='int 0..=0')
+            p=root/'full.json';p.write_text(json.dumps(document))
+            card=read_json(FIXTURES/'identity.json')
+            for side in ('source','target'):card[side]={'kind':'problem-card','path':str(p),'sha256':sha(p.read_bytes())}
+            result=judge.check(card,budget_work=BUDGET)
+            self.assertEqual(len(result['rows']),MAX_CASES)
+            self.assertEqual(loads(canonical(result)),result)
+
+    def test_structural_limits_are_explicit_and_fail_closed(self):
+        from zal_notation.core import canonical,loads
+        for limit in (False,0,-1):
+            with self.subTest(limit=limit),self.assertRaisesRegex(ValueError,'positive.*JSON'):
+                canonical({},max_nodes=limit)
+        with self.assertRaisesRegex(ValueError,'structure budget'):
+            canonical({'x':[0]},max_nodes=2)
+        with self.assertRaisesRegex(ValueError,'structure budget'):
+            canonical({'x':[0]},max_depth=1)
+        self.assertEqual(loads(canonical({'x':[0]},max_nodes=4,max_depth=2)),{'x':[0]})

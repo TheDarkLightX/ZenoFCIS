@@ -60,11 +60,13 @@ class ExactJsonNormalizerTests(unittest.TestCase):
             '{"x":"' + ("é" * (MAX_BYTES // 2)) + '"}',
             '{"x":"' + ("x" * 16001) + '"}',
             '{"x":' + ("[" * 150) + "0" + ("]" * 150) + '}',
-            '{"x":[' + ("0," * 49999) + '0]}',
         )
         for source in cases:
             with self.subTest(length=len(source)), self.assertRaises(NotationError):
                 normalizer.canonical_json(source)
+        # This is below the byte allowance; there is no separate 50k-node cliff.
+        large = '{"x":[' + ("0," * 49999) + '0]}'
+        self.assertEqual(len(json.loads(normalizer.canonical_json(large)['result'])['x']), 50000)
 
 
 if __name__ == "__main__":
