@@ -9,7 +9,7 @@ import hashlib
 
 from zal_notation.core import canonical, need
 
-MODES = ('first', 'random')
+MODES = ('first', 'random', 'first-k')
 # These are exactly the failure sites in shift_check.check, including maps.
 FAILURE_OBLIGATIONS = ('encoder', 'decoder', 'C1', 'C2', 'nonvacuity')
 # A byte has eight bits; SHA-256 defines the block width. Rejection removes
@@ -21,6 +21,10 @@ PRNG = 'sha256-counter-be256-rejection/1'
 
 def policy(mode, seed=None, witnesses=None):
     need(type(mode) is str and mode in MODES, 'unknown witness-mode')
+    if mode == 'first-k':
+        need(type(witnesses) is int and witnesses > 0, 'first-k witness-mode requires positive integer witnesses')
+        need(seed is None, 'witness-seed requires witness-mode random')
+        return {'mode': mode, 'witnesses': witnesses}
     need(witnesses is None, 'witnesses requires witness-mode first-k')
     if mode == 'random':
         need(type(seed) is int, 'random witness-mode requires integer witness-seed')
@@ -57,6 +61,7 @@ class Feedback:
     def __init__(self, configuration):
         self.configuration = configuration
         self.by_obligation = {}
+        self.counts = {}
         self.last_input = {}
         self.work = 0
 
@@ -67,10 +72,15 @@ class Feedback:
         if self.last_input.get(obligation) == ordinal:
             return
         self.last_input[obligation] = ordinal
-        self.by_obligation.setdefault(obligation, []).append(witness)
+        self.counts[obligation] = self.counts.get(obligation, 0) + 1
+        items = self.by_obligation.setdefault(obligation, [])
+        if self.configuration['mode'] == 'random' or len(items) < self.configuration['witnesses']:
+            items.append(witness)
 
     def finish(self, completed):
         self.work += len(FAILURE_OBLIGATIONS)
+        if self.configuration['mode'] == 'first-k':
+            return [witness for items in self.by_obligation.values() for witness in items]
         # A prefix sample would be biased. A partial verification can refute,
         # but cannot release a purported uniform full-domain witness.
         if not completed:

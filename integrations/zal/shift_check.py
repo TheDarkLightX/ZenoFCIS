@@ -14,7 +14,7 @@ import table_export
 import shift_witness
 from finite_evidence import card, read_bytes, read_json, sha
 from workflow import checker_identity
-from zal_notation.core import canonical, digest, keys, loads, name, need
+from zal_notation.core import MAX_BYTES, canonical, digest, keys, loads, name, need
 
 PROFILE = 'zal/shift-card/1'
 STRENGTH = {'exact': frozenset({'C1', 'C2'}), 'sound-for-yes': frozenset({'C1'}),
@@ -298,6 +298,17 @@ def check(document, *, base='.', budget_work, witness_mode='first', witness_seed
         evidence['evidence']['witness_policy'] = {
             **configuration, 'implementation_sha256': identity(witness_mode=witness_mode)}
         evidence['evidence']['coverage'].update(witness_work=feedback.work, total_work=work.used + feedback.work)
+        if witness_mode == 'first-k':
+            applicable = required | {'encoder'} | ({'decoder'} if decoder is not None else set())
+            # An interrupted run cannot certify a full-domain count. Its
+            # retained witnesses are still the smallest established failures.
+            evidence['evidence']['failure_counts'] = (
+                {o: feedback.counts.get(o, 0) for o in sorted(applicable)} if completed else None)
+            witness_entry_bound = len(applicable) * min(witnesses, len(source.inputs) if source else 0)
+            evidence['evidence']['witness_output'] = {
+                'entry_bound': witness_entry_bound, 'entries': len(reported_failures),
+                'canonical_bytes': len(canonical(reported_failures).encode('utf-8')),
+                'exchange_byte_bound': MAX_BYTES}
         # Per-input rows contain the entire failure set. Opt-in modes expose
         # only the selected feedback, never that legacy diagnostic trace.
         rows = []

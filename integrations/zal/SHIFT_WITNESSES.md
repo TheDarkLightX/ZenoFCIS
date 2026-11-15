@@ -47,3 +47,28 @@ When verification stops early, its verdict is retained, including a refutation
 already established by the judge. Random witnesses are withheld because a
 sample of a prefix would not be uniform over the entire failure set. Coverage
 explicitly says `completed: false`. No partial sample is labeled uniform.
+
+`--witness-mode first-k --witnesses K` retains the K smallest failing source
+inputs for each obligation, in source-domain enumeration order (numeric order
+for integer domains, declared order for structured domains). The keyword is
+`witnesses=K`. K must be a positive integer; there is no selection cap. Values
+larger than the domain simply request every failing input. Multiple failing
+answers at one input count once, with the first failing answer retained.
+
+`evidence.failure_counts` gives the exact number of distinct failing inputs
+for every applicable obligation, including zeros: the requested obligations,
+encoder, and decoder when declared. For an interrupted run the field is null;
+partial counts are never presented as exact. Its retained witnesses are the
+smallest established failures, because verification traverses a domain prefix.
+
+The named `witness_output.entry_bound` is
+`applicable_obligations * min(K, source_inputs)`. There is no independent K
+cap. `entries` and `canonical_bytes` measure the selected witness list.
+`exchange_byte_bound` names the existing shared JSON transport allowance,
+`zal_notation.core.MAX_BYTES` (2,000,000 bytes per serialized JSON document).
+The full result and evidence each obey that existing allowance; oversized
+transport refuses rather than silently truncating K or its count. The bound
+does not restrict how many witnesses the selection algorithm requests. Random
+scratch retains one representative for each failing input; first-k scratch
+retains at most K representatives per obligation and separately counts all
+distinct failing inputs. Both are invocation-owned and discarded after return.

@@ -14,7 +14,7 @@ from unittest.mock import patch
 import shift_check as judge
 from finite_evidence import read_json, sha
 from test_shift_check import BUDGET, FIXTURES, expr, problem
-from zal_notation.core import canonical
+from zal_notation.core import MAX_BYTES, canonical
 import shift_witness
 
 HERE = Path(__file__).resolve().parent
@@ -186,6 +186,103 @@ class RandomWitnessTests(unittest.TestCase):
                                ({'witnesses': 1}, 'witnesses')):
             with self.subTest(kwargs=kwargs), self.assertRaisesRegex(ValueError, reason):
                 judge.check(document, base=FIXTURES, budget_work=BUDGET, **kwargs)
+
+
+class FirstKWitnessTests(unittest.TestCase):
+    def test_first_k_counts_distinct_inputs_and_has_no_hidden_k_cap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            document = planted(tmp)
+            # A 101-bit K is intentionally much larger than the finite domain.
+            for k in (1, 2, len(PLANTED_FAILURES), PLANTED_INPUTS, 1 << 100):
+                result = judge.check(document, budget_work=BUDGET, witness_mode='first-k', witnesses=k)
+                self.assertEqual(result['status'], 'Refuted')
+                self.assertEqual([w['input'] for w in result['failures']], list(PLANTED_FAILURES[:k]))
+                detail = result['evidence_card']['evidence']
+                self.assertEqual(detail['failure_counts'], {'encoder': 0, 'decoder': 0, 'C1': len(PLANTED_FAILURES),
+                                                          'C2': 0, 'nonvacuity': 0})
+                self.assertEqual(detail['witnesses'], result['failures'])
+                self.assertEqual(detail['witness_policy']['mode'], 'first-k')
+                self.assertEqual(detail['witness_policy']['witnesses'], k)
+                self.assertEqual(result['rows'], [])
+                size = detail['witness_output']
+                self.assertEqual(size['entry_bound'], len(shift_witness.FAILURE_OBLIGATIONS) * min(k, PLANTED_INPUTS))
+                self.assertEqual(size['entries'], min(k, len(PLANTED_FAILURES)))
+                self.assertEqual(size['canonical_bytes'], len(canonical(result['failures']).encode()))
+                self.assertEqual(size['exchange_byte_bound'], MAX_BYTES)
+
+    def test_planted_counts_for_every_production_failure_site(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for obligation in shift_witness.FAILURE_OBLIGATIONS:
+                document = planted(tmp)
+                condition = ['or', *[['eq', ['var', 'x'], ['const', x]] for x in PLANTED_FAILURES]]
+                if obligation == 'encoder':
+                    document['encoder'] = expr(['if', condition, ['const', PLANTED_INPUTS], ['var', 'x']])
+                    document['decoder']['program'] = expr(['const', 0])
+                elif obligation == 'decoder':
+                    # The source universe contains exactly 0 and 1.
+                    document['decoder']['program'] = expr(['if', condition, ['const', 2], ['const', 0]])
+                elif obligation in {'C2', 'nonvacuity'}:
+                    target = read_json(Path(tmp) / 'target.json')
+                    target['predicate'] = expr(['not', condition])
+                    Path(tmp, 'target.json').write_text(json.dumps(target))
+                    document['target']['sha256'] = sha(Path(tmp, 'target.json').read_bytes())
+                    document['decoder']['program'] = expr(['const', 0])
+                first = judge.check(document, budget_work=BUDGET)
+                many = judge.check(document, budget_work=BUDGET, witness_mode='first-k', witnesses=PLANTED_INPUTS)
+                random = judge.check(document, budget_work=BUDGET, witness_mode='random', witness_seed=-7)
+                self.assertEqual(first['status'], 'Refuted', obligation)
+                self.assertEqual(many['status'], first['status'], obligation)
+                self.assertEqual(random['status'], first['status'], obligation)
+                self.assertEqual(many['checked_parts'], first['checked_parts'], obligation)
+                counts = many['evidence_card']['evidence']['failure_counts']
+                expected = {obligation} if obligation not in {'C2', 'nonvacuity'} else {'C2', 'nonvacuity'}
+                for name, count in counts.items():
+                    self.assertEqual(count, len(PLANTED_FAILURES) if name in expected else 0, (obligation, name))
+                for name in expected:
+                    self.assertEqual([w['input'] for w in many['failures'] if w['obligation'] == name],
+                                     list(PLANTED_FAILURES))
+                    self.assertIn(next(w['input'] for w in random['failures'] if w['obligation'] == name), PLANTED_FAILURES)
+
+    def test_first_k_partial_counts_are_unknown_and_verdicts_are_preserved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            document = planted(tmp, failed=(0,), inputs=2)
+            full = judge.check(document, budget_work=BUDGET)
+            used = full['evidence_card']['evidence']['coverage']['work']
+            for budget in range(used + 1):
+                first = judge.check(document, budget_work=budget)
+                many = judge.check(document, budget_work=budget, witness_mode='first-k', witnesses=1)
+                self.assertEqual(many['status'], first['status'], budget)
+                detail = many['evidence_card']['evidence']
+                if detail['coverage']['completed']:
+                    self.assertEqual(detail['failure_counts']['C1'], 1)
+                else:
+                    self.assertIsNone(detail['failure_counts'])
+                self.assertEqual([w['input'] for w in many['failures']], [w['input'] for w in first['failures']])
+
+    def test_empty_failure_set_counts_and_positive_k_validation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            document = planted(tmp, failed=())
+            result = judge.check(document, budget_work=BUDGET, witness_mode='first-k', witnesses=PLANTED_INPUTS)
+            self.assertEqual(result['status'], 'Found')
+            self.assertEqual(set(result['evidence_card']['evidence']['failure_counts'].values()), {0})
+            self.assertEqual(result['failures'], [])
+            for k in (None, 0, -1, True, 1.0):
+                with self.subTest(k=k), self.assertRaisesRegex(ValueError, 'positive.*witnesses'):
+                    judge.check(document, budget_work=BUDGET, witness_mode='first-k', witnesses=k)
+            with self.assertRaisesRegex(ValueError, 'witness-seed'):
+                judge.check(document, budget_work=BUDGET, witness_mode='first-k', witnesses=1, witness_seed=0)
+
+    def test_first_k_cli_and_candidates_use_the_same_policy_and_meters(self):
+        path = FIXTURES / 'T4.json'
+        expected = judge.candidates(path, budget_work=BUDGET, witness_mode='first-k', witnesses=2)
+        code, outputs = capture_cli(path, 'zal/shift-candidates/1', ('--witness-mode', 'first-k', '--witnesses', '2'))
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(outputs['stdout']), expected)
+        detail = expected['evidence_card']['evidence']
+        children = [r['result']['evidence_card']['evidence'] for r in expected['candidates']]
+        self.assertEqual(detail['witness_policy']['witnesses'], 2)
+        self.assertEqual(detail['coverage']['witness_work'], sum(c['coverage']['witness_work'] for c in children))
+        self.assertTrue(all(c['witness_policy']['mode'] == 'first-k' for c in children))
 
 
 if __name__ == '__main__':
