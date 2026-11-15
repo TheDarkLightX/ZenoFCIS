@@ -8,19 +8,19 @@ Finite verdicts are finite checked on the declared domain. No owner acceptance.
 |---|---|---|
 | 1 | DONE | 36 affected tests; A2-01 decoder-skip control caught and restored. |
 | 2 | DONE | 40 affected tests; A2-02 acceptance omission caught and restored. |
-| 3 | DONE | 55 affected tests; A2-03 target-admission defect caught/restored. |
+| 3 | DONE | Verified source/target admission and named review refusals; both admission controls caught/restored. |
 | 4 | DONE | 58 affected tests; A2-04 runtime value-bound omission caught/restored. |
-| 5 | DONE | 61 affected tests; A2-05 false completion control caught/restored. |
-| 6 | DONE | 82/83 broad checks passed; corrected test API, six final focused pass; serial A2-06 caught/restored. |
-| 7 | DONE | 22 bound records; 65 affected checks; A2-07 graph cap control caught/restored. |
+| 5 | DONE | Shared list meter and exact model/export row work; 3 controls caught/restored. |
+| 6 | DONE | 2,500/4,096-case serialization and reasoned structure bounds; control caught/restored. |
+| 7 | DONE | 32 measured bounds (157,030 work); true graph/product reasons; control caught/restored. |
 | 8 | DONE | 95 affected tests; A2-08 partial-sum overflow defect caught/restored. |
 | 9 | DONE | 72 affected checks; A2-09 cache omission caught/restored; measured 89.45%/86.87% work reductions. |
 | 10 | DONE | Gemini sign-symmetry cards; 73 affected checks; A2-10 C1 omission caught/restored. |
 | 11 | DONE | Decision/witness forms; 77 affected tests; A2-11 and both SP15 controls caught/restored. |
-| 12 | DONE | SP19 trace checker, CLI/MCP, 93 affected + 43 surface checks; 3 controls caught/restored. |
-| 13 | DONE | Machine-source lenses; 80 focused + 13 final native checks; independent coverage controls caught/restored. |
-| 14 | DONE | Scoped native replay, cross-workspace imports and pending KB export; 86 checks + 38 final checks, native end-to-end, 3 controls. |
-| 15 | DONE | Profile-2 parameter templates, paired readings and explicit instance CLI; 41 checks, lower-bound control caught/restored. |
+| 12 | DONE | SP19 CLI/MCP, full raw profile and strength-safe projection; 4 controls caught/restored. |
+| 13 | DONE | Both machine lenses through 16,384 raw tuples; 3 independent/profile controls caught/restored. |
+| 14 | DONE | Scoped native replay/import and pending KB exporter; 89 checks and 4 controls caught/restored. |
+| 15 | DONE | Paired templates/finite bindings and stable aliases; 42 checks and 2 controls caught/restored. |
 | 16 | DONE | Hygienic generated binders; 44 checks (one native diagnostic skip), seven-rung collision control caught/restored. |
 | 17 | DONE | Read corrections/limitations; bounded scope note, three before/after gates, optimum overclaim control caught/restored. |
 | 18 | DONE | Design note only: weighted sums/list folds, 14 rung readings and parse-back plan; refusal boundary controls caught/restored. |
@@ -501,3 +501,43 @@ The A2-13 exchange-cap regression control fails its named assertion, restores
 exact bytes and passes; both independent tree/orbit controls also pass their
 caught/restored gates. The inherited SP7/NM1 mutation anchors were updated for
 the metered call and canonical scope comparison, without changing production.
+
+
+## Final qualification and completion
+
+Finished 2026-11-15 08:30:34 UTC, within the caller's
+300-minute allocation (12152 elapsed seconds).
+All 18 numbered items are DONE in their requested local scope; each has its own
+implementation/design commit and a caught/restored production-defect control.
+Later qualification corrections are retained as separate commits.
+
+- `final-combined-current.log`: **509 tests pass** on the final source. The one
+  excluded 2,000-mirrored-machine case passed in the completed 504-test run;
+  its test, parser, symmetry and resource-policy sources are unchanged from that
+  run, checked by `final-mirror-source-reuse2.log`. No interrupted suite is counted.
+- `final-all-controls-current/summary.json`: **72 defects caught**, every restored
+  named check passes, all production hashes match the final tree, and all 18 A2
+  control groups are present. The first two final preflights caught stale mutation
+  anchors and made no production edits; the metered/canonical anchors were fixed.
+- `qualified-native-workspace.log`: pinned 2.7.0 full journey passes, including
+  **222 transcript re-parses**. Native simulation/lens agreement also passes in
+  the current combined suite. No build or Lean invocation was made.
+- `final-fixture-bounds.json`: **32 bounds** remeasured, **157,030 work**. The
+  deliberately smaller/faulting controls keep their stated negative purpose.
+- `qualified-category.log`, `qualified-arithmetic-pin.log`,
+  `qualified-projection.log`: current source bindings/projection. The arithmetic
+  handoff's **2,304 selector cases** pass with native, formal and universal
+  schema refinement explicitly open. The numeric-limit audit passes for its
+  stated machine-code scope only.
+- Two unrelated ArithmeticProofSources test failures remain from **10 baseline
+  stale proof pins**; all referenced Rust/Cargo bytes and proof manifests are
+  identical to 01b19b58. This lane neither changes nor claims those proofs.
+- Final controls and source audit are serial, low priority and offline. No
+  sub-agents, network, pushes or external owner actions were used. The preflight
+  confirms free disk remains above the **6 GiB** stop line. Detailed closing
+  hashes, final revision and disk state are in `logs/FINAL-AUDIT.json`.
+
+All verdicts are finite checked on the declared domain. Cost optimality,
+unlisted family correctness, native KB certifier adapters and collections-theory
+implementation are not claimed. Item 18 is a design note only. Root REPORT.md is
+an identical mirror of this committed report.
