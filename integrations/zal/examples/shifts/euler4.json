@@ -3,12 +3,12 @@
   "source": {
     "kind": "problem-card",
     "path": "trails4.json",
-    "sha256": "b43ee1abe80f3dc16c79c67ec123e002e3af9dfc5aa090261833af7baacf1917"
+    "sha256": "1ead8b2ccd3f7b3ba23182b0ce6073f0e071ad4a42fd7fbd67502b0a6a540432"
   },
   "target": {
     "kind": "problem-card",
     "path": "connected-degree4.json",
-    "sha256": "ed66adab61701e86e52672b2c80e13a463502559ae05fd818c41e3aec0747781"
+    "sha256": "9fed970763c1155aa70dce0c1762b4f63a70d6e8b39e69287a0e22e9ede15fc9"
   },
   "encoder": {
     "schema": "zal/finite-expression/1",
@@ -33,7 +33,7 @@
   ],
   "strength": "exact",
   "semantic_bound": {
-    "steps": 4,
-    "reason": "identity needs one visited expression node"
+    "steps": 1,
+    "reason": "euler4: maximum 1 visit; every declared map is a single variable lookup"
   }
 }

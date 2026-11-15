@@ -12,7 +12,7 @@ Finite verdicts are finite checked on the declared domain. No owner acceptance.
 | 4 | DONE | 58 affected tests; A2-04 runtime value-bound omission caught/restored. |
 | 5 | DONE | 61 affected tests; A2-05 false completion control caught/restored. |
 | 6 | DONE | 82/83 broad checks passed; corrected test API, six final focused pass; serial A2-06 caught/restored. |
-| 7 | NOT STARTED | |
+| 7 | DONE | 22 bound records; 65 affected checks; A2-07 graph cap control caught/restored. |
 | 8 | NOT STARTED | |
 | 9 | NOT STARTED | |
 | 10 | NOT STARTED | |
@@ -121,3 +121,21 @@ the normalizer packet as a string. After fixing that test API, all six affected
 focused checks pass. The other 77 checks are reused from the serial broad run,
 with no intervening production changes. Serial A2-06 restores the old 50k cap,
 its CLI assertion fails, production bytes restore, and the restored check passes.
+
+## Item 7: fixture measurements and graph subsets
+
+Every shipped problem predicate is measured on its entire D x Y. Exact maxima:
+connected-degree4 33, degree-only4 11, degree-only5-two-cases 17, empty-at-one 7,
+only-zero 3, prob_2500 3, trails4 783, trails5-two-cases 104, zero-or-one 1.
+Every ordinary identity shift uses one visit. Review division/value-size controls
+record their measured fault prefix; T3 and C2's two-step countercontrol retain
+intentional bounded failure. Reasons name the actual fixture. The measurement
+driver records all 22 ordinary/fault measurements, command and Linux machine in
+item07-measurements.json; two intentional two-step bounds are documented.
+Only matching old pins are refreshed, preserving intentionally wrong digests.
+Graph pairs stream under semantic/work meters; no all-graphs cap applies to an
+individual graph. A huge vertex count faults before bulk allocation, a six-vertex
+subset is admitted, and enumerating all 32,768 six-vertex graphs still refuses by
+D x Y. The product cap counts predicate decisions, not just instance rows.
+65 affected checks pass after; A2-07 restores the all-graphs cap inside graph
+execution, the six-vertex assertion fails, then exact restoration passes.

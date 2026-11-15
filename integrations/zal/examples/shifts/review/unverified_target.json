@@ -3,7 +3,7 @@
   "source": {
     "kind": "problem-card",
     "path": "../only-zero.json",
-    "sha256": "9fe60ad9ab7e8bf3e874a231d06469304951b6755739cf09e99c76e2339c380a"
+    "sha256": "4ecdc58fa79a6d04255d4644b5c9b53450c450c1dafb1c2e3369339f4b10977b"
   },
   "target": {
     "kind": "problem-card",
@@ -34,7 +34,7 @@
   ],
   "strength": "exact",
   "semantic_bound": {
-    "steps": 4,
-    "reason": "identity needs one visited expression node"
+    "steps": 1,
+    "reason": "unverified_target: maximum 1 visit; every declared map is a single variable lookup"
   }
 }

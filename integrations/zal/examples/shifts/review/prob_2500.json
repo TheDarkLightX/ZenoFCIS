@@ -22,8 +22,8 @@
     ]
   },
   "semantic_bound": {
-    "steps": 100,
-    "reason": "QA predicate uses fewer than 100 visited terms"
+    "steps": 3,
+    "reason": "zero-of-2500: measured maximum 3 expression/graph visits over all 2500 instances x 1 answers; 2026-11-15, Python on Linux x86_64; tools/measure_shift_examples.py"
   },
   "assumptions": []
 }

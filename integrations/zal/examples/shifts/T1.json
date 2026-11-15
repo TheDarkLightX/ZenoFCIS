@@ -3,12 +3,12 @@
   "source": {
     "kind": "problem-card",
     "path": "only-zero.json",
-    "sha256": "9fe60ad9ab7e8bf3e874a231d06469304951b6755739cf09e99c76e2339c380a"
+    "sha256": "4ecdc58fa79a6d04255d4644b5c9b53450c450c1dafb1c2e3369339f4b10977b"
   },
   "target": {
     "kind": "problem-card",
     "path": "zero-or-one.json",
-    "sha256": "32ba0d873335bd056e17ccbe1c2ed22eaa5519566b21cf994abecbb1d05dbb48"
+    "sha256": "b3ad1d768c5ef3974bee03a7bb8bdacb8426124a358f69b0c165dcb50d737e1a"
   },
   "encoder": {
     "schema": "zal/finite-expression/1",
@@ -34,7 +34,7 @@
   ],
   "strength": "exact",
   "semantic_bound": {
-    "steps": 4,
-    "reason": "identity needs one visited expression node"
+    "steps": 1,
+    "reason": "T1: maximum 1 visit; every declared map is a single variable lookup"
   }
 }

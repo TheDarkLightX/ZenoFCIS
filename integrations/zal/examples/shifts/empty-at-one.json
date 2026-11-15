@@ -36,8 +36,8 @@
     ]
   },
   "semantic_bound": {
-    "steps": 100,
-    "reason": "QA predicate uses fewer than 100 visited terms"
+    "steps": 7,
+    "reason": "empty-at-one: measured maximum 7 expression/graph visits over all 2 instances x 2 answers; 2026-11-15, Python on Linux x86_64; tools/measure_shift_examples.py"
   },
   "assumptions": []
 }

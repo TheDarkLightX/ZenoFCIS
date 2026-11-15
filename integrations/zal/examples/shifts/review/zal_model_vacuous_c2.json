@@ -42,7 +42,7 @@
     }
   },
   "semantic_bound": {
-    "steps": 4,
-    "reason": "single variable lookup"
+    "steps": 3,
+    "reason": "zal_model_vacuous_c2: measured 3 visits to division-by-zero; intentional negative control"
   }
 }

@@ -65,6 +65,9 @@ def admit(document):
     answer_type = adt.Ty('ref', (document['answer_type'],))
     need(input_type.args[0] in types.by_name and answer_type.args[0] in types.by_name, 'unknown problem domain type')
     counts = [types.cardinality(t) for t in (input_type, answer_type)]
+    # Each (x, y) is one predicate decision in the relation table. Capping the
+    # product by MAX_CASES bounds the complete answer-universe check, rather
+    # than just its number of input rows. Never truncate Y to fit that cap.
     need(all(type(c) is int and c > 0 for c in counts) and counts[0] * counts[1] <= MAX_CASES,
          'problem D x Y exceeds finite relation case allowance')
     domains = [tuple(canonical(wire_value(types, t, value)) for value in types.values(t, MAX_CASES))

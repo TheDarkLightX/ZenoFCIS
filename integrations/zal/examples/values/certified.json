@@ -3,7 +3,7 @@
   "id": "value",
   "shift": {
     "path": "../shifts/identity.json",
-    "sha256": "72108119e46ab42629b32ee797ca5fcfcb59f0295991e6ebefde248560c4bce0"
+    "sha256": "5e2d49e282d48893ba323e44cae5dbde9ec6e9f6e8276c4ca139d469a75cc0db"
   },
   "preprocess": {
     "name": "construction",

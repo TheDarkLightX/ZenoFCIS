@@ -331,3 +331,36 @@ class StructureReview(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'structure budget'):
             canonical({'x':[0]},max_depth=1)
         self.assertEqual(loads(canonical({'x':[0]},max_nodes=4,max_depth=2)),{'x':[0]})
+
+
+class FixtureLimitReview(unittest.TestCase):
+    def test_six_vertex_subset_is_not_an_all_graph_domain(self):
+        from finite_program import compile_program,evaluate,Work,Fault
+        from zal_notation.reasoning import MAX_CASES
+        p=expr(['even-or-two-odd',['var','x'],['const',6]])
+        document=problem(['eq',['var','y'],p['expression']],input_type='int 0..=1',answer_type='bool')
+        import problem_card
+        self.assertEqual(problem_card.assessment(document,budget_work=BUDGET)['status'],'Found')
+        document['types']['Input']='int 0..=32767'
+        with self.assertRaisesRegex(ValueError,'D x Y'):
+            problem_card.admit(document)
+        # An enormous vertex count consumes b before allocating an enormous graph.
+        p=expr(['edge-connected',['const',0],['const',1 << 100]])
+        with self.assertRaisesRegex(Fault,'semantic-bound'):
+            evaluate(compile_program(p,set()),{},4,Work(10))
+
+    def test_every_shipped_problem_bound_is_its_measured_maximum(self):
+        import problem_card
+        from finite_program import compile_program,evaluate,Work
+        for path in sorted(FIXTURES.glob('*.json')):
+            document=read_json(path)
+            if document['schema']!='zal/problem-card/1':continue
+            with self.subTest(path=path.name):
+                admitted=problem_card.admit(document)
+                maximum=0
+                for x in admitted.inputs:
+                    for y in admitted.universe:
+                        _,used=evaluate(admitted.predicate,{'x':json.loads(x),'y':json.loads(y)},BUDGET,Work(BUDGET))
+                        maximum=max(maximum,used)
+                self.assertEqual(document['semantic_bound']['steps'],maximum)
+                self.assertIn(document['id'],document['semantic_bound']['reason'])

@@ -3,12 +3,12 @@
   "source": {
     "kind": "problem-card",
     "path": "prob_2500.json",
-    "sha256": "d4b831a9671174cddc81ce943deac0d67095e2f169606b71cb644b7d61ac1d97"
+    "sha256": "2c07b7c36192986a44925a5c69213ee4f7d2c8c89a64ce01a2f2d0ea7f5dcaca"
   },
   "target": {
     "kind": "problem-card",
     "path": "prob_2500.json",
-    "sha256": "d4b831a9671174cddc81ce943deac0d67095e2f169606b71cb644b7d61ac1d97"
+    "sha256": "2c07b7c36192986a44925a5c69213ee4f7d2c8c89a64ce01a2f2d0ea7f5dcaca"
   },
   "encoder": {
     "schema": "zal/finite-expression/1",
@@ -34,7 +34,7 @@
   ],
   "strength": "exact",
   "semantic_bound": {
-    "steps": 4,
-    "reason": "identity"
+    "steps": 1,
+    "reason": "shift_2500: maximum 1 visit; every declared map is a single variable lookup"
   }
 }

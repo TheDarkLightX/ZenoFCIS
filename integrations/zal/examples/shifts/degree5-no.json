@@ -3,12 +3,12 @@
   "source": {
     "kind": "problem-card",
     "path": "trails5-two-cases.json",
-    "sha256": "c28f4bc5c29b79a6c869d574bf94b797219d87454d47194346fbfa700632b79c"
+    "sha256": "edfa7faff7bc4dda3bdb8e918405f254873dff69f81e4406806d054888831f77"
   },
   "target": {
     "kind": "problem-card",
     "path": "degree-only5-two-cases.json",
-    "sha256": "38da2ce562872d3aefaf32525d3106f0bc06438e752ed02ae01c1b337c09bd3a"
+    "sha256": "8c3c42eeb8af4864a4b8308f47b212710dd8f10f55b962a199f0eccd08d2ab01"
   },
   "encoder": {
     "schema": "zal/finite-expression/1",
@@ -32,7 +32,7 @@
   ],
   "strength": "sound-for-no",
   "semantic_bound": {
-    "steps": 4,
-    "reason": "identity needs one visited expression node"
+    "steps": 1,
+    "reason": "degree5-no: maximum 1 visit; every declared map is a single variable lookup"
   }
 }

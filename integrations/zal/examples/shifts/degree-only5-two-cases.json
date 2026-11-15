@@ -44,8 +44,8 @@
     ]
   },
   "semantic_bound": {
-    "steps": 15752,
-    "reason": "four starts times sum over ordered prefixes of six edges, with each state and remaining edge charged, plus 100 term/pair visits"
+    "steps": 17,
+    "reason": "degree-only5-two-cases: measured maximum 17 expression/graph visits over all 2 instances x 2 answers; 2026-11-15, Python on Linux x86_64; tools/measure_shift_examples.py"
   },
   "assumptions": []
 }

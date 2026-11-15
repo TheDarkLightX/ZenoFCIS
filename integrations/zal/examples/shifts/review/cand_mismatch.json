@@ -33,7 +33,7 @@
   ],
   "strength": "exact",
   "semantic_bound": {
-    "steps": 4,
-    "reason": "test"
+    "steps": 1,
+    "reason": "cand_mismatch: maximum 1 visit; every declared map is a single variable lookup"
   }
 }

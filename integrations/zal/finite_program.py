@@ -149,19 +149,25 @@ The empty graph has a trail. Isolated vertices do not disconnect its edges.
 
     def graph(op, mask, vertices):
         integer(mask); integer(vertices)
-        if vertices < 0 or vertices * (vertices - 1) // 2 > MAX_CASES.bit_length() - 1:
-            raise Fault('graph-domain-exceeds-finite-profile')
-        pairs = list(itertools.combinations(range(vertices), 2))
-        if not 0 <= mask < (1 << len(pairs)):
+        if vertices < 0:
+            raise Fault('negative-vertex-count')
+        pair_count = vertices * (vertices - 1) // 2
+        if mask < 0 or mask.bit_length() > pair_count:
             raise Fault('graph-mask-outside-domain')
-        edges = []
-        for index, pair in enumerate(pairs):
-            tick()
-            if mask & (1 << index):
-                edges.append(pair)
+        # Do not materialize all pairs or all vertices before ticking. Subset
+        # domains need not enumerate every graph; b and B bound their work.
+        edges, degrees = [], {}
+        index = 0
+        for a in range(vertices):
+            for b in range(a + 1, vertices):
+                tick()
+                if (mask >> index) & 1:
+                    edges.append((a, b))
+                    degrees[a] = degrees.get(a, 0) + 1
+                    degrees[b] = degrees.get(b, 0) + 1
+                index += 1
         if op == 'even-or-two-odd':
-            degrees = [sum(v in edge for edge in edges) for v in range(vertices)]
-            return sum(d % 2 for d in degrees) in (0, 2)
+            return sum(d % 2 for d in degrees.values()) in (0, 2)
         if not edges:
             return True
         if op == 'edge-connected':

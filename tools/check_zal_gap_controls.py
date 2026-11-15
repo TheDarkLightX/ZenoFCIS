@@ -13,6 +13,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('A2-07', 'subset-graphs-use-all-graphs-cap', 'integrations/zal/finite_program.py',
+     "        if vertices < 0:",
+     "        if vertices < 0 or vertices * (vertices - 1) // 2 > MAX_CASES.bit_length() - 1:",
+     'test_shift_review.FixtureLimitReview.test_six_vertex_subset_is_not_an_all_graph_domain'),
     ('A2-06', 'json-output-node-cliff-restored', 'integrations/zal/zal_notation/core.py',
      "MAX_JSON_NODES = MAX_BYTES", "MAX_JSON_NODES = 50000",
      'test_shift_review.StructureReview.test_2500_and_full_profile_result_can_be_serialized'),

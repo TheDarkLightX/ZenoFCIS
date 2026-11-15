@@ -372,3 +372,20 @@ checks the source relation. `checked_parts` records these checks and the number
 of cases for each claim. A requested claim with zero cases is reported vacuous,
 with Unknown when there is no refutation; it never supplies a passing claim.
 All results remain finite checked on the declared domain.
+
+
+Fixture bounds and graph domains
+
+`tools/measure_shift_examples.py --budget-work N --out measurements.json`
+checks all declared predicate pairs and reports the exact maximum expression and
+graph visits for each problem fixture. `--write` updates bounds with measured
+reasons and refreshes matching fixture source pins. T3 and the C2 decoder-bound
+review control deliberately retain their two-step contract; their reason states
+why they fail. Other review fault controls record the measured fault prefix.
+
+The finite problem profile caps D x Y at MAX_CASES because each pair is one
+predicate decision in the complete relation table. For an exhaustive graph
+domain this also bounds the number of edge subsets (at most twelve independent
+edge bits for 4,096 graphs). A small explicitly declared subset has no such edge
+cap: graph evaluation streams pair visits under b and B, without first allocating
+all pairs or vertices. It never truncates a graph or an answer universe.
