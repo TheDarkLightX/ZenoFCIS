@@ -19,7 +19,7 @@ Finite verdicts are finite checked on the declared domain. No owner acceptance.
 | 11 | DONE | Decision/witness forms; 77 affected tests; A2-11 and both SP15 controls caught/restored. |
 | 12 | DONE | SP19 trace checker, CLI/MCP, 93 affected + 43 surface checks; 3 controls caught/restored. |
 | 13 | DONE | Machine-source lenses; 80 focused + 13 final native checks; independent coverage controls caught/restored. |
-| 14 | NOT STARTED | |
+| 14 | DONE | Scoped native replay, cross-workspace imports and pending KB export; 86 checks + 38 final checks, native end-to-end, 3 controls. |
 | 15 | NOT STARTED | |
 | 16 | NOT STARTED | |
 | 17 | NOT STARTED | |
@@ -270,3 +270,36 @@ passes after removing an obsolete inventory entry. A2-13 disables independent
 tree count and orbit count checks: each named constructor-omission/count test
 fails, exact production bytes restore and tests pass. No Haskell/Cargo/Lean build,
 unbounded tree, minimum-orbit result or new legacy port semantics is claimed.
+
+
+## Item 14: ZAL NM2 and NM4
+
+Replaced program hash/refuted-dictionary shortcuts with exact submitted-AST,
+active hard-record scope checks and fresh native replay in an isolated session.
+Original SHA, problem revision, source closure/native binary, checked-i128
+profile, declared domains and exact candidate/sketch scope must match. Replayed
+counterexamples apply to one completion; complete-space certificates apply to
+one exact sketch. Inconclusive, refused or changed replay falls through. A fresh
+session never overwrites the existing incumbent. Reports include all considered
+records, replay details, scope match, exclusions and budget-stop non-authority.
+Invariant/rule display reuse requires current scope plus a fresh native verdict.
+Cross-workspace imports verify their original transcript/journal snapshot on
+reuse. Source drift invalidates imported provenance. No arbitrary proposed table
+is admitted. KB export writes a native descriptor and SHA-pinned Layer state;
+shared field names match the skill. Hard artifacts remain pending outputs with
+no certified facts and no pruning permission. The native ZAL certifier adapters
+are outside this Python-only item. Soft/reopened advice still only orders recall.
+
+Before: 56/57 pass; the failure is the simulation addition missing from the old
+MCP prefix assertion. Added 29 checks then fixed two test expectations (fresh
+judging replaces unsafe hash reuse; native KB needs its descriptor). All 86 pass.
+Added import/proposer and exporter-path controls; final 38 checks pass, including
+numeric-reader inventory and fresh pinned native import/replay/KB loading.
+The pinned full workspace checker passes, reparsing 222 statements; its MCP
+ordering assertion was updated for the actual simulation-tool insertion.
+A2-14 wrong replay verdict, soft-record scope labeling and authority-granting
+export mutations fail their named tests, restore byte for byte and pass. No
+native work saving is claimed: this release requires a full native replay.
+N1-N4 and bounded T1-T5 gates cover soft, budget, changed scope, exact family,
+unknown replay/incumbent retention and measurement non-authority. Scope remains
+finite checked on the declared domain.

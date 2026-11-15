@@ -106,16 +106,19 @@ def context(state):
             'semantics': {'checker_identity': {'python_sha256': _PROCESS_IDENTITY, 'native_sha256': binary},
                           'profile': state['profile'],
                           'bounds': {'input_ranges': subject.get('ranges', []),
-                                     'output_domains': subject.get('output_domains', [])}},
+                                     'output_domains': subject.get('output_domains', []),
+                                     'original_sha256':subject.get('original_sha256'),
+                                     'native_profile':'checked-i128-v1'}},
             'candidate_scope': {'language': state['profile'], 'scope_sha256': digest(subject)}}
 
 
 def applicability(record, current):
     """NM1 metadata only. Even a matching hard record requires NM2 replay."""
     reason = None
-    if record['problem'] != current['problem']: reason = 'problem-version'
-    elif record['candidate_scope'] != current['candidate_scope']: reason = 'candidate-scope'
-    elif record['semantics'] != current['semantics']: reason = 'semantics-or-bound'
+    if record.get('_origin_issue'): reason = record['_origin_issue']
+    elif canonical(record['problem']) != canonical(current['problem']): reason = 'problem-version'
+    elif canonical(record['candidate_scope']) != canonical(current['candidate_scope']): reason = 'candidate-scope'
+    elif canonical(record['semantics']) != canonical(current['semantics']): reason = 'semantics-or-bound'
     elif record['evidence']['budget_stop']: reason = 'budget-stop'
     elif record['kind'] == 'soft': reason = 'soft-never-prunes'
     elif record['kind'] == 'failure': reason = 'failure-never-prunes'
@@ -140,6 +143,7 @@ def from_event(state, event):
     payload = None
     kind, witness, certificate = None, None, None
     detail = event.get('detail') or {}
+    if set(detail) in ({'negative_precheck'},{'negative_import'}): return None  # audit metadata is not a judge verdict
     budget_stop = _nested_budget_stop(detail) or _nested_budget_stop(act.get('text', ''))
     if act['kind'] == 'soft' and event['author'] in {'model', 'owner'}:
         payload = soft_payload(json.loads(act['payload']))
@@ -307,7 +311,7 @@ def additions(workspace, state):
     return entries
 
 
-def records(workspace, state, *, kind=None, active=False):
+def records(workspace, state, *, kind=None, active=False, _include_imports=True):
     need(kind is None or kind in KINDS, 'unknown kind')
     pending = additions(workspace, state)
     # A read can recover the view after a workspace commit whose append was
@@ -315,7 +319,9 @@ def records(workspace, state, *, kind=None, active=False):
     rows = journal(workspace).read() + pending
     current = context(state)
     result = []
-    for record in view(rows):
+    available = view(rows)
+    if _include_imports: available.extend(imported_records(workspace, state))
+    for record in available:
         applied = applicability(record, current)
         if applied['reason'] == 'problem-version' and record['kind'] in {'counterexample', 'impossibility'}: record['status'] = 'superseded'
         record['application'] = applied
@@ -488,3 +494,196 @@ def pending_packet(workspace, state):
             'record': record['id'], 'attempted': record['attempted'], 'failure_reason': record['failure_reason'],
             'assumptions': record['assumptions'], 'alternative_representation': record['alternative_representation']}))
     return '\n'.join(lines) + '\n'
+
+
+def request_acts(state,record):
+    if '_imported_request_acts' in record:return deepcopy(record['_imported_request_acts'])
+    reply=record['evidence']['reply']
+    requests=[e for e in state['events'] if e['seq']==reply.get('reply_to')]
+    if not requests:return []
+    request=requests[0];acts=[request['act']]
+    if request['act']['kind'] in {'program','family'}:
+        for event in reversed([e for e in state['events'] if e['seq']<request['seq']]):
+            if event['author']!=request['author'] or event['act']['id']!=request['act']['id'] or event['act']['kind']!=request['act']['kind']:break
+            acts.insert(0,event['act'])
+    return acts
+
+
+def candidate_body(acts):
+    # IDs label proposals, not their executable expressions. Every other field
+    # remains exact, including holes, output slots and literal encodings.
+    return canonical([{k:v for k,v in act.items() if k!='id'} for act in acts])
+
+
+def native_replay(workspace,state,path,sketch):
+    """Full native replay in a fresh session; no Python expression judge.
+
+    The release has no independent ZAL witness/certificate replay door. Replaying
+    its original finite check is conservative, and makes no efficiency claim.
+    The fresh native attempt and all command results are retained in the audit.
+    """
+    import tempfile
+    import loop_doors as doors
+    original=workspace.data/state.get('original_program','original.zcve')
+    actual=hashlib.sha256(original.read_bytes()).hexdigest()
+    need(actual==state['subject'].get('original_sha256'),'original program digest changed before negative replay')
+    with tempfile.TemporaryDirectory(prefix='negative-replay-',dir=workspace.data) as tmp:
+        session=Path(tmp)/'session';cli=workspace.cli(state)
+        opened=doors.open_session(cli,original,session)
+        need(opened.get('detail',{}).get('request',{}).get('original',{}).get('sha256')==actual,
+             'replay session original digest mismatch')
+        code,report=(doors.sketch if sketch else doors.candidate)(cli,session,path)
+        return code,report,{'tool':'zeno-fcis','original_sha256':actual,
+                            'candidate_document_sha256':hashlib.sha256(Path(path).read_bytes()).hexdigest(),
+                            'fresh_session':True,'native_attempts':1,
+                            'commands':[['loop','open','--profile','checked-i128-v1'],
+                                        ['loop','sketch' if sketch else 'candidate']],
+                            'exit':code,'report':deepcopy(report)}
+
+
+def replay_matches(record,code,report,sketch):
+    if code!=1:return False
+    if _nested_budget_stop((report.get('detail') or {}).get('outcome')):return False
+    detail=report.get('detail') or {};door=detail.get('door') or {}
+    if type(door) is not dict or not door:return False
+    if type(detail.get('accounting')) is dict and detail['accounting'].get('complete') is not True:return False
+    if sketch:
+        if record['kind']!='impossibility' or door.get('status')!='unrealizable':return False
+        expected=record['evidence'].get('certificate')
+        return type(expected) is dict and canonical(door)==canonical(expected)
+    outcome=(detail.get('outcome') or {})
+    witness=outcome.get('witness')
+    if record['kind']!='counterexample' or outcome.get('outcome')!='different' or type(witness) is not dict:return False
+    observations=witness.get('observations')
+    return (type(observations) is dict and set(observations)=={'original','candidate'}
+            and canonical(observations['original'])!=canonical(observations['candidate'])
+            and canonical(witness)==canonical(record['evidence'].get('witness')))
+
+
+def precheck(workspace,state,acts,path,sketch):
+    """Only a same-scope, exact candidate/family with fresh native evidence prunes.
+
+    One counterexample never excludes a sketch. Neither meaning hashes nor the
+    legacy refuted dictionary are authority. A replay failure falls through.
+    """
+    current=context(state);body=candidate_body([act.data() for act in acts])
+    audit={'pruned_by_hard':[],'not_applied':[],'replays':[],'budget_stops_never_prune':True,
+           'scope':'finite checked on the declared domain; exact submitted candidate or sketch only'}
+    records_=records(workspace,state)['records'];chosen=None
+    for record in records_:
+        applied=applicability(record,current);reason=applied['reason']
+        if chosen is not None:reason='earlier-hard-replay-suffices'
+        elif record['status']!='active':reason='record-not-active'
+        elif reason=='hard-record-requires-replay':
+            if sketch and record['kind']!='impossibility':reason='counterexample-is-not-a-family-certificate'
+            elif not sketch and record['kind']!='counterexample':reason='certificate-is-not-for-this-candidate-kind'
+            elif candidate_body(request_acts(state,record))!=body:reason='different-exact-candidate'
+            else:
+                try:
+                    code,report,replay=native_replay(workspace,state,path,sketch)
+                    audit['replays'].append({'record':record['id'],**replay})
+                    if replay_matches(record,code,report,sketch):
+                        chosen=(code,report)
+                        audit['pruned_by_hard'].append({'record':record['id'],'scope_match':True,
+                                                       'candidate_scope':deepcopy(record['candidate_scope']),
+                                                       'exact_candidate_sha256':digest([a.data() for a in acts]),
+                                                       'replay_sha256':digest(replay),'kind':record['kind']})
+                        continue
+                    reason='replay-inconclusive-or-different'
+                except (Refusal,OSError,ValueError,KeyError,TypeError) as error:
+                    reason='replay-refused: '+str(error)
+        audit['not_applied'].append({'record':record['id'],'reason':reason,'prune':False})
+    return audit,chosen
+
+
+def export_kb(workspace,state):
+    """ZAL hard artifacts in the native KB Layer/2 transport, pending adapter replay.
+
+    The 2.7.0 native certifier supports program-equivalence facts, not these ZAL
+    records. Never invent CertifiedFact run budgets or promote by serialization.
+    The release adapter is outside the Python lane; all outputs remain pending.
+    """
+    outputs={};not_exported=[]
+    for record in records(workspace,state,_include_imports=False)['records']:
+        if record['kind'] not in {'counterexample','impossibility'} or record['evidence']['budget_stop']:
+            not_exported.append({'record':record['id'],'reason':'not-a-hard-negative'});continue
+        key=digest(record)
+        outputs[key]={'schema':'zal/kb-negative-artifact/1','status':'pending','source_kind':record['kind'],
+                      'record':{k:deepcopy(v) for k,v in record.items() if k not in {'application'}},
+                      'shared_fields':export_nm(record),'source_workspace':{'path':str(workspace.path),
+                          'sha256':hashlib.sha256(workspace.path.read_bytes()).hexdigest()},
+                      'replay_required':True,'prune':False,
+                      'reason':'native KB adapter replay required; export grants no authority'}
+    # These exact fields are knowledge_store::Layer (zeno-fcis/kb-state/2).
+    layer={'schema':'zeno-fcis/kb-state/2','generation':0,'curation_work':0,'candidates':[],
+           'assessments':{},'outputs':outputs,'isa':[],'history':[],'legacy':None,'episodes':{},'facts':{}}
+    return {'schema':'zal/kb-negative-export/1','layer':layer,'not_exported':not_exported,
+            'exported':len(outputs),'budget_stops_never_prune':True,'authority':'none'}
+
+
+def write_kb(exported, destination):
+    """Create an ordinary, new directory with a native KB descriptor and state."""
+    destination=Path(destination).absolute()
+    need(not any(p.is_symlink() for p in (destination,*destination.parents)), 'KB export path contains symbolic link')
+    need(not destination.exists(), 'KB export destination already exists')
+    data=canonical(exported['layer']).encode('ascii')
+    maximum,_=limits();need(len(data)<=maximum,'KB export exceeds workspace byte profile')
+    destination.mkdir(mode=0o700)
+    state=destination/'state.json';state.write_bytes(data)
+    descriptor={'schema':'zeno-fcis/kb-layer/2','state':{'path':'state.json','sha256':hashlib.sha256(data).hexdigest()}}
+    path=destination/'layer.json';path.write_text(canonical(descriptor),encoding='ascii')
+    return {'descriptor':str(path),'state':str(state),'state_sha256':descriptor['state']['sha256'],'authority':'none'}
+
+
+def source_workspace(path):
+    """Read-only import preparation, preserving the workspace/journal profiles."""
+    from loop_workspace import LoopWorkspace
+    path=Path(path).absolute();maximum,_=limits()
+    need(path.is_file() and not any(p.is_symlink() for p in (path,*path.parents)),'ordinary import workspace required')
+    need(path.stat().st_size<=maximum,'import exceeds workspace byte profile')
+    raw=path.read_bytes();need(len(raw)<=maximum,'import exceeds workspace byte profile')
+    workspace=LoopWorkspace(path);state=workspace.load()
+    need(path.read_bytes()==raw,'import workspace changed while reading')
+    return workspace,state,hashlib.sha256(raw).hexdigest()
+
+
+def imported_records(workspace,state):
+    result=[]
+    for entry in state.get('imported_negatives',[]):
+        record=deepcopy(entry['record'])
+        try:
+            origin,original,version=source_workspace(entry['origin']['path'])
+            need(version==entry['origin']['sha256'],'import-source-version-changed')
+            current=next((r for r in records(origin,original,_include_imports=False)['records'] if r['id']==record['id']),None)
+            need(current is not None,'import-record-missing')
+            clean={k:v for k,v in current.items() if k!='application'}
+            need(canonical(clean)==canonical(record),'import-record-differs-from-source')
+            need(canonical(request_acts(original,current))==canonical(entry['request_acts']),'import-request-differs-from-source')
+        except (Refusal,OSError,ValueError,KeyError,TypeError) as error:
+            record['_origin_issue']='import-provenance: '+str(error)
+        record['_imported_request_acts']=deepcopy(entry['request_acts'])
+        result.append(record)
+    return result
+
+
+def import_from_workspace(workspace,state,path):
+    origin,original,version=source_workspace(path)
+    need(origin.path!=workspace.path,'cannot import a workspace into itself')
+    current=context(state);entries=state.setdefault('imported_negatives',[])
+    known={e['record']['id'] for e in entries};_,maximum=limits()
+    report={'imported':[],'not_applied':[],'pruned_by_hard':[],'budget_stops_never_prune':True,
+            'authority':'none','scope':'retrieval only; every reuse requires fresh native replay'}
+    for record in records(origin,original,_include_imports=False)['records']:
+        if record['kind'] not in {'counterexample','impossibility'} or record['evidence']['budget_stop']:
+            report['not_applied'].append({'record':record['id'],'reason':'not-a-hard-negative'});continue
+        if record['id'] in known:
+            report['not_applied'].append({'record':record['id'],'reason':'already-imported'});continue
+        need(len(entries)<maximum,'imports exceed workspace event profile')
+        clean={k:deepcopy(v) for k,v in record.items() if k!='application'}
+        entries.append({'record':clean,'request_acts':request_acts(original,record),
+                        'origin':{'path':str(origin.path),'sha256':version}})
+        known.add(record['id']);report['imported'].append(record['id'])
+        applied=applicability(record,current)
+        if applied['reason']!='hard-record-requires-replay':
+            report['not_applied'].append({'record':record['id'],'reason':applied['reason']})
+    return report

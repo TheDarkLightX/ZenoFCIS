@@ -13,6 +13,15 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('A2-14', 'hard-replay-verdict-ignored', 'integrations/zal/negative_memory.py',
+     'if replay_matches(record,code,report,sketch):', 'if True:',
+     'test_negative_pruning.PruningTests.test_T1_missing_provenance_and_T3_refused_or_changed_replay_never_prune'),
+    ('A2-14', 'soft-record-scope-label-wrong', 'integrations/zal/negative_memory.py',
+     "reason = 'soft-never-prunes'", "reason = 'hard-record-requires-replay'",
+     'test_negative_pruning.PruningTests.test_N1_soft_and_N3_budget_records_do_not_even_start_replay'),
+    ('A2-14', 'export-grants-pruning-authority', 'integrations/zal/negative_memory.py',
+     "'replay_required':True,'prune':False", "'replay_required':True,'prune':True",
+     'test_negative_pruning.PruningTests.test_kb_export_has_shared_fields_pending_artifacts_and_no_certified_facts'),
     ('A2-13', 'tree-independent-count-omitted', 'integrations/zal/machine_lenses.py',
      "need(type(view['expected_paths']) is int and view['expected_paths']==expected and len(nodes)==expected,'execution-tree path count mismatch')",
      "need(True,'execution-tree path count mismatch')",

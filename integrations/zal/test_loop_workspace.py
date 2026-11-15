@@ -267,9 +267,10 @@ class LoopWorkspaceTests(unittest.TestCase):
         document = json.loads(Path(self.fake.calls[0][1]).read_text())
         self.assertEqual(document["schema"], "zeno-fcis/loop-expressions/1")
         self.assertEqual(document["outputs"][1:], ["keep", "keep"])
+        self.fake.reports.append(REFUTED)
         again = self.submit(f"program p1 out0 = {wrong};\n")
-        self.assertIn("already refuted", again[-1]["english"])
-        self.assertEqual(len(self.fake.calls), 1, "a refuted proposal is answered from memory")
+        self.assertIn("refuted", again[1]["english"].lower())
+        self.assertEqual(len(self.fake.calls), 2, "an unpinned mock failure is judged again")
 
     def test_a_refuted_program_written_another_way_is_answered_from_memory(self):
         wrong = "authorized ? action - (value == (action == Inc ? 7 : 0) ? 149 : 147) : 0"
@@ -279,17 +280,15 @@ class LoopWorkspaceTests(unittest.TestCase):
         self.fake.reports.append(REFUTED)
         first = self.submit(f"program p1 out0 = {wrong};\n")
         self.assertEqual(first[1]["act"]["kind"], "refuted")
+        self.fake.reports.append(REFUTED)
         again = self.submit(f"program p2 out0 = {respelled};\n")
-        self.assertEqual([e["act"]["kind"] for e in again], ["program", "same"])
-        self.assertEqual(again[1]["symbolic"], "same p2 as p1: 36 inputs, event 1, refuted;")
-        self.assertEqual(again[1]["english"],
-                         "Same p2: it means exactly what p1 means on all 36 inputs, judged refuted at event 1.")
-        self.assertEqual(len(self.fake.calls), 1, "a repeat in other words spends no attempt")
+        self.assertIn('refuted', [e['act']['kind'] for e in again])
+        self.assertEqual(len(self.fake.calls), 2, "a meaning hash alone never prunes")
         # a program with another meaning is judged as usual
         other = wrong.replace("? 7 :", "? 6 :")
         self.fake.reports.append(REFUTED)
         self.assertEqual(self.submit(f"program p3 out0 = {other};\n")[1]["act"]["kind"], "refuted")
-        self.assertEqual(len(self.fake.calls), 2)
+        self.assertEqual(len(self.fake.calls), 3)
 
     def test_correct_programs_are_never_answered_from_memory(self):
         right = "authorized ? action - (value == (action == Inc ? 8 : 0) ? 149 : 147) : 0"
@@ -722,7 +721,7 @@ class LoopMcpTools(unittest.TestCase):
                                         "zal_capture_translate", "zal_capture_legend"])
         self.assertTrue(all(name.startswith(("zal_why_not", "zal_what_if", "zal_narrate", "zal_guide",
                                             "zal_ladder_", "zal_ontology_", "zal_arithmetic_",
-                                            "zal_relation_", "zal_lens_", "zal_finite_", "zal_shift_", "zal_loop_negatives", "zal_loop_reopened", "zal_problem_"))
+                                            "zal_simulate_", "zal_relation_", "zal_lens_", "zal_finite_", "zal_shift_", "zal_loop_negatives", "zal_loop_reopened", "zal_problem_"))
                             for name in names[17:]), names[17:])
         for tool in mcp.TOOLS:
             self.assertFalse(any(word in tool["name"] for word in ("answer", "say", "accept")), tool["name"])

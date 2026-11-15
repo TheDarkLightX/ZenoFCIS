@@ -557,22 +557,23 @@ class LoopWorkspace:
         outputs = self._outputs(ctx, acts)
         texts = [Z.print_symbolic(n) for n in outputs]
         key = Z.digest({"program": texts})
-        if key in state["refuted"]:
-            self._fact(state, ctx, pid, f"already refuted at event {state['refuted'][key]}; nothing new to judge", seq)
-            return
         subject = state["subject"]
         sketch = any(Z.holes_of(n) for n in outputs)
         path = self._document(state, f"{'sketch' if sketch else 'program'}-{pid}",
                               doors.document(vocabulary(subject), texts, subject["parameters"]))
-        meaning = None if sketch else self._meaning(state, path)
-        earlier = state.setdefault("meanings", {}).get(meaning) if meaning else None
-        if earlier is not None:
-            # It means exactly what an earlier program meant: answered from
-            # memory, naming that program and its verdict; no attempt spent.
-            self._reply(state, ctx, "same", pid, seq, {"meaning": meaning, "earlier": earlier},
-                        **{"as": earlier["id"]}, count=_tuples(subject), over="inputs", event=earlier["seq"],
-                        verdict=earlier["verdict"])
+        import negative_memory as NM
+        audit, replay = NM.precheck(self, state, acts, path, sketch)
+        if replay is not None:
+            code, report = replay
+            detail = report['detail']; door = detail['door']
+            outcome = (detail.get('outcome') or {}).get('outcome')
+            if sketch: self._sketch_reply(state, ctx, pid, key, door, detail, outcome, seq)
+            else: self._expressions_reply(state, ctx, pid, key, door, detail, outcome, seq)
+            self._negative_audit(state, ctx, pid, seq, audit)
+            # A fresh replay session's original is never a replacement for the
+            # workspace's already checked incumbent.
             return
+        meaning = None if sketch else self._meaning(state, path)
         session = self.data / state["session"]
         code, report = (doors.sketch if sketch else doors.candidate)(self.cli(state), session, path)
         detail = report.get("detail", {})
@@ -581,6 +582,7 @@ class LoopWorkspace:
             self._fact(state, ctx, pid, f"{report.get('status', 'refused')}: "
                        f"{detail.get('reason') or detail.get('stop_reason') or 'the session refused the attempt'}",
                        seq, {"report": report})
+            self._negative_audit(state, ctx, pid, seq, audit)
             return
         outcome = (detail.get("outcome") or {}).get("outcome")
         if sketch:
@@ -591,6 +593,23 @@ class LoopWorkspace:
                 state["meanings"].setdefault(meaning, {"id": pid, "seq": seq, "door": "program",
                                                        "verdict": "refuted"})
         self._refresh_incumbent(state, detail)
+        self._negative_audit(state, ctx, pid, seq, audit)
+
+    def _negative_audit(self, state, ctx, pid, seq, audit):
+        if audit['pruned_by_hard'] or audit['not_applied']:
+            self._fact(state, ctx, pid, 'negative-memory: precheck-refuted by a scoped hard replay' if audit['pruned_by_hard']
+                       else 'negative-memory: records not applied; candidate judged normally', seq,
+                       {'negative_precheck': audit})
+
+    def import_negatives(self, source):
+        """Import scoped records, never an unchecked pruning decision."""
+        import negative_memory as NM
+        with self.locked():
+            state=self.load();report=NM.import_from_workspace(self,state,source)
+            self._fact(state,Z.Context(state['subject']),'negative_import','negative-memory: imported records require replay',
+                       None,{'negative_import':report})
+            self.save(state)
+            return report
 
     def _meaning(self, state: dict, path: Path) -> str | None:
         """The program's meaning key (its observation on every declared input, by the ZenoFCIS evaluator), or
@@ -794,9 +813,12 @@ class LoopWorkspace:
             return None
         return self._document(state, "answers", {"schema": "zeno-fcis/loop-answers/1", "answers": answers})
 
-    def _remembered(self, state, ctx, id_: str, meaning: str | None, seq: int, count: int, over: str) -> bool:
+    def _remembered(self, state, ctx, id_: str, meaning: str | None, seq: int, count: int, over: str, fresh_verdict: str) -> bool:
         earlier = state.setdefault("meanings", {}).get(meaning) if meaning else None
-        if earlier is None:
+        # Presentation reuse only: both callers have already run the native
+        # judge. A same-row hash never supplies a stale or stronger verdict.
+        import negative_memory as NM
+        if earlier is None or earlier.get('negative_context') != NM.context(state) or earlier['verdict'] != fresh_verdict:
             return False
         self._reply(state, ctx, "same", id_, seq, {"meaning": meaning, "earlier": earlier}, **{"as": earlier["id"]},
                     count=count, over=over, event=earlier["seq"], verdict=earlier["verdict"])
@@ -804,8 +826,9 @@ class LoopWorkspace:
 
     def _remember(self, state: dict, meaning: str | None, id_: str, seq: int, door: str, verdict: str) -> None:
         if meaning:
+            import negative_memory as NM
             state.setdefault("meanings", {}).setdefault(meaning, {"id": id_, "seq": seq, "door": door,
-                                                                  "verdict": verdict})
+                                                                  "verdict": verdict, "negative_context": NM.context(state)})
 
     def _law(self, state, ctx, acts: list, seq: int) -> None:
         a = acts[0]
@@ -882,7 +905,7 @@ class LoopWorkspace:
         v = verdicts[0]
         # The admitted states alone do not decide induction: the key binds the subject's revision and policy.
         meaning = f"invariant:{self._subject_key(state, v['holds_sha256'])}" if v.get("holds_sha256") else None
-        if self._remembered(state, ctx, a.id, meaning, seq, v["states"]["declared"], "states"):
+        if self._remembered(state, ctx, a.id, meaning, seq, v["states"]["declared"], "states", v["verdict"]):
             return
         verdict = v["verdict"]
         feedback = {"verdict": verdict, "formula": formula,
@@ -1143,7 +1166,7 @@ class LoopWorkspace:
             return
         verdict = judged["verdict"]
         meaning = f"rule:{self._subject_key(state, judged['meaning'])}" if judged.get("meaning") else None
-        if self._remembered(state, ctx, a.id, meaning, seq, judged.get("domain", 0), "inputs"):
+        if self._remembered(state, ctx, a.id, meaning, seq, judged.get("domain", 0), "inputs", verdict):
             earlier = state["meanings"][meaning]
             state.setdefault("rules", {})[a.id] = {"verdict": earlier["verdict"], "same_as": earlier["id"]}
             return
@@ -1568,6 +1591,7 @@ def terminal(argv: list) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     init = sub.add_parser("init", help="create a workspace for a contract or a family")
     init.add_argument("--contract", type=Path)
+    init.add_argument("--import-negatives", type=Path, help="read hard records from an earlier loop workspace; reuse requires native replay")
     init.add_argument("--family")
     init.add_argument("--specification", type=Path)
     for flag in ("max-work", "max-domain", "max-meanings", "max-cells", "max-conflict-subsets"):
@@ -1586,7 +1610,8 @@ def terminal(argv: list) -> int:
     negatives = sub.add_parser("negatives", help="read scoped negative records; no pruning")
     negatives.add_argument("--kind", choices=["soft", "failure", "counterexample", "impossibility"])
     negatives.add_argument("--active", action="store_true")
-    negatives.add_argument("--export", choices=["nm"])
+    negatives.add_argument("--export", choices=["nm", "kb"])
+    negatives.add_argument("--out", type=Path, help="new directory for the KB descriptor and state")
     reopen = sub.add_parser("reopen", help="recall a soft idea after a typed event; never accepts a law")
     reopen.add_argument("--event", required=True, choices=sorted(__import__('negative_memory').TRIGGERS))
     reopen.add_argument("--detail", default="{}", help="JSON object with event details")
@@ -1599,8 +1624,8 @@ def terminal(argv: list) -> int:
     try:
         if options.command == "init":
             if options.learn is not None:
-                if options.contract or options.family or options.specification:
-                    raise Refusal("--learn cannot be combined with --contract, --family or --specification")
+                if options.contract or options.family or options.specification or options.import_negatives:
+                    raise Refusal("--learn cannot be combined with --contract, --family, --specification or --import-negatives")
                 if any(getattr(options, key) is not None for key in ("max_work", "max_domain", "max_meanings", "max_cells", "max_conflict_subsets")):
                     raise Refusal("version-space budgets need --specification")
                 view = workspace.init_learn(options.learn)
@@ -1615,15 +1640,23 @@ def terminal(argv: list) -> int:
                 raise Refusal("version-space budgets need --specification")
             view = workspace.init(contract=options.contract, family=options.family,
                                   specification=options.specification, version_limits=limits)
+            imported = workspace.import_negatives(options.import_negatives) if options.import_negatives else None
             print(json.dumps({"status": "initialized", "subject": view["subject"], "incumbent": view["incumbent"],
+                              **({"negative_import": imported} if imported is not None else {}),
                               "authority": "none"}, indent=1))
         elif options.command == "reopen":
             import negative_memory as NM
             print(json.dumps(NM.reopen(workspace, options.event, json.loads(options.detail, **json_numbers.hooks(json_numbers.raising(Refusal, "reopen detail: "))))))
         elif options.command == "negatives":
             import negative_memory as NM
+            if options.out and options.export != 'kb': raise Refusal('--out needs --export kb')
+            if options.export == 'kb' and (options.kind or options.active): raise Refusal('KB export exports all hard records; filters are for retrieval')
+            if options.export == 'kb' and options.out:
+                print(json.dumps(NM.write_kb(NM.export_kb(workspace,workspace.load()),options.out)))
+                return 0
             result = NM.records(workspace, workspace.load(), kind=options.kind, active=options.active)
-            print(json.dumps([NM.export_nm(r) for r in result['records']] if options.export else result))
+            print(json.dumps(NM.export_kb(workspace, workspace.load()) if options.export == 'kb' else
+                             [NM.export_nm(r) for r in result['records']] if options.export == 'nm' else result))
         elif options.command == "show":
             if options.packet:
                 print(workspace.packet(english=not options.symbolic), end="")

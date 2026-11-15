@@ -4,7 +4,7 @@ It builds nothing: give the CLI (``--cli`` or ``ZENO_FCIS_CLI``, else the debug 
 In a scratch directory it:
 
 * opens a workspace on one bounded-counter instance and submits, as the model, a wrong program, the
-  same wrong program written another way (answered from memory by meaning), a sketch that completes, a
+  same wrong program written another way (judged again without hash-based pruning), a sketch that completes, a
   sketch with no completion and a question for the owner;
 * answers the question through the owner's terminal (``terminal.py loop answer``) and states a rule
   (``terminal.py loop say``);
@@ -96,13 +96,13 @@ def core_workspace(work: Path, cli: Path, env: dict, report: dict) -> dict:
     kinds = [e["act"]["kind"] for e in events]
     expect(kinds[:5] == ["program", "refuted", "region", "fact", "site"], f"refuted program replies: {kinds}")
     expect(any("checked repair" in e["english"] for e in events), "the wrong program has a checked repair")
-    # the same wrong program, written another way, is answered from memory by meaning
+    # Different exact syntax must be judged again; a meaning hash cannot prune.
     attempts = len(workspace.load()["events"])
     events = workspace.submit(head + f"\nauthor model;\nprogram p1b out0 = {WRONG_RESPELLED};\n", "model")
     kinds = [e["act"]["kind"] for e in events]
-    expect(kinds == ["program", "same"] and events[1]["symbolic"].startswith("same p1b as p1: 36 inputs"),
-           f"a respelled refuted program is answered from memory: {[e['symbolic'] for e in events]}")
-    expect(len(workspace.load()["events"]) == attempts + 2, "the respelling adds only its program and the reply")
+    expect("refuted" in kinds and "same" not in kinds,
+           f"a respelled refuted program is judged again: {[e['symbolic'] for e in events]}")
+    expect(len(workspace.load()["events"]) > attempts + 2, "the respelling retains judge evidence and scope audit")
     events = workspace.submit(head + f"\nauthor model;\nprogram p2 out0 = {SKETCH};\n"
                               "program p3 out0 = authorized ? action - 149 : ?c;\n"
                               "ask k1 at value = 3, action = Inc, authorized = false: reject not_authorized | "
@@ -163,7 +163,7 @@ def mcp_session(path: Path, head: str, env: dict, report: dict) -> None:
                           "zal_arithmetic_replay"],
            f"explanation, ladder, ontology and arithmetic handoff tools follow the capture tools: {names}")
     from finite_routes import tool_definitions
-    expect(names[35:] == ['zal_loop_negatives', 'zal_loop_reopened'] + [d['name'] for d in tool_definitions()] + ['zal_shift_check', 'zal_problem_check'],
+    expect(names[35:] == ['zal_loop_negatives', 'zal_loop_reopened', 'zal_simulate_check'] + [d['name'] for d in tool_definitions()] + ['zal_shift_check', 'zal_problem_check'],
            'finite API and shift tools follow existing tools')
     expect(not any(w in n for n in names for w in ("answer", "say", "accept")), f"no answer or say tool: {names}")
     expect(replies[3]["result"]["isError"] and "cannot answer" in replies[3]["result"]["content"][0]["text"],
