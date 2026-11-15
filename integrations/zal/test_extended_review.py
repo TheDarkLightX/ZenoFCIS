@@ -141,8 +141,11 @@ class ExtendedReviewTests(unittest.TestCase):
             request[endpoint]['path'] = target.name
         store = self.store(json.dumps(request),base=self.root); client = ReviewClient(store)
         result,_ = self.displayed(client,'show')
+        original_source=(self.root/'source.json').read_bytes()
         (self.root/'source.json').write_text('{}')
-        with self.assertRaisesRegex(ValueError,'digest mismatch'): client.execute('accept-current')
+        with self.assertRaisesRegex(ValueError,'source: problem-card schema header mismatch'): client.execute('accept-current')
+        (self.root/'source.json').write_bytes(original_source+b' ')
+        with self.assertRaisesRegex(ValueError,'source: statement source digest mismatch'): client.execute('accept-current')
         self.assertEqual(store.load().agreement,'seed-example')
         # A display token from another card is not a display of this card.
         session = Session(Document.parse((HERE/'examples/order2.zal').read_text()))

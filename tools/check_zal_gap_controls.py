@@ -13,6 +13,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('A2-03', 'source-schema-header-not-checked', 'integrations/zal/shift_check.py',
+     "need(type(document) is dict and document.get('schema') == problem_card.PROFILE,",
+     "need(type(document) is dict,",
+     'test_extended_review.ExtendedReviewTests.test_rendering_card_tamper_or_changed_endpoint_blocks_acceptance'),
     ('A2-14', 'inactive-label-hides-version-mismatch', 'integrations/zal/negative_memory.py',
      "elif record['status']!='active' and reason=='hard-record-requires-replay':reason='record-not-active'",
      "elif record['status']!='active':reason='record-not-active'",

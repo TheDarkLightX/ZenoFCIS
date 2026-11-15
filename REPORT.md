@@ -462,3 +462,21 @@ starts replay or prunes. All 89 negative-memory/workspace checks pass, including
 pinned native import/replay and KB descriptor loading. All four A2-14 controls
 fail their named assertions, restore exact bytes and pass. Pruning and incumbent
 semantics are unchanged by this diagnostic correction.
+
+
+## Final admission QA and scoped pin checks
+
+Updated the stale review assertion to require the named source schema-header
+refusal for `{}` and a separate named source digest refusal for a still-valid
+JSON statement with changed bytes. Acceptance remains blocked in both cases.
+All 28 affected review/admission/identity/category-pin/handoff-pin checks pass.
+Both A2-03 controls (source header omitted, target admission omitted) fail their
+named assertions, restore exact bytes and pass.
+
+A wider 47-test pin-producer invocation passes 45 and exposes two unrelated
+ArithmeticProofSources failures from ten stale Verus arithmetic source pins.
+The five referenced Rust/Cargo files and both proof-pin manifests are byte-identical
+to supplied base 01b19b58 (`final-preexisting-proof-pin-diff.log`, exit 0).
+They are not changed or qualified by this Python ZAL lane. The required category
+capsule and 55-file arithmetic handoff inventories are current, and the offline
+handoff qualification remains checked-requested-lanes with native/formal open.
