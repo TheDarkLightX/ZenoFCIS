@@ -206,7 +206,7 @@ def _step_predicates(formula):
                 yield from _step_predicates(arg)
 
 
-def check_automorphism(model, name, permutation):
+def check_automorphism(model, name, permutation, work=None):
     initial = model.initial, model.initial_values()
     if configuration(model, permutation, *initial) != initial:
         refuse(name, "automorphism", "initial configuration is moved")
@@ -214,6 +214,7 @@ def check_automorphism(model, name, permutation):
     normal["default"] = []
     transported = {rule: [] for rule in normal}
     for state, values, event, context in model.inputs_domain():
+        if work is not None: work.charge()
         other_state, other_values = configuration(model, permutation, state, values)
         other_event = permutation.get(event, event)
         other_context = mapped_values(permutation, context)
@@ -240,10 +241,11 @@ def check_automorphism(model, name, permutation):
         refuse(name, "automorphism", "rule outcomes have no consistent bijective renaming")
 
 
-def check_claims(model, name, permutation):
+def check_claims(model, name, permutation, work=None):
     for claim, formula in _claims(model):
         for predicate in _step_predicates(formula):
             for state, values, event, context in model.inputs_domain():
+                if work is not None: work.charge()
                 result = model.outcome(state, values, event, context)
                 if result[0] != "step":
                     continue
@@ -253,26 +255,28 @@ def check_claims(model, name, permutation):
         # State claims apply even at configurations where every step traps.
         if any(claim == n for n, _ in model.invariants) or any(claim == n for n, *_ in model.games):
             for state, values in model.configurations():
+                if work is not None: work.charge()
                 other_state, other_values = configuration(model, permutation, state, values)
                 if b.holds(formula, b._Step(state, values, None, {})) != b.holds(
                         formula, b._Step(other_state, other_values, None, {})):
                     refuse(name, "claim-invariance", f"{claim}: the property observes a swapped name")
 
 
-def check_players(model, name, permutation):
+def check_players(model, name, permutation, work=None):
     for player, states in model.players:
+        if work is not None: work.charge()
         if {permutation.get(state, state) for state in states} != set(states):
             refuse(name, "players", f"the states of player {player} are moved to another player")
     # Fresh numeric inputs move bijectively within equal domains. All choices
     # still belong to the opponent; Boolean facts and their ownership stay fixed.
 
 
-def check_obligations(model):
+def check_obligations(model, work=None):
     for name, pairs in model.symmetries:
         permutation = rename(pairs)
-        check_automorphism(model, name, permutation)
-        check_claims(model, name, permutation)
-        check_players(model, name, permutation)
+        check_automorphism(model, name, permutation, work)
+        check_claims(model, name, permutation, work)
+        check_players(model, name, permutation, work)
 
 
 def canonical_representative(orbit):

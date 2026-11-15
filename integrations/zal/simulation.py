@@ -24,7 +24,7 @@ _LOADED={str(p):sha(read_bytes(p)) for p in _FILES}
 
 def identity():
     need({str(p):sha(read_bytes(p)) for p in _FILES}==_LOADED,'simulation checker changed; restart before checking')
-    return digest({'sources':_LOADED,'interpreter':checker_identity()})
+    return digest({'sources':_LOADED,'interpreter':checker_identity(),'machine_adapter':M.identity()})
 
 
 def trace_bound(value):

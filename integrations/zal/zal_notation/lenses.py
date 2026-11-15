@@ -24,6 +24,8 @@ class Unsupported(ValueError):
 
 ROOT = Path(__file__).resolve().parent
 SEMANTIC = ROOT.parent / 'finite_library' / 'prototype.py'
+MACHINE_SOURCE_FILES = ('machine_lenses.py','finite_machine.py','finite_program.py','finite_evidence.py','table_export.py','symmetry2.py')
+_UNSET_BUDGET = object()  # distinguish an omitted legacy default from invalid explicit None
 
 
 def _load_finite():
@@ -56,6 +58,23 @@ def _load_finite():
 finite = _load_finite()
 
 PROFILE = 'zal/lens-finite-mealy/1'
+# Frozen compatibility default of the existing Mealy profile. The new machine
+# profile requires an explicit caller allowance and never inherits this value.
+LEGACY_LENS_BUDGET = 100000
+MACHINE_PROFILE = 'zal/lens-machine/1'
+
+
+def _machine_source(value):
+    return type(value) is dict and type(value.get('semantics')) is dict and value['semantics'].get('profile') == MACHINE_PROFILE
+
+
+def make_model_source(path, syntax='symbolic'):
+    try:
+        import machine_lenses
+    except ImportError as error:
+        raise Unsupported('Machine lenses need the repository machine adapter') from error
+    return machine_lenses.make_source(path, syntax)
+
 STATUSES = ('candidate', 'checked', 'refuted', 'unsupported', 'incomplete')
 ASSUMPTIONS = [
     'The finite contract is total and deterministic on every declared input.',
@@ -83,6 +102,9 @@ def _need(ok, message):
 def _implementation_identity():
     paths = {f'zal_notation/{p.name}': p for p in sorted(ROOT.glob('*.py'))}
     paths['finite_library/prototype.py'] = SEMANTIC
+    for name in MACHINE_SOURCE_FILES:
+        path = ROOT.parent / name
+        if path.is_file(): paths[name] = path
     return digest({name: sha256(path.read_bytes()).hexdigest() for name, path in paths.items()})
 
 
@@ -146,8 +168,8 @@ SPECS = {
     'all-effects-group': ('All command effects form a group?', 'property', 'Test invertibility of every generated state transformation.', ['same finite command-effect carrier'], ['command-word spelling, intermediate states, trace timing, output observations'], ['group claim, only if all effects invertible']),
     'unit-group': ('Invertible effects only', 'restriction', 'Restrict the generated monoid to its invertible elements.', ['composition and identity among units'], ['noninvertible effects, if any', 'command-word spelling, intermediate states, trace timing, output observations'], ['group-of-units restriction']),
     'one-object-category': ('One-object category of effects', 'repackaging', 'One object; arrows are monoid effects, with composition and identity.', ['monoid composition and identity'], ['command-word spelling, intermediate states, trace timing, output observations'], ['one-object categorical packaging, not an arbitrary program category']),
-    'execution-tree': ('Execution-tree unfolding', 'unfolding', 'Registered future finite-prefix unfolding with explicit frontier.', [], [], []),
-    'automorphism-group': ('State symmetries', 'symmetry', 'Registered future automorphism checker; reset does not rule it out.', [], [], []),
+    'execution-tree': ('Execution-tree unfolding', 'unfolding', 'Tool-interpreted machine prefix unfolding to declared depth, with retained frontier rows.', ['source table on reached configurations'], ['path ordering when folded by configuration'], ['finite tree and explicit frontier continuations']),
+    'automorphism-group': ('State symmetries', 'symmetry', 'Checked generator actions and configuration orbits for a tool-interpreted machine.', ['full interpreted table by checked transport'], ['within-orbit configuration distinctions in the view'], ['generated orbit map and restoration words']),
 }
 
 
@@ -160,6 +182,17 @@ def _spec(lens_id):
 
 
 def discover(source):
+    if _machine_source(source):
+        try:
+            import machine_lenses
+            machine_lenses.source_of(source)
+            supported = True
+        except (ImportError, ValueError, KeyError, TypeError):
+            supported = False
+        return {'schema': 'zal.lens-catalog/1', 'catalog_revision': digest([_spec(k) for k in SPECS]),
+                'enumeration': 'registered-candidates-only', 'universal_completeness': False,
+                'source_context_digest': digest(source),
+                'lenses': [{**_spec(k), 'status': 'candidate' if supported and k in ('execution-tree','automorphism-group') else 'unsupported'} for k in SPECS]}
     try:
         source_contract(source)
         supported = True
@@ -305,9 +338,17 @@ def _materialize(source, lens_id, params, budget):
     return _algebra_context(algebra, lens_id), {'algebra': algebra}
 
 
-def apply(source, lens_id, parameters=None, *, budget=100000):
+def apply(source, lens_id, parameters=None, *, budget=_UNSET_BUDGET):
     """Construct an unverified candidate; resource exhaustion raises Incomplete."""
-    return _apply_with_budget(source, lens_id, parameters, _budget(budget))
+    if _machine_source(source):
+        _need(budget is not _UNSET_BUDGET and budget is not None, 'Machine lenses require an explicit caller budget')
+        import machine_lenses
+        import finite_program
+        try:
+            return machine_lenses.apply(source, lens_id, parameters, budget_work=budget)
+        except finite_program.BudgetStop as error:
+            raise finite.Incomplete(str(error)) from error
+    return _apply_with_budget(source, lens_id, parameters, _budget(LEGACY_LENS_BUDGET if budget is _UNSET_BUDGET else budget))
 
 
 def _budget(limit):
@@ -362,7 +403,15 @@ def _check_algebra(algebra, lens_id, budget):
                        'category_objects': 1 if lens_id == 'one-object-category' else None}
 
 
-def check(source, application, budget=100000):
+def check(source, application, budget=_UNSET_BUDGET):
+    if _machine_source(source):
+        try:
+            _need(budget is not _UNSET_BUDGET and budget is not None, 'Machine lenses require an explicit caller budget')
+            import machine_lenses
+            return machine_lenses.check(source, application, budget_work=budget)
+        except (ValueError, KeyError, TypeError) as error:
+            return {'schema':'zal/machine-lens-check/1','status':'unsupported','reason':str(error),'work':0,'budget':None if budget is _UNSET_BUDGET else budget,'authority':'none'}
+    budget = LEGACY_LENS_BUDGET if budget is _UNSET_BUDGET else budget
     result = {'schema': 'zal.lens-check/1', 'status': 'unsupported', 'authority': 'none',
               'native_fcis_qualification': 'not-performed', 'proof_scope': 'finite research adapter only',
               'implementation_digest': IMPLEMENTATION, 'source_context_digest': None,
@@ -427,13 +476,20 @@ def check(source, application, budget=100000):
 
 def verify_receipt(source, application, receipt):
     """Receipt validity includes replay, never merely its declared status/hash."""
+    if _machine_source(source):
+        import machine_lenses
+        return machine_lenses.verify(source, application, receipt)
     try:
         return type(receipt) is dict and canonical(receipt) == canonical(check(source, application, receipt['budget']))
     except (ValueError, TypeError, KeyError):
         return False
 
 
-def zoom_back(retained_source, application):
+def zoom_back(retained_source, application, *, budget=None):
+    if _machine_source(retained_source):
+        _need(budget is not None, 'Machine restoration requires an explicit caller budget')
+        import machine_lenses
+        return machine_lenses.restore(retained_source, application, budget_work=budget)
     _need(digest(retained_source) == application['source_context_digest'], 'Exact retained source is required; a lossy target is not an inverse.')
     source_contract(retained_source)
     return deepcopy(retained_source)
@@ -462,7 +518,7 @@ def dispatch(request):
               'check': {'action', 'source', 'application', 'budget'},
               'verify': {'action', 'source', 'application', 'receipt'},
               'restore': {'action', 'source', 'application'}}
-    optional = {'budget'} if action == 'apply' else set()
+    optional = {'budget'} if action in {'apply','restore'} else set()
     _need(action in fields and fields[action] <= set(request) <= fields[action] | optional,
           'Unknown action or fields; imported code is not supported.')
     try:
@@ -472,14 +528,14 @@ def dispatch(request):
             return discover(request['source'])
         if action == 'apply':
             return apply(request['source'], request['lens_id'], request['parameters'],
-                         budget=request.get('budget', 100000))
+                         budget=request.get('budget', _UNSET_BUDGET))
         if action == 'check':
             return check(request['source'], request['application'], request['budget'])
         if action == 'verify':
             return {'schema': 'zal.lens-verification/1',
                     'matches_replay': verify_receipt(request['source'], request['application'], request['receipt']),
                     'authority': 'none', 'scope': 'Receipt equality after replay, not a checked claim unless the replayed status is checked.'}
-        return zoom_back(request['source'], request['application'])
+        return zoom_back(request['source'], request['application'], budget=request.get('budget'))
     except finite.Incomplete:
         return {'schema': 'zal.lens-construction/1', 'status': 'incomplete', 'authority': 'none',
                 'reason': 'Finite work or construction size budget exhausted; neither checked nor refuted.'}

@@ -1,0 +1,4 @@
+{
+  "schema": "zal/symmetry-generators/1",
+  "generators": [{"id": "rivals_proposal", "swap": "(bob carol) (pledge_bob pledge_carol)"}]
+}

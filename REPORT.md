@@ -18,7 +18,7 @@ Finite verdicts are finite checked on the declared domain. No owner acceptance.
 | 10 | DONE | Gemini sign-symmetry cards; 73 affected checks; A2-10 C1 omission caught/restored. |
 | 11 | DONE | Decision/witness forms; 77 affected tests; A2-11 and both SP15 controls caught/restored. |
 | 12 | DONE | SP19 trace checker, CLI/MCP, 93 affected + 43 surface checks; 3 controls caught/restored. |
-| 13 | NOT STARTED | |
+| 13 | DONE | Machine-source lenses; 80 focused + 13 final native checks; independent coverage controls caught/restored. |
 | 14 | NOT STARTED | |
 | 15 | NOT STARTED | |
 | 16 | NOT STARTED | |
@@ -239,3 +239,34 @@ assertion, restore bytes exactly and pass. Examples include the requested 0..3
 ledger and second-debit control; SIMULATION.md states the concrete projection
 semantics and supported input profile. No release-wide, fairness or unbounded
 claim. No SP4 native input-map implementation is implied.
+
+## Item 13: SP20 machine lenses
+
+Added a source-retaining machine lens profile, separate from the legacy Mealy
+layout. SP2 table generation now accepts the invocation meter; the shared machine
+adapter regenerates through that generator and validates prepared handles against
+source bytes/model revision. The four symmetry obligations accept an optional
+meter without changing legacy behavior. Automorphism views check generator
+obligations, compute representatives/actions/words, independently audit orbits by
+union-find, and restore every source row. Trivial groups explicitly report no
+reduction. Execution views enumerate all prefixes through D, retain frontier rows,
+and independently check count, unique paths, replay and folded restoration.
+Altered representative rows refuse restoration. Candidate lists share construction
+and check work, retain Found and expose complete tagged evidence. CLI, MCP and
+abstraction-library routes use the new checker; explicit B is required for this
+profile. Restoration owns frontier-row snapshots. Internal JSON reader inventory
+names only canonical tool-generated values, not outside readers.
+
+67 existing checks pass before. The broad 136-check run passes 132, skips its
+unconfigured native test, and exposes three wrapper/isolation failures: explicit
+None was confused with an omitted default, and an isolated copy omitted the new
+fixed host closure. A sentinel preserves existing default/None semantics; the
+copy includes the fixed closure. All 80 focused checks then pass, including fresh
+pinned native positive/negative refinement after the metered adapter change.
+The 2,000 mirrored-machine and value/input symmetry checks passed in the broad
+run and are reused on the reviewed wrapper-only difference. Thirteen final
+machine checks pass after adding branching/receipt fields; the reader audit then
+passes after removing an obsolete inventory entry. A2-13 disables independent
+tree count and orbit count checks: each named constructor-omission/count test
+fails, exact production bytes restore and tests pass. No Haskell/Cargo/Lean build,
+unbounded tree, minimum-orbit result or new legacy port semantics is claimed.

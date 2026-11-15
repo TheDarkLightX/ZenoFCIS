@@ -21,9 +21,9 @@ def identity():
     return digest({'routes': _LOADED, 'notation': lenses.IMPLEMENTATION})
 
 
-POSITIVE = frozenset({'checked', 'covers-within-finite-profile', 'observationally-equivalent-finite-machines',
+POSITIVE = frozenset({'Found', 'checked', 'covers-within-finite-profile', 'observationally-equivalent-finite-machines',
                       'exact-quotient-within-finite-model'})
-NEGATIVE = frozenset({'refuted', 'counterexample', 'distinguishing-trace', 'not-an-exact-quotient',
+NEGATIVE = frozenset({'Refuted', 'refuted', 'counterexample', 'distinguishing-trace', 'not-an-exact-quotient',
                       'stronger-assumptions', 'nonimplementable-candidate', 'inconsistent-request', 'vacuous-request'})
 
 
@@ -40,6 +40,8 @@ def envelope(result, request, scope, *, query=False):
                     evidence={'membership': {'result_sha256': digest(result)},
                               'witnesses': [result.get('counterexample', result.get('witness'))]
                               if answer == 'Refuted' else []})
+    if type(result) is dict and 'evidence_card' in result:
+        evidence = deepcopy(result['evidence_card'])
     if query and status not in {'incomplete', 'unsupported', 'unsupported-or-stale'}:
         code = 0
     elif type(result) is bool:
@@ -59,13 +61,15 @@ def relation(arguments):
 
 
 def lens(action, arguments):
-    fields = {'source': {'contract'}, 'discover': {'source'},
+    fields = {'model_source': {'model_path'}, 'source': {'contract'}, 'discover': {'source'},
               'apply': {'source', 'lens_id', 'parameters', 'budget_work'},
               'check': {'source', 'application', 'budget_work'},
               'verify': {'source', 'application', 'receipt'}, 'restore': {'source', 'application'}}
     need(action in fields, 'unknown lens action')
-    keys(arguments, fields[action], where='lens request')
-    if action == 'source':
+    keys(arguments, fields[action], {'budget_work'} if action == 'restore' else set(), where='lens request')
+    if action == 'model_source':
+        result = lenses.make_model_source(arguments['model_path'])
+    elif action == 'source':
         result = lenses.make_source(finite.from_data(arguments['contract']))
     else:
         source = arguments['source']
@@ -75,20 +79,20 @@ def lens(action, arguments):
             elif action == 'apply': result = lens_library.apply(*prefix, arguments['lens_id'], arguments['parameters'], budget=arguments['budget_work'])
             elif action == 'check': result = lens_library.check(*prefix, arguments['application'], arguments['budget_work'])
             elif action == 'verify': result = lens_library.verify_receipt(*prefix, arguments['application'], arguments['receipt'])
-            else: result = lens_library.restore(*prefix, arguments['application'])
+            else: result = lens_library.restore(*prefix, arguments['application'], budget=arguments.get('budget_work'))
         else:
             if action == 'discover': result = lenses.discover(source)
             elif action == 'apply': result = lenses.apply(source, arguments['lens_id'], arguments['parameters'], budget=arguments['budget_work'])
             elif action == 'check': result = lenses.check(source, arguments['application'], arguments['budget_work'])
             elif action == 'verify': result = lenses.verify_receipt(source, arguments['application'], arguments['receipt'])
-            else: result = lenses.zoom_back(source, arguments['application'])
+            else: result = lenses.zoom_back(source, arguments['application'], budget=arguments.get('budget_work'))
     if action == 'check' and result.get('status') == 'checked':
         from negative_memory import notify_tool
         notify_tool('lens-checked', {'lens_id': arguments['application'].get('lens_id') or arguments['application']['definition']['id'],
                                    'source_sha256': digest(arguments['source']), 'receipt_sha256': digest(result)})
     return envelope(result, {'action': action, **arguments},
                     'Existing finite lens API scope only; constructing, restoring or reproducing a refuted receipt does not establish a checked lens.',
-                    query=action in {'source', 'discover', 'apply', 'restore'})
+                    query=action in {'model_source', 'source', 'discover', 'apply', 'restore'})
 
 
 def library(action, arguments):
@@ -145,13 +149,14 @@ def tool_definitions():
                     'input_map': value_list, 'left_observation': value_list, 'right_observation': value_list},
                     ['left', 'right', 'relation'])]
     for action, fields in {
+        'model_source': {'model_path': {'type': 'string'}},
         'source': {'contract': obj}, 'discover': {'source': obj},
         'apply': {'source': obj, 'lens_id': {'type': 'string'}, 'parameters': obj, 'budget_work': budget},
         'check': {'source': obj, 'application': obj, 'budget_work': budget},
         'verify': {'source': obj, 'application': obj, 'receipt': obj},
-        'restore': {'source': obj, 'application': obj},
+        'restore': {'source': obj, 'application': obj, 'budget_work': budget},
     }.items():
-        definitions.append(('zal_lens_' + action, fields, list(fields)))
+        definitions.append(('zal_lens_' + action, fields, [key for key in fields if action != 'restore' or key != 'budget_work']))
     for action in ('fit', 'distinguish', 'projection', 'meet', 'product'):
         fields = {'left': obj, 'mapping' if action == 'projection' else 'right': obj, 'budget_work': budget}
         definitions.append(('zal_finite_' + action, fields, list(fields)))
@@ -175,11 +180,16 @@ def add_commands(sub):
         p = lenses.add_parser(action)
         p.add_argument('entry', type=Path)
         p.add_argument('--out', type=Path)
-        if action == 'apply':
-            p.add_argument('--lens', required=True)
+        if action in {'apply', 'check'}:
+            p.add_argument('--lens', required=action == 'apply')
             p.add_argument('--parameters', type=Path)
+            p.add_argument('--generators', type=Path)
+            p.add_argument('--depth', type=int)
+            p.add_argument('--claim-depth', type=int)
+            p.add_argument('--candidates', type=Path)
         if action in {'apply', 'check'}: p.add_argument('--budget-work', type=int, required=True)
-        if action in {'check', 'verify', 'restore'}: p.add_argument('--application', type=Path, required=True)
+        if action in {'check', 'verify', 'restore'}: p.add_argument('--application', type=Path, required=action != 'check')
+        if action == 'restore': p.add_argument('--budget-work', type=int)
         if action == 'verify': p.add_argument('--receipt', type=Path, required=True)
     lib = sub.add_parser('finite-library', help='Call the existing finite-library checks and constructions').add_subparsers(dest='action', required=True)
     for action in ('fit', 'distinguish', 'projection', 'meet', 'product'):
@@ -197,6 +207,50 @@ def read_value(path):
     return loads('{"value":' + read_bytes(path).decode('utf-8') + '}')['value']
 
 
+def model_lens_route(options):
+    import machine_lenses as machine
+    import finite_program as program
+    source=machine.make_source(options.entry)
+    action=options.action
+    if action=='source':return envelope(source,source,'Pinned ZAL source context; no lens claim.',query=True)
+    if action=='discover':return envelope(lenses.discover(source),source,'Registered machine lens candidates only.',query=True)
+    if action=='verify':
+        result={'status':'checked' if machine.verify(source,read_json(options.application),read_json(options.receipt)) else 'refuted'}
+        return envelope(result,{'source':source,'application':read_json(options.application)},'Exact machine receipt replay.')
+    need(options.budget_work is not None,'machine lens requires --budget-work')
+    if getattr(options,'candidates',None) is not None:
+        need(options.application is None and options.lens is None and options.parameters is None
+             and options.generators is None and options.depth is None and options.claim_depth is None,
+             'candidate scope cannot be combined with a single lens application')
+        result=machine.candidates(source,options.candidates,budget_work=options.budget_work)
+        return envelope(result,read_json(options.candidates),'Finite checked on the declared domain; listed candidates only.')
+    params=read_json(options.parameters) if getattr(options,'parameters',None) else {}
+    if getattr(options,'generators',None) is not None:
+        document=read_json(options.generators)
+        keys(document,{'schema','generators'},where='symmetry generators')
+        need(document['schema']=='zal/symmetry-generators/1','unsupported generator schema')
+        need('generators' not in params,'duplicate generators parameter');params['generators']=document['generators']
+    for field,key in (('depth','depth'),('claim_depth','claim_depth')):
+        if getattr(options,field,None) is not None:
+            need(key not in params,'duplicate '+key+' parameter');params[key]=getattr(options,field)
+    application=read_json(options.application) if getattr(options,'application',None) is not None else None
+    work=program.Work(options.budget_work)
+    try:
+        if application is None:
+            need(getattr(options,'lens',None) is not None,'give --lens or --application')
+            application=machine.apply(source,options.lens,params,budget_work=options.budget_work,_work=work)
+        if action=='apply':result=application
+        elif action=='restore':result=machine.restore(source,application,budget_work=options.budget_work,_work=work)
+        else:result=machine.check(source,application,budget_work=options.budget_work,_work=work)
+    except program.BudgetStop as error:
+        candidate=application or {'lens_id':options.lens,'parameters':params}
+        evidence=card(problem=machine.source_of(source).problem(machine.identity()),candidate=candidate,answer='Unknown',unresolved=[str(error)],
+                      evidence={'coverage':{'completed':False,'work':work.used,'budget_work':options.budget_work}})
+        result={'status':'incomplete','reason':str(error),'work':work.used,'evidence_card':evidence,'authority':'none'}
+    return envelope(result,{'source':source,'application':application,'parameters':params},
+                    'Finite checked on the declared domain; candidate construction alone is not a checked lens.',query=action=='apply')
+
+
 def main(options):
     import sys
     try:
@@ -206,12 +260,20 @@ def main(options):
             for field in ('input_map', 'left_observation', 'right_observation'):
                 if getattr(options, field) is not None: arguments[field] = read_value(getattr(options, field))
             name = 'zal_relation_check'
+        elif options.command == 'lens' and options.entry.suffix == '.zal':
+            result = model_lens_route(options)
+            if options.out: write_json(options.out, result)
+            print(canonical(result))
+            return result['exit_code']
         elif options.command == 'lens':
             arguments = {'contract' if options.action == 'source' else 'source': read_json(options.entry)}
             if options.action == 'apply':
                 arguments.update(lens_id=options.lens, parameters=read_json(options.parameters) if options.parameters else {})
             if options.action in {'apply', 'check'}: arguments['budget_work'] = options.budget_work
-            if options.action in {'check', 'verify', 'restore'}: arguments['application'] = read_json(options.application)
+            if options.action in {'check', 'verify', 'restore'}:
+                need(options.application is not None, 'checking a JSON source requires --application')
+                arguments['application'] = read_json(options.application)
+            if options.action == 'restore' and options.budget_work is not None: arguments['budget_work'] = options.budget_work
             if options.action == 'verify': arguments['receipt'] = read_json(options.receipt)
             name = 'zal_lens_' + options.action
         else:

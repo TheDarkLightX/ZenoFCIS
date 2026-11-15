@@ -12,8 +12,9 @@ from pathlib import Path
 
 import behavior
 import behavior2
+import table_export
 from finite_evidence import read_bytes,sha
-from zal_notation.core import canonical,need
+from zal_notation.core import canonical,digest,need
 
 
 @dataclass(frozen=True)
@@ -21,6 +22,7 @@ class Source:
     path: str
     raw: bytes
     model: object
+    syntax: str = 'symbolic'
 
     @property
     def version(self):return sha(self.raw)
@@ -36,7 +38,7 @@ def read_source(path,syntax='symbolic'):
     raw=read_bytes(path,behavior.MAX_SOURCE)
     model=behavior2.parse_any(raw.decode('ascii'),syntax)
     need(getattr(model,'profile',behavior.PROFILE) in {behavior.PROFILE,behavior2.PROFILE},'machine tools support ZAL profiles 1 and 2 only')
-    return Source(str(path.absolute()),raw,model)
+    return Source(str(path.absolute()),raw,model,syntax)
 
 
 def unchanged(source):
@@ -67,7 +69,10 @@ def configuration(value):
 
 
 def table(source,work):
-    model=source.model
+    fresh=read_source(source.path,source.syntax)
+    need(fresh.raw==source.raw and fresh.model.revision==source.model.revision,
+         'prepared machine does not match its pinned source')
+    model=fresh.model
     variables=getattr(model,'variables',())
     contexts=list(model.contexts()) if isinstance(model,behavior2.Machine) else [dict(zip(model.facts,v)) for v in itertools.product((False,True),repeat=len(model.facts))]
     count=len(model.states)*math.prod(v.high-v.low+1 for v in variables)
@@ -78,19 +83,21 @@ def table(source,work):
     need(len(configurations)==count and len(set(configurations))==count,'configuration enumeration count mismatch')
     indices={c:i for i,c in enumerate(configurations)}
     letters=tuple(canonical({'event':e,'context':c}) for e in model.events for c in contexts)
-    rows=[]
-    for state,values in configs:
-        row=[]
-        for text in letters:
-            work.charge()
-            letter=json.loads(text)
-            result=(model.decide(state,dict(values),letter['event'],letter['context']) if isinstance(model,behavior2.Machine)
-                    else model.decide(state,letter['event'],letter['context']))
-            outcome={k:v for k,v in result.items() if k!='rule'}
-            successor=configuration({'state':result['state'],'variables':result.get('variables',{})})
-            need(successor in indices,'interpreter successor outside declared domain')
-            row.append(Step(indices[successor],canonical(outcome)))
-        rows.append(tuple(row))
+    generated=table_export.generate(source.path,syntax=source.syntax,_work=work)
+    need(generated['origin']['source_sha256']==source.version,'machine source changed during table generation')
+    letter_indices={value:i for i,value in enumerate(letters)}
+    cells={}
+    for given,row in zip(generated['inputs'],generated['rows']):
+        need(len(row)==1,'machine table requires one interpreted outcome per input')
+        outcome=generated['outputs'][row[0]]
+        need('fault' not in outcome,'machine interpreter has an undefined declared transition')
+        ci=indices[configuration({'state':given['state'],'variables':given.get('variables',{})})]
+        li=letter_indices[canonical({'event':given['event'],'context':given['context']})]
+        successor=indices[configuration({'state':outcome['state'],'variables':outcome.get('variables',{})})]
+        need((ci,li) not in cells,'duplicate interpreted machine table cell')
+        cells[ci,li]=Step(successor,canonical(outcome))
+    need(len(cells)==len(configurations)*len(letters),'machine table did not cover the declared domain')
+    rows=[tuple(cells[ci,li] for li in range(len(letters))) for ci in range(len(configurations))]
     initial=configuration({'state':model.initial,'variables':model.initial_values() if variables else {}})
     unchanged(source)
     return Table(configurations,letters,tuple(rows),indices[initial])
@@ -113,3 +120,7 @@ def trace(table,parents,here):
     while parents[here] is not None:
         here,letter=parents[here];letters.append(json.loads(table.letters[letter]))
     return list(reversed(letters))
+
+
+def identity():
+    return digest({'adapter':sha(read_bytes(Path(__file__))),'table_generator':table_export.identity()})

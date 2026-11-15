@@ -113,8 +113,13 @@ REFUSING = {
 
 # Every other json.load(s) call under integrations/zal, by "path:function", with why it does not use the policy.
 UNCOVERED = {
+    "machine_lenses.py:audit_symmetry": "internal: canonical configurations and letters from interpreted source table",
+    "machine_lenses.py:cell": "internal: canonical interpreter-generated outcome",
+    "machine_lenses.py:execution_view": "internal: canonical interpreter outcome in an owned tree node",
+    "machine_lenses.py:restore_symmetry": "internal: canonical interpreted configuration; candidate rows are admitted separately",
+    "machine_lenses.py:restore_tree": "internal: replayed canonical interpreter outcomes",
+    "machine_lenses.py:symmetry_view": "internal: canonical enumerated configurations and letters",
     "finite_machine.py:Step.accepted": "internal: canonical interpreter-generated outcome, never outside JSON",
-    "finite_machine.py:table": "internal: canonical enumerated letter values",
     "finite_machine.py:trace": "internal: canonical interpreted machine letters",
     "simulation.py:check": "internal: canonical owned configurations, letters and interpreter outcomes",
     "simulation.py:check.observed": "internal: canonical interpreter outcome projected by admitted field names",

@@ -50,7 +50,7 @@ def _table(inputs, answers, origin):
     return result
 
 
-def generate(source, *, syntax='symbolic', model_source=None):
+def generate(source, *, syntax='symbolic', model_source=None, _work=None):
     """Read once, interpret every declared input, and preserve explicit traps."""
     source = Path(source)
     need(not any(p.is_symlink() for p in (source, *source.parents)),
@@ -73,6 +73,7 @@ def generate(source, *, syntax='symbolic', model_source=None):
         count *= math.prod(v.high - v.low + 1 for v in (*model.variables, *model.inputs))
         need(count <= min(MAX_CASES, MAX_RELATION_ENTRIES), 'declared table exceeds finite relation domain allowance')
         for state, values, event, context in model.inputs_domain():
+            if _work is not None: _work.charge()
             inputs.append({'state': state, 'variables': values, 'event': event, 'context': context})
             outcome = model.outcome(state, values, event, context)
             need(outcome[0] != 'overlap', 'overlapping model has no unique decision table')
@@ -85,6 +86,7 @@ def generate(source, *, syntax='symbolic', model_source=None):
         count = len(model.states) * len(model.events) * (2 ** len(model.facts))
         need(count <= min(MAX_CASES, MAX_RELATION_ENTRIES), 'declared table exceeds finite relation domain allowance')
         for state, event, context in model.inputs():
+            if _work is not None: _work.charge()
             inputs.append({'state': state, 'event': event, 'context': context})
             answers.append({k: v for k, v in model.decide(state, event, context).items() if k != 'rule'})
     need(len(inputs) == count, 'interpreter enumeration did not cover the declared domain')

@@ -12,6 +12,8 @@ from pathlib import Path
 
 from . import abstractions, core
 
+_UNSET_BUDGET = object()
+
 
 def definition(identifier, title, *, summary, assumptions, preserves, forgets,
                adds, profile_hints=None, mode="construction"):
@@ -101,7 +103,7 @@ def default_registry():
         spec = lenses._spec(identifier)
         registry["definitions"].append(definition(identifier, spec["name"], summary=spec["summary"],
             assumptions=lenses.ASSUMPTIONS, preserves=spec["preserves"], forgets=spec["forgets"],
-            adds=spec["adds"], profile_hints=[lenses.PROFILE]))
+            adds=spec["adds"], profile_hints=[lenses.MACHINE_PROFILE] if identifier in ("execution-tree","automorphism-group") else [lenses.PROFILE]))
     return validate_registry(registry)
 
 
@@ -142,7 +144,7 @@ def _availability(entry, proposed):
         from . import lenses
         catalog = lenses.discover(discussion["context"])
         row = next(row for row in catalog["lenses"] if row["id"] == proposed["id"])
-        return row["status"], "Finite Mealy adapter only; discovery is not a checked claim."
+        return row["status"], "Source-bound finite adapter; discovery is not a checked claim."
     if proposed["id"] == "typed-category":
         return "pending", "Use the explicit category-profile tools with a supplied interpretation/request and optional trusted operator runtime; generic application is not auto-routed."
     return "pending", "No trusted checker is bound to this exact definition; hints and labels do not certify it."
@@ -209,7 +211,18 @@ def propose(library, entry_digest, lens_id, target_entry, correspondence, *, reg
     return result
 
 
-def apply(library, entry_digest, lens_id, parameters=None, *, registry=None, budget=100000):
+def _entry_budget(entry,budget):
+    from . import lenses
+    source=entry['discussion']['context'] if entry['discussion'] is not None else None
+    if lenses._machine_source(source):
+        core.need(type(budget) is int and budget>=0,'machine lens requires an explicit nonnegative budget')
+        return budget
+    budget=lenses.LEGACY_LENS_BUDGET if budget is _UNSET_BUDGET else budget
+    core.need(type(budget) is int and 0<=budget<=1000000,'invalid lens budget')
+    return budget
+
+
+def apply(library, entry_digest, lens_id, parameters=None, *, registry=None, budget=_UNSET_BUDGET):
     entry = _entry(library, entry_digest)
     registry = default_registry() if registry is None else validate_registry(registry)
     core.need(type(lens_id) is str, "lens id must be text")
@@ -218,7 +231,7 @@ def apply(library, entry_digest, lens_id, parameters=None, *, registry=None, bud
     proposed = matches[0]
     status, reason = _availability(entry, proposed)
     core.need(status == "candidate", reason)
-    core.need(type(budget) is int and 0 <= budget <= 1000000, "invalid lens budget")
+    budget = _entry_budget(entry, budget)
     source = entry["discussion"]["context"]
     if _adapter(proposed) == "finite-context":
         from . import lenses
@@ -232,12 +245,13 @@ def apply(library, entry_digest, lens_id, parameters=None, *, registry=None, bud
     return _bind(library, entry, proposed, payload)
 
 
-def check(library, entry_digest, application, budget=100000):
-    result = {"schema": "zal.library-lens-check/1", "status": "unsupported", "budget": budget,
+def check(library, entry_digest, application, budget=_UNSET_BUDGET):
+    result = {"schema": "zal.library-lens-check/1", "status": "unsupported", "budget": None if budget is _UNSET_BUDGET else budget,
               "authority": "none", "scope": "structural identity or the exact finite profile; no global applicability proof"}
     try:
-        core.need(type(budget) is int and 0 <= budget <= 1000000, "invalid lens budget")
         entry = _entry(library, entry_digest)
+        budget = _entry_budget(entry, budget)
+        result['budget'] = budget
         core.canonical(application)
         proposed = validate_definition(application["definition"])
         expected = _bind(library, entry, proposed, application["payload"])
@@ -274,8 +288,13 @@ def verify_receipt(library, entry_digest, application, receipt):
         return False
 
 
-def restore(library, entry_digest, application):
+def restore(library, entry_digest, application, *, budget=None):
     entry = _entry(library, entry_digest)
     core.need(application["entry_digest"] == entry_digest and
               core.canonical(application["source_entry"]) == core.canonical(entry), "retained entry changed")
+    if entry['discussion'] is not None:
+        from . import lenses
+        source=entry['discussion']['context']
+        if lenses._machine_source(source):
+            lenses.zoom_back(source,application['payload'],budget=_entry_budget(entry,budget))
     return deepcopy(entry)

@@ -208,6 +208,10 @@ class LensLibraryTests(unittest.TestCase):
             target = Path(tmp)
             for name in ("zal_notation", "finite_library"):
                 shutil.copytree(root / name, target / name, ignore=shutil.ignore_patterns("__pycache__"))
+            # Copy the complete fixed host identity closure, including the
+            # optional machine files now included by the lens host.
+            for name in L.MACHINE_SOURCE_FILES:
+                shutil.copyfile(root / name, target / name)
             request = {"library": self.library, "entry_digest": self.identity, "application": application}
             (target / "request.json").write_text(json.dumps(request))
             code = "import json; from zal_notation import lens_library as V; p=json.load(open('request.json')); print(json.dumps(V.check(**p)))"

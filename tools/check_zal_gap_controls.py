@@ -13,6 +13,13 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('A2-13', 'tree-independent-count-omitted', 'integrations/zal/machine_lenses.py',
+     "need(type(view['expected_paths']) is int and view['expected_paths']==expected and len(nodes)==expected,'execution-tree path count mismatch')",
+     "need(True,'execution-tree path count mismatch')",
+     'test_machine_lenses.MachineLensTests.test_independent_tree_audit_catches_constructor_omission'),
+    ('A2-13', 'orbit-independent-count-omitted', 'integrations/zal/machine_lenses.py',
+     "type(view['orbits']) is int and view['orbits']==len(representatives)", "True",
+     'test_machine_lenses.MachineLensTests.test_independent_orbit_audit_catches_wrong_constructor_counts'),
     ('A2-12', 'simulation-C1-omitted', 'integrations/zal/simulation.py',
      "if not valid and 'C1' in required:\n                        fail('C1'", "if False:\n                        fail('C1'",
      'test_simulation.SimulationTests.test_T1_no_proposed_outcomes_and_bad_successor'),
