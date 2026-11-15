@@ -13,6 +13,9 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('A2-13', 'raw-machine-limited-by-exchange-cap', 'integrations/zal/finite_machine.py',
+     'maximum=behavior2.MAX_TUPLES,work=work', 'maximum=table_export.MAX_CASES,work=work',
+     'test_machine_profile_limits.MachineProfileTests.test_complete_raw_profile_is_not_limited_by_exchange_table_cases'),
     ('A2-03', 'source-schema-header-not-checked', 'integrations/zal/shift_check.py',
      "need(type(document) is dict and document.get('schema') == problem_card.PROFILE,",
      "need(type(document) is dict,",
@@ -33,7 +36,8 @@ CONTROLS = [
      "syntax=reference.get('syntax', 'symbolic'), _work=work,", "syntax=reference.get('syntax', 'symbolic'),",
      'test_shift_work.EndpointWorkTests.test_model_and_export_rows_are_in_the_same_invocation_meter'),
     ('A2-05', 'export-row-work-not-charged', 'integrations/zal/table_export.py',
-     'if work is not None: work.charge()', 'if False: work.charge()',
+     "    for line in regenerated['tests/zal-authority-examples.txt'].splitlines():\n        if work is not None: work.charge()",
+     "    for line in regenerated['tests/zal-authority-examples.txt'].splitlines():\n        if False: work.charge()",
      'test_shift_work.EndpointWorkTests.test_model_and_export_rows_are_in_the_same_invocation_meter'),
     ('A2-18', 'proposed-sum-accepted-without-a-meaning', 'integrations/zal/ladder.py',
      'def parse(text,rung,ctx):',
@@ -174,7 +178,7 @@ CONTROLS = [
      'other_context = mapped_values(permutation, context)', 'other_context = dict(context)',
      'test_symmetry_values.ValueSymmetryTests.test_input_swap_uses_full_context_in_rule_signatures'),
     ('SP7', 'value-claim-check-omitted', 'integrations/zal/symmetry2.py',
-     '        check_claims(model, name, permutation)\n', '',
+     '        check_claims(model, name, permutation, work)\n', '',
      'test_symmetry_values.ValueSymmetryTests.test_constant_comparisons_in_claims_must_be_invariant'),
     ('SP14', 'hidden-target-solver-cost', 'integrations/zal/shift_value.py',
      "components['encode'] + components['target_solver'] + components['decode']", "components['encode'] + components['decode']",
@@ -207,7 +211,7 @@ CONTROLS = [
      "if budget_stop:\n            kind = 'failure'", "if budget_stop:\n            kind = 'counterexample'",
      'test_negative_memory.NegativeTests.test_N3_unknown_and_budget_stop_never_become_hard'),
     ('NM1', 'changed-problem-matches', 'integrations/zal/negative_memory.py',
-     "if record['problem'] != current['problem']:", "if False:",
+     "elif canonical(record['problem']) != canonical(current['problem']):", "elif False:",
      'test_negative_memory.NegativeTests.test_N2_all_scope_components_must_match'),
     ('SP3', 'route-drops-exact', 'integrations/zal/finite_routes.py',
      "'exact': options.exact", "'exact': False",

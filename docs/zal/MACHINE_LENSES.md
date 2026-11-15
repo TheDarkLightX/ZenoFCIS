@@ -52,3 +52,5 @@ Found incumbent, names unresolved alternatives and every refuted exclusion, and
 marks unreached candidates NotEvaluated. No list reports optimality or emptiness.
 All source/table/view values are owned snapshots or frozen values. Preparation
 handles are rechecked against their pinned source and cannot supply a verdict.
+
+Raw source decisions share SP2's metered interpreter row iterator, with the finite-FSM MAX_TUPLES allowance checked explicitly. The public finite-table exchange keeps its smaller relation case cap; that packaging cap does not restrict these raw machine checkers.

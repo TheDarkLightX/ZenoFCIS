@@ -50,6 +50,45 @@ def _table(inputs, answers, origin):
     return result
 
 
+def decision_rows(model, *, maximum, work=None):
+    """Interpret raw decisions without imposing an exchange table's size cap.
+
+    The caller chooses a structural row allowance, checked against the existing
+    finite-FSM MAX_TUPLES profile. SP2 uses its smaller relation/exchange cap;
+    raw machine tools use their declared step-tuple profile. No truncation.
+    Each interpreted row consumes one work unit before its decision is evaluated.
+    """
+    need(type(maximum) is int and 0 < maximum <= behavior2.MAX_TUPLES,
+         'positive raw decision row allowance within finite-FSM tuple profile required')
+    need(type(model) in (behavior.Model, behavior2.Machine), 'owned finite machine required')
+    count = len(model.states) * len(model.events) * (2 ** len(model.facts))
+    if isinstance(model, behavior2.Machine):
+        count *= math.prod(v.high - v.low + 1 for v in (*model.variables, *model.inputs))
+    need(count <= maximum, 'declared table exceeds finite relation domain allowance' if
+         maximum <= min(MAX_CASES, MAX_RELATION_ENTRIES) else 'machine exceeds raw decision row allowance')
+    seen = 0
+    if isinstance(model, behavior2.Machine):
+        for state, values, event, context in model.inputs_domain():
+            if work is not None: work.charge()
+            given = {'state': state, 'variables': values, 'event': event, 'context': context}
+            decision = model.outcome(state, values, event, context)
+            need(decision[0] != 'overlap', 'overlapping model has no unique decision table')
+            if decision[0] == 'trap':
+                _, rule, variable, value = decision
+                outcome = {'fault': 'range-trap', 'rule': rule.id, 'variable': variable, 'value': value}
+            else:
+                outcome = {k: v for k, v in model.decide(state, values, event, context).items() if k != 'rule'}
+            seen += 1
+            yield given, outcome
+    else:
+        for state, event, context in model.inputs():
+            if work is not None: work.charge()
+            seen += 1
+            yield ({'state': state, 'event': event, 'context': context},
+                   {k: v for k, v in model.decide(state, event, context).items() if k != 'rule'})
+    need(seen == count, 'interpreter enumeration did not cover the declared domain')
+
+
 def generate(source, *, syntax='symbolic', model_source=None, _work=None):
     """Read once, interpret every declared input, and preserve explicit traps."""
     source = Path(source)
@@ -68,28 +107,8 @@ def generate(source, *, syntax='symbolic', model_source=None, _work=None):
               'source_sha256': sha(raw), 'profile': model.data()['profile'],
               'scope': 'every declared input, including unreachable configurations; claims are not checked'}
     inputs, answers = [], []
-    if isinstance(model, behavior2.Machine):
-        count = len(model.states) * len(model.events) * (2 ** len(model.facts))
-        count *= math.prod(v.high - v.low + 1 for v in (*model.variables, *model.inputs))
-        need(count <= min(MAX_CASES, MAX_RELATION_ENTRIES), 'declared table exceeds finite relation domain allowance')
-        for state, values, event, context in model.inputs_domain():
-            if _work is not None: _work.charge()
-            inputs.append({'state': state, 'variables': values, 'event': event, 'context': context})
-            outcome = model.outcome(state, values, event, context)
-            need(outcome[0] != 'overlap', 'overlapping model has no unique decision table')
-            if outcome[0] == 'trap':
-                _, rule, variable, value = outcome
-                answers.append({'fault': 'range-trap', 'rule': rule.id, 'variable': variable, 'value': value})
-            else:
-                answers.append({k: v for k, v in model.decide(state, values, event, context).items() if k != 'rule'})
-    else:
-        count = len(model.states) * len(model.events) * (2 ** len(model.facts))
-        need(count <= min(MAX_CASES, MAX_RELATION_ENTRIES), 'declared table exceeds finite relation domain allowance')
-        for state, event, context in model.inputs():
-            if _work is not None: _work.charge()
-            inputs.append({'state': state, 'event': event, 'context': context})
-            answers.append({k: v for k, v in model.decide(state, event, context).items() if k != 'rule'})
-    need(len(inputs) == count, 'interpreter enumeration did not cover the declared domain')
+    for given, outcome in decision_rows(model, maximum=min(MAX_CASES, MAX_RELATION_ENTRIES), work=_work):
+        inputs.append(given); answers.append(outcome)
     result = _table(inputs, answers, origin)
     need(read_bytes(source, behavior.MAX_SOURCE) == raw, 'source changed during table generation')
     return result

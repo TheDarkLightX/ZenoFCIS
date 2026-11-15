@@ -480,3 +480,24 @@ to supplied base 01b19b58 (`final-preexisting-proof-pin-diff.log`, exit 0).
 They are not changed or qualified by this Python ZAL lane. The required category
 capsule and 55-file arithmetic handoff inventories are current, and the offline
 handoff qualification remains checked-requested-lanes with native/formal open.
+
+
+## Final machine-profile limit correction: items 12 and 13
+
+The shared adapter inherited SP2's 4,096-row relation exchange cap even though
+its declared machine profile allows 16,384 raw step tuples. Two new assertions
+fail before the correction: a full 16,384-row raw table and an 8,192-row source
+used by simulation/execution lenses. SP2 now exposes one metered decision-row
+iterator with an explicit positive allowance capped at the existing MAX_TUPLES.
+SP2 packaging keeps its original smaller allowance and schema validation. Raw
+machine tools use MAX_TUPLES and retain source revalidation and complete row
+count checks. There is one interpreter implementation, not a parallel table oracle.
+All 43 affected raw-profile/lens/simulation/work-meter/table checks pass, including
+fresh pinned native agreement. The full raw profile checks all rows and their
+reject frames; oversized source tuples and invalid caller allowances refuse.
+No public relation limit was raised and no raw decision is truncated.
+
+The A2-13 exchange-cap regression control fails its named assertion, restores
+exact bytes and passes; both independent tree/orbit controls also pass their
+caught/restored gates. The inherited SP7/NM1 mutation anchors were updated for
+the metered call and canonical scope comparison, without changing production.

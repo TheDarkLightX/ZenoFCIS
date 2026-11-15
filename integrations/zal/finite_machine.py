@@ -83,13 +83,10 @@ def table(source,work):
     need(len(configurations)==count and len(set(configurations))==count,'configuration enumeration count mismatch')
     indices={c:i for i,c in enumerate(configurations)}
     letters=tuple(canonical({'event':e,'context':c}) for e in model.events for c in contexts)
-    generated=table_export.generate(source.path,syntax=source.syntax,_work=work)
-    need(generated['origin']['source_sha256']==source.version,'machine source changed during table generation')
+    generated=table_export.decision_rows(model,maximum=behavior2.MAX_TUPLES,work=work)
     letter_indices={value:i for i,value in enumerate(letters)}
     cells={}
-    for given,row in zip(generated['inputs'],generated['rows']):
-        need(len(row)==1,'machine table requires one interpreted outcome per input')
-        outcome=generated['outputs'][row[0]]
+    for given,outcome in generated:
         need('fault' not in outcome,'machine interpreter has an undefined declared transition')
         ci=indices[configuration({'state':given['state'],'variables':given.get('variables',{})})]
         li=letter_indices[canonical({'event':given['event'],'context':given['context']})]
