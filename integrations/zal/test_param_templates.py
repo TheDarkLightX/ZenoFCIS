@@ -41,6 +41,12 @@ class TemplateTests(unittest.TestCase):
         self.assertEqual(template.instantiate({'C':2}).variables[0].high,2)
         with self.assertRaises(FrozenInstanceError):template.parameters=()
 
+    def test_comments_cannot_change_hidden_parameter_aliases_or_parse_back(self):
+        template=B.parse_template(SOURCE)
+        commented=B.parse_template('# template_constant_0 template_constant_0x\n'+SOURCE)
+        self.assertEqual(commented,template)
+        self.assertEqual(B.parse_template(commented.render(True),'english'),commented)
+
     def test_no_unbound_or_bad_binding_can_make_a_verdict(self):
         template=B.parse_template(SOURCE)
         for bindings in ({},{'C':False},{'C':0},{'C':1,'D':1},{'C':64},{'C':B.MAX_LITERAL+1}):

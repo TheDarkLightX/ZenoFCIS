@@ -13,6 +13,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('A2-15', 'comments-change-template-aliases', 'integrations/zal/param_templates.py',
+     "used=set(re.findall(r'\\b[A-Za-z_][A-Za-z_0-9]*\\b','\\n'.join(body)));aliases={}",
+     "used=set(re.findall(r'\\b[A-Za-z_][A-Za-z_0-9]*\\b',text));aliases={}",
+     'test_param_templates.TemplateTests.test_comments_cannot_change_hidden_parameter_aliases_or_parse_back'),
     ('A2-12', 'C2-only-projection-fault-ignored', 'integrations/zal/simulation.py',
      "if step.accepted:fail('C1' if 'C1' in required else 'projection',",
      "if step.accepted and 'C1' in required:fail('C1' if 'C1' in required else 'projection',",

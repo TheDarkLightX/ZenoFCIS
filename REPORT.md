@@ -438,3 +438,15 @@ all 17 simulation checks pass, including pinned native positive/negative agreeme
 independent oracle agreement and every work boundary of the new negative map.
 A temporary test-variable collision was corrected before that final pass. All
 four A2-12 controls fail their named assertions, restore exact bytes and pass.
+
+
+## Final item 15 template canonicalization correction
+
+A comment containing an internal alias name could change the alias chosen for
+a parameter, so a rendered template did not parse back to the same retained
+value. The new equality/English parse-back test fails before the correction.
+Alias avoidance now uses only actual source statements, with comments removed.
+All 42 template/profile-2/conversion/reader checks pass, including pinned native
+conversion. Both A2-15 controls (comment-sensitive alias and omitted lower bound)
+fail their named assertions, restore bytes exactly and pass. Concrete machine
+semantics and existing comment-free template renderings are unchanged.

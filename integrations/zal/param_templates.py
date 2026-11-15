@@ -120,7 +120,7 @@ def parse(text,syntax='symbolic'):
     need(parameters,'declare at least one parameter')
     need(len({n for n,_ in parameters})==len(parameters),'duplicate parameter')
     need(all(abs(lo)<=B.MAX_LITERAL for _,lo in parameters),'lower bound exceeds concrete literal profile')
-    parameters=tuple(sorted(parameters));used=set(re.findall(r'\b[A-Za-z_][A-Za-z_0-9]*\b',text));aliases={}
+    parameters=tuple(sorted(parameters));used=set(re.findall(r'\b[A-Za-z_][A-Za-z_0-9]*\b','\n'.join(body)));aliases={}
     for index,(name,_) in enumerate(parameters):
         alias='template_constant_'+str(index)
         while alias in used:alias+='x'
