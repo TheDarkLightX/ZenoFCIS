@@ -8,7 +8,7 @@ Finite verdicts are finite checked on the declared domain. No owner acceptance.
 |---|---|---|
 | 1 | DONE | 36 affected tests; A2-01 decoder-skip control caught and restored. |
 | 2 | DONE | 40 affected tests; A2-02 acceptance omission caught and restored. |
-| 3 | NOT STARTED | |
+| 3 | DONE | 55 affected tests; A2-03 target-admission defect caught/restored. |
 | 4 | NOT STARTED | |
 | 5 | NOT STARTED | |
 | 6 | NOT STARTED | |
@@ -56,3 +56,19 @@ the meaning of nonvacuity or total transfer. Before regressions fail; after 40
 checks pass. A2-02 ignores acceptance filtering; the directional test catches it,
 then exact bytes restore and pass. Export predicates explicitly use their
 existing lowercase outcome class, preserving existing export outputs.
+
+## Item 3: unconditional statement admission
+
+Both endpoint paths, headers and SHA-256 values are verified before the first
+work charge. Paths are checked for symlinks before normalization. Exports pin
+their model and all six artifacts of the existing factory format; interpretation
+still independently regenerates and compares those artifacts. Every list entry
+is admitted before evaluating any candidate; source kind, version and accepting
+predicate must match. Only verified identities appear in stopped cards, and
+source snapshots are rechecked before returning. Admission snapshots are local,
+read-only in use and supply no passing verdict. Candidate files name refusals.
+Regression copies preserve Gemini's bad digests while using local fixture paths.
+Before the new tests reproduce failures; 55 checks pass after, including value
+checks affected by the statement adapter. A2-03 substitutes source admission for
+target admission; the zero-budget regression catches it and exact restoration
+passes. The factory's export-file set is checked against its named format.

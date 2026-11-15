@@ -1,0 +1,15 @@
+{
+  "schema": "zal/shift-candidates/1",
+  "candidates": [
+    {
+      "id": "wrong-source-problem",
+      "path": "cand_mismatch.json",
+      "budget_work": 0
+    },
+    {
+      "id": "known",
+      "path": "../identity.json",
+      "budget_work": 1000
+    }
+  ]
+}

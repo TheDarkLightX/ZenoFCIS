@@ -13,7 +13,7 @@ import problem_card
 import table_export
 from finite_evidence import card, read_bytes, read_json, sha
 from workflow import checker_identity
-from zal_notation.core import canonical, digest, keys, name, need
+from zal_notation.core import canonical, digest, keys, loads, name, need
 
 PROFILE = 'zal/shift-card/1'
 STRENGTH = {'exact': frozenset({'C1', 'C2'}), 'sound-for-yes': frozenset({'C1'}),
@@ -29,36 +29,84 @@ def identity():
     return digest({'sources': _LOADED, 'table_generator': table_export.identity(), 'interpreter': checker_identity()})
 
 
-def statement(reference, base, work):
+def verify_statement(reference, base):
+    """Admission reads and pins bytes only; no verification work is spent here.
+
+    The identity and snapshots are invocation-owned. No mutable admission handle
+    supplies a verdict: interpretation still checks the exact admitted sources.
+    """
     keys(reference, {'kind', 'path', 'sha256'}, {'syntax', 'model_source', 'accepting_output'}, 'shift statement')
     need(type(reference['path']) is str, 'statement path required')
-    path = (Path(base) / reference['path']).resolve()
     kind = reference['kind']
     need(kind in {'problem-card', 'zal-model', 'zal-export'},
          'unsupported statement kind; arbitrary contracts need the native Authority, not supplied tables')
-    work.charge()
+    path = Path(base) / reference['path']
+    need(not any(p.is_symlink() for p in (path, *path.parents)), 'ordinary source file required: ' + str(path))
+    snapshots = []
     if kind == 'zal-export':
+        need(path.is_dir(), 'export directory required: ' + str(path))
         need('model_source' in reference, 'ZAL export needs its model source')
-        table = table_export.generate(path, syntax=reference.get('syntax', 'symbolic'),
-                                      model_source=(Path(base) / reference['model_source']).resolve())
-        actual = table['origin']['source_sha256']
+        model_path = Path(base) / reference['model_source']
+        raw = read_bytes(model_path)
+        # Parsing verifies the declared ZAL header without enumerating outcomes.
+        table_export.behavior2.parse_any(raw.decode('ascii'), reference.get('syntax', 'symbolic'))
+        snapshots.append((model_path, raw))
+        sources = {'model': sha(raw)}
+        for filename in table_export.EXPORT_FILES:
+            artifact = path / filename
+            data = read_bytes(artifact)
+            snapshots.append((artifact, data))
+            sources[filename] = sha(data)
+        need(read_json(path / 'v2/policy.json').get('schema') == 'zeno-fcis/template-declarative-policy/2',
+             'export policy schema header mismatch')
+        need(read_bytes(path / 'project.zeno').startswith(b'zeno 1;'), 'export project schema header mismatch')
+        actual = digest(sources)
     else:
         raw = read_bytes(path)
+        snapshots.append((path, raw))
         actual = sha(raw)
-        need(actual == reference['sha256'], 'statement source digest mismatch: ' + str(path))
         if kind == 'problem-card':
-            document = read_json(path)
-            admitted = problem_card.admit(document)
-            relation = problem_card.interpret(admitted, work)
-            need(not relation.faults, 'problem predicate fault: ' + (relation.faults[0] if relation.faults else ''))
-            need(read_bytes(path) == raw, 'statement changed during interpretation')
-            return relation, {'id': document['id'], 'version_sha256': actual,
-                              'statement': {'kind': kind, 'path': str(path), 'sha256': actual},
-                              'domains': {'instances': len(relation.inputs), 'answer_universe': len(relation.universe)},
-                              'assumptions': document['assumptions'], 'semantics_version': identity()}
-        table = table_export.generate(path, syntax=reference.get('syntax', 'symbolic'))
-        need(table['origin']['source_sha256'] == actual, 'model changed during interpretation')
+            need('accepting_output' not in reference, 'problem-card defines its own answer predicate')
+            document = loads(raw.decode('utf-8'))
+            need(type(document) is dict and document.get('schema') == problem_card.PROFILE,
+                 'problem-card schema header mismatch')
+        else:
+            table_export.behavior2.parse_any(raw.decode('ascii'), reference.get('syntax', 'symbolic'))
     need(actual == reference['sha256'], 'statement source digest mismatch: ' + str(path))
+    statement_ref = {**deepcopy(reference), 'path': str(path.absolute()), 'sha256': actual}
+    problem = {'id': document['id'] if kind == 'problem-card' else str(path.absolute()),
+               'version_sha256': actual, 'statement': statement_ref, 'domains': {},
+               'assumptions': document.get('assumptions', []) if kind == 'problem-card' else [],
+               'semantics_version': identity()}
+    return problem, tuple(snapshots)
+
+
+def verify_endpoints(document, base):
+    verified = {}
+    for endpoint in ('source', 'target'):
+        try:
+            verified[endpoint] = verify_statement(document[endpoint], base)
+        except (ValueError, OSError) as error:
+            raise ValueError(endpoint + ': ' + str(error)) from error
+    return verified
+
+
+def statement(reference, base, work, verified=None):
+    problem, snapshots = verified if verified is not None else verify_statement(reference, base)
+    path = Path(base) / reference['path']
+    kind = reference['kind']
+    work.charge()
+    if kind == 'problem-card':
+        document = loads(snapshots[0][1].decode('utf-8'))
+        relation = problem_card.interpret(problem_card.admit(document), work)
+        need(not relation.faults, 'problem predicate fault: ' + (relation.faults[0] if relation.faults else ''))
+        need(all(read_bytes(p) == raw for p, raw in snapshots), 'statement changed during interpretation')
+        problem = deepcopy(problem)
+        problem['domains'] = {'instances': len(relation.inputs), 'answer_universe': len(relation.universe)}
+        return relation, problem
+    table = table_export.generate(path, syntax=reference.get('syntax', 'symbolic'),
+                                  **({'model_source': Path(base) / reference['model_source']} if kind == 'zal-export' else {}))
+    need(table['origin']['source_sha256'] == problem['version_sha256'], 'model changed during interpretation')
     inputs = tuple(canonical(x) for x in table['inputs'])
     universe = tuple(canonical(y) for y in table['outputs'])
     predicate = None
@@ -84,12 +132,13 @@ def statement(reference, base, work):
             accepted.append(universe[index])
         answers.append(tuple(accepted))
     problem = table_export.evidence(table)['problem']
+    need(all(read_bytes(p) == raw for p, raw in snapshots), 'statement changed during interpretation')
     if predicate is not None:
         problem['statement']['accepting_output'] = deepcopy(reference['accepting_output'])
     return problem_card.Relation(inputs, universe, tuple(answers)), problem
 
 
-def check(document, *, base='.', budget_work):
+def check(document, *, base='.', budget_work, _verified=None):
     canonical(document)
     keys(document, {'schema', 'source', 'target', 'encoder', 'required', 'strength', 'semantic_bound'},
          {'decoder'}, where='shift card')
@@ -122,17 +171,17 @@ def check(document, *, base='.', budget_work):
     work = program.Work(budget_work)
     rows, failures, unresolved = [], {}, []
     claim_cases = dict.fromkeys(required, 0)
-    source_problem = {'id': document['source'].get('path'), 'version_sha256': document['source'].get('sha256'),
-                      'statement': deepcopy(document['source']), 'domains': {}, 'assumptions': [],
-                      'semantics_version': identity()}
-    target_problem, source, target = None, None, None
+    verified = verify_endpoints(document, base) if _verified is None else _verified
+    source_problem = deepcopy(verified['source'][0])
+    target_problem = deepcopy(verified['target'][0])
+    source = target = None
 
     def fail(obligation, **witness):
         failures.setdefault(obligation, {'obligation': obligation, **witness})
 
     try:
-        source, source_problem = statement(document['source'], base, work)
-        target, target_problem = statement(document['target'], base, work)
+        source, source_problem = statement(document['source'], base, work, verified['source'])
+        target, target_problem = statement(document['target'], base, work, verified['target'])
         targets = {x: row for x, row in zip(target.inputs, target.answers)}
         for x_text, p in zip(source.inputs, source.answers):
             work.charge()
@@ -189,7 +238,7 @@ def check(document, *, base='.', budget_work):
     evidence = card(problem=source_problem, candidate=document, answer=status, unresolved=unresolved,
                     semantics={'semantic_bound': document['semantic_bound'], 'timeout_means': 'unknown',
                                'fault_means': 'bounded candidate fails on the named input', 'undefined_means': 'candidate fails'},
-                    obligations={'target_relation': target_problem or deepcopy(document['target']),
+                    obligations={'target_relation': target_problem,
                                  'answer_universe': [json.loads(y) for y in target.universe] if target else 'not-enumerated',
                                  'encoder': {'sha256': digest(document['encoder'])},
                                  'decoder': ({'declared': True, 'sha256': digest(document['decoder']), 'interface': interface}
@@ -203,6 +252,8 @@ def check(document, *, base='.', budget_work):
                                            'completed': completed, 'visited_inputs': len(rows),
                                            'work': work.used, 'budget_work': budget_work},
                               'witnesses': list(failures.values())})
+    need(all(read_bytes(p) == raw for _, snapshots in verified.values() for p, raw in snapshots),
+         'statement changed during checking')
     identity()  # no receipt can bind a checker changed during the invocation
     return {'schema': 'zal/shift-check-result/1', 'status': status, 'authority': 'none',
             'candidate_sha256': digest(document), 'checked_parts': checked, 'rows': rows, 'failures': list(failures.values()),
@@ -210,7 +261,7 @@ def check(document, *, base='.', budget_work):
 
 
 def check_path(path, *, budget_work):
-    path = Path(path).resolve()
+    path = Path(path)
     raw = read_bytes(path)
     result = check(read_json(path), base=path.parent, budget_work=budget_work)
     need(read_bytes(path) == raw, 'shift card changed during checking')
@@ -218,23 +269,34 @@ def check_path(path, *, budget_work):
 
 
 def candidates(path, *, budget_work):
-    path = Path(path).resolve()
+    path = Path(path)
     manifest = read_json(path)
     keys(manifest, {'schema', 'candidates'}, where='shift candidate scope')
     need(manifest['schema'] == 'zal/shift-candidates/1' and type(manifest['candidates']) is list
          and bool(manifest['candidates']), 'nonempty candidate scope required')
     program.Work(budget_work)
-    seen, replies = set(), []
+    seen, replies, admitted = set(), [], []
     for entry in manifest['candidates']:
         keys(entry, {'id', 'path', 'budget_work'}, where='shift candidate')
         name(entry['id'])
         need(entry['id'] not in seen, 'duplicate candidate identity')
         seen.add(entry['id'])
         program.Work(entry['budget_work'])
-        reply = check_path(path.parent / entry['path'], budget_work=min(budget_work, entry['budget_work']))
+        candidate_path = path.parent / entry['path']
+        try:
+            raw = read_bytes(candidate_path)
+            document = loads(raw.decode('utf-8'))
+            verified = verify_endpoints(document, candidate_path.parent)
+        except (ValueError, OSError, KeyError) as error:
+            raise ValueError(str(candidate_path) + ': ' + str(error)) from error
+        admitted.append((entry, candidate_path, raw, document, verified))
+    versions = {(v['source'][0]['statement']['kind'], v['source'][0]['version_sha256'],
+                 canonical(v['source'][0]['statement'].get('accepting_output'))) for _, _, _, _, v in admitted}
+    need(len(versions) == 1, 'candidate comparison needs the same source problem kind and version')
+    for entry, candidate_path, raw, document, verified in admitted:
+        reply = check(document, base=candidate_path.parent, budget_work=min(budget_work, entry['budget_work']), _verified=verified)
+        need(read_bytes(candidate_path) == raw, 'candidate changed during checking: ' + str(candidate_path))
         replies.append({'id': entry['id'], 'result': reply})
-    versions = {r['result']['evidence_card']['problem']['version_sha256'] for r in replies}
-    need(len(versions) == 1, 'candidate comparison needs the same source problem version')
     found = next((r for r in replies if r['result']['status'] == 'Found'), None)
     unknown = [r['id'] for r in replies if r['result']['status'] == 'Unknown']
     selected = found or replies[0]

@@ -13,6 +13,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('A2-03', 'target-admission-skipped', 'integrations/zal/shift_check.py',
+     "verified[endpoint] = verify_statement(document[endpoint], base)",
+     "verified[endpoint] = verify_statement(document['source'], base)",
+     'test_shift_review.AdmissionReview.test_endpoints_verified_before_zero_budget'),
     ('A2-02', 'acceptance-filter-ignored', 'integrations/zal/shift_check.py',
      "                if not result:\n                    continue",
      "                if False:\n                    continue",

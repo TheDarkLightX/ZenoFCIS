@@ -15,6 +15,10 @@ from zal_notation import reasoning
 from zal_notation.core import canonical, digest, keys, need
 
 GENERATOR = 'zal.table-export/1'
+# The factory export format has exactly these six artifacts. Admission hashes
+# their bytes without running model checks or enumerating decisions.
+EXPORT_FILES = ('project.zeno', 'v2/policy.json', 'tests/decision-examples.txt',
+                'tests/zal-authority-examples.txt', 'tests/zal_correspondence.rs', 'zal-source-map.json')
 # Imported exchange limits: the resulting table must fit the relation API.
 MAX_CASES = reasoning.MAX_CASES
 MAX_RELATION_ENTRIES = reasoning.MAX_RELATION_ENTRIES
@@ -90,6 +94,7 @@ def _export(directory, source, syntax):
     raw = read_bytes(source, behavior.MAX_SOURCE)
     model = behavior2.parse_any(raw.decode('ascii'), syntax)
     regenerated = lower(model)
+    need(set(regenerated) == set(EXPORT_FILES), 'export format changed; update admission schema')
     # A sparse or edited table cannot claim to be the export of this model.
     sources = {'model': sha(raw)}
     for name, expected in regenerated.items():

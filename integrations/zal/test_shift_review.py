@@ -139,3 +139,61 @@ class FunctionalReview(unittest.TestCase):
             self.accepting(card['source'], ['eq', ['const', 0], ['div', ['const', 1], ['const', 0]]])
             with self.assertRaisesRegex(ValueError, 'accepting-output predicate fault'):
                 judge.check(card, budget_work=BUDGET)
+
+
+class AdmissionReview(unittest.TestCase):
+    def test_endpoints_verified_before_zero_budget(self):
+        for side in ('source', 'target'):
+            for change, reason in (({'path': 'missing.json'}, 'ordinary source file'),
+                                   ({'sha256': '0' * 64}, 'digest mismatch')):
+                card = read_json(FIXTURES / 'identity.json')
+                card[side].update(change)
+                with self.subTest(side=side, change=change), self.assertRaisesRegex(ValueError, side + '.*' + reason):
+                    judge.check(card, base=FIXTURES, budget_work=0)
+        card=read_json(FIXTURES / 'identity.json')
+        result=judge.check(card,base=FIXTURES,budget_work=0)
+        for info in (result['evidence_card']['problem'],result['evidence_card']['shift_obligations']['target_relation']):
+            self.assertEqual(info['version_sha256'],sha((FIXTURES/'only-zero.json').read_bytes()))
+            self.assertEqual(info['statement']['kind'],'problem-card')
+
+    def test_wrong_header_and_symlink_components_refused_before_search(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            document=problem(['const', True]); document['schema']='another/schema'
+            target=root/'wrong.json';target.write_text(json.dumps(document))
+            card=read_json(FIXTURES/'identity.json')
+            card['target']={'kind':'problem-card','path':str(target),'sha256':sha(target.read_bytes())}
+            with self.assertRaisesRegex(ValueError,'target.*schema'):
+                judge.check(card,base=FIXTURES,budget_work=0)
+            link=root/'link'; link.symlink_to(FIXTURES,target_is_directory=True)
+            card['target']={'kind':'problem-card','path':str(link/'only-zero.json'),'sha256':read_json(FIXTURES/'identity.json')['target']['sha256']}
+            with self.assertRaisesRegex(ValueError,'target.*ordinary source file'):
+                judge.check(card,base=FIXTURES,budget_work=0)
+            filelink=root/'card.json';filelink.symlink_to(FIXTURES/'identity.json')
+            with self.assertRaisesRegex(ValueError,'ordinary source file'):
+                judge.check_path(filelink,budget_work=0)
+
+    def test_every_list_candidate_is_admitted_and_source_versions_match(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            base=read_json(FIXTURES/'identity.json')
+            for side in ('source','target'):base[side]['path']=str(FIXTURES/base[side]['path'])
+            good=root/'good.json';good.write_text(json.dumps(base))
+            bad=deepcopy(base);bad['source']['sha256']='0'*64
+            candidate=root/'bad.json';candidate.write_text(json.dumps(bad))
+            manifest=root/'manifest.json'
+            manifest.write_text(json.dumps({'schema':'zal/shift-candidates/1','candidates':[
+                {'id':'good','path':'good.json','budget_work':1000},
+                {'id':'bad','path':'bad.json','budget_work':0}]}))
+            with self.assertRaisesRegex(ValueError,'bad.*source.*digest mismatch'):
+                judge.candidates(manifest,budget_work=BUDGET)
+            bad['source']={'kind':'problem-card','path':str(FIXTURES/'zero-or-one.json'),'sha256':sha((FIXTURES/'zero-or-one.json').read_bytes())}
+            candidate.write_text(json.dumps(bad))
+            with self.assertRaisesRegex(ValueError,'same source problem kind and version'):
+                judge.candidates(manifest,budget_work=BUDGET)
+
+    def test_review_manifests_refused_by_name(self):
+        for path in ('manifest_mismatch.json','unverified_target.json'):
+            with self.subTest(path=path),self.assertRaisesRegex(ValueError,'(cand_mismatch|target)'):
+                fn=judge.candidates if path.startswith('manifest') else judge.check_path
+                fn(REPROS/path,budget_work=0)
