@@ -13,6 +13,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('A2-14', 'inactive-label-hides-version-mismatch', 'integrations/zal/negative_memory.py',
+     "elif record['status']!='active' and reason=='hard-record-requires-replay':reason='record-not-active'",
+     "elif record['status']!='active':reason='record-not-active'",
+     'test_negative_pruning.PruningTests.test_N2_superseded_record_keeps_the_actual_scope_mismatch_reason'),
     ('A2-15', 'comments-change-template-aliases', 'integrations/zal/param_templates.py',
      "used=set(re.findall(r'\\b[A-Za-z_][A-Za-z_0-9]*\\b','\\n'.join(body)));aliases={}",
      "used=set(re.findall(r'\\b[A-Za-z_][A-Za-z_0-9]*\\b',text));aliases={}",

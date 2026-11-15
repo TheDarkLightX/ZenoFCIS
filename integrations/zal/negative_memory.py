@@ -573,7 +573,7 @@ def precheck(workspace,state,acts,path,sketch):
     for record in records_:
         applied=applicability(record,current);reason=applied['reason']
         if chosen is not None:reason='earlier-hard-replay-suffices'
-        elif record['status']!='active':reason='record-not-active'
+        elif record['status']!='active' and reason=='hard-record-requires-replay':reason='record-not-active'
         elif reason=='hard-record-requires-replay':
             if sketch and record['kind']!='impossibility':reason='counterexample-is-not-a-family-certificate'
             elif not sketch and record['kind']!='counterexample':reason='certificate-is-not-for-this-candidate-kind'

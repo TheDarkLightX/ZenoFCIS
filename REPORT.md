@@ -450,3 +450,15 @@ All 42 template/profile-2/conversion/reader checks pass, including pinned native
 conversion. Both A2-15 controls (comment-sensitive alias and omitted lower bound)
 fail their named assertions, restore bytes exactly and pass. Concrete machine
 semantics and existing comment-free template renderings are unchanged.
+
+
+## Final item 14 audit-reason correction
+
+A superseded hard record previously replaced a concrete problem-version mismatch
+with the less specific record-not-active label. A new N2 assertion fails on that
+field. The precheck now preserves the actual scope/semantics/bound mismatch; an
+otherwise matching inactive record still reports record-not-active. Neither
+starts replay or prunes. All 89 negative-memory/workspace checks pass, including
+pinned native import/replay and KB descriptor loading. All four A2-14 controls
+fail their named assertions, restore exact bytes and pass. Pruning and incumbent
+semantics are unchanged by this diagnostic correction.

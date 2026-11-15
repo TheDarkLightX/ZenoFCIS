@@ -65,6 +65,17 @@ class PruningTests(NegativeTests):
         record=deepcopy(record);record['semantics']['bounds']['input_ranges'][0][0]=False
         self.assertEqual(N.applicability(record,current)['reason'],'semantics-or-bound')
 
+    def test_N2_superseded_record_keeps_the_actual_scope_mismatch_reason(self):
+        record=self.seed();record['status']='superseded'
+        original=N.context(self.workspace.load())
+        changed=deepcopy(original);changed['problem']['version_sha256']='changed'
+        for context,reason in ((changed,'problem-version'),(original,'record-not-active')):
+            with patch.object(N,'records',return_value={'records':[record]}),patch.object(N,'context',return_value=context),patch.object(N,'native_replay') as replay:
+                audit,proof=self.invoke()
+                self.assertIsNone(proof);replay.assert_not_called()
+                self.assertEqual(audit['not_applied'][0]['reason'],reason)
+                self.assertFalse(audit['not_applied'][0]['prune'])
+
     def test_T1_missing_provenance_and_T3_refused_or_changed_replay_never_prune(self):
         self.seed()
         for code,packet in ((2,{'status':'UNKNOWN','detail':{'reason':'verification-budget-exhausted'}}),
