@@ -18,7 +18,9 @@ GENERATOR = 'zal.table-export/1'
 # Imported exchange limits: the resulting table must fit the relation API.
 MAX_CASES = reasoning.MAX_CASES
 MAX_RELATION_ENTRIES = reasoning.MAX_RELATION_ENTRIES
-_FILES = (Path(__file__), Path(__file__).with_name('finite_evidence.py'), Path(reasoning.__file__))
+_FILES = (Path(__file__), Path(__file__).with_name('finite_evidence.py'), Path(reasoning.__file__),
+          Path(__file__).parent / 'zal_notation/core.py', Path(__file__).with_name('finite_resources.py'),
+          Path(__file__).resolve().parents[2] / 'tools/trace_game/resource_policy.py')
 _LOADED = {p.name: sha(read_bytes(p)) for p in _FILES}
 
 

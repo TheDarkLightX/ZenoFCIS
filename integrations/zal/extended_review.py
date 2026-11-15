@@ -21,11 +21,18 @@ from loop_workspace import MAX_EVENTS
 SCHEMA = 'zal/shared-workspace/2'
 REPLAY = 'zal/review-evidence/1'
 REVIEW_KINDS = frozenset({'machine','typed-machine','ladder','ontology','shift','value','replayed-evidence','unverified-evidence'})
-_LOADED = sha(read_bytes(__file__))
+# Ontology review and rendering share the existing notation host. Bind that
+# host, not just the review wrapper and the machine-profile interpreter.
+_FILES = (Path(__file__), Path(__file__).with_name('json_numbers.py'),
+          Path(__file__).with_name('finite_resources.py'),
+          Path(__file__).resolve().parents[2] / 'tools/trace_game/resource_policy.py',
+          *sorted((Path(__file__).parent / 'zal_notation').glob('*.py')))
+_LOADED = {str(p.relative_to(Path(__file__).resolve().parents[2])): sha(read_bytes(p)) for p in _FILES}
 
 
 def identity():
-    need(sha(read_bytes(__file__)) == _LOADED, 'review implementation changed; restart')
+    need({str(p.relative_to(Path(__file__).resolve().parents[2])): sha(read_bytes(p)) for p in _FILES} == _LOADED,
+         'review implementation changed; restart')
     return digest({'review': _LOADED, 'checker': checker_identity()})
 
 

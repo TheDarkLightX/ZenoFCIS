@@ -3,10 +3,23 @@ from copy import deepcopy
 import json
 from pathlib import Path
 
-from finite_evidence import card, read_json, write_json
+from finite_evidence import card, read_bytes, read_json, sha, write_json
 from finite_library import prototype as finite
 from zal_notation import lens_library, lenses, reasoning
 from zal_notation.core import canonical, digest, keys, need
+
+# The existing lens host binds the whole notation host and finite prototype.
+# Add this route and card transport so semantic cards bind their implementation.
+_FILES = (Path(__file__), Path(__file__).with_name('finite_evidence.py'))
+_LOADED = {p.name: sha(read_bytes(p)) for p in _FILES}
+
+
+def identity():
+    need({p.name: sha(read_bytes(p)) for p in _FILES} == _LOADED and
+         lenses._implementation_identity() == lenses.IMPLEMENTATION,
+         'finite route checker changed; restart before checking')
+    return digest({'routes': _LOADED, 'notation': lenses.IMPLEMENTATION})
+
 
 POSITIVE = frozenset({'checked', 'covers-within-finite-profile', 'observationally-equivalent-finite-machines',
                       'exact-quotient-within-finite-model'})
@@ -21,7 +34,7 @@ def envelope(result, request, scope, *, query=False):
     evidence = card(problem={'id': 'supplied finite data', 'version_sha256': digest(request),
                              'statement': {'kind': 'finite-data', 'sha256': digest(request)},
                              'domains': result.get('domain', {}) if type(result) is dict else {},
-                             'assumptions': [scope], 'semantics_version': 'zal/finite-routes/1'},
+                             'assumptions': [scope], 'semantics_version': {'profile':'zal/finite-routes/1', 'checker_identity':identity()}},
                     candidate=request, answer=answer,
                     unresolved=[] if answer != 'Unknown' else ['no-positive-checker-verdict'],
                     evidence={'membership': {'result_sha256': digest(result)},

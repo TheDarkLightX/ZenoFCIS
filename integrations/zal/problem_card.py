@@ -138,7 +138,8 @@ from pathlib import Path
 import finite_program as _program
 import finite_evidence as _evidence
 from finite_evidence import read_bytes, read_json, sha
-_FILES = (Path(__file__), Path(_program.__file__), Path(_evidence.__file__), Path(adt.__file__))
+_FILES = (Path(__file__), Path(_program.__file__), Path(_evidence.__file__), Path(adt.__file__),
+          Path(__file__).parent / 'zal_notation/core.py', Path(__file__).parent / 'zal_notation/reasoning.py')
 _LOADED = {p.name: sha(read_bytes(p)) for p in _FILES}
 
 

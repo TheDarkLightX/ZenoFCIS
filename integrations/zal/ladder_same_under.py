@@ -15,7 +15,7 @@ from finite_program import Work, BudgetStop, Fault, bound, INTEGER_MIN, INTEGER_
 from zal_notation.core import keys, need, digest, loads
 
 SCHEMA = 'zal/finite-interpretation/1'
-_FILES = ('ladder_same_under.py', 'ladder.py', 'ladder_en.json', 'finite_program.py', 'finite_evidence.py', 'zal_notation/core.py')
+_FILES = ('ladder_same_under.py', 'ladder.py', 'ladder_en.json', 'finite_program.py', 'finite_evidence.py', 'zal_notation/core.py', 'zal_notation/reasoning.py')
 _LOADED = {name: sha(read_bytes(Path(__file__).parent/name)) for name in _FILES}
 
 

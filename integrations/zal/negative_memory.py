@@ -80,7 +80,7 @@ def render_act(act, english):
 def _python_identity():
     here = Path(__file__).resolve().parent
     sources = ('negative_memory.py', 'loop_workspace.py', 'loop_language.py', 'loop_judges.py',
-               'loop_doors.py', 'loop_versions.py', 'loop_learn.py')
+               'loop_doors.py', 'loop_versions.py', 'loop_learn.py', 'json_numbers.py', 'zal_notation/core.py')
     return digest({name: hashlib.sha256((here / name).read_bytes()).hexdigest() for name in sources})
 
 

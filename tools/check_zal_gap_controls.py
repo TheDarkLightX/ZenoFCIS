@@ -13,6 +13,12 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('SP3', 'route-notation-drift-ignored', 'integrations/zal/finite_routes.py',
+     'lenses._implementation_identity() == lenses.IMPLEMENTATION', 'True',
+     'test_evidence_identity.EvidenceIdentityTests.test_new_receipts_bind_common_notation_admission'),
+    ('NM1', 'negative-numeric-identity-omitted', 'integrations/zal/negative_memory.py',
+     "'json_numbers.py', 'zal_notation/core.py'", "'zal_notation/core.py'",
+     'test_evidence_identity.EvidenceIdentityTests.test_negative_records_bind_numeric_admission'),
     ('SP14', 'value-work-discarded-on-refusal', 'integrations/zal/shift_value.py',
      "coverage['work'] = coverage['work'] if work_used is None else work_used", "coverage['work'] = coverage['shift_work']",
      'test_shift_value.ValueTests.test_stopped_and_refuted_value_checks_retain_consumed_work'),
@@ -119,7 +125,7 @@ CONTROLS = [
      'except (Refusal, ValueError, TypeError, KeyError, OSError) as error:', 'except OSError as error:',
      'test_shared.SharedTests.test_unsupported_profile_is_a_named_json_refusal'),
     ('SP2', 'provenance-bypass', 'integrations/zal/table_export.py',
-     'need(canonical(fresh) == canonical(table),', 'need(True,',
+     "need(canonical(fresh) == canonical(table), 'table provenance mismatch:", "need(True, 'table provenance mismatch:",
      'test_table_export.TableExportTests.test_T1_missing_or_altered_rows_and_stale_source_refuse'),
     ('SP1', 'omitted-target-answer', 'integrations/zal/shift_check.py',
      'for z_text in q:', 'for z_text in q[:1]:',
@@ -154,7 +160,12 @@ def main():
     args.logs.mkdir(parents=True, exist_ok=True)
     env = {**os.environ, 'PYTHONPATH': os.pathsep.join(str(ROOT / p) for p in ('integrations/zal', 'tools'))}
     records = []
-    for group, label, filename, anchor, defect, test in CONTROLS:
+    selected = [c for c in CONTROLS if not args.group or c[0] in args.group]
+    # Refuse stale mutation anchors before spending time on any control.
+    for _, label, filename, anchor, *_ in selected:
+        if (ROOT / filename).read_bytes().count(anchor.encode()) != 1:
+            raise RuntimeError('mutation anchor drift: ' + label)
+    for group, label, filename, anchor, defect, test in selected:
         if args.group and group not in args.group:
             continue
         path = ROOT / filename
@@ -180,8 +191,8 @@ def main():
         records.append({'group': group, 'defect': label, 'file': filename, 'command': command,
                         'source_sha256': hashlib.sha256(original).hexdigest(),
                         'defect_exit': result.returncode, 'restored_exit': restored.returncode})
+        (args.logs / 'summary.json').write_text(json.dumps(records, indent=2) + '\n')
         print('CAUGHT', group, label, '; restored byte for byte', flush=True)
-    (args.logs / 'summary.json').write_text(json.dumps(records, indent=2) + '\n')
     return 0
 
 
