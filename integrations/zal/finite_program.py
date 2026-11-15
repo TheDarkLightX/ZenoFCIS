@@ -8,10 +8,16 @@ from dataclasses import dataclass
 import itertools
 import json
 
-from zal_notation.core import canonical, keys, name, need
-from zal_notation.reasoning import MAX_CASES
+from zal_notation.core import MAX_DEPTH, NotationError, canonical, keys, name, need
+from zal_notation.reasoning import MAX_CASES, MAX_RELATION_ENTRIES
 
 PROFILE = 'zal/finite-expression/1'
+# A runtime value may contain no more JSON occurrences than the existing finite
+# relation profile permits entries. Count aliases each time, as serialization
+# does. This bounds intermediate growth even when the final result is scalar.
+MAX_VALUE_NODES = MAX_RELATION_ENTRIES
+# Reuse the notation model's nesting profile for expression values.
+MAX_VALUE_DEPTH = MAX_DEPTH
 # The explicit arithmetic model is signed i128, matching its declared width.
 INTEGER_MIN = -(1 << 127)
 INTEGER_MAX = (1 << 127) - 1
@@ -158,7 +164,24 @@ The empty graph has a trail. Isolated vertices do not disconnect its edges.
             return False
         return any(trail(vertex, tuple(edges)) for vertex in range(vertices))
 
+    def checked_value(value):
+        count = 0
+        pending = [(value, 0)]
+        while pending:
+            item, depth = pending.pop()
+            count += 1
+            if count > MAX_VALUE_NODES or depth > MAX_VALUE_DEPTH:
+                raise Fault('value-size-bound-exceeded')
+            if type(item) is list:
+                pending.extend((v, depth + 1) for v in item)
+            elif type(item) is dict:
+                pending.extend((v, depth + 1) for pair in item.items() for v in pair)
+        return value
+
     def ev(term, current):
+        return checked_value(run(term, current))
+
+    def run(term, current):
         tick()
         op = term[0]
         if op == 'const':
@@ -226,5 +249,8 @@ The empty graph has a trail. Isolated vertices do not disconnect its edges.
             return integer(a % b)
         raise Fault('unsupported-operation')
 
-    value = ev(program, env)
-    return json.loads(canonical(value)), used
+    try:
+        value = ev(program, env)
+        return json.loads(canonical(value)), used
+    except NotationError as error:
+        raise Fault('value-size-bound-exceeded: ' + str(error)) from error

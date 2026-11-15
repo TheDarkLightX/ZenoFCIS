@@ -1,0 +1,15 @@
+{
+  "schema": "zal/shift-candidates/1",
+  "candidates": [
+    {
+      "id": "valid-incumbent",
+      "path": "../identity.json",
+      "budget_work": 1000
+    },
+    {
+      "id": "blowup-challenger",
+      "path": "let_blowup_shift.json",
+      "budget_work": 1000
+    }
+  ]
+}

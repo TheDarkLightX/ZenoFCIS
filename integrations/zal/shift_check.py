@@ -138,7 +138,7 @@ def statement(reference, base, work, verified=None):
     return problem_card.Relation(inputs, universe, tuple(answers)), problem
 
 
-def check(document, *, base='.', budget_work, _verified=None):
+def check(document, *, base='.', budget_work, _verified=None, _work=None):
     canonical(document)
     keys(document, {'schema', 'source', 'target', 'encoder', 'required', 'strength', 'semantic_bound'},
          {'decoder'}, where='shift card')
@@ -168,7 +168,7 @@ def check(document, *, base='.', budget_work, _verified=None):
                'decoder': {'declared': decoder is not None,
                            'status': 'pending' if decoder is not None else 'no decoder was declared',
                            'attempted_answers': 0}}
-    work = program.Work(budget_work)
+    work = _work if _work is not None else program.Work(budget_work)
     rows, failures, unresolved = [], {}, []
     claim_cases = dict.fromkeys(required, 0)
     verified = verify_endpoints(document, base) if _verified is None else _verified
@@ -294,7 +294,21 @@ def candidates(path, *, budget_work):
                  canonical(v['source'][0]['statement'].get('accepting_output'))) for _, _, _, _, v in admitted}
     need(len(versions) == 1, 'candidate comparison needs the same source problem kind and version')
     for entry, candidate_path, raw, document, verified in admitted:
-        reply = check(document, base=candidate_path.parent, budget_work=min(budget_work, entry['budget_work']), _verified=verified)
+        allowance = min(budget_work, entry['budget_work'])
+        candidate_work = program.Work(allowance)
+        try:
+            reply = check(document, base=candidate_path.parent, budget_work=allowance,
+                          _verified=verified, _work=candidate_work)
+        except (ValueError, OSError, KeyError, TypeError) as error:
+            # Endpoint/scope admission already succeeded. A refused candidate
+            # cannot invalidate membership established for another candidate.
+            refusal = str(error)
+            evidence = card(problem=verified['source'][0], candidate=document, answer='Unknown',
+                            unresolved=['candidate-refused:' + refusal],
+                            evidence={'coverage': {'completed': False, 'work': candidate_work.used,
+                                                   'budget_work': allowance}})
+            reply = {'status': 'Unknown', 'refusal': refusal, 'candidate_sha256': digest(document),
+                     'evidence_card': evidence, 'authority': 'none'}
         need(read_bytes(candidate_path) == raw, 'candidate changed during checking: ' + str(candidate_path))
         replies.append({'id': entry['id'], 'result': reply})
     found = next((r for r in replies if r['result']['status'] == 'Found'), None)

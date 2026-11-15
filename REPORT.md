@@ -9,7 +9,7 @@ Finite verdicts are finite checked on the declared domain. No owner acceptance.
 | 1 | DONE | 36 affected tests; A2-01 decoder-skip control caught and restored. |
 | 2 | DONE | 40 affected tests; A2-02 acceptance omission caught and restored. |
 | 3 | DONE | 55 affected tests; A2-03 target-admission defect caught/restored. |
-| 4 | NOT STARTED | |
+| 4 | DONE | 58 affected tests; A2-04 runtime value-bound omission caught/restored. |
 | 5 | NOT STARTED | |
 | 6 | NOT STARTED | |
 | 7 | NOT STARTED | |
@@ -72,3 +72,16 @@ Before the new tests reproduce failures; 55 checks pass after, including value
 checks affected by the statement adapter. A2-03 substitutes source admission for
 target admission; the zero-budget regression catches it and exact restoration
 passes. The factory's export-file set is checked against its named format.
+
+## Item 4: candidate faults and retained membership
+
+Every intermediate expression result counts JSON occurrences (including aliases)
+against named MAX_VALUE_NODES, imported from the finite relation-entry profile.
+Depth reuses the notation nesting profile. Value-size faults are semantic Faults
+at the current input, including values later compared down to a scalar. Runtime
+canonicalization errors also become Faults. The blowup encoder is Refuted; its
+list retains valid-incumbent Found. Following endpoint/scope admission, a refused
+candidate is Unknown with its reason and consumed work, and cannot erase another
+Found. Invalid endpoint/scope admission still refuses the list, as item 3 requires.
+Three new regressions fail before; 58 affected checks pass after. A2-04 removes
+the value guard; its named test catches the wrong fault and restoration passes.

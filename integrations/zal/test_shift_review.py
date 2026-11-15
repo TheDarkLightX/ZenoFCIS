@@ -197,3 +197,41 @@ class AdmissionReview(unittest.TestCase):
             with self.subTest(path=path),self.assertRaisesRegex(ValueError,'(cand_mismatch|target)'):
                 fn=judge.candidates if path.startswith('manifest') else judge.check_path
                 fn(REPROS/path,budget_work=0)
+
+
+class CandidateFaultReview(unittest.TestCase):
+    def test_value_blowup_refutes_and_preserves_incumbent(self):
+        result=judge.check_path(REPROS/'let_blowup_shift.json',budget_work=BUDGET)
+        self.assertEqual(result['status'],'Refuted')
+        self.assertEqual(result['failures'][0]['obligation'],'encoder')
+        self.assertEqual(result['failures'][0]['reason'],'value-size-bound-exceeded')
+        result=judge.candidates(REPROS/'let_blowup_candidates.json',budget_work=BUDGET)
+        self.assertEqual(result['status'],'Found')
+        self.assertEqual(result['selected_candidate'],'valid-incumbent')
+        self.assertEqual(result['candidates'][1]['result']['status'],'Refuted')
+
+    def test_intermediate_blowup_is_fault_even_if_result_small(self):
+        from finite_program import Work,Fault,compile_program,evaluate,MAX_VALUE_NODES
+        term=['const',0]
+        # The reproduction builds a value then compares it, producing a scalar.
+        card=read_json(REPROS/'let_blowup_shift.json')
+        with self.assertRaisesRegex(Fault,'value-size-bound-exceeded'):
+            evaluate(compile_program(card['encoder'],{'x'}),{'x':0},1000,Work(BUDGET))
+        self.assertGreater(MAX_VALUE_NODES,0)
+
+    def test_candidate_program_refusal_keeps_another_found(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            card=read_json(FIXTURES/'identity.json')
+            for side in ('source','target'):card[side]['path']=str(FIXTURES/card[side]['path'])
+            (root/'good.json').write_text(json.dumps(card))
+            card['encoder']=expr(['unknown-op'])
+            (root/'bad.json').write_text(json.dumps(card))
+            manifest={'schema':'zal/shift-candidates/1','candidates':[
+                {'id':i,'path':i+'.json','budget_work':BUDGET} for i in ('good','bad')]}
+            (root/'list.json').write_text(json.dumps(manifest))
+            result=judge.candidates(root/'list.json',budget_work=BUDGET)
+            self.assertEqual(result['status'],'Found')
+            self.assertEqual(result['selected_candidate'],'good')
+            self.assertEqual(result['candidates'][1]['result']['status'],'Unknown')
+            self.assertIn('unknown operation',result['candidates'][1]['result']['refusal'])
