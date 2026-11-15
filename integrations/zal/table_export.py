@@ -1,0 +1,153 @@
+"""Generate finite tables from interpreted ZAL or source-checked ZAL exports.
+
+Export examples are interpreter reference decisions, not a native Authority
+receipt. An export needs its original model so completeness can be regenerated.
+No caller-supplied row or answer list is an interpreted source.
+"""
+from pathlib import Path
+import math
+
+import behavior
+import behavior2
+from finite_evidence import card, read_bytes, sha
+from workflow import checker_identity
+from zal_notation import reasoning
+from zal_notation.core import canonical, digest, keys, need
+
+GENERATOR = 'zal.table-export/1'
+# Imported exchange limits: the resulting table must fit the relation API.
+MAX_CASES = reasoning.MAX_CASES
+MAX_RELATION_ENTRIES = reasoning.MAX_RELATION_ENTRIES
+_FILES = (Path(__file__), Path(__file__).with_name('finite_evidence.py'), Path(reasoning.__file__))
+_LOADED = {p.name: sha(read_bytes(p)) for p in _FILES}
+
+
+def identity():
+    need({p.name: sha(read_bytes(p)) for p in _FILES} == _LOADED,
+         'table generator source changed; restart before checking')
+    return digest({'generator': _LOADED, 'interpreter': checker_identity()})
+
+
+def _table(inputs, answers, origin):
+    outputs, indices, rows = [], {}, []
+    for answer in answers:
+        key = canonical(answer)
+        if key not in indices:
+            indices[key] = len(outputs)
+            outputs.append(answer)
+        rows.append([indices[key]])
+    result = {'schema': 'zal.finite-table/1', 'id': 'generated', 'version': 1,
+              'inputs': inputs, 'outputs': outputs, 'rows': rows,
+              'origin': {**origin, 'generator': GENERATOR, 'checker_identity': identity(),
+                         'domain_digest': digest(inputs), 'row_count': len(rows)}}
+    reasoning.validate_table(result)
+    return result
+
+
+def generate(source, *, syntax='symbolic', model_source=None):
+    """Read once, interpret every declared input, and preserve explicit traps."""
+    source = Path(source).resolve()
+    if source.is_dir():
+        need(model_source is not None,
+             'exported authority examples require --model-source to regenerate their completeness; arbitrary contracts need the native Authority')
+        return _export(source, Path(model_source).resolve(), syntax)
+    need(model_source is None, '--model-source is only for an exported contract directory')
+    raw = read_bytes(source, behavior.MAX_SOURCE)
+    model = behavior2.parse_any(raw.decode('ascii'), syntax)
+    origin = {'source': {'kind': 'zal-model', 'path': str(source), 'syntax': syntax},
+              'source_sha256': sha(raw), 'profile': model.data()['profile'],
+              'scope': 'every declared input, including unreachable configurations; claims are not checked'}
+    inputs, answers = [], []
+    if isinstance(model, behavior2.Machine):
+        count = len(model.states) * len(model.events) * (2 ** len(model.facts))
+        count *= math.prod(v.high - v.low + 1 for v in (*model.variables, *model.inputs))
+        need(count <= min(MAX_CASES, MAX_RELATION_ENTRIES), 'declared table exceeds finite relation domain allowance')
+        for state, values, event, context in model.inputs_domain():
+            inputs.append({'state': state, 'variables': values, 'event': event, 'context': context})
+            outcome = model.outcome(state, values, event, context)
+            need(outcome[0] != 'overlap', 'overlapping model has no unique decision table')
+            if outcome[0] == 'trap':
+                _, rule, variable, value = outcome
+                answers.append({'fault': 'range-trap', 'rule': rule.id, 'variable': variable, 'value': value})
+            else:
+                answers.append({k: v for k, v in model.decide(state, values, event, context).items() if k != 'rule'})
+    else:
+        count = len(model.states) * len(model.events) * (2 ** len(model.facts))
+        need(count <= min(MAX_CASES, MAX_RELATION_ENTRIES), 'declared table exceeds finite relation domain allowance')
+        for state, event, context in model.inputs():
+            inputs.append({'state': state, 'event': event, 'context': context})
+            answers.append({k: v for k, v in model.decide(state, event, context).items() if k != 'rule'})
+    need(len(inputs) == count, 'interpreter enumeration did not cover the declared domain')
+    result = _table(inputs, answers, origin)
+    need(read_bytes(source, behavior.MAX_SOURCE) == raw, 'source changed during table generation')
+    return result
+
+
+def _export(directory, source, syntax):
+    from factory import lower
+    raw = read_bytes(source, behavior.MAX_SOURCE)
+    model = behavior2.parse_any(raw.decode('ascii'), syntax)
+    regenerated = lower(model)
+    # A sparse or edited table cannot claim to be the export of this model.
+    sources = {'model': sha(raw)}
+    for name, expected in regenerated.items():
+        actual = read_bytes(directory / name)
+        need(actual == expected.encode('ascii'), 'export differs from model regeneration: ' + name)
+        sources[name] = sha(actual)
+    inputs, answers = [], []
+    for line in regenerated['tests/zal-authority-examples.txt'].splitlines():
+        given, outcome, deliveries = (part.strip() for part in line.split('|'))
+        fields = outcome.split()
+        need(deliveries == '-', 'exported deliveries unsupported in this profile')
+        inputs.append([int(n) for n in given.split()])
+        answers.append({'class': fields[0], 'reason': None if fields[1] == '-' else int(fields[1]),
+                        'successor': [int(n) for n in fields[2:]], 'deliveries': []})
+    need(len(inputs) <= min(MAX_CASES, MAX_RELATION_ENTRIES), 'export exceeds finite relation domain allowance')
+    need(read_bytes(source, behavior.MAX_SOURCE) == raw, 'source changed during table generation')
+    return _table(inputs, answers, {'source': {'kind': 'zal-export', 'path': str(directory),
+                   'model_source': str(source), 'syntax': syntax}, 'source_sha256': digest(sources),
+                   'profile': model.data()['profile'],
+                   'scope': 'every admitted ZAL export reference row; native Authority qualification not claimed'})
+
+
+def require_provenance(table):
+    reasoning.validate_table(table)
+    origin = table.get('origin')
+    need(type(origin) is dict and origin.get('generator') == GENERATOR, 'tool-made table provenance required')
+    source = origin.get('source')
+    keys(source, {'kind', 'path', 'syntax'}, {'model_source'}, 'table source')
+    need(source['kind'] in {'zal-model', 'zal-export'}, 'unsupported table source kind')
+    fresh = generate(source['path'], syntax=source['syntax'], model_source=source.get('model_source'))
+    need(canonical(fresh) == canonical(table), 'table provenance mismatch: source, domain, generator or rows changed')
+
+
+def evidence(table):
+    origin = table['origin']
+    problem = {'id': origin['source']['path'], 'version_sha256': origin['source_sha256'],
+               'statement': {**origin['source'], 'sha256': origin['source_sha256']},
+               'domains': {'inputs': len(table['inputs']), 'outputs': len(table['outputs'])},
+               'assumptions': [origin['scope']], 'semantics_version': origin['checker_identity']}
+    return card(problem=problem, candidate=table,
+                evidence={'coverage': {'rows': len(table['rows']), 'domain_digest': origin['domain_digest']}})
+
+
+def add_command(sub):
+    command = sub.add_parser('table', help='Generate a finite relation table from interpreted ZAL')
+    command.add_argument('source', type=Path)
+    command.add_argument('--syntax', choices=['symbolic', 'english'], default='symbolic')
+    command.add_argument('--model-source', type=Path)
+    command.add_argument('--out', type=Path, required=True)
+
+
+def main(options):
+    import json
+    import sys
+    from finite_evidence import write_json
+    try:
+        table = generate(options.source, syntax=options.syntax, model_source=options.model_source)
+        write_json(options.out, table)
+        print(json.dumps({'status': 'generated', 'table': str(options.out), 'evidence_card': evidence(table)}))
+        return 0
+    except (ValueError, OSError, UnicodeError) as error:
+        print(json.dumps({'status': 'refused', 'authority': 'none', 'reason': str(error)}), file=sys.stderr)
+        return 2

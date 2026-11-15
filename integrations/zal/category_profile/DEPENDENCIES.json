@@ -47,7 +47,7 @@
     "zal_notation/reading_assets/LinuxLibertine-Regular.otf": "057bbfa1ac76133c8ae596eff0baf1fd662b2b60e830e6d45cfec5d21489eda3",
     "zal_notation/reading_assets/SOURCE.json": "6fbb2a3d22fa262a0477f7e2b4a89cf5af93656f52dd2c3fd214036916723035",
     "zal_notation/reading_typography.py": "c6a8e6d77699cab1e37c46b4e7e465593a0b399604e681cff8c09356f9e5a03b",
-    "zal_notation/reasoning.py": "2affaee8f613694bd62b089855634c8692b76dad6caf48307d0f831e0244cf01",
+    "zal_notation/reasoning.py": "37f84b400dfbd69d0213116aa8b1ab31eb55592fe63e1a59f262970aeba941c5",
     "zal_notation/render.py": "3f8cc4bd9441255a4762c8674e70ee42c21d63f7da44825eb6e44e33d309ca08",
     "zal_notation/semantics.py": "c880ad50f9906a2ad5963b3c65c74322a69ee76328196b0c7e090ec1a357c3e2",
     "zal_notation/sharing.py": "2a753847be7e356c9ed762b317d9d38d3516893c7d08acd6430bcdcb78f5c9cb",

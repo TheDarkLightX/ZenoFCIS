@@ -97,6 +97,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, epilog=exit_help + example_help("zal"), formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("word-kernel", help="Read, question, synthesize and replay source-bound u64 machine kernels")
+    import table_export
+    table_export.add_command(sub)
     import loop_coverage
     loop_coverage.add_command(sub)
     for command in ["legend", "check", "render", "export", "export-game", "qualify", "diff", "ui", "story", "why-not", "what-if",
@@ -142,6 +144,8 @@ def main(argv=None):
             p.add_argument("--port", type=int, default=8765)
             p.add_argument("--workspace", type=Path, help="Use an existing terminal/MCP shared workspace")
     options = parser.parse_args(argv)
+    if options.command == "table":
+        return table_export.main(options)
     if options.command == "coverage":
         return loop_coverage.main(options)
     source = ""

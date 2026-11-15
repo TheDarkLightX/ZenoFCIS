@@ -159,7 +159,7 @@ def validate_table(table: dict) -> None:
 def check_relation(
     left: dict, right: dict, *, relation: str = "equivalence", input_map: list[int] | None = None,
     left_observation: list | None = None, right_observation: list | None = None,
-    exact: bool = False,
+    exact: bool = False, require_provenance: bool = False,
 ) -> dict:
     """Check a finite one-step relation under explicit observation mappings.
 
@@ -175,12 +175,19 @@ def check_relation(
     input and unmatched observation.  No conclusion about arbitrary trace or
     liveness properties, or external adapter conformance, is implied.
     """
+    need(type(require_provenance) is bool, "require_provenance must be Boolean")
+    if require_provenance:
+        from table_export import require_provenance as regenerate
+        regenerate(left)
+        regenerate(right)
     validate_table(left)
     validate_table(right)
     need(type(relation) is str and type(exact) is bool, "invalid relation request")
     raw_request = {"relation": relation, "input_map": input_map,
                    "left_observation": left_observation, "right_observation": right_observation,
                    "exact": exact}
+    if require_provenance:
+        raw_request["require_provenance"] = True
     canonical(raw_request)
     report = {
         "schema": "zal.finite-relation/1", "checker": "zal.finite-enumeration/1",
@@ -226,6 +233,8 @@ def check_relation(
     equality = relation == "equivalence" or (relation == "abstraction" and exact)
     request = {"relation": relation, "exact": exact, "input_map": aligned,
                "left_observation": lo, "right_observation": ro}
+    if require_provenance:
+        request["require_provenance"] = True
     canonical(request)
     report.update(replay_request=request, observation_digest=digest(request),
                   comparison="equality" if equality else "left-subset-right",
