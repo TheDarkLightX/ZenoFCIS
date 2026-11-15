@@ -20,8 +20,8 @@ class DesignBoundaryTests(unittest.TestCase):
 
     def test_design_note_names_every_rung_and_does_not_claim_implementation(self):
         note=Path(L.__file__).resolve().parents[1]/'..'/'docs/zal/ladder/COLLECTIONS_DESIGN.md'
-        if not note.is_file():self.skipTest('design note not yet written; baseline checks only existing parser')
+        self.assertTrue(note.is_file(),'design note must be present in the delivered tree')
         text=note.read_text()
-        for name in L.RUNGS:self.assertIn('| '+name+' |',text)
+        for name in L.RUNGS:self.assertEqual(text.count('| '+name+' |'),2,'both statements need every rung: '+name)
         for phrase in ('PROPOSED; NOT IMPLEMENTED','weighted','comparator','parse-back','empty','overflow','finite checked on the declared domain'):
             self.assertIn(phrase,text)

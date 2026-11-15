@@ -398,3 +398,16 @@ shift/problem/table checks pass after it. Added A2-05 production controls for
 both missing meter delegation and uncharged export rows; all three A2-05 controls
 fail their named tests, restore exact bytes and pass. Ordinary table-generation
 outputs and problem-card fixture work are unchanged.
+
+
+## Final source-pin qualification
+
+Category capsule check reports nine stale bindings; its reviewed producer updates
+four pin-bearing files. The arithmetic contract inventory remains current at
+55 files, so its revision label is not rewritten. The requirement projection
+is stale because the MCP and notation source identities changed; the existing
+oracle regenerates it. Both source checks and the exact oracle projection then
+pass. Offline arithmetic qualification completes 2,304 selector cases with no
+failures, explicitly leaving native, formal and universal refinement open.
+The design artifact gate now requires the note and both complete seven-rung
+sets; it cannot silently skip a missing delivered file.
