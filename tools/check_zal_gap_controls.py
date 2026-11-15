@@ -13,6 +13,9 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('A2-16', 'declared-symbols-not-reserved', 'integrations/zal/ladder.py',
+     'w = fresh(names_in(body) | {v} | declared_names(ctx))', 'w = fresh(names_in(body) | {v})',
+     'test_ladder_fresh.FreshTests.test_exists_exactly_one_expansion_avoids_every_declared_symbol'),
     ('A2-15', 'parameter-lower-bound-omitted', 'integrations/zal/param_templates.py',
      "type(bindings[name]) is int and low<=bindings[name]<=B.MAX_LITERAL", "type(bindings[name]) is int and bindings[name]<=B.MAX_LITERAL",
      'test_param_templates.TemplateTests.test_no_unbound_or_bad_binding_can_make_a_verdict'),

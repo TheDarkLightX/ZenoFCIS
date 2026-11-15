@@ -99,3 +99,12 @@ readings and finite reference checks. Prior-art search pending.
 **Scope.** Parse-back establishes the declared symbolic meaning; finite fixture
 checks establish only those valuations or words. Neither establishes the truth
 of a requirement for every implementation or validates unrestricted English.
+
+
+Generated binders reserve every declared symbol, definition, domain and
+formal parameter name, including declarations unused by the current formula.
+The exists-exactly-one expansion and implicit English/question binders also
+reserve names already in the tree. For example, with declarations `w`, `w1`,
+`w2` and `w3`, the extra uniqueness witness is `w4`. Reading that binder cannot
+mistake a declared weight function for the witness variable. Capture-avoiding
+substitution carries the same reserved set through definition expansion.

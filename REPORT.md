@@ -21,7 +21,7 @@ Finite verdicts are finite checked on the declared domain. No owner acceptance.
 | 13 | DONE | Machine-source lenses; 80 focused + 13 final native checks; independent coverage controls caught/restored. |
 | 14 | DONE | Scoped native replay, cross-workspace imports and pending KB export; 86 checks + 38 final checks, native end-to-end, 3 controls. |
 | 15 | DONE | Profile-2 parameter templates, paired readings and explicit instance CLI; 41 checks, lower-bound control caught/restored. |
-| 16 | NOT STARTED | |
+| 16 | DONE | Hygienic generated binders; 44 checks (one native diagnostic skip), seven-rung collision control caught/restored. |
 | 17 | NOT STARTED | |
 | 18 | NOT STARTED | |
 
@@ -327,3 +327,26 @@ reader inventory. Four smaller instances agree in the tool's comparison; C=5
 supplies a differing input. The A2-15 lower-bound omission fails its named test,
 restores production bytes and passes, repeated on final source. No Lean/native
 family commands or obligations were built, as required by the ZAL-only scope.
+
+
+## Item 16: ladder fresh names
+
+Uniqueness expansion, capture-renaming, implicit binders and question alignment
+now avoid the complete declared namespace, including unused functions,
+predicates, definitions, domains and formal parameters. Names occurring in call
+nodes and domains also join the local avoidance set. The standalone substitution
+API keeps an immutable default, with a reserved set propagated recursively.
+The reported w collision is covered with w/w1/w2/w3 declarations: expansion uses
+w4, every rung parses to the same normalized meaning, and finite fixtures agree.
+
+Before: 31 existing checks pass. A broad temporal run was interrupted after it
+reached unavailable diagnostic-binary cases and the large exhaustive/random
+section; it is not a pass. New fixture errors (missing function noun, then a new
+unused domain absent from fixture tables) were corrected. The completed scoped
+run passes 44 tests with one explicitly unconfigured native-temporal fixture skip.
+It includes 105 example rungs, 217 finite table evaluations, 1,344 primed-definition
+comparisons, 4,284 Greek/rung valuations, 192 alias cases and 70 mutants/490 rung
+controls. Temporal parser goldens/refusals/uniqueness pass without the diagnostic
+binary; no native temporal or random/exhaustive-suite completion is claimed.
+A2-16 removing declared-symbol reservation fails the collision assertion,
+restores exact production bytes and passes. Existing goldens remain unchanged.

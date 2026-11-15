@@ -125,10 +125,18 @@ def fresh(used, stem='w'):
 
 
 def names_in(n):
-    return free(n) | ({n[1]} if n[0] in BIND else set()) | set().union(*(names_in(c) for c in children(n)))
+    symbols = {n[1]} if n[0] == 'call' else set()
+    return symbols | free(n) | ({n[1], n[2]} if n[0] in BIND else set()) | set().union(*(names_in(c) for c in children(n)))
 
 
-def substitute(n, env):
+def declared_names(ctx):
+    """Generated binders share the reader's namespace with every declaration."""
+    return (set(ctx.data['symbols']) | set(ctx.data['domains']) |
+            {name for name, _, _ in ctx.definitions} |
+            {p['name'] for _, d, _ in ctx.definitions for p in d['params']})
+
+
+def substitute(n, env, reserved=frozenset()):
     if n[0] == 'var':
         return env.get(n[1], n)
     if n[0] in BIND:
@@ -136,11 +144,11 @@ def substitute(n, env):
         rest = {k: val for k, val in env.items() if k != v}
         avoid = set().union(*(free(val) for val in rest.values()))
         if v in avoid:
-            w = fresh(names_in(body) | avoid | set(rest), v)
-            body = substitute(body, {v: ('var', w)})
+            w = fresh(names_in(body) | avoid | set(rest) | set(reserved), v)
+            body = substitute(body, {v: ('var', w)}, reserved)
             v = w
-        return (n[0], v, domain, substitute(body, rest))
-    return rebuild(n, [substitute(c, env) for c in children(n)])
+        return (n[0], v, domain, substitute(body, rest, reserved))
+    return rebuild(n, [substitute(c, env, reserved) for c in children(n)])
 
 
 def prime(n, ctx):
@@ -274,7 +282,7 @@ def expand(n, ctx, stack=(), derived=True):
                 raise Refusal('type:prime-needs-state')
             body = prime(body, ctx)
         args = [expand(a, ctx, stack, derived) for a in n[3]]
-        return bounded(substitute(body, dict(zip((p['name'] for p in d['params']), args))))
+        return bounded(substitute(body, dict(zip((p['name'] for p in d['params']), args)), declared_names(ctx)))
     n = rebuild(n, [expand(c, ctx, stack, derived) for c in children(n)])
     if n[0] == 'within' and derived:
         check_within(n[1], ctx)
@@ -284,8 +292,8 @@ def expand(n, ctx, stack=(), derived=True):
         return result
     if n[0] == 'exists1' and derived:
         _, v, dom, body = n
-        w = fresh(names_in(body) | {v})
-        other = substitute(body, {v: ('var', w)})
+        w = fresh(names_in(body) | {v} | declared_names(ctx))
+        other = substitute(body, {v: ('var', w)}, declared_names(ctx))
         return ('exists', v, dom, ('and', body, ('forall', w, dom, ('=>', other, ('=', ('var', w), ('var', v))))))
     return bounded(n)
 
@@ -923,7 +931,7 @@ class Compiler:
                                 continue
                             phrase=c['clause'].removeprefix('{0} ')
                             def every(v,nm=name,cm=cn,dm=dom,negative=num==5):
-                                x=fresh(set(), '@implicit');a=('call',nm,False,(('var',x),));b=('call',cm,False,(('var',x),))
+                                x=fresh(declared_names(ctx), '@implicit');a=('call',nm,False,(('var',x),));b=('call',cm,False,(('var',x),))
                                 return ('forall',x,dm,('=>',a,('not',b) if negative else b))
                             self.rule('@F',rule['template'],{**base,'phrase':phrase},every)
                     if num==3:
@@ -931,7 +939,7 @@ class Compiler:
                         def decrease(v,nm=name,dm=dom):
                             before=ungroup(v['quantity']);visible=free(before)-{'@implicit'}
                             x=next(iter(visible)) if len(visible)==1 else '@implicit'
-                            before=substitute(before,{'@implicit':('var',x)})
+                            before=substitute(before,{'@implicit':('var',x)},declared_names(ctx))
                             if not quantity_ok(before,x,ctx):
                                 raise Refusal('idiom-shape')
                             return ('forall',x,dm,('=>',('call',nm,False,(('var',x),)),('>=',prime(before,ctx),before)))
@@ -1004,12 +1012,12 @@ def grammar(ctx,rung):
     return Compiler(mode,ctx,rung if rung in ('intuitive','plain') and ctx.data['theory']==TEMPORAL_THEORY else rung in ('intuitive','plain')).compile()
 
 
-def name_implicit(n):
-    used=names_in(n)
+def name_implicit(n, ctx=None):
+    used=names_in(n) | (declared_names(ctx) if ctx is not None else set())
     def walk(node):
         if node[0] in BIND and node[1]=='@implicit':
             v=fresh(used,'v');used.add(v)
-            node=(node[0],v,node[2],substitute(node[3],{'@implicit':('var',v)}))
+            node=(node[0],v,node[2],substitute(node[3],{'@implicit':('var',v)},used))
         return rebuild(node,[walk(c) for c in children(node)])
     return walk(n)
 
@@ -1030,7 +1038,7 @@ def admit(trees,ctx):
             raise Refusal('ambiguous at token 0; expected exactly one expanded normalized tree')
     if not distinct:
         raise Refusal(f'{reason} at token 0; expected well-typed closed formula')
-    return name_implicit(next(iter(distinct.values())))
+    return name_implicit(next(iter(distinct.values())),ctx)
 
 
 def parse(text,rung,ctx):
@@ -1092,9 +1100,9 @@ def parse_question(text,ctx):
             renames={}
             def mark_implicit(node):
                 if node[0] in BIND and node[1]=='@implicit':
-                    v=fresh(names_in(t)|set(renames),'_implicit'+str(len(renames)))
+                    v=fresh(names_in(t)|set(renames)|declared_names(ctx),'_implicit'+str(len(renames)))
                     renames[v]=v
-                    node=(node[0],v,node[2],substitute(node[3],{'@implicit':('var',v)}))
+                    node=(node[0],v,node[2],substitute(node[3],{'@implicit':('var',v)},declared_names(ctx)))
                 return rebuild(node,[mark_implicit(c) for c in children(node)])
             t=mark_implicit(t)
             def align(a,b):
@@ -1106,7 +1114,7 @@ def parse_question(text,ctx):
             def restore(node):
                 if node[0] in BIND and node[1] in renames:
                     v=renames[node[1]]
-                    node=(node[0],v,node[2],substitute(node[3],{node[1]:('var',v)}))
+                    node=(node[0],v,node[2],substitute(node[3],{node[1]:('var',v)},declared_names(ctx)))
                 return rebuild(node,[restore(c) for c in children(node)])
             t=restore(t)
             if validate(t,ctx)=='bool' and question(t,ctx)==text:
