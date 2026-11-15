@@ -13,6 +13,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('A2-18', 'proposed-sum-accepted-without-a-meaning', 'integrations/zal/ladder.py',
+     'def parse(text,rung,ctx):',
+     "def parse(text,rung,ctx):\n    if text.startswith('sum '): return ('=',('int',0),('int',0))",
+     'test_ladder_design_boundary.DesignBoundaryTests.test_proposed_collections_do_not_acquire_an_unchecked_meaning'),
     ('A2-17', 'finite-validity-promoted-to-optimum', 'integrations/zal/finite_evidence.py',
      "evidence=None, answer='Found', unresolved=(), optimality='not-claimed'):",
      "evidence=None, answer='Found', unresolved=(), optimality='Optimal'):",

@@ -108,3 +108,5 @@ reserve names already in the tree. For example, with declarations `w`, `w1`,
 `w2` and `w3`, the extra uniqueness witness is `w4`. Reading that binder cannot
 mistake a declared weight function for the witness variable. Capture-avoiding
 substitution carries the same reserved set through definition expansion.
+
+[Collections design proposal](COLLECTIONS_DESIGN.md): finite sums, lists and ordered folds, with no implementation in this lane.

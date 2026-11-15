@@ -23,7 +23,7 @@ Finite verdicts are finite checked on the declared domain. No owner acceptance.
 | 15 | DONE | Profile-2 parameter templates, paired readings and explicit instance CLI; 41 checks, lower-bound control caught/restored. |
 | 16 | DONE | Hygienic generated binders; 44 checks (one native diagnostic skip), seven-rung collision control caught/restored. |
 | 17 | DONE | Read corrections/limitations; bounded scope note, three before/after gates, optimum overclaim control caught/restored. |
-| 18 | NOT STARTED | |
+| 18 | DONE | Design note only: weighted sums/list folds, 14 rung readings and parse-back plan; refusal boundary controls caught/restored. |
 
 Checks and production-defect controls are logged in logs/. Each control restores
 production bytes in finally and checks the SHA-256 before a restored rerun.
@@ -364,3 +364,21 @@ gates pass before and after (cost claim refusal, unsupported theory, unfinished
 problem checking). A2-17 changes finite validity's default optimality to Optimal:
 the existing T5 assertion fails, exact production bytes restore, then pass.
 This is a scope note and regression gate, with no new checker or build.
+
+
+## Item 18: collections design only
+
+COLLECTIONS_DESIGN.md proposes finite filtered sums, immutable ordered lists,
+map, index and fold types, with separate mathematical integer and checked native
+interpretations. It gives all seven readings for weighted count and comparator
+network correctness, explicit definitions for sortedness/value preservation,
+empty/duplicate/negative inputs, overflow/order/width obligations, binder hygiene,
+new-profile migration and independent parse-back/oracle/control plans. Unbounded
+integer-list claims remain proof obligations; no zero-one theorem or example
+network result is asserted. No parser constructor, evaluator or theory was built.
+
+Two before gates pass (note-presence gate skipped until written); five final
+boundary/fresh-name checks pass. Current parser refuses every proposed sum/list/
+fold and short reading. A2-18 temporarily admits proposed sum text as an unchecked
+constant equality: the refusal assertion fails, exact source bytes restore, and
+the assertion passes. The note is prominently proposed and not implemented.
