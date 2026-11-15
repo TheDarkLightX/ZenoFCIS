@@ -1619,7 +1619,7 @@ def terminal(argv: list) -> int:
                               "authority": "none"}, indent=1))
         elif options.command == "reopen":
             import negative_memory as NM
-            print(json.dumps(NM.reopen(workspace, options.event, json.loads(options.detail))))
+            print(json.dumps(NM.reopen(workspace, options.event, json.loads(options.detail, **json_numbers.hooks(json_numbers.raising(Refusal, "reopen detail: "))))))
         elif options.command == "negatives":
             import negative_memory as NM
             result = NM.records(workspace, workspace.load(), kind=options.kind, active=options.active)

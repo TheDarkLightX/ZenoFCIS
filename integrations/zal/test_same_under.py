@@ -126,5 +126,11 @@ class SameUnderTests(unittest.TestCase):
                 '--interpretation',str(paths[2]),'--max-domain','1','--budget-work','100000'],capture_output=True,text=True)
             self.assertEqual(run.returncode,0,run.stdout+run.stderr)
             self.assertEqual(json.loads(run.stdout)['comparison'],'same-on-models-up-to-1')
+            malformed = fixture()[0]; malformed['domains'] = []
+            paths[0].write_text(json.dumps(malformed))
+            refused = subprocess.run(run.args,capture_output=True,text=True)
+            self.assertEqual(refused.returncode,2,refused.stdout+refused.stderr)
+            self.assertIn('same-under:',json.loads(refused.stdout)['reason'])
+            self.assertNotIn('Traceback',refused.stderr)
 
 if __name__=='__main__': unittest.main()

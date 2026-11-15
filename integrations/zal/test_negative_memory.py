@@ -108,6 +108,27 @@ class NegativeTests(unittest.TestCase):
         path.write_bytes(original)
         self.assertEqual(len(self.records()), 1)
 
+    def test_journal_numbers_keep_exact_meaning_or_refuse(self):
+        self.submit_soft()
+        path = NM.journal(self.workspace).path
+        original = path.read_bytes()
+        for token, reason in [(b'0.30000000000000001', 'json-number-inexact-decimal'),
+                              (b'NaN', 'json-number-nonfinite'), (b'-0', 'json-number-negative-zero-integer')]:
+            with self.subTest(token=token):
+                path.write_bytes(original.replace(b'"reported_witness":null', b'"reported_witness":' + token))
+                with self.assertRaisesRegex(Refusal, reason): NM.journal(self.workspace).read()
+        path.write_bytes(original)
+        self.assertEqual(len(self.records()), 1)
+
+    def test_journal_duplicate_fields_refuse_before_chain_validation(self):
+        self.submit_soft()
+        path = NM.journal(self.workspace).path
+        original = path.read_bytes()
+        path.write_bytes(original.replace(b'"seq":1', b'"seq":1,"seq":1'))
+        with self.assertRaisesRegex(Refusal, 'duplicate journal key'): NM.journal(self.workspace).read()
+        path.write_bytes(original)
+        self.assertEqual(len(self.records()), 1)
+
     def test_soft_both_surfaces_and_model_cannot_propose_hard(self):
         events = self.submit_soft()
         ctx = Z.Context(self.workspace.load()['subject'])

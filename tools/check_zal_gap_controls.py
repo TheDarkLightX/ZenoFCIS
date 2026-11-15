@@ -13,6 +13,9 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('NM1', 'journal-number-policy-omitted', 'integrations/zal/negative_memory.py',
+     "**json_numbers.hooks(json_numbers.raising(Refusal, 'negative-memory: '))", "**{}",
+     'test_negative_memory.NegativeTests.test_journal_numbers_keep_exact_meaning_or_refuse'),
     ('SP8', 'observation-cost-obligation-omitted', 'integrations/zal/observation_symmetry.py',
      'need(all(costs[event] == costs[image(event)] for event in model.events),', 'need(True,',
      'test_observation_symmetry.ObservationSymmetryTests.test_T1_unequal_cost_refuses_equal_cost_matches_full_on_both_profiles'),

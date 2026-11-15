@@ -44,6 +44,12 @@ class Document:
 
     @classmethod
     def parse(cls, source, syntax='symbolic', *, base='.', budget_work=None):
+        try: return cls._parse(source,syntax,base=base,budget_work=budget_work)
+        except (KeyError,TypeError,AttributeError,RecursionError) as error:
+            raise Refusal('review document admission: ' + str(error)) from error
+
+    @classmethod
+    def _parse(cls, source, syntax='symbolic', *, base='.', budget_work=None):
         need(type(source) is str and len(source.encode('utf-8')) <= MAX_SOURCE, 'review source exceeds the finite source allowance')
         need(budget_work is None or type(budget_work) is int and budget_work >= 0, 'review needs a nonnegative caller budget-work')
         base = str(Path(base).resolve())
@@ -97,6 +103,12 @@ class Document:
 
 
 def inspect(document, prior=None):
+    try: return _inspect(document,prior)
+    except (KeyError,TypeError,AttributeError,RecursionError) as error:
+        raise Refusal('review check admission: ' + str(error)) from error
+
+
+def _inspect(document, prior=None):
     """Recheck validity; retained timing samples are never relabeled certified."""
     identity()
     kind = document.kind

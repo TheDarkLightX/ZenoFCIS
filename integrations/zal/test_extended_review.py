@@ -150,6 +150,18 @@ class ExtendedReviewTests(unittest.TestCase):
         view = session.view(); view['evidence']['status'] = 'counterexample'
         with self.assertRaises(ValueError): Session.restore(view)
 
+    def test_malformed_ladder_and_shift_requests_refuse_by_name(self):
+        malformed = json.loads((HERE/'examples/ladders/dex_k.json').read_text())
+        malformed['domains'] = []
+        with self.assertRaisesRegex(ValueError,'review document admission'): self.store(json.dumps(malformed))
+        store = self.store((HERE/'examples/order2.zal').read_text())
+        bridge = Bridge(store)
+        response = bridge.handle({'jsonrpc':'2.0','id':1,'method':'tools/call','params':{'name':'zal_propose',
+            'arguments':{'base_revision':store.load().model.revision,'object_ids':['document'],'message':'Malformed QA input',
+                         'syntax':'symbolic','surface':json.dumps(malformed)}}})
+        self.assertTrue(response['isError'])
+        self.assertEqual(store.load().agreement,'seed-example')
+
     def test_cli_init_profile2_and_output_ownership(self):
         workspace = self.root/'cli.json'
         result = subprocess.run([sys.executable,'-B',str(HERE/'terminal.py'),'init','--workspace',str(workspace),

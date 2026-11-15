@@ -5,6 +5,7 @@ steps; the native Authority compares a regenerated policy with the original.
 Neither a source map nor Python's comparison supplies a native verdict.
 """
 import json
+import json_numbers
 import hashlib
 import math
 from pathlib import Path
@@ -182,7 +183,7 @@ def regenerate(model, raw, mapping):
         cases.append({'rule': rule.id, 'when': formula(rule.guard), 'class': 'Accept' if rule.target else 'Reject',
                       'reason': None if rule.target else mapping['reason_ids'][rule.reason], 'post': post, 'outbox': []})
     cases.append({'when': 'true', 'class': 'Reject', 'reason': mapping['reason_ids'][model.default], 'post': {}, 'outbox': []})
-    policy = json.loads(raw['v2/policy.json'])
+    policy = json.loads(raw['v2/policy.json'], **json_numbers.integer_only(json_numbers.raising(Refusal, 'lift policy: '), json_numbers.I128))
     policy['cases'] = cases
     policy['variables'] = {}
     policy['genesis'] = {state_fields[v.name]: v.initial for v in model.variables}
@@ -231,7 +232,7 @@ def check_contract(model, raw, mapping, cli, max_checks, seconds):
                    '--abstraction', str(root/'abstraction.json'), '--max-checks', str(max_checks), '--format', 'json']
         try: checked = subprocess.run(command, capture_output=True, text=True, timeout=seconds)
         except subprocess.TimeoutExpired: return {'status': 'unknown', 'reason': 'native-timeout', 'authority': 'none'}, 2
-    try: native = json.loads(checked.stdout)
+    try: native = json.loads(checked.stdout, **json_numbers.hooks(json_numbers.raising(Refusal, 'native refinement: ')))
     except ValueError: raise Refusal('lift: native runtime did not return JSON: ' + checked.stderr)
     need(binary_digest(cli) == before_binary, 'lift: native binary changed during check')
     identity()

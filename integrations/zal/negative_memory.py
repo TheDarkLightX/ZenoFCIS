@@ -9,6 +9,7 @@ from copy import deepcopy
 from functools import lru_cache
 import hashlib
 import json
+import json_numbers
 import os
 from pathlib import Path
 import re
@@ -210,8 +211,14 @@ class Store:
         need(len(lines) <= count, 'journal exceeds event allowance')
         rows, previous = [], None
         for n, line in enumerate(lines, 1):
-            try: row = json.loads(line)
-            except ValueError as error: raise Refusal('negative-memory: invalid journal JSON') from error
+            def unique(items):
+                result = {}
+                for key,value in items:
+                    need(key not in result, 'duplicate journal key: ' + key)
+                    result[key] = value
+                return result
+            try: row = json.loads(line, object_pairs_hook=unique, **json_numbers.hooks(json_numbers.raising(Refusal, 'negative-memory: ')))
+            except ValueError as error: raise Refusal('negative-memory: invalid journal JSON: ' + str(error)) from error
             need(type(row) is dict, 'journal row must be an object')
             body = {k: v for k, v in row.items() if k != 'hash'}
             need(type(row.get('seq')) is int and row.get('seq') == n and row.get('prev') == previous and row.get('hash') == digest(body), 'broken journal chain')

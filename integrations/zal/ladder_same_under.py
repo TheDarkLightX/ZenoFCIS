@@ -239,6 +239,10 @@ def check(a_data, b_data, interpretation, maximum, budget):
 
 
 def cli(args):
-    result = check(*(loads(read_bytes(p).decode('utf-8')) for p in (args.a, args.b, args.interpretation)), args.max_domain, args.budget_work)
-    print(json.dumps(result, indent=2))
-    return {'Found': 0, 'Refuted': 1, 'Unknown': 2}[result['result']['answer']]
+    try:
+        result = check(*(loads(read_bytes(p).decode('utf-8')) for p in (args.a, args.b, args.interpretation)), args.max_domain, args.budget_work)
+        print(json.dumps(result, indent=2))
+        return {'Found': 0, 'Refuted': 1, 'Unknown': 2}[result['result']['answer']]
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError, OSError) as error:
+        print(json.dumps({'status':'refused','reason':'same-under: ' + str(error),'authority':'none'}))
+        return 2
