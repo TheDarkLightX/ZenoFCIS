@@ -8,6 +8,7 @@ from contextlib import contextmanager
 import fcntl
 import json
 import os
+import re
 from pathlib import Path
 import tempfile
 import time
@@ -89,6 +90,12 @@ class SharedWorkspace:
                 os.unlink(temporary)
 
     def initialize(self, source):
+        # This cooperative review workspace currently stores finite-fsm/1 only.
+        header = re.match(r"\s*(?:zal\s+(2|3)|ZAL version (2|3))\b", source)
+        if header:
+            raise Refusal("Review workspace does not support zal/finite-fsm/" +
+                          (header.group(1) or header.group(2)) +
+                          "; use run.py render, check and diff for this profile")
         with self.locked():
             if self.path.exists() or self.path.is_symlink():
                 raise Refusal("Workspace already exists; existing edits are preserved")

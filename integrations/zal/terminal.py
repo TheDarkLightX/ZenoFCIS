@@ -528,4 +528,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    try:
+        main()
+    except (Refusal, ValueError, TypeError, KeyError, OSError) as error:
+        print(json.dumps({"status": "refused", "authority": "none", "diagnostic": str(error)}), file=sys.stderr)
+        raise SystemExit(2)

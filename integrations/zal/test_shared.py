@@ -27,6 +27,22 @@ class SharedTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def test_profile2_init_is_a_named_json_refusal(self):
+        here = Path(__file__).resolve().parent
+        destination = self.path.with_name("profile2.json")
+        result = subprocess.run([sys.executable, "-B", str(here / "terminal.py"), "init",
+                                 "--source", str(here / "examples/withdrawal2.zal"),
+                                 "--workspace", str(destination)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        packet = json.loads(result.stderr)
+        self.assertEqual(packet["status"], "refused")
+        self.assertIn("zal/finite-fsm/2", packet["diagnostic"])
+        self.assertFalse(destination.exists())
+        for header in ("zal 2;", "ZAL version 2.", "zal 3;"):
+            with self.assertRaisesRegex(Refusal, "Review workspace does not support"):
+                SharedWorkspace(destination).initialize(header)
+
     def propose(self):
         state = self.bridge.call("zal_read", {})
         self.bridge.call("zal_propose", {"base_revision": state["model"]["revision"],
