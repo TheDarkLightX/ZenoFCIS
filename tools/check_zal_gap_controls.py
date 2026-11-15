@@ -13,6 +13,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('A2-02', 'acceptance-filter-ignored', 'integrations/zal/shift_check.py',
+     "                if not result:\n                    continue",
+     "                if False:\n                    continue",
+     'test_shift_review.FunctionalReview.test_accepting_outcomes_and_vacuous_reverse_are_honest'),
     ('A2-01', 'declared-C2-decoder-skipped', 'integrations/zal/shift_check.py',
      "            if decoder is not None:\n                for z_text in q:",
      "            if decoder is not None and 'C1' in required:\n                for z_text in q:",

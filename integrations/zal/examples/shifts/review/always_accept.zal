@@ -1,0 +1,10 @@
+zal 1;
+machine always_acc;
+states a, b;
+events tick;
+context none;
+initial a;
+step atomic; frame control_only;
+default reject closed unchanged;
+rule r1: a + tick [true] -> accept a;
+rule r2: b + tick [true] -> accept b;

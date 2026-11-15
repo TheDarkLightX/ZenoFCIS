@@ -58,3 +58,84 @@ class DecoderReview(unittest.TestCase):
         self.assertEqual(result['status'], 'Found')
         self.assertEqual(result['checked_parts']['decoder']['attempted_answers'], 4)
         self.assertEqual([d['target_answer'] for d in result['rows'][0]['decodings']], [0, 1])
+
+
+class FunctionalReview(unittest.TestCase):
+    def card(self, kind='zal-model'):
+        card = read_json(REPROS / 'zal_model_vacuous_c2.json')
+        card.pop('decoder')
+        card['required'] = ['C2']
+        return card
+
+    def accepting(self, reference, term=None):
+        reference['accepting_output'] = {
+            'program': expr(term or ['eq', ['get', ['var', 'y'], ['const', 'class']], ['const', 'Accept']]),
+            'semantic_bound': {'steps': 5, 'reason': 'five expression visits to compare outcome class'}}
+
+    def test_functional_existence_without_predicate_is_refused(self):
+        for strength in ('exact', 'sound-for-no', 'sound-for-yes'):
+            card = self.card()
+            card['strength'] = strength
+            if strength != 'sound-for-no':
+                card['decoder'] = {'interface': "g: Y' -> Y", 'program': expr(['var', 'z'])}
+            with self.subTest(strength=strength), self.assertRaisesRegex(ValueError, 'accepting-output predicate'):
+                judge.check(card, base=REPROS, budget_work=BUDGET)
+
+    def test_accepting_outcomes_and_vacuous_reverse_are_honest(self):
+        card = self.card()
+        for side in ('source', 'target'): self.accepting(card[side])
+        result = judge.check(card, base=REPROS, budget_work=BUDGET)
+        self.assertEqual(result['status'], 'Refuted')
+        self.assertEqual(result['failures'][0]['obligation'], 'C2')
+        self.assertTrue(result['rows'][0]['source_answers'])
+        self.assertEqual(result['rows'][0]['target_answers'], [])
+        card['source'], card['target'] = card['target'], card['source']
+        result = judge.check(card, base=REPROS, budget_work=BUDGET)
+        self.assertEqual(result['status'], 'Unknown')
+        self.assertEqual(result['checked_parts']['claims']['C2']['status'], 'vacuous')
+        self.assertIn('vacuous:C2', result['evidence_card']['result']['unresolved_obligations'])
+        card['source'] = deepcopy(card['target'])
+        self.assertEqual(judge.check(card, base=REPROS, budget_work=BUDGET)['status'], 'Found')
+
+    def test_C1_outcomes_use_canonical_records_and_empty_targets_are_vacuous(self):
+        card = self.card()
+        card.update(strength='sound-for-yes', required=['C1'])
+        card['decoder'] = {'interface': "g: Y' -> Y", 'program': expr(['var', 'z'])}
+        result = judge.check(card, base=REPROS, budget_work=BUDGET)
+        # Reject records differ from Accept records even when both are total functions.
+        self.assertEqual(result['status'], 'Refuted')
+        self.assertEqual(result['failures'][0]['obligation'], 'decoder')
+        card['target'] = deepcopy(card['source'])
+        self.assertEqual(judge.check(card, base=REPROS, budget_work=BUDGET)['status'], 'Found')
+        self.accepting(card['target'], ['const', False])
+        result = judge.check(card, base=REPROS, budget_work=BUDGET)
+        self.assertEqual(result['status'], 'Unknown')
+        self.assertEqual(result['checked_parts']['claims']['C1']['status'], 'vacuous')
+
+    def test_export_predicate_and_fault_refusal(self):
+        import behavior2
+        import table_export
+        from factory import lower, write_new
+        from zal_notation.core import digest
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            source = root / 'source.zal'
+            source.write_bytes((REPROS / 'always_accept.zal').read_bytes())
+            directory = root / 'export'
+            write_new(lower(behavior2.parse_any(source.read_text())), directory)
+            table = table_export.generate(directory, model_source=source)
+            ref = {'kind': 'zal-export', 'path': str(directory), 'model_source': str(source),
+                   'sha256': table['origin']['source_sha256']}
+            card = self.card()
+            card.update(source=deepcopy(ref), target=deepcopy(ref))
+            with self.assertRaisesRegex(ValueError, 'accepting-output predicate'):
+                judge.check(card, budget_work=BUDGET)
+            for side in ('source', 'target'):
+                self.accepting(card[side], ['eq', ['get', ['var', 'y'], ['const', 'class']], ['const', 'accept']])
+            self.assertEqual(judge.check(card, budget_work=BUDGET)['status'], 'Found')
+            self.accepting(card['source'], ['const', 1])
+            with self.assertRaisesRegex(ValueError, 'accepting-output predicate.*Boolean'):
+                judge.check(card, budget_work=BUDGET)
+            self.accepting(card['source'], ['eq', ['const', 0], ['div', ['const', 1], ['const', 0]]])
+            with self.assertRaisesRegex(ValueError, 'accepting-output predicate fault'):
+                judge.check(card, budget_work=BUDGET)

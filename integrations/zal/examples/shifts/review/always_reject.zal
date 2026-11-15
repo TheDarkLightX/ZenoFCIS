@@ -1,0 +1,8 @@
+zal 1;
+machine always_rej;
+states a, b;
+events tick;
+context none;
+initial a;
+step atomic; frame control_only;
+default reject closed unchanged;

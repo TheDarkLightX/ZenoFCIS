@@ -1,0 +1,48 @@
+{
+  "schema": "zal/shift-card/1",
+  "source": {
+    "kind": "zal-model",
+    "path": "always_accept.zal",
+    "sha256": "7ae2d9645c9a79d6083bf39e7eddb677b463ebba8425d37ada33e7e33e2b722f",
+    "syntax": "symbolic"
+  },
+  "target": {
+    "kind": "zal-model",
+    "path": "always_reject.zal",
+    "sha256": "9297c385b6f3c34748012c6a378cd41df9b5f6c2d431e451fa7b26b2d1c2a32d",
+    "syntax": "symbolic"
+  },
+  "strength": "sound-for-no",
+  "required": [
+    "C2",
+    "nonvacuity"
+  ],
+  "encoder": {
+    "schema": "zal/finite-expression/1",
+    "expression": [
+      "var",
+      "x"
+    ]
+  },
+  "decoder": {
+    "interface": "g: D x Y' -> Y",
+    "program": {
+      "schema": "zal/finite-expression/1",
+      "expression": [
+        "div",
+        [
+          "const",
+          1
+        ],
+        [
+          "const",
+          0
+        ]
+      ]
+    }
+  },
+  "semantic_bound": {
+    "steps": 4,
+    "reason": "single variable lookup"
+  }
+}

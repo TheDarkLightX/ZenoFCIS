@@ -30,7 +30,7 @@ def identity():
 
 
 def statement(reference, base, work):
-    keys(reference, {'kind', 'path', 'sha256'}, {'syntax', 'model_source'}, 'shift statement')
+    keys(reference, {'kind', 'path', 'sha256'}, {'syntax', 'model_source', 'accepting_output'}, 'shift statement')
     need(type(reference['path']) is str, 'statement path required')
     path = (Path(base) / reference['path']).resolve()
     kind = reference['kind']
@@ -61,12 +61,32 @@ def statement(reference, base, work):
     need(actual == reference['sha256'], 'statement source digest mismatch: ' + str(path))
     inputs = tuple(canonical(x) for x in table['inputs'])
     universe = tuple(canonical(y) for y in table['outputs'])
+    predicate = None
+    if 'accepting_output' in reference:
+        specification = reference['accepting_output']
+        keys(specification, {'program', 'semantic_bound'}, where='accepting-output predicate')
+        predicate = program.compile_program(specification['program'], {'x', 'y'})
+        predicate_steps = program.bound(specification['semantic_bound'])
     answers = []
-    for row in table['rows']:
+    for x, row in zip(table['inputs'], table['rows']):
         work.charge()
         need(all('fault' not in table['outputs'][index] for index in row), 'model decision fault; endpoint is not a total decision problem')
-        answers.append(tuple(universe[index] for index in row))
-    return problem_card.Relation(inputs, universe, tuple(answers)), table_export.evidence(table)['problem']
+        accepted = []
+        for index in row:
+            if predicate is not None:
+                try:
+                    result, _ = program.evaluate(predicate, {'x': x, 'y': table['outputs'][index]}, predicate_steps, work)
+                except program.Fault as error:
+                    raise ValueError('accepting-output predicate fault: ' + str(error)) from error
+                need(type(result) is bool, 'accepting-output predicate must return Boolean')
+                if not result:
+                    continue
+            accepted.append(universe[index])
+        answers.append(tuple(accepted))
+    problem = table_export.evidence(table)['problem']
+    if predicate is not None:
+        problem['statement']['accepting_output'] = deepcopy(reference['accepting_output'])
+    return problem_card.Relation(inputs, universe, tuple(answers)), problem
 
 
 def check(document, *, base='.', budget_work):
@@ -75,12 +95,17 @@ def check(document, *, base='.', budget_work):
          {'decoder'}, where='shift card')
     need(document['schema'] == PROFILE, 'unsupported shift card schema')
     for endpoint in ('source', 'target'):
-        keys(document[endpoint], {'kind', 'path', 'sha256'}, {'syntax', 'model_source'}, endpoint)
+        keys(document[endpoint], {'kind', 'path', 'sha256'}, {'syntax', 'model_source', 'accepting_output'}, endpoint)
     need(type(document['strength']) is str and document['strength'] in STRENGTH, 'unknown shift strength')
     required = document['required']
     need(type(required) is list and all(type(o) is str and o in OBLIGATIONS for o in required)
          and len(set(required)) == len(required), 'unknown or duplicate shift obligation')
     required = frozenset(required) | STRENGTH[document['strength']]
+    if required & {'C2', 'nonvacuity'}:
+        for endpoint in ('source', 'target'):
+            reference = document[endpoint]
+            need(reference['kind'] not in {'zal-model', 'zal-export'} or 'accepting_output' in reference,
+                 endpoint + ': functional existence claim requires an accepting-output predicate')
     steps = program.bound(document['semantic_bound'])
     encoder = program.compile_program(document['encoder'], {'x'})
     decoder = interface = None
@@ -96,6 +121,7 @@ def check(document, *, base='.', budget_work):
                            'attempted_answers': 0}}
     work = program.Work(budget_work)
     rows, failures, unresolved = [], {}, []
+    claim_cases = dict.fromkeys(required, 0)
     source_problem = {'id': document['source'].get('path'), 'version_sha256': document['source'].get('sha256'),
                       'statement': deepcopy(document['source']), 'domains': {}, 'assumptions': [],
                       'semantics_version': identity()}
@@ -125,6 +151,9 @@ def check(document, *, base='.', budget_work):
                 continue
             q = targets[canonical(encoded)]
             row['target_answers'] = [json.loads(z) for z in q]
+            for obligation, cases in (('C1', len(q)), ('C2', int(bool(p))), ('nonvacuity', 1)):
+                if obligation in required:
+                    claim_cases[obligation] += cases
             if 'nonvacuity' in required and not q:
                 fail('nonvacuity', input=x, encoded=encoded, reason='empty-target-answer-set')
             if 'C2' in required and p and not q:
@@ -146,6 +175,12 @@ def check(document, *, base='.', budget_work):
                         fail('decoder', input=x, target_answer=z, reason=str(error))
     except program.BudgetStop:
         unresolved = ['verification-budget-exhausted', *sorted(required - failures.keys())]
+    completed = not unresolved
+    checked['claims'] = {o: {'cases': count, 'status': 'failed' if o in failures else
+                             'incomplete' if not completed else 'checked' if count else 'vacuous'}
+                         for o, count in sorted(claim_cases.items())}
+    if completed:
+        unresolved.extend('vacuous:' + o for o, count in sorted(claim_cases.items()) if not count)
     if decoder is not None:
         checked['decoder']['status'] = ('failed' if 'decoder' in failures else 'incomplete' if unresolved
                                          else 'checked' if checked['decoder']['attempted_answers'] else 'vacuous')
@@ -165,7 +200,7 @@ def check(document, *, base='.', budget_work):
                                  'scope': scope},
                     evidence={'membership': {'candidate_sha256': digest(document)},
                               'coverage': {'source_inputs': len(source.inputs) if source else None,
-                                           'completed': not unresolved, 'visited_inputs': len(rows),
+                                           'completed': completed, 'visited_inputs': len(rows),
                                            'work': work.used, 'budget_work': budget_work},
                               'witnesses': list(failures.values())})
     identity()  # no receipt can bind a checker changed during the invocation

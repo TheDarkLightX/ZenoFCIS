@@ -353,3 +353,22 @@ The delivery worlds swap is refused when retry costs 2 and stop costs 1. Equal
 costs give the same winning/losing verdict as full search under both partial and
 perfect observation. Response bounds still count original model transitions.
 The reduction makes no runtime-cost or optimality claim.
+
+
+Functional endpoints and declared decoders (follow-up A2)
+
+A `zal-model` or `zal-export` reference used for an existence claim (C2 or
+nonvacuity) must include `accepting_output`, with `program` (a finite expression
+using `x` and outcome `y`) and its own `semantic_bound`. Its answer set contains
+only outcomes for which that predicate returns true. A predicate fault or a
+non-Boolean result refuses the endpoint. Model outcomes use `class: "Accept"`;
+export reference outcomes use `class: "accept"`. The predicate states which
+meaning is intended. C1 compares full outcome records canonically.
+
+C2-only cards may omit `decoder`; the result explicitly says none was declared.
+Every declared decoder is evaluated on all valid target answers, whatever the
+strength. Faults and values outside the source universe fail `decoder`; C1 also
+checks the source relation. `checked_parts` records these checks and the number
+of cases for each claim. A requested claim with zero cases is reported vacuous,
+with Unknown when there is no refutation; it never supplies a passing claim.
+All results remain finite checked on the declared domain.

@@ -7,7 +7,7 @@ Finite verdicts are finite checked on the declared domain. No owner acceptance.
 | Item | Status | Evidence |
 |---|---|---|
 | 1 | DONE | 36 affected tests; A2-01 decoder-skip control caught and restored. |
-| 2 | NOT STARTED | |
+| 2 | DONE | 40 affected tests; A2-02 acceptance omission caught and restored. |
 | 3 | NOT STARTED | |
 | 4 | NOT STARTED | |
 | 5 | NOT STARTED | |
@@ -42,3 +42,17 @@ After: 36 tests pass (item01-after.log). A2-01 restores the old C2 skip; its nam
 regression fails, production bytes restore exactly, and the restored check passes.
 No cost, optimum or unbounded claim. Outputs own their snapshots; counters are
 invocation scratch and do not escape through mutable caller aliases.
+
+## Item 2: functional answer relations
+
+Functional existence claims require an explicit accepting_output program and
+semantic bound on each functional endpoint. Filtered outcomes, not all function
+returns, form the answer set. Faults/non-Booleans refuse; full records compare
+canonically. Model and regenerated export endpoints are both exercised. Each
+requested claim records its tested case count; a zero-case C1 or C2 is vacuous,
+returning Unknown unless another obligation is refuted. Complete enumeration
+is retained as completed even when the logical claim is vacuous. No change to
+the meaning of nonvacuity or total transfer. Before regressions fail; after 40
+checks pass. A2-02 ignores acceptance filtering; the directional test catches it,
+then exact bytes restore and pass. Export predicates explicitly use their
+existing lowercase outcome class, preserving existing export outputs.
