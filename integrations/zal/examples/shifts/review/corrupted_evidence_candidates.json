@@ -1,0 +1,15 @@
+{
+  "schema": "zal/shift-candidates/1",
+  "candidates": [
+    {
+      "id": "first-refuted",
+      "path": "../T1.json",
+      "budget_work": 1000
+    },
+    {
+      "id": "second-unknown",
+      "path": "../identity.json",
+      "budget_work": 0
+    }
+  ]
+}

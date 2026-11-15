@@ -235,3 +235,60 @@ class CandidateFaultReview(unittest.TestCase):
             self.assertEqual(result['selected_candidate'],'good')
             self.assertEqual(result['candidates'][1]['result']['status'],'Unknown')
             self.assertIn('unknown operation',result['candidates'][1]['result']['refusal'])
+
+
+class ListEvidenceReview(unittest.TestCase):
+    def assert_card(self,result,budget):
+        evidence=result['evidence_card'];detail=evidence['evidence'];children=result['candidates']
+        coverage=detail['coverage']
+        child_coverage=[r['result']['evidence_card']['evidence']['coverage'] for r in children]
+        self.assertEqual(coverage['completed'],all(c['completed'] for c in child_coverage))
+        self.assertEqual(coverage['work'],sum(c['work'] for c in child_coverage))
+        self.assertLessEqual(coverage['work'],budget)
+        self.assertEqual(coverage['budget_work'],budget)
+        self.assertEqual({e['candidate'] for e in detail['exclusions']},
+                         {r['id'] for r in children if r['result']['status']=='Refuted'})
+        for w in detail['witnesses']:
+            child=next(r for r in children if r['id']==w['candidate'])
+            self.assertEqual(w['candidate_sha256'],child['result']['candidate_sha256'])
+            self.assertIn({k:v for k,v in w.items() if k not in ('candidate','candidate_sha256')},
+                          child['result'].get('failures',[]))
+        self.assertEqual(detail['membership']['found'],[r['id'] for r in children if r['result']['status']=='Found'])
+        self.assertNotEqual(evidence['result']['optimality'],'optimal')
+        self.assertEqual(evidence['result']['emptiness'],'not-claimed')
+        self.assertEqual(evidence['cost']['kind'],'none')
+        self.assertEqual(evidence['result']['authority'],'none')
+
+    def test_corrupted_evidence_regression(self):
+        result=judge.candidates(REPROS/'corrupted_evidence_candidates.json',budget_work=1000)
+        self.assertEqual(result['status'],'Unknown')
+        self.assertFalse(result['evidence_card']['evidence']['coverage']['completed'])
+        self.assert_card(result,1000)
+        self.assertEqual(result['evidence_card']['evidence']['exclusions'][0]['candidate'],'first-refuted')
+
+    def test_shared_work_budget_and_never_reached_candidates(self):
+        full=judge.check_path(FIXTURES/'identity.json',budget_work=BUDGET)
+        work=full['evidence_card']['evidence']['coverage']['work']
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'list.json'
+            path.write_text(json.dumps({'schema':'zal/shift-candidates/1','candidates':[
+                {'id':i,'path':str(FIXTURES/'identity.json'),'budget_work':BUDGET} for i in ('a','b','c')]}))
+            for budget,expected in ((0,['NotEvaluated']*3),(work,['Found','NotEvaluated','NotEvaluated']),
+                                    (work+1,['Found','Unknown','NotEvaluated']),
+                                    (work*3,['Found']*3)):
+                with self.subTest(budget=budget):
+                    result=judge.candidates(path,budget_work=budget)
+                    self.assertEqual([r['result']['status'] for r in result['candidates']],expected)
+                    self.assert_card(result,budget)
+                    self.assertEqual(result['evidence_card']['evidence']['coverage']['work'],budget)
+                    self.assertEqual(result['status'],'Unknown' if budget==0 else 'Found')
+
+    def test_refuted_scope_and_every_refutation_are_listed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'list.json'
+            path.write_text(json.dumps({'schema':'zal/shift-candidates/1','candidates':[
+                {'id':str(i),'path':str(FIXTURES/'T1.json'),'budget_work':BUDGET} for i in range(2)]}))
+            result=judge.candidates(path,budget_work=BUDGET)
+            self.assertEqual(result['status'],'Refuted')
+            self.assertTrue(result['evidence_card']['evidence']['coverage']['completed'])
+            self.assert_card(result,BUDGET)

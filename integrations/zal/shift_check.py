@@ -274,7 +274,7 @@ def candidates(path, *, budget_work):
     keys(manifest, {'schema', 'candidates'}, where='shift candidate scope')
     need(manifest['schema'] == 'zal/shift-candidates/1' and type(manifest['candidates']) is list
          and bool(manifest['candidates']), 'nonempty candidate scope required')
-    program.Work(budget_work)
+    invocation_work = program.Work(budget_work)
     seen, replies, admitted = set(), [], []
     for entry in manifest['candidates']:
         keys(entry, {'id', 'path', 'budget_work'}, where='shift candidate')
@@ -294,35 +294,60 @@ def candidates(path, *, budget_work):
                  canonical(v['source'][0]['statement'].get('accepting_output'))) for _, _, _, _, v in admitted}
     need(len(versions) == 1, 'candidate comparison needs the same source problem kind and version')
     for entry, candidate_path, raw, document, verified in admitted:
-        allowance = min(budget_work, entry['budget_work'])
-        candidate_work = program.Work(allowance)
-        try:
-            reply = check(document, base=candidate_path.parent, budget_work=allowance,
-                          _verified=verified, _work=candidate_work)
-        except (ValueError, OSError, KeyError, TypeError) as error:
-            # Endpoint/scope admission already succeeded. A refused candidate
-            # cannot invalidate membership established for another candidate.
-            refusal = str(error)
+        remaining = invocation_work.limit - invocation_work.used
+        allowance = min(remaining, entry['budget_work'])
+        candidate_work = program.Allowance(invocation_work, allowance, invocation_work.used)
+        if remaining == 0:
             evidence = card(problem=verified['source'][0], candidate=document, answer='Unknown',
-                            unresolved=['candidate-refused:' + refusal],
-                            evidence={'coverage': {'completed': False, 'work': candidate_work.used,
-                                                   'budget_work': allowance}})
-            reply = {'status': 'Unknown', 'refusal': refusal, 'candidate_sha256': digest(document),
+                            unresolved=['shared-verification-budget-exhausted'],
+                            evidence={'coverage': {'completed': False, 'work': 0, 'budget_work': 0}})
+            reply = {'status': 'NotEvaluated', 'candidate_sha256': digest(document),
                      'evidence_card': evidence, 'authority': 'none'}
+        else:
+            try:
+                reply = check(document, base=candidate_path.parent, budget_work=allowance,
+                              _verified=verified, _work=candidate_work)
+            except (ValueError, OSError, KeyError, TypeError) as error:
+                # Endpoint/scope admission already succeeded. Candidate refusal
+                # retains measured work and cannot erase another's membership.
+                refusal = str(error)
+                evidence = card(problem=verified['source'][0], candidate=document, answer='Unknown',
+                                unresolved=['candidate-refused:' + refusal],
+                                evidence={'coverage': {'completed': False, 'work': candidate_work.used,
+                                                       'budget_work': allowance}})
+                reply = {'status': 'Unknown', 'refusal': refusal, 'candidate_sha256': digest(document),
+                         'evidence_card': evidence, 'authority': 'none'}
         need(read_bytes(candidate_path) == raw, 'candidate changed during checking: ' + str(candidate_path))
         replies.append({'id': entry['id'], 'result': reply})
     found = next((r for r in replies if r['result']['status'] == 'Found'), None)
-    unknown = [r['id'] for r in replies if r['result']['status'] == 'Unknown']
-    selected = found or replies[0]
-    evidence = deepcopy(selected['result']['evidence_card'])
-    evidence['candidate_scope']['scope_sha256'] = digest(manifest)
+    unknown = [r['id'] for r in replies if r['result']['status'] in {'Unknown', 'NotEvaluated'}]
+    status = 'Found' if found else 'Unknown' if unknown else 'Refuted'
+    witnesses, exclusions = [], []
+    for reply in replies:
+        result = reply['result']
+        tagged = [{'candidate': reply['id'], 'candidate_sha256': result['candidate_sha256'], **w}
+                  for w in result.get('failures', [])]
+        witnesses.extend(tagged)
+        if result['status'] == 'Refuted':
+            exclusions.append({'candidate': reply['id'], 'candidate_sha256': result['candidate_sha256'],
+                               'problem_version_sha256': result['evidence_card']['problem']['version_sha256'],
+                               'witnesses': tagged})
+    coverage = {'candidates': len(replies),
+                'completed': all(r['result']['evidence_card']['evidence']['coverage']['completed'] for r in replies),
+                'work': invocation_work.used, 'budget_work': budget_work}
+    evidence = card(problem=admitted[0][4]['source'][0], candidate=manifest, answer=status,
+                    unresolved=['candidate:' + n for n in unknown],
+                    optimality='unresolved' if unknown else 'not-claimed',
+                    semantics={'semantic_bound': 'per-candidate; see candidates', 'timeout_means': 'unknown',
+                               'fault_means': 'candidate fails at the named input', 'undefined_means': 'candidate fails'},
+                    obligations={'required': 'per-candidate; see candidates',
+                                 'total_transfer': bool(found and found['result']['evidence_card']['shift_obligations']['total_transfer']),
+                                 'target_relation': [{'candidate': e['id'], **v['target'][0]} for e, _, _, _, v in admitted],
+                                 'scope': 'finite checked on the declared domain; listed candidates only'},
+                    evidence={'membership': {'found': [r['id'] for r in replies if r['result']['status'] == 'Found']},
+                              'exclusions': exclusions, 'coverage': coverage, 'witnesses': witnesses})
     evidence['candidate_scope']['admission'] = 'the listed candidates only; no cost ranking'
-    evidence['result'].update(answer='Found' if found else 'Unknown' if unknown else 'Refuted',
-                              validity='valid' if found else 'unknown' if unknown else 'invalid',
-                              optimality='unresolved' if unknown else 'not-claimed',
-                              unresolved_obligations=['candidate:' + n for n in unknown])
-    evidence['evidence']['membership'] = {'found': [r['id'] for r in replies if r['result']['status'] == 'Found']}
-    return {'schema': 'zal/shift-candidates-result/1', 'status': evidence['result']['answer'],
+    return {'schema': 'zal/shift-candidates-result/1', 'status': status,
             'selected_candidate': found['id'] if found else None, 'candidates': replies,
             'evidence_card': evidence, 'authority': 'none'}
 

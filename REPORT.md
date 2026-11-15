@@ -10,7 +10,7 @@ Finite verdicts are finite checked on the declared domain. No owner acceptance.
 | 2 | DONE | 40 affected tests; A2-02 acceptance omission caught and restored. |
 | 3 | DONE | 55 affected tests; A2-03 target-admission defect caught/restored. |
 | 4 | DONE | 58 affected tests; A2-04 runtime value-bound omission caught/restored. |
-| 5 | NOT STARTED | |
+| 5 | DONE | 61 affected tests; A2-05 false completion control caught/restored. |
 | 6 | NOT STARTED | |
 | 7 | NOT STARTED | |
 | 8 | NOT STARTED | |
@@ -85,3 +85,20 @@ candidate is Unknown with its reason and consumed work, and cannot erase another
 Found. Invalid endpoint/scope admission still refuses the list, as item 3 requires.
 Three new regressions fail before; 58 affected checks pass after. A2-04 removes
 the value guard; its named test catches the wrong fault and restoration passes.
+
+## Item 5: list evidence and work
+
+One Work meter owns the invocation total. Serial Allowance views delegate each
+charge to it and bound a candidate by min(its allowance, remaining invocation
+work). A zero remainder yields NotEvaluated, with verified endpoint identity and
+zero work. A zero candidate allowance while invocation work remains yields
+Unknown. List cards are constructed from the whole scope: completion is the
+conjunction of child completion, work is the exact total, exclusions contain each
+Refuted candidate with digest and witnesses, and every summary witness names its
+candidate and digest. Found membership survives incomplete coverage; optimality
+is unresolved when any candidate is unresolved. No cost ranking or emptiness
+claim. Meter/views never escape; result snapshots are owned. Before regressions
+fail; 61 affected tests pass after. Budget boundaries (0, exact incumbent cost,
+one step into the next candidate, full scope) and all-Refuted lists are checked.
+A2-05 copies first-candidate completion; the corrupted-evidence regression catches
+it, then production bytes restore and the assertion passes.

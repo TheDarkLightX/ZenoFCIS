@@ -48,6 +48,27 @@ class Work:
         self.used += 1
 
 
+@dataclass(frozen=True)
+class Allowance:
+    """A serial candidate's view of the one invocation meter, never a new meter.
+
+    The parent is invocation scratch. Views must not overlap: used is the exact
+    difference from the starting position, and charge delegates to the parent.
+    """
+    parent: Work
+    limit: int
+    start: int
+
+    @property
+    def used(self):
+        return self.parent.used - self.start
+
+    def charge(self):
+        if self.used >= self.limit:
+            raise BudgetStop('candidate-verification-budget-exhausted')
+        self.parent.charge()
+
+
 def bound(value):
     keys(value, {'steps', 'reason'}, where='semantic bound')
     need(type(value['steps']) is int and value['steps'] > 0, 'positive semantic step bound required')

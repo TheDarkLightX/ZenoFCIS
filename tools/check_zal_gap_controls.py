@@ -13,6 +13,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('A2-05', 'list-coverage-copied-from-first', 'integrations/zal/shift_check.py',
+     "all(r['result']['evidence_card']['evidence']['coverage']['completed'] for r in replies)",
+     "replies[0]['result']['evidence_card']['evidence']['coverage']['completed']",
+     'test_shift_review.ListEvidenceReview.test_corrupted_evidence_regression'),
     ('A2-04', 'runtime-value-size-check-omitted', 'integrations/zal/finite_program.py',
      "count > MAX_VALUE_NODES or depth > MAX_VALUE_DEPTH", "False",
      'test_shift_review.CandidateFaultReview.test_value_blowup_refutes_and_preserves_incumbent'),
