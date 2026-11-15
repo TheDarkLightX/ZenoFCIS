@@ -212,7 +212,10 @@ It records each complete weighted-workload timing, preprocessing timing, the
 environment, sample mean, sample variance and observed range. The range and
 variance describe those repeats; they are not population confidence bounds.
 A semantic failure is rejected before timing. A work stop or child timeout
-returns Unknown without partial sample means. Exact logical counts remain in
+returns Unknown without partial sample means. Coverage retains consumed verification
+and measurement work on both failures and stops. If a timed-out child cannot return
+its meter, the retained count is explicitly a lower bound (`work_exact: false`).
+Exact logical counts remain in
 a separate evidence field and cannot turn the timing result into certified cost.
 The repeat/input grid uses the existing finite relation-entry allowance as a
 transport bound; it is refused rather than truncated.
