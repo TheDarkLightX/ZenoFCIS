@@ -1,0 +1,41 @@
+{
+  "schema": "zal/shift-card/1",
+  "source": {
+    "kind": "problem-card",
+    "path": "trails4.json",
+    "sha256": "24d05f84f0530a11627a7591490a9de1f434aa653193a738902997616589268b"
+  },
+  "target": {
+    "kind": "problem-card",
+    "path": "connected-degree4.json",
+    "sha256": "e36468c012a67c224806a46235593daf2a423628a1333f91dfd451dd977a19d2"
+  },
+  "encoder": {
+    "schema": "zal/finite-expression/1",
+    "expression": [
+      "var",
+      "x"
+    ]
+  },
+  "decoder": {
+    "interface": "g: D x Y' -> Y",
+    "program": {
+      "schema": "zal/finite-expression/1",
+      "expression": [
+        "var",
+        "z"
+      ]
+    }
+  },
+  "required": [
+    "C1",
+    "nonvacuity",
+    "C2"
+  ],
+  "strength": "exact",
+  "semantic_bound": {
+    "steps": 1,
+    "reason": "euler4: measured maximum 1 visits over source inputs and target answer universe; tools/measure_shift_examples.py, Linux x86_64, 2026-11-15"
+  },
+  "id": "euler4-decision"
+}

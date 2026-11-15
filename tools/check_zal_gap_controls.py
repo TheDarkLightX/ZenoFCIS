@@ -13,6 +13,9 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('A2-11', 'negative-decision-dropped', 'integrations/zal/problem_card.py',
+     "if matches:", "if matches and result:",
+     'test_shift_review.DecisionFormReview.test_negative_decisions_are_answers_and_total_transfer_is_exact'),
     ('A2-10', 'signed-root-C1-not-checked', 'integrations/zal/shift_check.py',
      "if 'C1' in required and canonical(decoded) not in p:", "if False:",
      'test_shift_review.GeminiExampleReview.test_signed_root_proposal_and_sign_forgetting_countercontrol'),
@@ -121,7 +124,7 @@ CONTROLS = [
      "model = {'kind': metric['kind']", "model = {'kind': 'certified'",
      'test_shift_value.ValueTests.test_T5_measured_samples_remain_estimated_with_uncertainty'),
     ('SP15', 'problem-omits-answer', 'integrations/zal/problem_card.py',
-     '                if result:\n', '                if result and y != problem.universe[-1]:\n',
+     '                if matches:\n', '                if matches and y != problem.universe[-1]:\n',
      'test_problem_card.ProblemTests.test_T1_complete_answer_universe_and_forged_table_refusal'),
     ('SP15', 'empty-instance-reported-realizable', 'integrations/zal/problem_card.py',
      "'pointwise_realizable': not empty and not relation.faults", "'pointwise_realizable': not relation.faults",
@@ -179,7 +182,7 @@ CONTROLS = [
      "status = 'Refuted' if failures else 'Found'",
      'test_shift_check.ShiftTests.test_T4_unknown_never_erases_found'),
     ('SP1', 'predicate-drops-answer', 'integrations/zal/problem_card.py',
-     '                if result:\n', '                if result and y != problem.universe[-1]:\n',
+     '                if matches:\n', '                if matches and y != problem.universe[-1]:\n',
      'test_shift_check.ShiftTests.test_T1_tool_enumerates_omitted_valid_target_answer'),
 ]
 

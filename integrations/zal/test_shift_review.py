@@ -479,3 +479,83 @@ class GeminiExampleReview(unittest.TestCase):
         self.assertEqual(result['status'],'Found')
         self.assertEqual(result['selected_candidate'],'sign-restoring-decoder')
         self.assertEqual(len(result['evidence_card']['evidence']['exclusions']),1)
+
+
+class DecisionFormReview(unittest.TestCase):
+    def decision(self,term):
+        document=problem(['const',False],answer_type='bool')
+        document.pop('predicate');document.update(form='decision',decision=expr(term))
+        return document
+
+    def test_negative_decisions_are_answers_and_total_transfer_is_exact(self):
+        import problem_card
+        document=self.decision(['eq',['var','x'],['const',0]])
+        p=problem_card.admit(document)
+        from finite_program import Work
+        relation=problem_card.interpret(p,Work(BUDGET))
+        self.assertEqual(relation.answers,(('true',),('false',)))
+        result=problem_card.assessment(document,budget_work=BUDGET)
+        self.assertEqual(result['status'],'Found')
+        self.assertEqual(result['no_answer'],[])
+        self.assertTrue(result['pointwise_realizable'])
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'decision.json';path.write_text(json.dumps(document))
+            card=read_json(FIXTURES/'identity.json')
+            for side in ('source','target'):card[side]={'kind':'problem-card','path':str(path),'sha256':sha(path.read_bytes())}
+            result=judge.check(card,budget_work=BUDGET)
+            self.assertEqual(result['status'],'Found')
+            self.assertTrue(result['evidence_card']['shift_obligations']['total_transfer'])
+            self.assertEqual(result['rows'][1]['source_answers'],[False])
+            card['decoder']['program']=expr(['not',['var','z']]);card['semantic_bound']['steps']=2
+            result=judge.check(card,budget_work=BUDGET)
+            self.assertEqual(result['status'],'Refuted')
+            self.assertEqual(result['failures'][0]['obligation'],'C1')
+            self.assertEqual(result['failures'][0]['decoded'],False)
+
+    def test_forms_and_decisions_fail_closed(self):
+        import problem_card
+        for term,reason in ((['const',1],'Boolean'),(['div',['const',1],['const',0]],'division-by-zero')):
+            result=problem_card.assessment(self.decision(term),budget_work=BUDGET)
+            self.assertEqual(result['status'],'Refuted')
+            self.assertFalse(result['interpretation_defined'])
+            self.assertEqual(result['no_answer_count'],0)
+            self.assertEqual(result['no_answer'],[])
+            self.assertTrue(all(reason in f['reason'] for f in result['faults']))
+        document=self.decision(['eq',['var','x'],['const',0]])
+        document['semantic_bound']['steps']=2
+        self.assertEqual(problem_card.assessment(document,budget_work=BUDGET)['status'],'Refuted')
+        self.assertEqual(problem_card.assessment(document,budget_work=0)['status'],'Unknown')
+        for edit in ({'form':'mystery'},{'predicate':expr(['const',True])},{'answer_type':'Input'},
+                     {'decision':expr(['var','y'])}):
+            changed=deepcopy(self.decision(['const',False]));changed.update(edit)
+            with self.subTest(edit=edit),self.assertRaises(ValueError):problem_card.admit(changed)
+        witness=problem(['eq',['var','y'],['const',0]])
+        witness['form']='witness-search'
+        self.assertEqual(problem_card.assessment(witness,budget_work=BUDGET)['status'],'Found')
+
+    def test_decision_file_table_provenance_cli_and_mcp(self):
+        import problem_card,table_export
+        from mcp import Bridge
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'decision.json';path.write_text(json.dumps(self.decision(['const',False])))
+            table,result=problem_card.generate(path,budget_work=BUDGET,with_evidence=True)
+            self.assertEqual(table['outputs'],[{'kind':'answer','value':False}])
+            table_export.require_provenance(table)
+            result=Bridge(None).call('zal_problem_check',{'card_path':str(path),'budget_work':BUDGET})
+            self.assertEqual(result['evidence_card']['problem']['version_sha256'],sha(path.read_bytes()))
+            self.assertEqual(result['evidence_card']['problem']['statement']['sha256'],sha(path.read_bytes()))
+            self.assertEqual(result['evidence_card']['evidence']['coverage']['pairs'],4)
+            self.assertEqual(result['evidence_card']['result']['optimality'],'not-claimed')
+            self.assertEqual(result['evidence_card']['cost']['kind'],'none')
+
+
+class DecisionExampleReview(unittest.TestCase):
+    def test_euler_decision_total_transfer_and_degree_countercontrol(self):
+        result=judge.check_path(FIXTURES/'decision/euler4.json',budget_work=BUDGET)
+        self.assertEqual(result['status'],'Found')
+        self.assertTrue(result['evidence_card']['shift_obligations']['total_transfer'])
+        self.assertTrue(any(row['source_answers']==[False] for row in result['rows']))
+        result=judge.check_path(FIXTURES/'decision/degree5-control.json',budget_work=BUDGET)
+        self.assertEqual(result['status'],'Refuted')
+        self.assertEqual(result['failures'][0]['obligation'],'C1')
+        self.assertEqual(result['failures'][0]['decoded'],True)

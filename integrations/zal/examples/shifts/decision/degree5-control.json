@@ -1,0 +1,41 @@
+{
+  "schema": "zal/shift-card/1",
+  "source": {
+    "kind": "problem-card",
+    "path": "trails5-two-cases.json",
+    "sha256": "666f1e2c579a9f93c150b3d28dba0e9d55d11c86cd34180a6e6348c886557752"
+  },
+  "target": {
+    "kind": "problem-card",
+    "path": "degree-only5-two-cases.json",
+    "sha256": "f8dce78beb1acca5c0b6202fcb9e2cf6cd753e8c6303dd2346527a2f02014de6"
+  },
+  "encoder": {
+    "schema": "zal/finite-expression/1",
+    "expression": [
+      "var",
+      "x"
+    ]
+  },
+  "decoder": {
+    "interface": "g: D x Y' -> Y",
+    "program": {
+      "schema": "zal/finite-expression/1",
+      "expression": [
+        "var",
+        "z"
+      ]
+    }
+  },
+  "required": [
+    "C1",
+    "nonvacuity",
+    "C2"
+  ],
+  "strength": "exact",
+  "semantic_bound": {
+    "steps": 1,
+    "reason": "degree5-control: measured maximum 1 visits over source inputs and target answer universe; tools/measure_shift_examples.py, Linux x86_64, 2026-11-15"
+  },
+  "id": "degree5-control-decision"
+}

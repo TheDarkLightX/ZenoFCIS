@@ -16,7 +16,7 @@ Finite verdicts are finite checked on the declared domain. No owner acceptance.
 | 8 | DONE | 95 affected tests; A2-08 partial-sum overflow defect caught/restored. |
 | 9 | DONE | 72 affected checks; A2-09 cache omission caught/restored; measured 89.45%/86.87% work reductions. |
 | 10 | DONE | Gemini sign-symmetry cards; 73 affected checks; A2-10 C1 omission caught/restored. |
-| 11 | NOT STARTED | |
+| 11 | DONE | Decision/witness forms; 77 affected tests; A2-11 and both SP15 controls caught/restored. |
 | 12 | NOT STARTED | |
 | 13 | NOT STARTED | |
 | 14 | NOT STARTED | |
@@ -193,3 +193,19 @@ map maximum is seven visits. The measurement tool accepts a directory and covers
 all source inputs x target answer values for nontrivial maps. Existing examples
 retain their bytes. 73 affected checks pass. A2-10 omits C1 membership checking;
 the bad-decoder assertion fails, then exact production restoration passes.
+
+## Item 11: total decision form
+
+Problem cards accept explicit decision (d uses x only, answers exactly false/true)
+or witness-search (phi uses x,y, legacy default). The decision relation is y=d(x),
+including false answers; faults/non-Booleans refute interpretation. Exact decision
+Euler transfer is Found with nonvacuity despite negative graphs; ignoring
+connectivity on five vertices is refuted for C1. Original witness examples and
+empty-set meaning remain. README documents each example's form. New bounds are
+measured over the entire declared domain. File verdicts bind their verified raw
+source digest; in-memory verdicts bind canonical admitted statements. Faulted rows
+are not called known no-answer rows, and coverage states completion explicitly.
+77 affected checks pass. A2-11 drops false decisions and its assertion catches it;
+both existing SP15 controls also catch their defects with the new match branch.
+All restore exact production bytes and pass afterward. Cost/optimality remain
+unclaimed; Unknown is separate from semantic failure.

@@ -1,0 +1,41 @@
+{
+  "schema": "zal/problem-card/1",
+  "id": "degree-only5-two-cases-decision",
+  "types": {
+    "Input": "bool",
+    "Answer": "bool"
+  },
+  "instance_type": "Input",
+  "answer_type": "Answer",
+  "semantic_bound": {
+    "steps": 15,
+    "reason": "degree-only5-two-cases-decision: measured maximum 15 expression/graph visits over all 2 instances x 2 answers; 2026-11-15, Python on Linux x86_64; tools/measure_shift_examples.py"
+  },
+  "assumptions": [],
+  "form": "decision",
+  "decision": {
+    "schema": "zal/finite-expression/1",
+    "expression": [
+      "even-or-two-odd",
+      [
+        "if",
+        [
+          "var",
+          "x"
+        ],
+        [
+          "const",
+          531
+        ],
+        [
+          "const",
+          0
+        ]
+      ],
+      [
+        "const",
+        5
+      ]
+    ]
+  }
+}

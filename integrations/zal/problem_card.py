@@ -22,6 +22,7 @@ class Problem:
     universe: tuple[str, ...]
     predicate: tuple
     steps: int
+    form: str = 'witness-search'
 
 
 @dataclass(frozen=True)
@@ -52,8 +53,11 @@ def wire_value(types, ty, value):
 
 def admit(document):
     canonical(document)
-    keys(document, {'schema', 'id', 'types', 'instance_type', 'answer_type', 'predicate', 'semantic_bound', 'assumptions'},
-         where='problem card')
+    form = document.get('form', 'witness-search')
+    need(form in {'witness-search', 'decision'}, 'unsupported problem form')
+    body = 'decision' if form == 'decision' else 'predicate'
+    keys(document, {'schema', 'id', 'types', 'instance_type', 'answer_type', body, 'semantic_bound', 'assumptions'},
+         {'form'}, where='problem card')
     need(document['schema'] == PROFILE, 'unsupported problem schema')
     name(document['id'], 'problem identity')
     need(type(document['types']) is dict and all(type(k) is str and type(v) is str for k, v in document['types'].items()), 'finite type declarations required')
@@ -74,8 +78,11 @@ def admit(document):
                for t in (input_type, answer_type)]
     need([len(d) for d in domains] == counts and all(len(set(d)) == len(d) for d in domains),
          'finite type enumeration count or encoding mismatch')
-    return Problem(canonical(document), *domains, compile_program(document['predicate'], {'x', 'y'}),
-                   bound(document['semantic_bound']))
+    if form == 'decision':
+        need(set(domains[1]) == {'false', 'true'}, 'decision form requires the Boolean answer universe {false,true}')
+    return Problem(canonical(document), *domains,
+                   compile_program(document[body], {'x'} if form == 'decision' else {'x', 'y'}),
+                   bound(document['semantic_bound']), form)
 
 
 def interpret(problem, work):
@@ -85,10 +92,14 @@ def interpret(problem, work):
         for y in problem.universe:
             work.charge()
             try:
-                result, _ = evaluate(problem.predicate, {'x': json.loads(x), 'y': json.loads(y)}, problem.steps, work)
+                environment = {'x': json.loads(x)}
+                if problem.form == 'witness-search':
+                    environment['y'] = json.loads(y)
+                result, _ = evaluate(problem.predicate, environment, problem.steps, work)
                 if type(result) is not bool:
                     raise Fault('problem-predicate-must-return-Boolean')
-                if result:
+                matches = (result == json.loads(y)) if problem.form == 'decision' else result
+                if matches:
                     row.append(y)
             except Fault as error:
                 faults.append(canonical({'input': json.loads(x), 'answer': json.loads(y), 'reason': str(error)}))
@@ -109,7 +120,8 @@ def assessment(document, *, budget_work):
 
 
 def assessed_relation(problem, relation, work_used):
-    empty = [json.loads(x) for x, row in zip(relation.inputs, relation.answers) if not row]
+    faulted = {canonical(json.loads(f)['input']) for f in relation.faults}
+    empty = [json.loads(x) for x, row in zip(relation.inputs, relation.answers) if not row and x not in faulted]
     status = 'Refuted' if relation.faults or empty else 'Found'
     return {'schema': 'zal/problem-check/1', 'status': status, 'authority': 'none',
             'instances': len(relation.inputs), 'answer_universe': len(relation.universe),
@@ -121,6 +133,7 @@ def assessed_relation(problem, relation, work_used):
 
 def problem_evidence(problem, relation, status, work):
     document = json.loads(problem.statement)
+    faulted = {canonical(json.loads(f)['input']) for f in relation.faults} if relation else set()
     return card(problem={'id': document['id'], 'version_sha256': digest(document),
                          'statement': {'kind': 'problem-card', 'sha256': digest(document)},
                          'domains': {'instances': len(problem.inputs), 'answers': len(problem.universe)},
@@ -130,9 +143,9 @@ def problem_evidence(problem, relation, status, work):
                            'fault_means': 'invalid predicate on the named pair', 'undefined_means': 'invalid predicate'},
                 unresolved=['enumeration'] if status == 'Unknown' else [],
                 evidence={'coverage': {'pairs': len(problem.inputs) * len(problem.universe) if relation else None,
-                                       'work': work},
+                                       'work': work, 'completed': relation is not None},
                           'witnesses': ([json.loads(f) for f in relation.faults] +
-                                        [{'input': json.loads(x), 'reason': 'no-answer'} for x, row in zip(relation.inputs, relation.answers) if not row]) if relation else []})
+                                        [{'input': json.loads(x), 'reason': 'no-answer'} for x, row in zip(relation.inputs, relation.answers) if not row and x not in faulted]) if relation else []})
 
 
 # The source identity is independent of the shift adapter, avoiding a circular
@@ -169,6 +182,7 @@ interpret() directly, preserving the empty set instead of this transport tag.
         relation = interpret(problem, work)
     except BudgetStop as error:
         error.problem, error.work_used = problem, work.used
+        error.source_path, error.source_raw = path, raw
         raise
     outputs, indices, rows = [], {}, []
     for x, answers in zip(relation.inputs, relation.answers):
@@ -196,16 +210,24 @@ interpret() directly, preserving the empty set instead of this transport tag.
     need(read_bytes(path) == raw, 'problem source changed during interpretation')
     if with_evidence:
         result = assessed_relation(problem, relation, work.used)
-        result['source_sha256'] = sha(raw)
+        bind_file(result, path, raw)
         return table, result
     return table
+
+
+def bind_file(result, path, raw):
+    """File verdicts name the verified raw version, not only normalized JSON."""
+    result['source_sha256'] = sha(raw)
+    problem = result['evidence_card']['problem']
+    problem['version_sha256'] = sha(raw)
+    problem['statement'] = {'kind': 'problem-card', 'path': str(Path(path).absolute()), 'sha256': sha(raw)}
 
 
 def check_path(path, *, budget_work):
     raw = read_bytes(path)
     result = assessment(read_json(path), budget_work=budget_work)
     need(read_bytes(path) == raw, 'problem source changed during interpretation')
-    result['source_sha256'] = sha(raw)
+    bind_file(result, path, raw)
     return result
 
 
@@ -233,8 +255,10 @@ def main(options):
         print(json.dumps(result))
         return {'Found': 0, 'Refuted': 1, 'Unknown': 2}[result['status']]
     except BudgetStop as error:
-        print(json.dumps({'status': 'Unknown', 'reason': 'verification-budget-exhausted', 'authority': 'none',
-                          'evidence_card': problem_evidence(error.problem, None, 'Unknown', error.work_used)}))
+        result = {'status': 'Unknown', 'reason': 'verification-budget-exhausted', 'authority': 'none',
+                  'evidence_card': problem_evidence(error.problem, None, 'Unknown', error.work_used)}
+        bind_file(result, error.source_path, error.source_raw)
+        print(json.dumps(result))
         return 2
     except (ValueError, OSError, UnicodeError) as error:
         print(json.dumps({'status': 'refused', 'reason': str(error), 'authority': 'none'}), file=sys.stderr)

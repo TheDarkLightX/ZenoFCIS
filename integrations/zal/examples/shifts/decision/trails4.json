@@ -1,0 +1,30 @@
+{
+  "schema": "zal/problem-card/1",
+  "id": "trails4-decision",
+  "types": {
+    "Input": "int 0..=63",
+    "Answer": "bool"
+  },
+  "instance_type": "Input",
+  "answer_type": "Answer",
+  "semantic_bound": {
+    "steps": 781,
+    "reason": "trails4-decision: measured maximum 781 expression/graph visits over all 64 instances x 2 answers; 2026-11-15, Python on Linux x86_64; tools/measure_shift_examples.py"
+  },
+  "assumptions": [],
+  "form": "decision",
+  "decision": {
+    "schema": "zal/finite-expression/1",
+    "expression": [
+      "trail-exists",
+      [
+        "var",
+        "x"
+      ],
+      [
+        "const",
+        4
+      ]
+    ]
+  }
+}

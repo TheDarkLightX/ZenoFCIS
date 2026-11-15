@@ -39,8 +39,8 @@ def main():
         maximum=0;at=None
         for x in admitted.inputs:
             for y in admitted.universe:
-                _,used=P.evaluate(admitted.predicate,{'x':json.loads(x),'y':json.loads(y)},args.budget_work,work)
-                if used>maximum:maximum=used;at={'x':json.loads(x),'y':json.loads(y)}
+                _,used=P.evaluate(admitted.predicate,{'x':json.loads(x),'y':json.loads(y)} if admitted.form=='witness-search' else {'x':json.loads(x)},args.budget_work,work)
+                if used>maximum:maximum=used;at={'x':json.loads(x),'y':json.loads(y)} if admitted.form=='witness-search' else {'x':json.loads(x)}
         reason=(f"{document['id']}: measured maximum {maximum} expression/graph visits over all "
                 f"{len(admitted.inputs)} instances x {len(admitted.universe)} answers; "
                 "2026-11-15, Python on Linux x86_64; tools/measure_shift_examples.py")

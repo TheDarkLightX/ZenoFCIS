@@ -404,3 +404,22 @@ Within one invocation, tables are cached by verified kind, version, semantics,
 syntax and accepting predicate. Only completed tables are cached, using immutable
 relation values and canonical metadata. Source bytes are still admitted and
 rechecked. There is no persistent cache or mutable alias in returned evidence.
+
+
+Total decision problems
+
+A problem card may declare `form: "decision"`, replace `predicate` with `decision`
+(a finite expression using x only), and use exactly the Boolean answer universe.
+The tool evaluates d(x) under the declared semantic bound and defines phi(x,y) as
+y=d(x). The answer set is {false} when the answer is no, and {true} when yes.
+A fault or a non-Boolean decision refutes the problem statement; an exhausted
+verification budget is Unknown. Enumeration tests both answer values. This form
+supports total transfer when C1 and nonvacuity hold, with C1 checking preservation
+of the Boolean decision. `form: "witness-search"` retains the predicate phi(x,y)
+form, and is the default for existing cards. Empty witness sets keep their meaning.
+See examples/shifts/README.md for the form of every shipped problem example.
+
+File-based problem verdicts bind raw source SHA-256 and path. In-memory problem
+checks bind their canonical admitted statement. A faulted row is not reported as
+a known no-answer input: its predicate/decision was undefined, so only the fault
+is evidence. Stopped coverage is explicitly incomplete.
