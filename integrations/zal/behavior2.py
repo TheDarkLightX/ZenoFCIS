@@ -15,7 +15,7 @@ import json
 import re
 from types import MappingProxyType
 
-from behavior import FUTURE, NAME, Refusal, at_source, canonical, grammar_refusal, source_lines
+from behavior import Model, FUTURE, NAME, Refusal, at_source, canonical, grammar_refusal, source_lines
 from diagnostics import describe as source_diagnostic
 from finite_resources import LEGACY, LEGACY_PARSER, ParserPolicy
 
@@ -2325,6 +2325,60 @@ def _advisories(model, graph, raw_steps, admitted_steps):
                                "message": "No reachable execution satisfies every fairness declaration, so every "
                                           "liveness property holds vacuously."})
     return advisories
+
+
+def lift_profile1(model):
+    """Canonical structural inclusion; no variables or execution bound added."""
+    if type(model) is not Model:
+        raise Refusal("convert requires zal/finite-fsm/1")
+    if model.obligations:
+        raise Refusal("convert: unresolved profile-1 obligations")
+    lines = model.render().splitlines()
+    replacements = {"zal 1;": "zal 2;",
+                    "step atomic; frame control_only;": "step atomic; frame control_and_variables;"}
+    return parse("\n".join(replacements.get(line, line) for line in lines) + "\n")
+
+
+def profile1_comparison(old, new):
+    """Independent source decisions check the generated inclusion on all inputs."""
+    if old.obligations or new.obligations:
+        raise Refusal("cross-profile comparison: unresolved obligations")
+    domain_same = (old.states, old.events, old.facts) == (new.states, new.events, new.facts) and not new.inputs and not new.variables
+    report = {"domain_same": domain_same, "old_revision": old.revision,
+              "new_revision": new.revision, "witnesses": [],
+              "observations": ["business class", "control state", "reason", "initial state"],
+              "excluded_observations": ["Step usage", "budget refusals", "publication identity", "delivery"],
+              "authority": "none"}
+    if not domain_same:
+        report['comparison'] = 'domain-changed'
+        return report
+    if old.initial != new.initial:
+        report['witnesses'].append({'kind': 'initial-state', 'before': old.initial, 'after': new.initial})
+    for state, event, context in old.inputs():
+        try:
+            before = old.decide(state, event, context)
+            after = new.decide(state, {}, event, context)
+        except Refusal:
+            report['comparison'] = 'invalid-overlap'
+            return report
+        if any(before[key] != after[key] for key in ('class', 'state', 'reason')):
+            report['witnesses'].append({'state': state, 'event': event, 'context': context,
+                                        'before': before, 'after': after})
+    report['comparison'] = 'different' if report['witnesses'] else 'same-functional-observations-on-declared-domain'
+    return report
+
+
+def cross_profile_diff(old, new):
+    if type(old) is type(new):
+        return semantic_diff(old, new) if isinstance(old, Machine) else __import__('behavior').semantic_diff(old, new)
+    # Validate the inclusion as well as the requested comparison. A defective
+    # converter cannot compare two identically defective generated models.
+    source, candidate = (old, new) if isinstance(old, Model) else (new, old)
+    lifted = lift_profile1(source)
+    checked = profile1_comparison(source, lifted)
+    if checked['comparison'] != 'same-functional-observations-on-declared-domain':
+        return {**checked, 'conversion': 'refuted'}
+    return semantic_diff(lifted, candidate) if isinstance(old, Model) else semantic_diff(candidate, lifted)
 
 
 def semantic_diff(old: Machine, new: Machine) -> dict:

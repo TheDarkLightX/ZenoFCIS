@@ -377,8 +377,8 @@ property reaches: user can force eventually (state == bb);
         self.assertEqual((checked.returncode, json.loads(checked.stdout)["profile"]), (0, "zal/finite-fsm/2"))
         mixed = subprocess.run(run + ["diff", str(HERE / "examples/order.zal"), str(HERE / "examples/order2.zal")],
                                capture_output=True, text=True)
-        self.assertEqual(mixed.returncode, 2)
-        self.assertIn("same profile", mixed.stderr)
+        self.assertEqual(mixed.returncode, 0, mixed.stderr)
+        self.assertEqual(json.loads(mixed.stdout)["comparison"], "same-functional-observations-on-declared-domain")
 
     def test_registry_help_and_legend_have_no_drift(self):
         statements = set(b.grammar_patterns()) | set(b.statement_patterns())

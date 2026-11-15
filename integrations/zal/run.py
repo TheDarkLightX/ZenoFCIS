@@ -110,11 +110,14 @@ def main(argv=None):
     import loop_coverage
     loop_coverage.add_command(sub)
     for command in ["legend", "check", "render", "export", "export-game", "qualify", "diff", "ui", "story", "why-not", "what-if",
-                    "lower", "refine-check", "explain", "guide"]:
+                    "lower", "refine-check", "explain", "guide", "convert"]:
         p = sub.add_parser(command, epilog=exit_help + example_help("zal"), formatter_class=argparse.RawDescriptionHelpFormatter)
         p.add_argument("source", type=Path, nargs="?" if command in {"legend", "ui"} else None,
                        default=Path(__file__).parent / "examples/order.zal")
         p.add_argument("--syntax", choices=["symbolic", "english"], default="symbolic")
+        if command == "convert":
+            p.add_argument("--to-profile", choices=["2"], required=True)
+            p.add_argument("--out", type=Path, required=True)
         if command == "check":
             p.add_argument("--no-symmetry", action="store_true", help="Check the full graph after validating symmetry obligations")
         if command == "render":
@@ -217,11 +220,20 @@ def main(argv=None):
                                     given["context"], checker_identity())
         elif options.command == "legend":
             result = profile.legend(model)
+        elif options.command == "convert":
+            from finite_evidence import card
+            candidate = behavior2.lift_profile1(model)
+            result = behavior2.profile1_comparison(model, candidate)
+            result['card'] = card(problem={'profile': behavior.PROFILE, 'revision': model.revision},
+                candidate=json.loads(json.dumps(candidate.data())), evidence={'coverage': {'inputs': len(list(model.inputs()))},
+                'witnesses': result['witnesses']}, answer='Found' if result['comparison'] ==
+                'same-functional-observations-on-declared-domain' else 'Refuted')
+            if result['comparison'] == 'same-functional-observations-on-declared-domain':
+                with options.out.open('x', encoding='ascii') as stream:
+                    stream.write(candidate.render())
         elif options.command == "diff":
             candidate = behavior2.parse_any(options.candidate.read_text(encoding="ascii"), options.candidate_syntax)
-            if type(candidate) is not type(model):
-                raise behavior.Refusal("Comparison needs two models of the same profile")
-            result = profile.semantic_diff(model, candidate)
+            result = behavior2.cross_profile_diff(model, candidate)
         elif options.command == "story":
             import explain
             if options.trace:

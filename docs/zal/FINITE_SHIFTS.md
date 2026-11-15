@@ -246,3 +246,13 @@ still enumerate the complete concrete domain. `check --no-symmetry` validates
 the same obligations and then checks the full graph. These checks establish no
 optimality or cost claim. A successful CLI check can notify the loop selected by
 `ZAL_LOOP_WORKSPACE`; new generator kinds are registered as recall facilities.
+
+## Cross-profile comparison
+
+`run.py diff FIRST.zal SECOND.zal` now includes profile 1 into profile 2 when
+needed. The inclusion retains every rule and invariant and adds no variables,
+inputs or execution bound. Unresolved obligations refuse. The original profile-1
+interpreter checks all generated decisions before comparison; equal domains,
+initial state, class, successor and reason are required. Same-profile outputs are
+unchanged. `run.py convert FIRST.zal --to-profile 2 --out NEW.zal` saves only an
+independently checked inclusion, using exclusive creation, and returns its card.

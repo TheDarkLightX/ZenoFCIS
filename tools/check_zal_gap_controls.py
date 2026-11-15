@@ -13,6 +13,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('SP9', 'conversion-drops-rule', 'integrations/zal/behavior2.py',
+     'replacements.get(line, line) for line in lines', "replacements.get(line, line) for line in lines if not line.startswith('rule approve_order:')",
+     'test_convert.ConvertTests.test_T1_missing_rule_has_a_concrete_witness'),
+
     ('SP7', 'value-map-ignored', 'integrations/zal/symmetry2.py',
      'return permutation.get((name, value), value)', 'return value',
      'test_symmetry_values.ValueSymmetryTests.test_T2_initial_value_must_be_fixed'),
