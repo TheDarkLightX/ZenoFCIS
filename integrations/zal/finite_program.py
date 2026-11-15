@@ -1,0 +1,230 @@
+"""An inert, terminating expression profile for finite problem and shift cards.
+
+This is its own versioned semantics, not the native .zcve evaluator. One step
+visits a term or a graph-search state. All integer results fit signed i128.
+Only internal, invocation-owned meters and JSON snapshots are mutable.
+"""
+from dataclasses import dataclass
+import itertools
+import json
+
+from zal_notation.core import canonical, keys, name, need
+from zal_notation.reasoning import MAX_CASES
+
+PROFILE = 'zal/finite-expression/1'
+# The explicit arithmetic model is signed i128, matching its declared width.
+INTEGER_MIN = -(1 << 127)
+INTEGER_MAX = (1 << 127) - 1
+BINARY = frozenset({'eq', 'ne', 'lt', 'le', 'add', 'sub', 'mul', 'div', 'mod', 'and', 'or'})
+GRAPH = frozenset({'trail-exists', 'even-or-two-odd', 'edge-connected'})
+
+
+class BudgetStop(Exception):
+    """Verification allowance exhausted; never a semantic refutation."""
+
+
+class Fault(Exception):
+    """A term failed under its declared semantic execution bound."""
+
+
+@dataclass
+class Work:
+    """Exclusive invocation scratch, shared explicitly across evaluation calls."""
+    limit: int
+    used: int = 0
+
+    def __post_init__(self):
+        need(type(self.limit) is int and self.limit >= 0, 'nonnegative caller budget-work required')
+
+    def charge(self):
+        if self.used >= self.limit:
+            raise BudgetStop('verification-budget-exhausted')
+        self.used += 1
+
+
+def bound(value):
+    keys(value, {'steps', 'reason'}, where='semantic bound')
+    need(type(value['steps']) is int and value['steps'] > 0, 'positive semantic step bound required')
+    need(type(value['reason']) is str and bool(value['reason'].strip()), 'semantic bound needs a reason')
+    return value['steps']
+
+
+def compile_program(document, variables):
+    """Validate all branches and return a transitively immutable term."""
+    canonical(document)
+    keys(document, {'schema', 'expression'}, where='finite program')
+    need(document['schema'] == PROFILE, 'unsupported program: use zal/finite-expression/1; native bytecode requires its native evaluator')
+
+    def walk(term, names):
+        need(type(term) is list and term and type(term[0]) is str, 'expression must be a tagged array')
+        op, args = term[0], term[1:]
+        if op == 'const':
+            need(len(args) == 1, 'const arity')
+            def literal(value):
+                need(type(value) is not float, 'floating literals are outside this expression profile')
+                if type(value) is int:
+                    need(INTEGER_MIN <= value <= INTEGER_MAX, 'literal outside signed i128')
+                if type(value) is list:
+                    for item in value:
+                        literal(item)
+                if type(value) is dict:
+                    for item in value.values():
+                        literal(item)
+            literal(args[0])
+            return (op, canonical(args[0]))
+        if op == 'var':
+            need(len(args) == 1 and type(args[0]) is str and args[0] in names, 'unknown expression variable')
+            return (op, args[0])
+        if op == 'record':
+            need(len(args) == 1 and type(args[0]) is dict, 'record fields required')
+            return (op, tuple((key, walk(value, names)) for key, value in sorted(args[0].items())))
+        if op == 'list':
+            return (op, tuple(walk(value, names) for value in args))
+        if op in {'all', 'any', 'sum', 'let'}:
+            need(len(args) == 3, op + ' arity')
+            name(args[0], 'bound variable')
+            need(args[0] not in names, 'bound variable shadows an input')
+            return (op, args[0], walk(args[1], names), walk(args[2], names | {args[0]}))
+        arity = 1 if op == 'not' else 3 if op == 'if' else 2 if op in BINARY | GRAPH | {'get', 'range'} else None
+        need(arity is not None and len(args) == arity, 'unknown operation or wrong arity: ' + op)
+        return (op, *(walk(value, names) for value in args))
+
+    return walk(document['expression'], frozenset(variables))
+
+
+def evaluate(program, environment, steps, work):
+    """Evaluate an immutable compiled term; return a fresh value and exact steps.
+
+Conditional branches are lazy; binary Boolean operations and quantifiers are
+eager. A graph is an integer bit mask of unordered pairs in lexicographic order.
+The empty graph has a trail. Isolated vertices do not disconnect its edges.
+"""
+    need(type(steps) is int and steps > 0, 'positive semantic step bound required')
+    env = json.loads(canonical(environment))  # exclusively owned input snapshot
+    used = 0
+
+    def tick():
+        nonlocal used
+        work.charge()
+        used += 1
+        if used > steps:
+            raise Fault('semantic-bound-exceeded')
+
+    def integer(value):
+        if type(value) is not int or not INTEGER_MIN <= value <= INTEGER_MAX:
+            raise Fault('integer-type-or-range')
+        return value
+
+    def boolean(value):
+        if type(value) is not bool:
+            raise Fault('Boolean-required')
+        return value
+
+    def graph(op, mask, vertices):
+        integer(mask); integer(vertices)
+        if vertices < 0 or vertices * (vertices - 1) // 2 > MAX_CASES.bit_length() - 1:
+            raise Fault('graph-domain-exceeds-finite-profile')
+        pairs = list(itertools.combinations(range(vertices), 2))
+        if not 0 <= mask < (1 << len(pairs)):
+            raise Fault('graph-mask-outside-domain')
+        edges = []
+        for index, pair in enumerate(pairs):
+            tick()
+            if mask & (1 << index):
+                edges.append(pair)
+        if op == 'even-or-two-odd':
+            degrees = [sum(v in edge for edge in edges) for v in range(vertices)]
+            return sum(d % 2 for d in degrees) in (0, 2)
+        if not edges:
+            return True
+        if op == 'edge-connected':
+            reached = {edges[0][0]}
+            while True:
+                before = set(reached)
+                for a, b in edges:
+                    tick()
+                    if a in reached or b in reached:
+                        reached.update((a, b))
+                if before == reached:
+                    return all(a in reached and b in reached for a, b in edges)
+        def trail(vertex, remaining):
+            tick()
+            if not remaining:
+                return True
+            for index, (a, b) in enumerate(remaining):
+                tick()
+                if vertex in (a, b) and trail(b if vertex == a else a, remaining[:index] + remaining[index + 1:]):
+                    return True
+            return False
+        return any(trail(vertex, tuple(edges)) for vertex in range(vertices))
+
+    def ev(term, current):
+        tick()
+        op = term[0]
+        if op == 'const':
+            return json.loads(term[1])
+        if op == 'var':
+            if term[1] not in current:
+                raise Fault('missing-input')
+            return current[term[1]]
+        if op == 'record':
+            return {key: ev(value, current) for key, value in term[1]}
+        if op == 'list':
+            return [ev(value, current) for value in term[1]]
+        if op == 'let':
+            return ev(term[3], {**current, term[1]: ev(term[2], current)})
+        if op in {'all', 'any', 'sum'}:
+            values = ev(term[2], current)
+            if type(values) is not list:
+                raise Fault('quantifier-needs-list')
+            results = [ev(term[3], {**current, term[1]: value}) for value in values]
+            if op == 'sum':
+                return integer(sum(integer(v) for v in results))
+            for value in results:
+                boolean(value)
+            return all(results) if op == 'all' else any(results)
+        if op == 'if':
+            return ev(term[2] if boolean(ev(term[1], current)) else term[3], current)
+        a = ev(term[1], current)
+        if op == 'not':
+            return not boolean(a)
+        b = ev(term[2], current)
+        if op in {'eq', 'ne'}:
+            same = canonical(a) == canonical(b)
+            return same if op == 'eq' else not same
+        if op == 'get':
+            if type(a) is dict and type(b) is str and b in a:
+                return a[b]
+            if type(a) is list and type(b) is int and 0 <= b < len(a):
+                return a[b]
+            raise Fault('field-or-index-outside-domain')
+        if op in {'and', 'or'}:
+            boolean(a); boolean(b)
+            return (a and b) if op == 'and' else (a or b)
+        integer(a); integer(b)
+        if op in GRAPH:
+            return graph(op, a, b)
+        if op == 'range':
+            if not 0 <= b - a <= MAX_CASES:
+                raise Fault('range-exceeds-finite-profile')
+            return list(range(a, b))
+        if op in {'div', 'mod'} and b == 0:
+            raise Fault('division-by-zero')
+        if op == 'lt':
+            return a < b
+        if op == 'le':
+            return a <= b
+        if op == 'add':
+            return integer(a + b)
+        if op == 'sub':
+            return integer(a - b)
+        if op == 'mul':
+            return integer(a * b)
+        if op == 'div':
+            return integer(a // b)
+        if op == 'mod':
+            return integer(a % b)
+        raise Fault('unsupported-operation')
+
+    value = ev(program, env)
+    return json.loads(canonical(value)), used

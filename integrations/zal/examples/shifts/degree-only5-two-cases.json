@@ -1,0 +1,51 @@
+{
+  "schema": "zal/problem-card/1",
+  "id": "degree-only5-two-cases",
+  "types": {
+    "Input": "bool",
+    "Answer": "bool"
+  },
+  "instance_type": "Input",
+  "answer_type": "Answer",
+  "predicate": {
+    "schema": "zal/finite-expression/1",
+    "expression": [
+      "if",
+      [
+        "var",
+        "y"
+      ],
+      [
+        "even-or-two-odd",
+        [
+          "if",
+          [
+            "var",
+            "x"
+          ],
+          [
+            "const",
+            531
+          ],
+          [
+            "const",
+            0
+          ]
+        ],
+        [
+          "const",
+          5
+        ]
+      ],
+      [
+        "const",
+        false
+      ]
+    ]
+  },
+  "semantic_bound": {
+    "steps": 15752,
+    "reason": "four starts times sum over ordered prefixes of six edges, with each state and remaining edge charged, plus 100 term/pair visits"
+  },
+  "assumptions": []
+}

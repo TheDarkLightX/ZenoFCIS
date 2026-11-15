@@ -125,13 +125,20 @@ from arithmetic_handoff_tools import tool_definitions as arithmetic_definitions
 
 TOOLS += arithmetic_definitions()
 
+TOOLS += [{"name": "zal_shift_check", "description": "Enumerate the pinned problems and check C1, nonvacuity and C2. Read-only; no owner acceptance or cost claim.",
+           "inputSchema": schema({"card_path": STRING, "budget_work": {"type": "integer", "minimum": 0}},
+                                 ["card_path", "budget_work"])}]
+
 
 def validate(value, specification, path="arguments"):
     """Enforce the small published tool-schema vocabulary before any action."""
     kind = specification["type"]
-    types = {"object": dict, "array": list, "string": str, "boolean": bool}
+    types = {"object": dict, "array": list, "string": str, "boolean": bool, "integer": int}
     if type(value) is not types[kind]:
         raise Refusal(f"{path} must be {kind}")
+    if kind == "integer" and (("minimum" in specification and value < specification["minimum"])
+                              or ("maximum" in specification and value > specification["maximum"])):
+        raise Refusal(f"{path} exceeds its integer bound")
     if "enum" in specification and value not in specification["enum"]:
         raise Refusal(f"{path} has an unsupported value")
     if kind == "string" and len(value) > specification.get("maxLength", 65536):
@@ -193,6 +200,9 @@ class Bridge:
             from arithmetic_handoff_tools import dispatch
             return dispatch(name, arguments)
         validate(arguments, tool["inputSchema"])
+        if name == "zal_shift_check":
+            from shift_check import check_path
+            return check_path(arguments["card_path"], budget_work=arguments["budget_work"])
         if name.startswith("zal_capture_"):
             from capture_workspace import mcp_call as capture_call
             from loop_doors import disable_automatic_knowledge

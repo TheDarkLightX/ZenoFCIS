@@ -1,0 +1,15 @@
+{
+  "schema": "zal/shift-candidates/1",
+  "candidates": [
+    {
+      "id": "cheaper-unchecked",
+      "path": "identity.json",
+      "budget_work": 0
+    },
+    {
+      "id": "known",
+      "path": "identity.json",
+      "budget_work": 1000
+    }
+  ]
+}

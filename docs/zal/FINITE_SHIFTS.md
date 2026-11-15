@@ -38,3 +38,84 @@ review the source statement itself when choosing the problem to solve.
 The table and JSON exchange limits are imported from the existing finite-relation
 and notation profiles; over-limit inputs refuse, without truncating enumeration.
 No table result claims optimality, cost, or a total representation transfer.
+
+## Shift judge
+
+```
+python3 -B integrations/zal/run.py shift-check integrations/zal/examples/shifts/T1.json --budget-work 1000 --out /tmp/shift-T1
+python3 -B integrations/zal/run.py shift-check --candidates integrations/zal/examples/shifts/T4.json --budget-work 1000 --out /tmp/shift-T4
+```
+
+The budget is caller chosen. It charges each finite predicate pair, each visited
+expression term, graph search work, and each source or model row. Exhaustion
+leaves unresolved obligations. The semantic step bound is instead part of the
+statement or candidate, includes a reason, and refutes a candidate that exceeds
+it. Exit codes are 0 Found, 1 Refuted, and 2 Unknown or refused. A witnessed
+refutation remains a refutation if later enumeration stops; the unfinished
+coverage is recorded separately. `result.json` and `evidence.json` retain the
+full result and seven-field evidence card.
+
+`zal/shift-card/1` pins both statement digests, proposes an encoder and decoder,
+declares the decoder's interface and semantic bound, and requests obligations:
+
+- C1: every target answer at the encoded input decodes to a source answer.
+- nonvacuity: every encoded input has a target answer (required for total transfer).
+- C2: a source answer implies the existence of a target answer.
+
+The tool enumerates the complete declared answer universe, evaluates the
+predicate itself, and checks every valid target answer. Answer lists and cost
+fields in a shift card are refused. `sound-for-yes` requires C1;
+`sound-for-no` requires C2; `exact` requires both, even when the `required` array
+omits them. Here exact means **existence equivalence with sound decoding**. It
+does not claim that every source answer is the decoding of a target answer.
+
+Endpoints are finite problem cards, ZAL models, or source-checked ZAL exports.
+Arbitrary native contracts require the native Authority and refuse in this
+Python profile. Endpoint predicate faults also refuse: a faulty specification
+cannot supply an answer relation. The MCP route is
+`zal_shift_check {card_path, budget_work}`; it returns the same result read-only.
+
+`zal/shift-candidates/1` lists candidate IDs, paths and per-candidate work
+allowances, each bounded by the command allowance. All must pin the same source
+problem. It retains a Found member when another remains Unknown, lists the
+unresolved candidates, and never ranks by cost or reports Optimal.
+
+## Finite expressions and problem statements
+
+This Python lane uses the separately versioned `zal/finite-expression/1` profile.
+It does not reinterpret `.zcve` bytes or claim the native evaluator's Step
+semantics. Each program is an object with `schema` and a prefix-array
+`expression`. The executable examples are under `integrations/zal/examples/shifts`.
+An encoder has variable `x`; a decoder has `z` and, only for the declared
+`g: D x Y' -> Y` interface, `x`. A problem predicate has `x` and `y` and must
+return an actual Boolean. Boolean and integer values are distinct.
+
+Operations are `const`, `var`, `get`, `record`, `list`, `let`, `if`, `not`,
+`eq`, `ne`, `lt`, `le`, `add`, `sub`, `mul`, `div`, `mod`, `and`, `or`,
+`range`, `all`, `any`, and `sum`. `range(a,b)` excludes b. Division is floor
+division; remainder follows that division. Arithmetic is signed i128 and faults
+on overflow or division by zero. Conditionals evaluate only the selected branch;
+binary Boolean operations and quantifiers evaluate all their operands. A step
+visits a term. Graph operators additionally charge their explicit pair scans and
+search states; this is an abstract execution model, not a runtime estimate.
+
+The graph operators `trail-exists`, `even-or-two-odd`, and `edge-connected` take
+a bit mask and vertex count. Bits name lexicographically ordered unordered pairs;
+graphs are simple and undirected. An empty graph has a trail; isolated vertices
+do not disconnect its edges. The graph domain must fit the finite relation
+profile. The source trail interpreter uses edge search; the QA oracle uses
+independent subset dynamic programming.
+
+`zal/problem-card/1` declares `id`, a mapping of finite type names to existing
+ZAL type syntax, `instance_type`, `answer_type`, `predicate`, `semantic_bound`,
+and `assumptions`. The predicate is the problem's test, fixed by its source
+digest. Types, including records, variants and bounded lists, are enumerated by
+the existing finite-type engine. D times Y must fit its imported relation-case
+allowance. There is no proposer-supplied answer-table field.
+
+T1–T5 are retained as fixtures. All 64 four-vertex simple graphs confirm the
+Euler reduction. In that domain the degree-only criterion also agrees: the
+proposed disconnected counterexample needs more vertices. The five-vertex
+triangle-plus-disjoint-edge fixture demonstrates C1 failure and C2 preservation
+when connectivity is omitted; the empty graph supplies a nonvacuous positive
+control in that same two-instance problem.

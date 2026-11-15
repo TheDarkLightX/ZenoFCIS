@@ -1,0 +1,92 @@
+"""Independent brute-force oracle for the declared quality assurance fixtures.
+
+No production checker, parser, type enumerator or evaluator imports. This is
+not a command surface or an authority for proposed shifts.
+"""
+import itertools
+import re
+
+
+class BoundExceeded(Exception):
+    pass
+
+
+def values(declaration):
+    if declaration == 'bool':
+        return [False, True]
+    matched = re.fullmatch(r'int (-?\d+)\.\.=(-?\d+)', declaration)
+    if not matched:
+        raise ValueError('oracle fixture type unsupported')
+    return list(range(int(matched[1]), int(matched[2]) + 1))
+
+
+def trail(mask, n):
+    pairs = list(itertools.combinations(range(n), 2))
+    edges = [p for i, p in enumerate(pairs) if mask >> i & 1]
+    # Dynamic programming over all edge subsets and possible endpoints.
+    reached = {(0, vertex) for vertex in range(n)}
+    for _ in edges:
+        reached = {(used | (1 << i), b if last == a else a)
+                   for used, last in reached for i, (a, b) in enumerate(edges)
+                   if not (used >> i & 1) and last in (a, b)}
+    return not edges or bool(reached)
+
+
+def expression(term, env, bound):
+    remaining = [bound]
+    def ev(t):
+        remaining[0] -= 1
+        if remaining[0] < 0:
+            raise BoundExceeded()
+        op = t[0]
+        if op == 'const': return t[1]
+        if op == 'var': return env[t[1]]
+        if op == 'if': return ev(t[2] if ev(t[1]) else t[3])
+        if op == 'not': return not ev(t[1])
+        a, b = ev(t[1]), ev(t[2])
+        if op == 'eq': return type(a) is type(b) and a == b
+        if op == 'ne': return type(a) is not type(b) or a != b
+        if op == 'add': return a + b
+        if op == 'and': return a and b
+        if op == 'or': return a or b
+        if op == 'trail-exists': return trail(a, b)
+        pairs = list(itertools.combinations(range(b), 2))
+        edges = [p for i, p in enumerate(pairs) if a >> i & 1]
+        if op == 'even-or-two-odd':
+            return sum(sum(v in e for e in edges) % 2 for v in range(b)) in (0, 2)
+        if op == 'edge-connected':
+            if not edges: return True
+            reach = {edges[0][0]}
+            for _ in range(b):
+                reach |= {v for edge in edges if reach.intersection(edge) for v in edge}
+            return all(set(e) <= reach for e in edges)
+        raise ValueError('oracle fixture expression unsupported: ' + op)
+    return ev(term)
+
+
+def answers(problem, x):
+    return [y for y in values(problem['types'][problem['answer_type']])
+            if expression(problem['predicate']['expression'], {'x': x, 'y': y}, problem['semantic_bound']['steps'])]
+
+
+def check(source, target, shift):
+    required = set(shift['required']) | {'exact': {'C1', 'C2'}, 'sound-for-yes': {'C1'}, 'sound-for-no': {'C2'}}[shift['strength']]
+    failures = set()
+    for x in values(source['types'][source['instance_type']]):
+        try:
+            u = expression(shift['encoder']['expression'], {'x': x}, shift['semantic_bound']['steps'])
+        except BoundExceeded:
+            failures.add('encoder'); continue
+        if u not in values(target['types'][target['instance_type']]):
+            failures.add('encoder'); continue
+        p, q = answers(source, x), answers(target, u)
+        if 'nonvacuity' in required and not q: failures.add('nonvacuity')
+        if 'C2' in required and p and not q: failures.add('C2')
+        if 'C1' in required:
+            for z in q:
+                try:
+                    y = expression(shift['decoder']['program']['expression'], {'x': x, 'z': z}, shift['semantic_bound']['steps'])
+                    if not any(type(y) is type(v) and y == v for v in p): failures.add('C1')
+                except BoundExceeded:
+                    failures.add('C1')
+    return failures

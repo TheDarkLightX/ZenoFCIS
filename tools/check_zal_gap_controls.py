@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Offline quality assurance: plant defects in our tool, require named failures,
+then restore production bytes exactly and rerun the named checks. Run serially.
+This runner tests tools; it never decides a proposed problem or shift.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+CONTROLS = [
+    ('DF1', 'inventory-digest', 'integrations/zal/word_kernel.py',
+     'need(actual[name] == expected[name],', 'need(True,',
+     'test_zal_word_kernel.Pure.test_source_inventory_names_and_bytes'),
+    ('DF2', 'category-cli-pin', 'tools/record_category_capsule.py',
+     '    steps.constant(CLI, "HOST_SHA256", HOST)\n', '',
+     'test_pin_producers.CategoryCapsule.test_host_change_rebinds_cli_pin'),
+    ('DF4', 'arithmetic-stale-pin', 'tools/record_arithmetic_handoff_sources.py',
+     'if adapter.source_digest(n) != d', 'if False',
+     'test_record_arithmetic_handoff_sources.SourcePinProducerTests.test_write_and_check_name_changed_source'),
+    ('DF5', 'uncaught-review-refusal', 'integrations/zal/terminal.py',
+     'except (Refusal, ValueError, TypeError, KeyError, OSError) as error:', 'except OSError as error:',
+     'test_shared.SharedTests.test_profile2_init_is_a_named_json_refusal'),
+    ('SP2', 'provenance-bypass', 'integrations/zal/table_export.py',
+     'need(canonical(fresh) == canonical(table),', 'need(True,',
+     'test_table_export.TableExportTests.test_T1_missing_or_altered_rows_and_stale_source_refuse'),
+    ('SP1', 'omitted-target-answer', 'integrations/zal/shift_check.py',
+     'for z_text in q:', 'for z_text in q[:1]:',
+     'test_shift_check.ShiftTests.test_T1_tool_enumerates_omitted_valid_target_answer'),
+    ('SP1', 'vacuous-total-transfer', 'integrations/zal/shift_check.py',
+     "if 'nonvacuity' in required and not q:", 'if False:',
+     'test_shift_check.ShiftTests.test_T2_nonvacuity_and_existence_preservation'),
+    ('SP1', 'lost-existence-obligation', 'integrations/zal/shift_check.py',
+     "if 'C2' in required and p and not q:", 'if False:',
+     'test_shift_check.ShiftTests.test_T2_nonvacuity_and_existence_preservation'),
+    ('SP1', 'decoder-bound-ignored', 'integrations/zal/finite_program.py',
+     'if used > steps:', 'if False:',
+     'test_shift_check.ShiftTests.test_T3_semantic_bound_refutes_instead_of_unknown'),
+    ('SP1', 'budget-promoted-to-found', 'integrations/zal/shift_check.py',
+     "status = 'Refuted' if failures else 'Unknown' if unresolved else 'Found'",
+     "status = 'Refuted' if failures else 'Found'",
+     'test_shift_check.ShiftTests.test_T4_unknown_never_erases_found'),
+    ('SP1', 'predicate-drops-answer', 'integrations/zal/problem_card.py',
+     '                if result:\n', '                if result and y != problem.universe[-1]:\n',
+     'test_shift_check.ShiftTests.test_T1_tool_enumerates_omitted_valid_target_answer'),
+]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--group', action='append', choices=sorted({c[0] for c in CONTROLS}))
+    parser.add_argument('--logs', type=Path, required=True)
+    parser.add_argument('--seconds', type=float, required=True, help='caller allowance for each QA invocation')
+    args = parser.parse_args()
+    if not 0 < args.seconds < float('inf'):
+        parser.error('positive finite --seconds required')
+    args.logs.mkdir(parents=True, exist_ok=True)
+    env = {**os.environ, 'PYTHONPATH': os.pathsep.join(str(ROOT / p) for p in ('integrations/zal', 'tools'))}
+    records = []
+    for group, label, filename, anchor, defect, test in CONTROLS:
+        if args.group and group not in args.group:
+            continue
+        path = ROOT / filename
+        original = path.read_bytes()
+        if original.count(anchor.encode()) != 1:
+            raise RuntimeError('mutation anchor drift: ' + label)
+        command = [sys.executable, '-B', '-m', 'unittest', test]
+        try:
+            path.write_bytes(original.replace(anchor.encode(), defect.encode()))
+            result = subprocess.run(command, cwd=ROOT, env=env, text=True, capture_output=True, timeout=args.seconds)
+            output = result.stdout + result.stderr
+            (args.logs / (label + '.log')).write_text(output)
+            if result.returncode != 1 or 'FAIL: ' + test.rsplit('.', 1)[-1] not in output:
+                raise RuntimeError('defect survived or failed outside its named assertion: ' + label)
+        finally:
+            path.write_bytes(original)
+        if path.read_bytes() != original:
+            raise RuntimeError('byte restoration failed: ' + filename)
+        restored = subprocess.run(command, cwd=ROOT, env=env, text=True, capture_output=True, timeout=args.seconds)
+        (args.logs / (label + '-restored.log')).write_text(restored.stdout + restored.stderr)
+        if restored.returncode:
+            raise RuntimeError('restored check failed: ' + label)
+        records.append({'group': group, 'defect': label, 'file': filename, 'command': command,
+                        'source_sha256': hashlib.sha256(original).hexdigest(),
+                        'defect_exit': result.returncode, 'restored_exit': restored.returncode})
+        print('CAUGHT', group, label, '; restored byte for byte', flush=True)
+    (args.logs / 'summary.json').write_text(json.dumps(records, indent=2) + '\n')
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

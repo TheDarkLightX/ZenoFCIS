@@ -1,0 +1,39 @@
+{
+  "schema": "zal/shift-card/1",
+  "source": {
+    "kind": "problem-card",
+    "path": "trails5-two-cases.json",
+    "sha256": "c28f4bc5c29b79a6c869d574bf94b797219d87454d47194346fbfa700632b79c"
+  },
+  "target": {
+    "kind": "problem-card",
+    "path": "degree-only5-two-cases.json",
+    "sha256": "38da2ce562872d3aefaf32525d3106f0bc06438e752ed02ae01c1b337c09bd3a"
+  },
+  "encoder": {
+    "schema": "zal/finite-expression/1",
+    "expression": [
+      "var",
+      "x"
+    ]
+  },
+  "decoder": {
+    "interface": "g: D x Y' -> Y",
+    "program": {
+      "schema": "zal/finite-expression/1",
+      "expression": [
+        "var",
+        "z"
+      ]
+    }
+  },
+  "required": [
+    "C1",
+    "C2"
+  ],
+  "strength": "exact",
+  "semantic_bound": {
+    "steps": 4,
+    "reason": "identity needs one visited expression node"
+  }
+}

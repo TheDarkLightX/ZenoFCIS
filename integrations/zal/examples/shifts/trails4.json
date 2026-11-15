@@ -1,0 +1,40 @@
+{
+  "schema": "zal/problem-card/1",
+  "id": "trails4",
+  "types": {
+    "Input": "int 0..=63",
+    "Answer": "bool"
+  },
+  "instance_type": "Input",
+  "answer_type": "Answer",
+  "predicate": {
+    "schema": "zal/finite-expression/1",
+    "expression": [
+      "if",
+      [
+        "var",
+        "y"
+      ],
+      [
+        "trail-exists",
+        [
+          "var",
+          "x"
+        ],
+        [
+          "const",
+          4
+        ]
+      ],
+      [
+        "const",
+        false
+      ]
+    ]
+  },
+  "semantic_bound": {
+    "steps": 15752,
+    "reason": "four starts times sum over ordered prefixes of six edges, with each state and remaining edge charged, plus 100 term/pair visits"
+  },
+  "assumptions": []
+}
