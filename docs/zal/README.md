@@ -1080,3 +1080,5 @@ Prior-art search pending.
 obligation. Reading, review and human acceptance grant no runtime, publication
 or authentication authority. A readable requirement still needs a checked
 refinement before its implementation can claim to satisfy it.
+
+Profile-2 scalar templates and explicit finite bindings: [PARAMETER_TEMPLATES.md](PARAMETER_TEMPLATES.md). Unbound templates make no verification claim.

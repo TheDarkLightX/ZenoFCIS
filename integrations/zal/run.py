@@ -97,6 +97,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, epilog=exit_help + example_help("zal"), formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("word-kernel", help="Read, question, synthesize and replay source-bound u64 machine kernels")
+    import param_templates
+    param_templates.add_command(sub)
     import lift
     lift.add_command(sub)
     import table_export
@@ -159,6 +161,8 @@ def main(argv=None):
             p.add_argument("--port", type=int, default=8765)
             p.add_argument("--workspace", type=Path, help="Use an existing terminal/MCP shared workspace")
     options = parser.parse_args(argv)
+    if options.command == "instantiate":
+        return param_templates.main(options)
     if options.command == "lift":
         return lift.main(options)
     if options.command == "problem":
@@ -203,6 +207,9 @@ def main(argv=None):
             return typed_or_effects(options, source, first)
         if options.command == "guide":
             raise behavior.Refusal("The guide command supports zal/effects/1 and zal/typed-fsm/1 sources")
+        if options.command == "render" and param_templates.has_parameters(source):
+            print(behavior2.parse_template(source, options.syntax).render(options.to == "english"), end="")
+            return 0
         model = behavior2.parse_any(source, options.syntax)
         profile = behavior2 if isinstance(model, behavior2.Machine) else behavior
         if options.command == "render":

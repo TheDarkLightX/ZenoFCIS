@@ -13,6 +13,9 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('A2-15', 'parameter-lower-bound-omitted', 'integrations/zal/param_templates.py',
+     "type(bindings[name]) is int and low<=bindings[name]<=B.MAX_LITERAL", "type(bindings[name]) is int and bindings[name]<=B.MAX_LITERAL",
+     'test_param_templates.TemplateTests.test_no_unbound_or_bad_binding_can_make_a_verdict'),
     ('A2-14', 'hard-replay-verdict-ignored', 'integrations/zal/negative_memory.py',
      'if replay_matches(record,code,report,sketch):', 'if True:',
      'test_negative_pruning.PruningTests.test_T1_missing_provenance_and_T3_refused_or_changed_replay_never_prune'),

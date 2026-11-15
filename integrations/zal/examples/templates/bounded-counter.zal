@@ -1,0 +1,12 @@
+zal 2;
+param C in 1..;
+machine counter;
+states ready;
+events bump;
+context none;
+var count in 0..=C initially 0;
+initial ready;
+step atomic; frame control_and_variables;
+default reject full unchanged;
+rule bump_count: ready + bump [count < C] -> accept ready, count += 1;
+invariant bounded: count <= C;

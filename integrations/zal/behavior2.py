@@ -1166,6 +1166,8 @@ def parse(text: str, syntax="symbolic", *, parser_policy=LEGACY_PARSER) -> Machi
         raise Refusal('owned parser policy required')
     if not isinstance(text, str) or len(text.encode()) > parser_policy.source_bytes or not text.isascii():
         raise Refusal("Source must be ASCII text at most 64 KiB")
+    if any(line.startswith(('param ', 'Parameter ')) for _, _, line in source_lines(text)):
+        raise Refusal("Unbound profile-2 parameters: use parse_template or run.py instantiate; no unlisted-instance claim")
     if syntax not in {"symbolic", "english"}:
         raise Refusal("Choose symbolic or english syntax")
     english = syntax == "english"
@@ -2821,3 +2823,9 @@ def help_topic(model: Machine, topic="", renderer_identity="unbound"):
 # after those definitions exist. No module loading belongs to the pure API.
 import effects as _effects
 import typed2 as _typed
+
+
+def parse_template(text, syntax="symbolic"):
+    """Read an immutable scalar template; this grants no verification verdict."""
+    from param_templates import parse
+    return parse(text, syntax)

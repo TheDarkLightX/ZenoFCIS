@@ -1,0 +1,12 @@
+ZAL version 2.
+Parameter C is an integer at least 1.
+The machine is counter.
+The states are ready.
+The events are bump.
+The context observations are none.
+Initially the state is ready.
+Each step is atomic. Only the control state and the declared variables may change.
+Otherwise reject because full and keep the state unchanged.
+The variable count is an integer from 0 to C inclusive, initially 0.
+Rule bump_count: when the state is ready and the event is bump, if count is less than C, move to ready with count increased by 1.
+Invariant bounded: count is at most C.

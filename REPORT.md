@@ -20,7 +20,7 @@ Finite verdicts are finite checked on the declared domain. No owner acceptance.
 | 12 | DONE | SP19 trace checker, CLI/MCP, 93 affected + 43 surface checks; 3 controls caught/restored. |
 | 13 | DONE | Machine-source lenses; 80 focused + 13 final native checks; independent coverage controls caught/restored. |
 | 14 | DONE | Scoped native replay, cross-workspace imports and pending KB export; 86 checks + 38 final checks, native end-to-end, 3 controls. |
-| 15 | NOT STARTED | |
+| 15 | DONE | Profile-2 parameter templates, paired readings and explicit instance CLI; 41 checks, lower-bound control caught/restored. |
 | 16 | NOT STARTED | |
 | 17 | NOT STARTED | |
 | 18 | NOT STARTED | |
@@ -303,3 +303,27 @@ native work saving is claimed: this release requires a full native replay.
 N1-N4 and bounded T1-T5 gates cover soft, budget, changed scope, exact family,
 unknown replay/incumbent retention and measurement non-authority. Scope remains
 finite checked on the declared domain.
+
+
+## Item 15: SP17 template declaration, ZAL part
+
+Added immutable profile-2 scalar templates with `param C in LO..;`, paired
+English, owned expression nodes and complete-token substitution. Uppercase
+parameter namespace stays distinct from concrete mutable/observed names.
+Parameters work in integer scalar declarations, guards, invariants, requirements
+and updates; they cannot be updated or primed. Temporal deadlines stay literal;
+template game objectives refuse by name. Source/statement/expression/resource
+allowances reuse the concrete profile with stated reasons. The lower-endpoint
+instance is admitted during parsing, and every requested binding is parsed anew.
+No unbound template can enter a verification checker. Render reads both surfaces;
+`instantiate --param C=N --out NEW` emits a concrete source with verification
+explicitly not run. The template is unbounded syntax, with no larger-instance or
+Lean claim. Examples and a wrong-only-at-five control are documented.
+
+Before: 29 existing tests pass (one unconfigured native skip); an initial command
+also named a nonexistent test module and was corrected before implementation.
+After: 41 checks pass, including configured pinned native conversion and numeric
+reader inventory. Four smaller instances agree in the tool's comparison; C=5
+supplies a differing input. The A2-15 lower-bound omission fails its named test,
+restores production bytes and passes, repeated on final source. No Lean/native
+family commands or obligations were built, as required by the ZAL-only scope.
