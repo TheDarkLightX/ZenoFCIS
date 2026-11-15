@@ -22,7 +22,7 @@ Finite verdicts are finite checked on the declared domain. No owner acceptance.
 | 14 | DONE | Scoped native replay, cross-workspace imports and pending KB export; 86 checks + 38 final checks, native end-to-end, 3 controls. |
 | 15 | DONE | Profile-2 parameter templates, paired readings and explicit instance CLI; 41 checks, lower-bound control caught/restored. |
 | 16 | DONE | Hygienic generated binders; 44 checks (one native diagnostic skip), seven-rung collision control caught/restored. |
-| 17 | NOT STARTED | |
+| 17 | DONE | Read corrections/limitations; bounded scope note, three before/after gates, optimum overclaim control caught/restored. |
 | 18 | NOT STARTED | |
 
 Checks and production-defect controls are logged in logs/. Each control restores
@@ -350,3 +350,17 @@ controls. Temporal parser goldens/refusals/uniqueness pass without the diagnosti
 binary; no native temporal or random/exhaustive-suite completion is claimed.
 A2-16 removing declared-symbol reservation fails the collision assertion,
 restores exact production bytes and passes. Existing goldens remain unchanged.
+
+
+## Item 17: lane A corrections and limitations
+
+Read and reconciled the report's correction, validation, ownership, limits and
+out-of-lane sections. FOLLOWUP_SCOPE.md records what is carried forward and
+which local additions do not imply their unlisted native/release counterparts.
+No further catalogue item was opened. Explicit finite codomains, vacuity,
+measurement scope, interrupted validation, native diagnostic exclusions and the
+machine-code-only limit audit retain their original qualification. Three scope
+gates pass before and after (cost claim refusal, unsupported theory, unfinished
+problem checking). A2-17 changes finite validity's default optimality to Optimal:
+the existing T5 assertion fails, exact production bytes restore, then pass.
+This is a scope note and regression gate, with no new checker or build.

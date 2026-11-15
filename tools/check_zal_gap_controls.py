@@ -13,6 +13,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('A2-17', 'finite-validity-promoted-to-optimum', 'integrations/zal/finite_evidence.py',
+     "evidence=None, answer='Found', unresolved=(), optimality='not-claimed'):",
+     "evidence=None, answer='Found', unresolved=(), optimality='Optimal'):",
+     'test_shift_check.ShiftTests.test_T5_cost_ranking_refused_here'),
     ('A2-16', 'declared-symbols-not-reserved', 'integrations/zal/ladder.py',
      'w = fresh(names_in(body) | {v} | declared_names(ctx))', 'w = fresh(names_in(body) | {v})',
      'test_ladder_fresh.FreshTests.test_exists_exactly_one_expansion_avoids_every_declared_symbol'),
