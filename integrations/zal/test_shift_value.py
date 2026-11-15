@@ -137,12 +137,32 @@ class ValueTests(unittest.TestCase):
         self.assertEqual(result['evidence_card']['result']['unresolved_obligations'], ['candidate:cheap-unresolved'])
         self.assertIn('lowest estimated', result['evidence_card']['cost']['comparison'])
 
+    def test_stopped_and_refuted_value_checks_retain_consumed_work(self):
+        complete = V.check(value_card(), budget_work=BUDGET)
+        total = complete['evidence_card']['evidence']['measurement']['certified_counts']['verification_work_used']
+        stopped = V.check(value_card(), budget_work=total - 1)
+        self.assertEqual(stopped['status'], 'Unknown')
+        coverage = stopped['evidence_card']['evidence']['coverage']
+        self.assertEqual(coverage['work'], total - 1)
+        self.assertTrue(coverage['work_exact'])
+        self.assertLess(coverage['shift_work'], coverage['work'])
+        bad = value_card(); bad['target_solver']['program'] = expr(['const', 1])
+        refuted = V.check(bad, budget_work=BUDGET)
+        self.assertEqual(refuted['status'], 'Refuted')
+        coverage = refuted['evidence_card']['evidence']['coverage']
+        self.assertGreater(coverage['work'], coverage['shift_work'])
+        self.assertTrue(coverage['work_exact'])
+        measured = V.check(value_card(kind='estimated'), budget_work=total + 1)
+        self.assertEqual(measured['status'], 'Unknown')
+        self.assertEqual(measured['evidence_card']['evidence']['coverage']['work'], total + 1)
+
     def test_child_timeout_is_unknown_not_a_zero_cost(self):
         with patch.object(V.subprocess, 'run', side_effect=subprocess.TimeoutExpired('measure', 1)):
             result = V.check(value_card(kind='estimated'), budget_work=BUDGET)
         self.assertEqual(result['status'], 'Unknown')
         self.assertIsNone(result['score'])
         self.assertEqual(result['evidence_card']['evidence']['measurement']['measured']['reason'], 'measurement-time-allowance-exhausted')
+        self.assertFalse(result['evidence_card']['evidence']['coverage']['work_exact'])
 
     def test_cli_and_input_ownership(self):
         document = value_card(); before = deepcopy(document)

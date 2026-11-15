@@ -13,6 +13,9 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('SP14', 'value-work-discarded-on-refusal', 'integrations/zal/shift_value.py',
+     "coverage['work'] = coverage['work'] if work_used is None else work_used", "coverage['work'] = coverage['shift_work']",
+     'test_shift_value.ValueTests.test_stopped_and_refuted_value_checks_retain_consumed_work'),
     ('NM1', 'journal-number-policy-omitted', 'integrations/zal/negative_memory.py',
      "**json_numbers.hooks(json_numbers.raising(Refusal, 'negative-memory: '))", "**{}",
      'test_negative_memory.NegativeTests.test_journal_numbers_keep_exact_meaning_or_refuse'),

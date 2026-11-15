@@ -127,7 +127,7 @@ def whole_cost(components):
     return components['encode'] + components['target_solver'] + components['decode']
 
 
-def result_card(document, shift_result, status, *, costs=None, evidence=None, unresolved=(), failures=()):
+def result_card(document, shift_result, status, *, costs=None, evidence=None, unresolved=(), failures=(), work_used=None):
     result = deepcopy(shift_result['evidence_card'])
     result['candidate_scope'].update(scope_sha256=digest(document), admission='this composition and the declared reuse/workload only')
     result['execution_semantics']['value_checker'] = identity()
@@ -135,6 +135,15 @@ def result_card(document, shift_result, status, *, costs=None, evidence=None, un
                                'workload': document['workload'], 'solver_or_oracle': document['target_solver']['name']}
     result['evidence']['measurement'] = deepcopy(evidence or {})
     result['evidence']['witnesses'] += deepcopy(list(failures))
+    coverage = result['evidence']['coverage']
+    coverage['shift_work'] = coverage['work']
+    coverage['work'] = coverage['work'] if work_used is None else work_used
+    measured = (evidence or {}).get('measured')
+    # A timed-out child cannot return its meter. Preserve the known lower bound
+    # and say it is incomplete; never turn a stop into zero total work.
+    coverage['work_exact'] = measured is None or type(measured.get('work')) is int
+    if measured and type(measured.get('work')) is int:
+        coverage['work'] += measured['work']
     result['result'].update(answer=status, validity='valid' if status == 'Found' else 'invalid' if status == 'Refuted' else 'unknown',
                              optimality='not-claimed', unresolved_obligations=list(unresolved))
     return {'schema': 'zal/shift-value-result/1', 'status': status, 'shift_status': shift_result['status'],
@@ -245,10 +254,10 @@ def check(document, *, base='.', budget_work):
             rows.append({'input': x, **components, 'total': whole_cost(components), 'incumbent': incumbent_steps})
             outputs[x_text], baseline_outputs[x_text] = canonical(y), canonical(baseline)
     except P.BudgetStop:
-        return result_card(document, checked, 'Refuted' if failures else 'Unknown', unresolved=['value-verification-budget'], failures=failures)
+        return result_card(document, checked, 'Refuted' if failures else 'Unknown', unresolved=['value-verification-budget'], failures=failures, work_used=work.used)
     except P.Fault as error:
         failures.append({'stage': stage, 'input': x, 'reason': str(error)})
-    if failures: return result_card(document, checked, 'Refuted', failures=failures)
+    if failures: return result_card(document, checked, 'Refuted', failures=failures, work_used=work.used)
     count = document['amortisation']['queries']
     metric = document['metric']
     model = {'kind': metric['kind'], 'metric': deepcopy(metric), 'workload': document['workload'],
@@ -265,7 +274,7 @@ def check(document, *, base='.', budget_work):
         incumbent = aggregate([row['incumbent'] for row in rows])
         model.update(units=exact['units'], composition=rational(shifted), incumbent_cost=rational(incumbent),
                      saving=rational(incumbent - shifted))
-        return result_card(document, checked, 'Found', costs=model, evidence={'certified_counts': exact, 'measured': None})
+        return result_card(document, checked, 'Found', costs=model, evidence={'certified_counts': exact, 'measured': None}, work_used=work.used)
     # Imported relation-entry allowance bounds the repeat/input observation grid.
     # It is a transport-size guard, not an arbitrary search truncation.
     need(metric['repeats'] * len(source.inputs) <= MAX_RELATION_ENTRIES, 'measurement observation grid exceeds finite evidence allowance')
@@ -275,7 +284,7 @@ def check(document, *, base='.', budget_work):
     if measured['status'] != 'Found':
         return result_card(document, checked, measured['status'], evidence={'certified_counts': exact, 'measured': measured},
                            unresolved=['measurement'] if measured['status'] == 'Unknown' else [],
-                           failures=[] if measured['status'] == 'Unknown' else [{'stage': 'measurement', 'reason': measured['reason']}])
+                           failures=[] if measured['status'] == 'Unknown' else [{'stage': 'measurement', 'reason': measured['reason']}], work_used=work.used)
     shifted, baseline = [], []
     for sample in measured['samples']:
         shifted.append(Fraction(sample['construction_ns'], count) + weighted([r['composition_ns'] for r in sample['rows']], weights))
@@ -287,7 +296,7 @@ def check(document, *, base='.', budget_work):
                  uncertainty=stats, selection_used=metric['selection_used'],
                  failure_policy='semantic failures excluded before timing; stopped runs return Unknown without partial samples')
     return result_card(document, checked, 'Found', costs=model,
-                       evidence={'certified_counts': exact, 'measured': measured, 'incumbent_statistics': base_stats})
+                       evidence={'certified_counts': exact, 'measured': measured, 'incumbent_statistics': base_stats}, work_used=work.used)
 
 
 def check_path(path, *, budget_work):
