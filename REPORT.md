@@ -17,7 +17,7 @@ Finite verdicts are finite checked on the declared domain. No owner acceptance.
 | 9 | DONE | 72 affected checks; A2-09 cache omission caught/restored; measured 89.45%/86.87% work reductions. |
 | 10 | DONE | Gemini sign-symmetry cards; 73 affected checks; A2-10 C1 omission caught/restored. |
 | 11 | DONE | Decision/witness forms; 77 affected tests; A2-11 and both SP15 controls caught/restored. |
-| 12 | NOT STARTED | |
+| 12 | DONE | SP19 trace checker, CLI/MCP, 93 affected + 43 surface checks; 3 controls caught/restored. |
 | 13 | NOT STARTED | |
 | 14 | NOT STARTED | |
 | 15 | NOT STARTED | |
@@ -209,3 +209,33 @@ are not called known no-answer rows, and coverage states completion explicitly.
 both existing SP15 controls also catch their defects with the new match branch.
 All restore exact production bytes and pass afterward. Cost/optimality remain
 unclaimed; Unknown is separate from semantic failure.
+
+## Item 12: SP19 finite trace simulation
+
+Added immutable interpreter tables for profiles 1/2, changed alphabet maps,
+bounded expression/table state maps, silent steps, prefix-free macro words and
+product-phase exploration. C1 checks observations and images; C2 computes weak
+realisations; nonvacuity checks deadlock. Tau cycles and semantic L/K failures
+refute; B stops are Unknown with exact work and complete/partial coverage.
+Candidates share one meter, retain Found, tag all exclusions/witnesses and mark
+unreached entries NotEvaluated. Each witness replays its concrete and abstract
+image, and identifies undefined macro projection rather than inventing a trace.
+Source bytes/checker identities are pinned; the input schema has no outcome rows.
+The new shared list-card builder only formats owned evidence, with no meter or
+verdict authority. Table/graph scratch stays local; Source/Step/Table values are
+immutable and result cards own their snapshots.
+
+Initial checks exposed the profile-1 attribute assumption and a test alphabet
+reuse, then a duplicate-letter admission check comparing strings with integer
+keys. All were fixed before qualification. 93 combined checks pass. After adding
+native negative agreement, examples and explicit internal-reader inventory,
+43 surface checks pass, including the full simulation suite. Unchanged shift
+checks are reused from the 93-check run. Pinned 2.7.0 native refinement agrees on
+identity and a changed successor; no build was run. An independent oracle agrees
+on ledger, second-debit, wrong-credit, bounded tau, changed image and divergence
+controls. All budget boundaries of small valid and missing-image maps are tested.
+A2-12 C1 omission, C2 omission and ignored tau-cycle controls each fail their named
+assertion, restore bytes exactly and pass. Examples include the requested 0..3
+ledger and second-debit control; SIMULATION.md states the concrete projection
+semantics and supported input profile. No release-wide, fairness or unbounded
+claim. No SP4 native input-map implementation is implied.

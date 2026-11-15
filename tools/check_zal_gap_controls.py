@@ -13,6 +13,16 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('A2-12', 'simulation-C1-omitted', 'integrations/zal/simulation.py',
+     "if not valid and 'C1' in required:\n                        fail('C1'", "if False:\n                        fail('C1'",
+     'test_simulation.SimulationTests.test_T1_no_proposed_outcomes_and_bad_successor'),
+    ('A2-12', 'simulation-C2-omitted', 'integrations/zal/simulation.py',
+     "if letter not in realised:fail('C2'", "if False:fail('C2'",
+     'test_simulation.SimulationTests.test_T2_missing_realisation_deadlock_and_vacuity'),
+    ('A2-12', 'simulation-tau-cycle-ignored', 'integrations/zal/simulation.py',
+     "fail('divergence',trace=product_trace(node)+[json.loads(c.letters[letter])],reason='divergence')",
+     "pass",
+     'test_simulation.SimulationTests.test_T3_tau_and_macro_bounds_and_silent_divergence'),
     ('A2-11', 'negative-decision-dropped', 'integrations/zal/problem_card.py',
      "if matches:", "if matches and result:",
      'test_shift_review.DecisionFormReview.test_negative_decisions_are_answers_and_total_transfer_is_exact'),

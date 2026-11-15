@@ -1,0 +1,11 @@
+zal 2;
+machine transfer;
+states ready, unused;
+events transfer;
+context none;
+var left in 0..=3 initially 2;
+var right in 0..=3 initially 0;
+initial ready;
+step atomic; frame control_and_variables;
+default reject closed unchanged;
+rule transfer_once: ready + transfer [(left > 0 & right < 3)] -> accept ready, left -= 1, right += 1;

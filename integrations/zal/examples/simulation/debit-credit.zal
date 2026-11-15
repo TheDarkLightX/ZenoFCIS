@@ -1,0 +1,12 @@
+zal 2;
+machine split_transfer;
+states ready, pending;
+events debit, credit;
+context none;
+var left in 0..=3 initially 2;
+var right in 0..=3 initially 0;
+initial ready;
+step atomic; frame control_and_variables;
+default reject closed unchanged;
+rule debit_once: ready + debit [(left > 0 & right < 3)] -> accept pending, left -= 1;
+rule credit_once: pending + credit [right < 3] -> accept ready, right += 1;

@@ -1,0 +1,294 @@
+{
+  "schema": "zal/simulation-map/1",
+  "state_map": [
+    {
+      "state": "ready",
+      "variables": {
+        "left": 1,
+        "right": 0
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 1,
+        "right": 1
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 1,
+        "right": 2
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 1,
+        "right": 3
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 2,
+        "right": 0
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 2,
+        "right": 1
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 2,
+        "right": 2
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 2,
+        "right": 3
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 3,
+        "right": 0
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 3,
+        "right": 1
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 3,
+        "right": 2
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 3,
+        "right": 3
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 4,
+        "right": 0
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 4,
+        "right": 1
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 4,
+        "right": 2
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 4,
+        "right": 3
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 0,
+        "right": 0
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 0,
+        "right": 1
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 0,
+        "right": 2
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 0,
+        "right": 3
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 1,
+        "right": 0
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 1,
+        "right": 1
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 1,
+        "right": 2
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 1,
+        "right": 3
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 2,
+        "right": 0
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 2,
+        "right": 1
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 2,
+        "right": 2
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 2,
+        "right": 3
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 3,
+        "right": 0
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 3,
+        "right": 1
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 3,
+        "right": 2
+      }
+    },
+    {
+      "state": "ready",
+      "variables": {
+        "left": 3,
+        "right": 3
+      }
+    }
+  ],
+  "letters": [
+    {
+      "concrete": {
+        "event": "debit",
+        "context": {}
+      },
+      "image": {
+        "macro": "transfer",
+        "position": 0
+      }
+    },
+    {
+      "concrete": {
+        "event": "credit",
+        "context": {}
+      },
+      "image": {
+        "macro": "transfer",
+        "position": 1
+      }
+    }
+  ],
+  "macros": [
+    {
+      "id": "transfer",
+      "abstract": {
+        "event": "transfer",
+        "context": {}
+      },
+      "sequences": [
+        [
+          {
+            "event": "debit",
+            "context": {}
+          },
+          {
+            "event": "credit",
+            "context": {}
+          }
+        ]
+      ]
+    }
+  ],
+  "observe": [
+    "class",
+    "reason"
+  ],
+  "semantic_bounds": {
+    "macro": {
+      "steps": 2,
+      "reason": "QA declared maximum number of macro letters"
+    },
+    "tau": {
+      "steps": 0,
+      "reason": "QA declared maximum number of consecutive accepted silent steps"
+    }
+  },
+  "required": [
+    "C1",
+    "C2",
+    "nonvacuity"
+  ],
+  "id": "transfer-by-debit-credit",
+  "abstract_sha256": "36d1d2c305ac44640b3277cab80519bb85e12ce377bd2185cece31f7027bf753",
+  "concrete_sha256": "412bc1fb106a1b9cf9a70bcf02f7cc8589fe168e952b3857ef6df85e770cb340"
+}

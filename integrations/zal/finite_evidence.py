@@ -52,3 +52,32 @@ def card(*, problem, candidate, semantics=None, obligations=None, cost=None,
                    'Unknown': 'unknown'}[answer], 'optimality': optimality,
                    'emptiness': 'not-claimed', 'unresolved_obligations': list(unresolved),
                    'authority': 'none'}})
+
+
+def list_card(problem, manifest, replies, work, budget_work, obligations):
+    """Owned evidence for a finite list, with no ranking or emptiness authority.
+
+    Used by machine simulation/lens lists. Work is supplied only by their owned
+    invocation meter; summaries cannot consume or alter that meter.
+    """
+    found=[r for r in replies if r['result']['status']=='Found']
+    unresolved=[r['id'] for r in replies if r['result']['status'] in {'Unknown','NotEvaluated'}]
+    status='Found' if found else 'Unknown' if unresolved else 'Refuted'
+    witnesses=[];exclusions=[]
+    for reply in replies:
+        result=reply['result']
+        tagged=[{'candidate':reply['id'],'candidate_sha256':result['candidate_sha256'],**w}
+                for w in result.get('failures',[])]
+        witnesses.extend(tagged)
+        if result['status']=='Refuted':
+            exclusions.append({'candidate':reply['id'],'candidate_sha256':result['candidate_sha256'],
+                               'problem_version_sha256':result['evidence_card']['problem']['version_sha256'],
+                               'witnesses':tagged})
+    evidence=card(problem=problem,candidate=manifest,answer=status,
+                  unresolved=['candidate:'+n for n in unresolved],optimality='unresolved' if unresolved else 'not-claimed',
+                  obligations=obligations,
+                  evidence={'membership':{'found':[r['id'] for r in found]},'exclusions':exclusions,'witnesses':witnesses,
+                            'coverage':{'completed':all(r['result']['evidence_card']['evidence']['coverage']['completed'] for r in replies),
+                                        'candidates':len(replies),'work':work,'budget_work':budget_work}})
+    evidence['candidate_scope']['admission']='listed candidates only; no cost ranking'
+    return evidence,found[0]['id'] if found else None

@@ -132,6 +132,10 @@ TOOLS += [{"name": "zal_loop_negatives", "description": "Read scoped hard and so
 TOOLS += [{"name": "zal_loop_reopened", "description": "Read pending soft retries after typed ZAL events. No event submission or acceptance. Authority: none.",
            "inputSchema": schema({}, [])}]
 
+TOOLS += [{"name":"zal_simulate_check","description":"Check finite trace simulation from interpreted ZAL sources and a proposed map. Read-only; no acceptance or cost claim. Authority: none.",
+           "inputSchema":schema({"abstract":STRING,"concrete":STRING,"map":STRING,"budget_work":{"type":"integer","minimum":0}},
+                                 ["abstract","concrete","map","budget_work"])}]
+
 from finite_routes import tool_definitions as finite_definitions
 TOOLS += finite_definitions()
 
@@ -217,6 +221,9 @@ class Bridge:
             from finite_routes import dispatch
             return dispatch(name, arguments)
         validate(arguments, tool["inputSchema"])
+        if name == "zal_simulate_check":
+            from simulation import check_path
+            return check_path(arguments["abstract"],arguments["concrete"],arguments["map"],budget_work=arguments["budget_work"])
         if name == "zal_problem_check":
             from problem_card import check_path
             return check_path(arguments["card_path"], budget_work=arguments["budget_work"])

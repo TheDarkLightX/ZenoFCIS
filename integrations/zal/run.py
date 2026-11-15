@@ -109,6 +109,8 @@ def main(argv=None):
     shift_check.add_command(sub)
     import shift_value
     shift_value.add_command(sub)
+    import simulation
+    simulation.add_command(sub)
     import loop_coverage
     loop_coverage.add_command(sub)
     for command in ["legend", "check", "render", "export", "export-game", "qualify", "diff", "ui", "story", "why-not", "what-if",
@@ -167,6 +169,8 @@ def main(argv=None):
         return finite_routes.main(options)
     if options.command == "shift-value":
         return shift_value.main(options)
+    if options.command == "simulate-check":
+        return simulation.main(options)
     if options.command == "shift-check":
         return shift_check.main(options)
     if options.command == "coverage":
