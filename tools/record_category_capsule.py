@@ -8,7 +8,8 @@ The chain, each step the consumer's own raw-byte SHA-256:
 3. DEPENDENCIES.json pins the captured library, including the manifest and
    provider/main.py;
 4. adapter.py DEPENDENCIES_SHA256 pins DEPENDENCIES.json;
-5. host.py ADAPTER_SHA256 pins adapter.py.
+5. host.py ADAPTER_SHA256 pins adapter.py;
+6. __main__.py HOST_SHA256 pins host.py.
 
 The declared closure: both manifests at the base revision (their path sets,
 schema and scope), exactly one assignment line per constant, and a provider
@@ -32,6 +33,7 @@ DEPENDENCIES = PROFILE + "DEPENDENCIES.json"
 MAIN = PROVIDER + "main.py"
 ADAPTER = PROFILE + "adapter.py"
 HOST = PROFILE + "host.py"
+CLI = PROFILE + "__main__.py"
 
 
 def sha(data: bytes) -> str:
@@ -95,6 +97,7 @@ def plan(root: Path, base: str):
     steps.manifest(DEPENDENCIES, ZAL, base)
     steps.constant(ADAPTER, "DEPENDENCIES_SHA256", DEPENDENCIES)
     steps.constant(HOST, "ADAPTER_SHA256", ADAPTER)
+    steps.constant(CLI, "HOST_SHA256", HOST)
     return steps.changes, steps.files
 
 

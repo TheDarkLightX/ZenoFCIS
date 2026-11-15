@@ -213,10 +213,10 @@ class CategoryCapsule(ProducerContract, unittest.TestCase):
 
     def test_planted_provider_change_rebinds_the_chain(self):
         fixture, output = self.stale_then_rebound(lambda f: f.append(self.planted_name, b"\n# planted\n"),
-            [capsule.MANIFEST, capsule.MAIN, capsule.DEPENDENCIES, capsule.ADAPTER, capsule.HOST])
+            [capsule.MANIFEST, capsule.MAIN, capsule.DEPENDENCIES, capsule.ADAPTER, capsule.HOST, capsule.CLI])
         for line in ("SOURCE_MANIFEST.json: " + self.planted_name, "main.py MANIFEST_SHA256",
                      "adapter.py PROVIDER_MANIFEST", "DEPENDENCIES.json: " + capsule.MAIN,
-                     "adapter.py DEPENDENCIES_SHA256", "host.py ADAPTER_SHA256"):
+                     "adapter.py DEPENDENCIES_SHA256", "host.py ADAPTER_SHA256", "__main__.py HOST_SHA256"):
             self.assertIn(line, output)
         self.accepted_by_the_host(fixture)
 
@@ -227,8 +227,22 @@ class CategoryCapsule(ProducerContract, unittest.TestCase):
         self.assertEqual(self.check(fixture)[0], 1)
         planted = fixture.snapshot()
         self.assertEqual(self.write(fixture)[0], 0)
-        self.assertEqual(fixture.changed(planted), sorted([capsule.DEPENDENCIES, capsule.ADAPTER, capsule.HOST]))
+        self.assertEqual(fixture.changed(planted), sorted([capsule.DEPENDENCIES, capsule.ADAPTER, capsule.HOST, capsule.CLI]))
         self.accepted_by_the_host(fixture)
+
+    def test_host_change_rebinds_cli_pin(self):
+        fixture = self.fixture()
+        fixture.append(capsule.HOST, b"\n# quality assurance control\n")
+        code, output = self.check(fixture)
+        self.assertEqual(code, 1, output)
+        self.assertIn("__main__.py HOST_SHA256", output)
+        before = fixture.snapshot()
+        self.assertEqual(self.write(fixture)[0], 0)
+        self.assertEqual(fixture.changed(before), [capsule.CLI])
+        result = subprocess.run([sys.executable, "-B", str(fixture.path(capsule.CLI)), "toolkit"],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(json.loads(result.stdout)["schema"], "zal/library-category-toolkit/1")
 
     def test_undeclared_provider_file_or_manifest_field_is_refused(self):
         fixture = self.fixture()
