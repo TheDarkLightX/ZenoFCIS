@@ -57,7 +57,7 @@ class ShiftTests(unittest.TestCase):
         result = self.run_fixture('T3')
         self.assertEqual(result['status'], 'Refuted')
         self.assertEqual(result['failures'][0]['reason'], 'semantic-bound-exceeded')
-        self.assertEqual(result['failures'][0]['obligation'], 'C1')
+        self.assertEqual(result['failures'][0]['obligation'], 'decoder')
 
     def test_T4_unknown_never_erases_found(self):
         result = judge.candidates(FIXTURES / 'T4.json', budget_work=BUDGET)

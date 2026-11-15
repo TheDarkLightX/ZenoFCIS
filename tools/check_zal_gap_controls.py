@@ -13,6 +13,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('A2-01', 'declared-C2-decoder-skipped', 'integrations/zal/shift_check.py',
+     "            if decoder is not None:\n                for z_text in q:",
+     "            if decoder is not None and 'C1' in required:\n                for z_text in q:",
+     'test_shift_review.DecoderReview.test_c2_repro_and_no_decoder_control'),
     ('SP3', 'route-notation-drift-ignored', 'integrations/zal/finite_routes.py',
      'lenses._implementation_identity() == lenses.IMPLEMENTATION', 'True',
      'test_evidence_identity.EvidenceIdentityTests.test_new_receipts_bind_common_notation_admission'),

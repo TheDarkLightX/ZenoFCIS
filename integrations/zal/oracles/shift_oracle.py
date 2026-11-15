@@ -82,11 +82,12 @@ def check(source, target, shift):
         p, q = answers(source, x), answers(target, u)
         if 'nonvacuity' in required and not q: failures.add('nonvacuity')
         if 'C2' in required and p and not q: failures.add('C2')
-        if 'C1' in required:
+        if 'decoder' in shift:
             for z in q:
                 try:
                     y = expression(shift['decoder']['program']['expression'], {'x': x, 'z': z}, shift['semantic_bound']['steps'])
-                    if not any(type(y) is type(v) and y == v for v in p): failures.add('C1')
+                    if not any(type(y) is type(v) and y == v for v in values(source['types'][source['answer_type']])): failures.add('decoder')
+                    elif 'C1' in required and not any(type(y) is type(v) and y == v for v in p): failures.add('C1')
                 except BoundExceeded:
-                    failures.add('C1')
+                    failures.add('decoder')
     return failures

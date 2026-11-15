@@ -1,0 +1,45 @@
+{
+  "schema": "zal/shift-card/1",
+  "source": {
+    "kind": "problem-card",
+    "path": "../only-zero.json",
+    "sha256": "9fe60ad9ab7e8bf3e874a231d06469304951b6755739cf09e99c76e2339c380a"
+  },
+  "target": {
+    "kind": "problem-card",
+    "path": "../only-zero.json",
+    "sha256": "9fe60ad9ab7e8bf3e874a231d06469304951b6755739cf09e99c76e2339c380a"
+  },
+  "encoder": {
+    "schema": "zal/finite-expression/1",
+    "expression": [
+      "var",
+      "x"
+    ]
+  },
+  "decoder": {
+    "interface": "g: D x Y' -> Y",
+    "program": {
+      "schema": "zal/finite-expression/1",
+      "expression": [
+        "add",
+        [
+          "var",
+          "z"
+        ],
+        [
+          "const",
+          0
+        ]
+      ]
+    }
+  },
+  "required": [
+    "C2"
+  ],
+  "strength": "sound-for-no",
+  "semantic_bound": {
+    "steps": 2,
+    "reason": "QA bounded decoder: add needs three visits, exceeding this two-step contract"
+  }
+}

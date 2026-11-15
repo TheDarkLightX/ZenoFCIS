@@ -71,8 +71,8 @@ def statement(reference, base, work):
 
 def check(document, *, base='.', budget_work):
     canonical(document)
-    keys(document, {'schema', 'source', 'target', 'encoder', 'decoder', 'required', 'strength', 'semantic_bound'},
-         where='shift card')
+    keys(document, {'schema', 'source', 'target', 'encoder', 'required', 'strength', 'semantic_bound'},
+         {'decoder'}, where='shift card')
     need(document['schema'] == PROFILE, 'unsupported shift card schema')
     for endpoint in ('source', 'target'):
         keys(document[endpoint], {'kind', 'path', 'sha256'}, {'syntax', 'model_source'}, endpoint)
@@ -83,10 +83,17 @@ def check(document, *, base='.', budget_work):
     required = frozenset(required) | STRENGTH[document['strength']]
     steps = program.bound(document['semantic_bound'])
     encoder = program.compile_program(document['encoder'], {'x'})
-    keys(document['decoder'], {'interface', 'program'}, where='decoder')
-    interface = document['decoder']['interface']
-    need(interface in {"g: D x Y' -> Y", "g: Y' -> Y"}, 'unsupported decoder interface')
-    decoder = program.compile_program(document['decoder']['program'], {'x', 'z'} if interface == "g: D x Y' -> Y" else {'z'})
+    decoder = interface = None
+    need('C1' not in required or 'decoder' in document, 'C1 requires a decoder')
+    if 'decoder' in document:
+        keys(document['decoder'], {'interface', 'program'}, where='decoder')
+        interface = document['decoder']['interface']
+        need(interface in {"g: D x Y' -> Y", "g: Y' -> Y"}, 'unsupported decoder interface')
+        decoder = program.compile_program(document['decoder']['program'], {'x', 'z'} if interface == "g: D x Y' -> Y" else {'z'})
+    checked = {'encoder': {'attempted_inputs': 0}, 'obligations': sorted(required),
+               'decoder': {'declared': decoder is not None,
+                           'status': 'pending' if decoder is not None else 'no decoder was declared',
+                           'attempted_answers': 0}}
     work = program.Work(budget_work)
     rows, failures, unresolved = [], {}, []
     source_problem = {'id': document['source'].get('path'), 'version_sha256': document['source'].get('sha256'),
@@ -107,6 +114,7 @@ def check(document, *, base='.', budget_work):
             row = {'input': x, 'source_answers': [json.loads(y) for y in p], 'decodings': []}
             rows.append(row)
             try:
+                checked['encoder']['attempted_inputs'] += 1
                 encoded, used = program.evaluate(encoder, {'x': x}, steps, work)
                 row.update(encoded=encoded, encoder_steps=used)
                 if canonical(encoded) not in targets:
@@ -121,20 +129,26 @@ def check(document, *, base='.', budget_work):
                 fail('nonvacuity', input=x, encoded=encoded, reason='empty-target-answer-set')
             if 'C2' in required and p and not q:
                 fail('C2', input=x, encoded=encoded, reason='source-answer-exists-but-target-empty')
-            if 'C1' in required:
+            if decoder is not None:
                 for z_text in q:
                     z = json.loads(z_text)
                     environment = {'z': z, **({'x': x} if interface == "g: D x Y' -> Y" else {})}
                     try:
+                        checked['decoder']['attempted_answers'] += 1
                         decoded, used = program.evaluate(decoder, environment, steps, work)
                         row['decodings'].append({'target_answer': z, 'decoded': decoded, 'steps': used})
-                        if canonical(decoded) not in p:
+                        if canonical(decoded) not in source.universe:
+                            raise program.Fault('decoder-output-outside-source-universe')
+                        if 'C1' in required and canonical(decoded) not in p:
                             fail('C1', input=x, target_answer=z, decoded=decoded, reason='decoded-answer-not-in-source')
                     except program.Fault as error:
                         row['decodings'].append({'target_answer': z, 'fault': str(error)})
-                        fail('C1', input=x, target_answer=z, reason=str(error))
+                        fail('decoder', input=x, target_answer=z, reason=str(error))
     except program.BudgetStop:
         unresolved = ['verification-budget-exhausted', *sorted(required - failures.keys())]
+    if decoder is not None:
+        checked['decoder']['status'] = ('failed' if 'decoder' in failures else 'incomplete' if unresolved
+                                         else 'checked' if checked['decoder']['attempted_answers'] else 'vacuous')
     status = 'Refuted' if failures else 'Unknown' if unresolved else 'Found'
     scope = 'finite checked on the declared domain; exact is existence equivalence with sound decoding, not answer surjectivity'
     evidence = card(problem=source_problem, candidate=document, answer=status, unresolved=unresolved,
@@ -143,7 +157,9 @@ def check(document, *, base='.', budget_work):
                     obligations={'target_relation': target_problem or deepcopy(document['target']),
                                  'answer_universe': [json.loads(y) for y in target.universe] if target else 'not-enumerated',
                                  'encoder': {'sha256': digest(document['encoder'])},
-                                 'decoder': {'sha256': digest(document['decoder']), 'interface': interface},
+                                 'decoder': ({'declared': True, 'sha256': digest(document['decoder']), 'interface': interface}
+                                             if decoder is not None else {'declared': False}),
+                                 'checked_parts': checked,
                                  'required': sorted(required), 'strength': document['strength'],
                                  'total_transfer': status == 'Found' and {'C1', 'nonvacuity'} <= required,
                                  'scope': scope},
@@ -154,7 +170,7 @@ def check(document, *, base='.', budget_work):
                               'witnesses': list(failures.values())})
     identity()  # no receipt can bind a checker changed during the invocation
     return {'schema': 'zal/shift-check-result/1', 'status': status, 'authority': 'none',
-            'candidate_sha256': digest(document), 'rows': rows, 'failures': list(failures.values()),
+            'candidate_sha256': digest(document), 'checked_parts': checked, 'rows': rows, 'failures': list(failures.values()),
             'evidence_card': evidence}
 
 
