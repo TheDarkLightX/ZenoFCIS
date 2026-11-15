@@ -4,6 +4,7 @@ No production checker, parser, type enumerator or evaluator imports. This is
 not a command surface or an authority for proposed shifts.
 """
 import itertools
+import json
 import re
 
 
@@ -32,34 +33,60 @@ def trail(mask, n):
     return not edges or bool(reached)
 
 
+def canonical(value):
+    return json.dumps(value,sort_keys=True,separators=(',',':'),ensure_ascii=False)
+
+
+def graph(op, mask, n, tick):
+    edges=[]
+    for i,pair in enumerate(itertools.combinations(range(n),2)):
+        tick()
+        if mask >> i & 1:edges.append(pair)
+    if op=='even-or-two-odd':
+        return sum(sum(v in edge for edge in edges)%2 for v in range(n)) in (0,2)
+    if not edges:return True
+    if op=='edge-connected':
+        reached={edges[0][0]}
+        while True:
+            old=set(reached)
+            for a,b in edges:
+                tick()
+                if a in reached or b in reached:reached.update((a,b))
+            if old==reached:return all(a in reached and b in reached for a,b in edges)
+    # Charge the specified ordered search traversal. Separately check the answer
+    # by edge-subset dynamic programming, which shares no production code.
+    def walk(v,remaining):
+        tick()
+        if not remaining:return True
+        for i,(a,b) in enumerate(remaining):
+            tick()
+            if v in (a,b) and walk(b if v==a else a,remaining[:i]+remaining[i+1:]):return True
+        return False
+    measured=any(walk(v,tuple(edges)) for v in range(n))
+    if measured!=trail(mask,n):raise ValueError('oracle graph algorithms disagree')
+    return measured
+
+
 def expression(term, env, bound):
     remaining = [bound]
-    def ev(t):
+    def tick():
         remaining[0] -= 1
         if remaining[0] < 0:
             raise BoundExceeded()
+    def ev(t):
+        tick()
         op = t[0]
         if op == 'const': return t[1]
         if op == 'var': return env[t[1]]
         if op == 'if': return ev(t[2] if ev(t[1]) else t[3])
         if op == 'not': return not ev(t[1])
         a, b = ev(t[1]), ev(t[2])
-        if op == 'eq': return type(a) is type(b) and a == b
-        if op == 'ne': return type(a) is not type(b) or a != b
+        if op == 'eq': return canonical(a) == canonical(b)
+        if op == 'ne': return canonical(a) != canonical(b)
         if op == 'add': return a + b
         if op == 'and': return a and b
         if op == 'or': return a or b
-        if op == 'trail-exists': return trail(a, b)
-        pairs = list(itertools.combinations(range(b), 2))
-        edges = [p for i, p in enumerate(pairs) if a >> i & 1]
-        if op == 'even-or-two-odd':
-            return sum(sum(v in e for e in edges) % 2 for v in range(b)) in (0, 2)
-        if op == 'edge-connected':
-            if not edges: return True
-            reach = {edges[0][0]}
-            for _ in range(b):
-                reach |= {v for edge in edges if reach.intersection(edge) for v in edge}
-            return all(set(e) <= reach for e in edges)
+        if op in ('trail-exists','even-or-two-odd','edge-connected'):return graph(op,a,b,tick)
         raise ValueError('oracle fixture expression unsupported: ' + op)
     return ev(term)
 
@@ -77,7 +104,7 @@ def check(source, target, shift):
             u = expression(shift['encoder']['expression'], {'x': x}, shift['semantic_bound']['steps'])
         except BoundExceeded:
             failures.add('encoder'); continue
-        if u not in values(target['types'][target['instance_type']]):
+        if canonical(u) not in {canonical(v) for v in values(target['types'][target['instance_type']])}:
             failures.add('encoder'); continue
         p, q = answers(source, x), answers(target, u)
         if 'nonvacuity' in required and not q: failures.add('nonvacuity')
@@ -86,8 +113,8 @@ def check(source, target, shift):
             for z in q:
                 try:
                     y = expression(shift['decoder']['program']['expression'], {'x': x, 'z': z}, shift['semantic_bound']['steps'])
-                    if not any(type(y) is type(v) and y == v for v in values(source['types'][source['answer_type']])): failures.add('decoder')
-                    elif 'C1' in required and not any(type(y) is type(v) and y == v for v in p): failures.add('C1')
+                    if canonical(y) not in {canonical(v) for v in values(source['types'][source['answer_type']])}: failures.add('decoder')
+                    elif 'C1' in required and canonical(y) not in {canonical(v) for v in p}: failures.add('C1')
                 except BoundExceeded:
                     failures.add('decoder')
     return failures

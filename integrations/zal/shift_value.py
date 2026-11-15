@@ -212,7 +212,7 @@ def check(document, *, base='.', budget_work):
     compiled_specs = admit(document)
     del compiled_specs  # admission checks all branches before any checker call
     P.Work(budget_work)
-    shift_path = (Path(base) / document['shift']['path']).resolve()
+    shift_path = Path(base) / document['shift']['path']
     shift_raw = read_bytes(shift_path)
     need(sha(shift_raw) == document['shift']['sha256'], 'shift source digest mismatch')
     shift = read_json(shift_path)
@@ -300,7 +300,7 @@ def check(document, *, base='.', budget_work):
 
 
 def check_path(path, *, budget_work):
-    path = Path(path).resolve()
+    path = Path(path)
     raw = read_bytes(path)
     result = check(read_json(path), base=path.parent, budget_work=budget_work)
     need(read_bytes(path) == raw, 'value card changed during checking')
@@ -308,7 +308,7 @@ def check_path(path, *, budget_work):
 
 
 def candidates(path, *, budget_work):
-    path = Path(path).resolve()
+    path = Path(path)
     document = read_json(path)
     keys(document, {'schema', 'candidates'}, where='value candidates')
     need(document['schema'] == 'zal/value-candidates/1' and type(document['candidates']) is list and document['candidates'], 'nonempty value candidate scope required')

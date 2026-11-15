@@ -364,3 +364,52 @@ class FixtureLimitReview(unittest.TestCase):
                         maximum=max(maximum,used)
                 self.assertEqual(document['semantic_bound']['steps'],maximum)
                 self.assertIn(document['id'],document['semantic_bound']['reason'])
+
+
+class PolishReview(unittest.TestCase):
+    def test_sum_checks_intermediate_overflow_and_reverse_range_is_empty(self):
+        from finite_program import compile_program,evaluate,Fault,Work,INTEGER_MAX
+        term=['sum','i',['const',[INTEGER_MAX,1,-1]],['var','i']]
+        with self.assertRaisesRegex(Fault,'integer-type-or-range'):
+            evaluate(compile_program(expr(term),set()),{},BUDGET,Work(BUDGET))
+        for a,b in ((5,3),(3,3)):
+            self.assertEqual(evaluate(compile_program(expr(['range',['const',a],['const',b]]),set()),{},3,Work(3)),([],3))
+
+    def test_oracle_aliases_and_graph_bounds_match_interpreter(self):
+        from finite_program import compile_program,evaluate,Fault,Work
+        from oracles import shift_oracle as oracle
+        term=['eq',['const',{'nested':[True]}],['const',{'nested':[1]}]]
+        self.assertFalse(oracle.expression(term,{},3))
+        for op in ('trail-exists','even-or-two-odd','edge-connected'):
+            for mask in range(64):
+                term=[op,['const',mask],['const',4]]
+                value,steps=evaluate(compile_program(expr(term),set()),{},BUDGET,Work(BUDGET))
+                self.assertEqual(oracle.expression(term,{},steps),value)
+                with self.assertRaises(oracle.BoundExceeded):oracle.expression(term,{},steps-1)
+        source=problem(['eq',['var','y'],['const',False]],answer_type='bool')
+        target=problem(['const',True],answer_type='int 0..=0')
+        card=read_json(FIXTURES/'identity.json');card['decoder']['program']=expr(['var','z'])
+        self.assertIn('decoder',oracle.check(source,target,card))
+
+    def test_all_finite_file_readers_reject_symlinks(self):
+        import table_export,problem_card,shift_value
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            for name,source,read in (
+                ('model.zal',REPROS/'always_accept.zal',lambda p:table_export.generate(p)),
+                ('problem.json',FIXTURES/'only-zero.json',lambda p:problem_card.generate(p,budget_work=BUDGET)),
+                ('value.json',FIXTURES.parent/'values/certified.json',lambda p:shift_value.check_path(p,budget_work=BUDGET))):
+                link=root/name;link.symlink_to(source)
+                with self.subTest(name=name),self.assertRaisesRegex(ValueError,'ordinary source file'):
+                    read(link)
+
+    def test_mcp_duplicate_keys_refuse_without_losing_the_server(self):
+        import subprocess,sys
+        with tempfile.TemporaryDirectory() as tmp:
+            inputs=['{"jsonrpc":"2.0","id":1,"method":"ping","method":"tools/list"}',
+                    '{"jsonrpc":"2.0","id":2,"method":"ping"}']
+            call=subprocess.run([sys.executable,'-B',str(Path(judge.__file__).with_name('mcp.py')),'--workspace',str(Path(tmp)/'w.json')],input='\n'.join(inputs)+'\n',capture_output=True,text=True)
+            self.assertEqual(call.returncode,0,call.stderr)
+            replies=[json.loads(line) for line in call.stdout.splitlines()]
+            self.assertIn('duplicate JSON key',replies[0]['error']['message'])
+            self.assertEqual(replies[1]['result'],{})

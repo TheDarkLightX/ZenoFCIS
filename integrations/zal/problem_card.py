@@ -159,8 +159,9 @@ A no-answer observation is never a mathematical answer. Shift checking uses
 interpret() directly, preserving the empty set instead of this transport tag.
 """
     from zal_notation.reasoning import validate_table
-    path = Path(path).resolve()
+    path = Path(path)
     raw = read_bytes(path)
+    path = path.absolute()
     problem = admit(read_json(path))
     work = Work(budget_work)
     from finite_program import BudgetStop

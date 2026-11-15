@@ -52,13 +52,17 @@ def _table(inputs, answers, origin):
 
 def generate(source, *, syntax='symbolic', model_source=None):
     """Read once, interpret every declared input, and preserve explicit traps."""
-    source = Path(source).resolve()
+    source = Path(source)
+    need(not any(p.is_symlink() for p in (source, *source.parents)),
+         'ordinary source file required: ' + str(source))
+    source = source.absolute()
     if source.is_dir():
         need(model_source is not None,
              'exported authority examples require --model-source to regenerate their completeness; arbitrary contracts need the native Authority')
-        return _export(source, Path(model_source).resolve(), syntax)
+        return _export(source, Path(model_source), syntax)
     need(model_source is None, '--model-source is only for an exported contract directory')
     raw = read_bytes(source, behavior.MAX_SOURCE)
+    source = source.absolute()
     model = behavior2.parse_any(raw.decode('ascii'), syntax)
     origin = {'source': {'kind': 'zal-model', 'path': str(source), 'syntax': syntax},
               'source_sha256': sha(raw), 'profile': model.data()['profile'],
@@ -92,6 +96,7 @@ def generate(source, *, syntax='symbolic', model_source=None):
 def _export(directory, source, syntax):
     from factory import lower
     raw = read_bytes(source, behavior.MAX_SOURCE)
+    source = source.absolute()
     model = behavior2.parse_any(raw.decode('ascii'), syntax)
     regenerated = lower(model)
     need(set(regenerated) == set(EXPORT_FILES), 'export format changed; update admission schema')

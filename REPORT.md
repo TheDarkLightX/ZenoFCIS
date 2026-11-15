@@ -13,7 +13,7 @@ Finite verdicts are finite checked on the declared domain. No owner acceptance.
 | 5 | DONE | 61 affected tests; A2-05 false completion control caught/restored. |
 | 6 | DONE | 82/83 broad checks passed; corrected test API, six final focused pass; serial A2-06 caught/restored. |
 | 7 | DONE | 22 bound records; 65 affected checks; A2-07 graph cap control caught/restored. |
-| 8 | NOT STARTED | |
+| 8 | DONE | 95 affected tests; A2-08 partial-sum overflow defect caught/restored. |
 | 9 | NOT STARTED | |
 | 10 | NOT STARTED | |
 | 11 | NOT STARTED | |
@@ -139,3 +139,17 @@ subset is admitted, and enumerating all 32,768 six-vertex graphs still refuses b
 D x Y. The product cap counts predicate decisions, not just instance rows.
 65 affected checks pass after; A2-07 restores the all-graphs cap inside graph
 execution, the six-vertex assertion fails, then exact restoration passes.
+
+## Item 8: F8 to F10
+
+Finite table/problem/value readers check original paths before normalization,
+including export model sources. The independent oracle compares canonical JSON
+(including nested bool/int distinctions) and charges each graph pair/search visit
+like the interpreter; its trail truth is separately compared with edge-subset DP.
+All 64 four-vertex graphs agree at their exact semantic bound and fault one visit
+below it. sum checks each partial integer total; range(a,b) is empty for a>=b.
+MCP requests use core.loads, rejecting duplicate keys while preserving existing
+named numeric refusals and keeping the server alive for the next request.
+95 affected checks pass, including shared/MCP and numeric-reader qualification.
+A2-08 removes the partial-sum check; the overflow assertion catches it, exact
+production bytes restore, and the restored test passes.

@@ -229,7 +229,10 @@ The empty graph has a trail. Isolated vertices do not disconnect its edges.
                 raise Fault('quantifier-needs-list')
             results = [ev(term[3], {**current, term[1]: value}) for value in values]
             if op == 'sum':
-                return integer(sum(integer(v) for v in results))
+                total = 0
+                for value in results:
+                    total = integer(total + integer(value))
+                return total
             for value in results:
                 boolean(value)
             return all(results) if op == 'all' else any(results)
@@ -255,7 +258,7 @@ The empty graph has a trail. Isolated vertices do not disconnect its edges.
         if op in GRAPH:
             return graph(op, a, b)
         if op == 'range':
-            if not 0 <= b - a <= MAX_CASES:
+            if b - a > MAX_CASES:
                 raise Fault('range-exceeds-finite-profile')
             return list(range(a, b))
         if op in {'div', 'mod'} and b == 0:

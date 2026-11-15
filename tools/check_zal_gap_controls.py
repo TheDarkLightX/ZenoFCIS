@@ -13,6 +13,9 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('A2-08', 'sum-intermediate-bound-omitted', 'integrations/zal/finite_program.py',
+     "total = integer(total + integer(value))", "total = total + integer(value)",
+     'test_shift_review.PolishReview.test_sum_checks_intermediate_overflow_and_reverse_range_is_empty'),
     ('A2-07', 'subset-graphs-use-all-graphs-cap', 'integrations/zal/finite_program.py',
      "        if vertices < 0:",
      "        if vertices < 0 or vertices * (vertices - 1) // 2 > MAX_CASES.bit_length() - 1:",
