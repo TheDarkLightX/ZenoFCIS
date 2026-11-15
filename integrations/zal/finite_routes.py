@@ -142,7 +142,7 @@ def tool_definitions():
     for action in ('fit', 'distinguish', 'projection', 'meet', 'product'):
         fields = {'left': obj, 'mapping' if action == 'projection' else 'right': obj, 'budget_work': budget}
         definitions.append(('zal_finite_' + action, fields, list(fields)))
-    return [{'name': name, 'description': 'Read-only finite tool route with a scoped evidence card; no acceptance or optimality.',
+    return [{'name': name, 'description': 'Read-only finite tool route with a scoped evidence card; no acceptance or optimality. Authority: none.',
              'inputSchema': {'type': 'object', 'additionalProperties': False, 'properties': deepcopy(properties), 'required': required}}
             for name, properties, required in definitions]
 

@@ -125,22 +125,22 @@ from arithmetic_handoff_tools import tool_definitions as arithmetic_definitions
 
 TOOLS += arithmetic_definitions()
 
-TOOLS += [{"name": "zal_loop_negatives", "description": "Read scoped hard and soft negative records. Retrieval never prunes or accepts.",
+TOOLS += [{"name": "zal_loop_negatives", "description": "Read scoped hard and soft negative records. Retrieval never prunes or accepts. Authority: none.",
            "inputSchema": schema({"kind": {"type": "string", "enum": ["soft", "failure", "counterexample", "impossibility"]},
                                   "active": {"type": "boolean"}}, [])}]
 
-TOOLS += [{"name": "zal_loop_reopened", "description": "Read pending soft retries after typed ZAL events. No event submission or acceptance.",
+TOOLS += [{"name": "zal_loop_reopened", "description": "Read pending soft retries after typed ZAL events. No event submission or acceptance. Authority: none.",
            "inputSchema": schema({}, [])}]
 
 from finite_routes import tool_definitions as finite_definitions
 TOOLS += finite_definitions()
 
-TOOLS += [{"name": "zal_shift_check", "description": "Enumerate the pinned problems and check C1, nonvacuity and C2. Read-only; no owner acceptance or cost claim.",
+TOOLS += [{"name": "zal_shift_check", "description": "Enumerate the pinned problems and check C1, nonvacuity and C2. Read-only; no owner acceptance or cost claim. Authority: none.",
            "inputSchema": schema({"card_path": STRING, "budget_work": {"type": "integer", "minimum": 0}},
                                  ["card_path", "budget_work"])}]
 
 
-TOOLS += [{"name": "zal_problem_check", "description": "Interpret every declared instance/answer pair and check pointwise realizability; no owner acceptance.",
+TOOLS += [{"name": "zal_problem_check", "description": "Interpret every declared instance/answer pair and check pointwise realizability; no owner acceptance. Authority: none.",
            "inputSchema": schema({"card_path": STRING, "budget_work": {"type": "integer", "minimum": 0}}, ["card_path", "budget_work"])}]
 
 
