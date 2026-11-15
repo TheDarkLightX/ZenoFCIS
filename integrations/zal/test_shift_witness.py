@@ -15,6 +15,7 @@ import shift_check as judge
 from finite_evidence import read_json, sha
 from test_shift_check import BUDGET, FIXTURES, expr, problem
 from zal_notation.core import MAX_BYTES, canonical
+from zal_notation.reasoning import MAX_CASES
 import shift_witness
 
 HERE = Path(__file__).resolve().parent
@@ -27,6 +28,8 @@ PLANTED_FAILURES = (1, 4, 8, 11)
 SAMPLE_SEEDS = 256
 EXPECTED_PER_BIN = SAMPLE_SEEDS // len(PLANTED_FAILURES)
 BIN_TOLERANCE = EXPECTED_PER_BIN // 2
+# Request more than the profile's entire input domain to exercise uncapped K.
+FULL_DOMAIN_K = MAX_CASES + 1
 
 
 def shipped_shifts():
@@ -167,7 +170,7 @@ class RandomWitnessTests(unittest.TestCase):
                                      witness_mode='random', witness_seed=0)
                 charges.append(result['evidence_card']['evidence']['coverage']['witness_work'])
             self.assertEqual(len(set(charges)), 1)
-            self.assertGreater(charges[0], 0)
+            self.assertEqual(charges[0], len(shift_witness.FAILURE_OBLIGATIONS) * (PLANTED_INPUTS + 1))
 
     def test_random_cli_matches_keyword_interface(self):
         path = FIXTURES / 'T1.json'
@@ -189,6 +192,49 @@ class RandomWitnessTests(unittest.TestCase):
 
 
 class FirstKWitnessTests(unittest.TestCase):
+    def test_full_domain_witness_output_bound(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            document = planted(tmp, failed=(), inputs=MAX_CASES)
+            # The profile bounds inputs x answers, so a full input domain
+            # uses a singleton answer universe. Decoding to 1 is then a
+            # decoder fault at every input, rather than a C1 membership fault.
+            for side in ('source', 'target'):
+                path = Path(tmp) / (side + '.json')
+                endpoint = read_json(path)
+                endpoint['types']['Answer'] = 'int 0..=0'
+                path.write_text(json.dumps(endpoint))
+                document[side]['sha256'] = sha(path.read_bytes())
+            document['decoder']['program'] = expr(['const', 1])
+            first = judge.check(document, budget_work=BUDGET)
+            result = judge.check(document, budget_work=BUDGET, witness_mode='first-k', witnesses=FULL_DOMAIN_K)
+            self.assertEqual(result['status'], first['status'])
+            self.assertEqual(result['status'], 'Refuted')
+            self.assertEqual([w['input'] for w in result['failures']], list(range(MAX_CASES)))
+            detail = result['evidence_card']['evidence']
+            self.assertEqual(detail['failure_counts']['decoder'], MAX_CASES)
+            self.assertEqual(detail['witness_output']['entries'], MAX_CASES)
+            self.assertLessEqual(len(canonical(result).encode()), MAX_BYTES)
+
+    def test_generated_wrong_shifts_have_planted_exact_failure_sets(self):
+        # Exhaust all subsets of a four-input QA domain. The production judge
+        # supplies every verdict; the literal table supplies expected counts.
+        input_count = len(PLANTED_FAILURES)
+        with tempfile.TemporaryDirectory() as tmp:
+            for mask in range(1 << input_count):
+                failed = tuple(i for i in range(input_count) if mask & (1 << i))
+                document = planted(tmp, failed=failed, inputs=input_count)
+                first = judge.check(document, budget_work=BUDGET)
+                for k in (1, input_count):
+                    many = judge.check(document, budget_work=BUDGET, witness_mode='first-k', witnesses=k)
+                    self.assertEqual(many['status'], first['status'], (mask, k))
+                    self.assertEqual(many['evidence_card']['evidence']['failure_counts']['C1'], len(failed))
+                    self.assertEqual([w['input'] for w in many['failures']], list(failed[:k]))
+                random = judge.check(document, budget_work=BUDGET, witness_mode='random', witness_seed=mask)
+                self.assertEqual(random['status'], first['status'], mask)
+                self.assertEqual({w['obligation'] for w in random['failures']}, {'C1'} if failed else set())
+                if failed:
+                    self.assertIn(random['failures'][0]['input'], failed)
+
     def test_first_k_counts_distinct_inputs_and_has_no_hidden_k_cap(self):
         with tempfile.TemporaryDirectory() as tmp:
             document = planted(tmp)
