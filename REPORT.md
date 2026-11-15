@@ -14,7 +14,7 @@ Finite verdicts are finite checked on the declared domain. No owner acceptance.
 | 6 | DONE | 82/83 broad checks passed; corrected test API, six final focused pass; serial A2-06 caught/restored. |
 | 7 | DONE | 22 bound records; 65 affected checks; A2-07 graph cap control caught/restored. |
 | 8 | DONE | 95 affected tests; A2-08 partial-sum overflow defect caught/restored. |
-| 9 | NOT STARTED | |
+| 9 | DONE | 72 affected checks; A2-09 cache omission caught/restored; measured 89.45%/86.87% work reductions. |
 | 10 | NOT STARTED | |
 | 11 | NOT STARTED | |
 | 12 | NOT STARTED | |
@@ -153,3 +153,30 @@ named numeric refusals and keeping the server alive for the next request.
 95 affected checks pass, including shared/MCP and numeric-reader qualification.
 A2-08 removes the partial-sum check; the overflow assertion catches it, exact
 production bytes restore, and the restored test passes.
+
+## Item 9: expression friction and invocation cache
+
+gt/ge are typed integer comparisons; and/or are eager variadic Booleans, including
+empty identities. Digest mismatch names expected and actual bytes. `id` is the
+consistent key across schemas, optional on legacy shift cards/manifests so their
+absence preserves outputs. Complete tables cache under verified kind, version,
+semantics, syntax and accepting predicate, for one invocation only. Frozen
+relations and canonical metadata avoid retained mutable aliases; fresh problem
+identity metadata uses each admitted reference. Refused/stopped tables never
+enter the cache. Tests count exactly two interpretations for ten Euler candidates
+and four across two separate invocations. Shared budgets still charge each lookup.
+72 affected checks pass; the one budget test was updated for the intentional work
+saving on subsequent candidates. A2-09 disables reuse, its named assertion catches
+20 rather than two interpretations, then bytes restore and pass.
+
+Ten candidates, serial Linux/Python measurement, same verified statements and maps:
+
+| Example | Work before | Work after | Reduction | Seconds before / after |
+|---|---:|---:|---:|---:|
+| Euler4 | 53,500 | 7,024 | 86.87% | 0.415 / 0.288 |
+| signed-isqrt-30 | 1,301,610 | 137,298 | 89.45% | 3.718 / 0.668 |
+
+Logs item09-*-cache-{before,after}.json retain the measured fields. The 88%
+prediction holds for signed-isqrt, not Euler4. Timings are observations of these
+runs only, with no uncertainty or general speed claim. All verdicts are Found,
+finite checked on the declared domain; no optimum is claimed.

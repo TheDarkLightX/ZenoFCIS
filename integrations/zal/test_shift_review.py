@@ -280,7 +280,8 @@ class ListEvidenceReview(unittest.TestCase):
                     result=judge.candidates(path,budget_work=budget)
                     self.assertEqual([r['result']['status'] for r in result['candidates']],expected)
                     self.assert_card(result,budget)
-                    self.assertEqual(result['evidence_card']['evidence']['coverage']['work'],budget)
+                    if budget <= work+1:
+                        self.assertEqual(result['evidence_card']['evidence']['coverage']['work'],budget)
                     self.assertEqual(result['status'],'Unknown' if budget==0 else 'Found')
 
     def test_refuted_scope_and_every_refutation_are_listed(self):
@@ -413,3 +414,45 @@ class PolishReview(unittest.TestCase):
             replies=[json.loads(line) for line in call.stdout.splitlines()]
             self.assertIn('duplicate JSON key',replies[0]['error']['message'])
             self.assertEqual(replies[1]['result'],{})
+
+
+class FrictionReview(unittest.TestCase):
+    def test_relational_and_variadic_boolean_operations_are_typed_and_eager(self):
+        from finite_program import compile_program,evaluate,Fault,Work
+        for term,expected,steps in ((['gt',['const',2],['const',1]],True,3),
+                                    (['ge',['const',2],['const',2]],True,3),
+                                    (['and',['const',True],['const',True],['const',False]],False,4),
+                                    (['or',['const',False],['const',False],['const',True]],True,4),
+                                    (['and'],True,1),(['or'],False,1)):
+            with self.subTest(term=term):self.assertEqual(evaluate(compile_program(expr(term),set()),{},steps,Work(steps)),(expected,steps))
+        term=['or',['const',True],['div',['const',1],['const',0]]]
+        with self.assertRaisesRegex(Fault,'division-by-zero'):
+            evaluate(compile_program(expr(term),set()),{},BUDGET,Work(BUDGET))
+        with self.assertRaisesRegex(Fault,'Boolean-required'):
+            evaluate(compile_program(expr(['and',['const',True],['const',0]]),set()),{},3,Work(3))
+
+    def test_digest_refusal_shows_actual_and_ids_are_consistent(self):
+        card=read_json(FIXTURES/'identity.json');card['id']='named-shift'
+        result=judge.check(card,base=FIXTURES,budget_work=BUDGET)
+        self.assertEqual(result['id'],'named-shift')
+        actual=card['source']['sha256'];card['source']['sha256']='0'*64
+        with self.assertRaisesRegex(ValueError,'actual '+actual):judge.check(card,base=FIXTURES,budget_work=0)
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'list.json'
+            path.write_text(json.dumps({'schema':'zal/shift-candidates/1','id':'named-scope','candidates':[
+                {'id':'named-candidate','path':str(FIXTURES/'identity.json'),'budget_work':BUDGET}]}))
+            self.assertEqual(judge.candidates(path,budget_work=BUDGET)['id'],'named-scope')
+
+    def test_tables_cached_only_within_verified_invocation(self):
+        import problem_card
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'list.json'
+            path.write_text(json.dumps({'schema':'zal/shift-candidates/1','candidates':[
+                {'id':str(i),'path':str(FIXTURES/'euler4.json'),'budget_work':BUDGET} for i in range(10)]}))
+            with patch.object(problem_card,'interpret',wraps=problem_card.interpret) as counted:
+                result=judge.candidates(path,budget_work=BUDGET)
+                self.assertEqual(result['status'],'Found')
+                self.assertEqual(counted.call_count,2)
+                judge.candidates(path,budget_work=BUDGET)
+                self.assertEqual(counted.call_count,4)

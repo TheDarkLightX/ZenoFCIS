@@ -13,6 +13,9 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('A2-09', 'cache-never-reused', 'integrations/zal/shift_check.py',
+     "if cache is not None and key in cache:", "if False:",
+     'test_shift_review.FrictionReview.test_tables_cached_only_within_verified_invocation'),
     ('A2-08', 'sum-intermediate-bound-omitted', 'integrations/zal/finite_program.py',
      "total = integer(total + integer(value))", "total = total + integer(value)",
      'test_shift_review.PolishReview.test_sum_checks_intermediate_overflow_and_reverse_range_is_empty'),

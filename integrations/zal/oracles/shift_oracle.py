@@ -80,12 +80,19 @@ def expression(term, env, bound):
         if op == 'var': return env[t[1]]
         if op == 'if': return ev(t[2] if ev(t[1]) else t[3])
         if op == 'not': return not ev(t[1])
+        if op in ('and','or'):
+            values=[ev(v) for v in t[1:]]
+            return all(values) if op=='and' else any(values)
         a, b = ev(t[1]), ev(t[2])
         if op == 'eq': return canonical(a) == canonical(b)
         if op == 'ne': return canonical(a) != canonical(b)
         if op == 'add': return a + b
-        if op == 'and': return a and b
-        if op == 'or': return a or b
+        if op == 'sub':return a-b
+        if op == 'mul':return a*b
+        if op == 'lt':return a<b
+        if op == 'le':return a<=b
+        if op == 'gt':return a>b
+        if op == 'ge':return a>=b
         if op in ('trail-exists','even-or-two-odd','edge-connected'):return graph(op,a,b,tick)
         raise ValueError('oracle fixture expression unsupported: ' + op)
     return ev(term)

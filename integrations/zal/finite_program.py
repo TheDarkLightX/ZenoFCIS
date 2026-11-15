@@ -21,7 +21,7 @@ MAX_VALUE_DEPTH = MAX_DEPTH
 # The explicit arithmetic model is signed i128, matching its declared width.
 INTEGER_MIN = -(1 << 127)
 INTEGER_MAX = (1 << 127) - 1
-BINARY = frozenset({'eq', 'ne', 'lt', 'le', 'add', 'sub', 'mul', 'div', 'mod', 'and', 'or'})
+BINARY = frozenset({'eq', 'ne', 'lt', 'le', 'gt', 'ge', 'add', 'sub', 'mul', 'div', 'mod'})
 GRAPH = frozenset({'trail-exists', 'even-or-two-odd', 'edge-connected'})
 
 
@@ -106,6 +106,8 @@ def compile_program(document, variables):
             need(len(args) == 1 and type(args[0]) is dict, 'record fields required')
             return (op, tuple((key, walk(value, names)) for key, value in sorted(args[0].items())))
         if op == 'list':
+            return (op, tuple(walk(value, names) for value in args))
+        if op in {'and', 'or'}:
             return (op, tuple(walk(value, names) for value in args))
         if op in {'all', 'any', 'sum', 'let'}:
             need(len(args) == 3, op + ' arity')
@@ -238,6 +240,9 @@ The empty graph has a trail. Isolated vertices do not disconnect its edges.
             return all(results) if op == 'all' else any(results)
         if op == 'if':
             return ev(term[2] if boolean(ev(term[1], current)) else term[3], current)
+        if op in {'and', 'or'}:
+            values = [boolean(ev(value, current)) for value in term[1]]
+            return all(values) if op == 'and' else any(values)
         a = ev(term[1], current)
         if op == 'not':
             return not boolean(a)
@@ -251,9 +256,6 @@ The empty graph has a trail. Isolated vertices do not disconnect its edges.
             if type(a) is list and type(b) is int and 0 <= b < len(a):
                 return a[b]
             raise Fault('field-or-index-outside-domain')
-        if op in {'and', 'or'}:
-            boolean(a); boolean(b)
-            return (a and b) if op == 'and' else (a or b)
         integer(a); integer(b)
         if op in GRAPH:
             return graph(op, a, b)
@@ -267,6 +269,10 @@ The empty graph has a trail. Isolated vertices do not disconnect its edges.
             return a < b
         if op == 'le':
             return a <= b
+        if op == 'gt':
+            return a > b
+        if op == 'ge':
+            return a >= b
         if op == 'add':
             return integer(a + b)
         if op == 'sub':

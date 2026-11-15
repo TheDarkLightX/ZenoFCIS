@@ -389,3 +389,18 @@ domain this also bounds the number of edge subsets (at most twelve independent
 edge bits for 4,096 graphs). A small explicitly declared subset has no such edge
 cap: graph evaluation streams pair visits under b and B, without first allocating
 all pairs or vertices. It never truncates a graph or an answer universe.
+
+
+Expression and proposal convenience
+
+The expression profile includes signed-integer `gt` and `ge`. `and` and `or`
+accept any number of Boolean operands and evaluate them eagerly. Empty and is
+true; empty or is false. Single operands are still type checked. Shift cards and
+candidate manifests accept the key `id`, as problem cards and candidate entries
+already do; it is optional for compatibility with existing shift files. A declared
+ID appears in the result. Digest refusals show expected and actual SHA-256.
+
+Within one invocation, tables are cached by verified kind, version, semantics,
+syntax and accepting predicate. Only completed tables are cached, using immutable
+relation values and canonical metadata. Source bytes are still admitted and
+rechecked. There is no persistent cache or mutable alias in returned evidence.

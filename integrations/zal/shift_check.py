@@ -72,7 +72,7 @@ def verify_statement(reference, base):
                  'problem-card schema header mismatch')
         else:
             table_export.behavior2.parse_any(raw.decode('ascii'), reference.get('syntax', 'symbolic'))
-    need(actual == reference['sha256'], 'statement source digest mismatch: ' + str(path))
+    need(actual == reference['sha256'], 'statement source digest mismatch: ' + str(path) + '; expected ' + str(reference['sha256']) + '; actual ' + actual)
     statement_ref = {**deepcopy(reference), 'path': str(path.absolute()), 'sha256': actual}
     problem = {'id': document['id'] if kind == 'problem-card' else str(path.absolute()),
                'version_sha256': actual, 'statement': statement_ref, 'domains': {},
@@ -91,7 +91,7 @@ def verify_endpoints(document, base):
     return verified
 
 
-def statement(reference, base, work, verified=None):
+def _interpret_statement(reference, base, work, verified=None):
     problem, snapshots = verified if verified is not None else verify_statement(reference, base)
     path = Path(base) / reference['path']
     kind = reference['kind']
@@ -138,11 +138,33 @@ def statement(reference, base, work, verified=None):
     return problem_card.Relation(inputs, universe, tuple(answers)), problem
 
 
-def check(document, *, base='.', budget_work, _verified=None, _work=None):
+def statement(reference, base, work, verified=None, cache=None):
+    verified = verify_statement(reference, base) if verified is None else verified
+    problem, snapshots = verified
+    key = (reference['kind'], problem['version_sha256'], problem['semantics_version'],
+           reference.get('syntax', 'symbolic'), canonical(reference.get('accepting_output')))
+    if cache is not None and key in cache:
+        work.charge()  # one admitted table lookup, not repeated interpretation
+        relation, metadata = cache[key]
+        fresh = deepcopy(problem)
+        for field in ('domains', 'assumptions', 'semantics_version'):
+            fresh[field] = loads(metadata)[field]
+        return relation, fresh
+    relation, interpreted = _interpret_statement(reference, base, work, verified)
+    if cache is not None:
+        # Relation is transitively immutable; metadata is canonical immutable text.
+        # Only completed tables enter this invocation-owned cache.
+        cache[key] = (relation, canonical(interpreted))
+    return relation, interpreted
+
+
+def check(document, *, base='.', budget_work, _verified=None, _work=None, _cache=None):
     canonical(document)
     keys(document, {'schema', 'source', 'target', 'encoder', 'required', 'strength', 'semantic_bound'},
-         {'decoder'}, where='shift card')
+         {'decoder', 'id'}, where='shift card')
     need(document['schema'] == PROFILE, 'unsupported shift card schema')
+    if 'id' in document:
+        name(document['id'], 'shift identity')
     for endpoint in ('source', 'target'):
         keys(document[endpoint], {'kind', 'path', 'sha256'}, {'syntax', 'model_source', 'accepting_output'}, endpoint)
     need(type(document['strength']) is str and document['strength'] in STRENGTH, 'unknown shift strength')
@@ -169,6 +191,7 @@ def check(document, *, base='.', budget_work, _verified=None, _work=None):
                            'status': 'pending' if decoder is not None else 'no decoder was declared',
                            'attempted_answers': 0}}
     work = _work if _work is not None else program.Work(budget_work)
+    cache = {} if _cache is None else _cache
     rows, failures, unresolved = [], {}, []
     claim_cases = dict.fromkeys(required, 0)
     verified = verify_endpoints(document, base) if _verified is None else _verified
@@ -180,8 +203,8 @@ def check(document, *, base='.', budget_work, _verified=None, _work=None):
         failures.setdefault(obligation, {'obligation': obligation, **witness})
 
     try:
-        source, source_problem = statement(document['source'], base, work, verified['source'])
-        target, target_problem = statement(document['target'], base, work, verified['target'])
+        source, source_problem = statement(document['source'], base, work, verified['source'], cache)
+        target, target_problem = statement(document['target'], base, work, verified['target'], cache)
         targets = {x: row for x, row in zip(target.inputs, target.answers)}
         for x_text, p in zip(source.inputs, source.answers):
             work.charge()
@@ -256,6 +279,7 @@ def check(document, *, base='.', budget_work, _verified=None, _work=None):
          'statement changed during checking')
     identity()  # no receipt can bind a checker changed during the invocation
     return {'schema': 'zal/shift-check-result/1', 'status': status, 'authority': 'none',
+            **({'id': document['id']} if 'id' in document else {}),
             'candidate_sha256': digest(document), 'checked_parts': checked, 'rows': rows, 'failures': list(failures.values()),
             'evidence_card': evidence}
 
@@ -271,10 +295,13 @@ def check_path(path, *, budget_work):
 def candidates(path, *, budget_work):
     path = Path(path)
     manifest = read_json(path)
-    keys(manifest, {'schema', 'candidates'}, where='shift candidate scope')
+    keys(manifest, {'schema', 'candidates'}, {'id'}, where='shift candidate scope')
+    if 'id' in manifest:
+        name(manifest['id'], 'candidate scope identity')
     need(manifest['schema'] == 'zal/shift-candidates/1' and type(manifest['candidates']) is list
          and bool(manifest['candidates']), 'nonempty candidate scope required')
     invocation_work = program.Work(budget_work)
+    cache = {}
     seen, replies, admitted = set(), [], []
     for entry in manifest['candidates']:
         keys(entry, {'id', 'path', 'budget_work'}, where='shift candidate')
@@ -306,7 +333,7 @@ def candidates(path, *, budget_work):
         else:
             try:
                 reply = check(document, base=candidate_path.parent, budget_work=allowance,
-                              _verified=verified, _work=candidate_work)
+                              _verified=verified, _work=candidate_work, _cache=cache)
             except (ValueError, OSError, KeyError, TypeError) as error:
                 # Endpoint/scope admission already succeeded. Candidate refusal
                 # retains measured work and cannot erase another's membership.
@@ -348,6 +375,7 @@ def candidates(path, *, budget_work):
                               'exclusions': exclusions, 'coverage': coverage, 'witnesses': witnesses})
     evidence['candidate_scope']['admission'] = 'the listed candidates only; no cost ranking'
     return {'schema': 'zal/shift-candidates-result/1', 'status': status,
+            **({'id': manifest['id']} if 'id' in manifest else {}),
             'selected_candidate': found['id'] if found else None, 'candidates': replies,
             'evidence_card': evidence, 'authority': 'none'}
 
