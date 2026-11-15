@@ -72,3 +72,23 @@ does not restrict how many witnesses the selection algorithm requests. Random
 scratch retains one representative for each failing input; first-k scratch
 retains at most K representatives per obligation and separately counts all
 distinct failing inputs. Both are invocation-owned and discarded after return.
+
+Add `--replay PREVIOUS/evidence.json` to recompute a card or candidate list and
+compare its entire canonical evidence card. Repeat the original mode and seed
+or K options and the verification allowance. Replays return the judge's own
+result and emit identical result/evidence files. There is no replay-supplied
+verdict. For example:
+
+```
+python3 -B integrations/zal/run.py shift-check CARD --budget-work B --out NEW \
+  --witness-mode random --witness-seed S --replay OLD/evidence.json
+```
+
+The API is `shift_check.replay(document, evidence, base=..., budget_work=B,
+witness_mode=..., witness_seed=..., witnesses=...)` or `replay_path(card_path,
+evidence_path, ..., candidate_scope=True)` for a candidate manifest. An absent
+policy in historical evidence means `first`. Replay refuses `witness-mode
+mismatch` before recomputation when the caller asks for a different mode;
+seed and K disagreements are named `witness-seed mismatch` and `witnesses
+mismatch`. Changed evidence, allowances or implementation identities refuse
+`shift evidence replay mismatch`. Existing evidence files are never changed.

@@ -330,6 +330,46 @@ def check_path(path, *, budget_work, witness_mode='first', witness_seed=None, wi
     return result
 
 
+def _replay_options(evidence, witness_mode, witness_seed, witnesses):
+    requested = shift_witness.policy(witness_mode, witness_seed, witnesses)
+    need(type(evidence) is dict and evidence.get('schema') == 'zal/evidence-card/1',
+         'shift evidence card required for replay')
+    detail = evidence.get('evidence')
+    need(type(detail) is dict, 'shift evidence detail required for replay')
+    recorded = detail.get('witness_policy', {'mode': 'first'})
+    need(type(recorded) is dict and type(recorded.get('mode')) is str, 'invalid replay witness-mode')
+    need(recorded['mode'] == requested['mode'],
+         'witness-mode mismatch: requested ' + requested['mode'] + '; evidence ' + recorded['mode'])
+    for field, label in (('seed', 'witness-seed'), ('witnesses', 'witnesses')):
+        if field in requested:
+            need(type(recorded.get(field)) is int and recorded[field] == requested[field], label + ' mismatch')
+    configuration = shift_witness.policy(recorded['mode'], recorded.get('seed'), recorded.get('witnesses'))
+    need({k: v for k, v in recorded.items() if k != 'implementation_sha256'} == configuration,
+         'witness-policy mismatch')
+    # Reproduce the recorded policy only after checking the caller's request.
+    return {'witness_mode': configuration['mode'], 'witness_seed': configuration.get('seed'),
+            'witnesses': configuration.get('witnesses')}
+
+
+def replay(document, evidence, *, base='.', budget_work, witness_mode='first', witness_seed=None, witnesses=None):
+    options = _replay_options(evidence, witness_mode, witness_seed, witnesses)
+    result = check(document, base=base, budget_work=budget_work, **options)
+    need(canonical(result['evidence_card']) == canonical(evidence), 'shift evidence replay mismatch')
+    return result
+
+
+def replay_path(path, evidence_path, *, budget_work, candidate_scope=False,
+                witness_mode='first', witness_seed=None, witnesses=None):
+    raw = read_bytes(evidence_path)
+    evidence = loads(raw.decode('utf-8'))
+    options = _replay_options(evidence, witness_mode, witness_seed, witnesses)
+    check_function = candidates if candidate_scope else check_path
+    result = check_function(path, budget_work=budget_work, **options)
+    need(canonical(result['evidence_card']) == canonical(evidence), 'shift evidence replay mismatch')
+    need(read_bytes(evidence_path) == raw, 'shift evidence changed during replay')
+    return result
+
+
 def candidates(path, *, budget_work, witness_mode='first', witness_seed=None, witnesses=None):
     configuration = shift_witness.policy(witness_mode, witness_seed, witnesses)
     path = Path(path)
@@ -439,6 +479,7 @@ def add_command(sub):
     parser.add_argument('--candidates', type=Path)
     parser.add_argument('--budget-work', type=int, required=True)
     parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--replay', type=Path, help='Recompute and match an evidence card, refusing witness policy mismatches')
     parser.add_argument('--witness-mode', choices=shift_witness.MODES, default='first')
     parser.add_argument('--witness-seed', type=int, help='Required integer seed for random witnesses')
     parser.add_argument('--witnesses', type=int, help='Positive K for first-k witnesses')
@@ -451,7 +492,11 @@ def main(options):
         need((options.card is None) != (options.candidates is None), 'give one shift card or --candidates')
         kwargs = {'budget_work': options.budget_work, 'witness_mode': options.witness_mode,
                   'witness_seed': options.witness_seed, 'witnesses': options.witnesses}
-        result = (check_path(options.card, **kwargs) if options.card else candidates(options.candidates, **kwargs))
+        if options.replay is not None:
+            result = replay_path(options.card or options.candidates, options.replay,
+                                 candidate_scope=options.candidates is not None, **kwargs)
+        else:
+            result = (check_path(options.card, **kwargs) if options.card else candidates(options.candidates, **kwargs))
         write_new({'result.json': canonical(result) + '\n',
                    'evidence.json': canonical(result['evidence_card']) + '\n'}, options.out, exact_utf8=True)
         print(json.dumps(result))

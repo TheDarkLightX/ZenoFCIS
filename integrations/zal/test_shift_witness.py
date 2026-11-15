@@ -285,5 +285,69 @@ class FirstKWitnessTests(unittest.TestCase):
         self.assertTrue(all(c['witness_policy']['mode'] == 'first-k' for c in children))
 
 
+class ReplayWitnessTests(unittest.TestCase):
+    def test_replay_reproduces_evidence_for_every_mode(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            document = planted(tmp)
+            for options in ({}, {'witness_mode': 'first'}, {'witness_mode': 'random', 'witness_seed': -7},
+                            {'witness_mode': 'first-k', 'witnesses': 2}):
+                result = judge.check(document, budget_work=BUDGET, **options)
+                evidence = deepcopy(result['evidence_card'])
+                self.assertEqual(judge.replay(document, evidence, budget_work=BUDGET, **options), result)
+                self.assertEqual(evidence, result['evidence_card'])
+                if not options:
+                    self.assertNotIn('witness_policy', evidence['evidence'])
+
+    def test_replay_refuses_mode_mismatch_by_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            document = planted(tmp)
+            configurations = ({'witness_mode': 'first'}, {'witness_mode': 'random', 'witness_seed': 0},
+                              {'witness_mode': 'first-k', 'witnesses': 2})
+            for stored in configurations:
+                evidence = judge.check(document, budget_work=BUDGET, **stored)['evidence_card']
+                for requested in configurations:
+                    if stored['witness_mode'] != requested['witness_mode']:
+                        with self.subTest(stored=stored, requested=requested), self.assertRaisesRegex(ValueError, 'witness-mode mismatch'):
+                            judge.replay(document, evidence, budget_work=BUDGET, **requested)
+
+    def test_replay_refuses_seed_k_budget_and_witness_tampering(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            document = planted(tmp)
+            for original, changed, reason in (
+                    ({'witness_mode': 'random', 'witness_seed': 0}, {'witness_mode': 'random', 'witness_seed': 1}, 'witness-seed mismatch'),
+                    ({'witness_mode': 'first-k', 'witnesses': 2}, {'witness_mode': 'first-k', 'witnesses': 3}, 'witnesses mismatch')):
+                evidence = judge.check(document, budget_work=BUDGET, **original)['evidence_card']
+                with self.assertRaisesRegex(ValueError, reason):
+                    judge.replay(document, evidence, budget_work=BUDGET, **changed)
+                with self.assertRaisesRegex(ValueError, 'evidence replay mismatch'):
+                    judge.replay(document, evidence, budget_work=BUDGET - 1, **original)
+                tampered = deepcopy(evidence)
+                tampered['evidence']['witnesses'][0]['input'] = 0
+                with self.assertRaisesRegex(ValueError, 'evidence replay mismatch'):
+                    judge.replay(document, tampered, budget_work=BUDGET, **original)
+                tampered = deepcopy(evidence)
+                tampered['evidence']['witness_policy']['implementation_sha256'] = '0' * len(sha(b''))
+                with self.assertRaisesRegex(ValueError, 'evidence replay mismatch'):
+                    judge.replay(document, tampered, budget_work=BUDGET, **original)
+
+    def test_cli_replay_card_and_candidate_manifest(self):
+        for filename, schema in (('T1.json', judge.PROFILE), ('T4.json', 'zal/shift-candidates/1')):
+            path = FIXTURES / filename
+            for options in ((), ('--witness-mode', 'random', '--witness-seed', '7'),
+                            ('--witness-mode', 'first-k', '--witnesses', '2')):
+                code, original = capture_cli(path, schema, options)
+                with tempfile.TemporaryDirectory() as tmp:
+                    evidence_path = Path(tmp) / 'evidence.json'
+                    evidence_path.write_bytes(original['evidence.json'])
+                    replayed_code, replayed = capture_cli(path, schema, (*options, '--replay', str(evidence_path)))
+                    self.assertEqual(replayed_code, code)
+                    self.assertEqual(replayed, original)
+                    mismatched = ('--witness-mode', 'first') if options else ('--witness-mode', 'random', '--witness-seed', '7')
+                    bad_code, bad = capture_cli(path, schema, (*mismatched, '--replay', str(evidence_path)))
+                    self.assertEqual(bad_code, 2)
+                    self.assertIn('witness-mode mismatch', json.loads(bad['stderr'])['reason'])
+                    self.assertEqual(set(bad), {'stdout', 'stderr'})
+
+
 if __name__ == '__main__':
     unittest.main()
