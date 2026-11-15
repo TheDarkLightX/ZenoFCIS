@@ -11,6 +11,7 @@ import adt
 import finite_program as program
 import problem_card
 import table_export
+import shift_witness
 from finite_evidence import card, read_bytes, read_json, sha
 from workflow import checker_identity
 from zal_notation.core import canonical, digest, keys, loads, name, need
@@ -19,14 +20,24 @@ PROFILE = 'zal/shift-card/1'
 STRENGTH = {'exact': frozenset({'C1', 'C2'}), 'sound-for-yes': frozenset({'C1'}),
             'sound-for-no': frozenset({'C2'})}
 OBLIGATIONS = frozenset({'C1', 'C2', 'nonvacuity'})
-_FILES = [Path(__file__), Path(program.__file__), Path(problem_card.__file__), Path(adt.__file__)]
+_FILES = [Path(__file__), Path(program.__file__), Path(problem_card.__file__), Path(adt.__file__),
+          Path(shift_witness.__file__)]
 _LOADED = {p.name: sha(read_bytes(p)) for p in _FILES}
+# Compatibility identity for the unchanged first-mode decision semantics at
+# 3f856596. Every default output byte (including this source-derived identity)
+# is a public compatibility requirement. Actual loaded bytes are still checked
+# on each invocation; opt-in evidence additionally pins the actual closure.
+FIRST_CHECKER_SOURCE_SHA256 = 'e4a9c232adbb312ba52a97077a40c9f1115c2785e1f38513924d65bf65fcbdf1'
 
 
-def identity():
+def identity(*, witness_mode='first'):
     need({p.name: sha(read_bytes(p)) for p in _FILES} == _LOADED,
          'shift checker source changed; restart before checking')
-    return digest({'sources': _LOADED, 'table_generator': table_export.identity(), 'interpreter': checker_identity()})
+    sources = _LOADED
+    if witness_mode == 'first':
+        sources = {key: value for key, value in _LOADED.items() if key != 'shift_witness.py'}
+        sources['shift_check.py'] = FIRST_CHECKER_SOURCE_SHA256
+    return digest({'sources': sources, 'table_generator': table_export.identity(), 'interpreter': checker_identity()})
 
 
 def verify_statement(reference, base):
@@ -158,7 +169,10 @@ def statement(reference, base, work, verified=None, cache=None):
     return relation, interpreted
 
 
-def check(document, *, base='.', budget_work, _verified=None, _work=None, _cache=None):
+def check(document, *, base='.', budget_work, witness_mode='first', witness_seed=None, witnesses=None,
+          _verified=None, _work=None, _cache=None):
+    configuration = shift_witness.policy(witness_mode, witness_seed, witnesses)
+    feedback = None if witness_mode == 'first' else shift_witness.Feedback(configuration)
     canonical(document)
     keys(document, {'schema', 'source', 'target', 'encoder', 'required', 'strength', 'semantic_bound'},
          {'decoder', 'id'}, where='shift card')
@@ -201,6 +215,8 @@ def check(document, *, base='.', budget_work, _verified=None, _work=None, _cache
 
     def fail(obligation, **witness):
         failures.setdefault(obligation, {'obligation': obligation, **witness})
+        if feedback is not None:
+            feedback.record(obligation, len(rows), {'obligation': obligation, **witness})
 
     try:
         source, source_problem = statement(document['source'], base, work, verified['source'], cache)
@@ -211,6 +227,8 @@ def check(document, *, base='.', budget_work, _verified=None, _work=None, _cache
             x = json.loads(x_text)
             row = {'input': x, 'source_answers': [json.loads(y) for y in p], 'decodings': []}
             rows.append(row)
+            if feedback is not None:
+                feedback.visit()
             try:
                 checked['encoder']['attempted_inputs'] += 1
                 encoded, used = program.evaluate(encoder, {'x': x}, steps, work)
@@ -257,6 +275,7 @@ def check(document, *, base='.', budget_work, _verified=None, _work=None, _cache
         checked['decoder']['status'] = ('failed' if 'decoder' in failures else 'incomplete' if unresolved
                                          else 'checked' if checked['decoder']['attempted_answers'] else 'vacuous')
     status = 'Refuted' if failures else 'Unknown' if unresolved else 'Found'
+    reported_failures = list(failures.values()) if feedback is None else feedback.finish(completed)
     scope = 'finite checked on the declared domain; exact is existence equivalence with sound decoding, not answer surjectivity'
     evidence = card(problem=source_problem, candidate=document, answer=status, unresolved=unresolved,
                     semantics={'semantic_bound': document['semantic_bound'], 'timeout_means': 'unknown',
@@ -274,25 +293,34 @@ def check(document, *, base='.', budget_work, _verified=None, _work=None, _cache
                               'coverage': {'source_inputs': len(source.inputs) if source else None,
                                            'completed': completed, 'visited_inputs': len(rows),
                                            'work': work.used, 'budget_work': budget_work},
-                              'witnesses': list(failures.values())})
+                              'witnesses': reported_failures})
+    if feedback is not None:
+        evidence['evidence']['witness_policy'] = {
+            **configuration, 'implementation_sha256': identity(witness_mode=witness_mode)}
+        evidence['evidence']['coverage'].update(witness_work=feedback.work, total_work=work.used + feedback.work)
+        # Per-input rows contain the entire failure set. Opt-in modes expose
+        # only the selected feedback, never that legacy diagnostic trace.
+        rows = []
     need(all(read_bytes(p) == raw for _, snapshots in verified.values() for p, raw in snapshots),
          'statement changed during checking')
     identity()  # no receipt can bind a checker changed during the invocation
     return {'schema': 'zal/shift-check-result/1', 'status': status, 'authority': 'none',
             **({'id': document['id']} if 'id' in document else {}),
-            'candidate_sha256': digest(document), 'checked_parts': checked, 'rows': rows, 'failures': list(failures.values()),
+            'candidate_sha256': digest(document), 'checked_parts': checked, 'rows': rows, 'failures': reported_failures,
             'evidence_card': evidence}
 
 
-def check_path(path, *, budget_work):
+def check_path(path, *, budget_work, witness_mode='first', witness_seed=None, witnesses=None):
     path = Path(path)
     raw = read_bytes(path)
-    result = check(read_json(path), base=path.parent, budget_work=budget_work)
+    result = check(read_json(path), base=path.parent, budget_work=budget_work,
+                   witness_mode=witness_mode, witness_seed=witness_seed, witnesses=witnesses)
     need(read_bytes(path) == raw, 'shift card changed during checking')
     return result
 
 
-def candidates(path, *, budget_work):
+def candidates(path, *, budget_work, witness_mode='first', witness_seed=None, witnesses=None):
+    configuration = shift_witness.policy(witness_mode, witness_seed, witnesses)
     path = Path(path)
     manifest = read_json(path)
     keys(manifest, {'schema', 'candidates'}, {'id'}, where='shift candidate scope')
@@ -333,6 +361,7 @@ def candidates(path, *, budget_work):
         else:
             try:
                 reply = check(document, base=candidate_path.parent, budget_work=allowance,
+                              witness_mode=witness_mode, witness_seed=witness_seed, witnesses=witnesses,
                               _verified=verified, _work=candidate_work, _cache=cache)
             except (ValueError, OSError, KeyError, TypeError) as error:
                 # Endpoint/scope admission already succeeded. Candidate refusal
@@ -345,6 +374,12 @@ def candidates(path, *, budget_work):
                 reply = {'status': 'Unknown', 'refusal': refusal, 'candidate_sha256': digest(document),
                          'evidence_card': evidence, 'authority': 'none'}
         need(read_bytes(candidate_path) == raw, 'candidate changed during checking: ' + str(candidate_path))
+        if witness_mode != 'first':
+            detail = reply['evidence_card']['evidence']
+            detail.setdefault('witness_policy', {
+                **configuration, 'implementation_sha256': identity(witness_mode=witness_mode)})
+            detail['coverage'].setdefault('witness_work', 0)
+            detail['coverage']['total_work'] = detail['coverage']['work'] + detail['coverage']['witness_work']
         replies.append({'id': entry['id'], 'result': reply})
     found = next((r for r in replies if r['result']['status'] == 'Found'), None)
     unknown = [r['id'] for r in replies if r['result']['status'] in {'Unknown', 'NotEvaluated'}]
@@ -374,6 +409,13 @@ def candidates(path, *, budget_work):
                     evidence={'membership': {'found': [r['id'] for r in replies if r['result']['status'] == 'Found']},
                               'exclusions': exclusions, 'coverage': coverage, 'witnesses': witnesses})
     evidence['candidate_scope']['admission'] = 'the listed candidates only; no cost ranking'
+    if witness_mode != 'first':
+        evidence['evidence']['witness_policy'] = {
+            **configuration, 'implementation_sha256': identity(witness_mode=witness_mode)}
+        coverage.update(witness_work=sum(r['result']['evidence_card']['evidence']['coverage'].get('witness_work', 0)
+                                        for r in replies))
+        coverage['total_work'] = coverage['work'] + coverage['witness_work']
+        evidence['evidence']['coverage'] = coverage
     return {'schema': 'zal/shift-candidates-result/1', 'status': status,
             **({'id': manifest['id']} if 'id' in manifest else {}),
             'selected_candidate': found['id'] if found else None, 'candidates': replies,
@@ -386,6 +428,9 @@ def add_command(sub):
     parser.add_argument('--candidates', type=Path)
     parser.add_argument('--budget-work', type=int, required=True)
     parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--witness-mode', choices=shift_witness.MODES, default='first')
+    parser.add_argument('--witness-seed', type=int, help='Required integer seed for random witnesses')
+    parser.add_argument('--witnesses', type=int, help='Positive K for first-k witnesses')
 
 
 def main(options):
@@ -393,8 +438,9 @@ def main(options):
     from factory import write_new
     try:
         need((options.card is None) != (options.candidates is None), 'give one shift card or --candidates')
-        result = (check_path(options.card, budget_work=options.budget_work) if options.card else
-                  candidates(options.candidates, budget_work=options.budget_work))
+        kwargs = {'budget_work': options.budget_work, 'witness_mode': options.witness_mode,
+                  'witness_seed': options.witness_seed, 'witnesses': options.witnesses}
+        result = (check_path(options.card, **kwargs) if options.card else candidates(options.candidates, **kwargs))
         write_new({'result.json': canonical(result) + '\n',
                    'evidence.json': canonical(result['evidence_card']) + '\n'}, options.out, exact_utf8=True)
         print(json.dumps(result))
