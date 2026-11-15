@@ -82,9 +82,19 @@ def source_identity():
     base = ROOT / "tools/machine_code"
     for module in (mm, ms, mt, mv):
         need(Path(module.__file__).resolve().parent == base, "machine module loaded from another source tree")
-    paths = sorted(base.glob("*.py"))
-    need(0 < len(paths) <= 32, "machine source inventory")
-    return {p.name: digest(read_bytes(p, 131072)) for p in paths}
+    expected = read_json(Path(__file__).with_name("word_kernel_sources.json"))
+    return checked_inventory(base, expected)
+
+
+def checked_inventory(base, expected):
+    """The reviewed source closure, not a count-based approximation of it."""
+    paths = {p.name: p for p in base.glob("*.py")}
+    need(set(paths) == set(expected),
+         "machine source inventory differs: " + ", ".join(sorted(set(paths) ^ set(expected))))
+    actual = {name: digest(read_bytes(path, 131072)) for name, path in sorted(paths.items())}
+    for name in actual:
+        need(actual[name] == expected[name], "machine source changed: " + name)
+    return actual
 
 
 @dataclass(frozen=True)

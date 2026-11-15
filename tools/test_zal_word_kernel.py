@@ -72,6 +72,23 @@ class Pure(unittest.TestCase):
         self.lowered = w.lower(self.doc)
         self.rev = self.lowered["binding"]["revision"]
 
+    def test_source_inventory_names_and_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "model.py").write_bytes(b"original")
+            expected = {"model.py": w.digest(b"original")}
+            self.assertEqual(w.checked_inventory(base, expected), expected)
+            (base / "extra.py").write_bytes(b"")
+            with self.assertRaisesRegex(ValueError, "extra.py"):
+                w.checked_inventory(base, expected)
+            (base / "extra.py").unlink()
+            (base / "model.py").write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "model.py"):
+                w.checked_inventory(base, expected)
+            (base / "model.py").unlink()
+            with self.assertRaisesRegex(ValueError, "model.py"):
+                w.checked_inventory(base, expected)
+
     def test_english_symbolic_exact_meaning_roundtrip(self):
         eng = w.parse(ENGLISH, "english")
         self.assertEqual(self.doc.kernel, eng.kernel)
