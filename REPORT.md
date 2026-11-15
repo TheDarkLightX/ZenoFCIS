@@ -382,3 +382,19 @@ boundary/fresh-name checks pass. Current parser refuses every proposed sum/list/
 fold and short reading. A2-18 temporarily admits proposed sum text as an unchecked
 constant equality: the refusal assertion fails, exact source bytes restore, and
 the assertion passes. The note is prominently proposed and not implemented.
+
+
+## Final qualification correction: item 5 model/export work
+
+Independent row accounting found that shift_check did not pass the shared meter
+into the table generator introduced later for machine lenses. Model rows and
+export rows could therefore disappear from reported work. The new two-state
+constant-acceptance control counts 12 units independently (preparation, generated
+rows, relation rows, predicate visits, cache lookup and mapping visits), and
+sweeps every smaller allowance for Unknown. A three-candidate control checks
+12/6/0 work, Found/Found/NotEvaluated, retained selection, empty exclusions and
+incomplete aggregate coverage. Both tests fail before the correction; 68 combined
+shift/problem/table checks pass after it. Added A2-05 production controls for
+both missing meter delegation and uncharged export rows; all three A2-05 controls
+fail their named tests, restore exact bytes and pass. Ordinary table-generation
+outputs and problem-card fixture work are unchanged.

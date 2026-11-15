@@ -59,7 +59,7 @@ def generate(source, *, syntax='symbolic', model_source=None, _work=None):
     if source.is_dir():
         need(model_source is not None,
              'exported authority examples require --model-source to regenerate their completeness; arbitrary contracts need the native Authority')
-        return _export(source, Path(model_source), syntax)
+        return _export(source, Path(model_source), syntax, _work)
     need(model_source is None, '--model-source is only for an exported contract directory')
     raw = read_bytes(source, behavior.MAX_SOURCE)
     source = source.absolute()
@@ -95,7 +95,7 @@ def generate(source, *, syntax='symbolic', model_source=None, _work=None):
     return result
 
 
-def _export(directory, source, syntax):
+def _export(directory, source, syntax, work=None):
     from factory import lower
     raw = read_bytes(source, behavior.MAX_SOURCE)
     source = source.absolute()
@@ -110,6 +110,7 @@ def _export(directory, source, syntax):
         sources[name] = sha(actual)
     inputs, answers = [], []
     for line in regenerated['tests/zal-authority-examples.txt'].splitlines():
+        if work is not None: work.charge()
         given, outcome, deliveries = (part.strip() for part in line.split('|'))
         fields = outcome.split()
         need(deliveries == '-', 'exported deliveries unsupported in this profile')

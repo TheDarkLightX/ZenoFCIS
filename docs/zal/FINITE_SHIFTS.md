@@ -47,7 +47,10 @@ python3 -B integrations/zal/run.py shift-check --candidates integrations/zal/exa
 ```
 
 The budget is caller chosen. It charges each finite predicate pair, each visited
-expression term, graph search work, and each source or model row. Exhaustion
+expression term, graph search work, and each source, model or export row.
+Model/export table generation shares the invocation meter; a verified cached
+table costs one lookup rather than another enumeration. Export regeneration
+validates the pinned artifact structure before its interpreted rows are admitted. Exhaustion
 leaves unresolved obligations. The semantic step bound is instead part of the
 statement or candidate, includes a reason, and refutes a candidate that exceeds
 it. Exit codes are 0 Found, 1 Refuted, and 2 Unknown or refused. A witnessed

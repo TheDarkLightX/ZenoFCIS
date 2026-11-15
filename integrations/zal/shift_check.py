@@ -104,7 +104,7 @@ def _interpret_statement(reference, base, work, verified=None):
         problem = deepcopy(problem)
         problem['domains'] = {'instances': len(relation.inputs), 'answer_universe': len(relation.universe)}
         return relation, problem
-    table = table_export.generate(path, syntax=reference.get('syntax', 'symbolic'),
+    table = table_export.generate(path, syntax=reference.get('syntax', 'symbolic'), _work=work,
                                   **({'model_source': Path(base) / reference['model_source']} if kind == 'zal-export' else {}))
     need(table['origin']['source_sha256'] == problem['version_sha256'], 'model changed during interpretation')
     inputs = tuple(canonical(x) for x in table['inputs'])

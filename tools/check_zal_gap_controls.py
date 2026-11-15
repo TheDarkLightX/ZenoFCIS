@@ -13,6 +13,12 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('A2-05', 'model-table-work-not-charged', 'integrations/zal/shift_check.py',
+     "syntax=reference.get('syntax', 'symbolic'), _work=work,", "syntax=reference.get('syntax', 'symbolic'),",
+     'test_shift_work.EndpointWorkTests.test_model_and_export_rows_are_in_the_same_invocation_meter'),
+    ('A2-05', 'export-row-work-not-charged', 'integrations/zal/table_export.py',
+     'if work is not None: work.charge()', 'if False: work.charge()',
+     'test_shift_work.EndpointWorkTests.test_model_and_export_rows_are_in_the_same_invocation_meter'),
     ('A2-18', 'proposed-sum-accepted-without-a-meaning', 'integrations/zal/ladder.py',
      'def parse(text,rung,ctx):',
      "def parse(text,rung,ctx):\n    if text.startswith('sum '): return ('=',('int',0),('int',0))",
