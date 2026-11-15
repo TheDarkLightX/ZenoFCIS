@@ -13,6 +13,16 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('SP16', 'model-enumerator-skips-zero-model', 'integrations/zal/ladder_same_under.py',
+     '        yield domains, tables', '        if any(values): yield domains, tables',
+     'test_same_under.SameUnderTests.test_T1_closed_count_and_reserve_product_agreement'),
+    ('SP16', 'interpretation-bound-ignored', 'integrations/zal/ladder_same_under.py',
+     "\n        if used > limit: raise Fault('semantic-evaluation-bound')", "\n        if False: raise Fault('semantic-evaluation-bound')",
+     'test_same_under.SameUnderTests.test_T3_interpretation_bound_is_semantic_failure'),
+    ('SP16', 'model-budget-stop-promoted', 'integrations/zal/ladder_same_under.py',
+     '    except BudgetStop as error:\n        unresolved = [str(error)]', "    except BudgetStop as error:\n        answer = 'Found'\n        unresolved = [str(error)]",
+     'test_same_under.SameUnderTests.test_T4_preflight_and_runtime_budget_stop_are_unknown'),
+
     ('SP12', 'reading-drops-case', 'integrations/zal/lift.py',
      "        lines.append(f'rule case_{index}: ready + tick [{effective}] -> {outcome};')",
      "        if index != 3: lines.append(f'rule case_{index}: ready + tick [{effective}] -> {outcome};')",

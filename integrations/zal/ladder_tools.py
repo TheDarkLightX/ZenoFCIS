@@ -288,6 +288,13 @@ def same(statement, revision, other_statement=None, other_revision=None, rung=No
             "authority": "none"}
 
 
+def same_under(statement, revision, other_statement, other_revision, interpretation, max_domain, budget_work):
+    """Revision-bound finite interpretation; never uses the supplied fixture tables."""
+    from ladder_same_under import check
+    a, b = load(statement, revision), load(other_statement, other_revision)
+    return check(l.plain_data(a.data), l.plain_data(b.data), interpretation, max_domain, budget_work)
+
+
 def lower(statement, revision, renderer="unbound"):
     from temporal_lowering import IMPLEMENTATION_ID, lower as inert
     s = load(statement, revision)

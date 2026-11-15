@@ -1,0 +1,61 @@
+{
+  "theory": "steps-over-integers",
+  "id": "dex_k",
+  "kind": "law",
+  "authority": {
+    "status": "DECIDED",
+    "source": "LADDERS.md \u00a71; Spot owner policy Swap k. New rendering is proposed."
+  },
+  "scope": "Valid candidate Spot steps. S is accepted SwapExactIn or SwapExactOut; no frame or price claim.",
+  "domains": {
+    "T": {
+      "member": "step",
+      "plural": "steps",
+      "noun": "steps"
+    }
+  },
+  "symbols": {
+    "S": {
+      "kind": "predicate",
+      "arity": 1,
+      "args": [
+        "T"
+      ],
+      "clause": "{0} is an accepted swap",
+      "noun": "accepted swap"
+    },
+    "x": {
+      "kind": "function",
+      "arity": 1,
+      "args": [
+        "T"
+      ],
+      "noun": "reserve x",
+      "state": true
+    },
+    "y": {
+      "kind": "function",
+      "arity": 1,
+      "args": [
+        "T"
+      ],
+      "noun": "reserve y",
+      "state": true
+    }
+  },
+  "definitions": [
+    {
+      "name": "k",
+      "params": [
+        {
+          "name": "t",
+          "domain": "T"
+        }
+      ],
+      "body": "x(t)*y(t)",
+      "noun": "the reserve product"
+    }
+  ],
+  "formula": "forall t in T: S(t) => x'(t)*y'(t) >= x(t)*y(t)",
+  "fixtures": []
+}

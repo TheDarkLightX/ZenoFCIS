@@ -1,0 +1,37 @@
+{
+  "schema": "zal/finite-interpretation/1",
+  "domain_map": {
+    "T": "T"
+  },
+  "integer_values": [
+    0,
+    1
+  ],
+  "premises": [],
+  "b": {
+    "steps": 500,
+    "reason": "caller bound for these finite formulas"
+  },
+  "definitions": {
+    "S": {
+      "params": [
+        "t"
+      ],
+      "body": "S(t)",
+      "b": {
+        "steps": 500,
+        "reason": "caller bound for these finite formulas"
+      }
+    },
+    "k": {
+      "params": [
+        "t"
+      ],
+      "body": "x(t)*y(t)",
+      "b": {
+        "steps": 500,
+        "reason": "caller bound for these finite formulas"
+      }
+    }
+  }
+}

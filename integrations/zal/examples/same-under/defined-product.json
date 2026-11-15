@@ -1,0 +1,40 @@
+{
+  "theory": "steps-over-integers",
+  "id": "reserve_product",
+  "kind": "law",
+  "authority": {
+    "status": "DECIDED",
+    "source": "LADDERS.md \u00a71; Spot owner policy Swap k. New rendering is proposed."
+  },
+  "scope": "Valid candidate Spot steps. S is accepted SwapExactIn or SwapExactOut; no frame or price claim.",
+  "domains": {
+    "T": {
+      "member": "step",
+      "plural": "steps",
+      "noun": "steps"
+    }
+  },
+  "symbols": {
+    "S": {
+      "kind": "predicate",
+      "arity": 1,
+      "args": [
+        "T"
+      ],
+      "clause": "{0} is an accepted swap",
+      "noun": "accepted swap"
+    },
+    "k": {
+      "kind": "function",
+      "arity": 1,
+      "args": [
+        "T"
+      ],
+      "state": true,
+      "noun": "reserve product"
+    }
+  },
+  "definitions": [],
+  "formula": "forall t in T: S(t) => k'(t) >= k(t)",
+  "fixtures": []
+}

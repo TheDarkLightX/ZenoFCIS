@@ -276,3 +276,27 @@ reading of that supported subset, not a general native-to-ZAL compiler. Native
 timeouts and work exhaustion supply no positive result; the caller sets both
 allowances. Source and checker digests bind the reading. No cost, optimality,
 publication or execution permission is claimed.
+
+## Meaning under a finite interpretation
+
+`ladder.py same-under A.json B.json --interpretation I.json --max-domain N
+--budget-work B` checks formulas under an explicit interpretation of B's primitive
+symbols in A's vocabulary. The `zal/finite-interpretation/1` document declares a
+bijection of domains, a finite set of integer function values, premises, and
+formula/symbol evaluation bounds with reasons. See `examples/same-under/`.
+
+The tool enumerates every predicate/function table in the declared signature,
+including primed state functions, for every nonempty carrier-size vector up to N.
+Integer carriers are explicitly initial segments `0..n-1`; other carriers are
+uninterpreted labels. Integer function values are a separate finite restriction.
+This is not a claim over all unbounded integer functions. Narrative scope and
+fixture tables do not act as premises. Temporal/recovery models are unsupported.
+Arithmetic uses checked i128 and eager logic. An undefined evaluation or a bound
+violation refutes the stated definedness/bound obligation on that model.
+
+Closed-form counts and unique model identities check enumeration coverage.
+Preflight work includes table construction; an allowance stop is Unknown.
+Unsatisfiable premises yield `vacuous`, never a positive equivalence. A positive
+result reads `same-on-models-up-to-N`, with all restrictions on its evidence card.
+The existing `same` normal-form comparison is unchanged. `ladder_tools.same_under`
+provides the same operation on revision-bound catalog statements.

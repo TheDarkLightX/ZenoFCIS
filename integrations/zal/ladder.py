@@ -1308,9 +1308,16 @@ def main(argv=None):
     p=sub.add_parser('lower');p.add_argument('file')
     p=sub.add_parser('parse');p.add_argument('--rung',required=True,choices=RUNGS);p.add_argument('text');p.add_argument('--context',required=True)
     p=sub.add_parser('same');p.add_argument('a');p.add_argument('b')
+    p=sub.add_parser('same-under');p.add_argument('a');p.add_argument('b')
+    p.add_argument('--interpretation',required=True);p.add_argument('--max-domain',type=int,required=True)
+    p.add_argument('--budget-work',type=int,required=True)
     p=sub.add_parser('find');p.add_argument('a');p.add_argument('--corpus',required=True)
     args=parser.parse_args(argv)
     try:
+        if args.command=='same-under':
+            sys.path.insert(0,str(Path(__file__).resolve().parent))
+            from ladder_same_under import cli
+            return cli(args)
         if args.command=='render':
             c=load(args.file);print(ladder_text(parse(c.data['formula'],'typed',c),c,args.rung),end='')
         elif args.command=='lower':
