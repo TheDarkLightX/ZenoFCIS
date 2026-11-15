@@ -75,6 +75,10 @@ def planted(logs):
         tools = Path(directory) / 'tools'
         tools.mkdir()
         shutil.copyfile(ZAL.parents[1] / 'tools/guide_help.py', tools / 'guide_help.py')
+        # finite_resources imports the shared resource policy at this layout.
+        (tools / 'trace_game').mkdir()
+        shutil.copyfile(ZAL.parents[1] / 'tools/trace_game/resource_policy.py',
+                        tools / 'trace_game/resource_policy.py')
         original = (work / 'behavior2.py').read_text()
         for label, anchor, defect, test in DEFECTS:
             if original.count(anchor) != 1:
