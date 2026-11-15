@@ -178,3 +178,57 @@ to a proposed statement. This lane's predicate evaluator is explicitly
 `zal/finite-expression/1`; native `.zcve` and arbitrary ladder theories require
 their own semantic adapters and are refused. The finite types support records,
 variants and bounded lists, with a cardinality check before enumeration.
+
+### Whole-composition value (SP14)
+
+`run.py shift-value VALUE.json --budget-work B --out NEW_DIRECTORY` replays the
+pinned shift; a supplied assertion that it was Found is never enough. C1 and
+nonvacuity must pass. The value card names a preprocessing expression, target
+solver and incumbent, each with its own reasoned execution bound. The target
+solver is checked over the entire declared target domain, including inputs
+outside the encoder image; the incumbent is checked over every source input.
+Only then can the composition be timed.
+
+The checked executable is `decode(x, target_solver(encode(x), preprocessing))`.
+The target solver receives `x` and the preprocessing result `p`. The encoder
+and decoder retain the shift card's interfaces and bound. Every cost includes
+
+```text
+construction / declared reuse_queries + encode + target_solver + decode
+```
+
+The card must state the reuse count and its reason, and a nonnegative rational
+weight for every source input, summing exactly to one. Certified costs are
+expected or worst-case counts of the finite-expression evaluator's term and
+search-state visits. These are exact in that stated unit-cost model, not CPU
+instruction counts or asymptotic bounds. Parsing, compilation and correctness
+checking are excluded explicitly for both candidates. No proposed numeric
+costs or timing samples are accepted.
+
+An estimated metric requires the caller's repeat count, warmup count, time
+allowance and a statement of whether evaluation data influenced selection.
+The tool runs the frozen, checked expressions in a fresh serial child process.
+It records each complete weighted-workload timing, preprocessing timing, the
+environment, sample mean, sample variance and observed range. The range and
+variance describe those repeats; they are not population confidence bounds.
+A semantic failure is rejected before timing. A work stop or child timeout
+returns Unknown without partial sample means. Exact logical counts remain in
+a separate evidence field and cannot turn the timing result into certified cost.
+The repeat/input grid uses the existing finite relation-entry allowance as a
+transport bound; it is refused rather than truncated.
+
+`--candidates MANIFEST.json` accepts `zal/value-candidates/1` with entries
+`{id,path,budget_work}`. Comparisons require the same source version, units,
+metric, workload and reuse count. A found candidate remains Found if another
+candidate is unresolved. Estimated ranking says lowest estimated cost among
+evaluated candidates under this workload; it never says Optimal. Even a
+certified count comparison makes no global search-optimality claim.
+
+Portable examples are `examples/values/certified.json` and `estimated.json`.
+Their budgets, bounds and repeat settings are demonstration caller choices,
+not production defaults. For example:
+
+```sh
+python3 -B integrations/zal/run.py shift-value integrations/zal/examples/values/certified.json --budget-work 10000 --out /tmp/value-counts
+python3 -B integrations/zal/run.py shift-value integrations/zal/examples/values/estimated.json --budget-work 10000 --out /tmp/value-timings
+```

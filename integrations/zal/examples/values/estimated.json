@@ -1,0 +1,81 @@
+{
+  "schema": "zal/shift-value/1",
+  "id": "value",
+  "shift": {
+    "path": "../shifts/identity.json",
+    "sha256": "72108119e46ab42629b32ee797ca5fcfcb59f0295991e6ebefde248560c4bce0"
+  },
+  "preprocess": {
+    "name": "construction",
+    "program": {
+      "schema": "zal/finite-expression/1",
+      "expression": [
+        "const",
+        0
+      ]
+    },
+    "semantic_bound": {
+      "steps": 100,
+      "reason": "QA expression has fewer than 100 visited terms"
+    }
+  },
+  "target_solver": {
+    "name": "target_zero",
+    "program": {
+      "schema": "zal/finite-expression/1",
+      "expression": [
+        "var",
+        "p"
+      ]
+    },
+    "semantic_bound": {
+      "steps": 100,
+      "reason": "QA expression has fewer than 100 visited terms"
+    },
+    "scope": "declared-target-domain"
+  },
+  "incumbent": {
+    "name": "incumbent_zero",
+    "program": {
+      "schema": "zal/finite-expression/1",
+      "expression": [
+        "const",
+        0
+      ]
+    },
+    "semantic_bound": {
+      "steps": 100,
+      "reason": "QA expression has fewer than 100 visited terms"
+    }
+  },
+  "amortisation": {
+    "queries": 2,
+    "reason": "QA workload uses the constructed value twice"
+  },
+  "workload": {
+    "weights": [
+      {
+        "input": 0,
+        "weight": {
+          "numerator": 1,
+          "denominator": 2
+        }
+      },
+      {
+        "input": 1,
+        "weight": {
+          "numerator": 1,
+          "denominator": 2
+        }
+      }
+    ]
+  },
+  "metric": {
+    "kind": "estimated",
+    "aggregate": "mean",
+    "repeats": 2,
+    "warmup": 0,
+    "time_limit_seconds": 20,
+    "selection_used": true
+  }
+}

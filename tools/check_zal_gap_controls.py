@@ -13,6 +13,15 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('SP14', 'hidden-target-solver-cost', 'integrations/zal/shift_value.py',
+     "components['encode'] + components['target_solver'] + components['decode']", "components['encode'] + components['decode']",
+     'test_shift_value.ValueTests.test_hidden_target_solver_work_is_charged'),
+    ('SP14', 'construction-cost-omitted', 'integrations/zal/shift_value.py',
+     'Fraction(construction, count) + aggregate', 'Fraction(0, count) + aggregate',
+     'test_shift_value.ValueTests.test_exact_expected_rational_cost_and_amortisation'),
+    ('SP14', 'measured-promoted-certified', 'integrations/zal/shift_value.py',
+     "model = {'kind': metric['kind']", "model = {'kind': 'certified'",
+     'test_shift_value.ValueTests.test_T5_measured_samples_remain_estimated_with_uncertainty'),
     ('SP15', 'problem-omits-answer', 'integrations/zal/problem_card.py',
      '                if result:\n', '                if result and y != problem.universe[-1]:\n',
      'test_problem_card.ProblemTests.test_T1_complete_answer_universe_and_forged_table_refusal'),
