@@ -265,6 +265,8 @@ def view(rows):
         elif row['type'] == 'status':
             need(row['id'] in records and row['to'] in STATES, 'status without a record')
             records[row['id']].update(status=row['to'], status_reason=row['reason'])
+            for field in ('after_sequence', 'trigger', 'retry', 'failure_reason'):
+                if field in row: records[row['id']][field] = deepcopy(row[field])
     return list(records.values())
 
 
@@ -293,6 +295,7 @@ def additions(workspace, state):
         if record['kind'] in {'counterexample', 'impossibility'} and record['problem'] != current_problem and record['status'] != 'superseded':
             entries.append({'schema': 'zal/negative-status/1', 'type': 'status', 'id': record['id'],
                             'to': 'superseded', 'reason': 'problem-version changed'})
+    entries.extend(lifecycle_entries(rows + entries, state))
     store.prepare(entries)  # all bounds checked before the workspace is replaced
     return entries
 
@@ -307,7 +310,7 @@ def records(workspace, state, *, kind=None, active=False):
     result = []
     for record in view(rows):
         applied = applicability(record, current)
-        if applied['reason'] == 'problem-version': record['status'] = 'superseded'
+        if applied['reason'] == 'problem-version' and record['kind'] in {'counterexample', 'impossibility'}: record['status'] = 'superseded'
         record['application'] = applied
         if (kind is None or record['kind'] == kind) and (not active or record['status'] in {'active', 'reopened'}):
             result.append(record)
@@ -326,3 +329,151 @@ def export_nm(record):
                blocking=record['failure_reason'], revisit_triggers=record['revisit_when'],
                budget_stop=record['evidence']['budget_stop'])
     return out
+
+
+def facilities():
+    from mcp import TOOLS
+    from zal_notation.lenses import SPECS
+    return sorted({'tool:' + t['name'] for t in TOOLS} | {'lens:' + name for name in SPECS})
+
+
+def _status(record, to, reason, **extra):
+    return {'schema': 'zal/negative-status/1', 'type': 'status', 'id': record['id'],
+            'to': to, 'reason': reason, **extra}
+
+
+def trigger_event(state, kind, detail, *, origin, source_event=None, before=None):
+    need(kind in TRIGGERS and type(detail) is dict, 'typed event and object detail required')
+    canonical(detail)
+    return {'schema': 'zal/negative-event/1', 'type': 'event', 'kind': kind,
+            'problem': deepcopy(state['subject'] and context(state)['problem']),
+            'problem_before': deepcopy(before), 'detail': deepcopy(detail), 'origin': origin,
+            'after_sequence': len(state['events']), 'source_event': source_event}
+
+
+def reopen_entries(rows, event):
+    entries = []
+    for record in view(rows):
+        if record['kind'] != 'soft' or record['status'] != 'active': continue
+        if event.get('source_event') and record['evidence']['reply']['seq'] >= event['after_sequence']: continue
+        # The store belongs to one workspace. A new revision of the same object
+        # may recall an old idea, but an event on a different subject may not.
+        if record['problem'] != event['problem'] and not (
+                event['kind'] == 'model-edited' and record['problem'] == event.get('problem_before')):
+            continue
+        for trigger in record['revisit_when']:
+            if trigger['kind'] == event['kind'] and all(event['detail'].get(k) == v for k, v in trigger['match'].items()):
+                entries.append(_status(record, 'reopened', 'trigger: ' + event['kind'],
+                                       trigger=deepcopy(event), after_sequence=event['after_sequence']))
+                break
+    return entries
+
+
+def _retry_verdict(event):
+    act, detail = event['act'], event.get('detail') or {}
+    if _nested_budget_stop(detail) or _nested_budget_stop(act.get('text', '')): return 'Unknown'
+    if act['kind'] in {'accepted', 'exact', 'holds'}: return 'Found'
+    door = detail.get('door')
+    if type(door) is dict and door.get('status') == 'completed' and door.get('selection') == 'duplicate':
+        check = door.get('check') or {}
+        if check.get('verdict') == 'equivalent' and check.get('replay') == 'matched': return 'Found'
+    if act['kind'] in {'refuted', 'unrealizable', 'exception'}: return 'Refuted'
+    if act['kind'] == 'same' and act.get('verdict') in {'refuted', 'false', 'wrong', 'unrealizable'}: return 'Refuted'
+    if type(detail.get('lemma')) is dict:
+        if detail['lemma'].get('verdict') == 'inductive': return 'Found'
+        if detail['lemma'].get('verdict') in {'false', 'not-inductive', 'non-inductive'}: return 'Refuted'
+    if 'false_alarm' in detail or 'already refuted' in act.get('text', ''): return 'Refuted'
+    return None
+
+
+def retry_entries(rows, event):
+    if event['author'] != 'judge': return []
+    verdict = _retry_verdict(event)
+    if verdict is None: return []
+    entries = []
+    for record in view(rows):
+        if record['kind'] != 'soft' or record['status'] != 'reopened': continue
+        if record['subject']['candidate_id'] != event['act']['id'] or event['seq'] <= record.get('after_sequence', 0): continue
+        binding = event.get('negative_context', {})
+        expected = record.get('trigger', {}).get('problem', record['problem'])
+        if expected != binding.get('problem'): continue
+        to = 'resolved' if verdict == 'Found' else 'active' if verdict == 'Refuted' else 'reopened'
+        entries.append(_status(record, to, 'retry: ' + verdict, reply_event=event['hash'],
+                               retry={'verdict': verdict, 'event': event['hash'], 'text': event['symbolic']},
+                               failure_reason=event['symbolic'] if verdict != 'Found' else record['failure_reason']))
+    return entries
+
+
+def environment_entries(rows, state):
+    current = {'context': context(state), 'facilities': facilities()}
+    snapshots = [r for r in rows if r['type'] == 'event' and r.get('kind') == 'environment']
+    previous = snapshots[-1]['detail'] if snapshots else None
+    if previous == current: return []
+    entries = []
+    if previous:
+        old, new = previous['context'], current['context']
+        changes = []
+        if old['problem'] != new['problem']:
+            changes.append(('model-edited', {'old': old['problem'], 'new': new['problem']}, old['problem']))
+        if old['semantics'] != new['semantics']:
+            changes.append(('profile-extended', {'old': old['semantics'], 'new': new['semantics']}, None))
+        for added in sorted(set(current['facilities']) - set(previous['facilities'])):
+            changes.append(('facility-added', {'facility': added}, None))
+        for kind, detail, before in changes:
+            event = trigger_event(state, kind, detail, origin='environment-change', before=before)
+            entries.append(event)
+            entries.extend(reopen_entries(rows + entries, event))
+    entries.append({'schema': 'zal/negative-event/1', 'type': 'event', 'kind': 'environment', 'detail': current})
+    return entries
+
+
+def lifecycle_entries(rows, state):
+    entries = []
+    done = {r.get('source_event') for r in rows if r['type'] == 'event'}
+    retried = {r.get('reply_event') for r in rows if r['type'] == 'status'}
+    for source in state['events']:
+        marker = (source.get('detail') or {}).get('negative_trigger')
+        if source['author'] == 'judge' and marker and source['hash'] not in done:
+            event = trigger_event(state, marker['kind'], marker['detail'], origin='workspace', source_event=source['hash'])
+            event['after_sequence'] = source['seq']
+            entries.append(event)
+            # A record proposed after an event cannot be reopened by that past event.
+            entries.extend(reopen_entries(rows + entries, event))
+        if source['hash'] not in retried:
+            entries.extend(retry_entries(rows + entries, source))
+    entries.extend(environment_entries(rows + entries, state))
+    return entries
+
+
+def reopen(workspace, kind, detail, *, origin='owner-notification'):
+    """Recall only. A manual event is a notification, never law acceptance."""
+    with workspace.locked():
+        state = workspace.load()
+        store = journal(workspace)
+        pending = additions(workspace, state)
+        rows = store.read() + pending
+        event = trigger_event(state, kind, detail, origin=origin)
+        if origin == 'checked-tool' and any(r['type'] == 'event' and all(r.get(k) == event[k] for k in ('kind', 'problem', 'detail', 'origin')) for r in rows):
+            return {'reopened': [], 'authority': 'none'}
+        changes = reopen_entries(rows, event)
+        store.append(pending + [event] + changes)
+        return {'reopened': [c['id'] for c in changes], 'authority': 'none'}
+
+
+def notify_tool(kind, detail):
+    """An explicit environment binding connects a checked tool to one loop."""
+    path = os.environ.get('ZAL_LOOP_WORKSPACE')
+    if path:
+        from loop_workspace import LoopWorkspace
+        reopen(LoopWorkspace(path), kind, detail, origin='checked-tool')
+
+
+def pending_packet(workspace, state):
+    pending = [r for r in records(workspace, state)['records'] if r['kind'] == 'soft' and r['status'] == 'reopened']
+    if not pending: return ''
+    lines = ['# pending retries from reopened soft negatives (no acceptance or pruning)']
+    for record in pending:
+        lines.append('# retry ' + record['subject']['candidate_id'] + ': ' + canonical({
+            'record': record['id'], 'attempted': record['attempted'], 'failure_reason': record['failure_reason'],
+            'assumptions': record['assumptions'], 'alternative_representation': record['alternative_representation']}))
+    return '\n'.join(lines) + '\n'

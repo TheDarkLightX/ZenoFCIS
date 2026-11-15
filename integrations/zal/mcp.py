@@ -129,6 +129,9 @@ TOOLS += [{"name": "zal_loop_negatives", "description": "Read scoped hard and so
            "inputSchema": schema({"kind": {"type": "string", "enum": ["soft", "failure", "counterexample", "impossibility"]},
                                   "active": {"type": "boolean"}}, [])}]
 
+TOOLS += [{"name": "zal_loop_reopened", "description": "Read pending soft retries after typed ZAL events. No event submission or acceptance.",
+           "inputSchema": schema({}, [])}]
+
 from finite_routes import tool_definitions as finite_definitions
 TOOLS += finite_definitions()
 

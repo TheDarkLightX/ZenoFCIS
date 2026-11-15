@@ -77,7 +77,7 @@ class NegativeTests(unittest.TestCase):
         self.workspace.save(state)
         self.assertTrue(NM.journal(self.workspace).path.read_bytes().startswith(before))
         self.assertEqual(self.records()[0]['status'], 'superseded')
-        self.assertEqual(NM.journal(self.workspace).read()[-1]['type'], 'status')
+        self.assertTrue(any(r['type'] == 'status' and r['to'] == 'superseded' for r in NM.journal(self.workspace).read()))
 
     def test_N3_unknown_and_budget_stop_never_become_hard(self):
         state = self.workspace.load()
@@ -99,10 +99,11 @@ class NegativeTests(unittest.TestCase):
         original = path.read_bytes()
         path.write_bytes(original.replace(b'needs law 499', b'needs law 498'))
         with self.assertRaisesRegex(Refusal, 'chain'): self.workspace.load()
-        row = json.loads(original)
+        rows = [json.loads(line) for line in original.splitlines()]
+        row = rows[-1]
         row['kind'] = 'counterexample'
         row['hash'] = NM.digest({k: v for k, v in row.items() if k != 'hash'})
-        path.write_text(NM.canonical(row) + '\n')
+        path.write_text(''.join(NM.canonical(r) + '\n' for r in rows))
         with self.assertRaisesRegex(Refusal, 'differs'): self.workspace.load()
         path.write_bytes(original)
         self.assertEqual(len(self.records()), 1)
@@ -137,7 +138,7 @@ class NegativeTests(unittest.TestCase):
         path = store.path
         original = path.read_bytes()
         # A missing tail is recoverable from the committed source transcript.
-        path.write_bytes(b'')
+        path.write_bytes(b'\n'.join(original.splitlines()[:-1]) + b'\n')
         self.assertEqual(len(self.records()), 1)
         self.workspace.save(self.workspace.load())
         self.assertEqual(path.read_bytes(), original)
@@ -175,5 +176,112 @@ class NegativeTests(unittest.TestCase):
         self.assertEqual(len(restored), 4)
         for exported, record in zip(exports, restored):
             for field in NM.FIELDS: self.assertEqual(exported[field], record[field])
+
+class ReopenTests(NegativeTests):
+    # Inherited N1-N3 also run with the event machinery enabled.
+    def test_N4_accepted_owner_answer_reopens_and_retry_is_judged(self):
+        self.submit_soft('p1')
+        self.f.submit('ask law499 at value = 0, action = Inc, authorized = false: reject not_authorized | reject at_zero;\n')
+        before = NM.journal(self.workspace).path.read_bytes()
+        self.workspace.answer('law499', '1')
+        record = self.records()[0]
+        self.assertEqual(record['status'], 'reopened')
+        self.assertIn('register-0 four-value abstraction', self.workspace.packet())
+        self.assertIn('# retry p1:', self.workspace.packet())
+        self.assertTrue(NM.journal(self.workspace).path.read_bytes().startswith(before))
+        self.assertFalse(record['application']['prune'])
+        self.f.fake.reports.append(ACCEPTED)
+        self.f.submit('program p1 out0 = 0;\n')
+        self.assertEqual(len(self.f.fake.calls), 1)
+        record = self.records()[0]
+        self.assertEqual(record['status'], 'resolved')
+        self.assertEqual(record['retry']['verdict'], 'Found')
+        self.assertNotIn('# retry p1:', self.workspace.packet())
+
+    def test_N3_inconclusive_retry_remains_reopened_then_refutation_returns_active(self):
+        self.submit_soft()
+        NM.reopen(self.workspace, 'law-accepted', {'law': 499})
+        self.f.fake.reports.append({'status': 'UNKNOWN', 'detail': {'reason': 'budget-stop'}})
+        self.f.submit('program p1 out0 = 0;\n')
+        self.assertEqual(self.records()[0]['status'], 'reopened')
+        self.assertEqual(self.records()[0]['retry']['verdict'], 'Unknown')
+        self.f.fake.reports.append(REFUTED)
+        self.f.submit('program p1 out0 = 1;\n')
+        self.assertEqual(self.records()[0]['status'], 'active')
+        self.assertEqual(self.records()[0]['retry']['verdict'], 'Refuted')
+        self.assertIn('refuted', self.records()[0]['failure_reason'])
+
+    def test_N2_other_subject_and_unmatched_detail_do_not_reopen(self):
+        payload = soft(); payload['revisit_when'][0]['match'] = {'law': 499}
+        self.submit_soft(payload=payload)
+        state = self.workspace.load()
+        event = NM.trigger_event(state, 'law-accepted', {'law': 499}, origin='test')
+        event['problem']['version_sha256'] = 'f' * 64
+        self.assertEqual(NM.reopen_entries(NM.journal(self.workspace).read(), event), [])
+        self.assertEqual(NM.reopen(self.workspace, 'law-accepted', {'law': 498})['reopened'], [])
+        self.assertEqual(self.records()[0]['status'], 'active')
+        self.assertEqual(len(NM.reopen(self.workspace, 'law-accepted', {'law': 499})['reopened']), 1)
+
+    def test_profile_facility_and_model_events_are_automatic(self):
+        payload = soft(); payload['revisit_when'] = [{'kind': 'profile-extended', 'match': {}}]
+        self.submit_soft('profile', payload)
+        payload['revisit_when'] = [{'kind': 'facility-added', 'match': {}}]
+        self.submit_soft('facility', payload)
+        payload['revisit_when'] = [{'kind': 'model-edited', 'match': {}}]
+        self.submit_soft('model', payload)
+        state = self.workspace.load()
+        state['profile'] += '-extension'
+        self.workspace.save(state)
+        self.assertEqual(self.records()[0]['status'], 'reopened')
+        existing = NM.facilities()
+        with patch.object(NM, 'facilities', return_value=existing + ['tool:QA-new-facility']):
+            self.workspace.save(self.workspace.load())
+            self.assertEqual(self.records()[1]['status'], 'reopened')
+        state = self.workspace.load(); state['subject']['revision'] = 'e' * 64
+        self.workspace.save(state)
+        self.assertEqual(self.records()[2]['status'], 'reopened')
+
+    def test_checked_lens_tool_and_mcp_recall_only_this_workspace(self):
+        from finite_routes import dispatch
+        from zal_notation import lenses
+        payload = soft(); payload['revisit_when'] = [{'kind': 'lens-checked', 'match': {'lens_id': 'parity-quotient'}}]
+        self.submit_soft(payload=payload)
+        source = lenses.make_counter_source()
+        app = lenses.apply(source, 'parity-quotient')
+        with patch.dict(os.environ, {'ZAL_LOOP_WORKSPACE': str(self.workspace.path)}):
+            dispatch('zal_lens_check', {'source': source, 'application': app, 'budget_work': 100000})
+            result = LW.mcp_call('zal_loop_reopened', {})
+            self.assertEqual(len(result['records']), 1)
+            before = NM.journal(self.workspace).path.read_bytes()
+            dispatch('zal_lens_check', {'source': source, 'application': app, 'budget_work': 100000})
+            self.assertEqual(NM.journal(self.workspace).path.read_bytes(), before)
+        self.assertEqual(self.records()[0]['status'], 'reopened')
+
+    def test_checked_duplicate_needs_native_verdict_and_replay(self):
+        event = {'act': {'kind': 'fact', 'text': 'completed: checked duplicate'},
+                 'detail': {'door': {'status': 'completed', 'selection': 'duplicate',
+                                    'check': {'verdict': 'equivalent', 'replay': 'matched'}}}}
+        self.assertEqual(NM._retry_verdict(event), 'Found')
+        event['detail']['door']['check']['replay'] = 'unmatched'
+        self.assertIsNone(NM._retry_verdict(event))
+        event['detail']['door'].pop('check')
+        self.assertIsNone(NM._retry_verdict(event))
+
+    def test_symmetry_cli_event_and_manual_cli_reopen(self):
+        payload = soft(); payload['revisit_when'] = [{'kind': 'symmetry-accepted', 'match': {}}]
+        self.submit_soft('symmetry', payload)
+        here = Path(LW.__file__).parent
+        env = {**os.environ, 'ZAL_LOOP_WORKSPACE': str(self.workspace.path)}
+        result = subprocess.run([sys.executable, '-B', str(here / 'run.py'), 'check',
+                                 str(here / 'examples/ladder_symmetry2.zal')], env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.records()[0]['status'], 'reopened')
+        self.submit_soft('manual')
+        result = subprocess.run([sys.executable, '-B', str(here / 'terminal.py'), 'loop', 'reopen',
+                                 '--workspace', str(self.workspace.path), '--event', 'law-accepted', '--detail', '{"law":499}'],
+                                 capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(json.loads(result.stdout)['reopened']), 1)
+
 
 if __name__ == '__main__': unittest.main()

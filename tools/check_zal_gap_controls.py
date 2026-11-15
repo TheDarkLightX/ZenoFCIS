@@ -13,6 +13,15 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('NM3', 'reopen-trigger-disabled', 'integrations/zal/negative_memory.py',
+     "if trigger['kind'] == event['kind'] and all", "if False and all",
+     'test_negative_memory.ReopenTests.test_N4_accepted_owner_answer_reopens_and_retry_is_judged'),
+    ('NM3', 'unknown-retry-resolved', 'integrations/zal/negative_memory.py',
+     "else 'active' if verdict == 'Refuted' else 'reopened'", "else 'active' if verdict == 'Refuted' else 'resolved'",
+     'test_negative_memory.ReopenTests.test_N3_inconclusive_retry_remains_reopened_then_refutation_returns_active'),
+    ('NM3', 'foreign-event-reopens', 'integrations/zal/negative_memory.py',
+     "if record['problem'] != event['problem'] and not (", "if False and not (",
+     'test_negative_memory.ReopenTests.test_N2_other_subject_and_unmatched_detail_do_not_reopen'),
     ('NM1', 'soft-record-prunes', 'integrations/zal/negative_memory.py',
      "'reason': reason, 'prune': False", "'reason': reason, 'prune': True",
      'test_negative_memory.NegativeTests.test_N1_soft_never_prunes_candidate_is_fully_judged'),

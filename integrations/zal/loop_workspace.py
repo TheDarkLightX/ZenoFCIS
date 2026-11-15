@@ -444,6 +444,8 @@ class LoopWorkspace:
             doc = Z.parse(source, ctx)
             if doc.author != channel:
                 raise Refusal(f"author {doc.author} cannot submit on the {channel} channel")
+            import negative_memory as NM
+            NM.journal(self).append(NM.additions(self, state))
             events = self._submit(state, ctx, doc)
             self.save(state)
             _report_judgements(state, channel, events)
@@ -749,7 +751,8 @@ class LoopWorkspace:
         q["answer"] = choice if isinstance(choice, str) else choice.data()
         text = {"any": "any option", "none": "none of the options"}.get(choice) if isinstance(choice, str) else \
             Z.option_symbolic(choice, ctx)
-        self._fact(state, ctx, a.id, f"answer recorded: {text}", seq)
+        self._fact(state, ctx, a.id, f"answer recorded: {text}", seq,
+                   {"negative_trigger": {"kind": "law-accepted", "detail": {"question_id": a.id}}})
 
     # -- routed to the contract judges -------------------------------------------------------------------------
     def _bind_subject(self, source: Path) -> Path:
@@ -1121,7 +1124,8 @@ class LoopWorkspace:
             text += "; the core decides otherwise on some of these inputs and must change"
         if record.get("reason_requirement"):
             text += "; the reason is recorded apart, since no law can name it"
-        self._fact(state, ctx, qid, text, seq, {"record": record, "stats": stats})
+        self._fact(state, ctx, qid, text, seq, {"record": record, "stats": stats,
+                    "negative_trigger": {"kind": "law-accepted", "detail": {"question_id": qid, "laws": record.get("laws", [])}}})
 
     def _rule(self, state, ctx, acts: list, seq: int) -> None:
         a = acts[0]
@@ -1454,10 +1458,12 @@ class LoopWorkspace:
     def packet(self, english: bool = False) -> str:
         """The subject card: vocabulary, case table, laws, incumbent, and the header lines to use."""
         state = self.load()
+        import negative_memory as NM
+        pending = NM.pending_packet(self, state)
         if state.get("version_space"):
-            return versions.packet(state, english)
+            return versions.packet(state, english) + pending
         if state.get("learn"):
-            return L.packet(state, english)
+            return L.packet(state, english) + pending
         subject = state["subject"]
         ctx = Z.Context(subject)
         lines = [Z.HEADER["english" if english else "symbolic"], Z.subject_line(ctx.subject_ref, english),
@@ -1507,7 +1513,7 @@ class LoopWorkspace:
         open_q = [q for q, r in state["questions"].items() if r["status"] == "open"]
         if open_q:
             lines.append(f"# open questions for the owner: {', '.join(open_q)}")
-        return "\n".join(lines) + "\n"
+        return "\n".join(lines) + "\n" + pending
 
     def translate(self, source: str, to: str) -> str:
         ctx = Z.Context(self.load()["subject"])
@@ -1581,8 +1587,11 @@ def terminal(argv: list) -> int:
     negatives.add_argument("--kind", choices=["soft", "failure", "counterexample", "impossibility"])
     negatives.add_argument("--active", action="store_true")
     negatives.add_argument("--export", choices=["nm"])
+    reopen = sub.add_parser("reopen", help="recall a soft idea after a typed event; never accepts a law")
+    reopen.add_argument("--event", required=True, choices=sorted(__import__('negative_memory').TRIGGERS))
+    reopen.add_argument("--detail", default="{}", help="JSON object with event details")
     next_ = sub.add_parser("next", help="ask the next open contract question")
-    for p in (init, show, answer, say, stop, next_, negatives):
+    for p in (init, show, answer, say, stop, next_, negatives, reopen):
         p.add_argument("--workspace", type=Path, required=True)
         p.add_argument("--cli", type=Path)
     options = parser.parse_args(argv)
@@ -1608,6 +1617,9 @@ def terminal(argv: list) -> int:
                                   specification=options.specification, version_limits=limits)
             print(json.dumps({"status": "initialized", "subject": view["subject"], "incumbent": view["incumbent"],
                               "authority": "none"}, indent=1))
+        elif options.command == "reopen":
+            import negative_memory as NM
+            print(json.dumps(NM.reopen(workspace, options.event, json.loads(options.detail))))
         elif options.command == "negatives":
             import negative_memory as NM
             result = NM.records(workspace, workspace.load(), kind=options.kind, active=options.active)
@@ -1654,6 +1666,11 @@ def mcp_call(name: str, arguments: dict) -> dict:
     if not path:
         raise Refusal("Set ZAL_LOOP_WORKSPACE to the loop workspace in the MCP server's environment")
     workspace = LoopWorkspace(path)
+    if name == "zal_loop_reopened":
+        import negative_memory as NM
+        result = NM.records(workspace, workspace.load(), kind='soft', active=True)
+        result['records'] = [r for r in result['records'] if r['status'] == 'reopened']
+        return result
     if name == "zal_loop_negatives":
         import negative_memory as NM
         return NM.records(workspace, workspace.load(), kind=arguments.get("kind"), active=arguments.get("active", False))

@@ -192,6 +192,10 @@ def main(argv=None):
         if options.command == "check":
             result = (profile.check(model, checker_identity(), no_symmetry=options.no_symmetry)
                       if profile is behavior2 else profile.check(model, checker_identity()))
+            if profile is behavior2 and model.symmetries:
+                from negative_memory import notify_tool
+                notify_tool('symmetry-accepted', {'model_revision': model.revision,
+                                                  'symmetries': [name for name, _ in model.symmetries]})
         elif options.command == "explain":
             if profile is not behavior2:
                 raise behavior.Refusal("The explain command supports zal/effects/1 and zal/typed-fsm/1 sources")

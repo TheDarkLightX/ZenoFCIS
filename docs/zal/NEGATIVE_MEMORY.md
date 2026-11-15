@@ -47,3 +47,30 @@ After an interrupted append, a missing tail is reconstructed from the committed
 transcript for reading and appended on the next save. A partial JSON line is
 refused for explicit recovery; it is never silently discarded. Writers use the
 existing workspace advisory lock. Returned records are independent copies.
+
+## Re-open events and retries
+
+An owner answer emits `law-accepted` after it is recorded. A checked lens emits
+`lens-checked`; the profile-2 CLI check emits `symmetry-accepted` after all
+symmetry obligations pass. To associate these separate tools with one loop,
+set `ZAL_LOOP_WORKSPACE` to its path. The event includes the checked source and
+receipt identities. Repeating the same checked-tool event is idempotent.
+
+The journal also compares its last environment snapshot with the current
+problem, checker/profile/bounds, and registered tool/lens names. Changes emit
+`model-edited`, `profile-extended`, or `facility-added`. Reads expose any pending
+reconciliation without changing files; the next mutating operation persists it.
+A new version of the same model can recall its old soft idea; a different
+subject or an unmatched event detail cannot do so.
+
+`terminal.py loop reopen --workspace W --event KIND --detail '{"law":499}'`
+can explicitly notify the loop. This is recall only: the notification does not
+accept law 499 or change a contract. MCP `zal_loop_reopened` is read-only.
+
+An active soft record with a matching trigger gets an appended `reopened`
+status and appears in the packet. Resubmit its idea using the same candidate
+ID. A positive judge reply appends `resolved`; a refutation appends `active`
+with the new blocking reason. Unknown or a budget stop leaves it reopened and
+records the retry. A native checked duplicate counts as a successful retry
+only when its equivalence verdict and receipt replay both match. None of these
+statuses accepts a requirement or prunes a candidate.

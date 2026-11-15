@@ -69,6 +69,10 @@ def lens(action, arguments):
             elif action == 'check': result = lenses.check(source, arguments['application'], arguments['budget_work'])
             elif action == 'verify': result = lenses.verify_receipt(source, arguments['application'], arguments['receipt'])
             else: result = lenses.zoom_back(source, arguments['application'])
+    if action == 'check' and result.get('status') == 'checked':
+        from negative_memory import notify_tool
+        notify_tool('lens-checked', {'lens_id': arguments['application'].get('lens_id') or arguments['application']['definition']['id'],
+                                   'source_sha256': digest(arguments['source']), 'receipt_sha256': digest(result)})
     return envelope(result, {'action': action, **arguments},
                     'Existing finite lens API scope only; constructing, restoring or reproducing a refuted receipt does not establish a checked lens.',
                     query=action in {'source', 'discover', 'apply', 'restore'})

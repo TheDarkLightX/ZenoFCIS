@@ -111,8 +111,24 @@ def core_workspace(work: Path, cli: Path, env: dict, report: dict) -> dict:
     expect("completed" in kinds and "accepted" in kinds, f"the sketch completes: {kinds}")
     expect("unrealizable" in kinds, f"the second sketch is unrealizable with a witness: {kinds}")
     expect(workspace.load()["incumbent"]["nodes"] == 17, "the completed sketch is the new incumbent")
+    import negative_memory as NM
+    note = {"attempted": "correct counter bound after owner answer", "failure_reason": "awaiting rule discussion",
+            "scope": "this counter", "assumptions": [], "reported_witness": None,
+            "proposed_generalization": "", "alternative_representation": "corrected finite expression",
+            "revisit_when": [{"kind": "law-accepted", "match": {"question_id": "k1"}}]}
+    workspace.submit(head + "\nauthor model;\nsoft retry_bound: " + NM.canonical(note) + ";\n", "model")
     done = terminal(["answer", "k1", "1", "--workspace", str(path)], env)
     expect(done.returncode == 0 and "answer recorded" in done.stdout, f"terminal answer: {done.stdout}{done.stderr}")
+    reopened = NM.records(workspace, workspace.load(), kind="soft")["records"]
+    expect(reopened[0]["status"] == "reopened", "N4 owner answer reopens soft idea")
+    expect("# retry retry_bound:" in workspace.packet(), "N4 pending retry in packet")
+    correct = WRONG.replace("? 7 :", "? 8 :")
+    retry = workspace.submit(head + f"\nauthor model;\nprogram retry_bound out0 = {correct};\n", "model")
+    expect(any(NM._retry_verdict(e) == "Found" for e in retry if e["author"] == "judge"), "N1/N4 retry reaches native judge")
+    resolved = NM.records(workspace, workspace.load(), kind="soft")["records"][0]
+    expect(resolved["status"] == "resolved" and resolved["retry"]["verdict"] == "Found", "N4 retry verdict retained")
+    expect(not resolved["application"]["prune"], "N1 reopened soft negative never prunes")
+    report["negative_memory_retry"] = "native judge accepted; resolved without pruning"
     done = terminal(["say", "rule t1: where value == 0 -> reject at_zero;", "--workspace", str(path)], env)
     expect(done.returncode == 0 and "exception to t1" in done.stdout.lower(), f"terminal say: {done.stdout}")
     report["core_events"] = len(workspace.load()["events"])
@@ -147,7 +163,7 @@ def mcp_session(path: Path, head: str, env: dict, report: dict) -> None:
                           "zal_arithmetic_replay"],
            f"explanation, ladder, ontology and arithmetic handoff tools follow the capture tools: {names}")
     from finite_routes import tool_definitions
-    expect(names[35:] == ['zal_loop_negatives'] + [d['name'] for d in tool_definitions()] + ['zal_shift_check'],
+    expect(names[35:] == ['zal_loop_negatives', 'zal_loop_reopened'] + [d['name'] for d in tool_definitions()] + ['zal_shift_check'],
            'finite API and shift tools follow existing tools')
     expect(not any(w in n for n in names for w in ("answer", "say", "accept")), f"no answer or say tool: {names}")
     expect(replies[3]["result"]["isError"] and "cannot answer" in replies[3]["result"]["content"][0]["text"],
