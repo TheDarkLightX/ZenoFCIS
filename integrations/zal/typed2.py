@@ -88,6 +88,13 @@ class TypedMachine:
         return "\n".join(out) + "\n"
 
     def _decode_line(self, line, english):
+        import symmetry2
+        match = re.fullmatch(behavior2.statement_patterns(english)['symmetry'], line)
+        if match:
+            declaration = symmetry2.parse_declarations([match.groups()], english)[0][1]
+            kind, variable, _ = symmetry2.parts(declaration)
+            if kind == 'values' and self.entry(variable) and self.entry(variable).encoded:
+                return symmetry2.render_declaration(match[1], declaration, english, lambda i: self.value_text(variable, i))
         for item in self.typed:
             ty = item.ty.render(english)
             if item.role == "var":
@@ -218,7 +225,17 @@ def parse(text: str, syntax="symbolic") -> TypedMachine:
         if line is None:
             body.append(elaborated[next(order)])
         else:
-            body.append(_encode_values(line, encoded, types, english) if encoded else line)
+            import symmetry2
+            match = re.fullmatch(behavior2.statement_patterns(english)['symmetry'], line)
+            values = symmetry2.value_prefix(match[2], english) if match else None
+            if values and values[1] in encoded:
+                item = encoded[values[1]]
+                domain = types.values(item.ty, MAX_VALUES)
+                raw_pairs = symmetry2.pairs_of(values[2], r"[^ ()]+", english, match[1])
+                pairs = tuple(sorted(tuple(sorted(domain.index(types.parse_value(item.ty, v)) for v in pair)) for pair in raw_pairs))
+                body.append(symmetry2.render_declaration(match[1], ('values', values[1], pairs), english))
+            else:
+                body.append(_encode_values(line, encoded, types, english) if encoded else line)
     machine = behavior2.parse("\n".join([PROFILE_2_HEADER[english], *body]) + "\n", syntax)
     clashes = cases & ({*machine.facts} | {i.name for i in machine.inputs} | {v.name for v in machine.variables})
     if clashes:
@@ -273,6 +290,13 @@ def validate(model: TypedMachine):
             raise Refusal(f"Typed {item.name} does not elaborate to its declared profile 2 range")
         if item.encoded:
             encoded[item.name] = item
+    import symmetry2
+    for symmetry_name, declaration in machine.symmetries:
+        kind, _, pairs = symmetry2.parts(declaration)
+        if kind == 'inputs':
+            for a, c in pairs:
+                if (a in encoded or c in encoded) and not (a in encoded and c in encoded and encoded[a].ty == encoded[c].ty):
+                    raise Refusal(f"Symmetry {symmetry_name}: declaration: typed input swap requires the same type")
     for rule in machine.rules:
         _walk(rule.guard, encoded, "Rule " + rule.id)
         for update in rule.updates:
@@ -331,9 +355,9 @@ def encoding(model):
             for t in model.typed]
 
 
-def check(model: TypedMachine, checker_identity="unbound") -> dict:
+def check(model: TypedMachine, checker_identity="unbound", *, no_symmetry=False) -> dict:
     """The profile 2 verdict on the elaborated machine, with typed values decoded in every witness."""
-    report = _decode(model, behavior2.check(model.machine, checker_identity))
+    report = _decode(model, behavior2.check(model.machine, checker_identity, no_symmetry=no_symmetry))
     return {**report, "profile": PROFILE, "revision": model.revision, "machine_revision": model.machine.revision,
             "encoding": encoding(model),
             "elaboration": "every typed name is the index of its value in its type's canonical enumeration"}

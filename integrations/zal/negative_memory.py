@@ -334,7 +334,9 @@ def export_nm(record):
 def facilities():
     from mcp import TOOLS
     from zal_notation.lenses import SPECS
-    return sorted({'tool:' + t['name'] for t in TOOLS} | {'lens:' + name for name in SPECS})
+    from symmetry2 import DECLARATION_KINDS
+    return sorted({'tool:' + t['name'] for t in TOOLS} | {'lens:' + name for name in SPECS}
+                  | {'symmetry:' + name for name in DECLARATION_KINDS})
 
 
 def _status(record, to, reason, **extra):

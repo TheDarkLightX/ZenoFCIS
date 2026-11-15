@@ -232,3 +232,17 @@ not production defaults. For example:
 python3 -B integrations/zal/run.py shift-value integrations/zal/examples/values/certified.json --budget-work 10000 --out /tmp/value-counts
 python3 -B integrations/zal/run.py shift-value integrations/zal/examples/values/estimated.json --budget-work 10000 --out /tmp/value-timings
 ```
+
+## Value and input symmetries
+
+Profile 2 admits `symmetry s: swap values count (1 2);` and
+`symmetry s: swap inputs (first second);`. Typed machines accept nullary variant
+case names in value pairs, for example `(not_sent unknown)`. Pairs are disjoint;
+inputs must have equal declared domains (and identical types in typed machines).
+The initial configuration, transition outcomes including traps, and every claim
+must remain invariant. Fresh input values are transformed with the state when
+checking transitions. Generators compose into full finite orbits; factory tables
+still enumerate the complete concrete domain. `check --no-symmetry` validates
+the same obligations and then checks the full graph. These checks establish no
+optimality or cost claim. A successful CLI check can notify the loop selected by
+`ZAL_LOOP_WORKSPACE`; new generator kinds are registered as recall facilities.

@@ -13,6 +13,15 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('SP7', 'value-map-ignored', 'integrations/zal/symmetry2.py',
+     'return permutation.get((name, value), value)', 'return value',
+     'test_symmetry_values.ValueSymmetryTests.test_T2_initial_value_must_be_fixed'),
+    ('SP7', 'input-map-ignored', 'integrations/zal/symmetry2.py',
+     'other_context = mapped_values(permutation, context)', 'other_context = dict(context)',
+     'test_symmetry_values.ValueSymmetryTests.test_input_swap_uses_full_context_in_rule_signatures'),
+    ('SP7', 'value-claim-check-omitted', 'integrations/zal/symmetry2.py',
+     '        check_claims(model, name, permutation)\n', '',
+     'test_symmetry_values.ValueSymmetryTests.test_constant_comparisons_in_claims_must_be_invariant'),
     ('SP14', 'hidden-target-solver-cost', 'integrations/zal/shift_value.py',
      "components['encode'] + components['target_solver'] + components['decode']", "components['encode'] + components['decode']",
      'test_shift_value.ValueTests.test_hidden_target_solver_work_is_charged'),

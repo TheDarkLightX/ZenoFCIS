@@ -301,7 +301,11 @@ def typed_or_effects(options, source, first):
         print(model.render(options.to == "english"), end="")
         return 0
     if options.command == "check":
-        result = (effects if signatures else typed2).check(model, checker_identity())
+        result = effects.check(model, checker_identity()) if signatures else typed2.check(model, checker_identity(), no_symmetry=options.no_symmetry)
+        if not signatures and model.machine.symmetries:
+            from negative_memory import notify_tool
+            notify_tool('symmetry-accepted', {'model_revision': model.revision,
+                                              'symmetries': [name for name, _ in model.machine.symmetries]})
     elif options.command == "legend":
         result = effects_guide.legend(model)
     elif options.command == "lower" and signatures:

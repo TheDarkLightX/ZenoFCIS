@@ -14,21 +14,64 @@ def refuse(name, obligation, detail):
     raise b.Refusal(f"Symmetry {name}: {obligation}: {detail}")
 
 
+# Existing declared symmetry profile cap; retained for compatibility. The
+# generated group is bounded independently by the finite configuration domain.
+MAX_GENERATORS = 4
+DECLARATION_KINDS = frozenset({"names", "values", "inputs"})
+
+
+def value_prefix(body, english=False):
+    return re.fullmatch(rf"values of ({b.NAME}) (.+)" if english else rf"values ({b.NAME}) (.+)", body)
+
+
+def pairs_of(body, token, english=False, owner="declarations"):
+    pattern = rf"({token}) with ({token})" if english else rf"\(({token}) ({token})\)"
+    parts = body.split(" and ") if english else re.findall(r"\([^()]*\)", body)
+    if not parts or (not english and " ".join(parts) != body):
+        refuse(owner, "declaration", "expected disjoint swap pairs")
+    pairs = []
+    for part in parts:
+        match = re.fullmatch(pattern, part)
+        if not match: refuse(owner, "declaration", "invalid swap pair")
+        pairs.append(match.groups())
+    return pairs
+
+
 def parse_declarations(items, english=False):
     declarations = []
     for name, body in items:
-        pattern = rf"({b.NAME}) with ({b.NAME})" if english else rf"\(({b.NAME}) ({b.NAME})\)"
-        parts = body.split(" and ") if english else re.findall(r"\([^()]*\)", body)
-        if not parts or (not english and " ".join(parts) != body):
-            refuse(name, "declaration", "expected disjoint swap pairs")
-        pairs = []
-        for part in parts:
-            match = re.fullmatch(pattern, part)
-            if not match:
-                refuse(name, "declaration", "expected disjoint swap pairs")
-            pairs.append(tuple(sorted(match.groups())))
-        declarations.append((name, tuple(sorted(pairs))))
+        values = value_prefix(body, english)
+        if values:
+            try:
+                pairs = tuple(sorted(tuple(sorted(map(int, pair))) for pair in pairs_of(values[2], r"-?[0-9]+", english, name)))
+            except ValueError:
+                refuse(name, 'declaration', 'integer value cannot be represented by the parser')
+            declaration = ('values', values[1], pairs)
+        elif body.startswith('inputs '):
+            pairs = tuple(sorted(tuple(sorted(pair)) for pair in pairs_of(body[len('inputs '):], b.NAME, english, name)))
+            declaration = ('inputs', pairs)
+        else:
+            declaration = tuple(sorted(tuple(sorted(pair)) for pair in pairs_of(body, b.NAME, english, name)))
+        declarations.append((name, declaration))
     return tuple(sorted(declarations))
+
+
+def parts(declaration):
+    if type(declaration) is tuple and declaration and type(declaration[0]) is str:
+        if declaration[0] == 'values' and len(declaration) == 3 and type(declaration[1]) is str:
+            return 'values', declaration[1], declaration[2]
+        if declaration[0] == 'inputs' and len(declaration) == 2:
+            return 'inputs', None, declaration[1]
+        refuse('declarations', 'declaration', 'invalid extended generator')
+    return 'names', None, declaration
+
+
+def render_declaration(name, declaration, english=False, value_text=str):
+    kind, variable, pairs = parts(declaration)
+    prefix = ('values of ' if english else 'values ') + variable + ' ' if kind == 'values' else 'inputs ' if kind == 'inputs' else ''
+    shown = [(value_text(a), value_text(c)) for a, c in pairs]
+    body = prefix + (' and '.join(f'{a} with {c}' for a, c in shown) if english else ' '.join(f'({a} {c})' for a, c in shown))
+    return f'Symmetry {name}: swapping {body} changes nothing.' if english else f'symmetry {name}: swap {body};'
 
 
 def validate_declarations(model):
@@ -37,56 +80,78 @@ def validate_declarations(model):
         refuse("declarations", "declaration", "symmetries must be owned tuples")
     seen = set()
     variables = {v.name: (v.low, v.high, v.initial) for v in model.variables}
+    inputs = {i.name: (i.low, i.high) for i in model.inputs}
     kinds = [set(variables), set(model.states), set(model.events)]
     object_ids = {r.id for r in model.rules}
-    object_ids.update(n for collection in (model.invariants, model.requirements, model.fairness, model.properties)
-                      for n, _ in collection)
+    object_ids.update(n for collection in (model.invariants, model.requirements, model.fairness, model.properties) for n, _ in collection)
     object_ids.update(n for n, *_ in model.games)
     object_ids.update(n for n, _ in model.players)
     for item in items:
         if type(item) is not tuple or len(item) != 2 or type(item[0]) is not str:
-            refuse("declarations", "declaration", "expected (ID, pairs) tuples")
-        name, pairs = item
-        if (not re.fullmatch(b.NAME, name) or name in b.RESERVED or name in seen or name in object_ids
-                or type(pairs) is not tuple or not pairs):
-            refuse(name, "declaration", "distinct statement ID and nonempty owned pairs required")
+            refuse("declarations", "declaration", "expected (ID, owned declaration) tuples")
+        name, declaration = item
+        if not re.fullmatch(b.NAME, name) or name in b.RESERVED or name in seen or name in object_ids:
+            refuse(name, "declaration", "distinct statement ID required")
         seen.add(name)
-        if len(seen) > 4:
+        if len(seen) > MAX_GENERATORS:
             refuse(name, "finiteness", "at most four generators")
+        kind, variable, pairs = parts(declaration)
+        if type(pairs) is not tuple or not pairs:
+            refuse(name, "declaration", "nonempty owned pairs required")
+        if kind == 'values' and variable not in variables and variable not in inputs:
+            refuse(name, 'declaration', 'value map requires a declared variable or input')
         used = set()
         for pair in pairs:
-            if (type(pair) is not tuple or len(pair) != 2
-                    or any(type(x) is not str for x in pair)):
-                refuse(name, "declaration", "expected owned name pairs")
+            expected = int if kind == 'values' else str
+            if type(pair) is not tuple or len(pair) != 2 or any(type(x) is not expected for x in pair):
+                refuse(name, 'declaration', 'pairs must have owned values of the declared kind')
             a, c = pair
-            if a == c or used & set(pair) or not any(set(pair) <= kind for kind in kinds):
-                refuse(name, "declaration", "pairs must be disjoint declared names of the same kind")
-            if (any(sum(n in kind for kind in kinds) != 1 for n in pair)
-                    or set(pair) & (set(model.facts) | {i.name for i in model.inputs})):
-                refuse(name, "declaration", "swapped names have ambiguous declaration kinds")
-            if a in variables and variables[a] != variables[c]:
-                refuse(name, "declaration", "swapped variables need the same range and initial value")
-            if tuple(sorted(pair)) != pair:
-                refuse(name, "declaration", "pairs must be canonically sorted")
+            if a == c or used & set(pair) or tuple(sorted(pair)) != pair:
+                refuse(name, 'declaration', 'pairs must be disjoint, distinct and canonically sorted')
+            if kind == 'values':
+                low, high = (variables[variable] if variable in variables else inputs[variable])[:2]
+                if not (low <= a <= high and low <= c <= high):
+                    refuse(name, 'declaration', 'value swap outside the declared range')
+            elif kind == 'inputs':
+                if a not in inputs or c not in inputs or inputs[a] != inputs[c]:
+                    refuse(name, 'declaration', 'swapped inputs need the same declared range')
+            else:
+                if not any(set(pair) <= group for group in kinds):
+                    refuse(name, 'declaration', 'pairs must be disjoint declared names of the same kind')
+                if any(sum(n in group for group in kinds) != 1 for n in pair) or set(pair) & (set(model.facts) | set(inputs)):
+                    refuse(name, 'declaration', 'swapped names have ambiguous declaration kinds')
+                if a in variables and variables[a] != variables[c]:
+                    refuse(name, 'declaration', 'swapped variables need the same range and initial value')
             used.update(pair)
         if tuple(sorted(pairs)) != pairs:
-            refuse(name, "declaration", "pairs must be canonically sorted")
+            refuse(name, 'declaration', 'pairs must be canonically sorted')
     if tuple(sorted(items)) != items:
-        refuse("declarations", "declaration", "statements must be canonically sorted")
+        refuse('declarations', 'declaration', 'statements must be canonically sorted')
 
 
-def rename(pairs):
+def rename(declaration):
+    kind, variable, pairs = parts(declaration)
+    if kind == 'values':
+        return {(variable, a): c for pair in pairs for a, c in (pair, pair[::-1])}
     return {a: c for pair in pairs for a, c in (pair, pair[::-1])}
+
+
+def value_image(permutation, name, value):
+    return permutation.get((name, value), value)
+
+
+def mapped_values(permutation, values):
+    return {permutation.get(n, n): value_image(permutation, n, value) for n, value in values.items()}
 
 
 def configuration(model, permutation, state, values):
     return (permutation.get(state, state),
-            {permutation.get(n, n): value for n, value in values.items()})
+            mapped_values(permutation, values))
 
 
 def transformed_step(model, step, permutation):
     state, values = configuration(model, permutation, step.state, step.values)
-    result = model.outcome(state, values, permutation.get(step.event, step.event), dict(step.context))
+    result = model.outcome(state, values, permutation.get(step.event, step.event), mapped_values(permutation, step.context))
     return result
 
 
@@ -94,7 +159,7 @@ def _effect(model, rule, state, values, event, context, permutation):
     """Complete enabled-rule outcome, including the first arithmetic refusal."""
     if rule.target is None:
         return ["Reject", rule.reason, permutation.get(state, state),
-                sorted((permutation.get(n, n), v) for n, v in values.items())]
+                sorted(mapped_values(permutation, values).items())]
     probe = b._Step(state, values, event, context)
     post = dict(values)
     for update in rule.updates:
@@ -106,7 +171,7 @@ def _effect(model, rule, state, values, event, context, permutation):
             return ["trap", permutation.get(update.variable, update.variable), after]
         post[update.variable] = after
     return ["Accept", None, permutation.get(rule.target, rule.target),
-            sorted((permutation.get(n, n), v) for n, v in post.items())]
+            sorted(mapped_values(permutation, post).items())]
 
 
 def _observe(model, result, state, values, event, context, permutation):
@@ -120,7 +185,7 @@ def _observe(model, result, state, values, event, context, permutation):
     step = result[1]
     return "step", [(["Accept" if step.accepted else "Reject", step.reason,
                        permutation.get(step.post_state, step.post_state),
-                       sorted((permutation.get(n, n), v) for n, v in step.post_values.items())], step.rule)]
+                       sorted(mapped_values(permutation, step.post_values).items())], step.rule)]
 
 
 def _claims(model):
@@ -151,14 +216,15 @@ def check_automorphism(model, name, permutation):
     for state, values, event, context in model.inputs_domain():
         other_state, other_values = configuration(model, permutation, state, values)
         other_event = permutation.get(event, event)
+        other_context = mapped_values(permutation, context)
         left = _observe(model, model.outcome(state, values, event, context),
                         state, values, event, context, permutation)
-        right = _observe(model, model.outcome(other_state, other_values, other_event, context),
-                         other_state, other_values, other_event, context, {})
+        right = _observe(model, model.outcome(other_state, other_values, other_event, other_context),
+                         other_state, other_values, other_event, other_context, {})
         if left[0] != right[0] or [row[0] for row in left[1]] != [row[0] for row in right[1]]:
             refuse(name, "automorphism", f"outcome changes at {state}, {values}, {event}, {context}")
         key = (other_state, tuple(other_values[v.name] for v in model.variables),
-               other_event, tuple(sorted(context.items())))
+               other_event, tuple(sorted(other_context.items())))
         for effect, rule in left[1]:
             transported[rule].append((key, b.canonical(effect)))
         for effect, rule in right[1]:
@@ -197,8 +263,8 @@ def check_players(model, name, permutation):
     for player, states in model.players:
         if {permutation.get(state, state) for state in states} != set(states):
             refuse(name, "players", f"the states of player {player} are moved to another player")
-    # Only states, events and variables can move. Context names/values and the
-    # rule assigning the opponent every context choice are therefore unchanged.
+    # Fresh numeric inputs move bijectively within equal domains. All choices
+    # still belong to the opponent; Boolean facts and their ownership stay fixed.
 
 
 def check_obligations(model):

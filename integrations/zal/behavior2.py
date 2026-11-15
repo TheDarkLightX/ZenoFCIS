@@ -732,6 +732,7 @@ class Machine:
         return hashlib.sha256(canonical(self.data()).encode()).hexdigest()
 
     def render(self, english=False):
+        from symmetry2 import render_declaration
         version = profile_version(self.profile)
         if english:
             lines = [f"ZAL version {version}.", f"The machine is {self.name}.",
@@ -770,8 +771,7 @@ class Machine:
                     lines.append(f"Property {name}: {player} can force "
                                  f"({_bare(payload.render(True))}) {phrases[objective]}.")
             lines += [f"Unresolved {kind}: {text}." for kind, text in self.obligations]
-            lines += [f"Symmetry {name}: swapping " + " and ".join(f"{a} with {b}" for a, b in pairs)
-                      + " changes nothing." for name, pairs in self.symmetries]
+            lines += [render_declaration(name, declaration, True) for name, declaration in self.symmetries]
         else:
             lines = [f"zal {version};", f"machine {self.name};", f"states {', '.join(self.states)};",
                      f"events {', '.join(self.events)};", f"context {', '.join(self.facts) or 'none'};"]
@@ -801,8 +801,7 @@ class Machine:
                     lines.append(f"property {name}: {player} can force {objective} "
                                  f"({_bare(payload.render())});")
             lines += [f"unresolved {kind}: {text};" for kind, text in self.obligations]
-            lines += [f"symmetry {name}: swap " + " ".join(f"({a} {b})" for a, b in pairs) + ";"
-                      for name, pairs in self.symmetries]
+            lines += [render_declaration(name, declaration) for name, declaration in self.symmetries]
         return "\n".join(lines) + "\n"
 
     # Finite domains, in canonical order.
@@ -2630,9 +2629,9 @@ CONSTRUCTS = {
              "Property ID: NAME can force (FORMULA) to happen within K steps. | "
              "Property ID: NAME can force (Q1) and (Q2) to each happen infinitely often.",
              "Game properties check whether their player can force a state goal over every play under the declared objective and fairness assumptions."),
-    "symmetry": ("symmetry ID: swap (a b) (c d);",
+    "symmetry": ("symmetry ID: swap (a b) (c d); | symmetry ID: swap values VAR (0 1); | symmetry ID: swap inputs (x y);",
                  "Symmetry ID: swapping a with b and c with d changes nothing.",
-                 "A generator must preserve outcomes, claims, player ownership and the finite domain. "
+                 "Name, value and input generators must preserve outcomes, constant comparisons in claims, player ownership and the finite domain. "
                  "Checked orbits reduce reachable claims and games; an observed party must remain fixed."),
     "unresolved": ("unresolved KIND: TEXT;", "Unresolved KIND: TEXT.",
                    "This records an unsupported requirement. It remains visible and blocks factory lowering."),
