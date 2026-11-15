@@ -97,6 +97,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, epilog=exit_help + example_help("zal"), formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("word-kernel", help="Read, question, synthesize and replay source-bound u64 machine kernels")
+    import lift
+    lift.add_command(sub)
     import table_export
     table_export.add_command(sub)
     import problem_card
@@ -155,6 +157,8 @@ def main(argv=None):
             p.add_argument("--port", type=int, default=8765)
             p.add_argument("--workspace", type=Path, help="Use an existing terminal/MCP shared workspace")
     options = parser.parse_args(argv)
+    if options.command == "lift":
+        return lift.main(options)
     if options.command == "problem":
         return problem_card.main(options)
     if options.command == "table":
@@ -263,7 +267,11 @@ def main(argv=None):
             return write_game_export(model, options, source)
         elif options.command == "refine-check":
             from factory import refine_check
-            result, code = refine_check(model, options.contract, options.cli, options.max_checks)
+            sidecar = Path(str(options.source) + ".source-map.json")
+            if sidecar.exists():
+                result, code = lift.replay(model, options.contract, sidecar, options.cli, options.max_checks)
+            else:
+                result, code = refine_check(model, options.contract, options.cli, options.max_checks)
             print(json.dumps(result, indent=2))
             return code
         elif options.command == "qualify":

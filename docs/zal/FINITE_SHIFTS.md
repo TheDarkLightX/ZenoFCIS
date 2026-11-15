@@ -256,3 +256,23 @@ interpreter checks all generated decisions before comparison; equal domains,
 initial state, class, successor and reason are required. Same-profile outputs are
 unchanged. `run.py convert FIRST.zal --to-profile 2 --out NEW.zal` saves only an
 independently checked inclusion, using exclusive creation, and returns its card.
+
+## Checked contract readings
+
+`run.py lift CONTRACT --out NEW.zal --cli NATIVE --max-checks B --seconds T`
+generates a profile-2 scalar reading and a `.source-map.json` sidecar only after
+native refinement succeeds. `--syntax english` emits the paired English surface.
+`run.py refine-check NEW.zal CONTRACT --cli NATIVE` recognizes that sidecar and
+rechecks the source-layout adapter. Ordinary model refinement is unchanged.
+
+The adapter retains native root, field and variant identifiers, component budgets
+and laws. Ordered cases become disjoint ZAL rules; every supported law becomes an
+invariant or requirement. Native claims are listed as not lifted. The native
+judge checks regenerated cases against the source contract, including unreachable
+tuples, and the tool checks domain cardinalities and all lifted law observations.
+Channels, payload variants, noncontiguous variants, unsupported law scopes or
+updates, and law-invalid declared pre-states refuse by name. This is a checked
+reading of that supported subset, not a general native-to-ZAL compiler. Native
+timeouts and work exhaustion supply no positive result; the caller sets both
+allowances. Source and checker digests bind the reading. No cost, optimality,
+publication or execution permission is claimed.

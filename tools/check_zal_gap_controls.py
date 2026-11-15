@@ -13,6 +13,14 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('SP12', 'reading-drops-case', 'integrations/zal/lift.py',
+     "        lines.append(f'rule case_{index}: ready + tick [{effective}] -> {outcome};')",
+     "        if index != 3: lines.append(f'rule case_{index}: ready + tick [{effective}] -> {outcome};')",
+     'test_lift.LiftTests.test_T1_native_refines_and_dropped_case_is_counterexample'),
+    ('SP12', 'reading-omits-invalid-state-check', 'integrations/zal/lift.py',
+     'need(all(B.holds(f, probe) for _, f in model.invariants),', 'need(True,',
+     'test_lift.LiftTests.test_law_invalid_unreachable_tuple_is_not_omitted'),
+
     ('SP9', 'conversion-drops-rule', 'integrations/zal/behavior2.py',
      'replacements.get(line, line) for line in lines', "replacements.get(line, line) for line in lines if not line.startswith('rule approve_order:')",
      'test_convert.ConvertTests.test_T1_missing_rule_has_a_concrete_witness'),
