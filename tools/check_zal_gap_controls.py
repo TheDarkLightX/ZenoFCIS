@@ -13,6 +13,9 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('A2-10', 'signed-root-C1-not-checked', 'integrations/zal/shift_check.py',
+     "if 'C1' in required and canonical(decoded) not in p:", "if False:",
+     'test_shift_review.GeminiExampleReview.test_signed_root_proposal_and_sign_forgetting_countercontrol'),
     ('A2-09', 'cache-never-reused', 'integrations/zal/shift_check.py',
      "if cache is not None and key in cache:", "if False:",
      'test_shift_review.FrictionReview.test_tables_cached_only_within_verified_invocation'),

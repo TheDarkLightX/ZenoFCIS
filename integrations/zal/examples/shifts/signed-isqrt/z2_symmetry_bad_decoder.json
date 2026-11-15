@@ -1,0 +1,66 @@
+{
+  "schema": "zal/shift-card/1",
+  "source": {
+    "kind": "problem-card",
+    "path": "signed_isqrt_source.json",
+    "sha256": "c984cddbc38b29298e893c16b8869eb850b598c9e9447185fb2c4e10bce48d7d"
+  },
+  "target": {
+    "kind": "problem-card",
+    "path": "unsigned_isqrt_target.json",
+    "sha256": "246e21eada8fb5302107cd86c6fdda8ca328ced305b8c70c7e7cd5eb2e07a8c5"
+  },
+  "encoder": {
+    "schema": "zal/finite-expression/1",
+    "expression": [
+      "if",
+      [
+        "lt",
+        [
+          "var",
+          "x"
+        ],
+        [
+          "const",
+          0
+        ]
+      ],
+      [
+        "sub",
+        [
+          "const",
+          0
+        ],
+        [
+          "var",
+          "x"
+        ]
+      ],
+      [
+        "var",
+        "x"
+      ]
+    ]
+  },
+  "decoder": {
+    "interface": "g: D x Y' -> Y",
+    "program": {
+      "schema": "zal/finite-expression/1",
+      "expression": [
+        "var",
+        "z"
+      ]
+    }
+  },
+  "required": [
+    "C1",
+    "nonvacuity",
+    "C2"
+  ],
+  "strength": "exact",
+  "semantic_bound": {
+    "steps": 7,
+    "reason": "z2_symmetry_bad_decoder: measured maximum 7 visits over source inputs and target answer universe; tools/measure_shift_examples.py, Linux x86_64, 2026-11-15"
+  },
+  "id": "z2-symmetry-bad-decoder"
+}

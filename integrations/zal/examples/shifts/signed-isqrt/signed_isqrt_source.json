@@ -1,0 +1,151 @@
+{
+  "schema": "zal/problem-card/1",
+  "id": "signed-isqrt-30",
+  "types": {
+    "SignedInput": "int -30..=30",
+    "SignedRoot": "int -30..=30"
+  },
+  "instance_type": "SignedInput",
+  "answer_type": "SignedRoot",
+  "predicate": {
+    "schema": "zal/finite-expression/1",
+    "expression": [
+      "let",
+      "ax",
+      [
+        "if",
+        [
+          "lt",
+          [
+            "var",
+            "x"
+          ],
+          [
+            "const",
+            0
+          ]
+        ],
+        [
+          "sub",
+          [
+            "const",
+            0
+          ],
+          [
+            "var",
+            "x"
+          ]
+        ],
+        [
+          "var",
+          "x"
+        ]
+      ],
+      [
+        "let",
+        "ay",
+        [
+          "if",
+          [
+            "lt",
+            [
+              "var",
+              "x"
+            ],
+            [
+              "const",
+              0
+            ]
+          ],
+          [
+            "sub",
+            [
+              "const",
+              0
+            ],
+            [
+              "var",
+              "y"
+            ]
+          ],
+          [
+            "var",
+            "y"
+          ]
+        ],
+        [
+          "and",
+          [
+            "le",
+            [
+              "const",
+              0
+            ],
+            [
+              "var",
+              "ay"
+            ]
+          ],
+          [
+            "and",
+            [
+              "le",
+              [
+                "mul",
+                [
+                  "var",
+                  "ay"
+                ],
+                [
+                  "var",
+                  "ay"
+                ]
+              ],
+              [
+                "var",
+                "ax"
+              ]
+            ],
+            [
+              "lt",
+              [
+                "var",
+                "ax"
+              ],
+              [
+                "mul",
+                [
+                  "add",
+                  [
+                    "var",
+                    "ay"
+                  ],
+                  [
+                    "const",
+                    1
+                  ]
+                ],
+                [
+                  "add",
+                  [
+                    "var",
+                    "ay"
+                  ],
+                  [
+                    "const",
+                    1
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  "semantic_bound": {
+    "steps": 35,
+    "reason": "signed-isqrt-30: measured maximum 35 expression/graph visits over all 61 instances x 61 answers; 2026-11-15, Python on Linux x86_64; tools/measure_shift_examples.py"
+  },
+  "assumptions": []
+}

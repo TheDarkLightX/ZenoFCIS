@@ -15,7 +15,7 @@ Finite verdicts are finite checked on the declared domain. No owner acceptance.
 | 7 | DONE | 22 bound records; 65 affected checks; A2-07 graph cap control caught/restored. |
 | 8 | DONE | 95 affected tests; A2-08 partial-sum overflow defect caught/restored. |
 | 9 | DONE | 72 affected checks; A2-09 cache omission caught/restored; measured 89.45%/86.87% work reductions. |
-| 10 | NOT STARTED | |
+| 10 | DONE | Gemini sign-symmetry cards; 73 affected checks; A2-10 C1 omission caught/restored. |
 | 11 | NOT STARTED | |
 | 12 | NOT STARTED | |
 | 13 | NOT STARTED | |
@@ -180,3 +180,16 @@ Logs item09-*-cache-{before,after}.json retain the measured fields. The 88%
 prediction holds for signed-isqrt, not Euler4. Timings are observations of these
 runs only, with no uncertainty or general speed claim. All verdicts are Found,
 finite checked on the declared domain; no optimum is claimed.
+
+## Item 10: Gemini's sign symmetry
+
+Added signed-isqrt/ witness-search source, unsigned target, exact/nonvacuous
+sign-restoring shift, sign-forgetting control and two-candidate list. README
+credits them "proposed by Gemini in review". All 61 source inputs reconstruct the
+independent Python integer square root with the original sign. Bad decoding is
+Refuted at x=-30,z=5,decoded=5 for C1; the list retains sign-restoring-decoder and
+records the exclusion. Measured source/target predicate maxima are 35 and 15;
+map maximum is seven visits. The measurement tool accepts a directory and covers
+all source inputs x target answer values for nontrivial maps. Existing examples
+retain their bytes. 73 affected checks pass. A2-10 omits C1 membership checking;
+the bad-decoder assertion fails, then exact production restoration passes.

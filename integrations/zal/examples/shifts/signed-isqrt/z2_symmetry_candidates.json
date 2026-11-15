@@ -1,0 +1,16 @@
+{
+  "schema": "zal/shift-candidates/1",
+  "candidates": [
+    {
+      "id": "naive-projection-decoder",
+      "path": "z2_symmetry_bad_decoder.json",
+      "budget_work": 150000
+    },
+    {
+      "id": "sign-restoring-decoder",
+      "path": "z2_symmetry_shift.json",
+      "budget_work": 150000
+    }
+  ],
+  "id": "z2-symmetry-candidates"
+}

@@ -1,0 +1,71 @@
+{
+  "schema": "zal/problem-card/1",
+  "id": "unsigned-isqrt-30",
+  "types": {
+    "UnsignedInput": "int 0..=30",
+    "UnsignedRoot": "int 0..=5"
+  },
+  "instance_type": "UnsignedInput",
+  "answer_type": "UnsignedRoot",
+  "predicate": {
+    "schema": "zal/finite-expression/1",
+    "expression": [
+      "and",
+      [
+        "le",
+        [
+          "mul",
+          [
+            "var",
+            "y"
+          ],
+          [
+            "var",
+            "y"
+          ]
+        ],
+        [
+          "var",
+          "x"
+        ]
+      ],
+      [
+        "lt",
+        [
+          "var",
+          "x"
+        ],
+        [
+          "mul",
+          [
+            "add",
+            [
+              "var",
+              "y"
+            ],
+            [
+              "const",
+              1
+            ]
+          ],
+          [
+            "add",
+            [
+              "var",
+              "y"
+            ],
+            [
+              "const",
+              1
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  "semantic_bound": {
+    "steps": 15,
+    "reason": "unsigned-isqrt-30: measured maximum 15 expression/graph visits over all 31 instances x 6 answers; 2026-11-15, Python on Linux x86_64; tools/measure_shift_examples.py"
+  },
+  "assumptions": []
+}

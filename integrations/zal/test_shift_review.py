@@ -456,3 +456,26 @@ class FrictionReview(unittest.TestCase):
                 self.assertEqual(counted.call_count,2)
                 judge.candidates(path,budget_work=BUDGET)
                 self.assertEqual(counted.call_count,4)
+
+
+class GeminiExampleReview(unittest.TestCase):
+    def test_signed_root_proposal_and_sign_forgetting_countercontrol(self):
+        folder=FIXTURES/'signed-isqrt'
+        good=judge.check_path(folder/'z2_symmetry_shift.json',budget_work=BUDGET)
+        self.assertEqual(good['status'],'Found')
+        self.assertTrue(good['evidence_card']['shift_obligations']['total_transfer'])
+        self.assertEqual(good['evidence_card']['evidence']['coverage']['visited_inputs'],61)
+        for row in good['rows']:
+            self.assertEqual(row['encoded'],abs(row['input']))
+            import math
+            expected=(-1 if row['input']<0 else 1)*math.isqrt(abs(row['input']))
+            self.assertEqual(row['source_answers'],[expected])
+            self.assertEqual(len(row['target_answers']),1)
+            self.assertEqual(row['decodings'][0]['decoded'],row['source_answers'][0])
+        bad=judge.check_path(folder/'z2_symmetry_bad_decoder.json',budget_work=BUDGET)
+        self.assertEqual(bad['status'],'Refuted')
+        self.assertEqual(bad['failures'][0],{'obligation':'C1','input':-30,'target_answer':5,'decoded':5,'reason':'decoded-answer-not-in-source'})
+        result=judge.candidates(folder/'z2_symmetry_candidates.json',budget_work=BUDGET)
+        self.assertEqual(result['status'],'Found')
+        self.assertEqual(result['selected_candidate'],'sign-restoring-decoder')
+        self.assertEqual(len(result['evidence_card']['evidence']['exclusions']),1)

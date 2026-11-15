@@ -22,14 +22,17 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--budget-work',type=int,required=True)
     parser.add_argument('--write',action='store_true')
+    parser.add_argument('--directory',type=Path,help='only measure this fixture directory')
     parser.add_argument('--out',type=Path,required=True)
     args=parser.parse_args()
     work=P.Work(args.budget_work)
     examples=ROOT/'integrations/zal/examples'
     files=sorted(examples.rglob('*.json'))
     originals={p:sha(p.read_bytes()) for p in files}
+    scope=args.directory.absolute() if args.directory is not None else examples/'shifts'
+    if not scope.is_dir():parser.error('fixture directory required')
     records=[]
-    for path in sorted((examples/'shifts').rglob('*.json')):
+    for path in sorted(scope.rglob('*.json')):
         document=read_json(path)
         if document.get('schema')!='zal/problem-card/1':continue
         admitted=problem_card.admit(document)
@@ -50,11 +53,20 @@ def main():
             raise ValueError('stale measured bound: '+str(path))
     # Ordinary shift fixture encoders and decoders are identity programs. T3 and
     # review controls deliberately use smaller/faulting bounds and retain them.
-    for path in sorted((examples/'shifts').rglob('*.json')):
+    for path in sorted(scope.rglob('*.json')):
         document=read_json(path)
         if document.get('schema')!='zal/shift-card/1' or path.stem in {'T3', 'c2_broken_decoder'}:continue
-        programs=[(document['encoder'],{'x':0})]
-        if 'decoder' in document:programs.append((document['decoder']['program'],{'x':0,'z':0}))
+        try:
+            source=problem_card.admit(read_json(path.parent/document['source']['path']))
+            target=problem_card.admit(read_json(path.parent/document['target']['path']))
+            environments=[{'x':json.loads(x)} for x in source.inputs]
+            decodings=[{'x':json.loads(x),'z':json.loads(z)} for x in source.inputs for z in target.universe]
+        except (ValueError,OSError):
+            # Negative admission controls have no interpretable domains. Their
+            # maps are single variable lookups or closed faulting expressions.
+            environments=[{'x':0}];decodings=[{'x':0,'z':0}]
+        programs=[(document['encoder'],env) for env in environments]
+        if 'decoder' in document:programs.extend((document['decoder']['program'],env) for env in decodings)
         maximum=0;faults=[]
         for p,env in programs:
             start=work.used
@@ -64,7 +76,7 @@ def main():
                 used=work.used-start;faults.append(str(error))
             maximum=max(maximum,used)
         reason=(f'{path.stem}: measured {maximum} visits to ' + ', '.join(faults) + '; intentional negative control'
-                if faults else f'{path.stem}: maximum {maximum} visit; every declared map is a single variable lookup')
+                if faults else f'{path.stem}: measured maximum {maximum} visits over source inputs and target answer universe; tools/measure_shift_examples.py, Linux x86_64, 2026-11-15')
         records.append({'path':str(path.relative_to(ROOT)),'maximum':maximum,'faults':faults})
         if args.write:
             document['semantic_bound']={'steps':maximum,'reason':reason}
