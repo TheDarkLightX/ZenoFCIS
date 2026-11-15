@@ -99,6 +99,8 @@ def main(argv=None):
     sub.add_parser("word-kernel", help="Read, question, synthesize and replay source-bound u64 machine kernels")
     import table_export
     table_export.add_command(sub)
+    import problem_card
+    problem_card.add_command(sub)
     import finite_routes
     finite_routes.add_commands(sub)
     import shift_check
@@ -148,6 +150,8 @@ def main(argv=None):
             p.add_argument("--port", type=int, default=8765)
             p.add_argument("--workspace", type=Path, help="Use an existing terminal/MCP shared workspace")
     options = parser.parse_args(argv)
+    if options.command == "problem":
+        return problem_card.main(options)
     if options.command == "table":
         return table_export.main(options)
     if options.command in {"relation", "lens", "finite-library"}:

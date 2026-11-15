@@ -140,6 +140,10 @@ TOOLS += [{"name": "zal_shift_check", "description": "Enumerate the pinned probl
                                  ["card_path", "budget_work"])}]
 
 
+TOOLS += [{"name": "zal_problem_check", "description": "Interpret every declared instance/answer pair and check pointwise realizability; no owner acceptance.",
+           "inputSchema": schema({"card_path": STRING, "budget_work": {"type": "integer", "minimum": 0}}, ["card_path", "budget_work"])}]
+
+
 def validate(value, specification, path="arguments"):
     """Enforce the small published tool-schema vocabulary before any action."""
     kind = specification["type"]
@@ -213,6 +217,9 @@ class Bridge:
             from finite_routes import dispatch
             return dispatch(name, arguments)
         validate(arguments, tool["inputSchema"])
+        if name == "zal_problem_check":
+            from problem_card import check_path
+            return check_path(arguments["card_path"], budget_work=arguments["budget_work"])
         if name == "zal_shift_check":
             from shift_check import check_path
             return check_path(arguments["card_path"], budget_work=arguments["budget_work"])

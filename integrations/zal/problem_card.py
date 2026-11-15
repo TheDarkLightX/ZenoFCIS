@@ -102,13 +102,18 @@ def assessment(document, *, budget_work):
     except BudgetStop:
         return {'status': 'Unknown', 'work': work.used, 'authority': 'none',
                 'evidence_card': problem_evidence(problem, None, 'Unknown', work.used)}
+    return assessed_relation(problem, relation, work.used)
+
+
+def assessed_relation(problem, relation, work_used):
     empty = [json.loads(x) for x, row in zip(relation.inputs, relation.answers) if not row]
-    status = 'Refuted' if relation.faults else 'Found'
+    status = 'Refuted' if relation.faults or empty else 'Found'
     return {'schema': 'zal/problem-check/1', 'status': status, 'authority': 'none',
             'instances': len(relation.inputs), 'answer_universe': len(relation.universe),
-            'pointwise_realizable': not empty and not relation.faults, 'no_answer': empty,
-            'faults': [json.loads(f) for f in relation.faults], 'work': work.used,
-            'evidence_card': problem_evidence(problem, relation, status, work.used)}
+            'interpretation_defined': not relation.faults, 'pointwise_realizable': not empty and not relation.faults,
+            'no_answer': empty, 'no_answer_count': len(empty),
+            'faults': [json.loads(f) for f in relation.faults], 'work': work_used,
+            'evidence_card': problem_evidence(problem, relation, status, work_used)}
 
 
 def problem_evidence(problem, relation, status, work):
@@ -116,11 +121,116 @@ def problem_evidence(problem, relation, status, work):
     return card(problem={'id': document['id'], 'version_sha256': digest(document),
                          'statement': {'kind': 'problem-card', 'sha256': digest(document)},
                          'domains': {'instances': len(problem.inputs), 'answers': len(problem.universe)},
-                         'assumptions': document['assumptions'], 'semantics_version': PROFILE},
+                         'assumptions': document['assumptions'], 'semantics_version': identity()},
                 candidate=document, answer=status,
                 semantics={'semantic_bound': document['semantic_bound'], 'timeout_means': 'unknown',
                            'fault_means': 'invalid predicate on the named pair', 'undefined_means': 'invalid predicate'},
                 unresolved=['enumeration'] if status == 'Unknown' else [],
                 evidence={'coverage': {'pairs': len(problem.inputs) * len(problem.universe) if relation else None,
                                        'work': work},
-                          'witnesses': [json.loads(f) for f in relation.faults] if relation else []})
+                          'witnesses': ([json.loads(f) for f in relation.faults] +
+                                        [{'input': json.loads(x), 'reason': 'no-answer'} for x, row in zip(relation.inputs, relation.answers) if not row]) if relation else []})
+
+
+# The source identity is independent of the shift adapter, avoiding a circular
+# claim that a problem statement gets its meaning from a proposed reduction.
+from pathlib import Path
+import finite_program as _program
+import finite_evidence as _evidence
+from finite_evidence import read_bytes, read_json, sha
+_FILES = (Path(__file__), Path(_program.__file__), Path(_evidence.__file__), Path(adt.__file__))
+_LOADED = {p.name: sha(read_bytes(p)) for p in _FILES}
+
+
+def identity():
+    from workflow import checker_identity
+    need({p.name: sha(read_bytes(p)) for p in _FILES} == _LOADED, 'problem interpreter source changed; restart before checking')
+    return digest({'sources': _LOADED, 'environment': checker_identity()})
+
+
+def generate(path, *, budget_work, with_evidence=False):
+    """Full relation, with tagged no-answer and fault observations for transport.
+
+A no-answer observation is never a mathematical answer. Shift checking uses
+interpret() directly, preserving the empty set instead of this transport tag.
+"""
+    from zal_notation.reasoning import validate_table
+    path = Path(path).resolve()
+    raw = read_bytes(path)
+    problem = admit(read_json(path))
+    work = Work(budget_work)
+    from finite_program import BudgetStop
+    try:
+        relation = interpret(problem, work)
+    except BudgetStop as error:
+        error.problem, error.work_used = problem, work.used
+        raise
+    outputs, indices, rows = [], {}, []
+    for x, answers in zip(relation.inputs, relation.answers):
+        observations = [{'kind': 'answer', 'value': json.loads(y)} for y in answers]
+        observations += [{'kind': 'fault', 'value': json.loads(f)} for f in relation.faults if canonical(json.loads(f)['input']) == x]
+        if not observations: observations = [{'kind': 'no-answer'}]
+        row = []
+        for output in observations:
+            key = canonical(output)
+            if key not in indices:
+                indices[key] = len(outputs)
+                outputs.append(output)
+            row.append(indices[key])
+        rows.append(row)
+    inputs = [json.loads(x) for x in relation.inputs]
+    table = {'schema': 'zal.finite-table/1', 'id': 'generated-problem', 'version': 1,
+             'inputs': inputs, 'outputs': outputs, 'rows': rows,
+             'origin': {'generator': 'zal.problem-table/1', 'source': {'kind': 'problem-card', 'path': str(path)},
+                        'source_sha256': sha(raw), 'checker_identity': identity(), 'profile': PROFILE,
+                        'domain_digest': digest(inputs), 'row_count': len(inputs),
+                        'answer_universe_digest': digest([json.loads(y) for y in relation.universe]),
+                        'verification_work': work.used,
+                        'scope': 'complete declared D x Y; tagged no-answer/fault observations are not valid answers'}}
+    validate_table(table)
+    need(read_bytes(path) == raw, 'problem source changed during interpretation')
+    if with_evidence:
+        result = assessed_relation(problem, relation, work.used)
+        result['source_sha256'] = sha(raw)
+        return table, result
+    return table
+
+
+def check_path(path, *, budget_work):
+    raw = read_bytes(path)
+    result = assessment(read_json(path), budget_work=budget_work)
+    need(read_bytes(path) == raw, 'problem source changed during interpretation')
+    result['source_sha256'] = sha(raw)
+    return result
+
+
+def add_command(sub):
+    commands = sub.add_parser('problem', help='Interpret a finite problem statement, including its entire answer universe').add_subparsers(dest='action', required=True)
+    for action in ('check', 'table'):
+        p = commands.add_parser(action)
+        p.add_argument('source', type=Path)
+        p.add_argument('--budget-work', type=int, required=True)
+        p.add_argument('--out', type=Path, required=action == 'table')
+
+
+def main(options):
+    import sys
+    from finite_program import BudgetStop
+    from finite_evidence import write_json
+    try:
+        if options.action == 'check':
+            result = check_path(options.source, budget_work=options.budget_work)
+            if options.out: write_json(options.out, result)
+        else:
+            table, result = generate(options.source, budget_work=options.budget_work, with_evidence=True)
+            write_json(options.out, table)
+            result['table'] = str(options.out)
+        print(json.dumps(result))
+        return {'Found': 0, 'Refuted': 1, 'Unknown': 2}[result['status']]
+    except BudgetStop as error:
+        print(json.dumps({'status': 'Unknown', 'reason': 'verification-budget-exhausted', 'authority': 'none',
+                          'evidence_card': problem_evidence(error.problem, None, 'Unknown', error.work_used)}))
+        return 2
+    except (ValueError, OSError, UnicodeError) as error:
+        print(json.dumps({'status': 'refused', 'reason': str(error), 'authority': 'none'}), file=sys.stderr)
+        return 2

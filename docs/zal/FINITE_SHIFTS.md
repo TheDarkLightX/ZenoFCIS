@@ -151,3 +151,30 @@ file so commands can be chained directly. MCP has matching read-only
 `zal_finite_fit|distinguish|projection|meet|product` tools. They accept JSON values
 instead of file arguments. Their scope is the existing finite API scope; no
 acceptance or optimality is implied.
+
+### Finite problem commands (SP15)
+
+`run.py problem check CARD.json --budget-work B` checks every declared D × Y
+pair, reports predicate faults and all inputs with no answer, and checks
+pointwise realizability. Found here means every input has an answer and the
+predicate is defined on every pair. A well-formed relation can still have no
+answer on an input: that is Refuted for pointwise realizability, with
+`interpretation_defined: true`. A verification stop is Unknown.
+
+`run.py problem table CARD.json --budget-work B --out TABLE.json` emits the
+same complete relation with generator, source, domain, answer-universe and
+interpreter digests. Answers are tagged `{"kind":"answer","value":Y}`.
+A row with no answer uses `{"kind":"no-answer"}`; predicate faults are tagged
+separately. Those tags make empty/faulty relations transportable through the
+existing nonempty-row table format. They are never valid mathematical answers:
+SP1 interprets the original problem directly and retains its empty sets.
+Provenance checking regenerates this table, including all answers and tags.
+The command can produce a diagnostic table while exiting 1 for a nonrealizable
+problem. Unknown never emits a partial table.
+
+MCP `zal_problem_check` takes `card_path` and `budget_work`. The problem
+statement is the version-pinned test; these tools do not grant owner agreement
+to a proposed statement. This lane's predicate evaluator is explicitly
+`zal/finite-expression/1`; native `.zcve` and arbitrary ladder theories require
+their own semantic adapters and are refused. The finite types support records,
+variants and bounded lists, with a cardinality check before enumeration.

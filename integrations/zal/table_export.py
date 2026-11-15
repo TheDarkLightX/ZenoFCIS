@@ -113,6 +113,18 @@ def _export(directory, source, syntax):
 def require_provenance(table):
     reasoning.validate_table(table)
     origin = table.get('origin')
+    if type(origin) is dict and origin.get('generator') == 'zal.problem-table/1':
+        from problem_card import generate as problem_table
+        from finite_program import BudgetStop
+        source = origin.get('source')
+        keys(source, {'kind', 'path'}, where='problem table source')
+        need(source['kind'] == 'problem-card', 'unsupported problem table source')
+        try:
+            fresh = problem_table(source['path'], budget_work=origin.get('verification_work'))
+        except BudgetStop as error:
+            raise ValueError('problem provenance replay budget exhausted') from error
+        need(canonical(fresh) == canonical(table), 'problem table provenance mismatch')
+        return
     need(type(origin) is dict and origin.get('generator') == GENERATOR, 'tool-made table provenance required')
     source = origin.get('source')
     keys(source, {'kind', 'path', 'syntax'}, {'model_source'}, 'table source')

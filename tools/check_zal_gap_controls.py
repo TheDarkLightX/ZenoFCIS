@@ -13,6 +13,12 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = [
+    ('SP15', 'problem-omits-answer', 'integrations/zal/problem_card.py',
+     '                if result:\n', '                if result and y != problem.universe[-1]:\n',
+     'test_problem_card.ProblemTests.test_T1_complete_answer_universe_and_forged_table_refusal'),
+    ('SP15', 'empty-instance-reported-realizable', 'integrations/zal/problem_card.py',
+     "'pointwise_realizable': not empty and not relation.faults", "'pointwise_realizable': not relation.faults",
+     'test_problem_card.ProblemTests.test_T2_no_answer_is_flagged_and_never_encoded_as_an_answer'),
     ('NM3', 'reopen-trigger-disabled', 'integrations/zal/negative_memory.py',
      "if trigger['kind'] == event['kind'] and all", "if False and all",
      'test_negative_memory.ReopenTests.test_N4_accepted_owner_answer_reopens_and_retry_is_judged'),
