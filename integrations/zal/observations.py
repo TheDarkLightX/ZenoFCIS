@@ -19,7 +19,7 @@ ROOT = HERE.parents[1]
 SCHEMA = "zal/observation-bundle/1"
 MAX_RESULT = LEGACY.max_artifact_bytes
 SOURCES = tuple("integrations/zal/" + name for name in (
-    "observations.py", "observation_game.py", "relational_observation.py",
+    "observations.py", "observation_game.py", "observation_symmetry.py", "relational_observation.py",
     "behavior.py", "behavior2.py", "diagnostics.py", "symmetry2.py", "finite_resources.py")) + tuple(
     "tools/trace_game/" + name for name in ("knowledge.py", "arena_spec.py", "arena_check.py", "game_spec.py", "resource_policy.py"))
 
@@ -91,7 +91,10 @@ def prepare(mode, model_bytes, profile_bytes, *, resource_policy=None):
         if value.get('schema') == observation_game.SCHEMA_2:
             need(type(resource_policy) is ResourcePolicy and value['resource_policy'] == resource_policy.wire(),
                  'explicit expected observation resource policy required')
-        model = behavior.parse(model_bytes.decode("utf-8"), parser_policy=parser_policy(resource_policy))
+        source = model_bytes.decode("utf-8")
+        first = next((line.strip() for line in source.splitlines() if line.strip() and not line.lstrip().startswith('#')), '')
+        module = behavior2 if first in {'zal 2;', 'zal 3;'} else behavior
+        model = module.parse(source, parser_policy=parser_policy(resource_policy))
         return model, observation_game.parse_profile(value, model)
     need(mode == "relational", "observation mode")
     model = behavior2.parse(model_bytes.decode("utf-8"))

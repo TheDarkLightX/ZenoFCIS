@@ -9,6 +9,7 @@ from pathlib import Path
 import sys
 
 from behavior import Model, Refusal, canonical
+import behavior2
 
 TRACE_TOOLS = Path(__file__).resolve().parents[2] / "tools" / "trace_game"
 if str(TRACE_TOOLS) not in sys.path:
@@ -73,8 +74,11 @@ class Profile:
 
 
 def parse_profile(value, model):
-    need(type(model) is Model and not model.facts and not model.obligations,
-         "observation games require context-free zal/finite-fsm/1 without unresolved obligations")
+    need(type(model) in {Model, behavior2.Machine} and not model.facts and not model.obligations,
+         "observation games require context-free finite machines without unresolved obligations")
+    if type(model) is behavior2.Machine:
+        need(not (model.variables or model.inputs or model.requirements or model.fairness or model.properties or model.players or model.games),
+             "observation games: profile-2 state views require no variables, inputs or additional temporal/game claims")
     fields = {"schema", "model_revision", "observation", "bad_states", "states", "costs",
               "max_cost", "service_states", "response_bound"}
     need(type(value) is dict, 'observation profile object')
@@ -126,9 +130,13 @@ def parse_profile(value, model):
         need(type(row["units"]) is int and 0 <= row["units"] <= limits.max_cost, "cost units outside profile allowance")
         charged.append((row["event"], row["units"]))
     need({e for e, _ in charged} == set(model.events), "duplicate or missing event cost")
-    return Profile(model.revision, value["observation"], bad,
+    result = Profile(model.revision, value["observation"], bad,
                    tuple(sorted(views, key=lambda s: s.state)), tuple(sorted(charged)),
                    cost_bound, service, bound, policy)
+    if getattr(model, "symmetries", ()):
+        from observation_symmetry import profile_obligations
+        profile_obligations(model, result)
+    return result
 
 
 def _limits(max_states, max_edges, max_work):
@@ -169,14 +177,21 @@ observations. Cost and response monitors add no secret controller inputs.
         if work > max_work:
             raise Limit("observation compilation work bound")
 
+    if getattr(model, "symmetries", ()):
+        import symmetry2
+        # Charge the complete state/event domain for each declared generator.
+        charge(len(model.states) * len(model.events) * len(model.symmetries))
+        symmetry2.check_obligations(model)
     # Check the complete source relation, including excluded protocol events.
     decisions = {}
     for state in model.states:
         for event in model.events:
             charge()
-            decisions[state, event] = model.decide(state, event, {})
+            decisions[state, event] = (model.decide(state, {}, event, {}) if type(model) is behavior2.Machine
+                                       else model.decide(state, event, {}))
     invariant_bad = {s for s in model.states
-                     if any(not f.value(s, {}) for _, f in model.invariants)}
+                     if any(not (behavior2.holds(f, behavior2._Step(s, {}, None, {})) if type(model) is behavior2.Machine
+                                 else f.value(s, {})) for _, f in model.invariants)}
     keys, index, nodes, metadata, transitions = [], {}, [], [], []
     marks = []
     edge_count = 0
@@ -304,11 +319,17 @@ def _check(model, profile, *, max_states, max_edges, max_work, seconds):
         # Compile and solve share the work allowance; the checker has its own
         # independently charged checker allowance from the same caller policy.
         compiled = compile_game(model, profile, max_states=max_states, max_edges=max_edges, max_work=max_work)
-        packet = solve(compiled["arena"], Budget(max_states, max_edges, max_work-compiled["work"], seconds))
+        budget = Budget(max_states, max_edges, max_work-compiled["work"], seconds)
+        if getattr(model, "symmetries", ()):
+            from observation_symmetry import solve as orbit_solve
+            packet, symmetry = orbit_solve(model, compiled, budget)
+        else:
+            packet, symmetry = solve(compiled["arena"], budget), None
         if packet.get("status") == "UNKNOWN":
             result.update(status="UNKNOWN", stop=packet["stop"], work=compiled["work"]+packet["work"])
             return result
         verdict = check_certificate(packet, compiled["arena"], policy=profile.policy)
+        if symmetry is not None: result["symmetry"] = symmetry
         result.update(status="CHECKED" if not verdict["losing_concrete_roots"] else "UNREALIZABLE",
                       packet=packet, verdict=verdict,
                       compilation={**compiled, "arena": compiled["arena"].wire()},
@@ -340,14 +361,19 @@ Neither work units nor the solver deadline measure native runtime resources.
          "observation result limits")
     selected_limits(profile, **limits)
     header = _header(model, profile, limits)
-    need(set(result) == set(header) | {"status", "packet", "verdict", "compilation", "adequacy"}
+    need(set(result) == set(header) | {"status", "packet", "verdict", "compilation", "adequacy"} | ({"symmetry"} if getattr(model, "symmetries", ()) else set())
          and all(canonical(result[k]) == canonical(v) for k, v in header.items()), "observation result scope mismatch")
     compiled = compile_game(model, profile, **limits)
     need(canonical(result.get("compilation")) == canonical({**compiled, "arena": compiled["arena"].wire()}),
          "observation adapter mismatch")
     budget = Budget(limits["max_states"], limits["max_edges"], limits["max_work"]-compiled["work"],
                     LEGACY.solver_seconds if profile.policy is None else profile.policy.solver_seconds)
-    replay = solve(compiled["arena"], budget)
+    if getattr(model, "symmetries", ()):
+        from observation_symmetry import solve as orbit_solve
+        replay, symmetry = orbit_solve(model, compiled, budget)
+        need(canonical(result.get("symmetry")) == canonical(symmetry), "observation symmetry evidence mismatch")
+    else:
+        replay = solve(compiled["arena"], budget)
     need(replay.get("status") != "UNKNOWN", "observation search allowance cannot reproduce completion")
     verdict = check_certificate(result["packet"], compiled["arena"], policy=profile.policy)
     expected = "CHECKED" if not verdict["losing_concrete_roots"] else "UNREALIZABLE"

@@ -329,3 +329,24 @@ MCP `zal_propose` uses the same kinds and accepts only proposals. There is no
 accept or owner-answer tool. These local files and gestures coordinate cooperating
 clients; they do not authenticate a person against a process that can replace both
 the workspace and its history, and confer no execution/publication authority.
+
+## Observation-game symmetry
+
+`observations.py game MODEL PROFILE --out NEW_DIR` admits context-free profile-2
+machines with state/event symmetry declarations. The existing observation profile
+assigns owners and labels to control states, so variables, fresh inputs and extra
+temporal/game claims need a richer observation interface and are refused here.
+
+In addition to model automorphisms, the tool checks owners, permitted events,
+observation-label bijections, equal costs, and preservation of bad/service sets.
+Monitor counters are preserved. With partial observation it constructs the full
+history-belief graph, then solves the safety fixed point on symmetry orbits.
+It lifts winning regions, strategies and losing ranks to the full graph. The
+independent arena checker checks that complete certificate against the full arena;
+replay regenerates the orbit evidence as well. Existing profile-1 outputs are
+unchanged apart from the intentionally refreshed source identity.
+
+The delivery worlds swap is refused when retry costs 2 and stop costs 1. Equal
+costs give the same winning/losing verdict as full search under both partial and
+perfect observation. Response bounds still count original model transitions.
+The reduction makes no runtime-cost or optimality claim.
