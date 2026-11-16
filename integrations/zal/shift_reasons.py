@@ -9,6 +9,11 @@ from shift_repair import fits
 from zal_notation.core import MAX_BYTES, canonical
 
 
+# Existing JSON profile refusals; no new output allowance or truncation.
+SERIALIZATION_REFUSALS = frozenset({'JSON structure budget exceeded', 'JSON string budget exceeded',
+                                   'serialized data budget exceeded'})
+
+
 class Feedback:
     def __init__(self, configuration):
         self.counts = {}
@@ -38,6 +43,10 @@ class Feedback:
             return build(meter=meter, failed=self.failed, **arguments)
         except program.BudgetStop:
             return {'completed': False, 'reason': 'reporting-allowance-exhausted'}
+        except ValueError as error:
+            if str(error) not in SERIALIZATION_REFUSALS:
+                raise
+            return {'completed': False, 'reason': 'report-exceeds-exchange-bound'}
         finally:
             self.work = meter.used - start
 
@@ -66,8 +75,8 @@ def grow_box(source, names, points, axes, failed, witness, meter):
 
     def contained(candidate):
         for i, point in enumerate(points):
+            meter.charge()
             if all(low <= v <= high for v, (low, high) in zip(point, candidate)):
-                meter.charge()
                 if i not in failed:
                     return False
         return True
@@ -92,29 +101,38 @@ def grow_box(source, names, points, axes, failed, witness, meter):
             if edge == end:
                 continue
             for i, point in enumerate(points):
+                meter.charge()
                 if (point[coordinate] == edge + direction
                     and all(j == coordinate or lo <= point[j] <= hi for j, (lo, hi) in enumerate(box))):
-                    meter.charge()
                     if i not in failed:
                         faces.append({'coordinate': coordinate, 'direction': direction, 'input': loads(source.inputs[i])})
                         break
-    size = sum(all(lo <= v <= hi for v, (lo, hi) in zip(point, box)) for point in points)
+    size = 0
+    for point in points:
+        meter.charge()
+        size += all(lo <= v <= hi for v, (lo, hi) in zip(point, box))
     return {'obligation': witness['obligation'], 'witness': deepcopy(witness),
             'coordinates': names, 'box': box, 'size': size, 'faces': faces}
 
 
 def build(*, document, verified, source, target, rows, decoder, interface, steps,
           required, failures, failed, meter):
+    start = meter.used
     frozen = spec.freeze(verified)
     reason_scope = spec.scope(document, frozen, target)
     result = []
+    common_context = {'candidate': deepcopy(document), 'candidate_sha256': spec.digest(document),
+              'frozen': deepcopy(frozen), 'scope': deepcopy(reason_scope)}
 
     def add(kind, certificate):
         meter.charge()  # one emitted certificate slot
-        result.append(spec.record(kind, certificate, document, frozen, reason_scope))
+        row = spec.record(kind, certificate, document, frozen, reason_scope)
+        result.append({k: v for k, v in row.items() if k not in spec.CONTEXT_FIELDS})
 
     for witness in failures:
         add('K1', {'witness': witness})
+    point_work = meter.used - start
+    stage_start = meter.used
     universe = target.universe
     options = [[loads(z)] for z in universe] + [[]]
     full = (1 << len(options)) - 1
@@ -152,6 +170,8 @@ def build(*, document, verified, source, target, rows, decoder, interface, steps
         meter.charge()
         if not bits:
             add('K3', {'input': loads(source.inputs[i]), 'options': []})
+    option_work = meter.used - stage_start
+    stage_start = meter.used
     fibres = {}
     for i, row in enumerate(rows):
         meter.charge()
@@ -172,15 +192,26 @@ def build(*, document, verified, source, target, rows, decoder, interface, steps
             certificate['without_each'].append({'input': loads(source.inputs[i]),
                                                'options': [option for j, option in enumerate(options) if common & (1 << j)]})
         add('K2', certificate)
+    core_work = meter.used - stage_start
+    stage_start = meter.used
+    # One domain-coordinate slot per source input even when it is refused as
+    # a non-coordinate domain; no geometry scan is uncharged.
+    for _ in source.inputs:
+        meter.charge()
     try:
         names, points, axes = spec.coordinates(source)
     except ValueError as error:
         k4 = {'available': False, 'reason': str(error)}
     else:
         k4 = {'available': True}
+        for point in points:
+            for _ in point:
+                meter.charge()
         for witness in failures:
             add('K4', grow_box(source, names, points, axes, failed[witness['obligation']], witness, meter))
-    return {'completed': True, 'records': result, 'k4': k4}
+    return {'completed': True, 'context': common_context, 'records': result, 'k4': k4,
+            'work': {'points': point_work, 'options_and_obstructions': option_work,
+                     'partition_and_cores': core_work, 'regions': meter.used - stage_start}}
 
 
 def withhold(detail, reason):

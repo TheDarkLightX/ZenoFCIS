@@ -183,3 +183,41 @@ def new_validator(*, budget_work):
 
 def validate(row, *, budget_work):
     return new_validator(budget_work=budget_work)(row)
+
+
+def cli(argv=None):
+    """Check one original or negative-memory-exported record without a store."""
+    import argparse
+    from pathlib import Path
+    import sys
+    from finite_evidence import read_bytes
+    from shift_repair import exchange_text
+    from zal_notation.core import MAX_BYTES
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--record', required=True)
+    parser.add_argument('--budget-work', type=int, required=True)
+    args = parser.parse_args(argv)
+    try:
+        raw = sys.stdin.buffer.read(MAX_BYTES + 1) if args.record == '-' else read_bytes(Path(args.record))
+        need(len(raw) <= MAX_BYTES, 'reason-record-exceeds-exchange-bound')
+        from zal_notation.core import loads as load_document
+        row = load_document(raw.decode())
+        if 'zal_record' in row:
+            original = row['zal_record']
+            need(canonical(row.get('certificate')) == canonical(original.get('certificate')),
+                 'negative-memory-certificate-mismatch')
+            need(canonical(row.get('scope')) == canonical(original.get('scope')), 'negative-memory-scope-mismatch')
+            need(row.get('kind') == spec.MEMORY_KIND.get(original.get('kind')), 'negative-memory-kind-mismatch')
+            need(row.get('verdict', {}).get('quote') == 'Refuted', 'negative-memory-verdict-mismatch')
+            row = original
+        checked = validate(row, budget_work=args.budget_work)
+        print(exchange_text({'status': 'finite-checked', 'record_id': checked['id'],
+                             'kind': checked['kind'], 'scope': checked['scope']}), end='')
+        return 0
+    except (ValueError, OSError, TypeError, KeyError) as error:
+        print('refused: ' + str(error), file=sys.stderr)
+        return 2
+
+
+if __name__ == '__main__':
+    raise SystemExit(cli())

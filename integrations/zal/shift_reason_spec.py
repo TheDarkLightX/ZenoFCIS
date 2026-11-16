@@ -21,10 +21,14 @@ PROFILE = 'zal/shift-reason/1'
 HARD = ('K1', 'K2', 'K3', 'K4')
 MEMORY_KIND = {'K1': 'counterexample', 'K2': 'impossibility',
                'K3': 'impossibility', 'K4': 'counterexample'}
+CONTEXT_FIELDS = frozenset({'candidate', 'candidate_sha256', 'frozen', 'scope'})
 RECORD_FIELDS = {'schema', 'kind', 'candidate', 'candidate_sha256', 'frozen',
                  'scope', 'certificate', 'certificate_sha256', 'id'}
 # These fields define source meaning; paths locate bytes and are not semantics.
 SOURCE_SEMANTICS = ('kind', 'syntax', 'accepting_output')
+# The existing zal_notation.core._bounded string limit, unchanged. Chunking
+# transports frozen file bytes without enlarging that shared JSON profile.
+FROZEN_TEXT_CHUNK_CHARACTERS = 16000
 
 
 def value(text):
@@ -33,8 +37,11 @@ def value(text):
 
 
 def freeze(verified):
-    return {side: [raw.decode('utf-8') for _, raw in verified[side][1]]
-            for side in ('source', 'target')}
+    def chunks(raw):
+        text = raw.decode('utf-8')
+        return [text[i:i + FROZEN_TEXT_CHUNK_CHARACTERS]
+                for i in range(0, len(text), FROZEN_TEXT_CHUNK_CHARACTERS)]
+    return {side: [chunks(raw) for _, raw in verified[side][1]] for side in ('source', 'target')}
 
 
 def frozen_relations(document, frozen, meter, cache=None):
@@ -51,8 +58,10 @@ def frozen_relations(document, frozen, meter, cache=None):
     result = []
     for side in ('source', 'target'):
         ref = document[side]
-        texts = frozen[side]
-        need(type(texts) is list and all(type(t) is str for t in texts), 'reason-frozen-bytes')
+        files = frozen[side]
+        need(type(files) is list and all(type(chunks) is list and bool(chunks)
+             and all(type(text) is str for text in chunks) for chunks in files), 'reason-frozen-bytes')
+        texts = [''.join(chunks) for chunks in files]
         cache_key = (canonical(ref), canonical(texts))
         if cache is not None and cache_key in cache:
             meter.charge()
@@ -135,7 +144,7 @@ def context(document, frozen, meter, cache=None):
 def scope(document, frozen, target):
     import shift_check
     ref = document['source']
-    card_id = loads(frozen['source'][0])['id'] if ref['kind'] == 'problem-card' else ref['path']
+    card_id = loads(''.join(frozen['source'][0]))['id'] if ref['kind'] == 'problem-card' else ref['path']
     return {'card_id': card_id, 'card_sha256': ref['sha256'],
             'source_semantics': {k: deepcopy(ref[k]) for k in SOURCE_SEMANTICS if k in ref},
             'decoder_id': digest(document.get('decoder')),
@@ -198,3 +207,22 @@ def render(row):
                'K3': 'this input has no permitted target option',
                'K4': 'candidate fails this obligation throughout this maximal box'}
     return row['kind'] + ': ' + phrases[row['kind']] + '; certificate=' + canonical(certificate)
+
+
+def split_record(row):
+    """Lossless transport factorisation, with no decision or authority flag."""
+    return ({k: deepcopy(row[k]) for k in CONTEXT_FIELDS},
+            {k: deepcopy(v) for k, v in row.items() if k not in CONTEXT_FIELDS})
+
+
+def expand_report(report):
+    rows = report.get('records', [])
+    if not rows:
+        return []
+    common = report.get('context')
+    need(type(common) is dict and set(common) == CONTEXT_FIELDS, 'reason-report-context')
+    expanded = []
+    for row in rows:
+        need(type(row) is dict and not (set(row) & CONTEXT_FIELDS), 'reason-report-repeated-context')
+        expanded.append({**deepcopy(common), **deepcopy(row)})
+    return expanded

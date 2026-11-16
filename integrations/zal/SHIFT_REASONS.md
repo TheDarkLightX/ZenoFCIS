@@ -78,3 +78,34 @@ before claiming saved judge work. No live proposer improvement follows.
 All returned values are owned copies. Candidate data and compiled relations
 are immutable at the decision boundary; store/session scratch is exclusive
 to its caller and is not a decision API input.
+
+The feedback report and JSONL transport factor frozen context once, without
+changing a logical record or its digest. On opening a store, each entry is
+expanded and independently checked. Context rows alone have no reason
+authority. Frozen text is chunked at the unchanged core JSON string limit.
+A full-record serialization refusal is preflighted before the append too.
+
+Completed refuted reports break work into points, options_and_obstructions,
+partition_and_cores, and regions. Their sum plus
+len(FAILURE_OBLIGATIONS) * (visited_inputs + 1) is witness_work. The meter
+charges every option slot, actual alternative decoder term visit, partition
+row, obstruction test, intersection member, deletion trial, emitted
+certificate and region point scan (including scans outside a trial box).
+Region domain parsing, final size scans and face-blocker searches are charged
+too. Charges are logical units, as in the existing witness modes.
+
+There are at most 2 * (N + O) records: N source inputs bounds nonempty fibres
+and obstructed inputs, and O possible obligations bounds points and regions.
+There is no added core-size, region-size, search-iteration or record-count
+cap. Geometry terminates because every successful expansion adds a value
+from a declared finite coordinate interval. Minimum cardinality and maximum
+volume are not claimed. The caller controls work; MAX_BYTES and the existing
+JSON structure profile control exchange.
+
+An exported hard negative includes its original ZAL record, frozen bytes and
+actual recheck allowance. Feed that exported object on standard input to:
+
+    python3 -B integrations/zal/shift_reason_check.py --record - --budget-work B
+
+The checker binds the exported kind, scope, certificate and quoted verdict
+to the independently rechecked original. This operation changes no store.
