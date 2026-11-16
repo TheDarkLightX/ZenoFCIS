@@ -11,6 +11,7 @@ import json
 import json_numbers
 from pathlib import Path
 import tempfile
+from types import MappingProxyType
 
 import finite_program as program
 import problem_card
@@ -108,6 +109,10 @@ class Context:
     interface: str | None
     steps: int
     required: frozenset
+    source_rows: object
+    target_rows: object
+    source_universe: frozenset
+    target_universe: frozenset
 
 
 def context(document, frozen, meter, cache=None):
@@ -138,7 +143,10 @@ def context(document, frozen, meter, cache=None):
                                           {'x', 'z'} if interface == "g: D x Y' -> Y" else {'z'})
     source, target = frozen_relations(document, frozen, meter, cache)
     return Context(canonical(document), canonical(frozen), source, target, encoder,
-                   decoder, interface, steps, required)
+                   decoder, interface, steps, required,
+                   MappingProxyType(dict(zip(source.inputs, source.answers))),
+                   MappingProxyType(dict(zip(target.inputs, target.answers))),
+                   frozenset(source.universe), frozenset(target.universe))
 
 
 def scope(document, frozen, target):

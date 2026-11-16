@@ -111,3 +111,18 @@ actual recheck allowance. Feed that exported object on standard input to:
 
 The checker binds the exported kind, scope, certificate and quoted verdict
 to the independently rechecked original. This operation changes no store.
+
+The real trace profile exposed repeated evaluation of unused decoder arguments.
+The producer alone computes conservative syntactic input dependencies and uses
+them to avoid repeating a declared program on irrelevant arguments. Every
+option slot is still charged. This analysis is not shared with admission.
+
+The validator has its own narrower reductions for the language's root variable
+and constant forms, independently evaluated by finite_program.evaluate. Other
+programs use their full declared environment. Its batch-owned memo stores
+only exact program outputs/faults and fixed-argument output tables, never an
+acceptable-answer set, a fibre class, an obstruction, a core or a region.
+A(x), intersections, deletion checks and failures are recomputed by its own
+code. Completed semantic tables and compiled immutable contexts may remain
+prepared; decoder execution scratch is released between batches. Returned
+values do not expose any cache or mutable alias.

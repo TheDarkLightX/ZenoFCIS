@@ -117,6 +117,25 @@ def grow_box(source, names, points, axes, failed, witness, meter):
             'size': size, 'faces': faces}
 
 
+def input_names(compiled):
+    """Producer-only syntactic input dependencies of the compiled expression.
+
+    Input names cannot be shadowed by the compiler. Constants are serialized
+    strings, so literal data cannot be mistaken for an expression variable.
+    Over-approximating a dead branch only costs additional evaluation.
+    """
+    names = set()
+    def visit(node):
+        if type(node) is not tuple:
+            return
+        if len(node) == 2 and node[0] == 'var' and type(node[1]) is str and node[1] in {'x', 'z'}:
+            names.add(node[1])
+        for child in node:
+            visit(child)
+    visit(compiled)
+    return frozenset(names)
+
+
 def build(*, document, verified, source, target, rows, decoder, interface, steps,
           required, failures, failed, meter):
     start = meter.used
@@ -142,28 +161,40 @@ def build(*, document, verified, source, target, rows, decoder, interface, steps
     # This is producer scratch only. The admission checker has its own option
     # evaluator, which never calls this tabulation or these bitmask operations.
     decoded_cache = {}
+    dependencies = input_names(decoder) if decoder is not None else frozenset()
+    source_universe = frozenset(source.universe)
+    singles = (1 << len(universe)) - 1
+
+    def single(x_text, x, acceptable, z_text):
+        if decoder is None:
+            return True
+        key = (x_text if 'x' in dependencies else None, z_text if 'z' in dependencies else None)
+        if key not in decoded_cache:
+            try:
+                environment = {'z': loads(z_text)}
+                if interface == "g: D x Y' -> Y":
+                    environment['x'] = x
+                decoded, _ = program.evaluate(decoder, environment, steps, meter)
+                value = canonical(decoded)
+                decoded_cache[key] = value if value in source_universe else None
+            except program.Fault:
+                decoded_cache[key] = None
+        value = decoded_cache[key]
+        return value is not None and ('C1' not in required or value in acceptable)
+
     for x_text, acceptable in zip(source.inputs, source.answers):
         x = loads(x_text)
         bits = 0
-        for i, z_text in enumerate(universe):
-            meter.charge()
-            if decoder is None:
-                good = True
-            else:
-                key = (x_text if interface == "g: D x Y' -> Y" else None, z_text)
-                if key not in decoded_cache:
-                    try:
-                        environment = {'z': loads(z_text)}
-                        if interface == "g: D x Y' -> Y":
-                            environment['x'] = x
-                        decoded, _ = program.evaluate(decoder, environment, steps, meter)
-                        decoded_cache[key] = canonical(decoded) if canonical(decoded) in source.universe else None
-                    except program.Fault:
-                        decoded_cache[key] = None
-                value = decoded_cache[key]
-                good = value is not None and ('C1' not in required or value in acceptable)
-            if good:
-                bits |= 1 << i
+        if decoder is None or 'z' not in dependencies:
+            for _ in universe:
+                meter.charge()  # all option slots remain billed
+            if universe and single(x_text, x, acceptable, universe[0]):
+                bits = singles
+        else:
+            for i, z_text in enumerate(universe):
+                meter.charge()
+                if single(x_text, x, acceptable, z_text):
+                    bits |= 1 << i
         meter.charge()
         if 'nonvacuity' not in required and ('C2' not in required or not acceptable):
             bits |= 1 << len(universe)
