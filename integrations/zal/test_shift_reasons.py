@@ -736,3 +736,23 @@ class InputSnapshotTests(CertificateTests):
         self.assertTrue(changed)
         self.assertNotEqual(proposal, original_record)
         self.assertEqual(checked, original_record)
+
+
+class LookupIndexTests(CertificateTests):
+    def test_prefilter_does_not_parse_a_complete_scope_copy_for_every_reason(self):
+        path = self.root / 'index.jsonl'
+        document = generated(self.root / 'index', sets=(set(),) * 8, encoding=(0,) * 8, target_inputs=1)
+        session = self.store.Session(path, budget_work=BUDGET)
+        session.admit_many(records(report(document)))
+        parsed_scopes = []
+        original = self.store.loads
+        def observe(text):
+            value = original(text)
+            if type(value) is dict and 'scope' in value:
+                parsed_scopes.append(value)
+            return value
+        with patch.object(self.store, 'loads', side_effect=observe):
+            hit = session.prefilter(document, base='.', budget_work=BUDGET, enabled=True)
+        self.assertEqual(hit['status'], 'Refuted')
+        self.assertEqual(hit['scope']['card_sha256'], document['source']['sha256'])
+        self.assertEqual(parsed_scopes, [])
