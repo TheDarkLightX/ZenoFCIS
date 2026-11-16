@@ -287,3 +287,74 @@ class FeedbackTests(unittest.TestCase):
                 self.assertEqual(notice['evidence_card']['evidence']['reason_report']['reason'], 'report-exceeds-exchange-bound')
             with patch.object(shift_reasons, 'fits', return_value=False):
                 self.assertEqual(shift_reasons.exchange(deepcopy(result), first), first)
+
+
+class RemainingContractTests(CertificateTests):
+    def test_build_change_keeps_history_and_reports_out_of_scope(self):
+        path = self.root / 'build.jsonl'
+        row = records(self.result, 'K2')[0]
+        self.store.admit(path, row, budget_work=BUDGET)
+        before = path.read_bytes()
+        with patch.object(judge, 'identity', return_value='changed-build'):
+            reply = self.store.retrieve(path, self.document, base='.', budget_work=BUDGET)
+            self.assertEqual(reply['reasons'], [])
+            self.assertEqual(reply['out_of_scope'][0]['reason'], 'out of scope: judge_build')
+            self.assertIsNone(self.store.prefilter(path, self.document, base='.', budget_work=BUDGET, enabled=True))
+        self.assertEqual(path.read_bytes(), before)
+
+    def test_malformed_edited_face_blocker_and_nonmaximal_region_refused(self):
+        row = records(report(coordinate_control(self.root)), 'K4')[0]
+        forged = deepcopy(row)
+        forged['certificate']['faces'][0]['input']['u'] = 0
+        self.refuse(reseal(forged), 'K4-face')
+        forged = deepcopy(row)
+        forged['certificate']['box'][0][1] = 0
+        forged['certificate']['size'] = 3
+        forged['certificate']['faces'][0]['input']['u'] = 1
+        self.refuse(reseal(forged), 'K4-face-not-blocked')
+
+    def test_cli_add_retrieve_export_rejects_forgery_and_preserves_files(self):
+        import shift_reason_store
+        from contextlib import redirect_stdout, redirect_stderr
+        import io
+        path = self.root / 'cli.jsonl'
+        rows = records(self.result)
+        incoming = self.root / 'incoming.json'
+        incoming.write_text(canonical({'records': rows}))
+        card = self.root / 'shift.json'; card.write_text(canonical(self.document))
+        def call(args):
+            output, errors = io.StringIO(), io.StringIO()
+            with redirect_stdout(output), redirect_stderr(errors):
+                code = shift_reason_store.cli([*args, '--store', str(path), '--budget-work', str(BUDGET)])
+            return code, output.getvalue(), errors.getvalue()
+        self.assertEqual(call(['add', '--record', str(incoming)])[0], 0)
+        self.assertIn('K2:', call(['retrieve', '--card', str(card)])[1])
+        self.assertIn('impossibility', call(['export'])[1])
+        self.assertEqual(call(['prefilter', '--card', str(card)])[1].strip(), 'null')
+        self.assertEqual(call(['prefilter', '--card', str(card), '--enable-prefilter'])[0], 1)
+        before = path.read_bytes()
+        forged = deepcopy(rows[0]); forged['text'] = 'invented'
+        incoming.write_text(canonical(forged))
+        status, output, error = call(['add', '--record', str(incoming)])
+        self.assertEqual(status, 2); self.assertIn('free-text', error)
+        self.assertEqual(before, path.read_bytes())
+
+    def test_candidate_list_reasons_share_one_allowance_and_replay(self):
+        from finite_evidence import sha
+        paths = []
+        for i in range(2):  # two children expose independent allowance renewal
+            path = self.root / ('shift' + str(i) + '.json')
+            path.write_text(canonical(self.document)); paths.append(path)
+        manifest = self.root / 'list.json'
+        manifest.write_text(canonical({'schema': 'zal/shift-candidates/1', 'candidates': [
+            {'id': 'c' + str(i), 'path': str(path), 'budget_work': BUDGET}
+            for i, path in enumerate(paths)]}))
+        first = judge.candidates(manifest, budget_work=BUDGET)
+        richer = judge.candidates(manifest, budget_work=BUDGET, witness_mode='reasons')
+        self.assertEqual(richer['status'], first['status'])
+        self.assertEqual(richer['evidence_card']['evidence']['coverage']['work'],
+                         first['evidence_card']['evidence']['coverage']['work'])
+        self.assertLessEqual(richer['evidence_card']['evidence']['coverage']['witness_work'], BUDGET)
+        evidence = self.root / 'evidence.json'; evidence.write_text(canonical(richer['evidence_card']))
+        self.assertEqual(judge.replay_path(manifest, evidence, budget_work=BUDGET,
+                                          witness_mode='reasons', candidate_scope=True), richer)
