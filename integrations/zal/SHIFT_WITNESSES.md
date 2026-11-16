@@ -113,9 +113,11 @@ meet every required obligation under it, by the judge's own rules:
 - the empty set: nonvacuity is not required, and C2 is not required or the input has no source answer.
 
 The **best** option of a fibre passes the most of its inputs. On a tie the current target answer is kept, then the
-earliest answer in the target's answer order, then the empty set. Inputs that fail the best option are
-**exceptions**: no change of the target alone repairs them, so the encoder (or decoder) has to treat them
-differently. Inputs the encoder cannot place in the target domain are exceptions as well.
+earliest answer in the target's answer order, then the empty set. Inputs that fail the best option of their fibre
+are **exceptions**. The exception count is a joint minimum: no assignment of target answers leaves fewer failing
+inputs with this encoder and decoder. It does not say that each exception is beyond repair on its own. Another
+answer may pass an exception while failing more of its fibre, and `passes_with` lists those answers. Inputs the
+encoder cannot place in the target domain are counted as exceptions as well.
 
 `evidence.repair` contains:
 
@@ -137,33 +139,74 @@ differently. Inputs the encoder cannot place in the target domain are exceptions
 
 How to read it:
 
-- `exceptions.count` 0 and `target_changes.count` above 0: only the target rule is wrong. Applying the listed
-  changes gives a shift the judge finds.
-- A few exceptions: the rule is right apart from them. Their inputs are what the encoder has to separate.
+- `exceptions.count` 0 and `target_changes.count` above 0: with the listed changes no input fails. Whether the judge
+  then finds the shift is the next paragraph's question.
+- A few exceptions: under the best target, only these inputs fail. That best target is the current one only where
+  no change is listed. An exception with a non-empty `passes_with` would pass if the encoder sent it to a target
+  instance with one of those answers. An exception with an empty `passes_with` passes with no target answer at all:
+  the obstacle is the decoder or the answer universe, and no change of the encoder alone removes it.
 - `exceptions` close to `single_fibre_exceptions`: this encoder says little about the answer.
 - `exceptions` is never larger than `failing`. It is smaller whenever the target is also wrong on some fibre.
+
+**When an applied report is a shift the judge finds.** The count is about failing inputs. The judge asks for more:
+every required obligation must also have at least one case. Applying a report gives a shift the judge finds when
+all of these hold:
+
+- both lists are complete (`target_changes.complete` and `exceptions.complete`); a truncated list is a partial repair
+  and the shift stays refuted;
+- every exception has a non-empty `passes_with`, and the proposer gives each one a target instance of its own with
+  one of those answers (new target instances and program bounds must themselves be admissible);
+- C1 and nonvacuity are both required. Then no best option is the empty set, and every obligation keeps its cases.
+
+Without nonvacuity the best option can be the empty answer set (`"best": []`). No input then fails, but an obligation
+can be left with no case, and the judge answers Unknown (`vacuous:C1`), not Found. The tests pin each of these
+cases. A found shift says nothing about description length or the cost of the added instances.
 
 Every statement is finite checked on the declared domain, for this encoder and decoder only. The report is not a
 claim about other encoders, and it grants no authority.
 
-**The verdict cannot change.** The report is built after the judge has finished, from the judge's own per-input
-record and from further decoder runs. Those are charged to a reporting meter and never to the verification meter:
-one slot per tabulated input and option (`option_slots`), one per fibre and one for the single-fibre figure
-(`fibre_slots`), and the decoder's own steps for each decoding the report needs (`decoder_work`; `decodings` counts
-them: every target answer once when the decoder does not read the input, otherwise every tabulated input and answer
-pair). The tabulated inputs are those the encoder places, and any unplaced input among the listed exceptions. An
-unplaced input is otherwise never decoded: it fails under every target, and on real search candidates that place
-nothing an input-reading decoder was measured to cost hundreds of times the verification.
-`coverage.witness_work = 5 * (visited_inputs + 1) + option_slots + fibre_slots + decoder_work`, and
-`total_work = work + witness_work`. The reporting meter's allowance is the caller's own `--budget-work` figure
-(`work.limit`), applied to a separate meter.
+**The judge's status stands whatever happens to the report.** The report is built after the judge has fixed its
+status, from the judge's own per-input record and from further decoder runs. Reporting is charged to a reporting
+meter and never to the verification meter. Its charges are:
 
-**No partial classification.** When verification stops early, the report is
-`{"completed": false, "reason": "verification-incomplete"}` and `failure_counts` is null. When the reporting
-allowance runs out, it is `{"completed": false, "reason": "reporting-allowance-exhausted"}`. Before anything is
-reported, the report's reading of the current target must reproduce exactly the inputs the judge failed; if it ever
-did not, the report would be withheld as `tabulation-disagrees-with-judge`. In all three cases the verdict and the
-witnesses stand.
+- five bookkeeping slots per visited input and five at the end (`5 * (visited_inputs + 1)`);
+- one slot per tabulated input and option (`option_slots`);
+- one slot per fibre and one for the single-fibre figure (`fibre_slots`);
+- the decoder's own steps for each decoding the report needs (`decoder_work`; `decodings` counts them: every target
+  answer once when the decoder does not read the input, otherwise every tabulated input and answer pair).
+
+The tabulated inputs are those the encoder places, and any unplaced input among the listed exceptions. An unplaced
+input is otherwise never decoded: on real search candidates that place nothing, an input-reading decoder was
+measured to cost hundreds of times the verification. For a completed report
+`coverage.witness_work = 5 * (visited_inputs + 1) + option_slots + fibre_slots + decoder_work`, and
+`total_work = work + witness_work`.
+
+**The reporting allowance.** Every reporting charge above, bookkeeping included, is made against one meter whose
+limit is the caller's own `--budget-work` figure B (`work.limit`):
+
+- one card: `witness_work <= B`, so `total_work <= 2 * B`;
+- a candidate list with allowance B: the list has one reporting meter of limit B. Each candidate may draw at most
+  the smaller of what is left and its own `budget_work`, so the list's `witness_work <= B` and its
+  `total_work <= 2 * B`. A candidate reached after the allowance is spent gets no report and is told so by name.
+
+This choice is open. Today's rule needs no new option and bounds the total at twice the figure the caller already
+chose, but the caller cannot buy a large report without also raising the verification allowance, or forbid
+reporting work while keeping the mode. A separate reporting option would let the two be set apart, at the price of
+one more number every caller must choose and every replay must repeat. The other opt-in modes are outside this
+rule: `random` and `first-k` charge a fixed `5 * (visited_inputs + 1)` per evaluated candidate, bounded by the
+domain size and the number of candidates, not by B.
+
+**When the report is withheld.** In each case below the report is `{"completed": false, "reason": NAME}`; the
+status, the witnesses, the verification figures and the reporting work already spent stand:
+
+- `verification-incomplete`: verification stopped early, so no fibre is classified, and `failure_counts` is null;
+- `reporting-allowance-exhausted`: the reporting meter reached its limit;
+- `report-exceeds-exchange-bound`: the report, or the result that carries it, is larger than the shared exchange
+  bound (`exchange_byte_bound`). Ask again with a smaller K;
+- `list-exceeds-exchange-bound`: in a candidate list, the reports fit one by one but not together. Every report of
+  the list is withheld; ask with a smaller K or fewer candidates;
+- `tabulation-disagrees-with-judge`: the report's reading of the current target did not reproduce exactly the
+  inputs the judge failed. No case is known; the check is there so that a wrong report cannot be emitted.
 
 `evidence.failure_counts` is the same exact count per obligation that `first-k` gives. `evidence.repair_output`
 names the output bound: `entry_bound = 2 * min(K, source_inputs)` (at most K target changes and K exceptions),
@@ -172,7 +215,18 @@ lists at most one option per target answer plus the empty set. Diagnostic `rows`
 opt-in modes. Replay works as for the other modes and refuses `witness-mode mismatch` and `witnesses mismatch` by
 name.
 
-How it fits the other feedback: `first-k` lists failing inputs under the current target, and its count is
-`inputs.failing`. A fibre report says for each fibre whether any single answer works and, if none does, shows a
-smallest set of inputs that cannot share an answer. The repair report gives the other side of that: the smallest
-set of inputs to take out so that the rest can share an answer, and the answer they share.
+**How it fits the other feedback.** `first-k` lists failing inputs under the current target, and its count is
+`inputs.failing`. A fibre report says for each fibre whether some single target answer is acceptable to every
+input of it and, if none is, shows a set of inputs with no common acceptable answer from which no input can be
+dropped (inclusion-minimal, which need not be the smallest such set). The two reports ask different questions
+in general: the fibre report always asks for a common decoded answer that the source accepts, while the repair
+report follows the obligations the card requires and allows the empty answer set. They agree when C1 and
+nonvacuity are both required (or the strength is exact and every source input has an answer), with the same
+decoder and answer universe. Then:
+
+- a fibre is fixable exactly when the repair report has no exception in it;
+- every conflicting subset contains at least one exception of the complete exception list.
+
+Outside those premises either statement can fail; for example, without nonvacuity the repair report may answer a
+fibre with the empty set and count no exception where the fibre report shows a conflict. The fibre report also
+lists target instances that no input reaches; `fibres.total` here counts only instances some input reaches.

@@ -19,8 +19,9 @@ for one of them only when it is among the listed exceptions.
 
 The report is built after the judge has finished, from the judge's own per-input record and from further decoder
 runs. Those runs, and one slot per input and option and per fibre, are charged to a reporting meter whose allowance
-is the caller's own --budget-work figure; the verification meter is never touched, so no verdict can change. When
-verification is incomplete, or the reporting allowance runs out, no fibre is classified and the report says why.
+is the caller's own --budget-work figure; the verification meter is never touched. When verification is
+incomplete, the reporting allowance runs out, or the report is too large to exchange, the report is withheld by
+name and the judge's status, witnesses and the reporting work already spent stand.
 Before anything is reported, the module's reading of the current target must reproduce exactly the set of inputs
 the judge failed; otherwise the report is withheld by name.
 """
@@ -41,10 +42,11 @@ class Repair:
         self.counts = {}
         self.last_input = {}
         self.failing = set()
-        self.work = 0
+        self.slots = 0                             # bookkeeping: one slot per visited input and obligation
+        self.work = 0                              # every reporting charge of this call, set by report()
 
     def visit(self):
-        self.work += len(FAILURE_OBLIGATIONS)
+        self.slots += len(FAILURE_OBLIGATIONS)
 
     def record(self, obligation, position, witness):
         # The judge calls this after appending the input's row, so the row index is position - 1.
@@ -55,17 +57,26 @@ class Repair:
         self.counts[obligation] = self.counts.get(obligation, 0) + 1
 
     def report(self, *, rows, source, target, decoder, interface, steps, required, completed, meter):
-        """meter is a reporting meter of the caller's own allowance, never the verification meter."""
-        self.work += len(FAILURE_OBLIGATIONS)
-        if not completed:
-            # A table that stops early cannot say which inputs share a fibre.
-            return {'completed': False, 'reason': 'verification-incomplete'}
+        """meter carries every reporting charge of this call and is never the verification meter.
+
+        Its limit is the caller's own allowance: the whole of it for one card, what the list's shared reporting
+        allowance still holds for a listed candidate. The bookkeeping slots are charged to it first, so the
+        reporting work of a call can never exceed that limit.
+        """
+        self.slots += len(FAILURE_OBLIGATIONS)
+        start = meter.used
         try:
+            for _ in range(self.slots):
+                meter.charge()
+            if not completed:
+                # A table that stops early cannot say which inputs share a fibre.
+                return {'completed': False, 'reason': 'verification-incomplete'}
             return self._tabulate(rows, source, target, decoder, interface, steps, required, meter)
         except program.BudgetStop:
-            return {'completed': False, 'reason': 'reporting-allowance-exhausted'}
+            return {'completed': False,
+                    'reason': 'reporting-allowance-exhausted' if completed else 'verification-incomplete'}
         finally:
-            self.work += meter.used
+            self.work = meter.used - start
 
     def _tabulate(self, rows, source, target, decoder, interface, steps, required, meter):
         universe = target.universe
@@ -100,7 +111,7 @@ class Repair:
             return value is not None and ('C1' not in required or value in p)
 
         fibres, vectors, whole, unencodable = {}, [], [0] * options, []
-        option_slots = 0
+        option_slots, before = 0, meter.used
 
         def tabulate(x, p):
             nonlocal option_slots
@@ -187,11 +198,38 @@ class Repair:
                            # No input after this one in source order is an exception.
                            'last': rows[exceptions[-1]]['input'] if exceptions else None, 'listed': listed},
             'work': {'option_slots': option_slots, 'fibre_slots': fibre_slots, 'decodings': decodings,
-                     'decoder_work': meter.used - option_slots - fibre_slots, 'limit': meter.limit}}
+                     'decoder_work': meter.used - before - option_slots - fibre_slots, 'limit': meter.limit}}
 
 
-def output_size(report, configuration, source_inputs):
-    """Named output bound: at most K target changes and K exceptions; nothing is truncated silently."""
-    entries = (len(report['target_changes']['listed']) + len(report['exceptions']['listed'])) if report['completed'] else 0
-    return {'entry_bound': 2 * min(configuration['witnesses'], source_inputs), 'entries': entries,
-            'canonical_bytes': len(canonical(report).encode('utf-8')), 'exchange_byte_bound': MAX_BYTES}
+OVERSIZE = 'report-exceeds-exchange-bound'
+LIST_OVERSIZE = 'list-exceeds-exchange-bound'
+
+
+def fits(value):
+    """Whether a value can be exchanged: the shared canonical form refuses what is too large or too deep."""
+    try:
+        canonical(value)
+    except ValueError:
+        return False
+    return True
+
+
+def attach(detail, report, configuration, source_inputs):
+    """Put the report and its size record into the evidence detail.
+
+    Named output bound: at most K target changes and K exceptions; nothing is truncated silently. A report that
+    cannot be exchanged is withheld by name here. It is never raised: the judge's status and the reporting work
+    already spent must stand whatever happens to the report.
+    """
+    listed = fits(report) and report['completed']
+    detail['repair'] = report if fits(report) else {'completed': False, 'reason': OVERSIZE}
+    detail['repair_output'] = {
+        'entry_bound': 2 * min(configuration['witnesses'], source_inputs),
+        'entries': len(report['target_changes']['listed']) + len(report['exceptions']['listed']) if listed else 0,
+        'canonical_bytes': len(canonical(detail['repair']).encode('utf-8')), 'exchange_byte_bound': MAX_BYTES}
+
+
+def withhold(detail, reason):
+    """Replace a report that was attached by a named reason, in place; its size record keeps the entry bound."""
+    detail['repair'] = {'completed': False, 'reason': reason}
+    detail['repair_output'].update(entries=0, canonical_bytes=len(canonical(detail['repair']).encode('utf-8')))

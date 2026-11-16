@@ -604,10 +604,15 @@ class RepairAllowanceTests(unittest.TestCase):
             # The whole list's reporting work is inside the list's own allowance, and its total inside twice that.
             self.assertLessEqual(coverage['witness_work'], budget)
             self.assertLessEqual(coverage['total_work'], 2 * budget)
-            self.assertEqual([c['repair']['completed'] for c in children], [True, True, False])
+            # Each complete report costs `alone`; a candidate gets its report while the shared allowance still holds
+            # that much, and is told by name when it does not.
+            self.assertLessEqual(alone, budget)
+            self.assertEqual([c['repair']['completed'] for c in children], [(i + 1) * alone <= budget for i in range(3)])
+            self.assertEqual(children[0]['coverage']['witness_work'], alone)
             self.assertEqual(children[2]['repair'], {'completed': False, 'reason': 'reporting-allowance-exhausted'})
             self.assertEqual(children[0]['repair']['work']['limit'], budget)
-            self.assertEqual(children[1]['repair']['work']['limit'], budget - children[0]['coverage']['witness_work'])
+            # The second candidate spends exactly what the first left, and nothing is left for the third.
+            self.assertEqual([c['coverage']['witness_work'] for c in children], [alone, budget - alone, 0])
 
 
 class RepairPremiseTests(unittest.TestCase):

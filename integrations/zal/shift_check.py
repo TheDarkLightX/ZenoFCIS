@@ -172,7 +172,7 @@ def statement(reference, base, work, verified=None, cache=None):
 
 
 def check(document, *, base='.', budget_work, witness_mode='first', witness_seed=None, witnesses=None,
-          _verified=None, _work=None, _cache=None):
+          _verified=None, _work=None, _cache=None, _report=None):
     configuration = shift_witness.policy(witness_mode, witness_seed, witnesses)
     feedback = (None if witness_mode == 'first' else shift_repair.Repair(configuration) if witness_mode == 'repair'
                 else shift_witness.Feedback(configuration))
@@ -279,13 +279,14 @@ def check(document, *, base='.', budget_work, witness_mode='first', witness_seed
                                          else 'checked' if checked['decoder']['attempted_answers'] else 'vacuous')
     status = 'Refuted' if failures else 'Unknown' if unresolved else 'Found'
     # The repair report keeps the first-mode witnesses. Its own work goes to a separate reporting meter of the
-    # caller's allowance, before the evidence is assembled, so the verification figures below cannot include it.
+    # caller's allowance (a listed candidate's share of the list's one reporting allowance), before the evidence
+    # is assembled, so the verification figures below cannot include it.
     repair_report = None
     if witness_mode == 'repair':
         reported_failures = list(failures.values())
         repair_report = feedback.report(rows=rows, source=source, target=target, decoder=decoder,
                                         interface=interface, steps=steps, required=required, completed=completed,
-                                        meter=program.Work(budget_work))
+                                        meter=_report if _report is not None else program.Work(budget_work))
     else:
         reported_failures = list(failures.values()) if feedback is None else feedback.finish(completed)
     scope = 'finite checked on the declared domain; exact is existence equivalence with sound decoding, not answer surjectivity'
@@ -317,9 +318,8 @@ def check(document, *, base='.', budget_work, witness_mode='first', witness_seed
             evidence['evidence']['failure_counts'] = (
                 {o: feedback.counts.get(o, 0) for o in sorted(applicable)} if completed else None)
         if witness_mode == 'repair':
-            evidence['evidence']['repair'] = repair_report
-            evidence['evidence']['repair_output'] = shift_repair.output_size(
-                repair_report, configuration, len(source.inputs) if source else 0)
+            shift_repair.attach(evidence['evidence'], repair_report, configuration,
+                                len(source.inputs) if source else 0)
         if witness_mode == 'first-k':
             witness_entry_bound = len(applicable) * min(witnesses, len(source.inputs) if source else 0)
             evidence['evidence']['witness_output'] = {
@@ -332,10 +332,14 @@ def check(document, *, base='.', budget_work, witness_mode='first', witness_seed
     need(all(read_bytes(p) == raw for _, snapshots in verified.values() for p, raw in snapshots),
          'statement changed during checking')
     identity()  # no receipt can bind a checker changed during the invocation
-    return {'schema': 'zal/shift-check-result/1', 'status': status, 'authority': 'none',
-            **({'id': document['id']} if 'id' in document else {}),
-            'candidate_sha256': digest(document), 'checked_parts': checked, 'rows': rows, 'failures': reported_failures,
-            'evidence_card': evidence}
+    result = {'schema': 'zal/shift-check-result/1', 'status': status, 'authority': 'none',
+              **({'id': document['id']} if 'id' in document else {}),
+              'candidate_sha256': digest(document), 'checked_parts': checked, 'rows': rows, 'failures': reported_failures,
+              'evidence_card': evidence}
+    # A report that would make the whole result too large to exchange is withheld by name; the status stands.
+    if witness_mode == 'repair' and evidence['evidence']['repair']['completed'] and not shift_repair.fits(result):
+        shift_repair.withhold(evidence['evidence'], shift_repair.OVERSIZE)
+    return result
 
 
 def check_path(path, *, budget_work, witness_mode='first', witness_seed=None, witnesses=None):
@@ -397,6 +401,8 @@ def candidates(path, *, budget_work, witness_mode='first', witness_seed=None, wi
     need(manifest['schema'] == 'zal/shift-candidates/1' and type(manifest['candidates']) is list
          and bool(manifest['candidates']), 'nonempty candidate scope required')
     invocation_work = program.Work(budget_work)
+    # One reporting meter for the whole list, of the list's own allowance; only the repair report draws on it.
+    invocation_report = program.Work(budget_work) if witness_mode == 'repair' else None
     cache = {}
     seen, replies, admitted = set(), [], []
     for entry in manifest['candidates']:
@@ -427,10 +433,13 @@ def candidates(path, *, budget_work, witness_mode='first', witness_seed=None, wi
             reply = {'status': 'NotEvaluated', 'candidate_sha256': digest(document),
                      'evidence_card': evidence, 'authority': 'none'}
         else:
+            report_meter = None if invocation_report is None else program.Allowance(
+                invocation_report, min(invocation_report.limit - invocation_report.used, entry['budget_work']),
+                invocation_report.used)
             try:
                 reply = check(document, base=candidate_path.parent, budget_work=allowance,
                               witness_mode=witness_mode, witness_seed=witness_seed, witnesses=witnesses,
-                              _verified=verified, _work=candidate_work, _cache=cache)
+                              _verified=verified, _work=candidate_work, _cache=cache, _report=report_meter)
             except (ValueError, OSError, KeyError, TypeError) as error:
                 # Endpoint/scope admission already succeeded. Candidate refusal
                 # retains measured work and cannot erase another's membership.
@@ -484,10 +493,18 @@ def candidates(path, *, budget_work, witness_mode='first', witness_seed=None, wi
                                         for r in replies))
         coverage['total_work'] = coverage['work'] + coverage['witness_work']
         evidence['evidence']['coverage'] = coverage
-    return {'schema': 'zal/shift-candidates-result/1', 'status': status,
-            **({'id': manifest['id']} if 'id' in manifest else {}),
-            'selected_candidate': found['id'] if found else None, 'candidates': replies,
-            'evidence_card': evidence, 'authority': 'none'}
+    result = {'schema': 'zal/shift-candidates-result/1', 'status': status,
+              **({'id': manifest['id']} if 'id' in manifest else {}),
+              'selected_candidate': found['id'] if found else None, 'candidates': replies,
+              'evidence_card': evidence, 'authority': 'none'}
+    # Reports that fit one by one can be too large together. Then every report of the list is withheld by name;
+    # each candidate's status and reporting work, and the list's, stand.
+    if witness_mode == 'repair' and not shift_repair.fits(result):
+        for reply in replies:
+            detail = reply['result']['evidence_card']['evidence']
+            if detail.get('repair', {}).get('completed'):
+                shift_repair.withhold(detail, shift_repair.LIST_OVERSIZE)
+    return result
 
 
 def add_command(sub):
