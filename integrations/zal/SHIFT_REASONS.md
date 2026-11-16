@@ -131,3 +131,10 @@ Validation snapshots its complete certificate inputs before calling semantic
 evaluators. An external caller cannot replace a certificate during a callback
 and have the replacement returned as checked. A planted defect and a named
 ownership test cover that boundary.
+
+The pre-filter's lookup index keeps each scope once as a group key, with only
+the checked record ID, kind and certificate per entry. It does not parse a
+second full answer universe for every reason before ordering them. The file
+and the public validated view retain the complete records. A named test
+checks that scope copies are absent from the lookup path; the scope-forgery
+and earlier-hit-order tests remain in force.

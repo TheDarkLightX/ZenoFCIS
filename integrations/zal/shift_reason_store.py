@@ -194,7 +194,10 @@ class Session:
             if any(previous is not None and previous <= core for previous, _ in group):
                 return
             group[:] = [(previous, text) for previous, text in group if previous is None or not core < previous]
-        header = {k: v for k, v in row.items() if k not in {'candidate', 'frozen'}}
+        # Scope is already the immutable group key. Lookup needs only the
+        # checked identity, kind and certificate, rather than another copy of
+        # the entire universe and frozen context for every reason.
+        header = {k: deepcopy(row[k]) for k in ('id', 'kind', 'certificate')}
         group.append((core, canonical(header)))
 
     def view(self):
@@ -250,7 +253,7 @@ class Session:
                 meter.charge()
                 if scope_key != current_key:
                     continue
-                eligible.extend(loads(text) for _, text in group)
+                eligible.extend({**loads(text), 'scope_key': scope_key} for _, text in group)
             eligible.sort(key=lambda r: -self._hits.get(r['id'], 0))  # stable append order breaks ties
             for row in eligible:
                 meter.charge()
@@ -273,7 +276,7 @@ class Session:
                     self._append([event])
                     self._hits[row['id']] = earlier + 1
                     return {'status': 'Refuted', 'authority': 'none', 'reason_id': row['id'],
-                            'kind': row['kind'], 'scope': deepcopy(row['scope']),
+                            'kind': row['kind'], 'scope': loads(row['scope_key']),
                             'earlier_refutations': earlier, 'certificate': deepcopy(cert),
                             'text': spec.render(row), 'work': meter.used}
         except program.BudgetStop:
