@@ -756,3 +756,11 @@ class LookupIndexTests(CertificateTests):
         self.assertEqual(hit['status'], 'Refuted')
         self.assertEqual(hit['scope']['card_sha256'], document['source']['sha256'])
         self.assertEqual(parsed_scopes, [])
+
+
+class NumericClosureTests(CertificateTests):
+    def test_unpinned_numeric_module_cannot_change_reason_semantics(self):
+        import json_numbers
+        with patch.object(json_numbers, 'hooks', side_effect=AssertionError('untracked numeric dependency')):
+            for row in records(self.result):
+                self.assertEqual(self.validate(row), row)
