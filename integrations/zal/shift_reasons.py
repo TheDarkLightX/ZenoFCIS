@@ -85,7 +85,7 @@ def grow_box(source, names, points, axes, failed, witness, meter):
     while changed:
         changed = False
         for coordinate, axis in enumerate(axes):
-            for direction, end in ((-1, axis[0]), (1, axis[-1])):
+            for direction, end in ((-1, 0), (1, len(axis) - 1)):
                 side = 0 if direction < 0 else 1
                 if box[coordinate][side] == end:
                     continue
@@ -96,7 +96,7 @@ def grow_box(source, names, points, axes, failed, witness, meter):
                     changed = True
     faces = []
     for coordinate, axis in enumerate(axes):
-        for direction, end in ((-1, axis[0]), (1, axis[-1])):
+        for direction, end in ((-1, 0), (1, len(axis) - 1)):
             edge = box[coordinate][0 if direction < 0 else 1]
             if edge == end:
                 continue
@@ -112,7 +112,9 @@ def grow_box(source, names, points, axes, failed, witness, meter):
         meter.charge()
         size += all(lo <= v <= hi for v, (lo, hi) in zip(point, box))
     return {'obligation': witness['obligation'], 'witness': deepcopy(witness),
-            'coordinates': names, 'box': box, 'size': size, 'faces': faces}
+            'coordinates': names, 'coordinate_values': deepcopy(axes),
+            'box': [[deepcopy(axis[lo]), deepcopy(axis[hi])] for axis, (lo, hi) in zip(axes, box)],
+            'size': size, 'faces': faces}
 
 
 def build(*, document, verified, source, target, rows, decoder, interface, steps,

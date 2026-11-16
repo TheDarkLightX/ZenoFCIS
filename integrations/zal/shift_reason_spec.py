@@ -172,11 +172,12 @@ def record(kind, certificate, document, frozen, reason_scope):
 
 
 def coordinates(source):
-    """A rectangular integer coordinate tuple, with named or indexed coordinates.
+    """Declared finite coordinate orders, with named or indexed coordinates.
 
-    Record fields are named coordinates. Fixed-length JSON lists are indexed
-    coordinates. Variable-length lists, scalars, sparse products and noninteger
-    coordinates have no box semantics in this profile and are refused.
+    Each axis follows its first occurrence in the interpreter's declared
+    domain enumeration. Canonical values distinguish Boolean and integer
+    coordinates. The complete Cartesian-product check is a domain-format
+    check, without classifying a failure or choosing a region.
     """
     values = [value(x) for x in source.inputs]
     need(bool(values), 'K4-requires-coordinate-tuples')
@@ -184,17 +185,19 @@ def coordinates(source):
     named = type(first) is dict
     need(named or type(first) is list, 'K4-requires-coordinate-tuples')
     names = sorted(first) if named else list(range(len(first)))
-    need(bool(names), 'K4-requires-coordinate-tuples')
-    points = []
+    axes, indexes, points = [[] for _ in names], [{} for _ in names], []
     for item in values:
         need(type(item) is type(first) and (sorted(item) == names if named else len(item) == len(names)),
              'K4-requires-coordinate-tuples')
-        point = tuple(item[k] for k in names)
-        need(all(type(v) is int for v in point), 'K4-requires-integer-coordinates')
-        points.append(point)
-    axes = [sorted({p[i] for p in points}) for i in range(len(names))]
-    need(all(axis[-1] - axis[0] + 1 == len(axis) for axis in axes)
-         and len(set(points)) == math.prod(len(axis) for axis in axes),
+        point = []
+        for i, coordinate in enumerate(names):
+            text = canonical(item[coordinate])
+            if text not in indexes[i]:
+                indexes[i][text] = len(axes[i])
+                axes[i].append(deepcopy(item[coordinate]))
+            point.append(indexes[i][text])
+        points.append(tuple(point))
+    need(len(set(points)) == math.prod(len(axis) for axis in axes),
          'K4-requires-rectangular-coordinate-domain')
     return names, points, axes
 

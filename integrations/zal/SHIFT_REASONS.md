@@ -31,10 +31,12 @@ does not automatically authorize a hard K2. With C1 and nonvacuity required
 the definitions agree. No larger answer set can rescue a failed singleton
 constraint, since the judge checks every member; thus these options suffice.
 
-K4 accepts rectangular integer coordinate tuples, represented as named record
-fields or fixed-length JSON arrays. It refuses scalars, variable-length lists,
-noninteger coordinates and sparse coordinate domains by name in the K4 notice.
-The whole feedback mode retains the judge verdict on such cards.
+K4 accepts rectangular finite coordinate tuples, represented as named record
+fields or fixed-length JSON arrays. Each axis follows the interpreter's declared
+enumeration order, including Boolean and negative integer coordinates.
+coordinate_values records that order; box intervals name their actual endpoint
+values. Scalars, variable-length lists and sparse coordinate domains are refused
+by name in the K4 notice. The whole feedback mode retains the judge verdict.
 
 Run the store tool directly (run.py is part of the historical interpreter
 identity and remains byte-identical):

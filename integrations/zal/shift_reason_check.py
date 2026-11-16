@@ -73,7 +73,7 @@ def permits(ctx, x, option, meter):
         return False
 
 
-def _check(row, meter, cache):
+def _check(row, meter, prepare):
     need(type(row) is dict, 'reason-record-required')
     need(set(row) <= spec.RECORD_FIELDS, 'reason-free-text-or-fields')
     keys(row, spec.RECORD_FIELDS, where='hard reason')
@@ -81,8 +81,8 @@ def _check(row, meter, cache):
     need(digest(row['certificate']) == row['certificate_sha256'], 'reason-certificate-digest')
     need(digest({k: v for k, v in row.items() if k != 'id'}) == row['id'], 'reason-record-digest')
     need(digest(row['candidate']) == row['candidate_sha256'], 'reason-candidate-digest')
-    ctx = spec.context(row['candidate'], row['frozen'], meter, cache)
-    field = spec.mismatch(spec.scope(row['candidate'], row['frozen'], ctx.target), row['scope'])
+    ctx, expected_scope = prepare(row, meter)
+    field = spec.mismatch(expected_scope, row['scope'])
     need(field is None, 'reason-scope mismatch: ' + str(field))
     cert, kind = row['certificate'], row['kind']
     options = [[loads(z)] for z in ctx.target.universe] + [[]]
@@ -128,14 +128,20 @@ def _check(row, meter, cache):
         need(not any(permits(ctx, cert['input'], option, meter) for option in options), 'K3-option-passes')
         need(cert['options'] == [], 'K3-options-certificate')
     else:
-        keys(cert, {'obligation', 'witness', 'coordinates', 'box', 'size', 'faces'}, where='K4 certificate')
+        keys(cert, {'obligation', 'witness', 'coordinates', 'coordinate_values', 'box', 'size', 'faces'}, where='K4 certificate')
         names, points, axes = spec.coordinates(ctx.source)
         need(cert['coordinates'] == names, 'K4-coordinates')
-        box = cert['box']
-        need(type(box) is list and len(box) == len(names)
-             and all(type(interval) is list and len(interval) == 2
-                     and all(type(v) is int for v in interval) and axis[0] <= interval[0] <= interval[1] <= axis[-1]
-                     for interval, axis in zip(box, axes)), 'K4-box-bounds')
+        need(canonical(cert['coordinate_values']) == canonical(axes), 'K4-coordinate-values')
+        wire_box = cert['box']
+        need(type(wire_box) is list and len(wire_box) == len(names), 'K4-box-bounds')
+        box = []
+        for interval, axis in zip(wire_box, axes):
+            need(type(interval) is list and len(interval) == 2, 'K4-box-bounds')
+            ordered = [canonical(v) for v in axis]
+            need(all(canonical(v) in ordered for v in interval), 'K4-box-bounds')
+            low, high = (ordered.index(canonical(v)) for v in interval)
+            need(low <= high, 'K4-box-bounds')
+            box.append([low, high])
         inside = [i for i, point in enumerate(points)
                   if all(low <= v <= high for v, (low, high) in zip(point, box))]
         need(cert['size'] == len(inside), 'K4-box-size')
@@ -148,7 +154,7 @@ def _check(row, meter, cache):
             need(cert['obligation'] in witnesses_at(ctx, loads(ctx.source.inputs[i]), meter), 'K4-passing-input')
         expected_faces = []
         for coordinate, (interval, axis) in enumerate(zip(box, axes)):
-            for direction, boundary in ((-1, axis[0]), (1, axis[-1])):
+            for direction, boundary in ((-1, 0), (1, len(axis) - 1)):
                 edge = interval[0 if direction < 0 else 1]
                 if edge == boundary:
                     continue
@@ -157,7 +163,9 @@ def _check(row, meter, cache):
                 need(len(matching) == 1, 'K4-face-blocker-missing')
                 face = matching[0]
                 keys(face, {'coordinate', 'direction', 'input'}, where='K4 face')
-                point = tuple(face['input'][k] for k in names)
+                need(canonical(face['input']) in ctx.source.inputs, 'K4-face-blocker-outside-face')
+                point = tuple([canonical(v) for v in axis].index(canonical(face['input'][k]))
+                              for k, axis in zip(names, axes))
                 need(point[coordinate] == edge + direction
                      and all(j == coordinate or lo <= point[j] <= hi for j, (lo, hi) in enumerate(box))
                      and point in points, 'K4-face-blocker-outside-face')
@@ -168,21 +176,55 @@ def _check(row, meter, cache):
 
 
 def new_validator(*, budget_work):
-    """One owned semantic cache; callers cannot inject interpreted relations."""
-    cache = {}
-    def check(row):
-        meter = program.Work(budget_work)
+    """Owned immutable semantic preparation, never cached reason decisions.
+
+    A batch pins the loaded build before and after checking all certificates.
+    Each certificate has its own work allowance and is checked independently.
+    The batch releases no result if any certificate or the final pin fails.
+    """
+    program.Work(budget_work)  # reject a negative allowance even for an empty batch
+    semantic_cache, contexts = {}, {}
+
+    def many(rows):
+        import shift_check
+        pinned = shift_check.identity(witness_mode='reasons')
+
+        def prepare(row, meter):
+            key = (digest(row['candidate']), digest(row['frozen']), pinned)
+            if key not in contexts:
+                ctx = spec.context(row['candidate'], row['frozen'], meter, semantic_cache)
+                expected = spec.scope(row['candidate'], row['frozen'], ctx.target)
+                need(expected['judge_build'] == pinned, 'reason-build-changed-during-preparation')
+                contexts[key] = ctx, canonical(expected)
+            else:
+                meter.charge()  # immutable admitted semantic-context lookup
+            ctx, expected = contexts[key]
+            from zal_notation.core import loads as load_document
+            return ctx, load_document(expected)
+
+        checked = []
         try:
-            return _check(row, meter, cache)
+            for row in rows:
+                checked.append(_check(row, program.Work(budget_work), prepare))
+            need(shift_check.identity(witness_mode='reasons') == pinned, 'reason-build-changed-during-validation')
+            return checked
         except program.BudgetStop as error:
             raise ValueError('reason-validation-allowance-exhausted') from error
         except (KeyError, TypeError, IndexError) as error:
             raise ValueError('reason-malformed-certificate: ' + str(error)) from error
+
+    def check(row):
+        return many([row])[0]
+    check.many = many
     return check
 
 
 def validate(row, *, budget_work):
     return new_validator(budget_work=budget_work)(row)
+
+
+def validate_many(rows, *, budget_work):
+    return new_validator(budget_work=budget_work).many(rows)
 
 
 def cli(argv=None):

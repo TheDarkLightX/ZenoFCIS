@@ -31,8 +31,8 @@ DEFECTS = ({'after': "        need(True, 'K2-nonempty-intersection')",
   'file': 'shift_reason_store.py',
   'id': 'prefilter-applies-out-of-scope-record',
   'test': 'test_shift_reasons.StoreTests.test_prefilter_is_opt_in_scope_exact_and_full_judge_refutes'},
- {'after': '                checked.append(deepcopy(row))',
-  'before': '                checked.append(self._check(row))',
+ {'after': '        rechecked_hard = deepcopy(proposed_hard)',
+  'before': '        rechecked_hard = self._check.many(proposed_hard)',
   'file': 'shift_reason_store.py',
   'id': 'store-writes-without-rechecking',
   'test': 'test_shift_reasons.StoreTests.test_store_rechecks_before_any_append'},
@@ -40,7 +40,13 @@ DEFECTS = ({'after': "        need(True, 'K2-nonempty-intersection')",
   'before': "    certificate = row['certificate']",
   'file': 'shift_reason_spec.py',
   'id': 'renderer-takes-record-text',
-  'test': 'test_shift_reasons.StoreTests.test_renderer_uses_certificate_never_record_text'})
+  'test': 'test_shift_reasons.StoreTests.test_renderer_uses_certificate_never_record_text'},
+ {'after': "            need(True, 'reason-build-changed-during-validation')",
+  'before': "            need(shift_check.identity(witness_mode='reasons') == pinned, "
+            "'reason-build-changed-during-validation')",
+  'file': 'shift_reason_check.py',
+  'id': 'batch-releases-without-final-source-pin',
+  'test': 'test_shift_reasons.BatchValidatorTests.test_batch_refuses_source_drift_before_releasing_checked_records'})
 
 
 def sha(raw):

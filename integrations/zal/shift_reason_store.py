@@ -52,6 +52,9 @@ class Session:
         self._families = {}
         self._known_ids = set()
         self._stale_ids = set()
+        self._pending = []
+        import shift_check
+        self._build = shift_check.identity(witness_mode='reasons')
         self._fingerprint = None
         ordinary(self.path)
         if self.path.exists():
@@ -64,9 +67,20 @@ class Session:
                     row = loads(line.decode())
                     self._ingest(row)
             self._fingerprint = self._stat(self.path.stat())
+        self._flush()
+        need(shift_check.identity(witness_mode='reasons') == self._build, 'reason-store-build-changed-during-open')
+
+    def _flush(self):
+        if not self._pending:
+            return
+        checked = self._check.many(self._pending)
+        self._pending = []
+        for row in checked:
+            self._remember(row)
 
     def _ingest(self, row):
         if row.get('schema') == CONTEXT:
+            self._flush()
             keys(row, spec.CONTEXT_FIELDS | {'schema', 'id'}, where='reason context')
             need(row['id'] == digest({k: v for k, v in row.items() if k != 'id'}), 'reason-context-digest')
             common = {k: deepcopy(row[k]) for k in spec.CONTEXT_FIELDS}
@@ -82,25 +96,26 @@ class Session:
             self._ingest({**loads(self._contexts[row['context_id']]), **compact})
             return
         if row.get('schema') == HIT:
+            self._flush()
             keys(row, {'schema', 'reason_id', 'candidate_sha256'}, where='reason hit')
             need(row['reason_id'] in self._known_ids | self._stale_ids, 'reason-hit-unknown-record')
             self._hits[row['reason_id']] = self._hits.get(row['reason_id'], 0) + 1
         elif row.get('kind') == 'soft':
+            self._flush()
             self._remember(soft(row))
         else:
             # Old builds are retained as inert history. They are neither
             # returned as reasons nor exported as currently checked negatives.
-            import shift_check
             keys(row, spec.RECORD_FIELDS, where='historical reason')
             need(row['kind'] in spec.HARD and row['schema'] == spec.PROFILE, 'reason-kind')
             need(digest(row['certificate']) == row['certificate_sha256'], 'reason-certificate-digest')
             need(digest({k: v for k, v in row.items() if k != 'id'}) == row['id'], 'reason-record-digest')
-            if row['scope'].get('judge_build') != shift_check.identity(witness_mode='reasons'):
+            need(type(row['scope']) is dict, 'reason-scope-object-required')
+            if row['scope'].get('judge_build') != self._build:
                 self._stale.append(canonical(row))
                 self._stale_ids.add(row['id'])
             else:
-                checked = self._check(row)
-                self._remember(checked)
+                self._pending.append(row)
 
     @staticmethod
     def _stat(info):
@@ -111,9 +126,12 @@ class Session:
     def _append(self, rows):
         # Every file-writing path enters here. Even the lowest helper validates
         # all hard certificates before creating/opening the store.
+        need(type(rows) is list and all(type(row) is dict for row in rows), 'reason-record-list-required')
+        proposed_hard = [r for r in rows if r.get('schema') != HIT and r.get('kind') != 'soft']
+        rechecked_hard = self._check.many(proposed_hard)
+        hard = iter(rechecked_hard)
         checked = []
         for row in rows:
-            need(type(row) is dict, 'reason-record-required')
             if row.get('schema') == HIT:
                 keys(row, {'schema', 'reason_id', 'candidate_sha256'}, where='reason hit')
                 need(row['reason_id'] in self._known_ids, 'reason-hit-unknown-record')
@@ -121,7 +139,7 @@ class Session:
             elif row.get('kind') == 'soft':
                 checked.append(soft(row))
             else:
-                checked.append(self._check(row))
+                checked.append(next(hard))
         # Preflight the exact retained view too. No serialization refusal may
         # occur for the first time after the append has happened.
         for row in checked:
@@ -216,7 +234,7 @@ class Session:
                 outside.append({'id': row['id'], 'reason': 'out of scope: ' + field})
             else:
                 reasons.append({'id': row['id'], 'kind': row['kind'], 'text': spec.render(row),
-                                'certificate': deepcopy(row['certificate'])})
+                                'scope': deepcopy(row['scope']), 'certificate': deepcopy(row['certificate'])})
         return {'reasons': reasons, 'out_of_scope': outside, 'work': meter.used}
 
     def prefilter(self, document, *, base, budget_work, enabled=False):
@@ -331,7 +349,14 @@ def main(options):
             elif type(rows) is dict and set(rows) == {'records'}:
                 rows = rows['records']
             need(type(rows) in {dict, list}, 'reason-record-or-records-required')
-            result = session.admit_many(rows if type(rows) is list else [rows])
+            proposed = rows if type(rows) is list else [rows]
+            need(all(type(row) is dict for row in proposed), 'reason-record-required')
+            need(all(row.get('kind') == 'soft' or 'id' in row for row in proposed), 'reason-record-id-required')
+            receipt = {'admitted': [soft(row)['id'] if row.get('kind') == 'soft' else row['id'] for row in proposed]}
+            receipt_text = exchange_text(receipt)  # no output refusal after the append
+            session.admit_many(proposed)
+            print(receipt_text, end='')
+            return 0
         elif options.action in {'retrieve', 'prefilter'}:
             need(options.card is not None, 'reason-card-path-required')
             document = read_json(options.card)
@@ -341,7 +366,34 @@ def main(options):
                 result = session.prefilter(document, base=options.card.parent, budget_work=options.budget_work,
                                            enabled=options.enable_prefilter)
         else:
-            result = session.view() if options.action == 'view' else session.export()
+            if options.action == 'view':
+                view = session.view()
+                for row in view['records']:
+                    header = {k: v for k, v in row.items() if k not in {'candidate', 'frozen'}}
+                    header['earlier_refutations'] = view['hits'].get(row['id'], 0)
+                    print(exchange_text(header), end='')
+                for status in view['out_of_scope']:
+                    print(exchange_text(status), end='')
+                print(exchange_text({'type': 'reason-store-summary', 'raw_cores': view['raw_cores'],
+                                     'visible_records': len(view['records'])}), end='')
+                return 0
+            # Negative-memory's helper accepts a JSON array. Bound each entry,
+            # rather than imposing one finite packet on an append-only history.
+            print('[', end='')
+            for i, row in enumerate(session.export()):
+                if i:
+                    print(',', end='')
+                print(exchange_text(row), end='')
+            print(']')
+            return 0
+        if options.action == 'retrieve':
+            for row in result['reasons']:
+                print(exchange_text(row), end='')
+            for status in result['out_of_scope']:
+                print(exchange_text(status), end='')
+            print(exchange_text({'type': 'reason-retrieval-summary', 'reasons': len(result['reasons']),
+                                 'out_of_scope': len(result['out_of_scope']), 'work': result['work']}), end='')
+            return 0
         print(exchange_text(result), end='')
         return 1 if type(result) is dict and result.get('status') == 'Refuted' else 0
     except (ValueError, OSError, program.BudgetStop) as error:
