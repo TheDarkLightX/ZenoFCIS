@@ -130,6 +130,46 @@ class Boundaries(unittest.TestCase):
         self.assertEqual(out.getvalue(), '')
         self.assertIn('internal-error: RuntimeError: unexpected-control', err.getvalue())
 
+    def export_command(self, row, gate=False):
+        return subprocess.run([sys.executable, '-B', checker.__file__, '--record', '-',
+                               '--budget-work', str(BUDGET), *(['--negative-memory'] if gate else [])],
+                              input=canonical(row), capture_output=True, text=True)
+
+    def test_export_every_field_is_bound_and_success_is_normalized(self):
+        doc = generated(self.root)
+        session = store.Session(self.root / 'export.jsonl', budget_work=BUDGET)
+        session.admit(records(report(doc), 'K2')[0])
+        row = session.export()[0]
+        for field in row:
+            if field == 'zal_record':
+                continue
+            forged = deepcopy(row); forged[field] = 'invented'
+            with self.subTest(field=field):
+                bad = self.export_command(forged)
+                self.assertEqual(bad.returncode, 2, bad.stdout + bad.stderr)
+                self.assertIn('negative-memory-' + field.replace('_', '-') + '-mismatch', bad.stderr)
+        astra = deepcopy(row)
+        astra.update(candidate='forged', candidate_scope='every candidate, without scope restrictions',
+                     bounds={'steps': 0}, semantics={}, witness={'proposed': 'invented'},
+                     specification={}, reason_id='invented', problem='invented')
+        fable = deepcopy(row)
+        fable.update(candidate_scope='every candidate covered by this certificate', problem='other',
+                     witness={'input': 'anything'}, why='a model made this explanation up')
+        fable['verdict']['tool'] = 'no tool at all'
+        for envelope in (astra, fable, {**row, 'why': 'invented'}):
+            self.assertEqual(self.export_command(envelope).returncode, 2)
+        good = self.export_command(row)
+        self.assertEqual(good.returncode, 0, good.stderr)
+        self.assertEqual(__import__('json').loads(good.stdout), row)
+
+    def test_negative_memory_gate_refuses_made_up_impossibility(self):
+        made_up = {'kind': 'impossibility', 'problem': 'invented', 'candidate_scope': 'all',
+                   'semantics': 'none', 'bounds': {}, 'verdict': {'quote': 'no tool'},
+                   'certificate': {'why': 'generated explanation'}}
+        bad = self.export_command(made_up, gate=True)
+        self.assertEqual(bad.returncode, 2)
+        self.assertIn('negative-memory-zal-record-required', bad.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()
