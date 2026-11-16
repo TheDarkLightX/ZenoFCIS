@@ -124,7 +124,7 @@ class RepairReportTests(unittest.TestCase):
             self.assertEqual(report['target_changes'], {'count': 2, 'complete': True, 'listed': [
                 {'encoded': 1, 'first_input': 1, 'size': 3, 'failing': 3, 'exceptions': 0, 'current': [1], 'best': [0]},
                 {'encoded': 3, 'first_input': 3, 'size': 3, 'failing': 2, 'exceptions': 1, 'current': [1], 'best': [0]}]})
-            self.assertEqual(report['exceptions'], {'count': 2, 'complete': True, 'listed_through': None, 'listed': [
+            self.assertEqual(report['exceptions'], {'count': 2, 'complete': True, 'listed_through': None, 'last': 7, 'listed': [
                 {'input': 6, 'encoded': 2, 'best': [1], 'passes_with': [[0]]},
                 {'input': 7, 'encoded': 3, 'best': [0], 'passes_with': [[1]]}]})
             self.assertEqual(detail(result)['failure_counts'],
@@ -142,6 +142,8 @@ class RepairReportTests(unittest.TestCase):
                 self.assertEqual(report['exceptions']['complete'], k >= len(CONTROL_EXCEPTIONS), k)
                 self.assertEqual(report['exceptions']['listed_through'],
                                  None if k >= len(CONTROL_EXCEPTIONS) else CONTROL_EXCEPTIONS[k - 1], k)
+                # The last exception is named at every K: nothing after it in source order is an exception.
+                self.assertEqual(report['exceptions']['last'], CONTROL_EXCEPTIONS[-1], k)
                 self.assertEqual(report['target_changes']['count'], len(CONTROL_CHANGED), k)
                 self.assertEqual([c['encoded'] for c in report['target_changes']['listed']], list(CONTROL_CHANGED[:k]), k)
                 self.assertEqual(report['target_changes']['complete'], k >= len(CONTROL_CHANGED), k)
@@ -227,6 +229,7 @@ class RepairReportTests(unittest.TestCase):
             # Fibre 3 is now inputs 3 and 7, a tie that keeps the current answer 1, so input 3 is its exception;
             # input 6 is the exception of fibre 2 as before; input 11 has no fibre at all.
             self.assertEqual([e['input'] for e in report['exceptions']['listed']], [3, 6, 11])
+            self.assertEqual(report['exceptions']['last'], 11)
             self.assertEqual(report['inputs']['exceptions'], 3)
             self.assertEqual(report['target_changes']['listed'], [
                 {'encoded': 1, 'first_input': 1, 'size': 3, 'failing': 3, 'exceptions': 0, 'current': [1], 'best': [0]}])
@@ -243,7 +246,7 @@ class RepairReportTests(unittest.TestCase):
             self.assertEqual(report['inputs']['failing'], 0)
             self.assertEqual(report['inputs']['exceptions'], 0)
             self.assertEqual(report['target_changes'], {'count': 0, 'complete': True, 'listed': []})
-            self.assertEqual(report['exceptions'], {'count': 0, 'complete': True, 'listed_through': None, 'listed': []})
+            self.assertEqual(report['exceptions'], {'count': 0, 'complete': True, 'listed_through': None, 'last': None, 'listed': []})
 
 
 class RepairVerdictAndMeterTests(unittest.TestCase):
