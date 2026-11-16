@@ -1,0 +1,212 @@
+"""Judge-owned certificate production, charged only to the reporting meter."""
+from copy import deepcopy
+
+import finite_program as program
+import shift_reason_spec as spec
+from shift_reason_spec import value as loads
+from shift_witness import FAILURE_OBLIGATIONS
+from shift_repair import fits
+from zal_notation.core import MAX_BYTES, canonical
+
+
+class Feedback:
+    def __init__(self, configuration):
+        self.counts = {}
+        self.last_input = {}
+        self.failed = {}
+        self.slots = 0
+        self.work = 0
+
+    def visit(self):
+        self.slots += len(FAILURE_OBLIGATIONS)
+
+    def record(self, obligation, position, witness):
+        self.failed.setdefault(obligation, set()).add(position - 1)
+        if self.last_input.get(obligation) != position:
+            self.counts[obligation] = self.counts.get(obligation, 0) + 1
+            self.last_input[obligation] = position
+
+    def report(self, *, meter, completed, status, **arguments):
+        start = meter.used
+        try:
+            for _ in range(self.slots + len(FAILURE_OBLIGATIONS)):
+                meter.charge()
+            if not completed:
+                return {'completed': False, 'reason': 'verification-incomplete'}
+            if status != 'Refuted':
+                return {'completed': True, 'records': [], 'k4': {'available': False, 'reason': 'candidate-not-refuted'}}
+            return build(meter=meter, failed=self.failed, **arguments)
+        except program.BudgetStop:
+            return {'completed': False, 'reason': 'reporting-allowance-exhausted'}
+        finally:
+            self.work = meter.used - start
+
+
+def intersection(members, vectors, full, meter):
+    answer = full
+    for member in members:
+        meter.charge()
+        answer &= vectors[member]
+    return answer
+
+
+def minimal_core(members, vectors, full, meter):
+    remaining = list(members)
+    for member in members:
+        meter.charge()
+        trial = [i for i in remaining if i != member]
+        if not intersection(trial, vectors, full, meter):
+            remaining = trial
+    return remaining
+
+
+def grow_box(source, names, points, axes, failed, witness, meter):
+    position = source.inputs.index(canonical(witness['input']))
+    box = [[v, v] for v in points[position]]
+
+    def contained(candidate):
+        for i, point in enumerate(points):
+            if all(low <= v <= high for v, (low, high) in zip(point, candidate)):
+                meter.charge()
+                if i not in failed:
+                    return False
+        return True
+
+    changed = True
+    while changed:
+        changed = False
+        for coordinate, axis in enumerate(axes):
+            for direction, end in ((-1, axis[0]), (1, axis[-1])):
+                side = 0 if direction < 0 else 1
+                if box[coordinate][side] == end:
+                    continue
+                trial = deepcopy(box)
+                trial[coordinate][side] += direction
+                if contained(trial):
+                    box = trial
+                    changed = True
+    faces = []
+    for coordinate, axis in enumerate(axes):
+        for direction, end in ((-1, axis[0]), (1, axis[-1])):
+            edge = box[coordinate][0 if direction < 0 else 1]
+            if edge == end:
+                continue
+            for i, point in enumerate(points):
+                if (point[coordinate] == edge + direction
+                    and all(j == coordinate or lo <= point[j] <= hi for j, (lo, hi) in enumerate(box))):
+                    meter.charge()
+                    if i not in failed:
+                        faces.append({'coordinate': coordinate, 'direction': direction, 'input': loads(source.inputs[i])})
+                        break
+    size = sum(all(lo <= v <= hi for v, (lo, hi) in zip(point, box)) for point in points)
+    return {'obligation': witness['obligation'], 'witness': deepcopy(witness),
+            'coordinates': names, 'box': box, 'size': size, 'faces': faces}
+
+
+def build(*, document, verified, source, target, rows, decoder, interface, steps,
+          required, failures, failed, meter):
+    frozen = spec.freeze(verified)
+    reason_scope = spec.scope(document, frozen, target)
+    result = []
+
+    def add(kind, certificate):
+        meter.charge()  # one emitted certificate slot
+        result.append(spec.record(kind, certificate, document, frozen, reason_scope))
+
+    for witness in failures:
+        add('K1', {'witness': witness})
+    universe = target.universe
+    options = [[loads(z)] for z in universe] + [[]]
+    full = (1 << len(options)) - 1
+    vectors = []
+    # This is producer scratch only. The admission checker has its own option
+    # evaluator, which never calls this tabulation or these bitmask operations.
+    decoded_cache = {}
+    for x_text, acceptable in zip(source.inputs, source.answers):
+        x = loads(x_text)
+        bits = 0
+        for i, z_text in enumerate(universe):
+            meter.charge()
+            if decoder is None:
+                good = True
+            else:
+                key = (x_text if interface == "g: D x Y' -> Y" else None, z_text)
+                if key not in decoded_cache:
+                    try:
+                        environment = {'z': loads(z_text)}
+                        if interface == "g: D x Y' -> Y":
+                            environment['x'] = x
+                        decoded, _ = program.evaluate(decoder, environment, steps, meter)
+                        decoded_cache[key] = canonical(decoded) if canonical(decoded) in source.universe else None
+                    except program.Fault:
+                        decoded_cache[key] = None
+                value = decoded_cache[key]
+                good = value is not None and ('C1' not in required or value in acceptable)
+            if good:
+                bits |= 1 << i
+        meter.charge()
+        if 'nonvacuity' not in required and ('C2' not in required or not acceptable):
+            bits |= 1 << len(universe)
+        vectors.append(bits)
+    for i, bits in enumerate(vectors):
+        meter.charge()
+        if not bits:
+            add('K3', {'input': loads(source.inputs[i]), 'options': []})
+    fibres = {}
+    for i, row in enumerate(rows):
+        meter.charge()
+        if 'encoder_fault' not in row and 'encoded' in row:
+            fibres.setdefault(canonical(row['encoded']), []).append(i)
+    for encoded, members in fibres.items():
+        if intersection(members, vectors, full, meter):
+            continue
+        core = minimal_core(members, vectors, full, meter)
+        certificate = {'encoded': loads(encoded), 'intersection': [], 'members': [],
+                       'without_each': []}
+        for i in core:
+            certificate['members'].append({
+                'input': loads(source.inputs[i]),
+                'acceptable_target_answers': [loads(z) for j, z in enumerate(universe) if vectors[i] & (1 << j)],
+                'empty_allowed': bool(vectors[i] & (1 << len(universe)))})
+            common = intersection([j for j in core if j != i], vectors, full, meter)
+            certificate['without_each'].append({'input': loads(source.inputs[i]),
+                                               'options': [option for j, option in enumerate(options) if common & (1 << j)]})
+        add('K2', certificate)
+    try:
+        names, points, axes = spec.coordinates(source)
+    except ValueError as error:
+        k4 = {'available': False, 'reason': str(error)}
+    else:
+        k4 = {'available': True}
+        for witness in failures:
+            add('K4', grow_box(source, names, points, axes, failed[witness['obligation']], witness, meter))
+    return {'completed': True, 'records': result, 'k4': k4}
+
+
+def withhold(detail, reason):
+    detail['reason_report'] = {'completed': False, 'reason': reason}
+    detail['reason_output']['entries'] = 0
+    detail['reason_output']['canonical_bytes'] = len(canonical(detail['reason_report']).encode())
+
+
+def attach(detail, report, source_inputs):
+    detail['reason_report'] = report
+    # One K1 and K4 per possible obligation, at most one K3 per source input,
+    # and at most one nonempty conflicting fibre per source input.
+    detail['reason_output'] = {'entry_bound': 2 * (len(FAILURE_OBLIGATIONS) + source_inputs),
+                               'entries': len(report.get('records', [])),
+                               'canonical_bytes': 0, 'exchange_byte_bound': MAX_BYTES}
+    if not fits(report):
+        withhold(detail, 'report-exceeds-exchange-bound')
+    detail['reason_output']['canonical_bytes'] = len(canonical(detail['reason_report']).encode())
+
+
+def exchange(result, first):
+    if fits(result):
+        return result
+    detail = result['evidence_card']['evidence']
+    if detail.get('reason_report', {}).get('completed'):
+        withhold(detail, 'report-exceeds-exchange-bound')
+        if fits(result):
+            return result
+    return first

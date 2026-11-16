@@ -10,12 +10,12 @@ import json
 
 from zal_notation.core import canonical, need
 
-MODES = ('first', 'random', 'first-k', 'repair', 'first-k-last', 'fibres')
+MODES = ('first', 'random', 'first-k', 'repair', 'first-k-last', 'fibres', 'reasons')
 # Modes that take K. The two that list the K smallest failing inputs per obligation:
 LISTING = frozenset({'first-k', 'first-k-last'})
 # Modes that promise the caller first mode's verdict whenever first mode's result can be exchanged: if their
 # richer result cannot be exchanged, first mode's own result of the same run is returned instead.
-FALLBACK = frozenset({'repair', 'first-k-last'})
+FALLBACK = frozenset({'repair', 'first-k-last', 'reasons'})
 # These are exactly the failure sites in shift_check.check, including maps.
 FAILURE_OBLIGATIONS = ('encoder', 'decoder', 'C1', 'C2', 'nonvacuity')
 # A byte has eight bits; SHA-256 defines the block width. Rejection removes

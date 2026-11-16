@@ -1,0 +1,80 @@
+# Checker-decided shift reasons
+
+Ask the existing judge for --witness-mode reasons. It keeps first mode's
+witnesses, verdict, checked parts and verification work, drops diagnostic rows,
+and adds evidence.reason_report. Reporting uses one separate meter capped by
+the caller's verification allowance; candidate lists share that reporting
+allowance. Incomplete verification or reporting exhaustion gives a named
+notice with no partial hard reasons. Replay recomputes the complete evidence.
+
+The exchange rule is report, then named notice, then the exact first-mode
+result of the same run. Both result and evidence files include the existing
+newline framing in the unchanged MAX_BYTES allowance. A fallback is first
+evidence and replays as first. The guarantee is one-way, as in SHIFT_WITNESSES.
+
+K1 replays a judge witness for the exact candidate. K2 is an inclusion-minimal
+empty intersection of the permitted target options for a merged set of source
+inputs. Every member carries its complete singleton acceptable-answer set and
+whether the empty option is allowed; every one-member deletion carries its
+nonempty intersection. K3 exhausts all singleton answers and the empty option
+at one input. K4 grows a box from the first witness of each failed obligation
+in coordinate order, lower face then upper face, repeating until no face can
+grow. Every point fails that obligation; each extendible face has a passing
+blocker. It is inclusion-maximal, without a maximum-volume claim.
+
+The K2/K3 options follow SHIFT_WITNESSES's repair rules. A singleton must decode
+without fault into the source universe and satisfy C1 when required. Empty is
+permitted only without nonvacuity and without a source-answer/C2 obligation.
+SHIFT_FIBRES's diagnostic sets always demand a source-acceptable decoded
+answer and ignore the empty option. A diagnostic conflicting fibre therefore
+does not automatically authorize a hard K2. With C1 and nonvacuity required
+the definitions agree. No larger answer set can rescue a failed singleton
+constraint, since the judge checks every member; thus these options suffice.
+
+K4 accepts rectangular integer coordinate tuples, represented as named record
+fields or fixed-length JSON arrays. It refuses scalars, variable-length lists,
+noninteger coordinates and sparse coordinate domains by name in the K4 notice.
+The whole feedback mode retains the judge verdict on such cards.
+
+Run the store tool directly (run.py is part of the historical interpreter
+identity and remains byte-identical):
+
+    python3 -B integrations/zal/shift_reason_store.py add --record RECORD.json --store STORE.jsonl --budget-work B
+    python3 -B integrations/zal/shift_reason_store.py retrieve --card CARD --store STORE.jsonl --budget-work B
+    python3 -B integrations/zal/shift_reason_store.py export --store STORE.jsonl --budget-work B
+    python3 -B integrations/zal/shift_reason_store.py prefilter --enable-prefilter --card CARD --store STORE.jsonl --budget-work B
+
+Admission accepts one record or an object with a records list. It checks the
+entire batch before appending. Export is accepted by negative-memory's nm.py
+add; that helper is an inert archive and has no authority in this store.
+Opening a store rechecks every current-build hard certificate. Historical
+builds are retained as inert out-of-scope entries and are excluded from reason
+retrieval, export and pruning. No soft record is returned as a proposer reason.
+Soft records are explicitly proposed; a later certified result is a new record.
+
+The record contains frozen endpoint source bytes, the original candidate and
+a certificate. The independent checker interprets these bytes, rather than
+trusting supplied answer tables. It checks core intersections and every
+one-member deletion directly, exhausts obstruction options, and evaluates
+every region point plus one blocker per extendible face. It never calls the
+producer's bitmask classification, minimisation or region growth. Its owned
+cache contains only completed immutable interpreter results keyed by all
+frozen semantic bytes; callers cannot inject cached relations.
+
+Every scope pins the source card identity and raw SHA-256, source reference
+semantics, decoder identity (including interface), target answer universe in
+declared order, required obligations, candidate semantic bound and judge
+replay build. K1/K4 additionally require the exact candidate digest. K2
+application checks that the current encoder merges the entire core into one
+valid target input. K3 applies for any encoder in the same scope. Mismatches
+are reported as out of scope: FIELD; history is never removed.
+
+The pre-filter is off by default and can only refute. It checks K2/K3 in order
+of earlier successful refutations, stable append order breaking ties. Hit
+events are appended; their counts change work order only. They cannot create
+a reason or an acceptance. A source-bound corpus differential is required
+before claiming saved judge work. No live proposer improvement follows.
+
+All returned values are owned copies. Candidate data and compiled relations
+are immutable at the decision boundary; store/session scratch is exclusive
+to its caller and is not a decision API input.

@@ -14,6 +14,7 @@ import table_export
 import shift_repair
 import shift_witness
 import shift_fibres
+import shift_reasons
 from finite_evidence import card, read_bytes, read_json, sha
 from workflow import checker_identity
 from zal_notation.core import MAX_BYTES, canonical, digest, keys, loads, name, need
@@ -23,7 +24,9 @@ STRENGTH = {'exact': frozenset({'C1', 'C2'}), 'sound-for-yes': frozenset({'C1'})
             'sound-for-no': frozenset({'C2'})}
 OBLIGATIONS = frozenset({'C1', 'C2', 'nonvacuity'})
 _FILES = [Path(__file__), Path(program.__file__), Path(problem_card.__file__), Path(adt.__file__),
-          Path(shift_witness.__file__), Path(shift_repair.__file__), Path(shift_fibres.__file__)]
+          Path(shift_witness.__file__), Path(shift_repair.__file__), Path(shift_fibres.__file__),
+          Path(shift_reasons.__file__), Path(__file__).with_name('shift_reason_spec.py'),
+          Path(__file__).with_name('shift_reason_check.py'), Path(__file__).with_name('shift_reason_store.py')]
 _LOADED = {p.name: sha(read_bytes(p)) for p in _FILES}
 # Compatibility identity for the unchanged first-mode decision semantics at
 # 3f856596. Every default output byte (including this source-derived identity)
@@ -38,7 +41,8 @@ def identity(*, witness_mode='first'):
     sources = _LOADED
     if witness_mode == 'first':
         sources = {key: value for key, value in _LOADED.items()
-                   if key not in {'shift_witness.py', 'shift_repair.py', 'shift_fibres.py'}}
+                   if key not in {'shift_witness.py', 'shift_repair.py', 'shift_fibres.py', 'shift_reasons.py',
+                                  'shift_reason_spec.py', 'shift_reason_check.py', 'shift_reason_store.py'}}
         sources['shift_check.py'] = FIRST_CHECKER_SOURCE_SHA256
     return digest({'sources': sources, 'table_generator': table_export.identity(), 'interpreter': checker_identity()})
 
@@ -176,6 +180,7 @@ def check(document, *, base='.', budget_work, witness_mode='first', witness_seed
           _verified=None, _work=None, _cache=None, _report=None, _twin=None):
     configuration = shift_witness.policy(witness_mode, witness_seed, witnesses)
     feedback = (None if witness_mode == 'first' else shift_repair.Repair(configuration) if witness_mode == 'repair'
+                else shift_reasons.Feedback(configuration) if witness_mode == 'reasons'
                 else shift_witness.Feedback(configuration))
     canonical(document)
     keys(document, {'schema', 'source', 'target', 'encoder', 'required', 'strength', 'semantic_bound'},
@@ -288,7 +293,15 @@ def check(document, *, base='.', budget_work, witness_mode='first', witness_seed
     # caller's allowance (a listed candidate's share of the list's one reporting allowance), before the evidence
     # is assembled, so the verification figures below cannot include it.
     repair_report = None
-    if witness_mode == 'repair':
+    reason_report = None
+    if witness_mode == 'reasons':
+        reported_failures = list(failures.values())
+        reason_report = feedback.report(
+            document=document, verified=verified, source=source, target=target, rows=rows,
+            decoder=decoder, interface=interface, steps=steps, required=required,
+            failures=reported_failures, completed=completed, status=status,
+            meter=_report if _report is not None else program.Work(budget_work))
+    elif witness_mode == 'repair':
         reported_failures = list(failures.values())
         repair_report = feedback.report(rows=rows, source=source, target=target, decoder=decoder,
                                         interface=interface, steps=steps, required=required, completed=completed,
@@ -330,7 +343,7 @@ def check(document, *, base='.', budget_work, witness_mode='first', witness_seed
         evidence['evidence']['witness_policy'] = {
             **configuration, 'implementation_sha256': identity(witness_mode=witness_mode)}
         evidence['evidence']['coverage'].update(witness_work=feedback.work, total_work=work.used + feedback.work)
-        if witness_mode in shift_witness.LISTING | {'repair', 'fibres'}:
+        if witness_mode in shift_witness.LISTING | {'repair', 'fibres', 'reasons'}:
             applicable = required | {'encoder'} | ({'decoder'} if decoder is not None else set())
             # An interrupted run cannot certify a full-domain count. Its
             # retained witnesses are still the smallest established failures.
@@ -339,6 +352,8 @@ def check(document, *, base='.', budget_work, witness_mode='first', witness_seed
         if witness_mode == 'repair':
             shift_repair.attach(evidence['evidence'], repair_report, configuration,
                                 len(source.inputs) if source else 0)
+        if witness_mode == 'reasons':
+            shift_reasons.attach(evidence['evidence'], reason_report, len(source.inputs) if source else 0)
         if witness_mode == 'first-k-last':
             last = feedback.last_witnesses(completed)
             evidence['evidence']['last_witnesses'] = last
@@ -371,7 +386,8 @@ def check(document, *, base='.', budget_work, witness_mode='first', witness_seed
         if _twin is not None:
             _twin.append(first_result)             # a candidate list applies the exchange rule once, to the whole list
         else:
-            result = shift_repair.exchangeable(result, first_result, evidence['evidence'])
+            result = (shift_reasons.exchange(result, first_result) if witness_mode == 'reasons'
+                      else shift_repair.exchangeable(result, first_result, evidence['evidence']))
     if witness_mode == 'fibres':
         shift_fibres.bounded(result)
     return result
@@ -437,7 +453,7 @@ def candidates(path, *, budget_work, witness_mode='first', witness_seed=None, wi
          and bool(manifest['candidates']), 'nonempty candidate scope required')
     invocation_work = program.Work(budget_work)
     # One reporting meter for the whole list, of the list's own allowance; only the repair report draws on it.
-    invocation_report = program.Work(budget_work) if witness_mode == 'repair' else None
+    invocation_report = program.Work(budget_work) if witness_mode in {'repair', 'reasons'} else None
     # First mode's own reply for each candidate, for the exchange rule at the end.
     twins = [] if witness_mode in shift_witness.FALLBACK else None
     cache = {}
@@ -501,6 +517,9 @@ def candidates(path, *, budget_work, witness_mode='first', witness_seed=None, wi
                 **configuration, 'implementation_sha256': identity(witness_mode=witness_mode)})
             detail['coverage'].setdefault('witness_work', 0)
             detail['coverage']['total_work'] = detail['coverage']['work'] + detail['coverage']['witness_work']
+            if witness_mode == 'reasons':
+                detail.setdefault('reason_report', {'completed': False, 'reason':
+                                  'candidate-not-evaluated' if reply['status'] == 'NotEvaluated' else 'candidate-refused'})
             if witness_mode == 'fibres':
                 detail.setdefault('fibre_report', shift_fibres.unavailable(
                     'candidate-not-evaluated' if reply['status'] == 'NotEvaluated' else 'candidate-refused'))
@@ -559,6 +578,8 @@ def candidates(path, *, budget_work, witness_mode='first', witness_seed=None, wi
             detail = reply['result']['evidence_card']['evidence']
             if detail.get('repair', {}).get('completed'):
                 shift_repair.withhold(detail, shift_repair.LIST_OVERSIZE)
+            if detail.get('reason_report', {}).get('completed'):
+                shift_reasons.withhold(detail, 'list-exceeds-exchange-bound')
         if not shift_repair.fits(result):
             result = assemble(twins, 'first')
     if witness_mode == 'fibres':
