@@ -47,17 +47,24 @@ def identity(*, witness_mode='first'):
     return digest({'sources': sources, 'table_generator': table_export.identity(), 'interpreter': checker_identity()})
 
 
+def admit_reference(reference):
+    """Endpoint header rules, shared by live and frozen-card admission."""
+    keys(reference, {'kind', 'path', 'sha256'}, {'syntax', 'model_source', 'accepting_output'}, 'shift statement')
+    need(type(reference['path']) is str, 'statement path required')
+    need(reference['kind'] in {'problem-card', 'zal-model', 'zal-export'},
+         'unsupported statement kind; arbitrary contracts need the native Authority, not supplied tables')
+    if reference['kind'] == 'problem-card':
+        need('accepting_output' not in reference, 'problem-card defines its own answer predicate')
+
+
 def verify_statement(reference, base):
     """Admission reads and pins bytes only; no verification work is spent here.
 
     The identity and snapshots are invocation-owned. No mutable admission handle
     supplies a verdict: interpretation still checks the exact admitted sources.
     """
-    keys(reference, {'kind', 'path', 'sha256'}, {'syntax', 'model_source', 'accepting_output'}, 'shift statement')
-    need(type(reference['path']) is str, 'statement path required')
+    admit_reference(reference)
     kind = reference['kind']
-    need(kind in {'problem-card', 'zal-model', 'zal-export'},
-         'unsupported statement kind; arbitrary contracts need the native Authority, not supplied tables')
     path = Path(base) / reference['path']
     need(not any(p.is_symlink() for p in (path, *path.parents)), 'ordinary source file required: ' + str(path))
     snapshots = []
@@ -84,7 +91,6 @@ def verify_statement(reference, base):
         snapshots.append((path, raw))
         actual = sha(raw)
         if kind == 'problem-card':
-            need('accepting_output' not in reference, 'problem-card defines its own answer predicate')
             document = loads(raw.decode('utf-8'))
             need(type(document) is dict and document.get('schema') == problem_card.PROFILE,
                  'problem-card schema header mismatch')
@@ -176,12 +182,8 @@ def statement(reference, base, work, verified=None, cache=None):
     return relation, interpreted
 
 
-def check(document, *, base='.', budget_work, witness_mode='first', witness_seed=None, witnesses=None,
-          _verified=None, _work=None, _cache=None, _report=None, _twin=None):
-    configuration = shift_witness.policy(witness_mode, witness_seed, witnesses)
-    feedback = (None if witness_mode == 'first' else shift_repair.Repair(configuration) if witness_mode == 'repair'
-                else shift_reasons.Feedback(configuration) if witness_mode == 'reasons'
-                else shift_witness.Feedback(configuration))
+def admit_candidate(document):
+    """Shared candidate grammar, independent of verdict and reason production."""
     canonical(document)
     keys(document, {'schema', 'source', 'target', 'encoder', 'required', 'strength', 'semantic_bound'},
          {'decoder', 'id'}, where='shift card')
@@ -189,7 +191,7 @@ def check(document, *, base='.', budget_work, witness_mode='first', witness_seed
     if 'id' in document:
         name(document['id'], 'shift identity')
     for endpoint in ('source', 'target'):
-        keys(document[endpoint], {'kind', 'path', 'sha256'}, {'syntax', 'model_source', 'accepting_output'}, endpoint)
+        admit_reference(document[endpoint])
     need(type(document['strength']) is str and document['strength'] in STRENGTH, 'unknown shift strength')
     required = document['required']
     need(type(required) is list and all(type(o) is str and o in OBLIGATIONS for o in required)
@@ -209,6 +211,16 @@ def check(document, *, base='.', budget_work, witness_mode='first', witness_seed
         interface = document['decoder']['interface']
         need(interface in {"g: D x Y' -> Y", "g: Y' -> Y"}, 'unsupported decoder interface')
         decoder = program.compile_program(document['decoder']['program'], {'x', 'z'} if interface == "g: D x Y' -> Y" else {'z'})
+    return required, steps, encoder, decoder, interface
+
+
+def check(document, *, base='.', budget_work, witness_mode='first', witness_seed=None, witnesses=None,
+          _verified=None, _work=None, _cache=None, _report=None, _twin=None):
+    configuration = shift_witness.policy(witness_mode, witness_seed, witnesses)
+    feedback = (None if witness_mode == 'first' else shift_repair.Repair(configuration) if witness_mode == 'repair'
+                else shift_reasons.Feedback(configuration) if witness_mode == 'reasons'
+                else shift_witness.Feedback(configuration))
+    required, steps, encoder, decoder, interface = admit_candidate(document)
     checked = {'encoder': {'attempted_inputs': 0}, 'obligations': sorted(required),
                'decoder': {'declared': decoder is not None,
                            'status': 'pending' if decoder is not None else 'no decoder was declared',

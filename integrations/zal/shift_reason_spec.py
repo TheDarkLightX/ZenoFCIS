@@ -116,30 +116,7 @@ class Context:
 
 def context(document, frozen, meter, cache=None):
     import shift_check
-    canonical(document)
-    keys(document, {'schema', 'source', 'target', 'encoder', 'required', 'strength', 'semantic_bound'},
-         {'decoder', 'id'}, where='reason candidate')
-    need(document['schema'] == shift_check.PROFILE, 'reason-candidate-schema')
-    need(document['strength'] in shift_check.STRENGTH, 'reason-candidate-strength')
-    required = document['required']
-    need(type(required) is list and all(type(o) is str and o in shift_check.OBLIGATIONS for o in required)
-         and len(set(required)) == len(required), 'reason-candidate-obligations')
-    required = frozenset(required) | shift_check.STRENGTH[document['strength']]
-    need('C1' not in required or 'decoder' in document, 'C1 requires a decoder')
-    for side in ('source', 'target'):
-        keys(document[side], {'kind', 'path', 'sha256'},
-             {'syntax', 'model_source', 'accepting_output'}, where=side)
-        if 'C2' in required and document[side]['kind'] in {'zal-model', 'zal-export'}:
-            need('accepting_output' in document[side], side + ': functional existence claim requires an accepting-output predicate')
-    steps = program.bound(document['semantic_bound'])
-    encoder = program.compile_program(document['encoder'], {'x'})
-    decoder = interface = None
-    if 'decoder' in document:
-        keys(document['decoder'], {'interface', 'program'}, where='decoder')
-        interface = document['decoder']['interface']
-        need(interface in {"g: D x Y' -> Y", "g: Y' -> Y"}, 'unsupported decoder interface')
-        decoder = program.compile_program(document['decoder']['program'],
-                                          {'x', 'z'} if interface == "g: D x Y' -> Y" else {'z'})
+    required, steps, encoder, decoder, interface = shift_check.admit_candidate(document)
     source, target = frozen_relations(document, frozen, meter, cache)
     return Context(canonical(document), canonical(frozen), source, target, encoder,
                    decoder, interface, steps, required,
