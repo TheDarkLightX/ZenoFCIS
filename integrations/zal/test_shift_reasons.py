@@ -491,3 +491,16 @@ class ExportReplayTests(CertificateTests):
         bad = subprocess.run(command, input=canonical(forged).encode(), capture_output=True)
         self.assertEqual(bad.returncode, 2)
         self.assertIn(b'negative-memory-certificate-mismatch', bad.stderr)
+
+
+class ReasonMeterTests(unittest.TestCase):
+    def test_completed_report_accounts_for_selection_and_every_report_stage(self):
+        with tempfile.TemporaryDirectory() as root:
+            result = report(coordinate_control(root))
+            detail = result['evidence_card']['evidence']
+            meter = detail['reason_report']['work']
+            from shift_witness import FAILURE_OBLIGATIONS
+            selection = len(FAILURE_OBLIGATIONS) * (detail['coverage']['visited_inputs'] + 1)
+            self.assertEqual(detail['coverage']['witness_work'], selection + sum(meter.values()))
+            self.assertTrue(all(type(v) is int and v > 0 for v in meter.values()))
+            self.assertIn('regions', meter)
