@@ -170,6 +170,22 @@ class Boundaries(unittest.TestCase):
         self.assertEqual(bad.returncode, 2)
         self.assertIn('negative-memory-zal-record-required', bad.stderr)
 
+    def test_feedback_admits_before_emission_and_names_producer_fault(self):
+        import shift_reasons
+        doc = generated(self.root, sets=({0}, {1}), encoding=(0, 1), target_inputs=2)
+        honest = report(doc)
+        with patch.object(shift_reasons, 'input_names', return_value=frozenset()):
+            result = report(doc)
+        self.assertEqual(result['status'], honest['status'])
+        detail = result['evidence_card']['evidence']
+        emitted = records(result)
+        self.assertFalse([r for r in emitted if r['kind'] in {'K2', 'K3'}])
+        refused = detail['reason_report']['withheld']
+        self.assertTrue(any(r['reason'] == 'K3-option-passes' for r in refused))
+        self.assertGreater(detail['reason_report']['work']['admission'], 0)
+        for row in emitted:
+            self.assertEqual(checker.validate(row, budget_work=BUDGET), row)
+
 
 if __name__ == '__main__':
     unittest.main()
