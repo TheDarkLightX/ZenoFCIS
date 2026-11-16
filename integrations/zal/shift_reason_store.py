@@ -197,12 +197,15 @@ class Session:
             return
         scope_key = canonical(row['scope'])
         group = self._families.setdefault(scope_key, [])
+        if any(previous is None for previous, _ in group):
+            return  # One K3 already excludes every encoder in this exact scope.
         core = (frozenset(canonical(m['input']) for m in row['certificate']['members'])
                 if row['kind'] == 'K2' else None)
         if core is not None:
             if any(previous is not None and previous <= core for previous, _ in group):
                 return
-            group[:] = [(previous, text) for previous, text in group if previous is None or not core < previous]
+        else:
+            group.clear()  # K3 dominates every K2 in its scope.
         # Scope is already the immutable group key. Lookup needs only the
         # checked identity, kind and certificate, rather than another copy of
         # the entire universe and frozen context for every reason.
@@ -212,15 +215,19 @@ class Session:
     def view(self):
         # Minimality is maintained within each exact scope as records arrive.
         # The raw history remains present, including duplicate certificates.
-        visible = {loads(text)['id'] for group in self._families.values() for core, text in group if core is not None}
+        visible = {loads(text)['id'] for group in self._families.values() for core, text in group}
         retained, seen, raw_cores = [], set(), 0
         for text in self._rows:
             row = loads(text)
             if row['kind'] == 'K2':
                 raw_cores += 1
+            if row['kind'] in {'K2', 'K3'}:
                 if row['id'] not in visible or row['id'] in seen:
                     continue
                 seen.add(row['id'])
+            elif row['id'] in seen:
+                continue
+            seen.add(row['id'])
             retained.append(row)
         return {'records': retained, 'raw_cores': raw_cores, 'hits': dict(self._hits),
                 'out_of_scope': [{'id': loads(text)['id'], 'reason': 'out of scope: judge_build'}

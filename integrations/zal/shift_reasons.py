@@ -203,6 +203,7 @@ def build(*, document, verified, source, target, rows, decoder, interface, steps
         meter.charge()
         if not bits:
             add('K3', {'input': loads(source.inputs[i]), 'options': []})
+            break  # One obstruction excludes every encoder in this exact scope.
     option_work = meter.used - stage_start
     stage_start = meter.used
     fibres = {}
@@ -211,6 +212,8 @@ def build(*, document, verified, source, target, rows, decoder, interface, steps
         if 'encoder_fault' not in row and 'encoded' in row:
             fibres.setdefault(canonical(row['encoded']), []).append(i)
     for encoded, members in fibres.items():
+        if any(not vectors[i] for i in members):
+            continue  # A one-member obstruction is already represented by K3.
         if intersection(members, vectors, full, meter):
             continue
         core = minimal_core(members, vectors, full, meter)
