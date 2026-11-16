@@ -224,6 +224,52 @@ class Boundaries(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'K4-' + ('box-size' if field == 'size' else 'face-field-types')):
                     checker.validate(reseal(forged), budget_work=BUDGET)
 
+    def test_active_dominance_keeps_history_and_one_obstruction_per_scope(self):
+        doc = generated(self.root, sets=(set(), set()), encoding=(0, 0), target_inputs=1)
+        result = report(doc)
+        emitted = records(result)
+        self.assertEqual(len([r for r in emitted if r['kind'] == 'K3']), 1)
+        self.assertFalse([r for r in emitted if r['kind'] == 'K2' and len(r['certificate']['members']) == 1])
+        obstruction = records(result, 'K3')[0]
+        second = deepcopy(obstruction); second['certificate']['input'] = 1; reseal(second)
+        path = self.root / 'dominance.jsonl'; session = store.Session(path, budget_work=BUDGET)
+        session.admit(obstruction); prefix = path.read_bytes()
+        session.admit(second); session.admit(obstruction)
+        self.assertTrue(path.read_bytes().startswith(prefix))
+        self.assertGreater(len(path.read_bytes()), len(prefix))
+        active = session.view()['records']
+        self.assertEqual([r['id'] for r in active], [obstruction['id']])
+        self.assertEqual(store.view(path, budget_work=BUDGET)['records'], active)
+
+    def test_minimal_cores_cannot_have_a_strict_subset_core(self):
+        doc = generated(self.root)
+        row = next(r for r in records(report(doc), 'K2') if len(r['certificate']['members']) == 3)
+        # The full core is admitted, every proper subset has a nonempty intersection.
+        checker.validate(row, budget_work=BUDGET)
+        from itertools import combinations
+        members = row['certificate']['members']
+        for size in range(1, len(members)):
+            for subset in combinations(members, size):
+                forged = deepcopy(row); forged['certificate']['members'] = list(subset)
+                with self.assertRaisesRegex(ValueError, 'K2-nonempty-intersection'):
+                    checker.validate(reseal(forged), budget_work=BUDGET)
+
+    def test_k3_suppresses_checked_k2_in_active_view(self):
+        doc = generated(self.root, sets=(set(), {0}), encoding=(0, 1), target_inputs=2)
+        k3 = records(report(doc), 'K3')[0]
+        # Compatibility: old checked one-member K2 remains admissible history.
+        core = spec.record('K2', {'encoded': 0, 'intersection': [],
+            'members': [{'input': 0, 'acceptable_target_answers': [], 'empty_allowed': False}],
+            'without_each': [{'input': 0, 'options': [[0], [1], [2], []]}]},
+            doc, k3['frozen'], k3['scope'])
+        checker.validate(core, budget_work=BUDGET)
+        for order in ((core, k3), (k3, core)):
+            path = self.root / ('order-' + order[0]['kind'] + '.jsonl')
+            session = store.Session(path, budget_work=BUDGET)
+            session.admit_many(list(order))
+            self.assertEqual([r['kind'] for r in session.view()['records']], ['K3'])
+            self.assertEqual(session.view()['raw_cores'], 1)
+
 
 SCOPE_FIELDS = ('card_id', 'card_sha256', 'source_semantics', 'decoder_id',
                 'target_answer_universe', 'required_obligations', 'semantic_bound', 'judge_build')
