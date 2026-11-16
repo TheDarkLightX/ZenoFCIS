@@ -197,6 +197,33 @@ class Boundaries(unittest.TestCase):
             store.admit(path, reseal(forged), budget_work=BUDGET)
         self.assertFalse(path.exists())
 
+    def test_k4_boolean_size_coordinate_and_direction_refused(self):
+        from test_shift_reasons import coordinate_control
+        from test_shift_fibres import expression_nodes
+        from finite_evidence import sha
+        doc = coordinate_control(self.root)
+        source = read_json(self.root / 'source.json')
+        source['types']['Input'] = '{u: bool}'
+        source['predicate'] = expr(['eq', ['var', 'y'], ['if',
+            ['get', ['var', 'x'], ['const', 'u']], ['const', 1], ['const', 0]]])
+        source['semantic_bound']['steps'] = expression_nodes(source['predicate']['expression'])
+        raw = canonical(source).encode(); (self.root / 'source.json').write_bytes(raw)
+        doc['source']['sha256'] = sha(raw)
+        row = records(report(doc), 'K4')[0]
+        self.assertEqual(row['certificate']['size'], 1)
+        self.assertEqual(row['certificate']['faces'][0]['coordinate'], 0)
+        for field, value in (('size', True), ('coordinate', False), ('direction', False)):
+            forged = deepcopy(row)
+            if field == 'size':
+                forged['certificate'][field] = value
+            else:
+                # A lower face has direction -1; Boolean false must be refused by type,
+                # independently of whether it also fails the geometric match.
+                forged['certificate']['faces'][0][field] = value
+            with self.subTest(field=field):
+                with self.assertRaisesRegex(ValueError, 'K4-' + ('box-size' if field == 'size' else 'face-field-types')):
+                    checker.validate(reseal(forged), budget_work=BUDGET)
+
 
 SCOPE_FIELDS = ('card_id', 'card_sha256', 'source_semantics', 'decoder_id',
                 'target_answer_universe', 'required_obligations', 'semantic_bound', 'judge_build')
