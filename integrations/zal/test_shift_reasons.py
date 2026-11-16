@@ -427,3 +427,51 @@ class CompactTransportTests(CertificateTests):
         path.write_text(text.replace('"candidate_sha256":"', '"candidate_sha256":"f', 1))
         with self.assertRaisesRegex(ValueError, 'reason-context-digest'):
             self.store.view(path, budget_work=BUDGET)
+
+
+class RetrievalOrderTests(CertificateTests):
+    def test_a_later_core_moves_first_after_it_refutes_an_earlier_candidate(self):
+        path = self.root / 'order.jsonl'
+        cores = records(self.result, 'K2')
+        self.assertGreaterEqual(len(cores), 2)
+        session = self.store.Session(path, budget_work=BUDGET)
+        session.admit_many(cores)
+        other = deepcopy(self.document)
+        other['encoder'] = expr(['if', ['lt', ['var', 'x'], ['const', 3]], ['var', 'x'], ['const', 3]])
+        hit = session.prefilter(other, base='.', budget_work=BUDGET, enabled=True)
+        self.assertEqual(hit['reason_id'], cores[1]['id'])
+        again = session.prefilter(self.document, base='.', budget_work=BUDGET, enabled=True)
+        self.assertEqual(again['reason_id'], cores[1]['id'])
+        self.assertEqual(again['earlier_refutations'], 1)
+
+    def test_k3_alone_refutes_and_the_full_judge_agrees(self):
+        path = self.root / 'k3.jsonl'
+        document = generated(self.root / 'k3', sets=(set(), {0}), encoding=(0, 1))
+        reason = records(report(document), 'K3')[0]
+        self.store.admit(path, reason, budget_work=BUDGET)
+        document['encoder'] = expr(['const', 1])
+        hit = self.store.prefilter(path, document, base='.', budget_work=BUDGET, enabled=True)
+        self.assertEqual(hit['status'], 'Refuted')
+        self.assertEqual(judge.check(document, budget_work=BUDGET)['status'], 'Refuted')
+
+
+class ShippedReasonTests(unittest.TestCase):
+    def test_every_shipped_card_or_list_preserves_verdict_and_admits_emitted_certificates(self):
+        from test_shift_witness import shipped_shifts
+        from shift_reason_spec import expand_report
+        from shift_reason_check import new_validator
+        check = new_validator(budget_work=BUDGET)
+        for path, schema in shipped_shifts():
+            function = judge.candidates if schema == 'zal/shift-candidates/1' else judge.check_path
+            try:
+                first = function(path, budget_work=BUDGET)
+            except ValueError as refusal:
+                with self.assertRaisesRegex(ValueError, __import__('re').escape(str(refusal))):
+                    function(path, budget_work=BUDGET, witness_mode='reasons')
+                continue
+            richer = function(path, budget_work=BUDGET, witness_mode='reasons')
+            self.assertEqual(first['status'], richer['status'], path)
+            children = ([r['result'] for r in richer['candidates']] if 'candidates' in richer else [richer])
+            for child in children:
+                for row in expand_report(child['evidence_card']['evidence'].get('reason_report', {})):
+                    self.assertEqual(check(row), row, path)
