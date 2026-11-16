@@ -693,3 +693,24 @@ class SemanticEvaluationTests(CertificateTests):
         with patch.object(finite_program, 'evaluate', side_effect=observed):
             self.checker.new_validator(budget_work=BUDGET).many(records(result))
         self.assertLessEqual(len(calls), source_count)
+
+
+class BatchOwnershipTests(CertificateTests):
+    def test_decoder_execution_scratch_is_released_between_batches(self):
+        import finite_program
+        proposed = records(self.result)
+        validator = self.checker.new_validator(budget_work=BUDGET)
+        compiled_decoder = finite_program.compile_program(self.document['decoder']['program'], {'z'})
+        calls = []
+        original = finite_program.evaluate
+        def observed(compiled, environment, steps, work):
+            if compiled == compiled_decoder and 'z' in environment:
+                calls.append(1)
+            return original(compiled, environment, steps, work)
+        with patch.object(finite_program, 'evaluate', side_effect=observed):
+            validator.many(proposed)
+            first = len(calls)
+            calls.clear()
+            validator.many(proposed)
+        self.assertGreater(first, 0)
+        self.assertEqual(len(calls), first)
