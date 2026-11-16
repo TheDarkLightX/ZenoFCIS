@@ -235,7 +235,7 @@ class StoreTests(CertificateTests):
         exported = self.store.export(path, budget_work=BUDGET)
         self.assertEqual({r['kind'] for r in exported}, {'counterexample', 'impossibility'})
         for row in exported:
-            self.assertEqual(row['verdict']['quote'], 'Refuted')
+            self.assertEqual(row['verdict']['certificate_status'], 'finite-checked')
             self.assertTrue(row['scope']['card_sha256'])
         target = self.root / 'export.json'; target.write_text(canonical(exported))
         helper = Path.home() / '.claude/skills/negative-memory/nm.py'

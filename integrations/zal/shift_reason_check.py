@@ -315,23 +315,27 @@ def cli(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--record', required=True)
     parser.add_argument('--budget-work', type=int, required=True)
+    parser.add_argument('--negative-memory', action='store_true', help='Require and normalize a complete negative-memory object')
     args = parser.parse_args(argv)
     try:
         raw = sys.stdin.buffer.read(MAX_BYTES + 1) if args.record == '-' else read_bytes(Path(args.record))
         need(len(raw) <= MAX_BYTES, 'reason-record-exceeds-exchange-bound')
         from zal_notation.core import loads as load_document
         row = load_document(raw.decode())
+        need(not args.negative_memory or 'zal_record' in row, 'negative-memory-zal-record-required')
         if 'zal_record' in row:
-            original = row['zal_record']
-            need(canonical(row.get('certificate')) == canonical(original.get('certificate')),
-                 'negative-memory-certificate-mismatch')
-            need(canonical(row.get('scope')) == canonical(original.get('scope')), 'negative-memory-scope-mismatch')
-            need(row.get('kind') == spec.MEMORY_KIND.get(original.get('kind')), 'negative-memory-kind-mismatch')
-            need(row.get('verdict', {}).get('quote') == 'Refuted', 'negative-memory-verdict-mismatch')
-            row = original
-        checked = validate(row, budget_work=args.budget_work)
-        print(exchange_text({'status': 'finite-checked', 'record_id': checked['id'],
-                             'kind': checked['kind'], 'scope': checked['scope']}), end='')
+            from shift_reason_store import negative_memory
+            checked = validate(row['zal_record'], budget_work=args.budget_work)
+            normalized = negative_memory(checked, budget_work=args.budget_work)
+            need(set(row) == set(normalized), 'negative-memory-fields-mismatch')
+            for field in normalized:
+                need(canonical(row[field]) == canonical(normalized[field]),
+                     'negative-memory-' + field.replace('_', '-') + '-mismatch')
+            print(exchange_text(normalized), end='')
+        else:
+            checked = validate(row, budget_work=args.budget_work)
+            print(exchange_text({'status': 'finite-checked', 'record_id': checked['id'],
+                                 'kind': checked['kind'], 'scope': checked['scope']}), end='')
         return 0
     except (ValueError, OSError, TypeError, KeyError) as error:
         print('refused: ' + str(error), file=sys.stderr)

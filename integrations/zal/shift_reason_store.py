@@ -298,7 +298,13 @@ class Session:
             if row['kind'] == 'soft':
                 result.append(deepcopy(row))
                 continue
-            result.append({'kind': spec.MEMORY_KIND[row['kind']],
+            result.append(negative_memory(row, budget_work=self.budget_work))
+        return result
+
+
+def negative_memory(row, *, budget_work):
+    """Deterministic complete envelope of an independently checked record."""
+    return {'kind': spec.MEMORY_KIND[row['kind']],
                            'problem': str(row['scope']['card_id']) + '@' + row['scope']['card_sha256'],
                            'scope': deepcopy(row['scope']),
                            'candidate': row['candidate_sha256'],
@@ -308,12 +314,11 @@ class Session:
                            'bounds': row['scope']['semantic_bound'],
                            'specification': deepcopy(row['candidate']['source']),
                            'verdict': {'tool': 'ZAL shift-check + independent shift-reason-check',
-                                       'command': 'python3 -B integrations/zal/shift_reason_check.py --record - --budget-work ' + str(self.budget_work),
-                                       'quote': 'Refuted'},
+                                       'command': 'python3 -B integrations/zal/shift_reason_check.py --negative-memory --record - --budget-work ' + str(budget_work),
+                                       'certificate_status': 'finite-checked'},
                            'certificate': deepcopy(row['certificate']),
                            'witness': deepcopy(row['certificate']), 'reason_id': row['id'],
-                           'zal_record': deepcopy(row)})
-        return result
+                           'zal_record': deepcopy(row)}
 
 
 def admit(path, row, *, budget_work):
