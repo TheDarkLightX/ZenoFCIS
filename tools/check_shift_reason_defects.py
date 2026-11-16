@@ -46,7 +46,12 @@ DEFECTS = ({'after': "        need(True, 'K2-nonempty-intersection')",
             "'reason-build-changed-during-validation')",
   'file': 'shift_reason_check.py',
   'id': 'batch-releases-without-final-source-pin',
-  'test': 'test_shift_reasons.BatchValidatorTests.test_batch_refuses_source_drift_before_releasing_checked_records'})
+  'test': 'test_shift_reasons.BatchValidatorTests.test_batch_refuses_source_drift_before_releasing_checked_records'},
+ {'after': '            rows = rows  # deliberately borrow the caller certificate',
+  'before': '            rows = deepcopy(rows)  # exclusive input snapshot before any semantic callback',
+  'file': 'shift_reason_check.py',
+  'id': 'admission-borrows-caller-certificate',
+  'test': 'test_shift_reasons.InputSnapshotTests.test_caller_mutation_during_validation_cannot_replace_the_admitted_certificate'})
 
 
 def sha(raw):

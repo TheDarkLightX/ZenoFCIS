@@ -212,6 +212,11 @@ def new_validator(*, budget_work):
 
     def many(rows):
         import shift_check
+        need(type(rows) in {list, tuple}, 'reason-record-sequence-required')
+        try:
+            rows = deepcopy(rows)  # exclusive input snapshot before any semantic callback
+        except (RuntimeError, RecursionError) as error:
+            raise ValueError('reason-input-snapshot-refused') from error
         pinned = shift_check.identity(witness_mode='reasons')
         executions, tables = {}, {}  # exclusive batch scratch, never retained
 

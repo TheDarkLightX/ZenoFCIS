@@ -126,3 +126,8 @@ A(x), intersections, deletion checks and failures are recomputed by its own
 code. Completed semantic tables and compiled immutable contexts may remain
 prepared; decoder execution scratch is released between batches. Returned
 values do not expose any cache or mutable alias.
+
+Validation snapshots its complete certificate inputs before calling semantic
+evaluators. An external caller cannot replace a certificate during a callback
+and have the replacement returned as checked. A planted defect and a named
+ownership test cover that boundary.
