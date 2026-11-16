@@ -475,3 +475,19 @@ class ShippedReasonTests(unittest.TestCase):
             for child in children:
                 for row in expand_report(child['evidence_card']['evidence'].get('reason_report', {})):
                     self.assertEqual(check(row), row, path)
+
+
+class ExportReplayTests(CertificateTests):
+    def test_export_carries_the_exact_record_and_rechecks_from_stdin(self):
+        path = self.root / 'export-replay.jsonl'
+        self.store.admit(path, records(self.result, 'K2')[0], budget_work=BUDGET)
+        row = self.store.export(path, budget_work=BUDGET)[0]
+        self.assertEqual(row['zal_record']['scope'], row['scope'])
+        script = Path(__file__).with_name('shift_reason_check.py')
+        command = [sys.executable, '-B', str(script), '--record', '-', '--budget-work', str(BUDGET)]
+        good = subprocess.run(command, input=canonical(row).encode(), capture_output=True)
+        self.assertEqual(good.returncode, 0, good.stderr)
+        forged = deepcopy(row); forged['certificate']['intersection'] = [[0]]
+        bad = subprocess.run(command, input=canonical(forged).encode(), capture_output=True)
+        self.assertEqual(bad.returncode, 2)
+        self.assertIn(b'negative-memory-certificate-mismatch', bad.stderr)
