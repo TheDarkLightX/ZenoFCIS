@@ -649,3 +649,47 @@ class BooleanFaceTests(unittest.TestCase):
             self.assertEqual(cert['box'], [[True, True]])
             self.assertEqual(cert['faces'], [{'coordinate': 0, 'direction': -1, 'input': {'u': False}}])
             self.assertEqual(validate(row, budget_work=BUDGET), row)
+
+
+class SemanticEvaluationTests(CertificateTests):
+    def test_producer_input_dependencies_are_not_shared_with_validator(self):
+        import shift_reasons
+        import finite_program
+        for term, expected in [
+            (['var', 'x'], {'x'}), (['var', 'z'], {'z'}),
+            (['const', ['var', 'x']], set()),
+            (['record', {'var': ['var', 'x']}], {'x'}),
+            (['let', 'u', ['var', 'z'], ['var', 'u']], {'z'})]:
+            compiled = finite_program.compile_program(expr(term), {'x', 'z'})
+            self.assertEqual(shift_reasons.input_names(compiled), frozenset(expected))
+        with patch.object(shift_reasons, 'input_names', side_effect=AssertionError('producer dependency analysis called')):
+            for row in records(self.result):
+                self.validate(row)
+
+    def test_many_answers_do_not_repeat_an_x_only_decoder_for_every_z(self):
+        from finite_evidence import sha
+        import shift_reasons
+        import finite_program
+        source_count = 8  # finite control population, with more than one input and answer
+        target_count = source_count * source_count  # exposes a full Cartesian repetition
+        document = generated(self.root / 'many', sets=({0},) * source_count,
+                             encoding=(0,) * source_count, target_inputs=1)
+        path = self.root / 'many/target.json'
+        target = read_json(path); target['types']['Answer'] = f'int 0..={target_count - 1}'
+        raw = canonical(target).encode(); path.write_bytes(raw); document['target']['sha256'] = sha(raw)
+        document['decoder'] = {'interface': "g: D x Y' -> Y", 'program': expr(['var', 'x'])}
+        calls = []
+        original = finite_program.evaluate
+        compiled_decoder = finite_program.compile_program(document['decoder']['program'], {'x', 'z'})
+        def observed(compiled, environment, steps, work):
+            if compiled == compiled_decoder and 'z' in environment:
+                calls.append((canonical(environment.get('x')), canonical(environment['z'])))
+            return original(compiled, environment, steps, work)
+        with patch.object(finite_program, 'evaluate', side_effect=observed):
+            result = report(document)
+        current_decodings = source_count  # the current target has one answer
+        self.assertEqual(len(calls), current_decodings + source_count)
+        calls.clear()
+        with patch.object(finite_program, 'evaluate', side_effect=observed):
+            self.checker.new_validator(budget_work=BUDGET).many(records(result))
+        self.assertLessEqual(len(calls), source_count)
