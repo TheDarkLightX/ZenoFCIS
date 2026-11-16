@@ -1,0 +1,184 @@
+"""Opt-in repair report for the shift judge; only shift_check decides obligations.
+
+Question answered: holding this encoder and decoder fixed, how close is the shift to one that passes, and what
+exactly would have to change?
+
+A fibre is the set of source inputs the encoder sends to one target instance. For each fibre the report considers
+every answer set the target could give there that can matter: each single target answer, and the empty set. A larger
+set never passes an input that one of its members fails, so these options decide the minimum. An input passes an
+option when it would meet every required obligation and decode without fault under it, by the judge's own rules:
+
+- a single answer z: the decoder (if declared) returns a source answer without fault, and with C1 required that
+  answer is acceptable for the input;
+- the empty set: nonvacuity is not required, and C2 is not required or the input has no source answer.
+
+The best option of a fibre passes the most of its inputs; on a tie the current target answer is kept, then the
+earliest answer in the target's answer order, then the empty set. Inputs that fail the best option are exceptions:
+no change of the target alone repairs them. Inputs the encoder cannot place are exceptions too.
+
+The report is built after the judge has finished, from the judge's own per-input record and from further decoder
+runs. Those runs, and one slot per input and option and per fibre, are charged to a reporting meter whose allowance
+is the caller's own --budget-work figure; the verification meter is never touched, so no verdict can change. When
+verification is incomplete, or the reporting allowance runs out, no fibre is classified and the report says why.
+Before anything is reported, the module's reading of the current target must reproduce exactly the set of inputs
+the judge failed; otherwise the report is withheld by name.
+"""
+import json
+
+import finite_program as program
+from shift_witness import FAILURE_OBLIGATIONS
+from zal_notation.core import MAX_BYTES, canonical
+
+SCOPE = ('encoder and decoder held fixed; each target instance may answer with one answer or with none; '
+         'finite checked on the declared domain')
+
+
+class Repair:
+    """Exclusive invocation scratch. record() receives only failures the judge established."""
+    def __init__(self, configuration):
+        self.configuration = configuration
+        self.counts = {}
+        self.last_input = {}
+        self.failing = set()
+        self.work = 0
+
+    def visit(self):
+        self.work += len(FAILURE_OBLIGATIONS)
+
+    def record(self, obligation, position, witness):
+        # The judge calls this after appending the input's row, so the row index is position - 1.
+        self.failing.add(position - 1)
+        if self.last_input.get(obligation) == position:
+            return
+        self.last_input[obligation] = position
+        self.counts[obligation] = self.counts.get(obligation, 0) + 1
+
+    def report(self, *, rows, source, target, decoder, interface, steps, required, completed, meter):
+        """meter is a reporting meter of the caller's own allowance, never the verification meter."""
+        self.work += len(FAILURE_OBLIGATIONS)
+        if not completed:
+            # A table that stops early cannot say which inputs share a fibre.
+            return {'completed': False, 'reason': 'verification-incomplete'}
+        try:
+            return self._tabulate(rows, source, target, decoder, interface, steps, required, meter)
+        except program.BudgetStop:
+            return {'completed': False, 'reason': 'reporting-allowance-exhausted'}
+        finally:
+            self.work += meter.used
+
+    def _tabulate(self, rows, source, target, decoder, interface, steps, required, meter):
+        universe = target.universe
+        empty = len(universe)                      # option index of the empty answer set
+        options = empty + 1
+        index = {z: i for i, z in enumerate(universe)}
+        targets = dict(zip(target.inputs, target.answers))
+        reads_input = interface == "g: D x Y' -> Y"
+        cache, decodings = {}, 0
+
+        def decode(x, z_text):
+            nonlocal decodings
+            if not reads_input and z_text in cache:
+                return cache[z_text]
+            decodings += 1
+            try:
+                decoded, _ = program.evaluate(decoder, {'z': json.loads(z_text), **({'x': x} if reads_input else {})},
+                                              steps, meter)
+                value = canonical(decoded)
+                if value not in source.universe:
+                    value = None                   # the judge fails 'decoder' on an answer outside the source universe
+            except program.Fault:
+                value = None
+            if not reads_input:
+                cache[z_text] = value
+            return value
+
+        def single(x, p, z_text):
+            if decoder is None:
+                return True
+            value = decode(x, z_text)
+            return value is not None and ('C1' not in required or value in p)
+
+        fibres, vectors, whole, unencodable = {}, [], [0] * options, []
+        option_slots = 0
+        for position, (row, p) in enumerate(zip(rows, source.answers)):
+            for _ in range(options):
+                meter.charge()
+            option_slots += options
+            x = row['input']
+            vector = [single(x, p, z) for z in universe]
+            vector.append('nonvacuity' not in required and not ('C2' in required and p))
+            vectors.append(vector)
+            for option, passed in enumerate(vector):
+                whole[option] += passed
+            if 'encoder_fault' in row or 'encoded' not in row:
+                fails_now = True                   # the encoder reached no target instance for this input
+                unencodable.append(position)
+            else:
+                key = canonical(row['encoded'])
+                q = targets[key]
+                fails_now = (not q and ('nonvacuity' in required or ('C2' in required and bool(p)))) \
+                    or (decoder is not None and any(not vector[index[z]] for z in q))
+                fibre = fibres.setdefault(key, {'encoded': row['encoded'], 'q': q, 'members': [], 'cover': [0] * options})
+                fibre['members'].append(position)
+                for option, passed in enumerate(vector):
+                    fibre['cover'][option] += passed
+            if fails_now != (position in self.failing):
+                return {'completed': False, 'reason': 'tabulation-disagrees-with-judge'}
+
+        def answers(option):
+            return [] if option == empty else [json.loads(universe[option])]
+
+        changes, exceptions, best_of, conflicting, failing_fibres = [], list(unencodable), {}, 0, 0
+        for key, fibre in fibres.items():
+            meter.charge()
+            members, cover, q = fibre['members'], fibre['cover'], fibre['q']
+            failing = sum(position in self.failing for position in members)
+            current = empty if not q else index[q[0]] if len(q) == 1 else None
+            if not failing:
+                continue                           # the current target answers pass every input of this fibre
+            failing_fibres += 1
+            most = max(cover)
+            best = current if current is not None and cover[current] == most else cover.index(most)
+            left = [position for position in members if not vectors[position][best]]
+            for position in left:
+                best_of[position] = best
+            exceptions.extend(left)
+            conflicting += bool(left)
+            if best != current:
+                changes.append({'encoded': fibre['encoded'], 'first_input': rows[members[0]]['input'],
+                                'size': len(members), 'failing': failing, 'exceptions': len(left),
+                                'current': [json.loads(z) for z in q], 'best': answers(best)})
+        meter.charge()                             # the single-fibre baseline below
+        fibre_slots = len(fibres) + 1
+        exceptions.sort()
+        limit = self.configuration['witnesses']
+        listed = []
+        for position in exceptions[:limit]:
+            row = rows[position]
+            passes_with = [answers(option) for option in range(options) if vectors[position][option]]
+            if position not in best_of:
+                listed.append({'input': row['input'], 'encoder_fault': row.get('encoder_fault'), 'passes_with': passes_with})
+            else:
+                listed.append({'input': row['input'], 'encoded': row['encoded'], 'best': answers(best_of[position]),
+                               'passes_with': passes_with})
+        complete = len(exceptions) <= limit
+        return {
+            'completed': True, 'scope': SCOPE,
+            'fibres': {'total': len(fibres), 'failing': failing_fibres, 'conflicting': conflicting,
+                       'changed': len(changes)},
+            'inputs': {'failing': len(self.failing), 'exceptions': len(exceptions), 'unencodable': len(unencodable),
+                       # What a constant encoder would leave: the fewest failing inputs with one fibre for everything.
+                       'single_fibre_exceptions': len(rows) - max(whole)},
+            'target_changes': {'count': len(changes), 'complete': len(changes) <= limit, 'listed': changes[:limit]},
+            'exceptions': {'count': len(exceptions), 'complete': complete,
+                           # Every exception at or before this input in source order is listed.
+                           'listed_through': None if complete else listed[-1]['input'], 'listed': listed},
+            'work': {'option_slots': option_slots, 'fibre_slots': fibre_slots, 'decodings': decodings,
+                     'decoder_work': meter.used - option_slots - fibre_slots, 'limit': meter.limit}}
+
+
+def output_size(report, configuration, source_inputs):
+    """Named output bound: at most K target changes and K exceptions; nothing is truncated silently."""
+    entries = (len(report['target_changes']['listed']) + len(report['exceptions']['listed'])) if report['completed'] else 0
+    return {'entry_bound': 2 * min(configuration['witnesses'], source_inputs), 'entries': entries,
+            'canonical_bytes': len(canonical(report).encode('utf-8')), 'exchange_byte_bound': MAX_BYTES}

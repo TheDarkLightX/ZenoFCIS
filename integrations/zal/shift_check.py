@@ -11,6 +11,7 @@ import adt
 import finite_program as program
 import problem_card
 import table_export
+import shift_repair
 import shift_witness
 from finite_evidence import card, read_bytes, read_json, sha
 from workflow import checker_identity
@@ -21,7 +22,7 @@ STRENGTH = {'exact': frozenset({'C1', 'C2'}), 'sound-for-yes': frozenset({'C1'})
             'sound-for-no': frozenset({'C2'})}
 OBLIGATIONS = frozenset({'C1', 'C2', 'nonvacuity'})
 _FILES = [Path(__file__), Path(program.__file__), Path(problem_card.__file__), Path(adt.__file__),
-          Path(shift_witness.__file__)]
+          Path(shift_witness.__file__), Path(shift_repair.__file__)]
 _LOADED = {p.name: sha(read_bytes(p)) for p in _FILES}
 # Compatibility identity for the unchanged first-mode decision semantics at
 # 3f856596. Every default output byte (including this source-derived identity)
@@ -35,7 +36,8 @@ def identity(*, witness_mode='first'):
          'shift checker source changed; restart before checking')
     sources = _LOADED
     if witness_mode == 'first':
-        sources = {key: value for key, value in _LOADED.items() if key != 'shift_witness.py'}
+        sources = {key: value for key, value in _LOADED.items()
+                   if key not in {'shift_witness.py', 'shift_repair.py'}}
         sources['shift_check.py'] = FIRST_CHECKER_SOURCE_SHA256
     return digest({'sources': sources, 'table_generator': table_export.identity(), 'interpreter': checker_identity()})
 
@@ -172,7 +174,8 @@ def statement(reference, base, work, verified=None, cache=None):
 def check(document, *, base='.', budget_work, witness_mode='first', witness_seed=None, witnesses=None,
           _verified=None, _work=None, _cache=None):
     configuration = shift_witness.policy(witness_mode, witness_seed, witnesses)
-    feedback = None if witness_mode == 'first' else shift_witness.Feedback(configuration)
+    feedback = (None if witness_mode == 'first' else shift_repair.Repair(configuration) if witness_mode == 'repair'
+                else shift_witness.Feedback(configuration))
     canonical(document)
     keys(document, {'schema', 'source', 'target', 'encoder', 'required', 'strength', 'semantic_bound'},
          {'decoder', 'id'}, where='shift card')
@@ -275,7 +278,16 @@ def check(document, *, base='.', budget_work, witness_mode='first', witness_seed
         checked['decoder']['status'] = ('failed' if 'decoder' in failures else 'incomplete' if unresolved
                                          else 'checked' if checked['decoder']['attempted_answers'] else 'vacuous')
     status = 'Refuted' if failures else 'Unknown' if unresolved else 'Found'
-    reported_failures = list(failures.values()) if feedback is None else feedback.finish(completed)
+    # The repair report keeps the first-mode witnesses. Its own work goes to a separate reporting meter of the
+    # caller's allowance, before the evidence is assembled, so the verification figures below cannot include it.
+    repair_report = None
+    if witness_mode == 'repair':
+        reported_failures = list(failures.values())
+        repair_report = feedback.report(rows=rows, source=source, target=target, decoder=decoder,
+                                        interface=interface, steps=steps, required=required, completed=completed,
+                                        meter=program.Work(budget_work))
+    else:
+        reported_failures = list(failures.values()) if feedback is None else feedback.finish(completed)
     scope = 'finite checked on the declared domain; exact is existence equivalence with sound decoding, not answer surjectivity'
     evidence = card(problem=source_problem, candidate=document, answer=status, unresolved=unresolved,
                     semantics={'semantic_bound': document['semantic_bound'], 'timeout_means': 'unknown',
@@ -298,12 +310,17 @@ def check(document, *, base='.', budget_work, witness_mode='first', witness_seed
         evidence['evidence']['witness_policy'] = {
             **configuration, 'implementation_sha256': identity(witness_mode=witness_mode)}
         evidence['evidence']['coverage'].update(witness_work=feedback.work, total_work=work.used + feedback.work)
-        if witness_mode == 'first-k':
+        if witness_mode in {'first-k', 'repair'}:
             applicable = required | {'encoder'} | ({'decoder'} if decoder is not None else set())
             # An interrupted run cannot certify a full-domain count. Its
             # retained witnesses are still the smallest established failures.
             evidence['evidence']['failure_counts'] = (
                 {o: feedback.counts.get(o, 0) for o in sorted(applicable)} if completed else None)
+        if witness_mode == 'repair':
+            evidence['evidence']['repair'] = repair_report
+            evidence['evidence']['repair_output'] = shift_repair.output_size(
+                repair_report, configuration, len(source.inputs) if source else 0)
+        if witness_mode == 'first-k':
             witness_entry_bound = len(applicable) * min(witnesses, len(source.inputs) if source else 0)
             evidence['evidence']['witness_output'] = {
                 'entry_bound': witness_entry_bound, 'entries': len(reported_failures),
@@ -482,7 +499,7 @@ def add_command(sub):
     parser.add_argument('--replay', type=Path, help='Recompute and match an evidence card, refusing witness policy mismatches')
     parser.add_argument('--witness-mode', choices=shift_witness.MODES, default='first')
     parser.add_argument('--witness-seed', type=int, help='Required integer seed for random witnesses')
-    parser.add_argument('--witnesses', type=int, help='Positive K for first-k witnesses')
+    parser.add_argument('--witnesses', type=int, help='Positive K for first-k witnesses or repair entries')
 
 
 def main(options):

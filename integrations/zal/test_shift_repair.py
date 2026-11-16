@@ -289,7 +289,9 @@ class RepairVerdictAndMeterTests(unittest.TestCase):
 
     def test_reporting_work_formula_and_untouched_verification_meter(self):
         with tempfile.TemporaryDirectory() as tmp:
-            for document, answers, decodings in ((control(tmp), 2, 2), (dependent_control(tmp), 3, 18)):
+            # Two answers decoded once each; three answers decoded for each of six inputs.
+            for build, answers, decodings in ((control, 2, 2), (dependent_control, 3, 18)):
+                document = build(tmp)
                 first = judge.check(document, budget_work=BUDGET)
                 result = repair(document)
                 coverage = detail(result)['coverage']

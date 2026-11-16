@@ -9,7 +9,7 @@ import hashlib
 
 from zal_notation.core import canonical, need
 
-MODES = ('first', 'random', 'first-k')
+MODES = ('first', 'random', 'first-k', 'repair')
 # These are exactly the failure sites in shift_check.check, including maps.
 FAILURE_OBLIGATIONS = ('encoder', 'decoder', 'C1', 'C2', 'nonvacuity')
 # A byte has eight bits; SHA-256 defines the block width. Rejection removes
@@ -21,11 +21,11 @@ PRNG = 'sha256-counter-be256-rejection/1'
 
 def policy(mode, seed=None, witnesses=None):
     need(type(mode) is str and mode in MODES, 'unknown witness-mode')
-    if mode == 'first-k':
-        need(type(witnesses) is int and witnesses > 0, 'first-k witness-mode requires positive integer witnesses')
+    if mode in {'first-k', 'repair'}:
+        need(type(witnesses) is int and witnesses > 0, mode + ' witness-mode requires positive integer witnesses')
         need(seed is None, 'witness-seed requires witness-mode random')
         return {'mode': mode, 'witnesses': witnesses}
-    need(witnesses is None, 'witnesses requires witness-mode first-k')
+    need(witnesses is None, 'witnesses requires witness-mode first-k or repair')
     if mode == 'random':
         need(type(seed) is int, 'random witness-mode requires integer witness-seed')
         return {'mode': mode, 'seed': seed, 'prng': PRNG}
