@@ -176,10 +176,16 @@ class Session:
         return self.admit_many([row])[0]
 
     def admit_many(self, rows):
+        need(type(rows) is list and all(type(r) is dict and r.get('schema') == spec.PROFILE
+                                       for r in rows), 'reason-record-required')
         checked = self._append(rows)
         for row in checked:
             self._remember(row)
         return deepcopy(checked)
+
+    def _append_hit(self, event):
+        need(type(event) is dict and event.get('schema') == HIT, 'reason-hit-required')
+        self._append([event])
 
     def _remember(self, row):
         row = soft(row) if row.get('kind') == 'soft' else self._check(row)
@@ -274,7 +280,7 @@ class Session:
                 if covered:
                     earlier = self._hits.get(row['id'], 0)
                     event = {'schema': HIT, 'reason_id': row['id'], 'candidate_sha256': digest(document)}
-                    self._append([event])
+                    self._append_hit(event)
                     self._hits[row['id']] = earlier + 1
                     return {'status': 'Refuted', 'authority': 'none', 'reason_id': row['id'],
                             'kind': row['kind'], 'scope': loads(row['scope_key']),
