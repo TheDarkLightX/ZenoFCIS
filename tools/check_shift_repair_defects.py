@@ -28,6 +28,8 @@ ALLOWANCE = 'test_shift_repair.RepairAllowanceTests.'
 PREMISES = 'test_shift_repair.RepairPremiseTests.'
 EXCHANGE = 'test_shift_repair.ExchangeFallbackTests.'
 LAST = 'test_shift_last.LastWitnessTests.'
+FRAMING = 'test_shift_repair.ArtifactFramingTests.'
+DIAGNOSTIC = 'test_shift_repair.RepairDiagnosticTests.'
 DEFECTS = (
     {'id': 'repair-exception-count-plus-one', 'file': 'shift_repair.py',
      'before': "'exceptions': len(exceptions), 'unencodable'", 'after': "'exceptions': len(exceptions) + 1, 'unencodable'",
@@ -104,6 +106,22 @@ DEFECTS = (
     {'id': 'first-identity-includes-the-repair-source', 'file': 'shift_check.py',
      'before': "if key not in {'shift_witness.py', 'shift_repair.py'}}", 'after': "if key != 'shift_witness.py'}",
      'test': 'test_shift_witness.FirstCompatibilityTests.test_first_bytes_match_3f856596'},
+    # Fix round 3 after the third independent review: the framing contract (T2) and the diagnostic definitions (T1).
+    {'id': 'exchange-text-ignores-the-framing', 'file': 'finite_evidence.py',
+     'before': "need(len(data.encode('utf-8')) <= MAX_BYTES, 'framed JSON",
+     'after': "need(len(data.encode('utf-8')) <= MAX_BYTES + len(FRAMING), 'framed JSON",
+     'test': FRAMING + 'test_every_emitted_file_reads_back_at_the_allowance_and_one_byte_over'},
+    {'id': 'cli-writes-without-the-framed-check', 'file': 'shift_check.py',
+     'before': "write_new({'result.json': exchange_text(result),",
+     'after': "write_new({'result.json': canonical(result) + '\\n',",
+     'test': FRAMING + 'test_every_emitted_file_reads_back_at_the_allowance_and_one_byte_over'},
+    {'id': 'exchange-rule-checks-the-body-only', 'file': 'shift_repair.py',
+     'before': '        exchange_text(value)\n', 'after': '        canonical(value)\n',
+     'test': FRAMING + 'test_the_exchange_rule_decides_on_the_emitted_file_at_the_modes_own_allowance'},
+    {'id': 'diagnostic-b-silently-fully-placed', 'file': 'repair_diagnostics.py',
+     'before': "    return 0 < report['inputs']['exceptions'] < report['inputs']['single_fibre_exceptions']\n",
+     'after': "    return 0 < report['inputs']['exceptions'] < report['inputs']['single_fibre_exceptions'] and fully_placed(report)\n",
+     'test': DIAGNOSTIC + 'test_a_partially_placed_report_separates_each_diagnostic_from_its_fully_placed_restriction'},
 )
 
 
