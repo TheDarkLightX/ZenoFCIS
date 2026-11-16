@@ -714,3 +714,25 @@ class BatchOwnershipTests(CertificateTests):
             validator.many(proposed)
         self.assertGreater(first, 0)
         self.assertEqual(len(calls), first)
+
+
+class InputSnapshotTests(CertificateTests):
+    def test_caller_mutation_during_validation_cannot_replace_the_admitted_certificate(self):
+        proposal = deepcopy(records(self.result, 'K2')[0])
+        original_record = deepcopy(proposal)
+        original = self.checker.permits
+        changed = []
+        def mutate(*args, **kwargs):
+            value = original(*args, **kwargs)
+            if not changed:
+                member = deepcopy(proposal['certificate']['members'][0])
+                proposal['certificate'] = {'encoded': 0, 'members': [member], 'intersection': [],
+                                          'without_each': [{'input': member['input'], 'options': [[0], [1], [2], []]}]}
+                reseal(proposal)
+                changed.append(True)
+            return value
+        with patch.object(self.checker, 'permits', side_effect=mutate):
+            checked = self.validate(proposal)
+        self.assertTrue(changed)
+        self.assertNotEqual(proposal, original_record)
+        self.assertEqual(checked, original_record)
