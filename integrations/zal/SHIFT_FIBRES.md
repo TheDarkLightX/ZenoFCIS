@@ -29,9 +29,12 @@ including a size-three conflict with nonempty pairwise intersections.
 
 Classification holds for the fixed declared decoder and answer universe.
 A fixable fibre can be repaired by making the target return one listed answer.
-A conflicting fibre requires separating source inputs in the encoding while
-retaining that decoder. Changing the decoder or the statement changes the
-problem and requires another judge invocation. This is diagnostic feedback,
+A conflicting fibre cannot be repaired by a target-rule change alone. When
+each member has at least one usable answer, its merged encoding must change
+while retaining that decoder. A singleton with no usable answer also exposes
+an obstruction in the fixed decoder/answer universe; splitting cannot cure it.
+Changing the decoder or the statement changes the problem and requires another
+judge invocation. This is diagnostic feedback,
 not an automatically applied repair or an owner acceptance.
 
 There is an entry for every target input, including empty fibres. An empty
