@@ -182,6 +182,7 @@ class Session:
         return deepcopy(checked)
 
     def _remember(self, row):
+        row = soft(row) if row.get('kind') == 'soft' else self._check(row)
         self._rows.append(canonical(row))
         self._known_ids.add(row['id'])
         if row['kind'] not in {'K2', 'K3'}:
