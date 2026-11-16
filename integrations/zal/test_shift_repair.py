@@ -13,11 +13,13 @@ import tempfile
 import unittest
 
 import shift_check as judge
+import shift_repair
 import shift_witness
 from finite_evidence import read_json, sha
-from test_shift_check import BUDGET, FIXTURES, expr
+from test_shift_check import BUDGET, FIXTURES, expr, problem
 from test_shift_witness import capture_cli, shipped_shifts
 from zal_notation.core import MAX_BYTES, canonical
+from zal_notation.reasoning import MAX_CASES
 
 # Test populations, not production limits. The Boolean control has twelve inputs in four fibres of three (x mod 4),
 # one fibre of each kind: passing, fixable with a wrong target answer, conflicting with the best answer kept, and
@@ -357,6 +359,8 @@ class RepairVerdictAndMeterTests(unittest.TestCase):
                 self.assertEqual(result['checked_parts'], first['checked_parts'], budget)
                 for field, value in detail(first)['coverage'].items():
                     self.assertEqual(detail(result)['coverage'][field], value, (budget, field))
+                # Every reporting charge, the per-input bookkeeping included, stays inside the caller's allowance.
+                self.assertLessEqual(detail(result)['coverage']['witness_work'], budget, budget)
                 if not detail(result)['coverage']['completed']:
                     self.assertEqual(detail(result)['repair'], {'completed': False, 'reason': 'verification-incomplete'})
                     self.assertIsNone(detail(result)['failure_counts'])
@@ -383,8 +387,9 @@ class RepairVerdictAndMeterTests(unittest.TestCase):
             self.assertTrue(detail(tight)['coverage']['completed'])
             self.assertEqual(detail(tight)['coverage']['work'], used)
             self.assertEqual(detail(tight)['repair'], {'completed': False, 'reason': 'reporting-allowance-exhausted'})
-            self.assertLessEqual(detail(tight)['coverage']['witness_work'],
-                                 used + len(shift_witness.FAILURE_OBLIGATIONS) * (detail(tight)['coverage']['visited_inputs'] + 1))
+            # One call: reporting work is at most the caller's allowance, and total work at most twice it.
+            self.assertLessEqual(detail(tight)['coverage']['witness_work'], used)
+            self.assertLessEqual(detail(tight)['coverage']['total_work'], 2 * used)
 
     def test_invalid_repair_arguments_are_refused_by_name(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -440,6 +445,214 @@ class RepairReplayAndCliTests(unittest.TestCase):
         code, outputs = capture_cli(FIXTURES / 'T1.json', judge.PROFILE, ('--witness-mode', 'repair'))
         self.assertEqual(code, 2)
         self.assertIn('witnesses', json.loads(outputs['stderr'])['reason'])
+
+
+def sets_control(root, name, source_sets, target_sets, answers, encoder, decoder=None, interface="g: Y' -> Y",
+                 strength='exact', required=('nonvacuity',)):
+    """A small control from literal answer sets, in its own folder."""
+    folder = Path(root) / name
+    folder.mkdir()
+    return {'schema': judge.PROFILE,
+            'source': card(folder / 'source.json', table_problem(source_sets, answers)),
+            'target': card(folder / 'target.json', table_problem(target_sets, answers)),
+            'encoder': expr(encoder),
+            'decoder': {'interface': interface, 'program': expr(['var', 'z'] if decoder is None else decoder)},
+            'strength': strength, 'required': list(required),
+            'semantic_bound': {'steps': 100, 'reason': 'QA encoder and decoder visit fewer than 100 terms'}}
+
+
+def oversize_control(root):
+    """Every input unplaced, each passing with every one of many target answers: a complete report is too large.
+
+    The input count is the profile's whole finite-case allowance. The answer count is the smallest for which the
+    `passes_with` lists of all inputs alone exceed the shared exchange bound; nothing here is a tuning choice.
+    """
+    root = Path(root)
+    answers = 1
+    while MAX_CASES * len(canonical([[a] for a in range(answers)])) <= MAX_BYTES:
+        answers += 1
+    source = problem(['const', True], input_type=f'int 0..={MAX_CASES - 1}', answer_type='int 0..=0')
+    target = problem(['eq', ['var', 'y'], ['const', 0]], input_type='int 0..=0', answer_type=f'int 0..={answers - 1}')
+    document = {'schema': judge.PROFILE, 'source': card(root / 'source.json', source),
+                'target': card(root / 'target.json', target),
+                'encoder': expr(['const', 1]),                      # outside the one-instance target domain
+                'decoder': {'interface': "g: Y' -> Y", 'program': expr(['const', 0])},
+                'strength': 'exact', 'required': ['nonvacuity'],
+                'semantic_bound': {'steps': 100, 'reason': 'QA encoder and decoder are single constants'}}
+    (root / 'shift.json').write_text(json.dumps(document))
+    return document, answers
+
+
+def listed_work(listed, answers):
+    """Reporting work of the oversize control with `listed` exceptions: bookkeeping, option slots, the single-fibre
+    slot, and one one-step decoding per target answer (the decoder does not read the input)."""
+    return len(shift_witness.FAILURE_OBLIGATIONS) * (MAX_CASES + 1) + listed * (answers + 1) + 1 + answers
+
+
+def manifest(root, name, entries, budget):
+    path = Path(root) / name
+    path.write_text(json.dumps({'schema': 'zal/shift-candidates/1', 'candidates': [
+        {'id': identity, 'path': str(shift), 'budget_work': budget} for identity, shift in entries]}))
+    return path
+
+
+class RepairReportingFailureTests(unittest.TestCase):
+    """A reporting failure never changes a verdict or loses reporting work; it is withheld by name."""
+
+    def test_an_oversized_report_is_withheld_by_name_and_the_verdict_and_work_stand(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            document, answers = oversize_control(tmp)
+            first = judge.check(document, budget_work=BUDGET)
+            self.assertEqual(first['status'], 'Refuted')
+            result = repair(document, MAX_CASES)
+            self.assertEqual(result['status'], first['status'])
+            self.assertEqual(result['failures'], first['failures'])
+            self.assertEqual(result['checked_parts'], first['checked_parts'])
+            self.assertEqual(detail(result)['repair'], {'completed': False, 'reason': 'report-exceeds-exchange-bound'})
+            self.assertEqual(detail(result)['repair_output']['entries'], 0)
+            self.assertEqual(detail(result)['coverage']['work'], detail(first)['coverage']['work'])
+            self.assertEqual(detail(result)['coverage']['witness_work'], listed_work(MAX_CASES, answers))
+            self.assertEqual(detail(result)['failure_counts']['encoder'], MAX_CASES)
+            self.assertTrue(shift_repair.fits(result))
+            # A short list of the same report fits and is given.
+            self.assertTrue(detail(repair(document, 1))['repair']['completed'])
+
+    def test_the_size_boundary_is_exact_and_every_result_on_either_side_fits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            document, _ = oversize_control(tmp)
+            first = judge.check(document, budget_work=BUDGET)
+            low, high = 1, MAX_CASES                                # given at 1, withheld at the whole domain
+            while high - low > 1:
+                middle = (low + high) // 2
+                result = repair(document, middle)
+                self.assertEqual(result['status'], first['status'], middle)
+                self.assertTrue(shift_repair.fits(result), middle)
+                if detail(result)['repair']['completed']:
+                    low = middle
+                else:
+                    self.assertEqual(detail(result)['repair']['reason'], 'report-exceeds-exchange-bound')
+                    high = middle
+            given, withheld = repair(document, low), repair(document, high)
+            self.assertTrue(detail(given)['repair']['completed'])
+            self.assertEqual(len(detail(given)['repair']['exceptions']['listed']), low)
+            self.assertFalse(detail(withheld)['repair']['completed'])
+            # The largest result that is given is within one exception entry of the exchange bound.
+            entry = len(canonical(detail(given)['repair']['exceptions']['listed'][-1]))
+            self.assertGreater(len(canonical(given)) + entry + 1, MAX_BYTES - entry)
+            self.assertLessEqual(len(canonical(given)), MAX_BYTES)
+
+    def test_oversized_reports_in_a_candidate_list_keep_every_verdict_and_charge(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _, answers = oversize_control(tmp)
+            shift = Path(tmp) / 'shift.json'
+            one = manifest(tmp, 'one.json', [('only', shift)], BUDGET)
+            first = judge.candidates(one, budget_work=BUDGET)
+            result = judge.candidates(one, budget_work=BUDGET, witness_mode='repair', witnesses=MAX_CASES)
+            self.assertEqual(first['status'], 'Refuted')
+            self.assertEqual(result['status'], first['status'])
+            child = result['candidates'][0]['result']
+            self.assertEqual(child['status'], first['candidates'][0]['result']['status'])
+            self.assertEqual(detail(child)['repair'], {'completed': False, 'reason': 'report-exceeds-exchange-bound'})
+            self.assertEqual(detail(child)['coverage']['witness_work'], listed_work(MAX_CASES, answers))
+            self.assertEqual(detail(result)['coverage']['witness_work'], listed_work(MAX_CASES, answers))
+            self.assertTrue(shift_repair.fits(result))
+            # Two reports that each fit alone but not together: both are withheld by name, nothing else changes.
+            half, quarter = MAX_CASES // 2, MAX_CASES // 4
+            self.assertTrue(detail(repair(json.loads(shift.read_text()), half))['repair']['completed'])
+            two = manifest(tmp, 'two.json', [('a', shift), ('b', shift)], BUDGET)
+            first = judge.candidates(two, budget_work=BUDGET)
+            for k, reason in ((half, 'list-exceeds-exchange-bound'), (quarter, None)):
+                result = judge.candidates(two, budget_work=BUDGET, witness_mode='repair', witnesses=k)
+                self.assertEqual(result['status'], first['status'], k)
+                self.assertTrue(shift_repair.fits(result), k)
+                self.assertEqual(detail(result)['coverage']['witness_work'], 2 * listed_work(k, answers), k)
+                for mine, theirs in zip(result['candidates'], first['candidates']):
+                    self.assertEqual(mine['result']['status'], theirs['result']['status'], k)
+                    self.assertEqual(detail(mine['result'])['coverage']['witness_work'], listed_work(k, answers), k)
+                    report = detail(mine['result'])['repair']
+                    self.assertEqual(report.get('reason'), reason, k)
+                    self.assertEqual(report['completed'], reason is None, k)
+
+
+class RepairAllowanceTests(unittest.TestCase):
+    def test_a_candidate_list_shares_one_reporting_allowance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            document = dependent_control(tmp)
+            costly = ['sum', 'i', ['range', ['const', 0], ['const', 40]], ['var', 'i']]
+            document['decoder']['program'] = expr(['if', ['eq', ['var', 'z'], ['const', 0]],
+                                                   ['mod', ['var', 'x'], ['const', 3]],
+                                                   ['mod', ['add', costly, ['var', 'x']], ['const', 3]]])
+            document['semantic_bound'] = {'steps': 1000, 'reason': 'QA decoder sums forty terms'}
+            shift = Path(tmp) / 'shift.json'
+            shift.write_text(json.dumps(document))
+            used = detail(judge.check(document, budget_work=BUDGET))['coverage']['work']
+            alone = detail(repair(document))['coverage']['witness_work']
+            self.assertGreater(alone, used)                         # one complete report costs more than verification
+            # The list's allowance is three verifications; three complete reports would need more than that.
+            budget = 3 * used
+            self.assertGreater(3 * alone, budget)
+            three = manifest(tmp, 'three.json', [(name, shift) for name in ('a', 'b', 'c')], budget)
+            first = judge.candidates(three, budget_work=budget)
+            result = judge.candidates(three, budget_work=budget, witness_mode='repair', witnesses=LARGE_K)
+            self.assertEqual(result['status'], first['status'])
+            coverage = detail(result)['coverage']
+            self.assertEqual(coverage['work'], detail(first)['coverage']['work'])
+            children = [detail(c['result']) for c in result['candidates']]
+            self.assertEqual([c['result']['status'] for c in result['candidates']],
+                             [c['result']['status'] for c in first['candidates']])
+            self.assertEqual(coverage['witness_work'], sum(c['coverage']['witness_work'] for c in children))
+            # The whole list's reporting work is inside the list's own allowance, and its total inside twice that.
+            self.assertLessEqual(coverage['witness_work'], budget)
+            self.assertLessEqual(coverage['total_work'], 2 * budget)
+            self.assertEqual([c['repair']['completed'] for c in children], [True, True, False])
+            self.assertEqual(children[2]['repair'], {'completed': False, 'reason': 'reporting-allowance-exhausted'})
+            self.assertEqual(children[0]['repair']['work']['limit'], budget)
+            self.assertEqual(children[1]['repair']['work']['limit'], budget - children[0]['coverage']['witness_work'])
+
+
+class RepairPremiseTests(unittest.TestCase):
+    """The exception count is a count of failing inputs. A shift the judge finds needs more, stated here."""
+
+    def test_applied_report_is_found_under_its_premises_and_not_promised_without_them(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # Premises hold: C1 and nonvacuity required, both lists complete, every exception has a passing answer.
+            document = sets_control(tmp, 'strict', [[0], [1]], [[0]], 2, ['const', 0], strength='sound-for-yes')
+            report = detail(repair(document))['repair']
+            self.assertEqual(report['inputs']['exceptions'], 1)
+            self.assertEqual(report['target_changes'], {'count': 0, 'complete': True, 'listed': []})
+            self.assertEqual(report['exceptions']['listed'], [{'input': 1, 'encoded': 0, 'best': [0], 'passes_with': [[1]]}])
+            applied = sets_control(tmp, 'strict-applied', [[0], [1]], [[0], [1]], 2, ['var', 'x'], strength='sound-for-yes')
+            self.assertEqual(judge.check(applied, budget_work=BUDGET)['status'], 'Found')
+            # Without nonvacuity the best answer set can be the empty one. No input then fails, but the obligation has
+            # no case left, and the judge says Unknown, not Found.
+            loose = sets_control(tmp, 'loose', [[0], [1]], [[0]], 2, ['const', 0], strength='sound-for-yes', required=())
+            report = detail(repair(loose))['repair']
+            self.assertEqual(report['inputs']['exceptions'], 0)
+            self.assertEqual(report['target_changes']['listed'], [
+                {'encoded': 0, 'first_input': 0, 'size': 2, 'failing': 1, 'exceptions': 0, 'current': [0], 'best': []}])
+            applied = judge.check(sets_control(tmp, 'loose-applied', [[0], [1]], [[]], 2, ['const', 0],
+                                               strength='sound-for-yes', required=()), budget_work=BUDGET)
+            self.assertEqual(applied['status'], 'Unknown')
+            self.assertEqual(applied['evidence_card']['result']['unresolved_obligations'], ['vacuous:C1'])
+
+    def test_a_truncated_change_list_and_an_exception_with_no_passing_answer_are_not_repairs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # Two one-input fibres, each needing its target answer changed; K = 1 lists one of the two.
+            document = sets_control(tmp, 'two', [[1], [1]], [[0], [0]], 2, ['var', 'x'])
+            report = detail(repair(document, 1))['repair']
+            self.assertEqual(report['inputs']['exceptions'], 0)
+            self.assertEqual((report['target_changes']['count'], report['target_changes']['complete']), (2, False))
+            self.assertEqual(len(report['target_changes']['listed']), 1)
+            partly = sets_control(tmp, 'two-partly', [[1], [1]], [[1], [0]], 2, ['var', 'x'])
+            self.assertEqual(judge.check(partly, budget_work=BUDGET)['status'], 'Refuted')
+            fully = sets_control(tmp, 'two-fully', [[1], [1]], [[1], [1]], 2, ['var', 'x'])
+            self.assertEqual(judge.check(fully, budget_work=BUDGET)['status'], 'Found')
+            # The source needs answer 1 and the decoder can only give 0: no target answer passes either input, and
+            # sending them to other target instances cannot help. The report says so with an empty `passes_with`.
+            stuck = sets_control(tmp, 'stuck', [[1], [1]], [[0]], 2, ['const', 0], decoder=['const', 0])
+            report = detail(repair(stuck))['repair']
+            self.assertEqual(report['inputs']['exceptions'], 2)
+            self.assertEqual([e['passes_with'] for e in report['exceptions']['listed']], [[], []])
 
 
 if __name__ == '__main__':
