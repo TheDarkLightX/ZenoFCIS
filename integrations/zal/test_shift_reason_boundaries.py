@@ -12,6 +12,8 @@ import shift_reason_store as store
 from test_shift_check import BUDGET, expr
 from test_shift_fibres import generated
 from test_shift_reasons import records, report, reseal
+from test_shift_check import FIXTURES
+from finite_evidence import read_json
 
 
 class Boundaries(unittest.TestCase):
@@ -19,6 +21,51 @@ class Boundaries(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
+
+    def test_candidate_admission_parity(self):
+        doc = generated(self.root)
+        mutations = [dict(id=''), dict(id=1), dict(id='x' * 129), dict(schema='bad'),
+                     dict(strength='bad'), dict(strength=[]), dict(required=['bad']),
+                     dict(required=['C1', 'C1']), dict(required='C1'), dict(unknown=True),
+                     dict(semantic_bound={'steps': True, 'reason': 'invalid'}),
+                     dict(encoder=expr(['var', 'z'])),
+                     dict(decoder={'interface': 'bad', 'program': expr(['var', 'z'])}),
+                     dict(decoder={'interface': "g: Y' -> Y", 'program': expr(['var', 'x'])})]
+        cases = [doc] + [{**deepcopy(doc), **m} for m in mutations]
+        for side in ('source', 'target'):
+            for update in ({'accepting_output': {'program': expr(['const', True]),
+                                               'semantic_bound': {'steps': 1, 'reason': 'one term'}}},
+                           {'kind': 'bad'}, {'path': 1}, {'unknown': True}):
+                changed = deepcopy(doc); changed[side].update(update); cases.append(changed)
+        for strength in judge.STRENGTH:
+            for required in ([], ['C1'], ['C2'], ['nonvacuity'], ['C1', 'C2', 'nonvacuity']):
+                cases.append({**deepcopy(doc), 'strength': strength, 'required': required})
+        cases.append({**deepcopy(doc), 'strength': 'sound-for-no', 'required': [],
+                      **{}})
+        frozen = spec.freeze(judge.verify_endpoints(doc, '.'))
+        for candidate in cases:
+            with self.subTest(candidate=candidate):
+                def accepted(call):
+                    try:
+                        call(); return True
+                    except (ValueError, TypeError, KeyError):
+                        return False
+                full = accepted(lambda: judge.check(candidate, budget_work=BUDGET))
+                independent = accepted(lambda: spec.context(candidate, frozen, program.Work(BUDGET)))
+                self.assertEqual(independent, full)
+                if not full:
+                    session = store.Session(self.root / 'parity.jsonl', budget_work=BUDGET)
+                    with self.assertRaises((ValueError, TypeError)):
+                        session.prefilter(candidate, base='.', budget_work=BUDGET, enabled=True)
+
+    def test_nonvacuity_model_admission_parity(self):
+        doc = read_json(FIXTURES / 'review/zal_model_vacuous_c2.json')
+        doc.update(strength='sound-for-yes', required=['nonvacuity'])
+        frozen = spec.freeze(judge.verify_endpoints(doc, FIXTURES / 'review'))
+        with self.assertRaisesRegex(ValueError, 'functional existence'):
+            judge.check(doc, base=FIXTURES / 'review', budget_work=BUDGET)
+        with self.assertRaisesRegex(ValueError, 'functional existence'):
+            spec.context(doc, frozen, program.Work(BUDGET))
 
     def test_private_remember_cannot_prune_found(self):
         doc = generated(self.root, sets=({0}, {0}), encoding=(0, 0))
