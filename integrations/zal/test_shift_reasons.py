@@ -504,3 +504,18 @@ class ReasonMeterTests(unittest.TestCase):
             self.assertEqual(detail['coverage']['witness_work'], selection + sum(meter.values()))
             self.assertTrue(all(type(v) is int and v > 0 for v in meter.values()))
             self.assertIn('regions', meter)
+
+
+class AdmissionAtomicityTests(CertificateTests):
+    def test_full_record_serialization_refusal_happens_before_file_creation(self):
+        path = self.root / 'serialization.jsonl'
+        row = records(self.result)[0]
+        from shift_reason_spec import RECORD_FIELDS
+        def bounded(value):
+            if type(value) is dict and set(value) == RECORD_FIELDS:
+                raise ValueError('full-record-serialization-refused')
+            return canonical(value)
+        with patch.object(self.store, 'canonical', side_effect=bounded):
+            with self.assertRaisesRegex(ValueError, 'full-record-serialization-refused'):
+                self.store.admit(path, row, budget_work=BUDGET)
+        self.assertFalse(path.exists())
