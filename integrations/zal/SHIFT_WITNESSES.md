@@ -137,37 +137,65 @@ encoder cannot place in the target domain are counted as exceptions as well.
   `listed_through` and `last`.
 - `work`: the reporting charges (below).
 
-How to read it:
+**What the report promises, and what it does not.**
 
-- `exceptions.count` 0 and `target_changes.count` above 0: with the listed changes no input fails. Whether the judge
-  then finds the shift is the next paragraph's question.
+1. **Counts are exact.** Every count (`fibres`, `inputs`, `target_changes.count`, `exceptions.count`) is for the
+   whole domain and does not depend on K. `inputs.exceptions` is a joint minimum: no assignment of target answers
+   leaves fewer failing inputs with this encoder and decoder. It is never larger than `inputs.failing`, and smaller
+   whenever the target is also wrong on some fibre.
+2. **Lists can be cut.** `target_changes.listed` and `exceptions.listed` hold at most K entries each, and `complete`
+   says whether a list is whole. A cut list says nothing about the entries it leaves out.
+3. **An exception is not beyond repair on its own.** It fails the best option of its fibre. Another answer may pass
+   it while failing other inputs of the fibre; `passes_with` lists every such option. An exception with an empty
+   `passes_with` passes with no target answer at all: the obstacle is the decoder or the answer universe, and no
+   change of the encoder alone removes it.
+4. **A sufficient recipe for a shift the judge finds.** Apply every target change and send every exception to a
+   target instance of its own that answers one of its `passes_with` sets. The judge finds the result when all of
+   these hold: both lists are complete; every exception has a non-empty `passes_with`; the new target instances and
+   program bounds are themselves admissible; and C1 and nonvacuity are both required.
+5. **The recipe is sufficient, not necessary.** When one of its conditions fails, nothing is promised either way,
+   and the judge decides when the changed card is checked. With a cut change list the applied shift can stay
+   refuted (a needed change is missing) or be found (the missing change was not needed once the exceptions had
+   instances of their own). Without nonvacuity the best option can be the empty answer set (`"best": []`); no
+   input then fails, but an obligation can be left with no case, and the judge answers Unknown (`vacuous:C1`).
+
+Reading the counts:
+
+- `exceptions.count` 0: with every target change applied, no input fails. All the changes are known only when
+  `target_changes.complete` is true.
 - A few exceptions: under the best target, only these inputs fail. That best target is the current one only where
-  no change is listed. An exception with a non-empty `passes_with` would pass if the encoder sent it to a target
-  instance with one of those answers. An exception with an empty `passes_with` passes with no target answer at all:
-  the obstacle is the decoder or the answer universe, and no change of the encoder alone removes it.
+  no change is listed.
 - `exceptions` close to `single_fibre_exceptions`: this encoder says little about the answer.
-- `exceptions` is never larger than `failing`. It is smaller whenever the target is also wrong on some fibre.
 
-**When an applied report is a shift the judge finds.** The count is about failing inputs. The judge asks for more:
-every required obligation must also have at least one case. Applying a report gives a shift the judge finds when
-all of these hold:
+A found shift says nothing about description length or the cost of the added instances. Every statement is finite
+checked on the declared domain, for this encoder and decoder only. The report is not a claim about other encoders,
+and it grants no authority. The tests pin each case named above.
 
-- both lists are complete (`target_changes.complete` and `exceptions.complete`); a truncated list is a partial repair
-  and the shift stays refuted;
-- every exception has a non-empty `passes_with`, and the proposer gives each one a target instance of its own with
-  one of those answers (new target instances and program bounds must themselves be admissible);
-- C1 and nonvacuity are both required. Then no best option is the empty set, and every obligation keeps its cases.
+**What the caller receives.** One rule decides, for one card and for a candidate list alike: the caller receives the
+richest result that can be exchanged, in this order.
 
-Without nonvacuity the best option can be the empty answer set (`"best": []`). No input then fails, but an obligation
-can be left with no case, and the judge answers Unknown (`vacuous:C1`), not Found. The tests pin each of these
-cases. A found shift says nothing about description length or the cost of the added instances.
+1. The result with its report (for a list, every candidate's report).
+2. The same result with the report replaced by a named notice: `report-exceeds-exchange-bound` for one card;
+   `list-exceeds-exchange-bound` for every report of a list whose reports fit one by one but not together.
+3. First mode's own result of the same run, byte for byte.
 
-Every statement is finite checked on the declared domain, for this encoder and decoder only. The report is not a
-claim about other encoders, and it grants no authority.
+So whenever first mode's result can be exchanged, the caller of this mode receives a result with first mode's
+status, witnesses and verification figures. In cases 1 and 2 the reporting work spent is recorded
+(`coverage.witness_work`). In case 3 the result carries no feedback field, so the reporting work spent is not
+recorded, and what comes back is first-mode evidence: it replays as first mode. Case 3 arises only on a result
+already at the exchange bound whose added fields outweigh the diagnostic rows this mode drops. If first mode's own
+result cannot be exchanged, the invocation is refused in every mode.
 
-**The judge's status stands whatever happens to the report.** The report is built after the judge has fixed its
-status, from the judge's own per-input record and from further decoder runs. Reporting is charged to a reporting
-meter and never to the verification meter. Its charges are:
+A report is also replaced by a notice, in an otherwise complete result, when it cannot be produced:
+
+- `verification-incomplete`: verification stopped early, so no fibre is classified, and `failure_counts` is null;
+- `reporting-allowance-exhausted`: the reporting meter reached its limit;
+- `tabulation-disagrees-with-judge`: the report's reading of the current target did not reproduce exactly the
+  inputs the judge failed. No case is known; the check is there so that a wrong report cannot be emitted.
+
+**Reporting work.** The report is built after the judge has fixed its status, from the judge's own per-input record
+and from further decoder runs. Reporting is charged to a reporting meter and never to the verification meter. Its
+charges are:
 
 - five bookkeeping slots per visited input and five at the end (`5 * (visited_inputs + 1)`);
 - one slot per tabulated input and option (`option_slots`);
@@ -193,20 +221,8 @@ This choice is open. Today's rule needs no new option and bounds the total at tw
 chose, but the caller cannot buy a large report without also raising the verification allowance, or forbid
 reporting work while keeping the mode. A separate reporting option would let the two be set apart, at the price of
 one more number every caller must choose and every replay must repeat. The other opt-in modes are outside this
-rule: `random` and `first-k` charge a fixed `5 * (visited_inputs + 1)` per evaluated candidate, bounded by the
-domain size and the number of candidates, not by B.
-
-**When the report is withheld.** In each case below the report is `{"completed": false, "reason": NAME}`; the
-status, the witnesses, the verification figures and the reporting work already spent stand:
-
-- `verification-incomplete`: verification stopped early, so no fibre is classified, and `failure_counts` is null;
-- `reporting-allowance-exhausted`: the reporting meter reached its limit;
-- `report-exceeds-exchange-bound`: the report, or the result that carries it, is larger than the shared exchange
-  bound (`exchange_byte_bound`). Ask again with a smaller K;
-- `list-exceeds-exchange-bound`: in a candidate list, the reports fit one by one but not together. Every report of
-  the list is withheld; ask with a smaller K or fewer candidates;
-- `tabulation-disagrees-with-judge`: the report's reading of the current target did not reproduce exactly the
-  inputs the judge failed. No case is known; the check is there so that a wrong report cannot be emitted.
+rule: `random` and `first-k` charge a fixed `5 * (visited_inputs + 1)` per evaluated candidate, and `first-k-last`
+`5 * (visited_inputs + 2)`, bounded by the domain size and the number of candidates, not by B.
 
 `evidence.failure_counts` is the same exact count per obligation that `first-k` gives. `evidence.repair_output`
 names the output bound: `entry_bound = 2 * min(K, source_inputs)` (at most K target changes and K exceptions),
@@ -230,3 +246,36 @@ decoder and answer universe. Then:
 Outside those premises either statement can fail; for example, without nonvacuity the repair report may answer a
 fibre with the empty set and count no exception where the fibre report shows a conflict. The fibre report also
 lists target instances that no input reaches; `fibres.total` here counts only instances some input reaches.
+
+
+## First-k with the last witness
+
+**For whom:** a proposer who wants the most from a short packet.
+
+`--witness-mode first-k-last --witnesses K` is `first-k` with one more witness per failed obligation: the last
+failing input in source order. The keyword interface is
+`shift_check.check(document, base=..., budget_work=B, witness_mode='first-k-last', witnesses=K)`.
+
+- `failures`, `evidence.witnesses` and `evidence.failure_counts` are exactly those of `first-k` at the same K.
+- `evidence.last_witnesses` has one entry per failed obligation, in the order the obligations first failed, in the
+  same shape as every other witness. At an input with several failing answers the first is kept.
+- No input before the first listed witness of an obligation fails it, and none after its last witness. With a
+  short list, the unlisted failures all lie between the last listed witness and the last witness.
+- `evidence.witness_output`: `entry_bound = applicable_obligations * (min(K, source_inputs) + 1)`, `entries`, the
+  `canonical_bytes` of the two lists together, and the shared `exchange_byte_bound`.
+- `coverage.witness_work = 5 * (visited_inputs + 2)`: the `first-k` charge and one more final slot per possible
+  obligation for the last witness. Like `first-k`, it does not depend on K or on how many inputs fail.
+- When verification stops early, `last_witnesses` and `failure_counts` are null: the last failure of a prefix is not
+  the last failure of the domain.
+- The caller receives the richest result that can be exchanged: this result, or else first mode's own result of
+  the same run, byte for byte (the rule of the repair report, without a notice step). Unlike `first-k`, an
+  oversized list is therefore never a refusal while first mode's result can be exchanged.
+- Replay works as for the other modes and refuses `witness-mode mismatch` and `witnesses mismatch` by name.
+
+**Which form to ask for.** Decide by how many bytes of feedback the proposer can use.
+
+- A short packet: `first-k-last` with a small K. The repair report spends a fixed part on its counts before it
+  lists anything, and `first-k-last` spends the same bytes on more witnesses.
+- A longer packet, a large failing set, or a target that may itself be wrong: `repair`. Its list is never longer
+  than the failure list, it names the target answers to change, and its counts say how far the encoder is from
+  one that could work.

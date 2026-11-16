@@ -172,7 +172,7 @@ def statement(reference, base, work, verified=None, cache=None):
 
 
 def check(document, *, base='.', budget_work, witness_mode='first', witness_seed=None, witnesses=None,
-          _verified=None, _work=None, _cache=None, _report=None):
+          _verified=None, _work=None, _cache=None, _report=None, _twin=None):
     configuration = shift_witness.policy(witness_mode, witness_seed, witnesses)
     feedback = (None if witness_mode == 'first' else shift_repair.Repair(configuration) if witness_mode == 'repair'
                 else shift_witness.Feedback(configuration))
@@ -307,11 +307,24 @@ def check(document, *, base='.', budget_work, witness_mode='first', witness_seed
                                            'completed': completed, 'visited_inputs': len(rows),
                                            'work': work.used, 'budget_work': budget_work},
                               'witnesses': reported_failures})
+    def packed(rows, failures, evidence):
+        return {'schema': 'zal/shift-check-result/1', 'status': status, 'authority': 'none',
+                **({'id': document['id']} if 'id' in document else {}),
+                'candidate_sha256': digest(document), 'checked_parts': checked, 'rows': rows, 'failures': failures,
+                'evidence_card': evidence}
+
+    first_result = None
+    if witness_mode in shift_witness.FALLBACK:
+        # First mode's own result of this same run, built before any feedback is added: the last resort of the
+        # exchange rule at the end.
+        first_evidence = deepcopy(evidence)
+        first_evidence['evidence']['witnesses'] = list(failures.values())
+        first_result = packed(rows, list(failures.values()), first_evidence)
     if feedback is not None:
         evidence['evidence']['witness_policy'] = {
             **configuration, 'implementation_sha256': identity(witness_mode=witness_mode)}
         evidence['evidence']['coverage'].update(witness_work=feedback.work, total_work=work.used + feedback.work)
-        if witness_mode in {'first-k', 'repair'}:
+        if witness_mode in shift_witness.LISTING | {'repair'}:
             applicable = required | {'encoder'} | ({'decoder'} if decoder is not None else set())
             # An interrupted run cannot certify a full-domain count. Its
             # retained witnesses are still the smallest established failures.
@@ -320,6 +333,15 @@ def check(document, *, base='.', budget_work, witness_mode='first', witness_seed
         if witness_mode == 'repair':
             shift_repair.attach(evidence['evidence'], repair_report, configuration,
                                 len(source.inputs) if source else 0)
+        if witness_mode == 'first-k-last':
+            last = feedback.last_witnesses(completed)
+            evidence['evidence']['last_witnesses'] = last
+            evidence['evidence']['witness_output'] = {
+                'entry_bound': len(applicable) * (min(witnesses, len(source.inputs) if source else 0) + 1),
+                'entries': len(reported_failures) + len(last or []),
+                'canonical_bytes': (shift_witness.serialized_bytes(reported_failures)
+                                    + shift_witness.serialized_bytes(last or [])),
+                'exchange_byte_bound': MAX_BYTES}
         if witness_mode == 'first-k':
             witness_entry_bound = len(applicable) * min(witnesses, len(source.inputs) if source else 0)
             evidence['evidence']['witness_output'] = {
@@ -332,13 +354,12 @@ def check(document, *, base='.', budget_work, witness_mode='first', witness_seed
     need(all(read_bytes(p) == raw for _, snapshots in verified.values() for p, raw in snapshots),
          'statement changed during checking')
     identity()  # no receipt can bind a checker changed during the invocation
-    result = {'schema': 'zal/shift-check-result/1', 'status': status, 'authority': 'none',
-              **({'id': document['id']} if 'id' in document else {}),
-              'candidate_sha256': digest(document), 'checked_parts': checked, 'rows': rows, 'failures': reported_failures,
-              'evidence_card': evidence}
-    # A report that would make the whole result too large to exchange is withheld by name; the status stands.
-    if witness_mode == 'repair' and evidence['evidence']['repair']['completed'] and not shift_repair.fits(result):
-        shift_repair.withhold(evidence['evidence'], shift_repair.OVERSIZE)
+    result = packed(rows, reported_failures, evidence)
+    if first_result is not None:
+        if _twin is not None:
+            _twin.append(first_result)             # a candidate list applies the exchange rule once, to the whole list
+        else:
+            result = shift_repair.exchangeable(result, first_result, evidence['evidence'])
     return result
 
 
@@ -403,6 +424,8 @@ def candidates(path, *, budget_work, witness_mode='first', witness_seed=None, wi
     invocation_work = program.Work(budget_work)
     # One reporting meter for the whole list, of the list's own allowance; only the repair report draws on it.
     invocation_report = program.Work(budget_work) if witness_mode == 'repair' else None
+    # First mode's own reply for each candidate, for the exchange rule at the end.
+    twins = [] if witness_mode in shift_witness.FALLBACK else None
     cache = {}
     seen, replies, admitted = set(), [], []
     for entry in manifest['candidates']:
@@ -426,6 +449,7 @@ def candidates(path, *, budget_work, witness_mode='first', witness_seed=None, wi
         remaining = invocation_work.limit - invocation_work.used
         allowance = min(remaining, entry['budget_work'])
         candidate_work = program.Allowance(invocation_work, allowance, invocation_work.used)
+        twin = [] if twins is not None else None
         if remaining == 0:
             evidence = card(problem=verified['source'][0], candidate=document, answer='Unknown',
                             unresolved=['shared-verification-budget-exhausted'],
@@ -439,7 +463,8 @@ def candidates(path, *, budget_work, witness_mode='first', witness_seed=None, wi
             try:
                 reply = check(document, base=candidate_path.parent, budget_work=allowance,
                               witness_mode=witness_mode, witness_seed=witness_seed, witnesses=witnesses,
-                              _verified=verified, _work=candidate_work, _cache=cache, _report=report_meter)
+                              _verified=verified, _work=candidate_work, _cache=cache, _report=report_meter,
+                              _twin=twin)
             except (ValueError, OSError, KeyError, TypeError) as error:
                 # Endpoint/scope admission already succeeded. Candidate refusal
                 # retains measured work and cannot erase another's membership.
@@ -451,6 +476,9 @@ def candidates(path, *, budget_work, witness_mode='first', witness_seed=None, wi
                 reply = {'status': 'Unknown', 'refusal': refusal, 'candidate_sha256': digest(document),
                          'evidence_card': evidence, 'authority': 'none'}
         need(read_bytes(candidate_path) == raw, 'candidate changed during checking: ' + str(candidate_path))
+        if twins is not None:
+            # A candidate that was not evaluated or was refused has the same reply in first mode.
+            twins.append({'id': entry['id'], 'result': twin[0] if twin else deepcopy(reply)})
         if witness_mode != 'first':
             detail = reply['evidence_card']['evidence']
             detail.setdefault('witness_policy', {
@@ -458,52 +486,58 @@ def candidates(path, *, budget_work, witness_mode='first', witness_seed=None, wi
             detail['coverage'].setdefault('witness_work', 0)
             detail['coverage']['total_work'] = detail['coverage']['work'] + detail['coverage']['witness_work']
         replies.append({'id': entry['id'], 'result': reply})
-    found = next((r for r in replies if r['result']['status'] == 'Found'), None)
-    unknown = [r['id'] for r in replies if r['result']['status'] in {'Unknown', 'NotEvaluated'}]
-    status = 'Found' if found else 'Unknown' if unknown else 'Refuted'
-    witnesses, exclusions = [], []
-    for reply in replies:
-        result = reply['result']
-        tagged = [{'candidate': reply['id'], 'candidate_sha256': result['candidate_sha256'], **w}
-                  for w in result.get('failures', [])]
-        witnesses.extend(tagged)
-        if result['status'] == 'Refuted':
-            exclusions.append({'candidate': reply['id'], 'candidate_sha256': result['candidate_sha256'],
-                               'problem_version_sha256': result['evidence_card']['problem']['version_sha256'],
-                               'witnesses': tagged})
-    coverage = {'candidates': len(replies),
-                'completed': all(r['result']['evidence_card']['evidence']['coverage']['completed'] for r in replies),
-                'work': invocation_work.used, 'budget_work': budget_work}
-    evidence = card(problem=admitted[0][4]['source'][0], candidate=manifest, answer=status,
-                    unresolved=['candidate:' + n for n in unknown],
-                    optimality='unresolved' if unknown else 'not-claimed',
-                    semantics={'semantic_bound': 'per-candidate; see candidates', 'timeout_means': 'unknown',
-                               'fault_means': 'candidate fails at the named input', 'undefined_means': 'candidate fails'},
-                    obligations={'required': 'per-candidate; see candidates',
-                                 'total_transfer': bool(found and found['result']['evidence_card']['shift_obligations']['total_transfer']),
-                                 'target_relation': [{'candidate': e['id'], **v['target'][0]} for e, _, _, _, v in admitted],
-                                 'scope': 'finite checked on the declared domain; listed candidates only'},
-                    evidence={'membership': {'found': [r['id'] for r in replies if r['result']['status'] == 'Found']},
-                              'exclusions': exclusions, 'coverage': coverage, 'witnesses': witnesses})
-    evidence['candidate_scope']['admission'] = 'the listed candidates only; no cost ranking'
-    if witness_mode != 'first':
-        evidence['evidence']['witness_policy'] = {
-            **configuration, 'implementation_sha256': identity(witness_mode=witness_mode)}
-        coverage.update(witness_work=sum(r['result']['evidence_card']['evidence']['coverage'].get('witness_work', 0)
-                                        for r in replies))
-        coverage['total_work'] = coverage['work'] + coverage['witness_work']
-        evidence['evidence']['coverage'] = coverage
-    result = {'schema': 'zal/shift-candidates-result/1', 'status': status,
-              **({'id': manifest['id']} if 'id' in manifest else {}),
-              'selected_candidate': found['id'] if found else None, 'candidates': replies,
-              'evidence_card': evidence, 'authority': 'none'}
-    # Reports that fit one by one can be too large together. Then every report of the list is withheld by name;
-    # each candidate's status and reporting work, and the list's, stand.
-    if witness_mode == 'repair' and not shift_repair.fits(result):
+    def assemble(replies, mode):
+        found = next((r for r in replies if r['result']['status'] == 'Found'), None)
+        unknown = [r['id'] for r in replies if r['result']['status'] in {'Unknown', 'NotEvaluated'}]
+        status = 'Found' if found else 'Unknown' if unknown else 'Refuted'
+        witnesses, exclusions = [], []
+        for reply in replies:
+            result = reply['result']
+            tagged = [{'candidate': reply['id'], 'candidate_sha256': result['candidate_sha256'], **w}
+                      for w in result.get('failures', [])]
+            witnesses.extend(tagged)
+            if result['status'] == 'Refuted':
+                exclusions.append({'candidate': reply['id'], 'candidate_sha256': result['candidate_sha256'],
+                                   'problem_version_sha256': result['evidence_card']['problem']['version_sha256'],
+                                   'witnesses': tagged})
+        coverage = {'candidates': len(replies),
+                    'completed': all(r['result']['evidence_card']['evidence']['coverage']['completed'] for r in replies),
+                    'work': invocation_work.used, 'budget_work': budget_work}
+        evidence = card(problem=admitted[0][4]['source'][0], candidate=manifest, answer=status,
+                        unresolved=['candidate:' + n for n in unknown],
+                        optimality='unresolved' if unknown else 'not-claimed',
+                        semantics={'semantic_bound': 'per-candidate; see candidates', 'timeout_means': 'unknown',
+                                   'fault_means': 'candidate fails at the named input', 'undefined_means': 'candidate fails'},
+                        obligations={'required': 'per-candidate; see candidates',
+                                     'total_transfer': bool(found and found['result']['evidence_card']['shift_obligations']['total_transfer']),
+                                     'target_relation': [{'candidate': e['id'], **v['target'][0]} for e, _, _, _, v in admitted],
+                                     'scope': 'finite checked on the declared domain; listed candidates only'},
+                        evidence={'membership': {'found': [r['id'] for r in replies if r['result']['status'] == 'Found']},
+                                  'exclusions': exclusions, 'coverage': coverage, 'witnesses': witnesses})
+        evidence['candidate_scope']['admission'] = 'the listed candidates only; no cost ranking'
+        if mode != 'first':
+            evidence['evidence']['witness_policy'] = {
+                **configuration, 'implementation_sha256': identity(witness_mode=mode)}
+            coverage.update(witness_work=sum(r['result']['evidence_card']['evidence']['coverage'].get('witness_work', 0)
+                                            for r in replies))
+            coverage['total_work'] = coverage['work'] + coverage['witness_work']
+            evidence['evidence']['coverage'] = coverage
+        return {'schema': 'zal/shift-candidates-result/1', 'status': status,
+                **({'id': manifest['id']} if 'id' in manifest else {}),
+                'selected_candidate': found['id'] if found else None, 'candidates': replies,
+                'evidence_card': evidence, 'authority': 'none'}
+
+    result = assemble(replies, witness_mode)
+    # The exchange rule for a list, the same as for one card: the richest result that can be exchanged. Reports
+    # that fit one by one can be too large together; then every report is replaced by its named notice. If the
+    # list still cannot be exchanged, first mode's own list result of the same run is returned.
+    if twins is not None and not shift_repair.fits(result):
         for reply in replies:
             detail = reply['result']['evidence_card']['evidence']
             if detail.get('repair', {}).get('completed'):
                 shift_repair.withhold(detail, shift_repair.LIST_OVERSIZE)
+        if not shift_repair.fits(result):
+            result = assemble(twins, 'first')
     return result
 
 
@@ -516,7 +550,7 @@ def add_command(sub):
     parser.add_argument('--replay', type=Path, help='Recompute and match an evidence card, refusing witness policy mismatches')
     parser.add_argument('--witness-mode', choices=shift_witness.MODES, default='first')
     parser.add_argument('--witness-seed', type=int, help='Required integer seed for random witnesses')
-    parser.add_argument('--witnesses', type=int, help='Positive K for first-k witnesses or repair entries')
+    parser.add_argument('--witnesses', type=int, help='Positive K for first-k, first-k-last or repair entries')
 
 
 def main(options):

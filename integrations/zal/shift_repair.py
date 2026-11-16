@@ -13,17 +13,22 @@ option when it would meet every required obligation and decode without fault und
 - the empty set: nonvacuity is not required, and C2 is not required or the input has no source answer.
 
 The best option of a fibre passes the most of its inputs; on a tie the current target answer is kept, then the
-earliest answer in the target's answer order, then the empty set. Inputs that fail the best option are exceptions:
-no change of the target alone repairs them. Inputs the encoder cannot place are exceptions too; the decoder is run
-for one of them only when it is among the listed exceptions.
+earliest answer in the target's answer order, then the empty set. Inputs that fail the best option of their fibre
+are exceptions. Their number is a joint minimum: no assignment of target answers leaves fewer failing inputs. A
+single exception may well pass under another answer (its `passes_with`), at the price of other inputs of its fibre.
+Inputs the encoder cannot place are counted as exceptions too; the decoder is run for one of them only when it is
+among the listed exceptions.
 
 The report is built after the judge has finished, from the judge's own per-input record and from further decoder
-runs. Those runs, and one slot per input and option and per fibre, are charged to a reporting meter whose allowance
-is the caller's own --budget-work figure; the verification meter is never touched. When verification is
-incomplete, the reporting allowance runs out, or the report is too large to exchange, the report is withheld by
-name and the judge's status, witnesses and the reporting work already spent stand.
-Before anything is reported, the module's reading of the current target must reproduce exactly the set of inputs
-the judge failed; otherwise the report is withheld by name.
+runs. Every reporting charge goes to a reporting meter whose allowance is the caller's own --budget-work figure;
+the verification meter is never touched. When verification is incomplete, the reporting allowance runs out, or
+the report is too large to exchange, the report is replaced by a named notice. Before anything is reported, the
+module's reading of the current target must reproduce exactly the set of inputs the judge failed; otherwise the
+report is withheld by name.
+
+What the caller receives is settled by one rule, `exchangeable` below: the richest result that can be exchanged
+(the report; else its notice; else first mode's own result of the same run). So the caller gets first mode's
+status whenever first mode's result can be exchanged at all.
 """
 import json
 
@@ -227,6 +232,23 @@ def attach(detail, report, configuration, source_inputs):
         'entry_bound': 2 * min(configuration['witnesses'], source_inputs),
         'entries': len(report['target_changes']['listed']) + len(report['exceptions']['listed']) if listed else 0,
         'canonical_bytes': len(canonical(detail['repair']).encode('utf-8')), 'exchange_byte_bound': MAX_BYTES}
+
+
+def exchangeable(result, first_result, detail):
+    """The exchange rule of the opt-in modes that promise first mode's verdict to the caller.
+
+    Return the richest result that can be exchanged: the result as it is; else, when it carries a repair report,
+    the same result with the report replaced by its named notice; else first mode's own result of the same run.
+    Postcondition: whenever first mode's result can be exchanged, so can the one returned here, and it has first
+    mode's status. In the last case no feedback field is present, so the reporting work spent is not recorded.
+    """
+    if fits(result):
+        return result
+    if detail.get('repair', {}).get('completed'):
+        withhold(detail, OVERSIZE)
+        if fits(result):
+            return result
+    return first_result
 
 
 def withhold(detail, reason):

@@ -703,8 +703,8 @@ class NearBound:
     Nothing is a tuning choice: the number of strings is the fewest that can reach the exchange bound at the string
     limit, and the padding is derived from the measured size of first mode's own result.
     """
-    def __init__(self, root, listed):
-        self.root, self.listed = Path(root), listed
+    def __init__(self, root, listed, inputs=1):
+        self.root, self.listed, self.inputs = Path(root), listed, inputs
         self.run = judge.candidates if listed else judge.check_path
         self.schema = 'zal/shift-candidates/1' if listed else judge.PROFILE
         self.chunks = (MAX_BYTES + STRING_LIMIT - 1) // STRING_LIMIT
@@ -714,7 +714,7 @@ class NearBound:
         self.empty = empty
 
     def materialize(self, padding):
-        source = table_problem([[0]], 2)
+        source = table_problem([[0]] * self.inputs, 2)
         source['assumptions'] = ['a' * min(STRING_LIMIT, max(0, padding - i * STRING_LIMIT)) for i in range(self.chunks)]
         document = {'schema': judge.PROFILE, 'source': card(self.root / 'source.json', source), 'target': self.target,
                     'encoder': expr(['const', 0]), 'decoder': {'interface': "g: Y' -> Y", 'program': expr(['var', 'z'])},
@@ -778,6 +778,18 @@ class ExchangeFallbackTests(unittest.TestCase):
             self.assertEqual(judge.replay(document, evidence, base=path.parent, budget_work=BUDGET)['status'], 'Refuted')
             with self.assertRaisesRegex(ValueError, 'witness-mode mismatch'):
                 judge.replay(document, evidence, base=path.parent, budget_work=BUDGET, witness_mode='repair', witnesses=1)
+
+    def test_the_fallback_is_first_modes_result_when_the_mode_listed_more_witnesses(self):
+        # Two failing inputs and K = 2: the mode's own witness list is longer than first mode's. What comes back at
+        # the bound must still be first mode's result in every byte, not first mode's envelope around the longer list.
+        with tempfile.TemporaryDirectory() as tmp:
+            control = NearBound(tmp, listed=False, inputs=2)
+            path = control.materialize(control.padding_for(0))
+            options = (('witness_mode', 'first-k-last'), ('witnesses', 2))
+            first = self.check_same_as_first(control, path, options)
+            self.assertEqual(len(first['failures']), 1)
+            ample = control.run(control.materialize(0), budget_work=BUDGET, **dict(options))
+            self.assertEqual(len(ample['failures']), 2)
 
     def test_a_candidate_list_at_the_exchange_bound_gets_first_modes_own_result(self):
         with tempfile.TemporaryDirectory() as tmp:
