@@ -358,3 +358,41 @@ class RemainingContractTests(CertificateTests):
         evidence = self.root / 'evidence.json'; evidence.write_text(canonical(richer['evidence_card']))
         self.assertEqual(judge.replay_path(manifest, evidence, budget_work=BUDGET,
                                           witness_mode='reasons', candidate_scope=True), richer)
+
+
+class WriterAndFramingTests(CertificateTests):
+    def test_lowest_store_writer_cannot_bypass_rechecking(self):
+        path = self.root / 'writer.jsonl'
+        row = deepcopy(records(self.result, 'K2')[0])
+        member = row['certificate']['members'][0]
+        row['certificate']['members'] = [member]
+        row['certificate']['without_each'] = [{'input': member['input'], 'options': [[0], [1], [2], []]}]
+        session = self.store.Session(path, budget_work=BUDGET)
+        with self.assertRaisesRegex(ValueError, 'K2-nonempty-intersection'):
+            session._append([reseal(row)])
+        self.assertFalse(path.exists())
+
+    def test_external_edit_requires_reopen_before_append(self):
+        path = self.root / 'writer.jsonl'
+        session = self.store.Session(path, budget_work=BUDGET)
+        row = records(self.result)[0]
+        session.admit(row)
+        path.write_bytes(path.read_bytes() + b'\n')
+        with self.assertRaisesRegex(ValueError, 'reason-store-changed'):
+            session.admit(row)
+
+    def test_real_framed_boundary_keeps_verdict_for_card_and_list(self):
+        from test_shift_repair import NearBound, ArtifactFramingTests
+        from zal_notation.core import MAX_BYTES
+        reader = ArtifactFramingTests()
+        for listed in (False, True):
+            with tempfile.TemporaryDirectory() as root:
+                control = NearBound(root, listed)
+                path = control.materialize(control.padding_for(0))
+                first = control.run(path, budget_work=BUDGET)
+                richer = control.run(path, budget_work=BUDGET, witness_mode='reasons')
+                self.assertEqual(richer, first)
+                self.assertEqual(control.file_bytes(richer), MAX_BYTES)
+                code, docs = reader.read_back(control, path, ('--witness-mode', 'reasons'))
+                self.assertEqual(code, 1)
+                self.assertEqual(docs['result.json'], richer)
