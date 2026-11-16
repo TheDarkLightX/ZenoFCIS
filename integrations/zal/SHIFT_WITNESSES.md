@@ -122,8 +122,9 @@ differently. Inputs the encoder cannot place in the target domain are exceptions
 - `fibres`: `total`; `failing` (some input fails under the current target); `conflicting` (some input fails under
   the best option too); `changed` (the best option differs from the current target answers).
 - `inputs`: `failing` (distinct inputs the judge failed); `exceptions` (the fewest inputs that fail under any target
-  with this encoder and decoder); `unencodable`; `single_fibre_exceptions` (the same minimum for an encoder that
-  sends every input to one instance, which shows how much this encoder contributes).
+  with this encoder and decoder); `unencodable`; `single_fibre_exceptions` (the same minimum if every placed input
+  shared one target instance, with the unplaced inputs still counted, which shows how much this encoder
+  contributes).
 - `target_changes`: `count`, and the first K changed fibres in source order: `encoded`, `first_input`, `size`,
   `failing`, `exceptions`, `current` and `best` (answer sets, written as lists; `[]` is the empty set).
 - `exceptions`: `count`, and the first K exceptions in source order: `input`, `encoded`, the fibre's `best` option
@@ -147,9 +148,12 @@ claim about other encoders, and it grants no authority.
 
 **The verdict cannot change.** The report is built after the judge has finished, from the judge's own per-input
 record and from further decoder runs. Those are charged to a reporting meter and never to the verification meter:
-one slot per visited input and option (`option_slots`), one per fibre and one for the single-fibre figure
+one slot per tabulated input and option (`option_slots`), one per fibre and one for the single-fibre figure
 (`fibre_slots`), and the decoder's own steps for each decoding the report needs (`decoder_work`; `decodings` counts
-them: every target answer once when the decoder does not read the input, otherwise every input and answer pair).
+them: every target answer once when the decoder does not read the input, otherwise every tabulated input and answer
+pair). The tabulated inputs are those the encoder places, and any unplaced input among the listed exceptions. An
+unplaced input is otherwise never decoded: it fails under every target, and on real search candidates that place
+nothing an input-reading decoder was measured to cost hundreds of times the verification.
 `coverage.witness_work = 5 * (visited_inputs + 1) + option_slots + fibre_slots + decoder_work`, and
 `total_work = work + witness_work`. The reporting meter's allowance is the caller's own `--budget-work` figure
 (`work.limit`), applied to a separate meter.

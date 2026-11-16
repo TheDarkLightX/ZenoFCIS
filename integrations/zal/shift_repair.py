@@ -14,7 +14,8 @@ option when it would meet every required obligation and decode without fault und
 
 The best option of a fibre passes the most of its inputs; on a tie the current target answer is kept, then the
 earliest answer in the target's answer order, then the empty set. Inputs that fail the best option are exceptions:
-no change of the target alone repairs them. Inputs the encoder cannot place are exceptions too.
+no change of the target alone repairs them. Inputs the encoder cannot place are exceptions too; the decoder is run
+for one of them only when it is among the listed exceptions.
 
 The report is built after the judge has finished, from the judge's own per-input record and from further decoder
 runs. Those runs, and one slot per input and option and per fibre, are charged to a reporting meter whose allowance
@@ -100,20 +101,28 @@ class Repair:
 
         fibres, vectors, whole, unencodable = {}, [], [0] * options, []
         option_slots = 0
-        for position, (row, p) in enumerate(zip(rows, source.answers)):
+
+        def tabulate(x, p):
+            nonlocal option_slots
             for _ in range(options):
                 meter.charge()
             option_slots += options
-            x = row['input']
             vector = [single(x, p, z) for z in universe]
             vector.append('nonvacuity' not in required and not ('C2' in required and p))
+            return vector
+
+        for position, (row, p) in enumerate(zip(rows, source.answers)):
+            placed = 'encoder_fault' not in row and 'encoded' in row
+            # An input the encoder cannot place fails under every target. Nothing is decoded for it here; if it
+            # is among the listed exceptions, its options are tabulated then.
+            vector = tabulate(row['input'], p) if placed else None
             vectors.append(vector)
-            for option, passed in enumerate(vector):
-                whole[option] += passed
-            if 'encoder_fault' in row or 'encoded' not in row:
-                fails_now = True                   # the encoder reached no target instance for this input
+            if not placed:
+                fails_now = True
                 unencodable.append(position)
             else:
+                for option, passed in enumerate(vector):
+                    whole[option] += passed
                 key = canonical(row['encoded'])
                 q = targets[key]
                 fails_now = (not q and ('nonvacuity' in required or ('C2' in required and bool(p)))) \
@@ -155,7 +164,8 @@ class Repair:
         listed = []
         for position in exceptions[:limit]:
             row = rows[position]
-            passes_with = [answers(option) for option in range(options) if vectors[position][option]]
+            vector = vectors[position] or tabulate(row['input'], source.answers[position])
+            passes_with = [answers(option) for option in range(options) if vector[option]]
             if position not in best_of:
                 listed.append({'input': row['input'], 'encoder_fault': row.get('encoder_fault'), 'passes_with': passes_with})
             else:
@@ -167,7 +177,8 @@ class Repair:
             'fibres': {'total': len(fibres), 'failing': failing_fibres, 'conflicting': conflicting,
                        'changed': len(changes)},
             'inputs': {'failing': len(self.failing), 'exceptions': len(exceptions), 'unencodable': len(unencodable),
-                       # What a constant encoder would leave: the fewest failing inputs with one fibre for everything.
+                       # What a constant encoder would leave: the fewest failing inputs if every placed input shared
+                       # one fibre, with the unplaced inputs counted as exceptions, as `exceptions` counts them.
                        'single_fibre_exceptions': len(rows) - max(whole)},
             'target_changes': {'count': len(changes), 'complete': len(changes) <= limit, 'listed': changes[:limit]},
             'exceptions': {'count': len(exceptions), 'complete': complete,
