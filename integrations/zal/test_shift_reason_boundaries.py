@@ -3,6 +3,11 @@ from copy import deepcopy
 from pathlib import Path
 import tempfile
 import unittest
+import subprocess
+import sys
+import io
+from contextlib import redirect_stdout, redirect_stderr
+from unittest.mock import patch
 
 import finite_program as program
 import shift_check as judge
@@ -14,6 +19,7 @@ from test_shift_fibres import generated
 from test_shift_reasons import records, report, reseal
 from test_shift_check import FIXTURES
 from finite_evidence import read_json
+from zal_notation.core import canonical, digest
 
 
 class Boundaries(unittest.TestCase):
@@ -95,6 +101,34 @@ class Boundaries(unittest.TestCase):
             session.admit(event)
         self.assertEqual(path.read_bytes(), before_bytes)
         self.assertEqual(session.view(), before_view)
+
+    def test_cli_fault_and_list_hit_id_are_named_refusals(self):
+        doc = generated(self.root)
+        row = records(report(doc), 'K2')[0]
+        card = self.root / 'card.json'; card.write_text(canonical(doc))
+        bad = deepcopy(row)
+        bad['candidate']['encoder'] = expr(['div', ['const', 1], ['const', 0]])
+        bad['candidate_sha256'] = digest(bad['candidate']); reseal(bad)
+        for name, text in (('encoder-fault', canonical(bad) + '\n'),
+                           ('list-hit-id', canonical(row) + '\n' + canonical(
+                               {'schema': store.HIT, 'reason_id': [], 'candidate_sha256': digest(doc)}) + '\n')):
+            path = self.root / (name + '.jsonl'); path.write_text(text)
+            done = subprocess.run([sys.executable, '-B', store.__file__, 'prefilter', '--enable-prefilter',
+                                   '--card', str(card), '--store', str(path), '--budget-work', str(BUDGET)],
+                                  capture_output=True, text=True)
+            with self.subTest(name=name):
+                self.assertEqual(done.returncode, 2, done.stderr)
+                self.assertEqual(done.stdout, '')
+                self.assertIn('reason-validation-fault' if name == 'encoder-fault' else 'reason-hit-id', done.stderr)
+
+    def test_unexpected_exception_has_distinct_exit(self):
+        with patch.object(store, 'Session', side_effect=RuntimeError('unexpected-control')):
+            out, err = io.StringIO(), io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                code = store.cli(['view', '--store', str(self.root / 'x'), '--budget-work', str(BUDGET)])
+        self.assertEqual(code, 3)
+        self.assertEqual(out.getvalue(), '')
+        self.assertIn('internal-error: RuntimeError: unexpected-control', err.getvalue())
 
 
 if __name__ == '__main__':
