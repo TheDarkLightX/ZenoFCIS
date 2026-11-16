@@ -26,6 +26,8 @@ METERS = 'test_shift_repair.RepairVerdictAndMeterTests.'
 FAILURES = 'test_shift_repair.RepairReportingFailureTests.'
 ALLOWANCE = 'test_shift_repair.RepairAllowanceTests.'
 PREMISES = 'test_shift_repair.RepairPremiseTests.'
+EXCHANGE = 'test_shift_repair.ExchangeFallbackTests.'
+LAST = 'test_shift_last.LastWitnessTests.'
 DEFECTS = (
     {'id': 'repair-exception-count-plus-one', 'file': 'shift_repair.py',
      'before': "'exceptions': len(exceptions), 'unencodable'", 'after': "'exceptions': len(exceptions) + 1, 'unencodable'",
@@ -54,24 +56,51 @@ DEFECTS = (
      'before': "detail['repair'] = report if fits(report) else {'completed': False, 'reason': OVERSIZE}",
      'after': "detail['repair'] = report",
      'test': FAILURES + 'test_oversized_reports_in_a_candidate_list_keep_every_verdict_and_charge'},
-    {'id': 'repair-result-size-is-not-checked', 'file': 'shift_check.py',
-     'before': "evidence['evidence']['repair']['completed'] and not shift_repair.fits(result):",
-     'after': "evidence['evidence']['repair']['completed'] and False:",
+    {'id': 'repair-result-size-is-not-checked', 'file': 'shift_repair.py',
+     'before': "    if fits(result):\n        return result\n    if detail",
+     'after': "    if True:\n        return result\n    if detail",
      'test': FAILURES + 'test_the_size_boundary_is_exact_and_every_result_on_either_side_fits'},
     {'id': 'repair-list-size-is-not-checked', 'file': 'shift_check.py',
-     'before': "    if witness_mode == 'repair' and not shift_repair.fits(result):",
-     'after': "    if witness_mode == 'repair' and False:",
+     'before': "    if twins is not None and not shift_repair.fits(result):",
+     'after': "    if twins is not None and False:",
      'test': FAILURES + 'test_oversized_reports_in_a_candidate_list_keep_every_verdict_and_charge'},
     {'id': 'repair-bookkeeping-outside-the-allowance', 'file': 'shift_repair.py',
      'before': '            for _ in range(self.slots):', 'after': '            for _ in range(0):',
      'test': METERS + 'test_reporting_work_formula_and_untouched_verification_meter'},
     {'id': 'repair-list-renews-the-allowance', 'file': 'shift_check.py',
-     'before': '_cache=cache, _report=report_meter)', 'after': '_cache=cache, _report=None)',
+     'before': '_cache=cache, _report=report_meter,', 'after': '_cache=cache, _report=None,',
      'test': ALLOWANCE + 'test_a_candidate_list_shares_one_reporting_allowance'},
     {'id': 'repair-offers-the-empty-set-under-nonvacuity', 'file': 'shift_repair.py',
      'before': "vector.append('nonvacuity' not in required and not ('C2' in required and p))",
      'after': "vector.append(not ('C2' in required and p))",
      'test': PREMISES + 'test_applied_report_is_found_under_its_premises_and_not_promised_without_them'},
+    # Fix round 2 after the second independent review: the exchange rule, the reviewer's surviving defect, and the
+    # first-k-last mode.
+    {'id': 'exchange-fallback-removed-for-a-card', 'file': 'shift_repair.py',
+     'before': '    return first_result', 'after': '    return result',
+     'test': EXCHANGE + 'test_a_card_at_the_exchange_bound_gets_first_modes_own_result'},
+    {'id': 'exchange-fallback-removed-for-a-list', 'file': 'shift_check.py',
+     'before': "            result = assemble(twins, 'first')", 'after': '            result = result',
+     'test': EXCHANGE + 'test_a_candidate_list_at_the_exchange_bound_gets_first_modes_own_result'},
+    {'id': 'fallback-keeps-the-modes-longer-witness-list', 'file': 'shift_check.py',
+     'before': "        first_evidence['evidence']['witnesses'] = list(failures.values())",
+     'after': "        first_evidence['evidence']['witnesses'] = first_evidence['evidence']['witnesses']",
+     'test': EXCHANGE + 'test_the_fallback_is_first_modes_result_when_the_mode_listed_more_witnesses'},
+    {'id': 'candidate-reporting-cap-removed', 'file': 'shift_check.py',
+     'before': "min(invocation_report.limit - invocation_report.used, entry['budget_work'])",
+     'after': 'invocation_report.limit - invocation_report.used',
+     'test': ALLOWANCE + 'test_a_candidate_draws_at_most_its_own_allowance_from_a_larger_list_allowance'},
+    {'id': 'last-witness-is-the-first', 'file': 'shift_witness.py',
+     'before': '        self.last[obligation] = witness ', 'after': '        self.last.setdefault(obligation, witness) ',
+     'test': LAST + 'test_last_witness_is_the_last_failing_input_and_the_rest_is_first_k'},
+    {'id': 'last-witness-from-a-partial-table', 'file': 'shift_witness.py',
+     'before': '        return list(self.last.values()) if completed else None',
+     'after': '        return list(self.last.values())',
+     'test': LAST + 'test_verdict_at_every_work_boundary_and_no_last_witness_from_a_partial_table'},
+    {'id': 'last-witness-slot-not-charged', 'file': 'shift_witness.py',
+     'before': '            self.work += len(FAILURE_OBLIGATIONS)  # one more final slot',
+     'after': '            self.work += 0  # one more final slot',
+     'test': LAST + 'test_last_witness_is_the_last_failing_input_and_the_rest_is_first_k'},
     {'id': 'first-identity-includes-the-repair-source', 'file': 'shift_check.py',
      'before': "if key not in {'shift_witness.py', 'shift_repair.py'}}", 'after': "if key != 'shift_witness.py'}",
      'test': 'test_shift_witness.FirstCompatibilityTests.test_first_bytes_match_3f856596'},
@@ -108,7 +137,7 @@ def main():
     check_machine()
     args.out.mkdir(parents=True, exist_ok=False)
     originals = {row['file']: (ZAL / row['file']).read_bytes() for row in DEFECTS}
-    qa_sources = (Path(__file__), ZAL / 'test_shift_repair.py', ZAL / 'test_shift_witness.py')
+    qa_sources = (Path(__file__), ZAL / 'test_shift_repair.py', ZAL / 'test_shift_last.py', ZAL / 'test_shift_witness.py')
     (args.out / 'manifest.json').write_text(json.dumps({
         'qa_source_sha256': {p.name: sha(p.read_bytes()) for p in qa_sources},
         'production_source_sha256': {name: sha(raw) for name, raw in originals.items()},

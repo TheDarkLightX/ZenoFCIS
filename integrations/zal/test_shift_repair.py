@@ -673,6 +673,36 @@ class RepairPremiseTests(unittest.TestCase):
             self.assertEqual(applied['status'], 'Unknown')
             self.assertEqual(applied['evidence_card']['result']['unresolved_obligations'], ['vacuous:C1'])
 
+    def test_a_cut_change_list_promises_nothing_either_way(self):
+        # The previous control stays refuted when one of its two changes is cut off. Here the other outcome: the
+        # change that K = 1 cuts off is not needed once the exception has a target instance of its own.
+        with tempfile.TemporaryDirectory() as tmp:
+            sources = [[0], [0, 1], [2]]
+            encoder = ['if', ['eq', ['var', 'x'], ['const', 0]], ['const', 0], ['const', 1]]
+            report = detail(repair(sets_control(tmp, 'cut', sources, [[1], [0, 1]], 3, encoder), 1))['repair']
+            self.assertEqual((report['target_changes']['count'], report['target_changes']['complete']), (2, False))
+            self.assertEqual([c['encoded'] for c in report['target_changes']['listed']], [0])
+            self.assertTrue(report['exceptions']['complete'])
+            self.assertEqual([(e['input'], e['passes_with']) for e in report['exceptions']['listed']], [(2, [[2]])])
+            sets = [report['target_changes']['listed'][0]['best'], [0, 1], [2]]
+            routed = ['if', ['eq', ['var', 'x'], ['const', 2]], ['const', 2], encoder]
+            applied = sets_control(tmp, 'cut-applied', sources, sets, 3, routed)
+            self.assertEqual(judge.check(applied, budget_work=BUDGET)['status'], 'Found')
+
+    def test_an_exception_can_pass_under_another_answer_at_the_price_of_other_inputs(self):
+        # The exception count is a joint minimum, not a list of inputs beyond repair.
+        with tempfile.TemporaryDirectory() as tmp:
+            report = detail(repair(control(tmp)))['repair']
+            sets = [[a] for a in CONTROL_TARGET]
+            for change in report['target_changes']['listed']:
+                sets[change['encoded']] = change['best']
+            self.assertEqual(failing_inputs(control(tmp, target_sets=sets))[1], list(CONTROL_EXCEPTIONS))
+            for entry in report['exceptions']['listed']:
+                sets[entry['encoded']] = entry['passes_with'][0]
+            other = failing_inputs(control(tmp, target_sets=sets))[1]
+            self.assertTrue(set(other).isdisjoint(CONTROL_EXCEPTIONS))      # each exception now passes
+            self.assertGreater(len(other), len(CONTROL_EXCEPTIONS))         # and more inputs fail than before
+
     def test_a_truncated_change_list_and_an_exception_with_no_passing_answer_are_not_repairs(self):
         with tempfile.TemporaryDirectory() as tmp:
             # Two one-input fibres, each needing its target answer changed; K = 1 lists one of the two.
@@ -772,9 +802,15 @@ class ExchangeFallbackTests(unittest.TestCase):
                 with self.subTest(options=options):
                     first = self.check_same_as_first(control, path, options)
                     self.assertEqual(first['status'], 'Refuted')
-            # What comes back is first-mode evidence: it replays as first mode and names the mode otherwise.
+
+    def test_what_comes_back_at_the_bound_replays_as_first_mode(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            control = NearBound(tmp, listed=False)
+            path = control.materialize(control.padding_for(0))
             document = read_json(path)
             evidence = judge.check_path(path, budget_work=BUDGET, witness_mode='repair', witnesses=1)['evidence_card']
+            # First-mode evidence carries no witness policy: it replays as first mode and names the mode otherwise.
+            self.assertNotIn('witness_policy', evidence['evidence'])
             self.assertEqual(judge.replay(document, evidence, base=path.parent, budget_work=BUDGET)['status'], 'Refuted')
             with self.assertRaisesRegex(ValueError, 'witness-mode mismatch'):
                 judge.replay(document, evidence, base=path.parent, budget_work=BUDGET, witness_mode='repair', witnesses=1)
