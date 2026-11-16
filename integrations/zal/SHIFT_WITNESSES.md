@@ -65,9 +65,21 @@ The named `witness_output.entry_bound` is
 `applicable_obligations * min(K, source_inputs)`. There is no independent K
 cap. `entries` and `canonical_bytes` measure the selected witness list.
 `exchange_byte_bound` names the existing shared JSON transport allowance,
-`zal_notation.core.MAX_BYTES` (2,000,000 bytes per serialized JSON document).
-The full result and evidence each obey that existing allowance; oversized
-transport refuses rather than silently truncating K or its count. The bound
+`zal_notation.core.MAX_BYTES` (2,000,000 bytes).
+
+**Size and framing contract (output and input alike).** Each file the CLI
+emits (`result.json`, `evidence.json`) is the canonical JSON body followed by
+one newline, `finite_evidence.FRAMING`. The allowance bounds the whole emitted
+file, framing included: at most 2,000,000 bytes, so a body of at most 1,999,999
+bytes. That is exactly what the bounded reader accepts
+(`finite_evidence.read_bytes` and `read_json`, and so `--replay`). The CLI
+checks each file framed before writing it (`finite_evidence.exchange_text`);
+a result whose file would be larger is refused by name, never emitted and
+never shortened by silently truncating K or its count. `canonical_bytes`
+fields measure bodies, without the framing. Until fix round 3 the check was on
+the body alone, so a body of exactly 2,000,000 bytes was emitted as a
+2,000,001-byte file that the reader refused; such a result is now refused
+instead. That one boundary is the only change in what first mode emits. The bound
 does not restrict how many witnesses the selection algorithm requests. Random
 scratch retains one representative for each failing input; first-k scratch
 retains at most K representatives per obligation and separately counts all
@@ -172,7 +184,8 @@ checked on the declared domain, for this encoder and decoder only. The report is
 and it grants no authority. The tests pin each case named above.
 
 **What the caller receives.** One rule decides, for one card and for a candidate list alike: the caller receives the
-richest result that can be exchanged, in this order.
+richest result that can be exchanged, in this order. A result can be exchanged when its emitted file, body and
+framing, is within the allowance (the size and framing contract above).
 
 1. The result with its report (for a list, every candidate's report).
 2. The same result with the report replaced by a named notice: `report-exceeds-exchange-bound` for one card;
@@ -183,8 +196,12 @@ So whenever first mode's result can be exchanged, the caller of this mode receiv
 status, witnesses and verification figures. In cases 1 and 2 the reporting work spent is recorded
 (`coverage.witness_work`). In case 3 the result carries no feedback field, so the reporting work spent is not
 recorded, and what comes back is first-mode evidence: it replays as first mode. Case 3 arises only on a result
-already at the exchange bound whose added fields outweigh the diagnostic rows this mode drops. If first mode's own
-result cannot be exchanged, the invocation is refused in every mode.
+already at the exchange bound whose added fields outweigh the diagnostic rows this mode drops.
+
+The guarantee is one-way. A first-mode refusal does not imply a refusal in this mode: the result with its report,
+or with its notice, omits first mode's diagnostic rows, so with many inputs it can be the smaller one and is then
+exchanged while first mode's own result cannot be. Only when none of the three can be exchanged is the invocation
+refused.
 
 A report is also replaced by a notice, in an otherwise complete result, when it cannot be produced:
 

@@ -33,6 +33,7 @@ status whenever first mode's result can be exchanged at all.
 import json
 
 import finite_program as program
+from finite_evidence import exchange_text
 from shift_witness import FAILURE_OBLIGATIONS
 from zal_notation.core import MAX_BYTES, canonical
 
@@ -211,9 +212,11 @@ LIST_OVERSIZE = 'list-exceeds-exchange-bound'
 
 
 def fits(value):
-    """Whether a value can be exchanged: the shared canonical form refuses what is too large or too deep."""
+    """Whether a value can be exchanged: its emitted file, the canonical body and the framing, is within the exchange
+    allowance (finite_evidence.exchange_text, the check the CLI makes before writing). The shared canonical form also
+    refuses what is too deep."""
     try:
-        canonical(value)
+        exchange_text(value)
     except ValueError:
         return False
     return True
