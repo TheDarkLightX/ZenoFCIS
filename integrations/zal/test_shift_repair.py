@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import shift_check as judge
 import shift_repair
@@ -826,6 +827,24 @@ class ExchangeFallbackTests(unittest.TestCase):
             self.assertEqual(len(first['failures']), 1)
             ample = control.run(control.materialize(0), budget_work=BUDGET, **dict(options))
             self.assertEqual(len(ample['failures']), 2)
+
+    def test_the_last_resort_is_first_modes_result_on_every_shipped_card_and_list(self):
+        # The near-bound controls reach the last resort on one generated shape. Here it is forced on every shipped
+        # card and candidate list, by telling the rule that nothing richer can be exchanged (the predicate is
+        # replaced for the test; no limit is changed). What comes back must be first mode's result in every byte.
+        cases = 0
+        for path, schema in shipped_shifts():
+            run = judge.candidates if schema.endswith('candidates/1') else judge.check_path
+            try:
+                first = run(path, budget_work=BUDGET)
+            except ValueError:
+                continue                                           # admission refusals are the same in every mode
+            for options in MODES:
+                with self.subTest(path=path, options=options), patch.object(shift_repair, 'fits', return_value=False):
+                    result = run(path, budget_work=BUDGET, **dict(options))
+                    self.assertEqual(canonical(result), canonical(first))
+            cases += 1
+        self.assertGreater(cases, 0)
 
     def test_a_candidate_list_at_the_exchange_bound_gets_first_modes_own_result(self):
         with tempfile.TemporaryDirectory() as tmp:
