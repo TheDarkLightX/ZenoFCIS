@@ -270,6 +270,101 @@ class Boundaries(unittest.TestCase):
             self.assertEqual([r['kind'] for r in session.view()['records']], ['K3'])
             self.assertEqual(session.view()['raw_cores'], 1)
 
+    def test_forged_hits_are_only_unverified_ordering_weights(self):
+        doc = generated(self.root, sets=(set(), {0}), encoding=(0, 1))
+        row = records(report(doc), 'K3')[0]
+        path = self.root / 'weights.jsonl'; store.admit(path, row, budget_work=BUDGET)
+        with path.open('a') as stream:
+            for _ in range(10):  # Fable A5 iii's ten forged ordering events.
+                stream.write(canonical({'schema': store.HIT, 'reason_id': row['id'], 'candidate_sha256': digest(doc)})+'\n')
+        session = store.Session(path, budget_work=BUDGET)
+        hit = session.prefilter(doc, base='.', budget_work=BUDGET, enabled=True)
+        self.assertNotIn('earlier_refutations', hit)
+        self.assertEqual(hit['ordering_weight'], 10)
+        self.assertIn('ordering_weights', session.view())
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(store.cli(['view', '--store', str(path), '--budget-work', str(BUDGET)]), 0)
+        self.assertNotIn('earlier_refutations', out.getvalue())
+
+    def test_torn_last_line_recovery_copies_only_checked_prefix(self):
+        doc = generated(self.root)
+        row = records(report(doc), 'K2')[0]
+        path = self.root / 'torn.jsonl'; store.admit(path, row, budget_work=BUDGET)
+        prefix = path.read_bytes(); original = prefix + b'{"schema":'
+        path.write_bytes(original)
+        with self.assertRaisesRegex(ValueError, 'reason-store-torn-last-line'):
+            store.Session(path, budget_work=BUDGET)
+        output = self.root / 'recovered.jsonl'
+        store.recover_prefix(path, output, budget_work=BUDGET)
+        self.assertEqual(path.read_bytes(), original)
+        self.assertEqual(output.read_bytes(), prefix)
+        self.assertEqual(store.view(output, budget_work=BUDGET)['records'], [row])
+        with self.assertRaisesRegex(ValueError, 'reason-recovery-output-exists'):
+            store.recover_prefix(path, output, budget_work=BUDGET)
+
+    def test_appends_are_synced(self):
+        import os
+        doc = generated(self.root)
+        row = records(report(doc), 'K2')[0]
+        with patch.object(os, 'fsync', wraps=os.fsync) as synced:
+            store.admit(self.root / 'synced.jsonl', row, budget_work=BUDGET)
+        self.assertGreater(synced.call_count, 0)
+
+    def test_long_lived_session_admits_each_record_once(self):
+        doc = generated(self.root, sets=(set(), {0}), encoding=(0, 1))
+        row = records(report(doc), 'K3')[0]
+        path = self.root / 'once.jsonl'; store.admit(path, row, budget_work=BUDGET)
+        factory = checker.new_validator
+        counts = []
+        def tracked(**kwargs):
+            validator = factory(**kwargs)
+            def check(row):
+                counts.append(1); return validator(row)
+            def many(rows, **opts):
+                counts.extend([1] * len(rows)); return validator.many(rows, **opts)
+            check.many = many
+            return check
+        with patch.object(checker, 'new_validator', side_effect=tracked):
+            session = store.Session(path, budget_work=BUDGET)
+            self.assertEqual(len(counts), 1)
+            for _ in range(2):  # Multiple queries expose per-query re-admission.
+                self.assertEqual(session.prefilter(doc, base='.', budget_work=BUDGET, enabled=True)['status'], 'Refuted')
+                session.retrieve(doc, base='.', budget_work=BUDGET)
+            self.assertEqual(len(counts), 1)
+
+    def test_old_build_is_readmitted_as_a_new_checked_record(self):
+        doc = generated(self.root)
+        row = records(report(doc), 'K2')[0]
+        old = deepcopy(row); old['scope']['judge_build'] = 'old-build'; reseal(old)
+        path = self.root / 'old.jsonl'; path.write_text(canonical(old)+'\n'); prefix = path.read_bytes()
+        session = store.Session(path, budget_work=BUDGET)
+        self.assertEqual(session.view()['records'], [])
+        receipt = session.readmit()
+        self.assertEqual(receipt['admitted'], [row['id']])
+        self.assertTrue(path.read_bytes().startswith(prefix))
+        self.assertEqual(session.view()['records'], [row])
+        self.assertEqual(checker.validate(session.view()['records'][0], budget_work=BUDGET), row)
+
+    def test_reports_and_new_store_use_full_records_without_lookup_index(self):
+        doc = generated(self.root)
+        result = report(doc)
+        detail = result['evidence_card']['evidence']['reason_report']
+        self.assertNotIn('context', detail)
+        self.assertTrue(all(spec.RECORD_FIELDS == set(row) for row in detail['records']))
+        session = store.Session(self.root / 'plain.jsonl', budget_work=BUDGET)
+        session.admit_many(records(result))
+        self.assertNotIn('_families', session.__dict__)
+        self.assertNotIn('_pending', session.__dict__)
+        wire = [__import__('json').loads(line) for line in session.path.read_text().splitlines()]
+        self.assertTrue(all(row['schema'] == spec.PROFILE for row in wire))
+
+    def test_frozen_text_bound_is_the_profile_constant(self):
+        from zal_notation.core import MAX_JSON_STRING_CHARACTERS
+        from test_shift_repair import STRING_LIMIT
+        self.assertEqual(spec.FROZEN_TEXT_CHUNK_CHARACTERS, MAX_JSON_STRING_CHARACTERS)
+        self.assertEqual(STRING_LIMIT, MAX_JSON_STRING_CHARACTERS)
+
 
 SCOPE_FIELDS = ('card_id', 'card_sha256', 'source_semantics', 'decoder_id',
                 'target_answer_universe', 'required_obligations', 'semantic_bound', 'judge_build')
