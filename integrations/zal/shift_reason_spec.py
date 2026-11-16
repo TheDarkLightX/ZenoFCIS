@@ -8,7 +8,6 @@ from copy import deepcopy
 from dataclasses import dataclass
 import math
 import json
-import json_numbers
 from pathlib import Path
 import tempfile
 from types import MappingProxyType
@@ -16,7 +15,7 @@ from types import MappingProxyType
 import finite_program as program
 import problem_card
 from finite_evidence import read_bytes, sha
-from zal_notation.core import canonical, digest, keys, loads, need
+from zal_notation.core import _number_hooks, canonical, digest, keys, loads, need
 
 PROFILE = 'zal/shift-reason/1'
 HARD = ('K1', 'K2', 'K3', 'K4')
@@ -34,7 +33,7 @@ FROZEN_TEXT_CHUNK_CHARACTERS = 16000
 
 def value(text):
     """Decode only an interpreter-created canonical finite value."""
-    return json.loads(text, **json_numbers.hooks(json_numbers.raising(ValueError)))
+    return json.loads(text, **_number_hooks())
 
 
 def freeze(verified):

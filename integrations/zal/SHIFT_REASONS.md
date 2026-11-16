@@ -138,3 +138,5 @@ second full answer universe for every reason before ordering them. The file
 and the public validated view retain the complete records. A named test
 checks that scope copies are absent from the lookup path; the scope-forgery
 and earlier-hit-order tests remain in force.
+
+Finite canonical values use the already pinned zal_notation.core._number_hooks numeric policy; the reason semantic path has no dependency on the separate json_numbers helper. NumericClosureTests plants an untracked-helper fault and checks that replay is unaffected.
