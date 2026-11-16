@@ -9,7 +9,7 @@ import hashlib
 
 from zal_notation.core import canonical, need
 
-MODES = ('first', 'random', 'first-k')
+MODES = ('first', 'random', 'first-k', 'fibres')
 # These are exactly the failure sites in shift_check.check, including maps.
 FAILURE_OBLIGATIONS = ('encoder', 'decoder', 'C1', 'C2', 'nonvacuity')
 # A byte has eight bits; SHA-256 defines the block width. Rejection removes
@@ -68,18 +68,22 @@ class Feedback:
     def visit(self):
         self.work += len(FAILURE_OBLIGATIONS)
 
+    def charge(self):
+        """Decoder term visits for fibre reporting, outside verification work."""
+        self.work += 1
+
     def record(self, obligation, ordinal, witness):
         if self.last_input.get(obligation) == ordinal:
             return
         self.last_input[obligation] = ordinal
         self.counts[obligation] = self.counts.get(obligation, 0) + 1
         items = self.by_obligation.setdefault(obligation, [])
-        if self.configuration['mode'] == 'random' or len(items) < self.configuration['witnesses']:
+        if self.configuration['mode'] == 'random' or len(items) < self.configuration.get('witnesses', 1):
             items.append(witness)
 
     def finish(self, completed):
         self.work += len(FAILURE_OBLIGATIONS)
-        if self.configuration['mode'] == 'first-k':
+        if self.configuration['mode'] in {'first-k', 'fibres'}:
             return [witness for items in self.by_obligation.values() for witness in items]
         # A prefix sample would be biased. A partial verification can refute,
         # but cannot release a purported uniform full-domain witness.

@@ -12,6 +12,7 @@ import finite_program as program
 import problem_card
 import table_export
 import shift_witness
+import shift_fibres
 from finite_evidence import card, read_bytes, read_json, sha
 from workflow import checker_identity
 from zal_notation.core import MAX_BYTES, canonical, digest, keys, loads, name, need
@@ -21,7 +22,7 @@ STRENGTH = {'exact': frozenset({'C1', 'C2'}), 'sound-for-yes': frozenset({'C1'})
             'sound-for-no': frozenset({'C2'})}
 OBLIGATIONS = frozenset({'C1', 'C2', 'nonvacuity'})
 _FILES = [Path(__file__), Path(program.__file__), Path(problem_card.__file__), Path(adt.__file__),
-          Path(shift_witness.__file__)]
+          Path(shift_witness.__file__), Path(shift_fibres.__file__)]
 _LOADED = {p.name: sha(read_bytes(p)) for p in _FILES}
 # Compatibility identity for the unchanged first-mode decision semantics at
 # 3f856596. Every default output byte (including this source-derived identity)
@@ -35,7 +36,7 @@ def identity(*, witness_mode='first'):
          'shift checker source changed; restart before checking')
     sources = _LOADED
     if witness_mode == 'first':
-        sources = {key: value for key, value in _LOADED.items() if key != 'shift_witness.py'}
+        sources = {key: value for key, value in _LOADED.items() if key not in {'shift_witness.py', 'shift_fibres.py'}}
         sources['shift_check.py'] = FIRST_CHECKER_SOURCE_SHA256
     return digest({'sources': sources, 'table_generator': table_export.identity(), 'interpreter': checker_identity()})
 
@@ -209,9 +210,12 @@ def check(document, *, base='.', budget_work, witness_mode='first', witness_seed
     rows, failures, unresolved = [], {}, []
     claim_cases = dict.fromkeys(required, 0)
     verified = verify_endpoints(document, base) if _verified is None else _verified
+    if witness_mode == 'fibres':
+        shift_fibres.admit(document, verified)
     source_problem = deepcopy(verified['source'][0])
     target_problem = deepcopy(verified['target'][0])
     source = target = None
+    completed_rows = 0  # completed verification rows, separate from a visited prefix
 
     def fail(obligation, **witness):
         failures.setdefault(obligation, {'obligation': obligation, **witness})
@@ -238,6 +242,7 @@ def check(document, *, base='.', budget_work, witness_mode='first', witness_seed
             except program.Fault as error:
                 fail('encoder', input=x, reason=str(error))
                 row['encoder_fault'] = str(error)
+                completed_rows += 1
                 continue
             q = targets[canonical(encoded)]
             row['target_answers'] = [json.loads(z) for z in q]
@@ -263,6 +268,7 @@ def check(document, *, base='.', budget_work, witness_mode='first', witness_seed
                     except program.Fault as error:
                         row['decodings'].append({'target_answer': z, 'fault': str(error)})
                         fail('decoder', input=x, target_answer=z, reason=str(error))
+            completed_rows += 1
     except program.BudgetStop:
         unresolved = ['verification-budget-exhausted', *sorted(required - failures.keys())]
     completed = not unresolved
@@ -297,28 +303,36 @@ def check(document, *, base='.', budget_work, witness_mode='first', witness_seed
     if feedback is not None:
         evidence['evidence']['witness_policy'] = {
             **configuration, 'implementation_sha256': identity(witness_mode=witness_mode)}
-        evidence['evidence']['coverage'].update(witness_work=feedback.work, total_work=work.used + feedback.work)
-        if witness_mode == 'first-k':
+        if witness_mode in {'first-k', 'fibres'}:
             applicable = required | {'encoder'} | ({'decoder'} if decoder is not None else set())
             # An interrupted run cannot certify a full-domain count. Its
             # retained witnesses are still the smallest established failures.
             evidence['evidence']['failure_counts'] = (
                 {o: feedback.counts.get(o, 0) for o in sorted(applicable)} if completed else None)
-            witness_entry_bound = len(applicable) * min(witnesses, len(source.inputs) if source else 0)
+            witness_entry_bound = len(applicable) * min(witnesses if witness_mode == 'first-k' else 1,
+                                                       len(source.inputs) if source else 0)
             evidence['evidence']['witness_output'] = {
                 'entry_bound': witness_entry_bound, 'entries': len(reported_failures),
                 'canonical_bytes': len(canonical(reported_failures).encode('utf-8')),
                 'exchange_byte_bound': MAX_BYTES}
+        if witness_mode == 'fibres':
+            report = shift_fibres.report(source, target, rows, completed_rows, decoder, interface, steps, feedback)
+            evidence['evidence']['fibre_report'] = report
+            evidence['evidence']['fibre_output'] = shift_fibres.output(report, source, target)
+        evidence['evidence']['coverage'].update(witness_work=feedback.work, total_work=work.used + feedback.work)
         # Per-input rows contain the entire failure set. Opt-in modes expose
         # only the selected feedback, never that legacy diagnostic trace.
         rows = []
     need(all(read_bytes(p) == raw for _, snapshots in verified.values() for p, raw in snapshots),
          'statement changed during checking')
     identity()  # no receipt can bind a checker changed during the invocation
-    return {'schema': 'zal/shift-check-result/1', 'status': status, 'authority': 'none',
+    result = {'schema': 'zal/shift-check-result/1', 'status': status, 'authority': 'none',
             **({'id': document['id']} if 'id' in document else {}),
             'candidate_sha256': digest(document), 'checked_parts': checked, 'rows': rows, 'failures': reported_failures,
             'evidence_card': evidence}
+    if witness_mode == 'fibres':
+        shift_fibres.bounded(result)
+    return result
 
 
 def check_path(path, *, budget_work, witness_mode='first', witness_seed=None, witnesses=None):
@@ -415,6 +429,8 @@ def candidates(path, *, budget_work, witness_mode='first', witness_seed=None, wi
                               witness_mode=witness_mode, witness_seed=witness_seed, witnesses=witnesses,
                               _verified=verified, _work=candidate_work, _cache=cache)
             except (ValueError, OSError, KeyError, TypeError) as error:
+                if isinstance(error, shift_fibres.ReportRefusal):
+                    raise
                 # Endpoint/scope admission already succeeded. Candidate refusal
                 # retains measured work and cannot erase another's membership.
                 refusal = str(error)
@@ -431,6 +447,9 @@ def candidates(path, *, budget_work, witness_mode='first', witness_seed=None, wi
                 **configuration, 'implementation_sha256': identity(witness_mode=witness_mode)})
             detail['coverage'].setdefault('witness_work', 0)
             detail['coverage']['total_work'] = detail['coverage']['work'] + detail['coverage']['witness_work']
+            if witness_mode == 'fibres':
+                detail.setdefault('fibre_report', shift_fibres.unavailable(
+                    'candidate-not-evaluated' if reply['status'] == 'NotEvaluated' else 'candidate-refused'))
         replies.append({'id': entry['id'], 'result': reply})
     found = next((r for r in replies if r['result']['status'] == 'Found'), None)
     unknown = [r['id'] for r in replies if r['result']['status'] in {'Unknown', 'NotEvaluated'}]
@@ -467,10 +486,17 @@ def candidates(path, *, budget_work, witness_mode='first', witness_seed=None, wi
                                         for r in replies))
         coverage['total_work'] = coverage['work'] + coverage['witness_work']
         evidence['evidence']['coverage'] = coverage
-    return {'schema': 'zal/shift-candidates-result/1', 'status': status,
+        if witness_mode == 'fibres':
+            evidence['evidence']['fibre_reports'] = [
+                {'candidate': r['id'], 'report': deepcopy(r['result']['evidence_card']['evidence']['fibre_report'])}
+                for r in replies]
+    result = {'schema': 'zal/shift-candidates-result/1', 'status': status,
             **({'id': manifest['id']} if 'id' in manifest else {}),
             'selected_candidate': found['id'] if found else None, 'candidates': replies,
             'evidence_card': evidence, 'authority': 'none'}
+    if witness_mode == 'fibres':
+        shift_fibres.bounded(result)
+    return result
 
 
 def add_command(sub):
