@@ -186,6 +186,99 @@ class Boundaries(unittest.TestCase):
         for row in emitted:
             self.assertEqual(checker.validate(row, budget_work=BUDGET), row)
 
+    def test_forged_member_set_is_rejected(self):
+        doc = generated(self.root)
+        core = next(row for row in records(report(doc), 'K2') if len(row['certificate']['members']) == 3)
+        forged = deepcopy(core)
+        self.assertTrue(forged['certificate']['members'][0]['acceptable_target_answers'])
+        forged['certificate']['members'][0]['acceptable_target_answers'] = []
+        path = self.root / 'store.jsonl'
+        with self.assertRaisesRegex(ValueError, 'K2-acceptable-answer-set'):
+            store.admit(path, reseal(forged), budget_work=BUDGET)
+        self.assertFalse(path.exists())
+
+
+SCOPE_FIELDS = ('card_id', 'card_sha256', 'source_semantics', 'decoder_id',
+                'target_answer_universe', 'required_obligations', 'semantic_bound', 'judge_build')
+
+
+class ScopeBoundaries(unittest.TestCase):
+    def scope_case(self, root, field):
+        from finite_evidence import sha
+        from test_shift_fibres import expression_nodes
+        doc = generated(root, sets=(set(), {0}), encoding=(0, 1), target_inputs=2)
+        # Fable's weaker-obligation control is Found: empty is permitted at x=0.
+        target_path = Path(doc['target']['path']); target = read_json(target_path)
+        term = ['and', ['eq', ['var', 'y'], ['const', 0]], ['eq', ['var', 'x'], ['const', 1]]]
+        target['predicate'] = expr(term); target['semantic_bound']['steps'] = expression_nodes(term)
+        target_path.write_text(canonical(target)); doc['target']['sha256'] = sha(target_path.read_bytes())
+        if field == 'card_id':
+            model = FIXTURES / 'review/always_accept.zal'
+            source_path = root / 'source.zal'; source_path.write_bytes(model.read_bytes())
+            doc['source'] = {'kind': 'zal-model', 'path': str(source_path), 'sha256': sha(model.read_bytes()),
+                             'accepting_output': {'program': expr(['const', False]),
+                                                 'semantic_bound': {'steps': 1, 'reason': 'one constant'}}}
+            doc['encoder'] = expr(['const', 0])
+        row = records(report(doc), 'K3')[0]
+        changed = deepcopy(doc)
+        if field == 'card_id':
+            alias = root / 'alias.zal'; alias.write_bytes(Path(doc['source']['path']).read_bytes())
+            changed['source']['path'] = str(alias)
+        elif field == 'card_sha256':
+            source_path = Path(doc['source']['path']); source = read_json(source_path)
+            source['assumptions'] = ['same predicate, new frozen version']
+            source_path.write_text(canonical(source)); changed['source']['sha256'] = sha(source_path.read_bytes())
+        elif field == 'source_semantics':
+            changed['source']['syntax'] = 'symbolic'
+        elif field == 'decoder_id':
+            changed['decoder']['program'] = expr(['const', 0])
+        elif field == 'target_answer_universe':
+            target['types']['Answer'] = 'int 0..=3'
+            target_path.write_text(canonical(target)); changed['target']['sha256'] = sha(target_path.read_bytes())
+        elif field == 'required_obligations':
+            changed.update(strength='sound-for-yes', required=[])
+            self.assertEqual(judge.check(changed, budget_work=BUDGET)['status'], 'Found')
+        elif field == 'semantic_bound':
+            changed['semantic_bound']['steps'] += 1
+        return doc, changed, row
+
+    def check_field(self, field, operation):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            doc, changed, row = self.scope_case(root, field)
+            path = root / 'scope.jsonl'
+            session = store.Session(path, budget_work=BUDGET); session.admit(row)
+            def query():
+                if operation == 'prefilter':
+                    self.assertIsNone(session.prefilter(changed, base='.', budget_work=BUDGET, enabled=True))
+                else:
+                    reply = session.retrieve(changed, base='.', budget_work=BUDGET)
+                    self.assertEqual(reply['reasons'], [])
+                    self.assertTrue(any(r['reason'] == 'out of scope: ' + field for r in reply['out_of_scope']))
+            if field == 'judge_build':
+                # A new build makes historical rows inert on OPEN, before either query.
+                with patch.object(judge, 'identity', return_value='new-build'):
+                    session = store.Session(path, budget_work=BUDGET)
+                    self.assertEqual(session.view()['records'], [])
+                    query()
+            else:
+                frozen = spec.freeze(judge.verify_endpoints(changed, '.'))
+                ctx = spec.context(changed, frozen, program.Work(BUDGET))
+                current = spec.scope(changed, frozen, ctx.target)
+                self.assertEqual([k for k in SCOPE_FIELDS if canonical(current[k]) != canonical(row['scope'][k])], [field])
+                query()
+
+
+def scope_test(field, operation):
+    def test(self):
+        self.check_field(field, operation)
+    return test
+
+
+for _field in SCOPE_FIELDS:
+    for _operation in ('prefilter', 'retrieve'):
+        setattr(ScopeBoundaries, 'test_' + _operation + '_' + _field, scope_test(_field, _operation))
+
 
 if __name__ == '__main__':
     unittest.main()
