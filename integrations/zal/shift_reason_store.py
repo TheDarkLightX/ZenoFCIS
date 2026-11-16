@@ -98,6 +98,7 @@ class Session:
         if row.get('schema') == HIT:
             self._flush()
             keys(row, {'schema', 'reason_id', 'candidate_sha256'}, where='reason hit')
+            need(type(row['reason_id']) is str, 'reason-hit-id')
             need(row['reason_id'] in self._known_ids | self._stale_ids, 'reason-hit-unknown-record')
             self._hits[row['reason_id']] = self._hits.get(row['reason_id'], 0) + 1
         elif row.get('kind') == 'soft':
@@ -134,6 +135,7 @@ class Session:
         for row in rows:
             if row.get('schema') == HIT:
                 keys(row, {'schema', 'reason_id', 'candidate_sha256'}, where='reason hit')
+                need(type(row['reason_id']) is str, 'reason-hit-id')
                 need(row['reason_id'] in self._known_ids, 'reason-hit-unknown-record')
                 checked.append(deepcopy(row))
             elif row.get('kind') == 'soft':
@@ -409,6 +411,9 @@ def main(options):
     except (ValueError, OSError, program.BudgetStop) as error:
         print('refused: ' + str(error), file=sys.stderr)
         return 2
+    except Exception as error:
+        print('internal-error: ' + type(error).__name__ + ': ' + str(error), file=sys.stderr)
+        return 3
 
 
 def cli(argv=None):

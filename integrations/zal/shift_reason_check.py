@@ -285,6 +285,8 @@ def new_validator(*, budget_work):
             return checked
         except program.BudgetStop as error:
             raise ValueError('reason-validation-allowance-exhausted') from error
+        except program.Fault as error:
+            raise ValueError('reason-validation-fault: ' + str(error)) from error
         except (KeyError, TypeError, IndexError) as error:
             raise ValueError('reason-malformed-certificate: ' + str(error)) from error
 
@@ -334,6 +336,9 @@ def cli(argv=None):
     except (ValueError, OSError, TypeError, KeyError) as error:
         print('refused: ' + str(error), file=sys.stderr)
         return 2
+    except Exception as error:
+        print('internal-error: ' + type(error).__name__ + ': ' + str(error), file=sys.stderr)
+        return 3
 
 
 if __name__ == '__main__':
