@@ -155,7 +155,7 @@ def _check(row, meter, prepare):
     else:
         keys(cert, {'obligation', 'witness', 'coordinates', 'coordinate_values', 'box', 'size', 'faces'}, where='K4 certificate')
         names, points, axes = spec.coordinates(ctx.source)
-        need(cert['coordinates'] == names, 'K4-coordinates')
+        need(canonical(cert['coordinates']) == canonical(names), 'K4-coordinates')
         need(canonical(cert['coordinate_values']) == canonical(axes), 'K4-coordinate-values')
         wire_box = cert['box']
         need(type(wire_box) is list and len(wire_box) == len(names), 'K4-box-bounds')
@@ -169,7 +169,7 @@ def _check(row, meter, prepare):
             box.append([low, high])
         inside = [i for i, point in enumerate(points)
                   if all(low <= v <= high for v, (low, high) in zip(point, box))]
-        need(cert['size'] == len(inside), 'K4-box-size')
+        need(type(cert['size']) is int and cert['size'] == len(inside), 'K4-box-size')
         witness = cert['witness']
         need(witness['obligation'] == cert['obligation']
              and canonical(witness) == canonical(witnesses_at(ctx, witness['input'], meter, execute).get(cert['obligation'])),
@@ -177,6 +177,9 @@ def _check(row, meter, prepare):
         need(canonical(witness['input']) in {ctx.source.inputs[i] for i in inside}, 'K4-witness-outside-box')
         for i in inside:
             need(cert['obligation'] in witnesses_at(ctx, loads(ctx.source.inputs[i]), meter, execute), 'K4-passing-input')
+        need(type(cert['faces']) is list and all(type(f) is dict
+             and type(f.get('coordinate')) is int and type(f.get('direction')) is int for f in cert['faces']),
+             'K4-face-field-types')
         expected_faces = []
         for coordinate, (interval, axis) in enumerate(zip(box, axes)):
             for direction, boundary in ((-1, 0), (1, len(axis) - 1)):
