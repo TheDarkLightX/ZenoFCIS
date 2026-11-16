@@ -83,6 +83,19 @@ class Boundaries(unittest.TestCase):
         self.assertIsNone(session.prefilter(doc, base='.', budget_work=BUDGET, enabled=True))
         self.assertEqual(session.retrieve(doc, base='.', budget_work=BUDGET)['reasons'], [])
 
+    def test_public_admit_hit_event_is_atomic(self):
+        doc = generated(self.root)
+        row = records(report(doc), 'K2')[0]
+        path = self.root / 'store.jsonl'
+        session = store.Session(path, budget_work=BUDGET)
+        session.admit(row)
+        before_bytes, before_view = path.read_bytes(), session.view()
+        event = {'schema': store.HIT, 'reason_id': row['id'], 'candidate_sha256': spec.digest(doc)}
+        with self.assertRaisesRegex(ValueError, 'reason-record-required'):
+            session.admit(event)
+        self.assertEqual(path.read_bytes(), before_bytes)
+        self.assertEqual(session.view(), before_view)
+
 
 if __name__ == '__main__':
     unittest.main()
