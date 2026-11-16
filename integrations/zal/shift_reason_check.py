@@ -210,7 +210,7 @@ def new_validator(*, budget_work):
     program.Work(budget_work)  # reject a negative allowance even for an empty batch
     semantic_cache, contexts = {}, {}
 
-    def many(rows):
+    def many(rows, *, _meter=None):
         import shift_check
         need(type(rows) in {list, tuple}, 'reason-record-sequence-required')
         try:
@@ -280,7 +280,7 @@ def new_validator(*, budget_work):
         checked = []
         try:
             for row in rows:
-                checked.append(_check(row, program.Work(budget_work), prepare))
+                checked.append(_check(row, program.Work(budget_work) if _meter is None else _meter, prepare))
             need(shift_check.identity(witness_mode='reasons') == pinned, 'reason-build-changed-during-validation')
             return checked
         except program.BudgetStop as error:
@@ -302,6 +302,29 @@ def validate(row, *, budget_work):
 
 def validate_many(rows, *, budget_work):
     return new_validator(budget_work=budget_work).many(rows)
+
+
+def admit_feedback(report, meter):
+    """Release only independently admitted reasons; bill the reporting meter."""
+    if not report.get('completed') or not report.get('records'):
+        return report
+    result = deepcopy(report)
+    validator = new_validator(budget_work=meter.limit)
+    admitted, withheld = [], []
+    start = meter.used
+    for row in spec.expand_report(report):
+        try:
+            checked = validator.many([row], _meter=meter)[0]
+        except ValueError as error:
+            if str(error) == 'reason-validation-allowance-exhausted':
+                return {'completed': False, 'reason': 'reporting-allowance-exhausted'}
+            withheld.append({'id': row['id'], 'kind': row['kind'], 'reason': str(error)})
+        else:
+            admitted.append(spec.split_record(checked)[1])
+    result['records'] = admitted
+    result['withheld'] = withheld
+    result['work']['admission'] = meter.used - start
+    return result
 
 
 def cli(argv=None):

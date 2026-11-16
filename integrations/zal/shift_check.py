@@ -308,11 +308,16 @@ def check(document, *, base='.', budget_work, witness_mode='first', witness_seed
     reason_report = None
     if witness_mode == 'reasons':
         reported_failures = list(failures.values())
+        reporting_meter = _report if _report is not None else program.Work(budget_work)
         reason_report = feedback.report(
             document=document, verified=verified, source=source, target=target, rows=rows,
             decoder=decoder, interface=interface, steps=steps, required=required,
             failures=reported_failures, completed=completed, status=status,
-            meter=_report if _report is not None else program.Work(budget_work))
+            meter=reporting_meter)
+        import shift_reason_check
+        admission_start = reporting_meter.used
+        reason_report = shift_reason_check.admit_feedback(reason_report, reporting_meter)
+        feedback.work += reporting_meter.used - admission_start
     elif witness_mode == 'repair':
         reported_failures = list(failures.values())
         repair_report = feedback.report(rows=rows, source=source, target=target, decoder=decoder,
