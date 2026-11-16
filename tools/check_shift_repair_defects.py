@@ -4,8 +4,9 @@
 Quality assurance on our own open-source tool. Each serial child runs one named unittest against the mutated
 production file. This is a test driver, never an alternative source of shift verdicts.
 
-Usage, from the repository root (the caller supplies its own CPU; the other machine figures are the shared policy):
-  nice -n 19 taskset -c CPU prlimit --as=12884901888 python3 -B tools/check_shift_repair_defects.py --cpu CPU --out NEWDIR
+Usage, from the repository root (the caller pins the run to its own single CPU; the other machine figures are the
+shared policy):
+  nice -n 19 taskset -c CPU prlimit --as=12884901888 python3 -B tools/check_shift_repair_defects.py --out NEWDIR
 """
 import argparse
 import hashlib
@@ -32,6 +33,9 @@ DEFECTS = (
     {'id': 'repair-lists-the-largest-exceptions', 'file': 'shift_repair.py',
      'before': '        for position in exceptions[:limit]:', 'after': '        for position in exceptions[-limit:]:',
      'test': REPORT + 'test_lists_are_the_k_smallest_and_totals_stay_exact'},
+    {'id': 'repair-last-exception-is-the-first', 'file': 'shift_repair.py',
+     'before': "'last': rows[exceptions[-1]]['input']", 'after': "'last': rows[exceptions[0]]['input']",
+     'test': REPORT + 'test_planted_fibres_give_the_exact_report'},
     {'id': 'repair-classifies-a-partial-table', 'file': 'shift_repair.py',
      'before': '        if not completed:', 'after': '        if not completed and not rows:',
      'test': METERS + 'test_verdict_is_preserved_at_every_work_boundary_and_no_partial_table_is_classified'},
@@ -53,8 +57,9 @@ def require(ok, message):
         raise RuntimeError(message)
 
 
-def check_machine(cpu):
-    require(os.sched_getaffinity(0) == {cpu}, 'wrong CPU affinity: expected the caller-assigned CPU')
+def check_machine():
+    # One CPU, whichever the caller or the machine's lane guard assigned; the set is recorded with each result.
+    require(len(os.sched_getaffinity(0)) == 1, 'wrong CPU affinity: pin the run to a single CPU')
     require(os.nice(0) == NICE, 'wrong scheduling priority: run at nice 19')
     require(resource.getrlimit(resource.RLIMIT_AS)[0] == ADDRESS_SPACE_BYTES, 'wrong address-space limit')
     disk = os.statvfs('/')
@@ -69,9 +74,8 @@ def run_test(test):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out', type=Path, required=True)
-    parser.add_argument('--cpu', type=int, required=True, help='the single CPU the caller pinned this run to')
     args = parser.parse_args()
-    check_machine(args.cpu)
+    check_machine()
     args.out.mkdir(parents=True, exist_ok=False)
     originals = {row['file']: (ZAL / row['file']).read_bytes() for row in DEFECTS}
     qa_sources = (Path(__file__), ZAL / 'test_shift_repair.py', ZAL / 'test_shift_witness.py')
@@ -89,7 +93,7 @@ def main():
         mutants[row['id']] = changed
     results = []
     for row in DEFECTS:
-        check_machine(args.cpu)
+        check_machine()
         path = ZAL / row['file']
         original = originals[row['file']]
         require(path.read_bytes() == original, 'production changed since preflight')
@@ -107,7 +111,7 @@ def main():
         (args.out / (row['id'] + '.restored.log')).write_bytes(passing.stdout)
         record = {**row, 'compiled': True, 'mutated_source_sha256': sha(mutants[row['id']]),
                   'original_source_sha256': sha(original), 'restored_source_sha256': sha(path.read_bytes()),
-                  'caught': caught, 'mutated_test_exit': failed.returncode,
+                  'caught': caught, 'mutated_test_exit': failed.returncode, 'cpus': sorted(os.sched_getaffinity(0)),
                   'restored_byte_for_byte': restored, 'restored_test_exit': passing.returncode}
         results.append(record)
         (args.out / 'summary.json').write_text(json.dumps(results, indent=2) + '\n')

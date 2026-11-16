@@ -129,7 +129,9 @@ differently. Inputs the encoder cannot place in the target domain are exceptions
 - `exceptions`: `count`, and the first K exceptions in source order: `input`, `encoded`, the fibre's `best` option
   and `passes_with` (every option the input would pass). An unencodable input has `encoder_fault` in place of
   `encoded` and `best`. `complete` says whether all are listed. Otherwise `listed_through` names the last listed
-  input: every exception at or before it in source order is listed.
+  input: every exception at or before it in source order is listed. `last` names the last exception at every K:
+  no input after it in source order is an exception, so with a short list the unlisted exceptions all lie between
+  `listed_through` and `last`.
 - `work`: the reporting charges (below).
 
 How to read it:

@@ -172,7 +172,9 @@ class Repair:
             'target_changes': {'count': len(changes), 'complete': len(changes) <= limit, 'listed': changes[:limit]},
             'exceptions': {'count': len(exceptions), 'complete': complete,
                            # Every exception at or before this input in source order is listed.
-                           'listed_through': None if complete else listed[-1]['input'], 'listed': listed},
+                           'listed_through': None if complete else listed[-1]['input'],
+                           # No input after this one in source order is an exception.
+                           'last': rows[exceptions[-1]]['input'] if exceptions else None, 'listed': listed},
             'work': {'option_slots': option_slots, 'fibre_slots': fibre_slots, 'decodings': decodings,
                      'decoder_work': meter.used - option_slots - fibre_slots, 'limit': meter.limit}}
 
