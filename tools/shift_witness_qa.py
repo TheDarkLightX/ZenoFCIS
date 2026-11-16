@@ -3,7 +3,7 @@ import os
 import resource
 
 # External definitions from this lane's brief, not algorithmic limits.
-CPU = 14
+CPU = int(os.environ.get('ZAL_QA_CPU', '14'))  # caller-assigned CPU; stage-2 default retained
 NICE = 19
 ADDRESS_SPACE_BYTES = 12884901888
 MIN_FREE_BYTES = 6 * 1024**3

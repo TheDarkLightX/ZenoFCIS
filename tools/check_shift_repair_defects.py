@@ -104,7 +104,7 @@ DEFECTS = (
      'after': '            self.work += 0  # one more final slot',
      'test': LAST + 'test_last_witness_is_the_last_failing_input_and_the_rest_is_first_k'},
     {'id': 'first-identity-includes-the-repair-source', 'file': 'shift_check.py',
-     'before': "if key not in {'shift_witness.py', 'shift_repair.py'}}", 'after': "if key != 'shift_witness.py'}",
+     'before': "if key not in {'shift_witness.py', 'shift_repair.py', 'shift_fibres.py'}}", 'after': "if key != 'shift_witness.py'}",
      'test': 'test_shift_witness.FirstCompatibilityTests.test_first_bytes_match_3f856596'},
     # Fix round 3 after the third independent review: the framing contract (T2) and the diagnostic definitions (T1).
     {'id': 'exchange-text-ignores-the-framing', 'file': 'shift_repair.py',

@@ -10,7 +10,7 @@ import json
 
 from zal_notation.core import canonical, need
 
-MODES = ('first', 'random', 'first-k', 'repair', 'first-k-last')
+MODES = ('first', 'random', 'first-k', 'repair', 'first-k-last', 'fibres')
 # Modes that take K. The two that list the K smallest failing inputs per obligation:
 LISTING = frozenset({'first-k', 'first-k-last'})
 # Modes that promise the caller first mode's verdict whenever first mode's result can be exchanged: if their
@@ -75,6 +75,10 @@ class Feedback:
     def visit(self):
         self.work += len(FAILURE_OBLIGATIONS)
 
+    def charge(self):
+        """Decoder term visits for fibre reporting, outside verification work."""
+        self.work += 1
+
     def record(self, obligation, ordinal, witness):
         if self.last_input.get(obligation) == ordinal:
             return
@@ -82,14 +86,14 @@ class Feedback:
         self.counts[obligation] = self.counts.get(obligation, 0) + 1
         self.last[obligation] = witness            # the representative of the latest failing input so far
         items = self.by_obligation.setdefault(obligation, [])
-        if self.configuration['mode'] == 'random' or len(items) < self.configuration['witnesses']:
+        if self.configuration['mode'] == 'random' or len(items) < self.configuration.get('witnesses', 1):
             items.append(witness)
 
     def finish(self, completed):
         self.work += len(FAILURE_OBLIGATIONS)
         if self.configuration['mode'] == 'first-k-last':
             self.work += len(FAILURE_OBLIGATIONS)  # one more final slot per possible obligation: the last witness
-        if self.configuration['mode'] in LISTING:
+        if self.configuration['mode'] in LISTING | {'fibres'}:
             return [witness for items in self.by_obligation.values() for witness in items]
         # A prefix sample would be biased. A partial verification can refute,
         # but cannot release a purported uniform full-domain witness.

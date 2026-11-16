@@ -29,8 +29,10 @@ checks still cover actual loaded bytes; the first-mode identity is explicitly
 a compatibility identity pinned to the original `3f856596` semantics. Opt-in
 evidence additionally binds actual source bytes.
 
-The verification loop already visits all inputs and all target answers, even
-in `first` mode. There is no additional predicate, encoder or decoder execution.
+The verification loop already visits all inputs and all current target answers,
+even in `first` mode. Random and first-k selection add no predicate, encoder or
+decoder execution. The [fibre mode](SHIFT_FIBRES.md) also evaluates alternative
+answers from the finite target universe, charged to the reporting meter.
 `--budget-work` continues to bound that verification work, preserving verdicts
 at every allowance. Feedback has a separate mandatory reporting meter:
 `witness_work = 5 * (visited_inputs + 1)`, one visited-input/possible-obligation
