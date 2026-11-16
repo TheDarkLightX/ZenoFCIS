@@ -235,6 +235,36 @@ class RepairReportTests(unittest.TestCase):
                 {'encoded': 1, 'first_input': 1, 'size': 3, 'failing': 3, 'exceptions': 0, 'current': [1], 'best': [0]}])
             self.assertEqual(report['exceptions']['listed'][-1],
                              {'input': 11, 'encoder_fault': 'encoder-output-outside-target-domain', 'passes_with': [[0]]})
+            # The single-fibre figure counts an unplaced input as an exception too, as `exceptions` does: of the
+            # eleven placed inputs six need answer 1 and five need answer 0, so five fail, plus input 11.
+            self.assertEqual(report['inputs']['single_fibre_exceptions'], 6)
+
+    def test_inputs_the_encoder_cannot_place_are_decoded_only_when_listed(self):
+        # Measured on the unguided engine's candidates: most refuted ones place no input at all, and a decoder
+        # that reads the input was then run for every input and answer to no purpose. Now nothing is decoded for
+        # an unplaced input unless it is one of the K listed exceptions.
+        with tempfile.TemporaryDirectory() as tmp:
+            document = dependent_control(tmp)
+            document['encoder'] = expr(['const', 7])           # outside the target domain 0..2 for every input
+            first = judge.check(document, budget_work=BUDGET)
+            for k, listed in ((1, 1), (2, 2), (LARGE_K, 6)):
+                result = repair(document, k)
+                self.assertEqual(result['status'], first['status'])
+                self.assertEqual(result['failures'], first['failures'])
+                report = detail(result)['repair']
+                self.assertEqual(report['fibres'], {'total': 0, 'failing': 0, 'conflicting': 0, 'changed': 0})
+                self.assertEqual(report['inputs'], {'failing': 6, 'exceptions': 6, 'unencodable': 6, 'single_fibre_exceptions': 6})
+                self.assertEqual(len(report['exceptions']['listed']), listed)
+                # Three answers per listed input, and one slot per listed input and option (three answers, the empty set).
+                self.assertEqual(report['work']['decodings'], 3 * listed, k)
+                self.assertEqual(report['work']['option_slots'], 4 * listed, k)
+                coverage = detail(result)['coverage']
+                self.assertEqual(coverage['witness_work'],
+                                 len(shift_witness.FAILURE_OBLIGATIONS) * (coverage['visited_inputs'] + 1)
+                                 + report['work']['option_slots'] + report['work']['fibre_slots'] + report['work']['decoder_work'])
+            # Inputs 0..3 pass with answers 0, 2, 1, 0 as in the placed control; inputs 4 and 5 with the empty set.
+            self.assertEqual([e['passes_with'] for e in report['exceptions']['listed']],
+                             [[[0]], [[2]], [[1]], [[0]], [[]], [[]]])
 
     def test_found_shift_reports_nothing_to_repair(self):
         with tempfile.TemporaryDirectory() as tmp:
