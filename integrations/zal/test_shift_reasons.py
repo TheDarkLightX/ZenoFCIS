@@ -543,6 +543,7 @@ class BatchValidatorTests(CertificateTests):
     def test_batch_refuses_source_drift_before_releasing_checked_records(self):
         proposed = records(self.result)
         validator = self.checker.new_validator(budget_work=BUDGET)
+        validator.many(proposed)  # the final pin must also run on a prepared context
         original = judge.identity
         calls = []
         def changing(*, witness_mode='first'):
@@ -579,3 +580,72 @@ class FiniteCoordinateTests(unittest.TestCase):
             self.assertEqual(cert['box'], [[-1, 0], [False, True]])
             self.assertEqual(cert['size'], 4)
             self.assertEqual(validate(rows[0], budget_work=BUDGET), rows[0])
+
+class CommandStreamingTests(CertificateTests):
+    def cli(self, args):
+        from contextlib import redirect_stdout, redirect_stderr
+        import io
+        output, errors = io.StringIO(), io.StringIO()
+        with redirect_stdout(output), redirect_stderr(errors):
+            code = self.store.cli(args)
+        return code, output.getvalue(), errors.getvalue()
+
+    def test_add_preflights_its_receipt_before_appending(self):
+        path = self.root / 'receipt.jsonl'
+        incoming = self.root / 'incoming.json'
+        incoming.write_text(canonical(records(self.result)[0]))
+        original = self.store.exchange_text
+        def refuse_receipt(value):
+            if type(value) is dict and 'admitted' in value:
+                raise ValueError('receipt-exceeds-exchange-bound')
+            return original(value)
+        with patch.object(self.store, 'exchange_text', side_effect=refuse_receipt):
+            code, out, error = self.cli(['add', '--record', str(incoming), '--store', str(path),
+                                         '--budget-work', str(BUDGET)])
+        self.assertEqual(code, 2)
+        self.assertIn('receipt-exceeds-exchange-bound', error)
+        self.assertFalse(path.exists())
+
+    def test_view_and_export_do_not_apply_one_packet_bound_to_the_whole_history(self):
+        path = self.root / 'streaming.jsonl'
+        session = self.store.Session(path, budget_work=BUDGET)
+        session.admit_many(records(self.result))
+        original = self.store.exchange_text
+        def one_packet(value):
+            if type(value) is list or type(value) is dict and 'records' in value:
+                raise ValueError('whole-history-is-not-one-packet')
+            return original(value)
+        args = ['--store', str(path), '--budget-work', str(BUDGET)]
+        with patch.object(self.store, 'exchange_text', side_effect=one_packet):
+            code, text, error = self.cli(['view', *args])
+            self.assertEqual(code, 0, error)
+            lines = [__import__('json').loads(line) for line in text.splitlines()]
+            self.assertTrue(any(row.get('kind') == 'K2' for row in lines))
+            code, text, error = self.cli(['export', *args])
+            self.assertEqual(code, 0, error)
+            exported = __import__('json').loads(text)
+            self.assertTrue(any(row['kind'] == 'impossibility' for row in exported))
+
+    def test_negative_budget_is_refused_even_for_an_empty_store(self):
+        with self.assertRaisesRegex(ValueError, 'budget-work'):
+            self.store.view(self.root / 'empty.jsonl', budget_work=-1)
+
+
+class BooleanFaceTests(unittest.TestCase):
+    def test_boolean_face_has_one_passing_blocker(self):
+        from finite_evidence import sha
+        from shift_reason_check import validate
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root); document = coordinate_control(root)
+            source = read_json(root / 'source.json')
+            source['types']['Input'] = '{u: bool}'
+            source['predicate'] = expr(['eq', ['var', 'y'], ['if',
+                ['get', ['var', 'x'], ['const', 'u']], ['const', 1], ['const', 0]]])
+            source['semantic_bound']['steps'] = expression_nodes(source['predicate']['expression'])
+            raw = canonical(source).encode()
+            (root / 'source.json').write_bytes(raw); document['source']['sha256'] = sha(raw)
+            row = records(report(document), 'K4')[0]
+            cert = row['certificate']
+            self.assertEqual(cert['box'], [[True, True]])
+            self.assertEqual(cert['faces'], [{'coordinate': 0, 'direction': -1, 'input': {'u': False}}])
+            self.assertEqual(validate(row, budget_work=BUDGET), row)
