@@ -20,7 +20,8 @@ def report(document, base='.', budget=BUDGET):
 
 
 def records(result, kind=None):
-    rows = result['evidence_card']['evidence']['reason_report']['records']
+    from shift_reason_spec import expand_report
+    rows = expand_report(result['evidence_card']['evidence']['reason_report'])
     return [r for r in rows if kind is None or r['kind'] == kind]
 
 
@@ -396,3 +397,33 @@ class WriterAndFramingTests(CertificateTests):
                 code, docs = reader.read_back(control, path, ('--witness-mode', 'reasons'))
                 self.assertEqual(code, 1)
                 self.assertEqual(docs['result.json'], richer)
+
+class CompactTransportTests(CertificateTests):
+    def test_feedback_shares_one_frozen_context_and_expands_exact_records(self):
+        from shift_reason_spec import expand_report
+        detail = self.result['evidence_card']['evidence']['reason_report']
+        self.assertIn('context', detail)
+        self.assertTrue(all('frozen' not in row and 'candidate' not in row for row in detail['records']))
+        for row in expand_report(detail):
+            self.assertEqual(self.validate(row), row)
+
+    def test_store_shares_context_but_rechecks_every_certificate_on_reopen(self):
+        path = self.root / 'compact.jsonl'
+        rows = records(self.result)
+        session = self.store.Session(path, budget_work=BUDGET)
+        session.admit_many(rows)
+        text = path.read_text()
+        self.assertEqual(text.count('"schema":"zal/shift-reason-context/1"'), 1)
+        self.assertEqual(len(self.store.view(path, budget_work=BUDGET)['records']), len(rows))
+        with patch.object(self.checker, 'new_validator', return_value=lambda row: (_ for _ in ()).throw(ValueError('rechecked'))):
+            with self.assertRaisesRegex(ValueError, 'rechecked'):
+                self.store.view(path, budget_work=BUDGET)
+
+    def test_a_changed_shared_context_is_refused_on_read(self):
+        path = self.root / 'compact.jsonl'
+        self.store.admit(path, records(self.result, 'K2')[0], budget_work=BUDGET)
+        text = path.read_text()
+        self.assertIn('"schema":"zal/shift-reason-context/1"', text)
+        path.write_text(text.replace('"candidate_sha256":"', '"candidate_sha256":"f', 1))
+        with self.assertRaisesRegex(ValueError, 'reason-context-digest'):
+            self.store.view(path, budget_work=BUDGET)
