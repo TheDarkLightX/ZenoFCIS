@@ -1,0 +1,289 @@
+"""Tests committed before checker-decided reasons; all verdicts use production ZAL."""
+from copy import deepcopy
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import shift_check as judge
+from finite_evidence import read_json
+from test_shift_check import BUDGET, FIXTURES, expr, problem
+from test_shift_fibres import generated, expression_nodes
+from zal_notation.core import canonical, digest
+
+
+def report(document, base='.', budget=BUDGET):
+    return judge.check(document, base=base, budget_work=budget, witness_mode='reasons')
+
+
+def records(result, kind=None):
+    rows = result['evidence_card']['evidence']['reason_report']['records']
+    return [r for r in rows if kind is None or r['kind'] == kind]
+
+
+def reseal(record):
+    record['certificate_sha256'] = digest(record['certificate'])
+    record['id'] = digest({k: v for k, v in record.items() if k != 'id'})
+    return record
+
+
+def coordinate_control(root):
+    """Named coordinate tuple, represented by the problem-card record type."""
+    source = problem(['eq', ['var', 'y'], ['if', ['lt', ['get', ['var', 'x'], ['const', 'u']],
+                   ['const', 2]], ['const', 1], ['const', 0]]],
+                     input_type='{u: int 0..=2, v: int 0..=2}')
+    target = problem(['eq', ['var', 'y'], ['const', 0]], input_type='int 0..=0')
+    document = {'schema': judge.PROFILE, 'encoder': expr(['const', 0]),
+                'decoder': {'interface': "g: Y' -> Y", 'program': expr(['var', 'z'])},
+                'strength': 'exact', 'required': ['nonvacuity'],
+                'semantic_bound': {'steps': BUDGET, 'reason': 'QA caller allowance'}}
+    for side, card in (('source', source), ('target', target)):
+        card['semantic_bound'] = {'steps': expression_nodes(card['predicate']['expression']),
+                                  'reason': 'Exact eager scalar predicate node count'}
+        text = canonical(card)
+        path = Path(root) / (side + '.json')
+        path.write_text(text)
+        from finite_evidence import sha
+        document[side] = {'kind': 'problem-card', 'path': str(path), 'sha256': sha(text.encode())}
+    return document
+
+
+class CertificateTests(unittest.TestCase):
+    def setUp(self):
+        import shift_reason_check as checker
+        import shift_reason_store as store
+        self.checker, self.store = checker, store
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.document = generated(self.root)
+        self.result = report(self.document)
+
+    def validate(self, row):
+        return self.checker.validate(row, budget_work=BUDGET)
+
+    def refuse(self, row, name):
+        path = self.root / 'reasons.jsonl'
+        before = path.read_bytes() if path.exists() else None
+        with self.assertRaisesRegex(ValueError, name):
+            self.store.admit(path, row, budget_work=BUDGET)
+        self.assertEqual(path.read_bytes() if path.exists() else None, before)
+
+    def test_k1_replayed_and_forged_point_refused(self):
+        row = records(self.result, 'K1')[0]
+        self.assertEqual(self.validate(row), row)
+        forged = deepcopy(row)
+        forged['certificate']['witness']['input'] = 9
+        self.refuse(reseal(forged), 'K1-witness')
+
+    def test_k2_minimal_core_and_nonempty_intersection_forgery(self):
+        cores = records(self.result, 'K2')
+        self.assertTrue(any(len(r['certificate']['members']) == 3 for r in cores))
+        for row in cores:
+            self.assertEqual(self.validate(row), row)
+            self.assertTrue(all(d['options'] for d in row['certificate']['without_each']))
+        row = deepcopy(cores[0])
+        member = deepcopy(row['certificate']['members'][0])
+        row['certificate']['members'] = [member]
+        row['certificate']['without_each'] = [{'input': member['input'], 'options': [[0], [1], [2], []]}]
+        self.refuse(reseal(row), 'K2-nonempty-intersection')
+
+    def test_k3_exhausts_single_answers_and_the_permitted_empty_option(self):
+        document = generated(self.root / 'obstruction', sets=(set(), {0}), encoding=(0, 1))
+        rows = records(report(document), 'K3')
+        self.assertEqual([r['certificate']['input'] for r in rows], [0])
+        self.validate(rows[0])
+        forged = deepcopy(rows[0]); forged['certificate']['input'] = 1
+        self.refuse(reseal(forged), 'K3-option-passes')
+        document['strength'] = 'sound-for-yes'; document['required'] = []
+        result = report(document)
+        self.assertFalse(records(result, 'K2'))
+        self.assertFalse(records(result, 'K3'))
+
+    def test_k4_box_contains_only_failures_and_faces_have_passing_blockers(self):
+        result = report(coordinate_control(self.root))
+        row = records(result, 'K4')[0]
+        certificate = row['certificate']
+        self.assertEqual(certificate['coordinates'], ['u', 'v'])
+        self.assertEqual(certificate['box'], [[0, 1], [0, 2]])
+        self.assertEqual(certificate['size'], 6)
+        self.assertEqual(len(certificate['faces']), 1)
+        self.validate(row)
+        forged = deepcopy(row); forged['certificate']['box'][0][1] = 2
+        forged['certificate']['size'] = 9
+        self.refuse(reseal(forged), 'K4-passing-input')
+
+    def test_k4_non_coordinate_domain_is_named(self):
+        info = self.result['evidence_card']['evidence']['reason_report']['k4']
+        self.assertEqual(info['reason'], 'K4-requires-coordinate-tuples')
+        self.assertFalse(records(self.result, 'K4'))
+
+    def test_each_scope_field_forgery_refused_without_writing(self):
+        row = records(self.result, 'K2')[0]
+        for field in row['scope']:
+            with self.subTest(field=field):
+                forged = deepcopy(row); forged['scope'][field] = 'forged'
+                self.refuse(reseal(forged), 'scope mismatch: ' + field)
+
+    def test_validator_is_independent_of_producer_search(self):
+        import shift_reasons
+        for row in records(self.result):
+            with patch.object(shift_reasons, 'build', side_effect=AssertionError('producer called')), \
+                 patch.object(shift_reasons, 'minimal_core', side_effect=AssertionError('core producer called')), \
+                 patch.object(shift_reasons, 'grow_box', side_effect=AssertionError('region producer called')):
+                self.assertEqual(self.validate(row), row)
+
+    def test_free_text_and_edited_certificate_byte_are_refused(self):
+        row = deepcopy(records(self.result, 'K1')[0]); row['text'] = 'a model invented this reason'
+        self.refuse(row, 'free-text')
+        row = deepcopy(records(self.result, 'K1')[0])
+        row['certificate']['witness']['input'] += 1
+        self.refuse(row, 'certificate-digest')
+
+    def test_report_and_validation_do_not_alias_inputs_or_other_results(self):
+        initial = canonical(self.document)
+        row = records(self.result)[0]
+        checked = self.validate(row); checked['scope']['card_id'] = 'changed'
+        self.assertNotEqual(row['scope']['card_id'], 'changed')
+        self.assertEqual(canonical(self.document), initial)
+
+
+class StoreTests(CertificateTests):
+    def test_store_rechecks_before_any_append(self):
+        row = deepcopy(records(self.result, 'K2')[0])
+        row['certificate']['members'] = [row['certificate']['members'][0]]
+        self.refuse(reseal(row), 'K2-nonempty-intersection')
+
+    def test_append_only_subsumption_and_frozen_endpoints_survive_source_edits(self):
+        path = self.root / 'store.jsonl'
+        core = records(self.result, 'K2')[0]
+        self.store.admit(path, core, budget_work=BUDGET)
+        prefix = path.read_bytes()
+        self.store.admit(path, core, budget_work=BUDGET)
+        self.assertTrue(path.read_bytes().startswith(prefix))
+        (self.root / 'target.json').write_text('{}')
+        view = self.store.view(path, budget_work=BUDGET)
+        self.assertEqual(view['raw_cores'], 2)
+        self.assertEqual(len([r for r in view['records'] if r['kind'] == 'K2']), 1)
+        self.assertEqual(self.validate(core), core)
+
+    def test_soft_is_proposed_and_never_returned_as_a_reason_or_prunes(self):
+        path = self.root / 'store.jsonl'
+        soft = {'schema': 'zal/shift-reason/1', 'kind': 'soft', 'status': 'proposed',
+                'problem': 'fixture', 'idea': 'maybe every encoder fails', 'representation': 'finite expression',
+                'blocking': 'model explanation', 'revisit_triggers': ['new decoder']}
+        self.store.admit(path, soft, budget_work=BUDGET)
+        self.assertEqual(self.store.retrieve(path, self.document, base='.', budget_work=BUDGET)['reasons'], [])
+        self.assertIsNone(self.store.prefilter(path, self.document, base='.', budget_work=BUDGET, enabled=True))
+        bad = deepcopy(soft); bad['status'] = 'hard'
+        self.refuse(bad, 'soft-must-be-proposed')
+
+    def test_external_file_forgery_is_refused_on_read_export_and_prefilter(self):
+        path = self.root / 'store.jsonl'
+        row = deepcopy(records(self.result, 'K2')[0]); row['certificate']['members'] = [row['certificate']['members'][0]]
+        path.write_text(canonical(reseal(row)) + '\n')
+        operations = [lambda: self.store.view(path, budget_work=BUDGET),
+                      lambda: self.store.export(path, budget_work=BUDGET),
+                      lambda: self.store.retrieve(path, self.document, base='.', budget_work=BUDGET),
+                      lambda: self.store.prefilter(path, self.document, base='.', budget_work=BUDGET, enabled=True)]
+        for operation in operations:
+            with self.assertRaisesRegex(ValueError, 'K2-nonempty-intersection'):
+                operation()
+
+    def test_prefilter_is_opt_in_scope_exact_and_full_judge_refutes(self):
+        path = self.root / 'store.jsonl'
+        for row in records(self.result, 'K2'):
+            self.store.admit(path, row, budget_work=BUDGET)
+        before = path.read_bytes()
+        self.assertIsNone(self.store.prefilter(path, self.document, base='.', budget_work=BUDGET))
+        self.assertEqual(before, path.read_bytes())
+        hit = self.store.prefilter(path, self.document, base='.', budget_work=BUDGET, enabled=True)
+        self.assertEqual(hit['status'], 'Refuted')
+        self.assertEqual(judge.check(self.document, budget_work=BUDGET)['status'], 'Refuted')
+        changed = deepcopy(self.document); changed['decoder']['program'] = expr(['const', 0])
+        self.assertIsNone(self.store.prefilter(path, changed, base='.', budget_work=BUDGET, enabled=True))
+        retrieved = self.store.retrieve(path, changed, base='.', budget_work=BUDGET)
+        self.assertTrue(all(r['reason'] == 'out of scope: decoder_id' for r in retrieved['out_of_scope']))
+        self.assertTrue(path.read_bytes().startswith(before))
+
+    def test_hit_counts_only_change_order(self):
+        path = self.root / 'store.jsonl'
+        for row in records(self.result, 'K2'):
+            self.store.admit(path, row, budget_work=BUDGET)
+        first = self.store.prefilter(path, self.document, base='.', budget_work=BUDGET, enabled=True)
+        second = self.store.prefilter(path, self.document, base='.', budget_work=BUDGET, enabled=True)
+        self.assertEqual(first['reason_id'], second['reason_id'])
+        self.assertEqual(second['earlier_refutations'], 1)
+        self.assertEqual(self.store.view(path, budget_work=BUDGET)['hits'][first['reason_id']], 2)
+
+    def test_renderer_uses_certificate_never_record_text(self):
+        from shift_reason_spec import render
+        row = records(self.result, 'K2')[0]
+        expected = render(row)
+        forged = deepcopy(row); forged['text'] = 'invented'
+        self.assertEqual(render(forged), expected)
+        self.assertIn(canonical(row['certificate']), expected)
+
+    def test_negative_memory_export_is_accepted(self):
+        path = self.root / 'store.jsonl'
+        for row in records(self.result):
+            self.store.admit(path, row, budget_work=BUDGET)
+        exported = self.store.export(path, budget_work=BUDGET)
+        self.assertEqual({r['kind'] for r in exported}, {'counterexample', 'impossibility'})
+        for row in exported:
+            self.assertEqual(row['verdict']['quote'], 'Refuted')
+            self.assertTrue(row['scope']['card_sha256'])
+        target = self.root / 'export.json'; target.write_text(canonical(exported))
+        helper = Path.home() / '.claude/skills/negative-memory/nm.py'
+        if helper.exists():
+            done = subprocess.run([sys.executable, '-I', '-B', str(helper), 'add', str(target)],
+                                  env={**os.environ, 'NM_STORE': str(self.root / 'nm.jsonl')}, capture_output=True)
+            self.assertEqual(done.returncode, 0, done.stderr)
+
+
+class FeedbackTests(unittest.TestCase):
+    def test_first_witness_verdict_and_work_preserved_and_replay(self):
+        with tempfile.TemporaryDirectory() as root:
+            document = generated(Path(root))
+            first = judge.check(document, budget_work=BUDGET)
+            richer = report(document)
+            self.assertEqual(richer['status'], first['status'])
+            self.assertEqual(richer['failures'], first['failures'])
+            a = first['evidence_card']['evidence']['coverage']; b = richer['evidence_card']['evidence']['coverage']
+            self.assertEqual(a['work'], b['work']); self.assertLessEqual(b['witness_work'], BUDGET)
+            self.assertEqual(b['total_work'], b['work'] + b['witness_work'])
+            self.assertEqual(judge.replay(document, richer['evidence_card'], budget_work=BUDGET,
+                                         witness_mode='reasons'), richer)
+            forged = deepcopy(richer['evidence_card']); forged['evidence']['reason_report']['records'][0]['kind'] = 'K3'
+            with self.assertRaisesRegex(ValueError, 'replay mismatch'):
+                judge.replay(document, forged, budget_work=BUDGET, witness_mode='reasons')
+
+    def test_every_budget_boundary_retains_verdict_and_withholds_incomplete_reasons(self):
+        document = read_json(FIXTURES / 'T3.json')
+        full = judge.check(document, base=FIXTURES, budget_work=BUDGET)
+        work = full['evidence_card']['evidence']['coverage']['work']
+        for budget in range(work + 1):
+            first = judge.check(document, base=FIXTURES, budget_work=budget)
+            result = report(document, FIXTURES, budget)
+            self.assertEqual(first['status'], result['status'])
+            self.assertEqual(first['failures'], result['failures'])
+            detail = result['evidence_card']['evidence']
+            self.assertLessEqual(detail['coverage']['witness_work'], budget)
+            if not detail['coverage']['completed']:
+                self.assertFalse(detail['reason_report']['completed'])
+                self.assertFalse(detail['reason_report'].get('records'))
+
+    def test_exchange_uses_framed_allowance_notice_then_first_fallback(self):
+        import shift_reasons
+        with tempfile.TemporaryDirectory() as root:
+            document = generated(Path(root)); first = judge.check(document, budget_work=BUDGET)
+            result = report(document)
+            self.assertEqual(shift_reasons.exchange(result, first), result)
+            with patch.object(shift_reasons, 'fits', side_effect=[False, True]):
+                notice = shift_reasons.exchange(deepcopy(result), first)
+                self.assertEqual(notice['evidence_card']['evidence']['reason_report']['reason'], 'report-exceeds-exchange-bound')
+            with patch.object(shift_reasons, 'fits', return_value=False):
+                self.assertEqual(shift_reasons.exchange(deepcopy(result), first), first)
