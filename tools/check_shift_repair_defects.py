@@ -23,6 +23,9 @@ ROOT = Path(__file__).resolve().parents[1]
 ZAL = ROOT / 'integrations/zal'
 REPORT = 'test_shift_repair.RepairReportTests.'
 METERS = 'test_shift_repair.RepairVerdictAndMeterTests.'
+FAILURES = 'test_shift_repair.RepairReportingFailureTests.'
+ALLOWANCE = 'test_shift_repair.RepairAllowanceTests.'
+PREMISES = 'test_shift_repair.RepairPremiseTests.'
 DEFECTS = (
     {'id': 'repair-exception-count-plus-one', 'file': 'shift_repair.py',
      'before': "'exceptions': len(exceptions), 'unencodable'", 'after': "'exceptions': len(exceptions) + 1, 'unencodable'",
@@ -44,8 +47,31 @@ DEFECTS = (
      'before': '        if not completed:', 'after': '        if not completed and not rows:',
      'test': METERS + 'test_verdict_is_preserved_at_every_work_boundary_and_no_partial_table_is_classified'},
     {'id': 'repair-charges-the-verification-meter', 'file': 'shift_check.py',
-     'before': 'meter=program.Work(budget_work))', 'after': 'meter=work)',
+     'before': 'meter=_report if _report is not None else program.Work(budget_work))', 'after': 'meter=work)',
      'test': METERS + 'test_reporting_work_formula_and_untouched_verification_meter'},
+    # Fix round after the independent review: one defect for each fix.
+    {'id': 'repair-oversized-report-is-raised', 'file': 'shift_repair.py',
+     'before': "detail['repair'] = report if fits(report) else {'completed': False, 'reason': OVERSIZE}",
+     'after': "detail['repair'] = report",
+     'test': FAILURES + 'test_oversized_reports_in_a_candidate_list_keep_every_verdict_and_charge'},
+    {'id': 'repair-result-size-is-not-checked', 'file': 'shift_check.py',
+     'before': "evidence['evidence']['repair']['completed'] and not shift_repair.fits(result):",
+     'after': "evidence['evidence']['repair']['completed'] and False:",
+     'test': FAILURES + 'test_the_size_boundary_is_exact_and_every_result_on_either_side_fits'},
+    {'id': 'repair-list-size-is-not-checked', 'file': 'shift_check.py',
+     'before': "    if witness_mode == 'repair' and not shift_repair.fits(result):",
+     'after': "    if witness_mode == 'repair' and False:",
+     'test': FAILURES + 'test_oversized_reports_in_a_candidate_list_keep_every_verdict_and_charge'},
+    {'id': 'repair-bookkeeping-outside-the-allowance', 'file': 'shift_repair.py',
+     'before': '            for _ in range(self.slots):', 'after': '            for _ in range(0):',
+     'test': METERS + 'test_reporting_work_formula_and_untouched_verification_meter'},
+    {'id': 'repair-list-renews-the-allowance', 'file': 'shift_check.py',
+     'before': '_cache=cache, _report=report_meter)', 'after': '_cache=cache, _report=None)',
+     'test': ALLOWANCE + 'test_a_candidate_list_shares_one_reporting_allowance'},
+    {'id': 'repair-offers-the-empty-set-under-nonvacuity', 'file': 'shift_repair.py',
+     'before': "vector.append('nonvacuity' not in required and not ('C2' in required and p))",
+     'after': "vector.append(not ('C2' in required and p))",
+     'test': PREMISES + 'test_applied_report_is_found_under_its_premises_and_not_promised_without_them'},
     {'id': 'first-identity-includes-the-repair-source', 'file': 'shift_check.py',
      'before': "if key not in {'shift_witness.py', 'shift_repair.py'}}", 'after': "if key != 'shift_witness.py'}",
      'test': 'test_shift_witness.FirstCompatibilityTests.test_first_bytes_match_3f856596'},
