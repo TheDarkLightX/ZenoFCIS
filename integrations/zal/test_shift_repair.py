@@ -34,7 +34,8 @@ CONTROL_SINGLE_FIBRE = 6                    # six inputs need answer 1 and six n
 # Larger than the whole input domain and than any machine word, to show there is no hidden cap on K.
 LARGE_K = 1 << 100
 # Fields that only feedback modes add or empty. Everything else must match first mode exactly.
-FEEDBACK_ONLY = frozenset({'witness_policy', 'failure_counts', 'repair', 'repair_output', 'witness_work', 'total_work'})
+FEEDBACK_ONLY = frozenset({'witness_policy', 'failure_counts', 'repair', 'repair_output', 'witness_work', 'total_work',
+                           'last_witnesses', 'witness_output'})
 
 
 def card(path, document):
@@ -615,6 +616,38 @@ class RepairAllowanceTests(unittest.TestCase):
             self.assertEqual([c['coverage']['witness_work'] for c in children], [alone, budget - alone, 0])
 
 
+    def test_a_candidate_draws_at_most_its_own_allowance_from_a_larger_list_allowance(self):
+        # The list's allowance would cover a complete report; the candidate's own allowance does not. The candidate's
+        # allowance must win. (An independent review planted the removal of this cap and no earlier test noticed.)
+        with tempfile.TemporaryDirectory() as tmp:
+            document = dependent_control(tmp)
+            costly = ['sum', 'i', ['range', ['const', 0], ['const', 40]], ['var', 'i']]
+            document['decoder']['program'] = expr(['if', ['eq', ['var', 'z'], ['const', 0]],
+                                                   ['mod', ['var', 'x'], ['const', 3]],
+                                                   ['mod', ['add', costly, ['var', 'x']], ['const', 3]]])
+            document['semantic_bound'] = {'steps': 1000, 'reason': 'QA decoder sums forty terms'}
+            shift = Path(tmp) / 'shift.json'
+            shift.write_text(json.dumps(document))
+            own = detail(judge.check(document, budget_work=BUDGET))['coverage']['work']
+            alone = detail(repair(document))['coverage']['witness_work']
+            self.assertGreater(alone, own)
+            # The smallest multiple of the candidate's verification cost that holds one complete report.
+            outer = ((alone + own - 1) // own) * own
+            self.assertGreaterEqual(outer, alone)
+            one = manifest(tmp, 'unequal.json', [('only', shift)], own)
+            first = judge.candidates(one, budget_work=outer)
+            result = judge.candidates(one, budget_work=outer, witness_mode='repair', witnesses=LARGE_K)
+            child = detail(result['candidates'][0]['result'])
+            self.assertEqual(result['status'], first['status'])
+            self.assertLessEqual(child['coverage']['witness_work'], own)
+            self.assertEqual(child['repair'], {'completed': False, 'reason': 'reporting-allowance-exhausted'})
+            self.assertEqual(detail(result)['coverage']['witness_work'], child['coverage']['witness_work'])
+            # With a candidate allowance as large as the list's, the same candidate gets its complete report.
+            ample = manifest(tmp, 'equal.json', [('only', shift)], outer)
+            result = judge.candidates(ample, budget_work=outer, witness_mode='repair', witnesses=LARGE_K)
+            self.assertTrue(detail(result['candidates'][0]['result'])['repair']['completed'])
+
+
 class RepairPremiseTests(unittest.TestCase):
     """The exception count is a count of failing inputs. A shift the judge finds needs more, stated here."""
 
@@ -658,6 +691,136 @@ class RepairPremiseTests(unittest.TestCase):
             report = detail(repair(stuck))['repair']
             self.assertEqual(report['inputs']['exceptions'], 2)
             self.assertEqual([e['passes_with'] for e in report['exceptions']['listed']], [[], []])
+
+
+# The shared JSON string admission bound (zal_notation/core.py refuses longer strings by name).
+STRING_LIMIT = 16000
+
+
+class NearBound:
+    """One input and a wrong target answer, with inert source assumptions padded towards the exchange bound.
+
+    Nothing is a tuning choice: the number of strings is the fewest that can reach the exchange bound at the string
+    limit, and the padding is derived from the measured size of first mode's own result.
+    """
+    def __init__(self, root, listed):
+        self.root, self.listed = Path(root), listed
+        self.run = judge.candidates if listed else judge.check_path
+        self.schema = 'zal/shift-candidates/1' if listed else judge.PROFILE
+        self.chunks = (MAX_BYTES + STRING_LIMIT - 1) // STRING_LIMIT
+        self.target = card(self.root / 'target.json', table_problem([[1]], 2))
+        empty = self.first_bytes(0)
+        self.per_character = self.first_bytes(1) - empty
+        self.empty = empty
+
+    def materialize(self, padding):
+        source = table_problem([[0]], 2)
+        source['assumptions'] = ['a' * min(STRING_LIMIT, max(0, padding - i * STRING_LIMIT)) for i in range(self.chunks)]
+        document = {'schema': judge.PROFILE, 'source': card(self.root / 'source.json', source), 'target': self.target,
+                    'encoder': expr(['const', 0]), 'decoder': {'interface': "g: Y' -> Y", 'program': expr(['var', 'z'])},
+                    'strength': 'exact', 'required': ['nonvacuity'],
+                    'semantic_bound': {'steps': 1, 'reason': 'the encoder constant and the decoder variable are one term each'}}
+        shift = self.root / 'shift.json'
+        shift.write_text(json.dumps(document))
+        return manifest(self.root, 'scope.json', [('only', shift)], BUDGET) if self.listed else shift
+
+    def first_bytes(self, padding):
+        return len(json.dumps(self.run(self.materialize(padding), budget_work=BUDGET), ensure_ascii=False,
+                              sort_keys=True, separators=(',', ':')).encode())
+
+    def padding_for(self, room):
+        """The padding at which first mode's result is `room` bytes below the exchange bound, or as near above as the step allows."""
+        return (MAX_BYTES - room - self.empty) // self.per_character
+
+
+MODES = ((('witness_mode', 'repair'), ('witnesses', 1)), (('witness_mode', 'first-k-last'), ('witnesses', 1)))
+
+
+def cli_options(options):
+    return ('--witness-mode', dict(options)['witness_mode'], '--witnesses', str(dict(options)['witnesses']))
+
+
+class ExchangeFallbackTests(unittest.TestCase):
+    """Whenever first mode's result can be exchanged, the caller of an opt-in mode gets a result with the same status.
+
+    The rule under test: return the richest result that can be exchanged (the feedback; for repair, else its named
+    notice); if none can, return first mode's own result, byte for byte.
+    """
+
+    def check_same_as_first(self, control, path, options):
+        first = control.run(path, budget_work=BUDGET)
+        self.assertTrue(shift_repair.fits(first))
+        result = control.run(path, budget_work=BUDGET, **dict(options))
+        self.assertEqual(result['status'], first['status'])
+        self.assertTrue(shift_repair.fits(result))
+        self.assertEqual(canonical(result), canonical(first))
+        # The caller's side: same exit, same files.
+        code_first, out_first = capture_cli(path, control.schema)
+        code, out = capture_cli(path, control.schema, cli_options(options))
+        self.assertEqual(code, code_first)
+        self.assertEqual(code, 1)
+        self.assertEqual(out['result.json'], out_first['result.json'])
+        self.assertEqual(out['evidence.json'], out_first['evidence.json'])
+        return first
+
+    def test_a_card_at_the_exchange_bound_gets_first_modes_own_result(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            control = NearBound(tmp, listed=False)
+            path = control.materialize(control.padding_for(0))
+            self.assertGreater(len(canonical(control.run(path, budget_work=BUDGET))), MAX_BYTES - control.per_character)
+            for options in MODES:
+                with self.subTest(options=options):
+                    first = self.check_same_as_first(control, path, options)
+                    self.assertEqual(first['status'], 'Refuted')
+            # What comes back is first-mode evidence: it replays as first mode and names the mode otherwise.
+            document = read_json(path)
+            evidence = judge.check_path(path, budget_work=BUDGET, witness_mode='repair', witnesses=1)['evidence_card']
+            self.assertEqual(judge.replay(document, evidence, base=path.parent, budget_work=BUDGET)['status'], 'Refuted')
+            with self.assertRaisesRegex(ValueError, 'witness-mode mismatch'):
+                judge.replay(document, evidence, base=path.parent, budget_work=BUDGET, witness_mode='repair', witnesses=1)
+
+    def test_a_candidate_list_at_the_exchange_bound_gets_first_modes_own_result(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            control = NearBound(tmp, listed=True)
+            path = control.materialize(control.padding_for(0))
+            self.assertGreater(len(canonical(control.run(path, budget_work=BUDGET))), MAX_BYTES - control.per_character)
+            for options in MODES:
+                with self.subTest(options=options):
+                    first = self.check_same_as_first(control, path, options)
+                    self.assertEqual(first['candidates'][0]['result']['status'], 'Refuted')
+
+    def test_the_three_outcomes_come_in_order_as_room_shrinks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            control = NearBound(tmp, listed=False)
+            path = control.materialize(0)
+            first = control.run(path, budget_work=BUDGET)
+            full = control.run(path, budget_work=BUDGET, witness_mode='repair', witnesses=1)
+            self.assertTrue(detail(full)['repair']['completed'])
+            notice = deepcopy(full)
+            shift_repair.withhold(detail(notice), shift_repair.OVERSIZE)
+            # How many bytes the report, and its notice, add to first mode's result on this control.
+            needs_full = len(canonical(full)) - len(canonical(first))
+            needs_notice = len(canonical(notice)) - len(canonical(first))
+            self.assertGreater(needs_full, needs_notice)
+            self.assertGreater(needs_notice, 0)                    # with one input the dropped rows are smaller than the added fields
+            cases = ((needs_full, 'report'), ((needs_full + needs_notice) // 2, 'notice'), (0, 'first'))
+            for room, expected in cases:
+                with self.subTest(room=room):
+                    path = control.materialize(control.padding_for(room))
+                    first = control.run(path, budget_work=BUDGET)
+                    result = control.run(path, budget_work=BUDGET, witness_mode='repair', witnesses=1)
+                    self.assertTrue(shift_repair.fits(first))
+                    self.assertTrue(shift_repair.fits(result))
+                    self.assertEqual(result['status'], first['status'])
+                    self.assertEqual(result['failures'], first['failures'])
+                    if expected == 'first':
+                        self.assertEqual(canonical(result), canonical(first))
+                    else:
+                        self.assertEqual(detail(result)['coverage']['work'], detail(first)['coverage']['work'])
+                        self.assertEqual(detail(result)['repair']['completed'], expected == 'report')
+                        if expected == 'notice':
+                            self.assertEqual(detail(result)['repair']['reason'], 'report-exceeds-exchange-bound')
+                            self.assertGreater(detail(result)['coverage']['witness_work'], 0)
 
 
 if __name__ == '__main__':
