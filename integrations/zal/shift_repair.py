@@ -33,7 +33,6 @@ status whenever first mode's result can be exchanged at all.
 import json
 
 import finite_program as program
-from finite_evidence import exchange_text
 from shift_witness import FAILURE_OBLIGATIONS
 from zal_notation.core import MAX_BYTES, canonical
 
@@ -209,12 +208,31 @@ class Repair:
 
 OVERSIZE = 'report-exceeds-exchange-bound'
 LIST_OVERSIZE = 'list-exceeds-exchange-bound'
+# The framing of each file the shift-check CLI emits: the canonical body, then one newline, so that the file is a text
+# file whose last line is terminated (POSIX), as finite_evidence.write_json frames its files too. The exchange
+# allowance MAX_BYTES bounds the whole emitted file, this framing included, because the bounded reader
+# (finite_evidence.read_bytes and read_json, and so replay) bounds whole files. It is named here and not in
+# finite_evidence.py because that file's bytes are part of the table generator's identity, which every first-mode
+# evidence card carries: changing them would change every default output byte.
+FRAMING = '\n'
+
+
+def exchange_text(value):
+    """The text of the file that exchanges `value`: its canonical body and FRAMING, or a named refusal.
+
+    One size contract for output and input: the emitted file is at most MAX_BYTES bytes, which is exactly what the
+    bounded reader accepts. A canonical body of MAX_BYTES bytes is refused, since its file would be one byte over.
+    """
+    data = canonical(value) + FRAMING
+    if len(data.encode('utf-8')) > MAX_BYTES:
+        raise ValueError('framed JSON exceeds exchange byte allowance')
+    return data
 
 
 def fits(value):
     """Whether a value can be exchanged: its emitted file, the canonical body and the framing, is within the exchange
-    allowance (finite_evidence.exchange_text, the check the CLI makes before writing). The shared canonical form also
-    refuses what is too deep."""
+    allowance (exchange_text, the check the CLI makes before writing). The shared canonical form also refuses what is
+    too deep."""
     try:
         exchange_text(value)
     except ValueError:

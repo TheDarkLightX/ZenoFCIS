@@ -69,11 +69,11 @@ cap. `entries` and `canonical_bytes` measure the selected witness list.
 
 **Size and framing contract (output and input alike).** Each file the CLI
 emits (`result.json`, `evidence.json`) is the canonical JSON body followed by
-one newline, `finite_evidence.FRAMING`. The allowance bounds the whole emitted
+one newline, `shift_repair.FRAMING`. The allowance bounds the whole emitted
 file, framing included: at most 2,000,000 bytes, so a body of at most 1,999,999
 bytes. That is exactly what the bounded reader accepts
 (`finite_evidence.read_bytes` and `read_json`, and so `--replay`). The CLI
-checks each file framed before writing it (`finite_evidence.exchange_text`);
+checks each file framed before writing it (`shift_repair.exchange_text`);
 a result whose file would be larger is refused by name, never emitted and
 never shortened by silently truncating K or its count. `canonical_bytes`
 fields measure bodies, without the framing. Until fix round 3 the check was on

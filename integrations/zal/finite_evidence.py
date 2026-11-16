@@ -6,24 +6,6 @@ from pathlib import Path
 from zal_notation.core import MAX_BYTES, canonical, digest, loads, need
 
 
-# The framing of every JSON file these tools emit: the canonical body, then one newline, so that the file is a text
-# file whose last line is terminated (POSIX). The exchange allowance MAX_BYTES bounds the whole emitted file, this
-# framing included, because the bounded reader below bounds whole files (and `loads` the whole text it is given).
-FRAMING = '\n'
-
-
-def exchange_text(value):
-    """The text of the file that exchanges `value`: its canonical body and FRAMING, or a named refusal.
-
-    One size contract for output and input: the emitted file is at most MAX_BYTES bytes, which is exactly what
-    `read_bytes` and `read_json` accept. A canonical body of MAX_BYTES bytes is refused here, since its file
-    would be one byte over.
-    """
-    data = canonical(value) + FRAMING
-    need(len(data.encode('utf-8')) <= MAX_BYTES, 'framed JSON exceeds exchange byte allowance')
-    return data
-
-
 def read_bytes(path, maximum=MAX_BYTES):
     path = Path(path)
     need(path.is_file() and not any(p.is_symlink() for p in (path, *path.parents)),
@@ -44,7 +26,7 @@ def sha(data):
 
 def write_json(path, value):
     # Exclusive creation preserves existing evidence and source statements.
-    data = canonical(value) + FRAMING
+    data = canonical(value) + '\n'
     with Path(path).open('x', encoding='utf-8') as stream:
         stream.write(data)
 

@@ -13,7 +13,7 @@ import problem_card
 import table_export
 import shift_repair
 import shift_witness
-from finite_evidence import card, exchange_text, read_bytes, read_json, sha
+from finite_evidence import card, read_bytes, read_json, sha
 from workflow import checker_identity
 from zal_notation.core import MAX_BYTES, canonical, digest, keys, loads, name, need
 
@@ -565,9 +565,9 @@ def main(options):
                                  candidate_scope=options.candidates is not None, **kwargs)
         else:
             result = (check_path(options.card, **kwargs) if options.card else candidates(options.candidates, **kwargs))
-        # Each file is checked framed, as the bounded reader will read it (finite_evidence.exchange_text).
-        write_new({'result.json': exchange_text(result),
-                   'evidence.json': exchange_text(result['evidence_card'])}, options.out, exact_utf8=True)
+        # Each file is checked framed, as the bounded reader will read it (shift_repair.exchange_text).
+        write_new({'result.json': shift_repair.exchange_text(result),
+                   'evidence.json': shift_repair.exchange_text(result['evidence_card'])}, options.out, exact_utf8=True)
         print(json.dumps(result))
         return {'Found': 0, 'Refuted': 1, 'Unknown': 2}[result['status']]
     except (ValueError, OSError, KeyError, TypeError) as error:
