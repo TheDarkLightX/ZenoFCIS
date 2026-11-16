@@ -415,7 +415,10 @@ class CompactTransportTests(CertificateTests):
         text = path.read_text()
         self.assertEqual(text.count('"schema":"zal/shift-reason-context/1"'), 1)
         self.assertEqual(len(self.store.view(path, budget_work=BUDGET)['records']), len(rows))
-        with patch.object(self.checker, 'new_validator', return_value=lambda row: (_ for _ in ()).throw(ValueError('rechecked'))):
+        def refused(row):
+            raise ValueError('rechecked')
+        refused.many = refused
+        with patch.object(self.checker, 'new_validator', return_value=refused):
             with self.assertRaisesRegex(ValueError, 'rechecked'):
                 self.store.view(path, budget_work=BUDGET)
 
@@ -519,3 +522,60 @@ class AdmissionAtomicityTests(CertificateTests):
             with self.assertRaisesRegex(ValueError, 'full-record-serialization-refused'):
                 self.store.admit(path, row, budget_work=BUDGET)
         self.assertFalse(path.exists())
+
+class BatchValidatorTests(CertificateTests):
+    def test_batch_prepares_semantics_once_but_rechecks_each_certificate(self):
+        import shift_reason_spec
+        proposed = records(self.result)
+        validator = self.checker.new_validator(budget_work=BUDGET)
+        with patch.object(shift_reason_spec, 'context', wraps=shift_reason_spec.context) as prepare:
+            self.assertEqual(validator.many(proposed), proposed)
+            self.assertEqual(prepare.call_count, 1)
+        forged = deepcopy(proposed)
+        row = next(r for r in forged if r['kind'] == 'K2')
+        member = row['certificate']['members'][0]
+        row['certificate']['members'] = [member]
+        row['certificate']['without_each'] = [{'input': member['input'], 'options': [[0], [1], [2], []]}]
+        reseal(row)
+        with self.assertRaisesRegex(ValueError, 'K2-nonempty-intersection'):
+            validator.many(forged)
+
+    def test_batch_refuses_source_drift_before_releasing_checked_records(self):
+        proposed = records(self.result)
+        validator = self.checker.new_validator(budget_work=BUDGET)
+        original = judge.identity
+        calls = []
+        def changing(*, witness_mode='first'):
+            result = original(witness_mode=witness_mode)
+            calls.append(result)
+            if len(calls) > 1:
+                raise ValueError('source-drift-control')
+            return result
+        with patch.object(judge, 'identity', side_effect=changing):
+            with self.assertRaisesRegex(ValueError, 'source-drift-control'):
+                validator.many(proposed)
+
+
+class FiniteCoordinateTests(unittest.TestCase):
+    def test_boolean_and_negative_coordinates_use_declared_domain_intervals(self):
+        from finite_evidence import sha
+        from shift_reason_spec import expand_report
+        from shift_reason_check import validate
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            document = coordinate_control(root)
+            source = read_json(root / 'source.json')
+            source['types']['Input'] = '{u: int -1..=1, v: bool}'
+            source['predicate'] = expr(['eq', ['var', 'y'], ['if',
+                ['lt', ['get', ['var', 'x'], ['const', 'u']], ['const', 1]], ['const', 1], ['const', 0]]])
+            source['semantic_bound']['steps'] = expression_nodes(source['predicate']['expression'])
+            raw = canonical(source).encode()
+            (root / 'source.json').write_bytes(raw); document['source']['sha256'] = sha(raw)
+            result = report(document)
+            rows = [r for r in expand_report(result['evidence_card']['evidence']['reason_report']) if r['kind'] == 'K4']
+            self.assertTrue(rows)
+            cert = rows[0]['certificate']
+            self.assertEqual(cert['coordinate_values'], [[-1, 0, 1], [False, True]])
+            self.assertEqual(cert['box'], [[-1, 0], [False, True]])
+            self.assertEqual(cert['size'], 4)
+            self.assertEqual(validate(rows[0], budget_work=BUDGET), rows[0])
