@@ -16,7 +16,7 @@ from unittest.mock import patch
 import shift_check as judge
 import shift_repair
 import shift_witness
-from finite_evidence import read_json, sha
+from finite_evidence import read_bytes, read_json, sha
 from test_shift_check import BUDGET, FIXTURES, expr, problem
 from test_shift_witness import capture_cli, shipped_shifts
 from zal_notation.core import MAX_BYTES, canonical
@@ -732,7 +732,9 @@ class NearBound:
     """One input and a wrong target answer, with inert source assumptions padded towards the exchange bound.
 
     Nothing is a tuning choice: the number of strings is the fewest that can reach the exchange bound at the string
-    limit, and the padding is derived from the measured size of first mode's own result.
+    limit, and the padding is derived from the measured size of first mode's own result. Sizes are those of the file
+    the CLI emits: the canonical body plus the framing, measured once from the CLI's own output (fix round 3, T2:
+    the bounded reader bounds whole files, so the file is what has to fit).
     """
     def __init__(self, root, listed, inputs=1):
         self.root, self.listed, self.inputs = Path(root), listed, inputs
@@ -740,28 +742,53 @@ class NearBound:
         self.schema = 'zal/shift-candidates/1' if listed else judge.PROFILE
         self.chunks = (MAX_BYTES + STRING_LIMIT - 1) // STRING_LIMIT
         self.target = card(self.root / 'target.json', table_problem([[1]], 2))
-        empty = self.first_bytes(0)
-        self.per_character = self.first_bytes(1) - empty
-        self.empty = empty
+        path = self.materialize(0)
+        _, emitted = capture_cli(path, self.schema)
+        self.framing = len(emitted['result.json']) - len(canonical(self.run(path, budget_work=BUDGET)).encode())
+        self.lines = {}
+        self.empty, self.per_character = self.line(())
+
+    def file_bytes(self, value):
+        """Bytes of the file the CLI emits for this value: its canonical body and the measured framing."""
+        return len(canonical(value).encode()) + self.framing
+
+    def line(self, options):
+        """Emitted size with no padding, per padding character, and for a one-character-longer candidate name, of
+        the result this mode returns while it fits. A list echoes the source twice (two bytes per character); the
+        name's step is then what reaches the other parity."""
+        if options not in self.lines:
+            empty = self.first_bytes(0, **dict(options))
+            self.lines[options] = (empty, self.first_bytes(1, **dict(options)) - empty,
+                                   self.first_bytes((0, True), **dict(options)) - empty)
+        return self.lines[options][:2]
 
     def materialize(self, padding):
+        """`padding` is a count of assumption characters, or a pair (count, longer candidate name) from padding_for."""
+        characters, longer = padding if type(padding) is tuple else (padding, False)
         source = table_problem([[0]] * self.inputs, 2)
-        source['assumptions'] = ['a' * min(STRING_LIMIT, max(0, padding - i * STRING_LIMIT)) for i in range(self.chunks)]
+        source['assumptions'] = ['a' * min(STRING_LIMIT, max(0, characters - i * STRING_LIMIT)) for i in range(self.chunks)]
         document = {'schema': judge.PROFILE, 'source': card(self.root / 'source.json', source), 'target': self.target,
                     'encoder': expr(['const', 0]), 'decoder': {'interface': "g: Y' -> Y", 'program': expr(['var', 'z'])},
                     'strength': 'exact', 'required': ['nonvacuity'],
                     'semantic_bound': {'steps': 1, 'reason': 'the encoder constant and the decoder variable are one term each'}}
         shift = self.root / 'shift.json'
         shift.write_text(json.dumps(document))
-        return manifest(self.root, 'scope.json', [('only', shift)], BUDGET) if self.listed else shift
+        name = 'only' + ('0' if longer else '')
+        return manifest(self.root, 'scope.json', [(name, shift)], BUDGET) if self.listed else shift
 
-    def first_bytes(self, padding):
-        return len(json.dumps(self.run(self.materialize(padding), budget_work=BUDGET), ensure_ascii=False,
-                              sort_keys=True, separators=(',', ':')).encode())
+    def first_bytes(self, padding, **options):
+        return len(json.dumps(self.run(self.materialize(padding), budget_work=BUDGET, **options), ensure_ascii=False,
+                              sort_keys=True, separators=(',', ':')).encode()) + self.framing
 
-    def padding_for(self, room):
-        """The padding at which first mode's result is `room` bytes below the exchange bound, or as near above as the step allows."""
-        return (MAX_BYTES - room - self.empty) // self.per_character
+    def padding_for(self, room, options=()):
+        """The padding at which the emitted file of this mode's own result (first mode's unless `options` name
+        another) is `room` bytes below the exchange bound, or as near below as the steps allow."""
+        self.line(tuple(options))
+        empty, step, name_step = self.lines[tuple(options)]
+        gap = MAX_BYTES - room - empty
+        if self.listed and gap % step and (gap - name_step) % step == 0:
+            return (gap - name_step) // step, True
+        return gap // step
 
 
 MODES = ((('witness_mode', 'repair'), ('witnesses', 1)), (('witness_mode', 'first-k-last'), ('witnesses', 1)))
@@ -798,7 +825,7 @@ class ExchangeFallbackTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             control = NearBound(tmp, listed=False)
             path = control.materialize(control.padding_for(0))
-            self.assertGreater(len(canonical(control.run(path, budget_work=BUDGET))), MAX_BYTES - control.per_character)
+            self.assertGreater(control.file_bytes(control.run(path, budget_work=BUDGET)), MAX_BYTES - control.per_character)
             for options in MODES:
                 with self.subTest(options=options):
                     first = self.check_same_as_first(control, path, options)
@@ -850,7 +877,7 @@ class ExchangeFallbackTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             control = NearBound(tmp, listed=True)
             path = control.materialize(control.padding_for(0))
-            self.assertGreater(len(canonical(control.run(path, budget_work=BUDGET))), MAX_BYTES - control.per_character)
+            self.assertGreater(control.file_bytes(control.run(path, budget_work=BUDGET)), MAX_BYTES - control.per_character)
             for options in MODES:
                 with self.subTest(options=options):
                     first = self.check_same_as_first(control, path, options)
@@ -888,6 +915,180 @@ class ExchangeFallbackTests(unittest.TestCase):
                         if expected == 'notice':
                             self.assertEqual(detail(result)['repair']['reason'], 'report-exceeds-exchange-bound')
                             self.assertGreater(detail(result)['coverage']['witness_work'], 0)
+
+
+# Fix round 3 (Astra's third review: T1, T2, T3).
+
+# Every witness mode with the options it requires: K = 1, the least positive K, and any integer seed for random mode
+# (the property under test does not depend on which witness is drawn).
+RANDOM_SEED = 0
+ALL_MODES = ((), ('--witness-mode', 'random', '--witness-seed', str(RANDOM_SEED)),
+             ('--witness-mode', 'first-k', '--witnesses', '1'), ('--witness-mode', 'first-k-last', '--witnesses', '1'),
+             ('--witness-mode', 'repair', '--witnesses', '1'))
+FALLBACK_MODES = {cli_options(options) for options in MODES}
+DOCUMENTATION = Path(__file__).resolve().parent / 'SHIFT_WITNESSES.md'
+
+
+def own_detail(result, listed):
+    """The evidence detail that carries a mode's feedback: the card's, or the one listed candidate's."""
+    return detail(result['candidates'][0]['result'] if listed else result)
+
+
+class ArtifactFramingTests(unittest.TestCase):
+    """T2: what the CLI emits, the tool's own bounded reader accepts, at the exact limit and one byte over.
+
+    One framing and size contract for output and input: the exchange allowance bounds the emitted file, its framing
+    included, which is what `finite_evidence.read_bytes` and `read_json` (and so replay) bound.
+    """
+
+    def read_back(self, control, path, extra):
+        """Run the CLI. Every file it emits must pass the bounded reader; a refusal is named and emits nothing."""
+        code, out = capture_cli(path, control.schema, extra)
+        if code == 2:
+            self.assertNotIn('result.json', out)
+            self.assertEqual(json.loads(out['stderr'])['status'], 'refused')
+            return code, None
+        documents = {}
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ('result.json', 'evidence.json'):
+                emitted = Path(tmp) / name
+                emitted.write_bytes(out[name])
+                try:
+                    self.assertEqual(read_bytes(emitted), out[name])
+                    documents[name] = read_json(emitted)
+                except ValueError as refusal:
+                    self.fail(f'{name} of {len(out[name])} bytes is refused by the bounded reader: {refusal}')
+            if extra == ():
+                # Replay reads the emitted evidence through the same bounded reader.
+                replayed = judge.replay_path(path, Path(tmp) / 'evidence.json', budget_work=BUDGET,
+                                             candidate_scope=control.listed)
+                self.assertEqual(replayed['status'], documents['result.json']['status'])
+        self.assertEqual(documents['evidence.json'], documents['result.json']['evidence_card'])
+        return code, documents
+
+    def test_every_emitted_file_reads_back_at_the_allowance_and_one_byte_over(self):
+        for listed in (False, True):
+            with tempfile.TemporaryDirectory() as tmp:
+                control = NearBound(tmp, listed)
+                for room in (0, -1):
+                    path = control.materialize(control.padding_for(room))
+                    first = control.run(path, budget_work=BUDGET)
+                    # Exactly at the allowance, then the adjacent byte: the padding step is one byte.
+                    self.assertEqual(control.file_bytes(first), MAX_BYTES - room)
+                    for extra in ALL_MODES:
+                        with self.subTest(listed=listed, room=room, mode=extra):
+                            code, documents = self.read_back(control, path, extra)
+                            if room == 0 and (extra == () or extra in FALLBACK_MODES):
+                                self.assertEqual(code, 1)
+                            if room == -1 and extra == ():
+                                self.assertEqual(code, 2)          # first mode refuses the file it cannot emit
+                            if documents is not None:
+                                self.assertEqual(documents['result.json']['status'], first['status'])
+
+    def test_the_exchange_rule_decides_on_the_emitted_file_at_the_modes_own_allowance(self):
+        # Padding puts each opt-in mode's own result, as a file, exactly at the allowance and then one byte over.
+        # At the allowance the mode's own feedback comes back; one byte over the rule falls back (the notice, or
+        # first mode's own result) and that file reads back too.
+        for listed in (False, True):
+            for options in MODES:
+                with tempfile.TemporaryDirectory() as tmp:
+                    control = NearBound(tmp, listed)
+                    for room in (0, -1):
+                        with self.subTest(listed=listed, options=options, room=room):
+                            path = control.materialize(control.padding_for(room, options))
+                            first = control.run(path, budget_work=BUDGET)
+                            result = control.run(path, budget_work=BUDGET, **dict(options))
+                            mine = own_detail(result, listed)
+                            if dict(options)['witness_mode'] == 'repair':
+                                self.assertEqual(mine['repair']['completed'], room == 0)
+                            else:
+                                self.assertEqual('last_witnesses' in mine, room == 0)
+                            if room == 0:
+                                self.assertEqual(control.file_bytes(result), MAX_BYTES)
+                            code, documents = self.read_back(control, path, cli_options(options))
+                            self.assertEqual(code, 1)
+                            self.assertEqual(documents['result.json']['status'], first['status'])
+                            self.assertEqual(documents['result.json'], json.loads(canonical(result)))
+
+
+class OneWayGuaranteeTests(unittest.TestCase):
+    """T3: an exchangeable first result ensures a same-status result in repair and first-k-last; a first-mode
+    refusal does not imply theirs."""
+
+    def test_the_guarantee_is_one_way(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # The concise results drop first mode's per-input diagnostic rows and add a fixed set of fields, so they
+            # are the smaller ones from some input count on: the least power of two within the profile's case
+            # allowance at which both are smaller, measured.
+            inputs = 1
+            while True:
+                inputs *= 2
+                self.assertLessEqual(inputs, MAX_CASES)
+                folder = Path(tmp) / str(inputs)
+                folder.mkdir()
+                control = NearBound(folder, listed=False, inputs=inputs)
+                if all(control.line(tuple(options))[0] < control.empty for options in MODES):
+                    break
+            # Forward: first mode's file exactly at the allowance; every mode gives first mode's status.
+            path = control.materialize(control.padding_for(0))
+            code_first, _ = capture_cli(path, control.schema)
+            self.assertEqual(code_first, 1)
+            for options in MODES:
+                code, out = capture_cli(path, control.schema, cli_options(options))
+                self.assertEqual(code, 1)
+            # Not the converse: first mode's canonical body one byte over the allowance, so first mode refuses under
+            # the framing contract before and after fix round 3; the concise results still come back.
+            path = control.materialize(control.padding_for(-1 - control.framing))
+            code_first, out_first = capture_cli(path, control.schema)
+            self.assertEqual(code_first, 2)
+            self.assertEqual(json.loads(out_first['stderr'])['status'], 'refused')
+            for options in MODES:
+                with self.subTest(options=options):
+                    code, out = capture_cli(path, control.schema, cli_options(options))
+                    self.assertEqual(code, 1)
+                    self.assertEqual(json.loads(out['result.json'])['status'], 'Refuted')
+                    self.assertLessEqual(len(out['result.json']), MAX_BYTES)
+
+    def test_the_documentation_states_the_one_way_form_and_not_its_converse(self):
+        text = ' '.join(DOCUMENTATION.read_text().split())
+        self.assertFalse('the invocation is refused in every mode' in text, 'the converse is still documented')
+        self.assertTrue('A first-mode refusal does not imply a refusal in this mode' in text,
+                        'the one-way form is not documented')
+
+
+class RepairDiagnosticTests(unittest.TestCase):
+    """T1: the ME1 diagnostics are defined once, each with its whole predicate, population and merging condition."""
+
+    def test_a_partially_placed_report_separates_each_diagnostic_from_its_fully_placed_restriction(self):
+        import repair_diagnostics as diagnostics     # imported here so that only this test fails while it is absent
+        with tempfile.TemporaryDirectory() as tmp:
+            # The partially placed control: input 11 is sent outside the target domain, the rest keep x mod 4.
+            encoder = ['if', ['eq', ['var', 'x'], ['const', 11]], ['const', CONTROL_FIBRES],
+                       ['mod', ['var', 'x'], ['const', CONTROL_FIBRES]]]
+            result = repair(control(tmp, encoder=encoder))
+            report, inputs = detail(result)['repair'], detail(result)['coverage']['source_inputs']
+            self.assertTrue(report['completed'])
+            self.assertEqual((report['inputs']['unencodable'], report['inputs']['exceptions'],
+                              report['inputs']['single_fibre_exceptions'], report['fibres']['total'], inputs),
+                             (1, 3, 6, CONTROL_FIBRES, len(CONTROL_TRUTH)))
+            # Eleven placed inputs in four fibres: merging among placed inputs.
+            self.assertTrue(diagnostics.merges(report, inputs))
+            self.assertFalse(diagnostics.fully_placed(report))
+            self.assertEqual({key: d.holds(report, inputs) for key, d in diagnostics.DIAGNOSTICS.items()},
+                             {'A': False, 'B': True, 'C': True, 'B-fully-placed': False, 'C-fully-placed': False})
+            # The restriction is in the words of exactly the restricted diagnostics, in label and predicate.
+            for key, d in diagnostics.DIAGNOSTICS.items():
+                restricted = key.endswith('-fully-placed')
+                self.assertEqual(diagnostics.FULLY_PLACED_WORDS in d.label, restricted, key)
+                self.assertEqual(diagnostics.FULLY_PLACED_PREDICATE in d.predicate, restricted, key)
+            # The same control with every input placed is in both, so the restriction is the only difference.
+            folder = Path(tmp) / 'placed'
+            folder.mkdir()
+            placed = detail(repair(control(folder)))
+            self.assertTrue(diagnostics.fully_placed(placed['repair']))
+            values = {key: d.holds(placed['repair'], inputs) for key, d in diagnostics.DIAGNOSTICS.items()}
+            self.assertEqual(values['B'], values['B-fully-placed'])
+            self.assertEqual(values['C'], values['C-fully-placed'])
 
 
 if __name__ == '__main__':
