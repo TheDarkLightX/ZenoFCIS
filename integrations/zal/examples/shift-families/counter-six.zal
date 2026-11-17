@@ -1,0 +1,11 @@
+zal 2;
+finite state machine counter;
+states ready;
+events bump;
+context none;
+var count in 0..=6 initially 0;
+initial ready;
+step atomic; frame control_and_variables;
+default reject full unchanged;
+rule bump_count: ready + bump [count < 6] -> accept ready, count += 1;
+invariant bounded: count <= 6;

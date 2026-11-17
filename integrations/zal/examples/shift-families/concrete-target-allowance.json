@@ -1,0 +1,6 @@
+{
+  "budget_work": 261,
+  "machine_row_allowance": 7,
+  "reason": "Largest listed C=6 has C+1=7 declared rows. Each endpoint costs at most 1+N scan+2N configuration/invariant checks+2N reachable vertices/edges+2N answer/predicate charges. Judge rows add N*(1+encoder_nodes+decoder_nodes). Found repair reporting needs zero work.",
+  "decoder_nodes": 21
+}

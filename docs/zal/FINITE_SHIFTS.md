@@ -184,13 +184,73 @@ An encoder has variable `x`; a decoder has `z` and, only for the declared
 return an actual Boolean. Boolean and integer values are distinct.
 
 Operations are `const`, `var`, `get`, `record`, `list`, `let`, `if`, `not`,
-`eq`, `ne`, `lt`, `le`, `add`, `sub`, `mul`, `div`, `mod`, `and`, `or`,
+`eq`, `ne`, `lt`, `le`, `gt`, `ge`, `add`, `sub`, `mul`, `div`, `mod`, `and`, `or`,
 `range`, `all`, `any`, and `sum`. `range(a,b)` excludes b. Division is floor
 division; remainder follows that division. Arithmetic is signed i128 and faults
 on overflow or division by zero. Conditionals evaluate only the selected branch;
 binary Boolean operations and quantifiers evaluate all their operands. A step
 visits a term. Graph operators additionally charge their explicit pair scans and
 search states; this is an abstract execution model, not a runtime estimate.
+
+### Expression argument shapes
+
+Every child named `term`, `object`, `key`, `value`, `body`, `a` or `b` below is
+another tagged expression array. A field name in a `record` is literal syntax;
+a field name passed to `get` is an expression, usually `["const", "field"]`.
+
+| Operation | JSON expression | Meaning |
+|---|---|---|
+| constant | `["const", value]` | Literal JSON data; nested strings are never variable references. |
+| variable | `["var", "name"]` | Read a declared input or bound name. |
+| field/index | `["get", object, key]` | Object field by string key, or list element by integer index. |
+| record | `["record", {"field": term, "other": term}]` | Evaluate each field expression into an object. |
+| list | `["list", term, term]` | Evaluate its zero or more item expressions. |
+| binding | `["let", "name", value, body]` | Bind the evaluated value in the body; input names cannot be shadowed. |
+| conditional | `["if", condition, then_term, else_term]` | Evaluate one branch after a Boolean condition. |
+| negation | `["not", term]` | Boolean negation. |
+| comparisons | `["eq", a, b]`, `["ne", a, b]`, `["lt", a, b]`, `["le", a, b]`, `["gt", a, b]`, `["ge", a, b]` | Structural typed equality, or integer ordering. |
+| arithmetic | `["add", a, b]`, `["sub", a, b]`, `["mul", a, b]`, `["div", a, b]`, `["mod", a, b]` | Signed i128 arithmetic. |
+| conjunction/disjunction | `["and", term, term]`, `["or", term, term]` | Zero or more Boolean terms; eager evaluation. |
+| range | `["range", a, b]` | Integer list from a inclusive to b exclusive. |
+| quantified list | `["all", "name", list_term, body]`, `["any", "name", list_term, body]`, `["sum", "name", list_term, body]` | Bind each list element in the body; Boolean all/any or integer sum, with every body evaluated. |
+| graph tests | `["trail-exists", mask, vertices]`, `["even-or-two-odd", mask, vertices]`, `["edge-connected", mask, vertices]` | Both arguments are integer expressions. |
+| family parameter | `["param", "C"]` | Family preparation substitutes an integer constant; absent from concrete programs. |
+
+For example, reading a stored balance uses
+`["get", ["get", ["var", "x"], ["const", "variables"]], ["const", "balance"]]`.
+`["get", ["var", "x"], "variables"]` refuses because the key is not a tagged
+expression. A record is `["record", {"balance": ["const", 0]}]`; an inert object
+literal is `["const", {"balance": 0}]`.
+
+### Finite state machine input and answer records
+
+A profile-2 or profile-3 endpoint input `x` has this shape (names and values come
+from the declared model):
+
+```json
+{"state":"ready","variables":{"count":0},"event":"bump","context":{"authorized":true,"amount":1}}
+```
+
+`state` is the control label. `variables` holds every stored integer variable.
+`event` is one declared event. `context` holds every fresh Boolean observation
+and bounded integer input. Empty maps remain `{}`. Profile 1 has the same
+`state`, `event` and `context` fields and omits `variables`.
+
+An answer `y` (and the target answer `z` supplied to the decoder) is a decision:
+
+```json
+{"class":"Accept","state":"ready","variables":{"count":1},"reason":null}
+```
+
+A rejection has `"class":"Reject"`, its declared reason string, and the
+unchanged state and variables. Profile 1 again omits `variables`. The interpreter's
+diagnostic `rule` is omitted from answers. A trap is an endpoint refusal within
+the admissible domain, never an answer. `accepting_output` receives both `x`
+and `y`; it must return Boolean and selects which defined decisions count as
+answers. `["const", true]` includes both Accept and Reject. The encoder must
+produce the target's entire input record. The decoder must produce a source
+answer record, including its exact field names; extra or missing fields do not
+match a source answer.
 
 The graph operators `trail-exists`, `even-or-two-odd`, and `edge-connected` take
 a bit mask and vertex count. Bits name lexicographically ordered unordered pairs;

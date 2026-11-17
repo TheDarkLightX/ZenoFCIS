@@ -61,13 +61,24 @@ class Repair:
         self.last_input[obligation] = position
         self.counts[obligation] = self.counts.get(obligation, 0) + 1
 
-    def report(self, *, rows, source, target, decoder, interface, steps, required, completed, meter):
+    def report(self, *, rows, source, target, decoder, interface, steps, required, completed, meter, status):
         """meter carries every reporting charge of this call and is never the verification meter.
 
         Its limit is the caller's own allowance: the whole of it for one card, what the list's shared reporting
         allowance still holds for a listed candidate. The bookkeeping slots are charged to it first, so the
         reporting work of a call can never exceed that limit.
         """
+        if completed and status == 'Found':
+            # The completed judge already established zero failing inputs. No
+            # alternative target answers need evaluation to attain minimum zero.
+            # This notice makes no uncomputed single-fibre comparison.
+            return {'completed': True, 'reason': 'nothing-to-repair', 'scope': SCOPE,
+                    'inputs': {'failing': 0, 'exceptions': 0, 'unencodable': 0},
+                    'target_changes': {'count': 0, 'complete': True, 'listed': []},
+                    'exceptions': {'count': 0, 'complete': True, 'listed_through': None,
+                                   'last': None, 'listed': []},
+                    'work': {'option_slots': 0, 'fibre_slots': 0, 'decodings': 0,
+                             'decoder_work': 0, 'limit': meter.limit}}
         self.slots += len(FAILURE_OBLIGATIONS)
         start = meter.used
         try:

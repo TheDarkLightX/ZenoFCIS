@@ -262,3 +262,30 @@ value files, the 15,840-row allowance, and budget 1,622,162 from
 That bound is 2+3(Nsource+Ntarget)+Nsource(1+encoder_nodes+decoder_nodes),
 using Nsource=15,840, Ntarget=2,160 and the larger decoder. These are loop-free
 expressions: expression-node count bounds visited terms under every branch.
+
+## A concrete finite state machine target
+
+[concrete-target.json](../../integrations/zal/examples/shift-families/concrete-target.json)
+shows a ZAL model in the form of a finite state machine as a fixed target.
+The source is the bounded-counter template; the target is a concrete counter
+with capacity six. Its bytes stay fixed across development {1,2} and held-out
+{5,6}. The encoder passes the input through. The decoder keeps target answers
+below the source capacity and reconstructs the source's full rejection at that
+capacity, using the original input. This is a finite one-step shift, without a
+claim that the concrete target runs a whole source execution by itself.
+
+```sh
+python3 -B integrations/zal/shift_family.py check \
+  integrations/zal/examples/shift-families/concrete-target.json \
+  --development integrations/zal/examples/shift-families/development.json \
+  --held-out integrations/zal/examples/shift-families/held-out.json \
+  --budget-work 261 --machine-row-allowance 7 --out checked-concrete-counter
+```
+
+The budget and row allowance are derived in
+[concrete-target-allowance.json](../../integrations/zal/examples/shift-families/concrete-target-allowance.json).
+A completed Found card in default repair mode now reports
+`completed: true, reason: nothing-to-repair`, with zero reporting work.
+Its already checked target attains zero exceptions. The tool does not enumerate
+alternative answers or compute a single-fibre comparison for that notice.
+Incomplete verification still cannot receive this notice.

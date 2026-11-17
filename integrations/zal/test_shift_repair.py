@@ -278,7 +278,8 @@ class RepairReportTests(unittest.TestCase):
             result = repair(control(tmp, truth=truth))
             self.assertEqual(result['status'], 'Found')
             report = detail(result)['repair']
-            self.assertEqual(report['fibres'], {'total': CONTROL_FIBRES, 'failing': 0, 'conflicting': 0, 'changed': 0})
+            self.assertEqual(report['reason'], 'nothing-to-repair')
+            self.assertNotIn('fibres', report)  # no alternative-answer matrix was computed
             self.assertEqual(report['inputs']['failing'], 0)
             self.assertEqual(report['inputs']['exceptions'], 0)
             self.assertEqual(report['target_changes'], {'count': 0, 'complete': True, 'listed': []})

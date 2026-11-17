@@ -368,11 +368,15 @@ def check(document, *, base='.', budget_work, witness_mode=None, witness_seed=No
         try:
             source, source_problem = statement(document['source'], base, work, verified['source'], cache, machine_row_allowance)
         except ValueError as error:
-            raise ValueError('source: ' + str(error)) from error
+            if document['source']['kind'] == 'zal-model':
+                raise ValueError('source: ' + str(error)) from error
+            raise
         try:
             target, target_problem = statement(document['target'], base, work, verified['target'], cache, machine_row_allowance)
         except ValueError as error:
-            raise ValueError('target: ' + str(error)) from error
+            if document['target']['kind'] == 'zal-model':
+                raise ValueError('target: ' + str(error)) from error
+            raise
         preservation_failure = target_problem.get('invariant_checks', {}).get('preservation_failure')
         need(preservation_failure is None, 'target: invariant-preservation: ' + str(preservation_failure))
         targets = {x: row for x, row in zip(target.inputs, target.answers)}
@@ -458,6 +462,7 @@ def check(document, *, base='.', budget_work, witness_mode=None, witness_seed=No
         reported_failures = list(failures.values())
         repair_report = feedback.report(rows=rows, source=source, target=target, decoder=decoder,
                                         interface=interface, steps=steps, required=required, completed=completed,
+                                        status=status,
                                         meter=_report if _report is not None else program.Work(budget_work))
     else:
         reported_failures = list(failures.values()) if feedback is None else feedback.finish(completed)

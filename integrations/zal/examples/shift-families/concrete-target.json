@@ -1,0 +1,141 @@
+{
+  "decoder": {
+    "interface": "g: D x Y' -> Y",
+    "program": {
+      "schema": "zal/finite-expression/1",
+      "expression": [
+        "if",
+        [
+          "eq",
+          [
+            "get",
+            [
+              "get",
+              [
+                "var",
+                "x"
+              ],
+              [
+                "const",
+                "variables"
+              ]
+            ],
+            [
+              "const",
+              "count"
+            ]
+          ],
+          [
+            "param",
+            "C"
+          ]
+        ],
+        [
+          "record",
+          {
+            "class": [
+              "const",
+              "Reject"
+            ],
+            "reason": [
+              "const",
+              "full"
+            ],
+            "state": [
+              "get",
+              [
+                "var",
+                "z"
+              ],
+              [
+                "const",
+                "state"
+              ]
+            ],
+            "variables": [
+              "record",
+              {
+                "count": [
+                  "get",
+                  [
+                    "get",
+                    [
+                      "var",
+                      "x"
+                    ],
+                    [
+                      "const",
+                      "variables"
+                    ]
+                  ],
+                  [
+                    "const",
+                    "count"
+                  ]
+                ]
+              }
+            ]
+          }
+        ],
+        [
+          "var",
+          "z"
+        ]
+      ]
+    }
+  },
+  "encoder": {
+    "expression": [
+      "var",
+      "x"
+    ],
+    "schema": "zal/finite-expression/1"
+  },
+  "id": "counter-concrete-target",
+  "required": [
+    "nonvacuity"
+  ],
+  "schema": "zal/shift-family-card/1",
+  "semantic_bound": {
+    "steps": 21,
+    "reason": "Loop-free decoder AST node count; an identity visits one term."
+  },
+  "source": {
+    "accepting_output": {
+      "program": {
+        "expression": [
+          "const",
+          true
+        ],
+        "schema": "zal/finite-expression/1"
+      },
+      "semantic_bound": {
+        "reason": "One Boolean constant accepts every defined decision, including rejection; this is a decision-preserving identity control.",
+        "steps": 1
+      }
+    },
+    "kind": "zal-template",
+    "path": "../templates/bounded-counter.zal",
+    "sha256": "a1b8e4d424a8d283c1ee36febe88c0137b18684b20a4048926d51be7a777b8fb"
+  },
+  "strength": "exact",
+  "target": {
+    "accepting_output": {
+      "program": {
+        "expression": [
+          "const",
+          true
+        ],
+        "schema": "zal/finite-expression/1"
+      },
+      "semantic_bound": {
+        "reason": "One Boolean constant accepts every defined decision, including rejection; this is a decision-preserving identity control.",
+        "steps": 1
+      }
+    },
+    "kind": "zal-model",
+    "path": "counter-six.zal",
+    "sha256": "fa1088bfa0447e85cb2ef94774bb2c8affa3f24968b1dbc3ebad1a8cda78c422",
+    "form": "finite-state-machine"
+  }
+}

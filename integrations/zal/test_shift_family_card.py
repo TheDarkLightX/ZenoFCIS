@@ -65,7 +65,7 @@ class FamilyCardTests(unittest.TestCase):
                 self.assertEqual((out/'target.zal').read_bytes(), expected_source)
                 expected = deepcopy(document); expected['schema'] = shift_check.PROFILE
                 for side in ('source', 'target'):
-                    expected[side].update(kind='zal-model', path=side+'.zal', sha256=sha(expected_source), syntax='symbolic')
+                    expected[side].update(kind='zal-model', form='finite-state-machine', path=side+'.zal', sha256=sha(expected_source), syntax='symbolic')
                 for program in (expected['encoder'], expected['decoder']['program']):
                     program['expression'][1][1] = ['const', c]
                 self.assertEqual((out/'card.json').read_bytes(), (canonical(expected)+'\n').encode())

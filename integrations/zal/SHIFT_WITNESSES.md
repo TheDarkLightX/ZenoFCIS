@@ -336,3 +336,12 @@ failing input in source order. The keyword interface is
 - A longer packet, a large failing set, or a target that may itself be wrong: `repair`. Its list is never longer
   than the failure list, it names the target answers to change, and its counts say how far the encoder is from
   one that could work.
+
+
+### Completed Found cards (2.8 reporting revision)
+
+A completed Found card reports `completed: true` and `reason: nothing-to-repair`
+in repair mode. It needs zero reporting work: the checked current target already
+attains zero exceptions. The notice includes empty target changes and exceptions;
+it omits uncomputed fibre totals and the single-fibre comparison. Refuted cards
+still use the complete repair procedure and its caller reporting allowance.
