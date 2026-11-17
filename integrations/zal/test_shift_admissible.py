@@ -94,6 +94,34 @@ class AdmissibleShiftTests(unittest.TestCase):
         self.assertEqual(witness['input']['variables']['count'], 1)
         self.assertEqual(witness['encoded'], witness['input'])
 
+    def test_target_invariant_preservation_must_pass_its_own_check(self):
+        card = identity(self.source())
+        bad = MODEL + 'rule escape: ready + tick [count == 1] -> accept ready, count = 2;\n'
+        path = self.source(bad, 'target.zal')
+        self.assertEqual(B.check(B.parse(bad))['obligation'], 'invariant-preservation')
+        card['target'] = identity(path)['source']
+        with self.assertRaisesRegex(ValueError, 'target: invariant-preservation.*admitted'):
+            self.check(card)
+
+    def test_reachable_successor_invariant_failure_refuses(self):
+        bad = MODEL + 'rule escape: ready + tick [count == 0] -> accept ready, count = 2;\n'
+        with self.assertRaisesRegex(ValueError, 'source: reachable-invariants.*admitted'):
+            self.check(identity(self.source(bad)))
+
+    def test_profile_one_also_uses_invariants(self):
+        text = '''zal 1;
+machine labels;
+states ready, unused;
+events tick;
+context none;
+initial ready;
+default reject idle unchanged;
+invariant admitted: state == ready;
+'''
+        result = self.check(identity(self.source(text)))
+        self.assertEqual(result['status'], 'Found')
+        self.assertEqual([r['input']['state'] for r in result['rows']], ['ready'])
+
     def test_original_withdrawal_traps_only_outside_domain_do_not_refuse(self):
         path = self.source(B.parse_template(ORIGINAL.read_text()).instantiate({'C':2}).render())
         result = self.check(identity(path))
