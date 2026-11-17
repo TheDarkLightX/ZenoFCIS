@@ -19,6 +19,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from shift_witness_qa import check_machine
+from shift_baseline_qa import map_first_core_identity
 
 ROOT = Path(__file__).resolve().parents[1]
 ZAL = ROOT / 'integrations/zal'
@@ -57,7 +58,11 @@ def baseline(directory):
     require(sha(witness.read_bytes()) == BASELINE_WITNESS_SHA256, 'baseline is not stage-1 shift_witness.py')
     selection = import_file('stage1_shift_witness', witness)
     with patch.dict(sys.modules, {'shift_witness': selection}):
-        return import_file('stage1_shift_check', source)
+        module = import_file('stage1_shift_check', source)
+    # e091bfd9 replaced zal_notation/core.py by its named-bound refactor; that broke this byte comparison, because
+    # the frozen baseline hashed the new core.py into its semantics_version. Apply production's declared
+    # first-mode compatibility mapping (shift_baseline_qa), with production's own constants.
+    return map_first_core_identity(module)
 
 
 def outcome(function, *args, **kwargs):
@@ -229,7 +234,7 @@ def main():
                'worked_example': statistics(worked), 'command': sys.argv,
                'source_sha256': {p.name: sha(p.read_bytes()) for p in judge._FILES},
                'qa_source_sha256': {p.name: sha(p.read_bytes()) for p in (
-                   Path(__file__), Path(__file__).with_name('shift_witness_qa.py'),
+                   Path(__file__), Path(__file__).with_name('shift_witness_qa.py'), Path(__file__).with_name('shift_baseline_qa.py'),
                    Path(controls.__file__), Path(fixtures.__file__))}}
     args.out.write_text(json.dumps(payload, indent=2) + '\n')
     print(json.dumps({'examples': len(examples), 'test_fixture_calls': len(differential.records),
