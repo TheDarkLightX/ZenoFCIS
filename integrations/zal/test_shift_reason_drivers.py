@@ -12,6 +12,8 @@ DRIVER = ROOT / 'tools/measure_shift_reasons.py'
 TRACES = Path('/home/trevormoc/zf-builds/sol-28-me1-shift-traces-1/logs/traces')
 BASELINE = Path('/home/trevormoc/zf-builds/sol-28-reason-store-1/logs/corpus')
 ALLOWANCE = 10000000  # The brief's ME1 per-call registered work allowance.
+# Driver subprocesses inherit ZAL_QA_CPU: a repository test must not override
+# the caller's assigned CPU (which need not be the original driver lane's CPU).
 
 
 class CorpusCommands(unittest.TestCase):
@@ -28,7 +30,7 @@ class CorpusCommands(unittest.TestCase):
             def invoke(option):
                 return subprocess.run([sys.executable,'-B',str(DRIVER),option,str(out),'--population','all',
                     '--traces',str(traces),'--cards','h9','--budget-work',str(ALLOWANCE)],cwd=ROOT,
-                    capture_output=True,text=True,env={**os.environ,'ZAL_QA_CPU':'18'})
+                    capture_output=True,text=True,env=os.environ.copy())
             good = invoke('--out')
             self.assertEqual(good.returncode,0,good.stdout+good.stderr)
             source_path = card/'source.json'; original_source = source_path.read_bytes()
@@ -69,7 +71,7 @@ class CorpusCommands(unittest.TestCase):
             out = root/'out'
             done = subprocess.run([sys.executable,'-B',str(DRIVER),'--out',str(out),'--population','all',
                 '--traces',str(traces),'--cards','h9','--budget-work',str(ALLOWANCE)],cwd=ROOT,
-                capture_output=True,text=True,env={**os.environ,'ZAL_QA_CPU':'18'})
+                capture_output=True,text=True,env=os.environ.copy())
             self.assertEqual(done.returncode,3)
             transcripts = list((out/'h9').glob('exception-*.txt'))
             self.assertTrue(transcripts)
@@ -81,7 +83,7 @@ class CorpusCommands(unittest.TestCase):
         return subprocess.run([sys.executable,'-B',str(DRIVER),*args,
             '--traces',str(TRACES),'--baseline',str(BASELINE),'--cards','h9',
             '--budget-work',str(ALLOWANCE)], cwd=ROOT, capture_output=True, text=True,
-            env={**os.environ, 'ZAL_QA_CPU':'18'})
+            env=os.environ.copy())
 
     def test_documented_selected_command_runs_h9_and_refuses_existing_output(self):
         with tempfile.TemporaryDirectory() as folder:
