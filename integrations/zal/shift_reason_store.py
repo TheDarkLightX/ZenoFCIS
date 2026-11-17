@@ -189,7 +189,7 @@ class Session:
     def admit_many(self, rows):
         need(type(rows) is list and all(type(r) is dict and r.get('schema') == spec.PROFILE
                                        for r in rows), 'reason-record-required')
-        return deepcopy(self._append(rows))
+        return self._check.transaction(lambda: deepcopy(self._append(rows)))
 
     def _append_hit(self, event):
         need(type(event) is dict and event.get('schema') == HIT, 'reason-hit-required')

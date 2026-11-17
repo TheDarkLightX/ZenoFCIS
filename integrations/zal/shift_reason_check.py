@@ -232,8 +232,27 @@ def new_validator(*, budget_work):
 
     def check(row):
         return many([row])[0]
+
+    def transaction(action):
+        """Rollback owned preparation/accounting if an enclosing admission refuses.
+
+        Cached interpretations are immutable; preserving their original mapping
+        and work count restores all validator state. External reporting meters
+        retain the work they spent, independently of this Session transaction.
+        """
+        nonlocal total_work
+        prepared, used = dict(semantic_cache), total_work
+        try:
+            return action()
+        except BaseException:
+            semantic_cache.clear()
+            semantic_cache.update(prepared)
+            total_work = used
+            raise
+
     check.many = many
     check.work = lambda: total_work
+    check.transaction = transaction
     return check
 
 

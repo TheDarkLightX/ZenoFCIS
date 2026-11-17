@@ -46,8 +46,9 @@ Sessions own immutable canonical strings. No checked flag or constructor
 collection can install rows. Underscore insertion methods admit independently
 too. Public admission accepts reason records only; internal ordering events
 have their own path. Certificate/schema/serialization refusals precede file
-and authoritative-index changes. Admission scratch and work may advance on
-refusal and confer no authority. Outputs are owned copies. Monkeypatching,
+and authoritative-index changes. Refused public admission also restores the
+Session validator's preparation and work counter. Reporting's external meter
+still charges work spent on withheld reasons. Outputs are owned copies. Monkeypatching,
 mutation or assignment to private fields, and arbitrary code execution are
 outside the trusted-caller boundary. This API is not a Python sandbox.
 
