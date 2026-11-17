@@ -51,7 +51,7 @@ DEFECTS = (
      'before': '        if not completed:', 'after': '        if not completed and not rows:',
      'test': METERS + 'test_verdict_is_preserved_at_every_work_boundary_and_no_partial_table_is_classified'},
     {'id': 'repair-charges-the-verification-meter', 'file': 'shift_check.py',
-     'before': 'interface=interface, steps=steps, required=required, completed=completed,\n                                        meter=_report if _report is not None else program.Work(budget_work))', 'after': 'interface=interface, steps=steps, required=required, completed=completed,\n                                        meter=work)',
+     'before': 'interface=interface, steps=steps, required=required, completed=completed,\n                                        status=status,\n                                        meter=_report if _report is not None else program.Work(budget_work))', 'after': 'interface=interface, steps=steps, required=required, completed=completed,\n                                        status=status,\n                                        meter=work)',
      'test': METERS + 'test_reporting_work_formula_and_untouched_verification_meter'},
     # Fix round after the independent review: one defect for each fix.
     {'id': 'repair-oversized-report-is-raised', 'file': 'shift_repair.py',
