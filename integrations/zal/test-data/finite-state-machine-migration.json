@@ -1,0 +1,234 @@
+[
+  {
+    "path": "examples/zal-apps/refund/model.zal",
+    "syntax": "symbolic",
+    "template": false,
+    "effects": true,
+    "source_sha256": "7cb96883148bb1ee703c3ddfb8ee7adfddede16e0abd709d67687366d556f090",
+    "model_sha256": "239f054270e921ed1cc0f568aed9a7184fdfc9a90e793ba823f6141dd502dab7"
+  },
+  {
+    "path": "integrations/zal/examples/context_free2.zal",
+    "syntax": "symbolic",
+    "template": false,
+    "effects": false,
+    "source_sha256": "e0ac8dc7b966672e1f5acd2d852cd3133e62d5e1a19bd1dc0b8e59091bf3c05c",
+    "model_sha256": "07466304cde3923ab1b1516cdc566e578c8f98c53946d69c8422ad93d3419c07"
+  },
+  {
+    "path": "integrations/zal/examples/deadline_game2.zal",
+    "syntax": "symbolic",
+    "template": false,
+    "effects": false,
+    "source_sha256": "5a3febb0197563f791f256e22d5d60bb95438fe79c3284ab227da46c10623c13",
+    "model_sha256": "f9d5a4db71761f0ef6b9a5dff04bfec3189c617f56ff8cfe18b77facd49e9aef"
+  },
+  {
+    "path": "integrations/zal/examples/keeper2.zal",
+    "syntax": "symbolic",
+    "template": false,
+    "effects": false,
+    "source_sha256": "62631f9bda728b440c6eb2921292eb76510a2fa3f3983667f14ce32dd72f271b",
+    "model_sha256": "53dd1a9cd3e49a125795b16f8897e7d157f13753198939de015cffe23706de5c"
+  },
+  {
+    "path": "integrations/zal/examples/ladder_symmetry2.zal",
+    "syntax": "symbolic",
+    "template": false,
+    "effects": false,
+    "source_sha256": "d746a5ea61d67278e60d493ea61123cfda14c1ddd5028d3b4fc208bf620d0832",
+    "model_sha256": "b1b48530761bc7f80abfa78269e04dd04c08b6624a77e8c660f3f329f8c7e049"
+  },
+  {
+    "path": "integrations/zal/examples/observations/delivery.zal",
+    "syntax": "symbolic",
+    "template": false,
+    "effects": false,
+    "source_sha256": "6bdd13975d32727326f7ef7f43e73469e9eb17f29e35242b3a4a114e990c5d20",
+    "model_sha256": "646e998f1d69bf511e809482b69c92ef1968ee672981d86248b0da62d92be367"
+  },
+  {
+    "path": "integrations/zal/examples/observations/delivery_idempotent.zal",
+    "syntax": "symbolic",
+    "template": false,
+    "effects": false,
+    "source_sha256": "c0a4b316ab102437d8e7ff4920e67c77edfe83da6e540a499c7a886b7daa13b7",
+    "model_sha256": "8fbd5fb6704cb57ffe964f061fb970a42f238af423a6bc90ca38760bd82e60d2"
+  },
+  {
+    "path": "integrations/zal/examples/observations/relational_delayed_leak.zal",
+    "syntax": "symbolic",
+    "template": false,
+    "effects": false,
+    "source_sha256": "9ce5f9f073525bcaf83a13d9bef81534dde724cdd75253fadc5a8e05a8b36047",
+    "model_sha256": "b7fd331c1ae803ec0ea26f14c4f0060bddd8d2b22c40fd06e348f06579979405"
+  },
+  {
+    "path": "integrations/zal/examples/observations/relational_private.zal",
+    "syntax": "symbolic",
+    "template": false,
+    "effects": false,
+    "source_sha256": "ad652b792f85bcde815fd50a3f280ad5a0969def57119e79ef2c739bde9b7433",
+    "model_sha256": "fe1ccad61fc1f8ecd980eb244587ac8b3f361f900ae97f5d8c8bc3556703a56f"
+  },
+  {
+    "path": "integrations/zal/examples/order.zal",
+    "syntax": "symbolic",
+    "template": false,
+    "effects": false,
+    "source_sha256": "2d8889c765974831009bc74fb781e8421e6722bc7edd8b5dab0a2d43937de5d8",
+    "model_sha256": "a2f11dc7c2519e58354c4f0da47a17d0577a75d04fedf57f23dd55127bab02f6"
+  },
+  {
+    "path": "integrations/zal/examples/order2.zal",
+    "syntax": "symbolic",
+    "template": false,
+    "effects": false,
+    "source_sha256": "4bc34c4f1dcf760d5114f3297455dd1df772c9589a06173181e8f8a31d0dcda8",
+    "model_sha256": "08be70625ac554ec6d831eefc2040e4ed6b05437dae7c2987fbbc1c83507e06d"
+  },
+  {
+    "path": "integrations/zal/examples/prepared_batch3.zal",
+    "syntax": "symbolic",
+    "template": false,
+    "effects": false,
+    "source_sha256": "6e86b0b0d2f7033b6cd8f1baaef69b1ed84633d4442934f86bdc35095deff3f4",
+    "model_sha256": "d6cfe5196af6c3c3126f2ec253404725234883babccfb205917a3c222a8b5bb8"
+  },
+  {
+    "path": "integrations/zal/examples/prepared_batch3_complete.zal",
+    "syntax": "symbolic",
+    "template": false,
+    "effects": false,
+    "source_sha256": "2a1e352715f75ff8f30a1236bf9daffc1c462cc85bce9ceb56d03c620a8d26dc",
+    "model_sha256": "d2394103f85efece970dd18d378d4904c6007bd0552303b14f2bff9a1a3af17c"
+  },
+  {
+    "path": "integrations/zal/examples/recurring_goals_game2.zal",
+    "syntax": "symbolic",
+    "template": false,
+    "effects": false,
+    "source_sha256": "355deddb82067587ad2f9924a9d97921f96e9110a32496d04ad37a4c862f8746",
+    "model_sha256": "5eb629ebc9bff7c65dc6e06613dd1126f0cf4775a080f161adabbfb7531da3af"
+  },
+  {
+    "path": "integrations/zal/examples/relay_typed.zal",
+    "syntax": "symbolic",
+    "template": false,
+    "effects": false,
+    "source_sha256": "71de25a786bcfdbe1e881c97282b3140eacabd44ef07f985a761e4f4074cc708",
+    "model_sha256": "4c66c9a476f174eb3de844c6d7278f2999298a7d557d4558d33cd6321434c085"
+  },
+  {
+    "path": "integrations/zal/examples/revoked_mail2.zal",
+    "syntax": "symbolic",
+    "template": false,
+    "effects": false,
+    "source_sha256": "c858fc8d8aa8b5a40bfac7f72abfb1461ed065869d392b059f502c51765c1c69",
+    "model_sha256": "49f300b4cdfed8bae570cb675126fe2a45a32ecb475f519a22d453cd4683c73f"
+  },
+  {
+    "path": "integrations/zal/examples/shift-families/withdrawal/pause-class-target.zal",
+    "syntax": "symbolic",
+    "template": false,
+    "effects": false,
+    "source_sha256": "208431afc71a6bfbfd590242543290fd0f40dcbfebec0be116b24b39e11b30df",
+    "model_sha256": "460d1f0ef672f6dcbf1a9a694f3332bee64f04201d3a1bd24d4b2dd3b142df3f"
+  },
+  {
+    "path": "integrations/zal/examples/shifts/review/always_accept.zal",
+    "syntax": "symbolic",
+    "template": false,
+    "effects": false,
+    "source_sha256": "7ae2d9645c9a79d6083bf39e7eddb677b463ebba8425d37ada33e7e33e2b722f",
+    "model_sha256": "e851d84f473270a94da7d3772f793b3e6b603aad0d2a56ff2a4ca0b6d0a7042f"
+  },
+  {
+    "path": "integrations/zal/examples/shifts/review/always_reject.zal",
+    "syntax": "symbolic",
+    "template": false,
+    "effects": false,
+    "source_sha256": "9297c385b6f3c34748012c6a378cd41df9b5f6c2d431e451fa7b26b2d1c2a32d",
+    "model_sha256": "05fe2380c59bad956a2bfcf8cf828d9766f1362ef9296af3c26b19eeff4d29ff"
+  },
+  {
+    "path": "integrations/zal/examples/simulation/debit-credit.zal",
+    "syntax": "symbolic",
+    "template": false,
+    "effects": false,
+    "source_sha256": "412bc1fb106a1b9cf9a70bcf02f7cc8589fe168e952b3857ef6df85e770cb340",
+    "model_sha256": "8626348eccdfe6be24d78777739cf66e22c46eeb9124ab7315f69174ae7ad170"
+  },
+  {
+    "path": "integrations/zal/examples/simulation/double-debit.zal",
+    "syntax": "symbolic",
+    "template": false,
+    "effects": false,
+    "source_sha256": "c17866e341d82a6d8d631b957b8da2a2c4969c6fc70b41a65c89052a734b7411",
+    "model_sha256": "c9144e9eb293d605b3589b620917ed5bc1a00e36a4337b8b8e58853a587c77cc"
+  },
+  {
+    "path": "integrations/zal/examples/simulation/transfer.zal",
+    "syntax": "symbolic",
+    "template": false,
+    "effects": false,
+    "source_sha256": "36d1d2c305ac44640b3277cab80519bb85e12ce377bd2185cece31f7027bf753",
+    "model_sha256": "d5852024d35f63797a5adae3b41fed0c6eedc44814eeb02086a52c51111dbd2a"
+  },
+  {
+    "path": "integrations/zal/examples/templates/bounded-counter.en.zal",
+    "syntax": "english",
+    "template": true,
+    "effects": false,
+    "source_sha256": "85a03392fa583ced61ab727013ffe6791a0a3ca83be6036bd9a4e989cacc369a",
+    "model_sha256": "4413bff0130ca65ae09ca82d0a4818c5034b39ac865725a32e7207f56e120928"
+  },
+  {
+    "path": "integrations/zal/examples/templates/bounded-counter.zal",
+    "syntax": "symbolic",
+    "template": true,
+    "effects": false,
+    "source_sha256": "2a06f0c0f17084c66ea6bfd7a0e4ee5028b7467b9f43b25c57eeec19f2e298d8",
+    "model_sha256": "4413bff0130ca65ae09ca82d0a4818c5034b39ac865725a32e7207f56e120928"
+  },
+  {
+    "path": "integrations/zal/examples/templates/withdrawal-pause-total.zal",
+    "syntax": "symbolic",
+    "template": true,
+    "effects": false,
+    "source_sha256": "a6ed4815dfb409e6873f7f16cbe834180a5847bb3d24c9baa2b2f035a01bfa97",
+    "model_sha256": "2071ac613f392bdeda7f29490370f88bd02892748dd42d5ad3ba380b4dcbc97a"
+  },
+  {
+    "path": "integrations/zal/examples/templates/withdrawal-pause.zal",
+    "syntax": "symbolic",
+    "template": true,
+    "effects": false,
+    "source_sha256": "e92d1d291b0b75f2959a2fd8f82095f4d8cacd6d92e1ed98b99702c60b3369d8",
+    "model_sha256": "a56af20663db4da65173ad119558ef07e09365b1273295fb299d2775f8c43b06"
+  },
+  {
+    "path": "integrations/zal/examples/templates/wrong-only-at-five.zal",
+    "syntax": "symbolic",
+    "template": true,
+    "effects": false,
+    "source_sha256": "83db8e3a44a6e7837c268bedd18cc2928dbe692994194c47fddb788eefaaf57e",
+    "model_sha256": "a995c632a115b0b162021445b73450158158cc6fa0f8f4d1872070ffdb5d4137"
+  },
+  {
+    "path": "integrations/zal/examples/withdrawal2.zal",
+    "syntax": "symbolic",
+    "template": false,
+    "effects": false,
+    "source_sha256": "595eff7ef9978affd14078c75c370abac603f0f96fa49c26977dd267ff9ff622",
+    "model_sha256": "8057b15d9b23224d2e7907009f9cb47cd738f970ae3bdc7ff9487bfe1b24cab0"
+  },
+  {
+    "path": "integrations/zal/examples/withdrawal_game2.zal",
+    "syntax": "symbolic",
+    "template": false,
+    "effects": false,
+    "source_sha256": "8dd148481610246f77cc703149c43551b74b3d03f2f84fa6917005c81f1bbcb6",
+    "model_sha256": "62f361bbe3dbdb74bdbfe7050626e26f4d029990be5ddc1d37f9187dd729b8e0"
+  }
+]
