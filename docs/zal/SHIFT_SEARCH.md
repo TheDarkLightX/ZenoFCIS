@@ -132,7 +132,7 @@ The request reproduces the ADP pilot's grammar (leaves `p`, `q`, `C`, `0`, `1`, 
 and `q == k` for k in {0, 1, 2}; S = 10, 126 pieces, the same table as the pilot's), on the admissible-domain judge
 of this revision. Development {1, 2}, held-out {3, 4}, replay {1, 2, 3, 4, 21}.
 
-Run on 2026-11-17 at commit `e68c836e` (CPU 15, nice 19), output 48 MB:
+Run on 2026-11-17 at commit `e68c836e` (CPU 15, nice 19), output 48 MB. The later judge edit only stops passing an absent case split as a keyword, so callers keep their earlier call shape; it changes no verdict, count or work, and these results are reused with that recorded difference (the evidence files carry the `e68c836e` identities):
 
 | | Pilot (declared-domain judge, `a2e2eb1c`, in-process route) | This command (admissible-domain judge) |
 |---|---|---|

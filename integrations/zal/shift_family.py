@@ -53,7 +53,7 @@ def preflight(path, development, held_out, budget_work, out, witness_mode, witne
     need(type(budget_work) is int and budget_work > 0, 'positive caller budget-work per instance required')
     # Validate the existing witness policy without choosing a new family default.
     mode, count = shift_witness.resolve(witness_mode, witnesses)
-    shift_witness.policy(mode, witness_seed, count, case_split)
+    shift_witness.policy(mode, witness_seed, count, **judge.cases_option(case_split))
     path = Path(path)
     raw = read_bytes(path)
     document, source = cards.admit(loads(raw.decode('utf-8')), path.parent)

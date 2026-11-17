@@ -209,13 +209,13 @@ Verdicts, obligations, verification work and witnesses of every existing mode ar
 
 The judge's sources change (`shift_check.py`, `shift_witness.py`) and `shift_cases.py` joins the judge closure, so
 the source-bound identities change and older shift evidence must be regenerated. Measured with
-`probe_checker_identities.py` at `35e8eeec` and at the implementation commit:
+`probe_checker_identities.py` at `35e8eeec` and at this revision's closing judge sources:
 
 | Checker | Before (`35e8eeec`) | After |
 |---|---|---|
-| shift_first | `3b1e36eca6562a387baba14372a81978ce840035c4dd94000ff2609dcc5d231f` | `018c7eff58f7e2d4d74fd170ddf1dd388c5f72d7ba77fd83bfcbee433fd6cf34` |
-| shift_repair (every non-first mode) | `40c698163fccc50d9c61e5294c4fb9ca083b70fa299a915d3d39ef47e413ed92` | `4a980c4bc347cea16f4a2f7318cf8ac623998b7e021b88c2daf9a7fe07a34ff8` |
-| value_checker | `8804f4e10cd9c03977bfff089cbc6d4dad2358ed87bbe530b9687b856a0ce540` | `ec9491627b3e91daf32025e5b642df0a034437ec39bbc1104f7e5c8b9e69c812` |
+| shift_first | `3b1e36eca6562a387baba14372a81978ce840035c4dd94000ff2609dcc5d231f` | `45a15deee727f0a906ad5ddbf923af3b301102bc07dbf9d326f2a4d10895d4df` |
+| shift_repair (every non-first mode) | `40c698163fccc50d9c61e5294c4fb9ca083b70fa299a915d3d39ef47e413ed92` | `75a032af39c9595df81870220da6b027107da428740d60f78387e83ca36c651c` |
+| value_checker | `8804f4e10cd9c03977bfff089cbc6d4dad2358ed87bbe530b9687b856a0ce540` | `04d23147b04924c92ebff679685f19b016d4de1b5cfcdbaa708346a9392afeee` |
 | review_checker | `6bf50374285a6dfabb45f1c37d83d306d7b89134373ae834efef1de581a6f702` | unchanged |
 
 The first-mode golden for this revision is `test-data/shift-cases-first-bytes.json`. The admissible-domain golden

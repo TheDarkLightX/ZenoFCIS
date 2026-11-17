@@ -65,6 +65,11 @@ MAX_FINITE_STATE_MACHINE_ROWS = table_export.behavior2.MAX_TUPLES
 MAX_MACHINE_ROWS = MAX_FINITE_STATE_MACHINE_ROWS
 
 
+def cases_option(case_split):
+    """The case split as a keyword only when given, so every other call keeps its earlier shape."""
+    return {} if case_split is None else {'case_split': case_split}
+
+
 def admit_machine_row_allowance(allowance):
     need(type(allowance) is int and 0 < allowance <= MAX_FINITE_STATE_MACHINE_ROWS,
          'positive machine row allowance within parser MAX_TUPLES required')
@@ -347,7 +352,7 @@ def check(document, *, base='.', budget_work, witness_mode=None, witness_seed=No
         admit_machine_row_allowance(machine_row_allowance)
     # None means not given: shift_witness.resolve applies the default mode and the default repair K.
     witness_mode, witnesses = shift_witness.resolve(witness_mode, witnesses)
-    configuration = shift_witness.policy(witness_mode, witness_seed, witnesses, case_split)
+    configuration = shift_witness.policy(witness_mode, witness_seed, witnesses, **cases_option(case_split))
     feedback = (None if witness_mode == 'first' else shift_repair.Repair(configuration) if witness_mode == 'repair'
                 else shift_reasons.Feedback(configuration) if witness_mode == 'reasons'
                 else shift_cases.Cases(configuration) if witness_mode == 'cases'
@@ -578,7 +583,7 @@ def check_path(path, *, budget_work, witness_mode=None, witness_seed=None, witne
     raw = read_bytes(path)
     result = check(read_json(path), base=path.parent, budget_work=budget_work,
                    witness_mode=witness_mode, witness_seed=witness_seed, witnesses=witnesses, machine_row_allowance=machine_row_allowance,
-                   case_split=case_split)
+                   **cases_option(case_split))  # every other call keeps its earlier shape
     need(read_bytes(path) == raw, 'shift card changed during checking')
     return result
 
@@ -589,7 +594,7 @@ def _replay_options(evidence, witness_mode, witness_seed, witnesses, case_split=
     # recorded under any earlier default still replays; a seed or K that is given must still agree with the record.
     if witness_mode is not None:
         witness_mode, witnesses = shift_witness.resolve(witness_mode, witnesses)
-        requested = shift_witness.policy(witness_mode, witness_seed, witnesses, case_split)
+        requested = shift_witness.policy(witness_mode, witness_seed, witnesses, **cases_option(case_split))
     need(type(evidence) is dict and evidence.get('schema') == 'zal/evidence-card/1',
          'shift evidence card required for replay')
     detail = evidence.get('evidence')
@@ -601,7 +606,7 @@ def _replay_options(evidence, witness_mode, witness_seed, witnesses, case_split=
         requested = shift_witness.policy(recorded['mode'],
                                          recorded.get('seed') if witness_seed is None else witness_seed,
                                          recorded.get('witnesses') if witnesses is None else witnesses,
-                                         recorded.get('case_split') if case_split is None else case_split)
+                                         **cases_option(recorded.get('case_split') if case_split is None else case_split))
     need(recorded['mode'] == requested['mode'],
          'witness-mode mismatch: requested ' + requested['mode'] + '; evidence ' + recorded['mode'])
     for field, label in (('seed', 'witness-seed'), ('witnesses', 'witnesses')):
@@ -610,7 +615,7 @@ def _replay_options(evidence, witness_mode, witness_seed, witnesses, case_split=
     if 'case_split' in requested:
         need(canonical(recorded.get('case_split')) == canonical(requested['case_split']), 'case split mismatch')
     configuration = shift_witness.policy(recorded['mode'], recorded.get('seed'), recorded.get('witnesses'),
-                                         recorded.get('case_split'))
+                                         **cases_option(recorded.get('case_split')))
     need({k: v for k, v in recorded.items() if k != 'implementation_sha256'} == configuration,
          'witness-policy mismatch')
     # Reproduce the recorded policy only after checking the caller's request.
@@ -661,7 +666,7 @@ def candidates(path, *, budget_work, witness_mode=None, witness_seed=None, witne
         admit_machine_row_allowance(machine_row_allowance)
     # None means not given: shift_witness.resolve applies the default mode and the default repair K.
     witness_mode, witnesses = shift_witness.resolve(witness_mode, witnesses)
-    configuration = shift_witness.policy(witness_mode, witness_seed, witnesses, case_split)
+    configuration = shift_witness.policy(witness_mode, witness_seed, witnesses, **cases_option(case_split))
     path = Path(path)
     manifest = read_json(path)
     keys(manifest, {'schema', 'candidates'}, {'id'}, where='shift candidate scope')
