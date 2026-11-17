@@ -153,6 +153,19 @@ class FamilyCheckTests(unittest.TestCase):
             self.assertEqual(refusal.returncode,2)
             self.assertIn('--budget-work',refusal.stderr)
 
+    def test_target_instance_admission_is_preflighted_for_all_bindings(self):
+        self.tool()
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);card,dev,held=inputs(root);document=read_json(card)
+            text=(root/'source-template.zal').read_text()
+            text=text.replace('initial ready;', ''.join('var copy_'+str(i)+' in 0..=C initially 0;\n' for i in range(4))+'initial ready;')
+            target=root/'target-template.zal';target.write_text(text)
+            document['target'].update(path=target.name,sha256=sha(target.read_bytes()));write(card,document)
+            with patch.object(judge,'check_path',wraps=judge.check_path) as spy, self.assertRaisesRegex(ValueError,'C.*configurations'):
+                self.check(root,card,dev,held)
+            self.assertEqual(spy.call_count,0)
+            self.assertFalse((root/'checked').exists())
+
     def test_judge_refusal_is_named_unknown_not_a_fabricated_refutation(self):
         self.tool()
         with tempfile.TemporaryDirectory() as tmp:
