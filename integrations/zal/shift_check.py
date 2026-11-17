@@ -139,15 +139,15 @@ def _finite_state_machine_relation(reference, problem, snapshots, work, allowanc
         answers.append((y,) if accepted else ())
     need(all(read_bytes(p) == raw for p, raw in snapshots), 'statement changed during interpretation')
     problem = deepcopy(problem)
-    # Keep the historical machine metadata, including the table generator's
-    # interpreter identity, while avoiding its exchange representation/cap.
+    # Admissibility is chosen here, rather than by the raw table generator.
+    # Pin this checker as well as its interpreter/generator dependency closure.
     problem.update(domains={'inputs': len(inputs), 'outputs': len(universe),
                             'declared_configurations': len(configurations),
                             'admissible_configurations': sum(v is None for v in configurations.values()),
                             'reachable_configurations': len(reachable)},
                    assumptions=['admissible states: every declared invariant holds',
                                 'every input at every admissible state, including unreachable states; reachable invariants checked'],
-                   semantics_version=table_export.identity())
+                   semantics_version=identity())
     problem['statement'].setdefault('syntax', 'symbolic')
     problem['invariant_checks'] = {'reachable_invariants': 'pass-with-scope',
                                    'preservation_failure': preservation_failure}

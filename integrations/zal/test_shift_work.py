@@ -13,6 +13,14 @@ from test_shift_check import expr
 import shift_check as S
 import table_export
 
+# This fixture has two declared configurations, one reachable vertex and one
+# reachable edge, with no invariants. The new model preparation adds those four
+# charges. Export preparation stays at its historical twelve charges. A reused
+# relation needs two endpoint lookups plus two input/encoder pairs (six).
+EXPORT_WORK = 12
+MODEL_WORK = EXPORT_WORK + 2 + 1 + 1
+CACHED_WORK = 6
+
 class EndpointWorkTests(unittest.TestCase):
     def prepare(self,root,export=False):
         source=root/'model.zal';source.write_bytes((REPROS/'always_accept.zal').read_bytes())
@@ -31,13 +39,12 @@ class EndpointWorkTests(unittest.TestCase):
         for exported in (False,True):
             with tempfile.TemporaryDirectory() as tmp:
                 document=self.prepare(Path(tmp),exported)
-                # One table preparation, two generated rows, two relation rows,
-                # two predicate visits, one reused table, two mapping rows and
-                # two encoder visits = 12. No decoder is declared.
-                full=S.check(document,budget_work=12,witness_mode='first')
+                # Preparation plus a complete two-input shift, no decoder.
+                allowance=EXPORT_WORK if exported else MODEL_WORK
+                full=S.check(document,budget_work=allowance,witness_mode='first')
                 self.assertEqual(full['status'],'Found')
-                self.assertEqual(full['evidence_card']['evidence']['coverage']['work'],12)
-                for budget in range(12):
+                self.assertEqual(full['evidence_card']['evidence']['coverage']['work'],allowance)
+                for budget in range(allowance):
                     result=S.check(document,budget_work=budget,witness_mode='first')
                     coverage=result['evidence_card']['evidence']['coverage']
                     self.assertEqual(result['status'],'Unknown',(exported,budget))
@@ -48,11 +55,11 @@ class EndpointWorkTests(unittest.TestCase):
             root=Path(tmp);document=self.prepare(root)
             (root/'card.json').write_text(json.dumps(document));manifest=root/'list.json'
             manifest.write_text(json.dumps({'schema':'zal/shift-candidates/1','candidates':[
-                {'id':str(i),'path':'card.json','budget_work':12} for i in range(3)]}))
-            result=S.candidates(manifest,budget_work=18,witness_mode='first')
+                {'id':str(i),'path':'card.json','budget_work':MODEL_WORK} for i in range(3)]}))
+            result=S.candidates(manifest,budget_work=MODEL_WORK+CACHED_WORK,witness_mode='first')
             self.assertEqual([r['result']['status'] for r in result['candidates']],['Found','Found','NotEvaluated'])
-            self.assertEqual([r['result']['evidence_card']['evidence']['coverage']['work'] for r in result['candidates']],[12,6,0])
-            evidence=result['evidence_card']['evidence'];self.assertEqual(evidence['coverage']['work'],18)
+            self.assertEqual([r['result']['evidence_card']['evidence']['coverage']['work'] for r in result['candidates']],[MODEL_WORK,CACHED_WORK,0])
+            evidence=result['evidence_card']['evidence'];self.assertEqual(evidence['coverage']['work'],MODEL_WORK+CACHED_WORK)
             self.assertFalse(evidence['coverage']['completed']);self.assertEqual(evidence['exclusions'],[])
             self.assertEqual(evidence['witnesses'],[]);self.assertEqual(result['selected_candidate'],'0')
             self.assertEqual(evidence['membership']['found'],['0','1'])
