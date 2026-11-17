@@ -304,6 +304,17 @@ class SlotRefusalTests(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertIn('must sit at an output record field', reply['reason'])
 
+    def test_a_piece_that_reads_a_name_unbound_at_its_holes_is_refused(self):
+        # Found in the first use: a grammar converted from a skeleton let r0 that the skeleton no longer binds.
+        def unbound(r):
+            r['grammar']['leaves'].append({'text': 'r', 'expression': ['var', 'r0']})
+            r['card_allowance']['value'] = 100
+        with tempfile.TemporaryDirectory() as tmp:
+            code, reply = search(variant(Path(tmp) / 'r', COUNTER, unbound), Path(tmp) / 'out')
+            self.assertEqual(code, 2)
+            self.assertIn('reads a name not bound at its holes: r0', reply['reason'])
+            self.assertFalse((Path(tmp) / 'out').exists())
+
     def test_one_slot_form_refusal_suggests_slots_for_a_record_valued_case(self):
         def constant_branch(r):
             d = r['decoder']['skeleton'][3][3][1]['variables'][1]['count']
