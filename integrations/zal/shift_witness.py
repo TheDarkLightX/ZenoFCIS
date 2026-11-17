@@ -8,9 +8,9 @@ This fixed-shape charge neither changes a budgeted verdict nor leaks counts.
 import hashlib
 import json
 
-from zal_notation.core import canonical, need
+from zal_notation.core import canonical, loads, need
 
-MODES = ('first', 'random', 'first-k', 'repair', 'first-k-last', 'fibres', 'reasons')
+MODES = ('first', 'random', 'first-k', 'repair', 'first-k-last', 'fibres', 'reasons', 'cases')
 # Modes that take K. The two that list the K smallest failing inputs per obligation:
 LISTING = frozenset({'first-k', 'first-k-last'})
 # Modes that promise the caller first mode's verdict whenever first mode's result can be exchanged: if their
@@ -45,8 +45,15 @@ def resolve(mode, witnesses):
     return mode, witnesses
 
 
-def policy(mode, seed=None, witnesses=None):
+def policy(mode, seed=None, witnesses=None, case_split=None):
     need(type(mode) is str and mode in MODES, 'unknown witness-mode')
+    if mode == 'cases':
+        # The case split is part of the policy, so that a replay recomputes the same per-case report.
+        need(type(case_split) is dict, 'cases witness-mode requires a case split')
+        need(witnesses is None, 'witnesses requires witness-mode first-k, first-k-last or repair')
+        need(seed is None, 'witness-seed requires witness-mode random')
+        return {'mode': mode, 'case_split': loads(canonical(case_split))}
+    need(case_split is None, 'case split requires witness-mode cases')
     if mode in LISTING | {'repair'}:
         need(type(witnesses) is int and witnesses > 0, mode + ' witness-mode requires positive integer witnesses')
         need(seed is None, 'witness-seed requires witness-mode random')
