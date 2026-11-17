@@ -123,6 +123,29 @@ invariant admitted: state == ready;
         self.assertEqual(result['status'], 'Found')
         self.assertEqual([r['input']['state'] for r in result['rows']], ['ready'])
 
+    def test_profile_one_target_passes_its_own_raw_commit_invariant_check(self):
+        from behavior import check, parse
+        text = '''zal 1;
+machine labels;
+states ready, unused;
+events tick;
+context none;
+initial ready;
+step atomic; frame control_only;
+default reject idle unchanged;
+invariant admitted: state == ready;
+'''
+        bad = text + 'rule invalid_commit: unused + tick [true] -> accept unused;\n'
+        self.assertEqual(check(parse(bad))['obligation'], 'invariant-preservation')
+        good_card = identity(self.source(text))
+        bad_ref = identity(self.source(bad, 'bad-target.zal'))['source']
+        card = deepcopy(good_card); card['target'] = bad_ref
+        with self.assertRaisesRegex(ValueError, 'target: invariant-preservation.*admitted'):
+            self.check(card)
+        # The source's precondition is specifically reachable invariants.
+        card = deepcopy(good_card); card['source'] = bad_ref
+        self.assertEqual(self.check(card)['status'], 'Found')
+
     def test_original_withdrawal_traps_only_outside_domain_do_not_refuse(self):
         path = self.source(B.parse_template(ORIGINAL.read_text()).instantiate({'C':2}).render())
         result = self.check(identity(path))
