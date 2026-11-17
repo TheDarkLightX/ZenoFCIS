@@ -1,11 +1,13 @@
-"""Production's first-mode compatibility mapping, applied to a frozen baseline judge; shared by the qualify drivers.
+"""Explicit identity mappings for the frozen shift baselines; no decision fields are changed.
 
-Commit e091bfd9 replaced the loaded zal_notation/core.py by its named-bound refactor (a semantics-preserving change
-of how one string bound is named). Production's first-mode identity (shift_check.identity) then names the
-pre-refactor core bytes in its table-generator identity, a declared and versioned compatibility projection. A frozen
-baseline judge hashes the loaded core.py instead, so its semantics_version differs and the qualify drivers' byte
-comparison of first mode against it fails. This applies the same projection, with production's own constants, to
-the baseline's first-mode identity only. Every other mode, and every other byte the baseline emits, stays its own.
+The named-bound core refactor retains its historical first-mode mapping.
+The machine-row-allowance revision binds the actual shift checker source in
+first mode too. For default-capacity comparisons, map only a frozen baseline's
+first identity to the new identity, after checking its actual loaded closure.
+Every relation, decision, witness, obligation, work count and other output byte
+is still computed independently by that frozen baseline and compared exactly.
+The untouched historical hash golden separately projects the new first identity
+back to the recorded old identity only in JSON semantics_version fields.
 """
 from unittest.mock import patch
 

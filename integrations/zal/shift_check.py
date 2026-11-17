@@ -223,6 +223,8 @@ def _interpret_statement(reference, base, work, verified=None, machine_row_allow
 
 
 def statement(reference, base, work, verified=None, cache=None, machine_row_allowance=None):
+    if machine_row_allowance is not None:
+        admit_machine_row_allowance(machine_row_allowance)
     verified = verify_statement(reference, base) if verified is None else verified
     problem, snapshots = verified
     key = (reference['kind'], problem['version_sha256'], problem['semantics_version'],
@@ -516,6 +518,8 @@ def _replay_options(evidence, witness_mode, witness_seed, witnesses):
 
 
 def _replay_machine_allowance(evidence, allowance):
+    if allowance is not None:
+        admit_machine_row_allowance(allowance)
     recorded = evidence.get('execution_semantics', {}).get('machine_row_allowance')
     need(allowance is None or allowance == recorded, 'machine row allowance replay mismatch')
     if recorded is not None:
