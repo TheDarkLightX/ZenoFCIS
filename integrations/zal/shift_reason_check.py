@@ -1,6 +1,6 @@
 """Independent admission checker for shift reason certificates.
 
-Never imports the reason producer. It re-evaluates the frozen card and the
+Never calls the reason producer. It re-evaluates the frozen card and the
 candidate, checking the claimed finite facts directly, without classifying
 fibres, minimising a core or growing a region.
 """
@@ -68,34 +68,9 @@ def permits(ctx, x, option, meter, execute):
         return False
 
 
-def flags(ctx, x, options, meter, execute, fixed_table):
-    """Own option check; no producer dependency analysis or bitmask is used."""
-    key = canonical(x)
-    need(key in ctx.source_rows, 'reason-input-outside-source-domain')
-    p = ctx.source_rows[key]
-    count = len(ctx.target.universe)
-    if ctx.decoder is None:
-        for _ in range(count):
-            meter.charge()
-        singles = [True] * count
-    elif ctx.decoder[0] == 'var' and ctx.decoder[1] == 'x':
-        # The language semantics of a root input variable is exactly x.
-        good = permits(ctx, x, options[0], meter, execute) if count else False
-        for _ in range(max(0, count - 1)):
-            meter.charge()
-        singles = [good] * count
-    elif ctx.decoder[0] == 'const' or ctx.decoder[0] == 'var' and ctx.decoder[1] == 'z':
-        # These root forms have no x argument. The independent evaluator
-        # computes their outputs once; each A(x) is still recomputed here.
-        outputs = fixed_table(ctx, meter)
-        singles = []
-        for value in outputs:
-            meter.charge()
-            singles.append(value is not None and value in ctx.source_universe
-                           and ('C1' not in ctx.required or value in p))
-    else:
-        singles = [permits(ctx, x, option, meter, execute) for option in options[:-1]]
-    return [*singles, permits(ctx, x, [], meter, execute)]
+def flags(ctx, x, options, meter, execute):
+    """Check every allowed option directly, without producer reductions."""
+    return [permits(ctx, x, option, meter, execute) for option in options]
 
 
 def _check(row, meter, prepare):
@@ -106,7 +81,7 @@ def _check(row, meter, prepare):
     need(digest(row['certificate']) == row['certificate_sha256'], 'reason-certificate-digest')
     need(digest({k: v for k, v in row.items() if k != 'id'}) == row['id'], 'reason-record-digest')
     need(digest(row['candidate']) == row['candidate_sha256'], 'reason-candidate-digest')
-    ctx, expected_scope, execute, fixed_table = prepare(row, meter)
+    ctx, expected_scope, execute = prepare(row, meter)
     field = spec.mismatch(expected_scope, row['scope'])
     need(field is None, 'reason-scope mismatch: ' + str(field))
     cert, kind = row['certificate'], row['kind']
@@ -125,7 +100,7 @@ def _check(row, meter, prepare):
         need(len({canonical(x) for x in inputs}) == len(inputs), 'K2-duplicate-member')
         tables = []
         for x in inputs:
-            tables.append(flags(ctx, x, options, meter, execute, fixed_table))
+            tables.append(flags(ctx, x, options, meter, execute))
         common = [options[i] for i in range(len(options)) if all(t[i] for t in tables)]
         need(not common, 'K2-nonempty-intersection')
         need(cert['intersection'] == [], 'K2-intersection-certificate')
@@ -150,7 +125,7 @@ def _check(row, meter, prepare):
         need(canonical(cert['without_each']) == canonical(without), 'K2-deletion-intersections')
     elif kind == 'K3':
         keys(cert, {'input', 'options'}, where='K3 certificate')
-        need(not any(flags(ctx, cert['input'], options, meter, execute, fixed_table)), 'K3-option-passes')
+        need(not any(flags(ctx, cert['input'], options, meter, execute)), 'K3-option-passes')
         need(cert['options'] == [], 'K3-options-certificate')
     else:
         keys(cert, {'obligation', 'witness', 'coordinates', 'coordinate_values', 'box', 'size', 'faces'}, where='K4 certificate')
@@ -211,9 +186,11 @@ def new_validator(*, budget_work):
     The batch releases no result if any certificate or the final pin fails.
     """
     program.Work(budget_work)  # reject a negative allowance even for an empty batch
-    semantic_cache, contexts = {}, {}
+    semantic_cache = {}  # Only immutable interpreter results, never reason decisions.
+    total_work = 0
 
     def many(rows, *, _meter=None):
+        nonlocal total_work
         import shift_check
         need(type(rows) in {list, tuple}, 'reason-record-sequence-required')
         try:
@@ -221,69 +198,29 @@ def new_validator(*, budget_work):
         except (RuntimeError, RecursionError) as error:
             raise ValueError('reason-input-snapshot-refused') from error
         pinned = shift_check.identity(witness_mode='reasons')
-        executions, tables = {}, {}  # exclusive batch scratch, never retained
 
         def execute(ctx, x, z, meter):
-            # Independent memoisation of the card program's exact semantics.
-            # No producer data, acceptable set or reason verdict enters here.
-            if ctx.decoder[0] == 'var':
-                argument = canonical(x if ctx.decoder[1] == 'x' else z)
-            elif ctx.decoder[0] == 'const':
-                argument = None
-            else:
-                argument = (canonical(x) if ctx.interface == "g: D x Y' -> Y" else None, canonical(z))
-            key = (ctx.decoder, ctx.steps, argument, pinned)
-            if key in executions:
-                meter.charge()
-                status, value = executions[key]
-            else:
-                try:
-                    environment = {'z': z}
-                    if ctx.interface == "g: D x Y' -> Y":
-                        environment['x'] = x
-                    decoded, _ = program.evaluate(ctx.decoder, environment, ctx.steps, meter)
-                    status, value = 'value', canonical(decoded)
-                except program.Fault as error:
-                    status, value = 'fault', str(error)
-                executions[key] = (status, value)
-            if status == 'fault':
-                raise program.Fault(value)
-            return value
-
-        def fixed_table(ctx, meter):
-            need(ctx.decoder[0] == 'const' or ctx.decoder[0] == 'var' and ctx.decoder[1] == 'z',
-                 'reason-fixed-table-root')
-            key = (ctx.decoder, ctx.steps, ctx.target.universe, pinned)
-            if key not in tables:
-                values = []
-                x = loads(ctx.source.inputs[0])
-                for z in ctx.target.universe:
-                    try:
-                        values.append(execute(ctx, x, loads(z), meter))
-                    except program.Fault:
-                        values.append(None)
-                tables[key] = tuple(values)
-            else:
-                meter.charge()
-            return tables[key]
+            environment = {'z': z}
+            if ctx.interface == "g: D x Y' -> Y":
+                environment['x'] = x
+            decoded, _ = program.evaluate(ctx.decoder, environment, ctx.steps, meter)
+            return canonical(decoded)
 
         def prepare(row, meter):
-            key = (digest(row['candidate']), digest(row['frozen']), pinned)
-            if key not in contexts:
-                ctx = spec.context(row['candidate'], row['frozen'], meter, semantic_cache)
-                expected = spec.scope(row['candidate'], row['frozen'], ctx.target)
-                need(expected['judge_build'] == pinned, 'reason-build-changed-during-preparation')
-                contexts[key] = ctx, canonical(expected)
-            else:
-                meter.charge()  # immutable admitted semantic-context lookup
-            ctx, expected = contexts[key]
-            from zal_notation.core import loads as load_document
-            return ctx, load_document(expected), execute, fixed_table
+            ctx = spec.context(row['candidate'], row['frozen'], meter, semantic_cache)
+            expected = spec.scope(row['candidate'], row['frozen'], ctx.target)
+            need(expected['judge_build'] == pinned, 'reason-build-changed-during-preparation')
+            return ctx, expected, execute
 
         checked = []
         try:
             for row in rows:
-                checked.append(_check(row, program.Work(budget_work) if _meter is None else _meter, prepare))
+                meter = program.Work(budget_work) if _meter is None else _meter
+                start = meter.used
+                try:
+                    checked.append(_check(row, meter, prepare))
+                finally:
+                    total_work += meter.used - start
             need(shift_check.identity(witness_mode='reasons') == pinned, 'reason-build-changed-during-validation')
             return checked
         except program.BudgetStop as error:
@@ -296,6 +233,7 @@ def new_validator(*, budget_work):
     def check(row):
         return many([row])[0]
     check.many = many
+    check.work = lambda: total_work
     return check
 
 
@@ -323,7 +261,7 @@ def admit_feedback(report, meter):
                 return {'completed': False, 'reason': 'reporting-allowance-exhausted'}
             withheld.append({'id': row['id'], 'kind': row['kind'], 'reason': str(error)})
         else:
-            admitted.append(spec.split_record(checked)[1])
+            admitted.append(checked)
     result['records'] = admitted
     result['withheld'] = withheld
     result['work']['admission'] = meter.used - start

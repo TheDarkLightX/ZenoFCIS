@@ -8,6 +8,8 @@ import math
 import re as re  # noqa: PLC0414 - preserve the research module attribute
 from typing import Any
 
+# Existing JSON string profile; naming it does not change the format or allowance.
+MAX_JSON_STRING_CHARACTERS = 16000
 MAX_BYTES = 2_000_000
 MAX_NODES = 512
 MAX_DEPTH = 64
@@ -59,7 +61,7 @@ def _bounded(value: Any, depth: int = 0, counter: list[int] | None = None, *,
         for v in value:
             _bounded(v, depth + 1, counter, max_nodes=max_nodes, max_depth=max_depth)
     elif type(value) is str:
-        need(len(value) <= 16000, "JSON string budget exceeded")
+        need(len(value) <= MAX_JSON_STRING_CHARACTERS, "JSON string budget exceeded")
         need(all(ord(c) >= 32 or c in "\n\r\t" for c in value), "JSON contains unsupported control characters")
         need(not any(0xD800 <= ord(c) <= 0xDFFF or ord(c) in (0xFFFE, 0xFFFF) for c in value), "unsupported XML/Unicode character")
     elif type(value) is float:

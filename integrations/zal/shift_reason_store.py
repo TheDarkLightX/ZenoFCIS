@@ -39,94 +39,116 @@ def ordinary(path):
     need(not any(p.is_symlink() for p in (path, *path.parents)), 'ordinary reason-store file required')
 
 
+def read_history(path):
+    """Read untrusted lines; legacy context/entry encoding is read-only support."""
+    contexts = {}
+    with path.open('rb') as stream:
+        while True:
+            line = stream.readline(MAX_BYTES + 1)
+            if not line:
+                return
+            need(len(line) <= MAX_BYTES, 'reason-store-line-exceeds-exchange-bound')
+            need(line.endswith(b'\n'), 'reason-store-torn-last-line')
+            row = loads(line.decode())
+            if row.get('schema') == CONTEXT:
+                keys(row, spec.CONTEXT_FIELDS | {'schema', 'id'}, where='reason context')
+                need(row['id'] == digest({k: v for k, v in row.items() if k != 'id'}), 'reason-context-digest')
+                common = {k: deepcopy(row[k]) for k in spec.CONTEXT_FIELDS}
+                text = canonical(common)
+                need(row['id'] not in contexts or contexts[row['id']] == text, 'reason-context-conflict')
+                contexts[row['id']] = text
+            elif row.get('schema') == ENTRY:
+                keys(row, {'schema', 'context_id', 'record'}, where='reason entry')
+                need(type(row['context_id']) is str and row['context_id'] in contexts, 'reason-context-missing')
+                compact = row['record']
+                need(type(compact) is dict and not (set(compact) & spec.CONTEXT_FIELDS), 'reason-entry-context-fields')
+                yield {**loads(contexts[row['context_id']]), **compact}
+            else:
+                yield row
+
+
+def active_records(texts):
+    """Pure semantic dominance, not admission. No state is retained here."""
+    rows = [loads(text) for text in texts]
+    obstructions = {}
+    for row in rows:
+        if row['kind'] == 'K3':
+            obstructions.setdefault(canonical(row['scope']), row['id'])
+    retained, seen = [], set()
+    for row, text in zip(rows, texts):
+        kind = row['kind']
+        if kind in {'K2', 'K3'}:
+            scope = canonical(row['scope'])
+            if scope in obstructions and (kind == 'K2' or row['id'] != obstructions[scope]):
+                continue
+            # Admitted cores are inclusion-minimal. A proper subset core
+            # contradicts a deletion check, so equality is the only subsumption.
+            fact = (kind, scope, canonical(sorted(canonical(m['input']) for m in row['certificate']['members']))
+                    if kind == 'K2' else None)
+        else:
+            fact = (kind, row['id'])
+        if fact not in seen:
+            retained.append(text); seen.add(fact)
+    return tuple(retained)
+
+
 class Session:
     def __init__(self, path, *, budget_work):
         self.path = Path(path)
         self.budget_work = budget_work
         self._check = checker.new_validator(budget_work=budget_work)
-        self._rows = []
-        self._hits = {}
-        self._stale = []
+        self._rows = ()  # Canonical immutable strings, never caller dictionaries.
+        self._hits = {}  # Unverified ordering weights, never refutation evidence.
+        self._stale = ()
         self._semantic_cache = {}
-        self._contexts = {}
-        self._families = {}
-        self._known_ids = set()
-        self._stale_ids = set()
-        self._pending = []
+        self._known_ids = frozenset()
+        self._stale_ids = frozenset()
+        self._raw_cores = 0
+        self.last_prefilter_work = 0
         import shift_check
         self._build = shift_check.identity(witness_mode='reasons')
         self._fingerprint = None
         ordinary(self.path)
         if self.path.exists():
-            with self.path.open('rb') as stream:
-                while True:
-                    line = stream.readline(MAX_BYTES + 1)
-                    if not line:
-                        break
-                    need(len(line) <= MAX_BYTES and line.endswith(b'\n'), 'reason-store-line-exceeds-exchange-bound-or-unframed')
-                    row = loads(line.decode())
-                    self._ingest(row)
+            for row in read_history(self.path):
+                self._ingest(row)
             self._fingerprint = self._stat(self.path.stat())
-        self._flush()
         need(shift_check.identity(witness_mode='reasons') == self._build, 'reason-store-build-changed-during-open')
 
-    def _flush(self):
-        if not self._pending:
-            return
-        checked = self._check.many(self._pending)
-        self._pending = []
-        for row in checked:
-            self._remember(row)
-
     def _ingest(self, row):
-        if row.get('schema') == CONTEXT:
-            self._flush()
-            keys(row, spec.CONTEXT_FIELDS | {'schema', 'id'}, where='reason context')
-            need(row['id'] == digest({k: v for k, v in row.items() if k != 'id'}), 'reason-context-digest')
-            common = {k: deepcopy(row[k]) for k in spec.CONTEXT_FIELDS}
-            text = canonical(common)
-            need(row['id'] not in self._contexts or self._contexts[row['id']] == text, 'reason-context-conflict')
-            self._contexts[row['id']] = text
-            return
-        if row.get('schema') == ENTRY:
-            keys(row, {'schema', 'context_id', 'record'}, where='reason entry')
-            need(row['context_id'] in self._contexts, 'reason-context-missing')
-            compact = row['record']
-            need(type(compact) is dict and not (set(compact) & spec.CONTEXT_FIELDS), 'reason-entry-context-fields')
-            self._ingest({**loads(self._contexts[row['context_id']]), **compact})
-            return
+        need(type(row) is dict, 'reason-record-required')
         if row.get('schema') == HIT:
-            self._flush()
-            keys(row, {'schema', 'reason_id', 'candidate_sha256'}, where='reason hit')
-            need(type(row['reason_id']) is str, 'reason-hit-id')
-            need(row['reason_id'] in self._known_ids | self._stale_ids, 'reason-hit-unknown-record')
+            self._check_hit(row, historical=True)
             self._hits[row['reason_id']] = self._hits.get(row['reason_id'], 0) + 1
         elif row.get('kind') == 'soft':
-            self._flush()
-            self._remember(soft(row))
+            self._remember(row)
         else:
-            # Old builds are retained as inert history. They are neither
-            # returned as reasons nor exported as currently checked negatives.
             keys(row, spec.RECORD_FIELDS, where='historical reason')
             need(row['kind'] in spec.HARD and row['schema'] == spec.PROFILE, 'reason-kind')
             need(digest(row['certificate']) == row['certificate_sha256'], 'reason-certificate-digest')
             need(digest({k: v for k, v in row.items() if k != 'id'}) == row['id'], 'reason-record-digest')
             need(type(row['scope']) is dict, 'reason-scope-object-required')
             if row['scope'].get('judge_build') != self._build:
-                self._stale.append(canonical(row))
-                self._stale_ids.add(row['id'])
+                self._stale += (canonical(row),)
+                self._stale_ids |= {row['id']}
             else:
-                self._pending.append(row)
+                self._remember(row)
 
     @staticmethod
     def _stat(info):
-        # These OS identity/change fields detect a concurrent append or edit.
-        # Reopening then independently validates the new file snapshot.
         return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
 
+    def _check_hit(self, row, *, historical=False):
+        keys(row, {'schema', 'reason_id', 'candidate_sha256'}, where='reason hit')
+        need(row['schema'] == HIT, 'reason-hit-required')
+        need(type(row['reason_id']) is str, 'reason-hit-id')
+        need(type(row['candidate_sha256']) is str, 'reason-hit-candidate')
+        allowed = self._known_ids | self._stale_ids if historical else self._known_ids
+        need(row['reason_id'] in allowed, 'reason-hit-unknown-record')
+
     def _append(self, rows):
-        # Every file-writing path enters here. Even the lowest helper validates
-        # all hard certificates before creating/opening the store.
+        # Even the lowest callable writer checks every hard record, and
+        # preflights the complete next authoritative state before writing.
         need(type(rows) is list and all(type(row) is dict for row in rows), 'reason-record-list-required')
         proposed_hard = [r for r in rows if r.get('schema') != HIT and r.get('kind') != 'soft']
         rechecked_hard = self._check.many(proposed_hard)
@@ -134,32 +156,16 @@ class Session:
         checked = []
         for row in rows:
             if row.get('schema') == HIT:
-                keys(row, {'schema', 'reason_id', 'candidate_sha256'}, where='reason hit')
-                need(type(row['reason_id']) is str, 'reason-hit-id')
-                need(row['reason_id'] in self._known_ids, 'reason-hit-unknown-record')
+                self._check_hit(row)
                 checked.append(deepcopy(row))
             elif row.get('kind') == 'soft':
                 checked.append(soft(row))
             else:
                 checked.append(next(hard))
-        # Preflight the exact retained view too. No serialization refusal may
-        # occur for the first time after the append has happened.
-        for row in checked:
-            canonical(row)
-        wire, added_contexts = [], {}
-        for row in checked:
-            if row.get('kind') in spec.HARD:
-                common, compact = spec.split_record(row)
-                context_row = {'schema': CONTEXT, **common}
-                context_id = digest(context_row)
-                context_row['id'] = context_id
-                if context_id not in self._contexts and context_id not in added_contexts:
-                    wire.append(context_row)
-                    added_contexts[context_id] = canonical(common)
-                wire.append({'schema': ENTRY, 'context_id': context_id, 'record': compact})
-            else:
-                wire.append(row)
-        encoded = ''.join(exchange_text(r) for r in wire).encode()
+        reasons = [row for row in checked if row.get('schema') != HIT]
+        texts = tuple(canonical(row) for row in reasons)
+        next_rows = active_records(self._rows + texts) if texts else self._rows
+        encoded = ''.join(exchange_text(r) for r in checked).encode()
         ordinary(self.path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.path.open('a+b') as stream:
@@ -170,8 +176,11 @@ class Session:
                  'reason-store-changed: reopen before appending')
             stream.write(encoded)
             stream.flush()
+            os.fsync(stream.fileno())
             self._fingerprint = self._stat(os.fstat(stream.fileno()))
-        self._contexts.update(added_contexts)
+        self._rows = next_rows
+        self._known_ids |= {row['id'] for row in reasons}
+        self._raw_cores += sum(row['kind'] == 'K2' for row in reasons)
         return checked
 
     def admit(self, row):
@@ -180,58 +189,23 @@ class Session:
     def admit_many(self, rows):
         need(type(rows) is list and all(type(r) is dict and r.get('schema') == spec.PROFILE
                                        for r in rows), 'reason-record-required')
-        checked = self._append(rows)
-        for row in checked:
-            self._remember(row)
-        return deepcopy(checked)
+        return deepcopy(self._append(rows))
 
     def _append_hit(self, event):
         need(type(event) is dict and event.get('schema') == HIT, 'reason-hit-required')
         self._append([event])
+        self._hits[event['reason_id']] = self._hits.get(event['reason_id'], 0) + 1
 
     def _remember(self, row):
         row = soft(row) if row.get('kind') == 'soft' else self._check(row)
-        self._rows.append(canonical(row))
-        self._known_ids.add(row['id'])
-        if row['kind'] not in {'K2', 'K3'}:
-            return
-        scope_key = canonical(row['scope'])
-        group = self._families.setdefault(scope_key, [])
-        if any(previous is None for previous, _ in group):
-            return  # One K3 already excludes every encoder in this exact scope.
-        core = (frozenset(canonical(m['input']) for m in row['certificate']['members'])
-                if row['kind'] == 'K2' else None)
-        if core is not None:
-            if any(previous is not None and previous <= core for previous, _ in group):
-                return
-        else:
-            group.clear()  # K3 dominates every K2 in its scope.
-        # Scope is already the immutable group key. Lookup needs only the
-        # checked identity, kind and certificate, rather than another copy of
-        # the entire universe and frozen context for every reason.
-        header = {k: deepcopy(row[k]) for k in ('id', 'kind', 'certificate')}
-        group.append((core, canonical(header)))
+        self._rows = active_records(self._rows + (canonical(row),))
+        self._known_ids |= {row['id']}
+        self._raw_cores += int(row['kind'] == 'K2')
 
     def view(self):
-        # Minimality is maintained within each exact scope as records arrive.
-        # The raw history remains present, including duplicate certificates.
-        visible = {loads(text)['id'] for group in self._families.values() for core, text in group}
-        retained, seen, raw_cores = [], set(), 0
-        for text in self._rows:
-            row = loads(text)
-            if row['kind'] == 'K2':
-                raw_cores += 1
-            if row['kind'] in {'K2', 'K3'}:
-                if row['id'] not in visible or row['id'] in seen:
-                    continue
-                seen.add(row['id'])
-            elif row['id'] in seen:
-                continue
-            seen.add(row['id'])
-            retained.append(row)
-        return {'records': retained, 'raw_cores': raw_cores, 'hits': dict(self._hits),
-                'out_of_scope': [{'id': loads(text)['id'], 'reason': 'out of scope: judge_build'}
-                                 for text in self._stale]}
+        return {'records': [loads(text) for text in self._rows], 'raw_cores': self._raw_cores,
+                'ordering_weights': dict(self._hits),
+                'out_of_scope': [{'id': loads(text)['id'], 'reason': 'out of scope: judge_build'} for text in self._stale]}
 
     def _context(self, document, base, meter):
         import shift_check
@@ -243,7 +217,8 @@ class Session:
         ctx, frozen = self._context(document, base, meter)
         current = spec.scope(document, frozen, ctx.target)
         reasons, outside = [], self.view()['out_of_scope']
-        for row in self.view()['records']:
+        for text in self._rows:
+            row = loads(text)
             if row['kind'] == 'soft':
                 continue
             field = spec.mismatch(current, row['scope'])
@@ -258,19 +233,22 @@ class Session:
 
     def prefilter(self, document, *, base, budget_work, enabled=False):
         if not enabled:
+            self.last_prefilter_work = 0
             return None
         meter = program.Work(budget_work)
         try:
             ctx, frozen = self._context(document, base, meter)
             current = spec.scope(document, frozen, ctx.target)
             eligible = []
-            current_key = canonical(current)
-            for scope_key, group in self._families.items():
-                meter.charge()
-                if scope_key != current_key:
+            for text in self._rows:
+                row = loads(text)
+                if row['kind'] not in {'K2', 'K3'}:
                     continue
-                eligible.extend({**loads(text), 'scope_key': scope_key} for _, text in group)
-            eligible.sort(key=lambda r: -self._hits.get(r['id'], 0))  # stable append order breaks ties
+                meter.charge()
+                if spec.mismatch(current, row['scope']) is not None:
+                    continue
+                eligible.append(row)
+            eligible.sort(key=lambda r: -self._hits.get(r['id'], 0))
             for row in eligible:
                 meter.charge()
                 cert = row['certificate']
@@ -290,23 +268,32 @@ class Session:
                     earlier = self._hits.get(row['id'], 0)
                     event = {'schema': HIT, 'reason_id': row['id'], 'candidate_sha256': digest(document)}
                     self._append_hit(event)
-                    self._hits[row['id']] = earlier + 1
                     return {'status': 'Refuted', 'authority': 'none', 'reason_id': row['id'],
-                            'kind': row['kind'], 'scope': loads(row['scope_key']),
-                            'earlier_refutations': earlier, 'certificate': deepcopy(cert),
+                            'kind': row['kind'], 'scope': deepcopy(row['scope']),
+                            'ordering_weight': earlier, 'certificate': deepcopy(cert),
                             'text': spec.render(row), 'work': meter.used}
         except program.BudgetStop:
-            return None  # lack of work never prunes
+            return None
+        finally:
+            self.last_prefilter_work = meter.used
         return None
 
     def export(self):
-        result = []
-        for row in self.view()['records']:
-            if row['kind'] == 'soft':
-                result.append(deepcopy(row))
-                continue
-            result.append(negative_memory(row, budget_work=self.budget_work))
-        return result
+        return [deepcopy(row) if row['kind'] == 'soft' else negative_memory(row, budget_work=self.budget_work)
+                for row in self.view()['records']]
+
+    def readmit(self):
+        """Append new current-build records; never relabel or edit historical lines."""
+        proposed = []
+        for text in self._stale:
+            old = loads(text)
+            ctx = spec.context(old['candidate'], old['frozen'], program.Work(self.budget_work))
+            scope = spec.scope(old['candidate'], old['frozen'], ctx.target)
+            proposed.append(spec.record(old['kind'], old['certificate'], old['candidate'], old['frozen'], scope))
+        receipt = {'admitted': [row['id'] for row in proposed]}
+        exchange_text(receipt)
+        self.admit_many(proposed)
+        return receipt
 
 
 def negative_memory(row, *, budget_work):
@@ -326,6 +313,40 @@ def negative_memory(row, *, budget_work):
                            'certificate': deepcopy(row['certificate']),
                            'witness': deepcopy(row['certificate']), 'reason_id': row['id'],
                            'zal_record': deepcopy(row)}
+
+
+def recover_prefix(path, output, *, budget_work):
+    """Copy the independently checked complete-line prefix; never edit history."""
+    import os
+    import tempfile
+    path, output = Path(path), Path(output)
+    ordinary(path); ordinary(output)
+    need(not output.exists(), 'reason-recovery-output-exists')
+    before = Session._stat(path.stat())
+    prefix = []
+    torn = False
+    with path.open('rb') as stream:
+        while True:
+            line = stream.readline(MAX_BYTES + 1)
+            if not line:
+                break
+            need(len(line) <= MAX_BYTES, 'reason-store-line-exceeds-exchange-bound')
+            if not line.endswith(b'\n'):
+                torn = True
+                break
+            prefix.append(line)
+    need(torn, 'reason-recovery-torn-last-line-required')
+    data = b''.join(prefix)
+    with tempfile.TemporaryDirectory(prefix='zal-checked-prefix-') as directory:
+        temporary = Path(directory) / 'prefix.jsonl'
+        temporary.write_bytes(data)
+        Session(temporary, budget_work=budget_work)
+    need(Session._stat(path.stat()) == before, 'reason-store-changed-during-recovery')
+    result = {'status': 'checked-prefix-copied', 'complete_lines': len(prefix), 'bytes': len(data), 'output': str(output)}
+    exchange_text(result)
+    with output.open('xb') as stream:
+        stream.write(data); stream.flush(); os.fsync(stream.fileno())
+    return result
 
 
 def admit(path, row, *, budget_work):
@@ -352,23 +373,48 @@ def prefilter(path, document, *, base='.', budget_work, enabled=False):
 
 def add_command(sub):
     parser = sub.add_parser('shift-reasons', help='Checker-admit, retrieve or export append-only shift reasons')
-    parser.add_argument('action', choices=('add', 'view', 'retrieve', 'export', 'prefilter'))
+    parser.add_argument('action', choices=('add', 'view', 'retrieve', 'export', 'prefilter', 'readmit', 'recover', 'session'))
     parser.add_argument('--store', type=Path, required=True)
     parser.add_argument('--budget-work', type=int, required=True)
     parser.add_argument('--record', type=Path)
     parser.add_argument('--card', type=Path)
     parser.add_argument('--enable-prefilter', action='store_true')
+    parser.add_argument('--output', type=Path, help='Fresh recovered prefix store')
+    parser.add_argument('--base', type=Path, default=Path('.'), help='Relative endpoint base for session input')
 
 
 def main(options):
     import sys
     from finite_evidence import read_json
     try:
+        if options.action == 'recover':
+            need(options.output is not None, 'reason-recovery-output-required')
+            result = recover_prefix(options.store, options.output, budget_work=options.budget_work)
+            print(exchange_text(result), end='')
+            return 0
         session = Session(options.store, budget_work=options.budget_work)
+        if options.action == 'readmit':
+            print(exchange_text(session.readmit()), end='')
+            return 0
+        if options.action == 'session':
+            while True:
+                raw = sys.stdin.buffer.readline(MAX_BYTES + 1)
+                if not raw:
+                    return 0
+                need(len(raw) <= MAX_BYTES and raw.endswith(b'\n'), 'reason-session-input-bound-or-unframed')
+                try:
+                    document = loads(raw.decode())
+                    hit = session.prefilter(document, base=options.base, budget_work=options.budget_work,
+                                            enabled=options.enable_prefilter)
+                    reply = {'status': 'Refuted' if hit else 'NoHit', 'hit': hit,
+                             'work': session.last_prefilter_work}
+                except ValueError as error:
+                    reply = {'status': 'Refused', 'reason': str(error)}
+                print(exchange_text(reply), end='', flush=True)
         if options.action == 'add':
             need(options.record is not None, 'reason-record-path-required')
             rows = read_json(options.record)
-            if type(rows) is dict and 'context' in rows and 'records' in rows:
+            if type(rows) is dict and 'records' in rows and ('context' in rows or 'completed' in rows):
                 rows = spec.expand_report(rows)
             elif type(rows) is dict and set(rows) == {'records'}:
                 rows = rows['records']
@@ -394,7 +440,7 @@ def main(options):
                 view = session.view()
                 for row in view['records']:
                     header = {k: v for k, v in row.items() if k not in {'candidate', 'frozen'}}
-                    header['earlier_refutations'] = view['hits'].get(row['id'], 0)
+                    header['ordering_weight'] = view['ordering_weights'].get(row['id'], 0)
                     print(exchange_text(header), end='')
                 for status in view['out_of_scope']:
                     print(exchange_text(status), end='')

@@ -725,7 +725,7 @@ class RepairPremiseTests(unittest.TestCase):
 
 
 # The shared JSON string admission bound (zal_notation/core.py refuses longer strings by name).
-STRING_LIMIT = 16000
+from zal_notation.core import MAX_JSON_STRING_CHARACTERS as STRING_LIMIT
 
 
 class NearBound:

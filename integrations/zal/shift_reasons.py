@@ -142,13 +142,11 @@ def build(*, document, verified, source, target, rows, decoder, interface, steps
     frozen = spec.freeze(verified)
     reason_scope = spec.scope(document, frozen, target)
     result = []
-    common_context = {'candidate': deepcopy(document), 'candidate_sha256': spec.digest(document),
-              'frozen': deepcopy(frozen), 'scope': deepcopy(reason_scope)}
 
     def add(kind, certificate):
         meter.charge()  # one emitted certificate slot
         row = spec.record(kind, certificate, document, frozen, reason_scope)
-        result.append({k: v for k, v in row.items() if k not in spec.CONTEXT_FIELDS})
+        result.append(row)
 
     for witness in failures:
         add('K1', {'witness': witness})
@@ -245,7 +243,7 @@ def build(*, document, verified, source, target, rows, decoder, interface, steps
                 meter.charge()
         for witness in failures:
             add('K4', grow_box(source, names, points, axes, failed[witness['obligation']], witness, meter))
-    return {'completed': True, 'context': common_context, 'records': result, 'k4': k4,
+    return {'completed': True, 'records': result, 'k4': k4,
             'work': {'points': point_work, 'options_and_obstructions': option_work,
                      'partition_and_cores': core_work, 'regions': meter.used - stage_start}}
 

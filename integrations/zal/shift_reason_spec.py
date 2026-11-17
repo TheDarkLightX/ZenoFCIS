@@ -28,7 +28,7 @@ RECORD_FIELDS = {'schema', 'kind', 'candidate', 'candidate_sha256', 'frozen',
 SOURCE_SEMANTICS = ('kind', 'syntax', 'accepting_output')
 # The existing zal_notation.core._bounded string limit, unchanged. Chunking
 # transports frozen file bytes without enlarging that shared JSON profile.
-FROZEN_TEXT_CHUNK_CHARACTERS = 16000
+from zal_notation.core import MAX_JSON_STRING_CHARACTERS as FROZEN_TEXT_CHUNK_CHARACTERS
 
 
 def value(text):
@@ -99,8 +99,6 @@ def frozen_relations(document, frozen, meter, cache=None):
 
 @dataclass(frozen=True)
 class Context:
-    document: str
-    frozen: str
     source: problem_card.Relation
     target: problem_card.Relation
     encoder: tuple
@@ -118,7 +116,7 @@ def context(document, frozen, meter, cache=None):
     import shift_check
     required, steps, encoder, decoder, interface = shift_check.admit_candidate(document)
     source, target = frozen_relations(document, frozen, meter, cache)
-    return Context(canonical(document), canonical(frozen), source, target, encoder,
+    return Context(source, target, encoder,
                    decoder, interface, steps, required,
                    MappingProxyType(dict(zip(source.inputs, source.answers))),
                    MappingProxyType(dict(zip(target.inputs, target.answers))),
@@ -206,6 +204,9 @@ def expand_report(report):
     rows = report.get('records', [])
     if not rows:
         return []
+    if 'context' not in report:
+        need(all(type(row) is dict and RECORD_FIELDS <= set(row) for row in rows), 'reason-report-records')
+        return deepcopy(rows)
     common = report.get('context')
     need(type(common) is dict and set(common) == CONTEXT_FIELDS, 'reason-report-context')
     expanded = []

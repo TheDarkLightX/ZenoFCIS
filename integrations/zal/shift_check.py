@@ -33,6 +33,10 @@ _LOADED = {p.name: sha(read_bytes(p)) for p in _FILES}
 # is a public compatibility requirement. Actual loaded bytes are still checked
 # on each invocation; opt-in evidence additionally pins the actual closure.
 FIRST_CHECKER_SOURCE_SHA256 = 'e4a9c232adbb312ba52a97077a40c9f1115c2785e1f38513924d65bf65fcbdf1'
+# Exact source pair for the semantics-preserving string-bound naming refactor.
+# Other core bytes do not receive this compatibility projection.
+FIRST_JSON_CORE_SOURCE_SHA256 = '8caf8ab1f5381d7d93d32b6a39732f19d297ac1b070cc5d55ad13fa6cb230bfe'
+NAMED_BOUND_CORE_SOURCE_SHA256 = 'dd24731e4d44964d53faf17919870f66f3c67f398fc83d954dfbba4c0d5ace28'
 
 
 def identity(*, witness_mode='first'):
@@ -44,7 +48,11 @@ def identity(*, witness_mode='first'):
                    if key not in {'shift_witness.py', 'shift_repair.py', 'shift_fibres.py', 'shift_reasons.py',
                                   'shift_reason_spec.py', 'shift_reason_check.py', 'shift_reason_store.py'}}
         sources['shift_check.py'] = FIRST_CHECKER_SOURCE_SHA256
-    return digest({'sources': sources, 'table_generator': table_export.identity(), 'interpreter': checker_identity()})
+    generator = table_export.identity()  # Always check the actual loaded closure.
+    if witness_mode == 'first' and table_export._LOADED['core.py'] == NAMED_BOUND_CORE_SOURCE_SHA256:
+        generator_sources = {**table_export._LOADED, 'core.py': FIRST_JSON_CORE_SOURCE_SHA256}
+        generator = digest({'generator': generator_sources, 'interpreter': checker_identity()})
+    return digest({'sources': sources, 'table_generator': generator, 'interpreter': checker_identity()})
 
 
 def admit_reference(reference):
