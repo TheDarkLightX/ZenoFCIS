@@ -1,0 +1,55 @@
+{
+  "encoder": {
+    "expression": [
+      "var",
+      "x"
+    ],
+    "schema": "zal/finite-expression/1"
+  },
+  "id": "counter-decoder-search-base",
+  "required": [
+    "nonvacuity"
+  ],
+  "schema": "zal/shift-family-card/1",
+  "semantic_bound": {
+    "reason": "Loop-free expression trees: the node count bounds every evaluation. The largest decoder of this grammar has 24 skeleton nodes plus an 8-node piece in each of two holes (40).",
+    "steps": 40
+  },
+  "source": {
+    "accepting_output": {
+      "program": {
+        "expression": [
+          "const",
+          true
+        ],
+        "schema": "zal/finite-expression/1"
+      },
+      "semantic_bound": {
+        "reason": "One Boolean constant accepts every defined decision, including rejection; this is a decision-preserving identity control.",
+        "steps": 1
+      }
+    },
+    "kind": "zal-template",
+    "path": "../../templates/bounded-counter.zal",
+    "sha256": "a1b8e4d424a8d283c1ee36febe88c0137b18684b20a4048926d51be7a777b8fb"
+  },
+  "strength": "exact",
+  "target": {
+    "accepting_output": {
+      "program": {
+        "expression": [
+          "const",
+          true
+        ],
+        "schema": "zal/finite-expression/1"
+      },
+      "semantic_bound": {
+        "reason": "One Boolean constant accepts every defined decision, including rejection; this is a decision-preserving identity control.",
+        "steps": 1
+      }
+    },
+    "kind": "zal-template",
+    "path": "../../templates/bounded-counter.zal",
+    "sha256": "a1b8e4d424a8d283c1ee36febe88c0137b18684b20a4048926d51be7a777b8fb"
+  }
+}

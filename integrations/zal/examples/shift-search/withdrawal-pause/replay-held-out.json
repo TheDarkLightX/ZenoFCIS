@@ -1,0 +1,16 @@
+{
+  "id": "search-replay-held-out",
+  "reason": "Replay only: the held-out values plus C=21, the parser maximum (720(C+1) <= MAX_TUPLES 16384, SHIFT_FAMILIES.md). The pilot replay set, fixed by the build brief S3.",
+  "schema": "zal/shift-family-values/1",
+  "values": [
+    {
+      "C": 3
+    },
+    {
+      "C": 4
+    },
+    {
+      "C": 21
+    }
+  ]
+}

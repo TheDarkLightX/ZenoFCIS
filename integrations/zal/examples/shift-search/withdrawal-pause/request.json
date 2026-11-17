@@ -1,0 +1,344 @@
+{
+  "base": {
+    "path": "base.json",
+    "sha256": "1a6c30007f6c967988c972fe83ccb2772b7d586b99bd48b5d1fa3c352f73d828"
+  },
+  "budget_work": {
+    "reason": "Pilot allowance formula at C = 21 with the largest decoder of the grammar (2 + 3(N + 2160) + N(1 + 40 + 76), N = 15,840), an upper bound for the declared domain; the search also checks, from the judge's measured per-case work, that no card of the product can reach it.",
+    "value": 1907282
+  },
+  "card_allowance": {
+    "reason": "max(a_k) at the size bound S = 10: 126 pieces (pilot grammar count).",
+    "value": 126
+  },
+  "decoder": {
+    "cases": [
+      "0",
+      "1",
+      "2"
+    ],
+    "interface": "g: D x Y' -> Y",
+    "skeleton": [
+      "let",
+      "p",
+      [
+        "get",
+        [
+          "get",
+          [
+            "var",
+            "x"
+          ],
+          [
+            "const",
+            "variables"
+          ]
+        ],
+        [
+          "const",
+          "pause"
+        ]
+      ],
+      [
+        "let",
+        "q",
+        [
+          "get",
+          [
+            "get",
+            [
+              "var",
+              "z"
+            ],
+            [
+              "const",
+              "variables"
+            ]
+          ],
+          [
+            "const",
+            "pause"
+          ]
+        ],
+        [
+          "record",
+          {
+            "class": [
+              "get",
+              [
+                "var",
+                "z"
+              ],
+              [
+                "const",
+                "class"
+              ]
+            ],
+            "reason": [
+              "get",
+              [
+                "var",
+                "z"
+              ],
+              [
+                "const",
+                "reason"
+              ]
+            ],
+            "state": [
+              "get",
+              [
+                "var",
+                "z"
+              ],
+              [
+                "const",
+                "state"
+              ]
+            ],
+            "variables": [
+              "record",
+              {
+                "balance": [
+                  "get",
+                  [
+                    "get",
+                    [
+                      "var",
+                      "z"
+                    ],
+                    [
+                      "const",
+                      "variables"
+                    ]
+                  ],
+                  [
+                    "const",
+                    "balance"
+                  ]
+                ],
+                "must_serve": [
+                  "get",
+                  [
+                    "get",
+                    [
+                      "var",
+                      "z"
+                    ],
+                    [
+                      "const",
+                      "variables"
+                    ]
+                  ],
+                  [
+                    "const",
+                    "must_serve"
+                  ]
+                ],
+                "pause": [
+                  "if",
+                  [
+                    "eq",
+                    [
+                      "var",
+                      "p"
+                    ],
+                    [
+                      "const",
+                      0
+                    ]
+                  ],
+                  [
+                    "hole",
+                    "0"
+                  ],
+                  [
+                    "if",
+                    [
+                      "eq",
+                      [
+                        "var",
+                        "p"
+                      ],
+                      [
+                        "const",
+                        1
+                      ]
+                    ],
+                    [
+                      "hole",
+                      "1"
+                    ],
+                    [
+                      "hole",
+                      "2"
+                    ]
+                  ]
+                ],
+                "reserved": [
+                  "get",
+                  [
+                    "get",
+                    [
+                      "var",
+                      "z"
+                    ],
+                    [
+                      "const",
+                      "variables"
+                    ]
+                  ],
+                  [
+                    "const",
+                    "reserved"
+                  ]
+                ]
+              }
+            ]
+          }
+        ]
+      ]
+    ]
+  },
+  "grammar": {
+    "guards": [
+      {
+        "expression": [
+          "eq",
+          [
+            "get",
+            [
+              "var",
+              "x"
+            ],
+            [
+              "const",
+              "event"
+            ]
+          ],
+          [
+            "const",
+            "tick"
+          ]
+        ],
+        "text": "tick"
+      },
+      {
+        "expression": [
+          "eq",
+          [
+            "var",
+            "q"
+          ],
+          [
+            "const",
+            0
+          ]
+        ],
+        "text": "q==0"
+      },
+      {
+        "expression": [
+          "eq",
+          [
+            "var",
+            "q"
+          ],
+          [
+            "const",
+            1
+          ]
+        ],
+        "text": "q==1"
+      },
+      {
+        "expression": [
+          "eq",
+          [
+            "var",
+            "q"
+          ],
+          [
+            "const",
+            2
+          ]
+        ],
+        "text": "q==2"
+      }
+    ],
+    "leaves": [
+      {
+        "expression": [
+          "var",
+          "p"
+        ],
+        "text": "p"
+      },
+      {
+        "expression": [
+          "var",
+          "q"
+        ],
+        "text": "q"
+      },
+      {
+        "expression": [
+          "param",
+          "C"
+        ],
+        "text": "C"
+      },
+      {
+        "expression": [
+          "const",
+          0
+        ],
+        "text": "0"
+      },
+      {
+        "expression": [
+          "const",
+          1
+        ],
+        "text": "1"
+      },
+      {
+        "expression": [
+          "sub",
+          [
+            "var",
+            "p"
+          ],
+          [
+            "const",
+            1
+          ]
+        ],
+        "text": "p-1"
+      }
+    ],
+    "rules": [
+      "distinct-branches",
+      "no-repeated-enclosing-guard"
+    ],
+    "size_bound": {
+      "nodes": 10,
+      "reason": "Time allocation (pilot D7): a_k = 126 at S = 10 and 1,326 at S = 11; the pilot judged 126 combined cards in 1,729.9 s, so S = 11 would take about 5 h. The pilot bound, fixed by the build brief S3."
+    }
+  },
+  "id": "withdrawal-pause-decoder-s10",
+  "machine_row_allowance": {
+    "reason": "The largest source domain judged: 720(C+1) rows at the replay value C = 21 (SHIFT_FAMILIES.md).",
+    "value": 15840
+  },
+  "replay_allowance": {
+    "reason": "The pilot's chosen set: 12 smallest decoders, replayed in 352.8 s (pilot-REPORT.md).",
+    "value": 12
+  },
+  "schema": "zal/shift-search-request/1",
+  "values": {
+    "development": "development.json",
+    "held_out": "held-out.json",
+    "replay_held_out": "replay-held-out.json"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "id": "counter-search-development",
+  "reason": "QA fixture: the lower endpoint and the original two-slot counter.",
+  "schema": "zal/shift-family-values/1",
+  "values": [
+    {
+      "C": 1
+    },
+    {
+      "C": 2
+    }
+  ]
+}

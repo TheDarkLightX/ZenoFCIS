@@ -15,8 +15,11 @@ from test_withdrawal_total_template import identity
 
 class VersionedQATests(unittest.TestCase):
     def test_new_domain_has_a_separate_byte_golden(self):
-        self.assertEqual(GOLDEN.name, 'shift-admissible-first-bytes.json')
-        self.assertEqual(read_json(GOLDEN)['revision'], '2.8-admissible-state-domain')
+        # The cases revision versions the checker identity again; the admissible-domain golden stays verbatim.
+        self.assertEqual(GOLDEN.name, 'shift-cases-first-bytes.json')
+        self.assertEqual(read_json(GOLDEN)['revision'], '2.8-shift-cases')
+        self.assertEqual(read_json(GOLDEN.parent/'shift-admissible-first-bytes.json')['revision'],
+                         '2.8-admissible-state-domain')
         self.assertTrue((GOLDEN.parent/'shift-first-bytes.json').is_file())
 
     def test_frozen_comparison_scope_names_model_endpoints(self):

@@ -1,0 +1,13 @@
+{
+  "id": "search-development",
+  "reason": "C=1 is the lower endpoint of param C in 1..; C=2 is the original withdrawal2 instance. The pilot development set (pilot-REPORT.md), fixed by the build brief S3.",
+  "schema": "zal/shift-family-values/1",
+  "values": [
+    {
+      "C": 1
+    },
+    {
+      "C": 2
+    }
+  ]
+}

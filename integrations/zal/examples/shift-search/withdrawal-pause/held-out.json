@@ -1,0 +1,13 @@
+{
+  "id": "search-held-out",
+  "reason": "C=3 and C=4 exceed every development value; the pilot held-out set, fixed by the build brief S3.",
+  "schema": "zal/shift-family-values/1",
+  "values": [
+    {
+      "C": 3
+    },
+    {
+      "C": 4
+    }
+  ]
+}
