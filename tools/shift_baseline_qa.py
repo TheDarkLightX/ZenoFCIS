@@ -30,12 +30,17 @@ def map_first_core_identity(baseline):
     original = baseline.identity
 
     def identity(*args, **kwargs):
-        # The baselines' identity defaults to first mode, as production's does; production maps first mode only.
-        if (kwargs.get('witness_mode', 'first') != 'first'
-                or table_export._LOADED['core.py'] != production.NAMED_BOUND_CORE_SOURCE_SHA256):
+        if kwargs.get('witness_mode', 'first') != 'first':
             return original(*args, **kwargs)
-        with patch.object(baseline, 'table_export', MappedTableExport()):
-            return original(*args, **kwargs)
+        # Exercise the frozen baseline's original source checks first. Then
+        # compare with the declared new first identity; only this version field
+        # differs. The baseline still computes every decision and witness itself.
+        if table_export._LOADED['core.py'] == production.NAMED_BOUND_CORE_SOURCE_SHA256:
+            with patch.object(baseline, 'table_export', MappedTableExport()):
+                original(*args, **kwargs)
+        else:
+            original(*args, **kwargs)
+        return production.identity(witness_mode='first')
 
-    baseline.identity = identity  # the baseline's own functions look identity up in its module globals
+    baseline.identity = identity
     return baseline

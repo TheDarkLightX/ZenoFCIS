@@ -7,6 +7,7 @@ import tempfile
 import unittest
 
 import shift_family as tool
+from zal_notation.reasoning import MAX_CASES
 from finite_evidence import read_json, sha
 from test_shift_check import expr
 from test_shift_family import inputs, write, QA_BUDGET, DEVELOPMENT, HELD_OUT
@@ -16,7 +17,7 @@ from test_shift_family_card import family, HERE
 class CandidateTests(unittest.TestCase):
     def run_candidates(self, *args, **kwargs):
         self.assertTrue(hasattr(tool, 'candidates'), 'the proposer slot must accept a family candidate file')
-        return tool.candidates(*args, **kwargs)
+        return tool.candidates(*args, machine_row_allowance=MAX_CASES, **kwargs)
 
     def manifest(self, root):
         card,dev,held=inputs(root)
@@ -51,7 +52,7 @@ class CandidateTests(unittest.TestCase):
     def test_cli_proposer_slot_and_single_card_exclusivity(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);manifest,dev,held=self.manifest(root)
-            command=[sys.executable,'-B',str(HERE/'shift_family.py'),'check','--candidates',str(manifest),'--development',str(dev),'--held-out',str(held),'--budget-work',str(QA_BUDGET),'--out',str(root/'checked')]
+            command=[sys.executable,'-B',str(HERE/'shift_family.py'),'check','--candidates',str(manifest),'--development',str(dev),'--held-out',str(held),'--budget-work',str(QA_BUDGET),'--machine-row-allowance',str(MAX_CASES),'--out',str(root/'checked')]
             result=subprocess.run(command,capture_output=True,text=True)
             self.assertEqual(result.returncode,0,result.stderr)
             self.assertEqual(read_json(root/'checked/result.json')['status'],'Found')

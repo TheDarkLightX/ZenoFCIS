@@ -114,15 +114,15 @@ class DefaultModeTests(unittest.TestCase):
                 self.assertEqual(code, 1, outputs['stderr'])
                 self.assertEqual(card_policy(json.loads(outputs['evidence.json'])), expected)
 
-    def test_first_mode_by_name_keeps_its_identity_and_its_golden(self):
+    def test_first_mode_by_name_versions_identity_and_keeps_its_golden(self):
         # The golden's bytes are compared by test_shift_witness.FirstCompatibilityTests; here its file and the
-        # identity its evidence bytes contain are pinned to their values before the change.
+        # historical golden file stays pinned; only the source-bound checker identity is versioned.
         self.assertEqual(sha(GOLDEN.read_bytes()), FIRST_GOLDEN_SHA256)
-        self.assertEqual(judge.identity(), FIRST_IDENTITY)
-        self.assertEqual(judge.identity(witness_mode='first'), FIRST_IDENTITY)
+        self.assertNotEqual(judge.identity(), FIRST_IDENTITY)
+        self.assertEqual(judge.identity(witness_mode='first'), judge.identity())
         result = judge.check_path(FIXTURES / 'T1.json', budget_work=BUDGET, witness_mode='first')
         self.assertNotIn('witness_policy', result['evidence_card']['evidence'])
-        self.assertEqual(result['evidence_card']['problem']['semantics_version'], FIRST_IDENTITY)
+        self.assertEqual(result['evidence_card']['problem']['semantics_version'], judge.identity())
         self.assertTrue(result['rows'])
 
     def test_witnesses_are_still_refused_with_first_random_and_fibres(self):

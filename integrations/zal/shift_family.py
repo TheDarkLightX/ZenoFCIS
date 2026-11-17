@@ -46,7 +46,8 @@ def value_set(path, source):
     return value, raw
 
 
-def preflight(path, development, held_out, budget_work, out, witness_mode, witness_seed, witnesses):
+def preflight(path, development, held_out, budget_work, out, witness_mode, witness_seed, witnesses, machine_row_allowance):
+    judge.admit_machine_row_allowance(machine_row_allowance)
     need(type(budget_work) is int and budget_work > 0, 'positive caller budget-work per instance required')
     # Validate the existing witness policy without choosing a new family default.
     mode, count = shift_witness.resolve(witness_mode, witnesses)
@@ -78,11 +79,12 @@ def checked_scope(parameters, records):
     return 'finite checked at (' + ', '.join(names) + ') in {' + ', '.join(str(t) for t in tuples) + '}'
 
 
-def run_instance(document, bindings, *, base, out, budget_work, witness_mode, witness_seed, witnesses):
+def run_instance(document, bindings, *, base, out, budget_work, witness_mode, witness_seed, witnesses, machine_row_allowance):
     concrete = cards.instantiate(document, bindings, base=base, out=out)
     try:
         result = judge.check_path(out/'card.json', budget_work=budget_work,
-                                  witness_mode=witness_mode, witness_seed=witness_seed, witnesses=witnesses)
+                                  witness_mode=witness_mode, witness_seed=witness_seed, witnesses=witnesses,
+                                  machine_row_allowance=machine_row_allowance)
     except ValueError as error:
         # A refused endpoint supplies neither a semantic counterexample nor a
         # work count. Never fabricate either or silently replace its statement.
@@ -107,10 +109,10 @@ def run_instance(document, bindings, *, base, out, budget_work, witness_mode, wi
             'unresolved_obligations': deepcopy(evidence['result']['unresolved_obligations'])}
 
 
-def check_path(path, *, development, held_out, budget_work, out,
+def check_path(path, *, development, held_out, budget_work, machine_row_allowance, out,
                witness_mode=None, witness_seed=None, witnesses=None):
     document, source, sets, snapshots, out = preflight(path, development, held_out, budget_work, out,
-                                                     witness_mode, witness_seed, witnesses)
+                                                     witness_mode, witness_seed, witnesses, machine_row_allowance)
     out.mkdir(parents=True)
     phases = {'development': [], 'held_out': []}
     for role, directory in (('development', 'development'), ('held_out', 'held-out')):
@@ -118,7 +120,7 @@ def check_path(path, *, development, held_out, budget_work, out,
             relative = Path(directory)/str(index)
             record = run_instance(document, bindings, base=Path(path).parent, out=out/relative,
                                   budget_work=budget_work, witness_mode=witness_mode,
-                                  witness_seed=witness_seed, witnesses=witnesses)
+                                  witness_seed=witness_seed, witnesses=witnesses, machine_row_allowance=machine_row_allowance)
             record['artifacts'] = str(relative)
             phases[role].append(record)
     records = phases['development'] + phases['held_out']
@@ -128,7 +130,7 @@ def check_path(path, *, development, held_out, budget_work, out,
     result = {'schema': RESULT, 'status': status, 'authority': 'none',
               'family': {'path': str(Path(path).absolute()), 'sha256': sha(snapshots[0][1])},
               'parameters': [key for key, _ in source.parameters], 'value_sets': sets,
-              'budget_work_per_instance': budget_work,
+              'budget_work_per_instance': budget_work, 'machine_row_allowance': machine_row_allowance,
               'witness_options': {'mode': witness_mode, 'seed': witness_seed, 'witnesses': witnesses},
               **phases, 'unknown_values': unknown, 'refuted_values': [deepcopy(r['bindings']) for r in refuted],
               'refutations': [{'bindings': deepcopy(record['bindings']), 'witness': deepcopy(witness)}
@@ -140,7 +142,7 @@ def check_path(path, *, development, held_out, budget_work, out,
     return result
 
 
-def candidates(path, *, development, held_out, budget_work, out,
+def candidates(path, *, development, held_out, budget_work, machine_row_allowance, out,
                witness_mode=None, witness_seed=None, witnesses=None):
     path = Path(path); raw = read_bytes(path); manifest = loads(raw.decode('utf-8'))
     keys(manifest, {'schema', 'candidates'}, where='family candidate manifest')
@@ -158,7 +160,7 @@ def candidates(path, *, development, held_out, budget_work, out,
         candidate_path = path.parent/entry['path']; candidate_raw = read_bytes(candidate_path)
         need(sha(candidate_raw) == entry['sha256'], 'candidate source digest mismatch: ' + entry['id'])
         document, source, _, _, _ = preflight(candidate_path, development, held_out, budget_work, out/str(index),
-                                             witness_mode, witness_seed, witnesses)
+                                             witness_mode, witness_seed, witnesses, machine_row_allowance)
         # Compare only outputs for the same source statement and interpretation.
         reference = {k: v for k, v in document['source'].items() if k != 'path'}
         key = canonical(reference)
@@ -170,7 +172,8 @@ def candidates(path, *, development, held_out, budget_work, out,
     for index, (entry, candidate_path, candidate_raw, document) in enumerate(prepared):
         need(read_bytes(candidate_path) == candidate_raw, 'candidate changed before checking: ' + entry['id'])
         result = check_path(candidate_path, development=development, held_out=held_out, budget_work=budget_work,
-                            out=out/str(index), witness_mode=witness_mode, witness_seed=witness_seed, witnesses=witnesses)
+                            out=out/str(index), witness_mode=witness_mode, witness_seed=witness_seed, witnesses=witnesses,
+                                  machine_row_allowance=machine_row_allowance)
         replies.append({'id': entry['id'], 'sha256': entry['sha256'], 'artifacts': str(index), 'result': result,
                         'target_grows_with_parameters': document['target']['kind'] == cards.TEMPLATE_KIND,
                         'expression_nodes': {'encoder': cards.expression_nodes(document['encoder']),
@@ -200,6 +203,8 @@ def parser():
     check.add_argument('--development', type=Path, required=True)
     check.add_argument('--held-out', type=Path, required=True)
     check.add_argument('--budget-work', type=int, required=True, help='Positive verification allowance for EACH instance')
+    check.add_argument('--machine-row-allowance', type=int, required=True,
+                       help='Explicit positive machine row allowance, at most parser MAX_TUPLES; no family default')
     check.add_argument('--out', type=Path, required=True)
     check.add_argument('--witness-mode', choices=shift_witness.MODES)
     check.add_argument('--witness-seed', type=int)
@@ -226,7 +231,7 @@ def main(argv=None):
             need((options.card is None) != (options.candidates is None), 'give one family card or --candidates')
             result = (check_path if options.card else candidates)(options.card or options.candidates,
                                 development=options.development, held_out=options.held_out,
-                                budget_work=options.budget_work, out=options.out, witness_mode=options.witness_mode,
+                                budget_work=options.budget_work, machine_row_allowance=options.machine_row_allowance, out=options.out, witness_mode=options.witness_mode,
                                 witness_seed=options.witness_seed, witnesses=options.witnesses)
             code = EXIT[result['status']]
         print(json.dumps(result)); return code

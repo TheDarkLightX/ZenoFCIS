@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 import shift_check as judge
+from zal_notation.reasoning import MAX_CASES
 from finite_evidence import read_json, sha
 from test_shift_check import expr
 from test_shift_family_card import family, HERE, PARAMETER_BRANCH_VISITS
@@ -47,7 +48,7 @@ class FamilyCheckTests(unittest.TestCase):
         except ModuleNotFoundError: self.fail('the family check entry point must exist')
 
     def check(self, root, card, dev, held, **options):
-        return self.tool().check_path(card, development=dev, held_out=held, budget_work=options.pop('budget_work', QA_BUDGET), out=Path(root)/'checked', **options)
+        return self.tool().check_path(card, development=dev, held_out=held, budget_work=options.pop('budget_work', QA_BUDGET), machine_row_allowance=MAX_CASES, out=Path(root)/'checked', **options)
 
     def test_all_values_are_checked_development_first_and_judge_bytes_are_preserved(self):
         tool=self.tool()
@@ -65,7 +66,7 @@ class FamilyCheckTests(unittest.TestCase):
                 self.assertEqual([r['bindings']['C'] for r in result[role]], list(values))
                 for record in result[role]:
                     folder=root/'checked'/record['artifacts']
-                    plain=judge.check_path(folder/'card.json', budget_work=QA_BUDGET, witness_mode='first')
+                    plain=judge.check_path(folder/'card.json', budget_work=QA_BUDGET, machine_row_allowance=MAX_CASES, witness_mode='first')
                     self.assertEqual((folder/'result.json').read_bytes(), (canonical(plain)+'\n').encode())
                     self.assertEqual(record['verdict'], plain['status'])
                     self.assertEqual(record['coverage'], plain['evidence_card']['evidence']['coverage'])
@@ -105,7 +106,7 @@ class FamilyCheckTests(unittest.TestCase):
                     document=read_json(card)
                     document['decoder']['program']=expr(['if',['eq',['param','C'],['const',1]],['const',{}],['var','z']])
                     write(card,document)
-                full=self.tool().check_path(card,development=dev,held_out=held,budget_work=QA_BUDGET,out=root/'full')
+                full=self.tool().check_path(card,development=dev,held_out=held,budget_work=QA_BUDGET, machine_row_allowance=MAX_CASES,out=root/'full')
                 budget=full['development'][0]['work']
                 partial=self.check(root,card,dev,held,budget_work=budget)
                 self.assertEqual(partial['development'][0]['verdict'],'Refuted' if wrong else 'Found')
@@ -133,7 +134,7 @@ class FamilyCheckTests(unittest.TestCase):
             policies=({}, {'witness_mode':'first'}, {'witness_mode':'random','witness_seed':0}, {'witness_mode':'first-k','witnesses':1}, {'witness_mode':'first-k-last','witnesses':1}, {'witness_mode':'repair','witnesses':1}, {'witness_mode':'fibres'}, {'witness_mode':'reasons'})
             for index, options in enumerate(policies):
                 with self.subTest(options=options), patch.object(judge, 'check_path', wraps=judge.check_path) as spy:
-                    result=self.tool().check_path(card,development=dev,held_out=held,budget_work=QA_BUDGET,out=root/str(index),**options)
+                    result=self.tool().check_path(card,development=dev,held_out=held,budget_work=QA_BUDGET, machine_row_allowance=MAX_CASES,out=root/str(index),**options)
                     for call in spy.call_args_list:
                         self.assertEqual(call.kwargs['witness_mode'], options.get('witness_mode'))
                         self.assertEqual(call.kwargs['witnesses'], options.get('witnesses'))

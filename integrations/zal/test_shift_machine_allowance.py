@@ -60,7 +60,7 @@ class MachineAllowanceTests(unittest.TestCase):
             path=Path(tmp)/'problem.json';path.write_text(canonical(problem(['const',True],input_type=f'int 0..={MAX_CASES}')))
             card=identity(path)
             for side in ('source','target'):
-                card[side]['kind']='problem-card';card[side].pop('accepting_output')
+                card[side]['kind']='problem-card';card[side].pop('accepting_output',None)
             with self.assertRaisesRegex(ValueError,'domain|allowance'):
                 judge.check(card,budget_work=BUDGET,machine_row_allowance=B.MAX_TUPLES)
 

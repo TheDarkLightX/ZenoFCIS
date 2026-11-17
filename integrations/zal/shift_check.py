@@ -28,10 +28,9 @@ _FILES = [Path(__file__), Path(program.__file__), Path(problem_card.__file__), P
           Path(shift_reasons.__file__), Path(__file__).with_name('shift_reason_spec.py'),
           Path(__file__).with_name('shift_reason_check.py'), Path(__file__).with_name('shift_reason_store.py')]
 _LOADED = {p.name: sha(read_bytes(p)) for p in _FILES}
-# Compatibility identity for the unchanged first-mode decision semantics at
-# 3f856596. Every default output byte (including this source-derived identity)
-# is a public compatibility requirement. Actual loaded bytes are still checked
-# on each invocation; opt-in evidence additionally pins the actual closure.
+# Historical first-mode identity component, retained for archived baseline QA.
+# The machine-row-allowance revision now binds the actual checker source in
+# every mode; old evidence must be regenerated. No decision field is projected.
 FIRST_CHECKER_SOURCE_SHA256 = 'e4a9c232adbb312ba52a97077a40c9f1115c2785e1f38513924d65bf65fcbdf1'
 # Exact source pair for the semantics-preserving string-bound naming refactor.
 # Other core bytes do not receive this compatibility projection.
@@ -47,12 +46,63 @@ def identity(*, witness_mode='first'):
         sources = {key: value for key, value in _LOADED.items()
                    if key not in {'shift_witness.py', 'shift_repair.py', 'shift_fibres.py', 'shift_reasons.py',
                                   'shift_reason_spec.py', 'shift_reason_check.py', 'shift_reason_store.py'}}
-        sources['shift_check.py'] = FIRST_CHECKER_SOURCE_SHA256
     generator = table_export.identity()  # Always check the actual loaded closure.
     if witness_mode == 'first' and table_export._LOADED['core.py'] == NAMED_BOUND_CORE_SOURCE_SHA256:
         generator_sources = {**table_export._LOADED, 'core.py': FIRST_JSON_CORE_SOURCE_SHA256}
         generator = digest({'generator': generator_sources, 'interpreter': checker_identity()})
     return digest({'sources': sources, 'table_generator': generator, 'interpreter': checker_identity()})
+
+
+# Every admitted profile-1/2 machine has at most this many input tuples. Each
+# tuple produces exactly one decision row. This is a parser theorem/precondition,
+# not a measured memory claim; problem cards retain reasoning.MAX_CASES.
+MAX_MACHINE_ROWS = table_export.behavior2.MAX_TUPLES
+
+
+def admit_machine_row_allowance(allowance):
+    need(type(allowance) is int and 0 < allowance <= MAX_MACHINE_ROWS,
+         'positive machine row allowance within parser MAX_TUPLES required')
+    return allowance
+
+
+def _machine_relation(reference, problem, snapshots, work, allowance):
+    """Interpret the owned machine directly, without the smaller exchange-table profile.
+
+    Raw decisions and predicates still come from the existing interpreter and
+    finite-expression evaluator. Scratch lists belong only to this invocation;
+    the retained relation and cache metadata are transitively immutable.
+    """
+    model = table_export.behavior2.parse_any(snapshots[0][1].decode('ascii'), reference.get('syntax', 'symbolic'))
+    predicate = None
+    if 'accepting_output' in reference:
+        specification = reference['accepting_output']
+        keys(specification, {'program', 'semantic_bound'}, where='accepting-output predicate')
+        predicate = program.compile_program(specification['program'], {'x', 'y'})
+        predicate_steps = program.bound(specification['semantic_bound'])
+    inputs, universe, answers = [], {}, []
+    for given, outcome in table_export.decision_rows(model, maximum=MAX_MACHINE_ROWS, work=work):
+        need(len(inputs) < allowance, 'machine exceeds caller row allowance')
+        work.charge()
+        need('fault' not in outcome, 'model decision fault; endpoint is not a total decision problem')
+        x, y = canonical(given), canonical(outcome)
+        inputs.append(x); universe.setdefault(y, None)
+        accepted = True
+        if predicate is not None:
+            try:
+                accepted, _ = program.evaluate(predicate, {'x': given, 'y': outcome}, predicate_steps, work)
+            except program.Fault as error:
+                raise ValueError('accepting-output predicate fault: ' + str(error)) from error
+            need(type(accepted) is bool, 'accepting-output predicate must return Boolean')
+        answers.append((y,) if accepted else ())
+    need(all(read_bytes(p) == raw for p, raw in snapshots), 'statement changed during interpretation')
+    problem = deepcopy(problem)
+    # Keep the historical machine metadata, including the table generator's
+    # interpreter identity, while avoiding its exchange representation/cap.
+    problem.update(domains={'inputs': len(inputs), 'outputs': len(universe)},
+                   assumptions=['every declared input, including unreachable configurations; claims are not checked'],
+                   semantics_version=table_export.identity())
+    problem['statement'].setdefault('syntax', 'symbolic')
+    return problem_card.Relation(tuple(inputs), tuple(universe), tuple(answers)), problem
 
 
 def admit_reference(reference):
@@ -123,7 +173,7 @@ def verify_endpoints(document, base):
     return verified
 
 
-def _interpret_statement(reference, base, work, verified=None):
+def _interpret_statement(reference, base, work, verified=None, machine_row_allowance=None):
     problem, snapshots = verified if verified is not None else verify_statement(reference, base)
     path = Path(base) / reference['path']
     kind = reference['kind']
@@ -136,6 +186,8 @@ def _interpret_statement(reference, base, work, verified=None):
         problem = deepcopy(problem)
         problem['domains'] = {'instances': len(relation.inputs), 'answer_universe': len(relation.universe)}
         return relation, problem
+    if kind == 'zal-model' and machine_row_allowance is not None:
+        return _machine_relation(reference, problem, snapshots, work, machine_row_allowance)
     table = table_export.generate(path, syntax=reference.get('syntax', 'symbolic'), _work=work,
                                   **({'model_source': Path(base) / reference['model_source']} if kind == 'zal-export' else {}))
     need(table['origin']['source_sha256'] == problem['version_sha256'], 'model changed during interpretation')
@@ -170,11 +222,11 @@ def _interpret_statement(reference, base, work, verified=None):
     return problem_card.Relation(inputs, universe, tuple(answers)), problem
 
 
-def statement(reference, base, work, verified=None, cache=None):
+def statement(reference, base, work, verified=None, cache=None, machine_row_allowance=None):
     verified = verify_statement(reference, base) if verified is None else verified
     problem, snapshots = verified
     key = (reference['kind'], problem['version_sha256'], problem['semantics_version'],
-           reference.get('syntax', 'symbolic'), canonical(reference.get('accepting_output')))
+           reference.get('syntax', 'symbolic'), canonical(reference.get('accepting_output')), machine_row_allowance)
     if cache is not None and key in cache:
         work.charge()  # one admitted table lookup, not repeated interpretation
         relation, metadata = cache[key]
@@ -182,7 +234,7 @@ def statement(reference, base, work, verified=None, cache=None):
         for field in ('domains', 'assumptions', 'semantics_version'):
             fresh[field] = loads(metadata)[field]
         return relation, fresh
-    relation, interpreted = _interpret_statement(reference, base, work, verified)
+    relation, interpreted = _interpret_statement(reference, base, work, verified, machine_row_allowance)
     if cache is not None:
         # Relation is transitively immutable; metadata is canonical immutable text.
         # Only completed tables enter this invocation-owned cache.
@@ -223,7 +275,9 @@ def admit_candidate(document):
 
 
 def check(document, *, base='.', budget_work, witness_mode=None, witness_seed=None, witnesses=None,
-          _verified=None, _work=None, _cache=None, _report=None, _twin=None):
+          machine_row_allowance=None, _verified=None, _work=None, _cache=None, _report=None, _twin=None):
+    if machine_row_allowance is not None:
+        admit_machine_row_allowance(machine_row_allowance)
     # None means not given: shift_witness.resolve applies the default mode and the default repair K.
     witness_mode, witnesses = shift_witness.resolve(witness_mode, witnesses)
     configuration = shift_witness.policy(witness_mode, witness_seed, witnesses)
@@ -253,8 +307,8 @@ def check(document, *, base='.', budget_work, witness_mode=None, witness_seed=No
             feedback.record(obligation, len(rows), {'obligation': obligation, **witness})
 
     try:
-        source, source_problem = statement(document['source'], base, work, verified['source'], cache)
-        target, target_problem = statement(document['target'], base, work, verified['target'], cache)
+        source, source_problem = statement(document['source'], base, work, verified['source'], cache, machine_row_allowance)
+        target, target_problem = statement(document['target'], base, work, verified['target'], cache, machine_row_allowance)
         targets = {x: row for x, row in zip(target.inputs, target.answers)}
         for x_text, p in zip(source.inputs, source.answers):
             work.charge()
@@ -338,7 +392,8 @@ def check(document, *, base='.', budget_work, witness_mode=None, witness_seed=No
     scope = 'finite checked on the declared domain; exact is existence equivalence with sound decoding, not answer surjectivity'
     evidence = card(problem=source_problem, candidate=document, answer=status, unresolved=unresolved,
                     semantics={'semantic_bound': document['semantic_bound'], 'timeout_means': 'unknown',
-                               'fault_means': 'bounded candidate fails on the named input', 'undefined_means': 'candidate fails'},
+                               'fault_means': 'bounded candidate fails on the named input', 'undefined_means': 'candidate fails',
+                               **({'machine_row_allowance': machine_row_allowance} if machine_row_allowance is not None else {})},
                     obligations={'target_relation': target_problem,
                                  'answer_universe': [json.loads(y) for y in target.universe] if target else 'not-enumerated',
                                  'encoder': {'sha256': digest(document['encoder'])},
@@ -420,11 +475,11 @@ def check(document, *, base='.', budget_work, witness_mode=None, witness_seed=No
     return result
 
 
-def check_path(path, *, budget_work, witness_mode=None, witness_seed=None, witnesses=None):
+def check_path(path, *, budget_work, witness_mode=None, witness_seed=None, witnesses=None, machine_row_allowance=None):
     path = Path(path)
     raw = read_bytes(path)
     result = check(read_json(path), base=path.parent, budget_work=budget_work,
-                   witness_mode=witness_mode, witness_seed=witness_seed, witnesses=witnesses)
+                   witness_mode=witness_mode, witness_seed=witness_seed, witnesses=witnesses, machine_row_allowance=machine_row_allowance)
     need(read_bytes(path) == raw, 'shift card changed during checking')
     return result
 
@@ -460,26 +515,38 @@ def _replay_options(evidence, witness_mode, witness_seed, witnesses):
             'witnesses': configuration.get('witnesses')}
 
 
-def replay(document, evidence, *, base='.', budget_work, witness_mode=None, witness_seed=None, witnesses=None):
+def _replay_machine_allowance(evidence, allowance):
+    recorded = evidence.get('execution_semantics', {}).get('machine_row_allowance')
+    need(allowance is None or allowance == recorded, 'machine row allowance replay mismatch')
+    if recorded is not None:
+        admit_machine_row_allowance(recorded)
+    return recorded
+
+
+def replay(document, evidence, *, base='.', budget_work, witness_mode=None, witness_seed=None, witnesses=None, machine_row_allowance=None):
     options = _replay_options(evidence, witness_mode, witness_seed, witnesses)
-    result = check(document, base=base, budget_work=budget_work, **options)
+    result = check(document, base=base, budget_work=budget_work,
+                   machine_row_allowance=_replay_machine_allowance(evidence, machine_row_allowance), **options)
     need(canonical(result['evidence_card']) == canonical(evidence), 'shift evidence replay mismatch')
     return result
 
 
 def replay_path(path, evidence_path, *, budget_work, candidate_scope=False,
-                witness_mode=None, witness_seed=None, witnesses=None):
+                witness_mode=None, witness_seed=None, witnesses=None, machine_row_allowance=None):
     raw = read_bytes(evidence_path)
     evidence = loads(raw.decode('utf-8'))
     options = _replay_options(evidence, witness_mode, witness_seed, witnesses)
     check_function = candidates if candidate_scope else check_path
-    result = check_function(path, budget_work=budget_work, **options)
+    result = check_function(path, budget_work=budget_work,
+                            machine_row_allowance=_replay_machine_allowance(evidence, machine_row_allowance), **options)
     need(canonical(result['evidence_card']) == canonical(evidence), 'shift evidence replay mismatch')
     need(read_bytes(evidence_path) == raw, 'shift evidence changed during replay')
     return result
 
 
-def candidates(path, *, budget_work, witness_mode=None, witness_seed=None, witnesses=None):
+def candidates(path, *, budget_work, witness_mode=None, witness_seed=None, witnesses=None, machine_row_allowance=None):
+    if machine_row_allowance is not None:
+        admit_machine_row_allowance(machine_row_allowance)
     # None means not given: shift_witness.resolve applies the default mode and the default repair K.
     witness_mode, witnesses = shift_witness.resolve(witness_mode, witnesses)
     configuration = shift_witness.policy(witness_mode, witness_seed, witnesses)
@@ -533,7 +600,7 @@ def candidates(path, *, budget_work, witness_mode=None, witness_seed=None, witne
                 reply = check(document, base=candidate_path.parent, budget_work=allowance,
                               witness_mode=witness_mode, witness_seed=witness_seed, witnesses=witnesses,
                               _verified=verified, _work=candidate_work, _cache=cache, _report=report_meter,
-                              _twin=twin)
+                              _twin=twin, machine_row_allowance=machine_row_allowance)
             except (ValueError, OSError, KeyError, TypeError) as error:
                 if isinstance(error, shift_fibres.ReportRefusal):
                     raise
@@ -591,6 +658,8 @@ def candidates(path, *, budget_work, witness_mode=None, witness_seed=None, witne
                                      'scope': 'finite checked on the declared domain; listed candidates only'},
                         evidence={'membership': {'found': [r['id'] for r in replies if r['result']['status'] == 'Found']},
                                   'exclusions': exclusions, 'coverage': coverage, 'witnesses': witnesses})
+        if machine_row_allowance is not None:
+            evidence['execution_semantics']['machine_row_allowance'] = machine_row_allowance
         evidence['candidate_scope']['admission'] = 'the listed candidates only; no cost ranking'
         if mode != 'first':
             evidence['evidence']['witness_policy'] = {
@@ -632,6 +701,8 @@ def add_command(sub):
     parser.add_argument('--candidates', type=Path)
     parser.add_argument('--budget-work', type=int, required=True)
     parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--machine-row-allowance', type=int,
+                        help='Explicit zal-model row allowance, positive and at most parser MAX_TUPLES; omitted keeps the exchange-table cap')
     parser.add_argument('--replay', type=Path,
                         help='Recompute and match an evidence card. Without --witness-mode the policy recorded in the '
                              'card is replayed; a different mode, seed or K is refused by name')
@@ -652,7 +723,8 @@ def main(options):
     try:
         need((options.card is None) != (options.candidates is None), 'give one shift card or --candidates')
         kwargs = {'budget_work': options.budget_work, 'witness_mode': options.witness_mode,
-                  'witness_seed': options.witness_seed, 'witnesses': options.witnesses}
+                  'witness_seed': options.witness_seed, 'witnesses': options.witnesses,
+                  'machine_row_allowance': options.machine_row_allowance}
         if options.replay is not None:
             result = replay_path(options.card or options.candidates, options.replay,
                                  candidate_scope=options.candidates is not None, **kwargs)

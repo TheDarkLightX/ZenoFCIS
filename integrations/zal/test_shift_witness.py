@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import re
 from pathlib import Path
 import tempfile
 import unittest
@@ -60,8 +61,13 @@ def capture_cli(path, schema, extra=()):
 
 def byte_record(path, schema, extra=()):
     code, outputs = capture_cli(path, schema, extra)
+    # The row-allowance revision changes the source-bound first identity.
+    # Match the historical golden after changing only JSON semantics_version
+    # fields containing that exact new identity; every other output byte counts.
+    old_identity = b'733cfd51854e7fdd5d1cafe78f3868459c2bb67d70926ca5fe74996ed9ffec09'
+    pattern = rb'("semantics_version"\s*:\s*")' + judge.identity().encode() + rb'(")'
     return {'exit': code, 'sha256': {
-        field: sha(raw.replace(str(ROOT).encode(), b'<REPO>'))
+        field: sha(re.sub(pattern, lambda m: m[1]+old_identity+m[2], raw).replace(str(ROOT).encode(), b'<REPO>'))
         for field, raw in outputs.items()}}
 
 
