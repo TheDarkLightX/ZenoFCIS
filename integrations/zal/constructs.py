@@ -32,8 +32,8 @@ class Construct:
 STATEMENTS = (
     Construct("header", "statement", "Language version",
               "The language version selects this finite-FSM grammar and semantics."),
-    Construct("name", "statement", "Machine name",
-              "The machine name is part of the canonical model identity.", slots=("NAME",), aliases=("machine",)),
+    Construct("name", "statement", "Finite state machine name",
+              "The finite state machine name is part of the canonical model identity.", slots=("NAME",), aliases=("finite state machine", "machine",)),
     Construct("states", "statement", "Control states",
               "Exactly one declared control-state label is current at a time.", slots=("NAME, NAME",), aliases=("state",)),
     Construct("events", "statement", "Events",
@@ -118,7 +118,7 @@ def pattern_form(pattern: str, slots: tuple) -> str:
     groups = re.findall(r"\((?!\?)", pattern)
     if len(groups) != len(slots):
         raise Refusal("Construct registry slots drifted from the parser pattern")
-    form = pattern
+    form = pattern.replace("(?:finite state )?", "finite state ")
     for slot in slots:
         start = form.index("(")
         depth, end = 0, start

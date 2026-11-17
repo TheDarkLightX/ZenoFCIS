@@ -2,7 +2,7 @@ zal 2;
 # The keeper's view of one withdrawal lane: every event is a tick, and the
 # tick's context says whether an alarm is raised and whether a request
 # arrived since the last tick. The controller is the withdrawal lane's.
-machine withdrawal_keeper;
+finite state machine withdrawal_keeper;
 states idle, waiting;
 events tick;
 context alarm, request;

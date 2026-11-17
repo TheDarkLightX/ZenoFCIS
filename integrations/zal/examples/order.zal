@@ -1,5 +1,5 @@
 zal 1;
-machine order_dialogue;
+finite state machine order_dialogue;
 states draft, pending, approved, cancelled;
 events submit, approve, cancel;
 context authorized;

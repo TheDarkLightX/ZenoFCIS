@@ -1,5 +1,5 @@
 zal 1;
-machine always_acc;
+finite state machine always_acc;
 states a, b;
 events tick;
 context none;

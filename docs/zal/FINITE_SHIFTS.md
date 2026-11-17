@@ -79,7 +79,7 @@ fields in a shift card are refused. `sound-for-yes` requires C1;
 omits them. Here exact means **existence equivalence with sound decoding**. It
 does not claim that every source answer is the decoding of a target answer.
 
-Endpoints are finite problem cards, ZAL models, or source-checked ZAL exports.
+Endpoints are finite problem cards, ZAL models, or source-checked ZAL exports. A `zal-model` endpoint adds `"form": "finite-state-machine"`. Omitting `form` means that same form; every other form refuses by name. The general kind stays `zal-model`.
 Arbitrary native contracts require the native Authority and refuse in this
 Python profile. Endpoint predicate faults also refuse: a faulty specification
 cannot supply an answer relation. The MCP route is
@@ -91,18 +91,18 @@ allowances, each bounded by the command allowance. All must pin the same source
 problem. It retains a Found member when another remains Unknown, lists the
 unresolved candidates, and never ranks by cost or reports Optimal.
 
-For machine-template sources and parameterised encoder/decoder proposals, see
+For finite-state-finite-state-machine template sources and parameterised encoder/decoder proposals, see
 [shift families](SHIFT_FAMILIES.md). The separate family entry point delegates
 each concrete instance to this judge, with an explicit machine row allowance.
 
-## Machine endpoint row allowance (2.8)
+## Finite state machine endpoint row allowance (2.8)
 
 `run.py shift-check --machine-row-allowance N` (Python keyword
 `machine_row_allowance=N`) lets a `zal-model` endpoint use its admitted machine
 input domain directly, without constructing the smaller `zal.finite-table/1`
 exchange representation. It scans the declared domain through the existing interpreter, then judges every input at every admissible configuration, including unreachable ones. See the versioned domain rule below. An admissible-state trap, overlap, predicate fault or non-Boolean predicate refuses.
 
-The named ceiling `shift_check.MAX_MACHINE_ROWS` imports `behavior2.MAX_TUPLES`
+The named ceiling `shift_check.MAX_FINITE_STATE_MACHINE_ROWS` imports `behavior2.MAX_TUPLES`
 (16,384): the parser admits at most that many input tuples, and each tuple
 produces exactly one decision row. The caller must pass an actual positive
 integer no greater than that ceiling; Booleans, excessive allowances and a

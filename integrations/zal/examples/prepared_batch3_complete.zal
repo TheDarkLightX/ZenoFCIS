@@ -1,5 +1,5 @@
 zal 3;
-machine batch_notification;
+finite state machine batch_notification;
 states low, high;
 events apply;
 context authorized;

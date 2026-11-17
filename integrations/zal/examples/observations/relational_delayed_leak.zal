@@ -1,6 +1,6 @@
 zal 2;
 # A one-step observation at the initial state cannot see the later leak.
-machine relational_delayed_leak;
+finite state machine relational_delayed_leak;
 states ready;
 events copy, reveal;
 context allowed, noise;

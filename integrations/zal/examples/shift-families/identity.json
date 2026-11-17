@@ -1,65 +1,65 @@
 {
-  "schema": "zal/shift-family-card/1",
-  "id": "counter-identity",
-  "source": {
-    "kind": "zal-template",
-    "path": "../templates/bounded-counter.zal",
-    "sha256": "2a06f0c0f17084c66ea6bfd7a0e4ee5028b7467b9f43b25c57eeec19f2e298d8",
-    "accepting_output": {
-      "program": {
-        "schema": "zal/finite-expression/1",
-        "expression": [
-          "const",
-          true
-        ]
-      },
-      "semantic_bound": {
-        "steps": 1,
-        "reason": "One Boolean constant accepts every defined decision, including rejection; this is a decision-preserving identity control."
-      }
-    }
-  },
-  "target": {
-    "kind": "zal-template",
-    "path": "../templates/bounded-counter.zal",
-    "sha256": "2a06f0c0f17084c66ea6bfd7a0e4ee5028b7467b9f43b25c57eeec19f2e298d8",
-    "accepting_output": {
-      "program": {
-        "schema": "zal/finite-expression/1",
-        "expression": [
-          "const",
-          true
-        ]
-      },
-      "semantic_bound": {
-        "steps": 1,
-        "reason": "One Boolean constant accepts every defined decision, including rejection; this is a decision-preserving identity control."
-      }
-    }
-  },
-  "encoder": {
-    "schema": "zal/finite-expression/1",
-    "expression": [
-      "var",
-      "x"
-    ]
-  },
   "decoder": {
     "interface": "g: Y' -> Y",
     "program": {
-      "schema": "zal/finite-expression/1",
       "expression": [
         "var",
         "z"
-      ]
+      ],
+      "schema": "zal/finite-expression/1"
     }
   },
-  "strength": "exact",
+  "encoder": {
+    "expression": [
+      "var",
+      "x"
+    ],
+    "schema": "zal/finite-expression/1"
+  },
+  "id": "counter-identity",
   "required": [
     "nonvacuity"
   ],
+  "schema": "zal/shift-family-card/1",
   "semantic_bound": {
-    "steps": 1,
-    "reason": "Both identity programs visit exactly one variable term."
+    "reason": "Both identity programs visit exactly one variable term.",
+    "steps": 1
+  },
+  "source": {
+    "accepting_output": {
+      "program": {
+        "expression": [
+          "const",
+          true
+        ],
+        "schema": "zal/finite-expression/1"
+      },
+      "semantic_bound": {
+        "reason": "One Boolean constant accepts every defined decision, including rejection; this is a decision-preserving identity control.",
+        "steps": 1
+      }
+    },
+    "kind": "zal-template",
+    "path": "../templates/bounded-counter.zal",
+    "sha256": "a1b8e4d424a8d283c1ee36febe88c0137b18684b20a4048926d51be7a777b8fb"
+  },
+  "strength": "exact",
+  "target": {
+    "accepting_output": {
+      "program": {
+        "expression": [
+          "const",
+          true
+        ],
+        "schema": "zal/finite-expression/1"
+      },
+      "semantic_bound": {
+        "reason": "One Boolean constant accepts every defined decision, including rejection; this is a decision-preserving identity control.",
+        "steps": 1
+      }
+    },
+    "kind": "zal-template",
+    "path": "../templates/bounded-counter.zal",
+    "sha256": "a1b8e4d424a8d283c1ee36febe88c0137b18684b20a4048926d51be7a777b8fb"
   }
 }

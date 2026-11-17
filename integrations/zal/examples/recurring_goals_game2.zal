@@ -1,6 +1,6 @@
 zal 2;
 # Can the user make both states recur, whatever the operator does?
-machine recurring_goals;
+finite state machine recurring_goals;
 states open, withdrawn;
 events tick;
 context none;

@@ -1,33 +1,7 @@
 {
-  "schema": "zal/shift-card/1",
-  "source": {
-    "kind": "zal-model",
-    "path": "always_accept.zal",
-    "sha256": "7ae2d9645c9a79d6083bf39e7eddb677b463ebba8425d37ada33e7e33e2b722f",
-    "syntax": "symbolic"
-  },
-  "target": {
-    "kind": "zal-model",
-    "path": "always_reject.zal",
-    "sha256": "9297c385b6f3c34748012c6a378cd41df9b5f6c2d431e451fa7b26b2d1c2a32d",
-    "syntax": "symbolic"
-  },
-  "strength": "sound-for-no",
-  "required": [
-    "C2",
-    "nonvacuity"
-  ],
-  "encoder": {
-    "schema": "zal/finite-expression/1",
-    "expression": [
-      "var",
-      "x"
-    ]
-  },
   "decoder": {
     "interface": "g: D x Y' -> Y",
     "program": {
-      "schema": "zal/finite-expression/1",
       "expression": [
         "div",
         [
@@ -38,11 +12,39 @@
           "const",
           0
         ]
-      ]
+      ],
+      "schema": "zal/finite-expression/1"
     }
   },
+  "encoder": {
+    "expression": [
+      "var",
+      "x"
+    ],
+    "schema": "zal/finite-expression/1"
+  },
+  "required": [
+    "C2",
+    "nonvacuity"
+  ],
+  "schema": "zal/shift-card/1",
   "semantic_bound": {
-    "steps": 3,
-    "reason": "zal_model_vacuous_c2: measured 3 visits to division-by-zero; intentional negative control"
+    "reason": "zal_model_vacuous_c2: measured 3 visits to division-by-zero; intentional negative control",
+    "steps": 3
+  },
+  "source": {
+    "form": "finite-state-machine",
+    "kind": "zal-model",
+    "path": "always_accept.zal",
+    "sha256": "bfad398fa067719803d549bed6a431f153dc9c4ba678de2052bdc2fb2bc6d9fa",
+    "syntax": "symbolic"
+  },
+  "strength": "sound-for-no",
+  "target": {
+    "form": "finite-state-machine",
+    "kind": "zal-model",
+    "path": "always_reject.zal",
+    "sha256": "a636a7b618da3f1f3c01e148efeb9e3d187a6bcc85cd7edc0233715c2777b6e1",
+    "syntax": "symbolic"
   }
 }

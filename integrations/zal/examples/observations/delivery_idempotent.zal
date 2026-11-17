@@ -2,7 +2,7 @@
 # Retrying an already applied request preserves one effect rather than adding one.
 # A real destination must separately establish this contract for its identity key.
 zal 1;
-machine delivery_idempotent;
+finite state machine delivery_idempotent;
 states start, applied, absent, good, bad;
 events apply, drop, retry, stop, hold;
 context none;

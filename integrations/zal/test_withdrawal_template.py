@@ -11,7 +11,7 @@ import behavior2 as B
 
 HERE = Path(__file__).resolve().parent
 TEMPLATE = HERE / 'examples/templates/withdrawal-pause.zal'
-SOURCE_SHA256 = 'e92d1d291b0b75f2959a2fd8f82095f4d8cacd6d92e1ed98b99702c60b3369d8'
+SOURCE_SHA256 = 'f222115a0e68c4611e90cfe57b277392d97aa1b9ed24c94a73c5b121610a7892'
 # Lower endpoint, original instance, and the larger values in the supplied lead probe.
 CHECK_VALUES = (1, 2, 3, 4, 6, 8)
 

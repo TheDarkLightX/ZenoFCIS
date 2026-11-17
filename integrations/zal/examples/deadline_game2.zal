@@ -1,6 +1,6 @@
 zal 2;
 # Can the user reach withdrawn within one rule application, whatever the operator chooses as context?
-machine deadline_game;
+finite state machine deadline_game;
 states open, withdrawn;
 events withdraw, wait;
 context signal;

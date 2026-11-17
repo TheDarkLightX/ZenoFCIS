@@ -1,4 +1,6 @@
-# Profile-2 scalar templates
+# Profile-2 finite-state-machine templates
+
+`finite state machine NAME;` names a ZAL model in the form of a finite state machine. Its controlled English header is `The finite state machine is NAME.` The old `machine NAME;` and `The machine is NAME.` remain aliases. Every renderer emits the new wording.
 
 `param C in 1..;` declares an integer parameter with no upper endpoint. Its
 controlled English reading is `Parameter C is an integer at least 1.` Parameter

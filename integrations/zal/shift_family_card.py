@@ -1,4 +1,4 @@
-"""Machine-template shift proposals, instantiated through the existing parser.
+"""Finite-state-finite-state-machine template shift proposals, instantiated through the existing parser.
 
 This module prepares statements and ordinary shift cards. It grants no verdict.
 The only new expression syntax is ['param', NAME], a constant substitution.
@@ -54,7 +54,7 @@ def expression_nodes(document):
 
 def template(reference, base):
     keys(reference, {'kind', 'path', 'sha256', 'accepting_output'}, {'syntax'}, 'family template reference')
-    need(reference['kind'] == TEMPLATE_KIND, 'family source must be a machine template')
+    need(reference['kind'] == TEMPLATE_KIND, 'family source must be a finite-state-machine template')
     need(type(reference['path']) is str, 'template path required')
     raw = read_bytes(Path(base)/reference['path'], B.MAX_SOURCE)
     need(sha(raw) == reference['sha256'], 'template source digest mismatch: ' + reference['path'])
@@ -115,7 +115,7 @@ def instance_files(document, bindings, *, base):
             model = model if side == 'source' else bound_bindings(template(reference, base), bindings)
             text = model.render(); path = side + '.zal'
             files[path] = text
-            card[side] = {'kind': 'zal-model', 'path': path, 'sha256': sha(text.encode('ascii')),
+            card[side] = {'kind': 'zal-model', 'form': 'finite-state-machine', 'path': path, 'sha256': sha(text.encode('ascii')),
                           'syntax': 'symbolic', 'accepting_output': accepting(reference, bindings)}
         else:
             # Concrete targets are copied byte for byte, without expression substitution.

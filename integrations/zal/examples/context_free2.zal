@@ -1,5 +1,5 @@
 zal 2;
-machine counter;
+finite state machine counter;
 states idle, running;
 events start, tick;
 context none;

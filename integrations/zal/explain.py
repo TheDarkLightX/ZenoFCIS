@@ -246,7 +246,7 @@ def what_if(model, state, event, context, change, checker_identity="unbound"):
 # Narrative sentences: template id -> (English, symbolic). Slots come only from
 # sentence facts; facts come only from backed witness paths or the rule they name.
 TEMPLATES = {
-    "start": ("The machine starts in {state}.", "initial {state};"),
+    "start": ("The finite state machine starts in {state}.", "initial {state};"),
     "step": ("Step {n}: in {pre}, event {event} arrives with {observations}; {decider} {outcome}.",
              "{pre} + {event} ({symbolic_observations}) -> {symbolic_outcome} [{rule}]"),
     "end": ("After {count} step{plural} the state is {state}.", "state == {state}"),

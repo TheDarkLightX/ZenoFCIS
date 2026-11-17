@@ -1,7 +1,7 @@
 zal 2;
 # Three borrowers pledge collateral on the integer ladder 0, 1, 2.
 # Alice is observed; Bob and Carol are interchangeable rivals.
-machine collateral_ladder;
+finite state machine collateral_ladder;
 states borrowers, lender;
 events pledge_alice, pledge_bob, pledge_carol, reopen;
 context none;

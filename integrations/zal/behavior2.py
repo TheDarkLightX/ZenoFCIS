@@ -667,7 +667,7 @@ def truth_tree(node, step):
 
 
 @dataclass(frozen=True)
-class Machine:
+class FiniteStateMachine:
     name: str
     states: tuple[str, ...]
     events: tuple[str, ...]
@@ -691,7 +691,7 @@ class Machine:
     def __post_init__(self):
         if type(self.symmetries) is not tuple:
             raise Refusal("Symmetry declarations: declaration: symmetries must be owned tuples")
-        validate_machine(self)
+        validate_finite_state_machine(self)
         index = {}
         for rule in self.rules:
             index.setdefault((rule.source, rule.event), []).append(rule)
@@ -735,7 +735,7 @@ class Machine:
         from symmetry2 import render_declaration
         version = profile_version(self.profile)
         if english:
-            lines = [f"ZAL version {version}.", f"The machine is {self.name}.",
+            lines = [f"ZAL version {version}.", f"The finite state machine is {self.name}.",
                      f"The states are {', '.join(self.states)}.", f"The events are {', '.join(self.events)}.",
                      f"The context observations are {', '.join(self.facts) or 'none'}."]
             lines += [f"The input {i.name} is an integer from {i.low} to {i.high} inclusive." for i in self.inputs]
@@ -773,7 +773,7 @@ class Machine:
             lines += [f"Unresolved {kind}: {text}." for kind, text in self.obligations]
             lines += [render_declaration(name, declaration, True) for name, declaration in self.symmetries]
         else:
-            lines = [f"zal {version};", f"machine {self.name};", f"states {', '.join(self.states)};",
+            lines = [f"zal {version};", f"finite state machine {self.name};", f"states {', '.join(self.states)};",
                      f"events {', '.join(self.events)};", f"context {', '.join(self.facts) or 'none'};"]
             lines += [f"input {i.name} in {i.low}..={i.high};" for i in self.inputs]
             lines += [f"var {v.name} in {v.low}..={v.high} initially {v.initial};" for v in self.variables]
@@ -897,13 +897,17 @@ def _post_state_only(formula):
             and all(_post_state_only(arg) for arg in formula.args if isinstance(arg, Expr)))
 
 
-def validate_machine(model: Machine):
+# Compatibility name for existing Python callers.
+Machine = FiniteStateMachine
+
+
+def validate_finite_state_machine(model: FiniteStateMachine):
     """Validate direct IR construction as strictly as surface elaboration."""
     input_limit = max_inputs(model.profile)
     def valid_name(value):
         return isinstance(value, str) and re.fullmatch(NAME, value) and value not in RESERVED
     if not valid_name(model.name) or not valid_name(model.default):
-        raise Refusal("Invalid machine or default reason name")
+        raise Refusal("Invalid finite state machine or default reason name")
     if type(model.parser_policy) is not ParserPolicy:
         raise Refusal('owned parser policy required')
     for label, values, maximum, minimum in [("states", model.states, model.parser_policy.states, 1), ("events", model.events, model.parser_policy.events, 1),
@@ -1070,12 +1074,16 @@ def validate_machine(model: Machine):
         raise Refusal("Canonical symbolic or English model exceeds 64 KiB")
 
 
+# Compatibility name for existing validation callers.
+validate_machine = validate_finite_state_machine
+
+
 def grammar_patterns(english=False, profile=PROFILE):
     """The parser's singleton statement registry, also used by the live legend."""
     version = profile_version(profile)
     return {
         "header": rf"ZAL version {version}\." if english else rf"zal {version};",
-        "name": rf"The machine is ({NAME})\." if english else rf"machine ({NAME});",
+        "name": rf"The (?:finite state )?machine is ({NAME})\." if english else rf"(?:finite state )?machine ({NAME});",
         "states": r"The states are (.+)\." if english else r"states (.+);",
         "events": r"The events are (.+)\." if english else r"events (.+);",
         "facts": r"The context observations are (.+)\." if english else r"context (.+);",
@@ -1161,7 +1169,7 @@ def _outcome_parts(rid, text, english, declarations, states, profile=PROFILE):
     return accepted[1], None, tuple(sorted(updates, key=lambda u: u.variable))
 
 
-def parse(text: str, syntax="symbolic", *, parser_policy=LEGACY_PARSER) -> Machine:
+def parse(text: str, syntax="symbolic", *, parser_policy=LEGACY_PARSER) -> FiniteStateMachine:
     if type(parser_policy) is not ParserPolicy:
         raise Refusal('owned parser policy required')
     if not isinstance(text, str) or len(text.encode()) > parser_policy.source_bytes or not text.isascii():
@@ -1268,7 +1276,7 @@ def parse(text: str, syntax="symbolic", *, parser_policy=LEGACY_PARSER) -> Machi
     try:
         from symmetry2 import parse_declarations
         symmetries = parse_declarations(found["symmetry"], english)
-        return Machine(fields["name"], states, events, facts, inputs, variables, fields["initial"], fields["default"],
+        return FiniteStateMachine(fields["name"], states, events, facts, inputs, variables, fields["initial"], fields["default"],
                        tuple(sorted(rules, key=lambda r: r.id)), collections["invariant"], collections["require"],
                        collections["fairness"], collections["property"], tuple(sorted(found["unresolved"])),
                        players, tuple(sorted(games)), symmetries, profile, parser_policy)
@@ -1919,7 +1927,7 @@ def export_game_decision(model, property_id, output_path, source="", source_path
     dictionaries are serialized before returning and cannot escape by alias.
     """
     try:
-        if not isinstance(model, Machine):
+        if not isinstance(model, FiniteStateMachine):
             if isinstance(model, (_effects.Signatures, _typed.TypedMachine)):
                 profile = _effects.PROFILE if isinstance(model, _effects.Signatures) else _typed.PROFILE
                 raise Refusal(f"The export-game command does not support {profile} sources")
@@ -2121,14 +2129,14 @@ def configuration_invariant_failure(model, state, variables):
     """
     probe = _Step(state, variables, None, {})
     for name, formula in model.invariants:
-        satisfied = (holds(formula, probe) if isinstance(model, Machine)
+        satisfied = (holds(formula, probe) if isinstance(model, FiniteStateMachine)
                      else formula.value(state, {}))
         if not satisfied:
             return name
     return None
 
 
-def check(model: Machine, checker_identity="unbound", *, no_symmetry=False) -> dict:
+def check(model: FiniteStateMachine, checker_identity="unbound", *, no_symmetry=False) -> dict:
     if type(no_symmetry) is not bool:
         raise Refusal("Symmetry option: no_symmetry must be Boolean")
     if model.symmetries:
@@ -2387,7 +2395,7 @@ def profile1_comparison(old, new):
 
 def cross_profile_diff(old, new):
     if type(old) is type(new):
-        return semantic_diff(old, new) if isinstance(old, Machine) else __import__('behavior').semantic_diff(old, new)
+        return semantic_diff(old, new) if isinstance(old, FiniteStateMachine) else __import__('behavior').semantic_diff(old, new)
     # Validate the inclusion as well as the requested comparison. A defective
     # converter cannot compare two identically defective generated models.
     source, candidate = (old, new) if isinstance(old, Model) else (new, old)
@@ -2398,7 +2406,7 @@ def cross_profile_diff(old, new):
     return semantic_diff(lifted, candidate) if isinstance(old, Model) else semantic_diff(candidate, lifted)
 
 
-def semantic_diff(old: Machine, new: Machine) -> dict:
+def semantic_diff(old: FiniteStateMachine, new: FiniteStateMachine) -> dict:
     def domain(m):
         return (m.states, m.events, m.facts, m.inputs, tuple((v.name, v.low, v.high) for v in m.variables))
     domain_same = domain(old) == domain(new)
@@ -2465,7 +2473,7 @@ def _replay_steps(model, inputs):
     return trace
 
 
-def replay(model: Machine, inputs: list[dict]) -> list[dict]:
+def replay(model: FiniteStateMachine, inputs: list[dict]) -> list[dict]:
     return [{"pre": {"state": s.state, "variables": dict(s.values)}, "event": s.event, "context": dict(s.context),
              "outcome": _outcome_data(s), **assumption_groups(s.context)} for s in _replay_steps(model, inputs)]
 
@@ -2505,7 +2513,7 @@ def _within_bounds(node):
                                                               for b in _within_bounds(a)]
 
 
-def trace_properties(model: Machine, inputs: list[dict]) -> dict:
+def trace_properties(model: FiniteStateMachine, inputs: list[dict]) -> dict:
     """Judge every property on one supplied finite trace with the finite-word meaning."""
     word = _replay_steps(model, inputs)
     if not word:
@@ -2535,7 +2543,7 @@ def trace_properties(model: Machine, inputs: list[dict]) -> dict:
             "authority": "none"}
 
 
-def explain(model: Machine, state: str, variables: dict, event: str, context: dict, checker_identity="unbound") -> dict:
+def explain(model: FiniteStateMachine, state: str, variables: dict, event: str, context: dict, checker_identity="unbound") -> dict:
     """Explain one exact decision using only the admitted typed AST."""
     model._validate_input(state, variables, event, context)
     variables, context = dict(variables), dict(context)
@@ -2594,7 +2602,7 @@ def explain(model: Machine, state: str, variables: dict, event: str, context: di
     return explanation
 
 
-def game_readings(model: Machine):
+def game_readings(model: FiniteStateMachine):
     """Build display-only ATL formula and plain-language rungs for declared game properties."""
     modal = {"eventually": "◇", "always": "□", "infinitely often": "□◇"}
     readings = []
@@ -2660,7 +2668,7 @@ def game_readings(model: Machine):
 # The construct registry: one entry per statement concept, shared by the legend and help.
 CONSTRUCTS = {
     "header": ("zal 2;", "ZAL version 2.", "The language version selects the finite-FSM profile 2 grammar and semantics."),
-    "name": ("machine NAME;", "The machine is NAME.", "The machine name is part of the canonical model identity."),
+    "name": ("finite state machine NAME;", "The finite state machine is NAME.", "The finite state machine name is part of the canonical model identity."),
     "states": ("states NAME, NAME;", "The states are NAME, NAME.", "Exactly one declared control-state label is current at a time."),
     "events": ("events NAME, NAME;", "The events are NAME, NAME.", "Events are input labels; their ordering is supplied by the caller."),
     "facts": ("context NAME, NAME;", "The context observations are NAME, NAME.",
@@ -2735,7 +2743,7 @@ OPERATORS = {
 }
 
 
-def legend(model: Machine):
+def legend(model: FiniteStateMachine):
     singletons = grammar_patterns(profile=model.profile)
     repeated = statement_patterns()
     entries = []
@@ -2763,14 +2771,14 @@ def _objects(model):
             "initial": "initial", "default": "default", "frame": "frame"}
 
 
-def help_topic(model: Machine, topic="", renderer_identity="unbound"):
+def help_topic(model: FiniteStateMachine, topic="", renderer_identity="unbound"):
     """Resolve canonical language/object help from the construct registry, without interpreting prose."""
     if not isinstance(topic, str) or len(topic) > 128:
         raise Refusal("Help topic must be text of at most 128 characters")
     topic = topic.strip()
     pairs = legend(model)["entries"]
     objects = _objects(model)
-    aliases = {"machine": "name", "state": "states", "event": "events", "context": "facts", "variable": "var",
+    aliases = {"finite state machine": "name", "machine": "name", "state": "states", "event": "events", "context": "facts", "variable": "var",
                "variables": "var", "inputs": "input", "rules": "rule", "invariants": "invariant",
                "requirement": "require", "requirements": "require", "properties": "property",
                "not": "!", "and": "&", "or": "|", "implies": "=>", "is": "==", "equals": "==", "prime": "'"}

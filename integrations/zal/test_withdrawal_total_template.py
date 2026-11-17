@@ -15,7 +15,7 @@ from finite_evidence import sha
 
 HERE = Path(__file__).resolve().parent
 TEMPLATE = HERE/'examples/templates/withdrawal-pause-total.zal'
-SOURCE_SHA256 = 'a6ed4815dfb409e6873f7f16cbe834180a5847bb3d24c9baa2b2f035a01bfa97'
+SOURCE_SHA256 = '2011ae3e6560e9486ca91255ea1e3bd8d2f80304640e4d52b3fa43d9db69cf8a'
 # Development: lower endpoint and original. Held out: lead controls and parser maximum.
 DEVELOPMENT = (1, 2)
 HELD_OUT = (3, 4, 21)

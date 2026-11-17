@@ -1,6 +1,6 @@
 ZAL version 2.
 Parameter C is an integer at least 1.
-The machine is counter.
+The finite state machine is counter.
 The states are ready.
 The events are bump.
 The context observations are none.

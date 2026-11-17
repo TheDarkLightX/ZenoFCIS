@@ -1,6 +1,6 @@
 """Profile-2 scalar parameter templates; no unlisted-instance verdicts.
 
-A template is immutable syntax, not a finite Machine. Every concrete instance is
+A template is immutable syntax, not a finite state machine. Every concrete instance is
 admitted anew by the ordinary parser, including all its resource limits.
 """
 from dataclasses import dataclass
@@ -59,10 +59,10 @@ class Template:
             if kind=='header':continue
             a=tuple(value(x) for x in args)
             if kind in {'name','states','events','facts','initial','default','frame'}:
-                symbolic={'name':'machine {};','states':'states {};','events':'events {};','facts':'context {};',
+                symbolic={'name':'finite state machine {};','states':'states {};','events':'events {};','facts':'context {};',
                           'initial':'initial {};','default':'default reject {} unchanged;',
                           'frame':'step atomic; frame control_and_variables;'}
-                prose={'name':'The machine is {}.','states':'The states are {}.','events':'The events are {}.',
+                prose={'name':'The finite state machine is {}.','states':'The states are {}.','events':'The events are {}.',
                        'facts':'The context observations are {}.','initial':'Initially the state is {}.',
                        'default':'Otherwise reject because {} and keep the state unchanged.',
                        'frame':'Each step is atomic. Only the control state and the declared variables may change.'}

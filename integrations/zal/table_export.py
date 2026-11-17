@@ -60,14 +60,14 @@ def decision_rows(model, *, maximum, work=None):
     """
     need(type(maximum) is int and 0 < maximum <= behavior2.MAX_TUPLES,
          'positive raw decision row allowance within finite-FSM tuple profile required')
-    need(type(model) in (behavior.Model, behavior2.Machine), 'owned finite machine required')
+    need(type(model) in (behavior.FiniteStateMachine, behavior2.FiniteStateMachine), 'owned finite state machine required')
     count = len(model.states) * len(model.events) * (2 ** len(model.facts))
-    if isinstance(model, behavior2.Machine):
+    if isinstance(model, behavior2.FiniteStateMachine):
         count *= math.prod(v.high - v.low + 1 for v in (*model.variables, *model.inputs))
     need(count <= maximum, 'declared table exceeds finite relation domain allowance' if
          maximum <= min(MAX_CASES, MAX_RELATION_ENTRIES) else 'machine exceeds raw decision row allowance')
     seen = 0
-    if isinstance(model, behavior2.Machine):
+    if isinstance(model, behavior2.FiniteStateMachine):
         for state, values, event, context in model.inputs_domain():
             if work is not None: work.charge()
             given = {'state': state, 'variables': values, 'event': event, 'context': context}

@@ -1,6 +1,6 @@
-# Parameterised machine shift cards
+# Parameterised finite-state-machine shift cards
 
-`integrations/zal/shift_family.py` prepares machine-template shifts and checks
+`integrations/zal/shift_family.py` prepares finite-state-finite-state-machine template shifts and checks
 explicit finite families with the existing [shift judge](FINITE_SHIFTS.md).
 This is offline quality assurance of our own open-source tool. Checks confirm
 correct behaviour on stated cases and refuse incorrect ones. The tool reports
@@ -31,7 +31,7 @@ The source reference is:
 ```
 
 Parameters and their lower bounds come from the existing
-[profile-2 machine template](PARAMETER_TEMPLATES.md). Both symbolic and controlled
+[profile-2 finite-state-machine template](PARAMETER_TEMPLATES.md). Both symbolic and controlled
 English sources are supported. A target is another `zal-template` with exactly
 the same parameter declarations, or a concrete `problem-card` or `zal-model`
 reference using the ordinary shift-card schema. Concrete export directories are

@@ -57,16 +57,18 @@ def identity(*, witness_mode='first'):
 # Every admitted profile-1/2 machine has at most this many input tuples. Each
 # tuple produces exactly one decision row. This is a parser theorem/precondition,
 # not a measured memory claim; problem cards retain reasoning.MAX_CASES.
-MAX_MACHINE_ROWS = table_export.behavior2.MAX_TUPLES
+MAX_FINITE_STATE_MACHINE_ROWS = table_export.behavior2.MAX_TUPLES
+# Compatibility for Python callers of the previous bound name.
+MAX_MACHINE_ROWS = MAX_FINITE_STATE_MACHINE_ROWS
 
 
 def admit_machine_row_allowance(allowance):
-    need(type(allowance) is int and 0 < allowance <= MAX_MACHINE_ROWS,
+    need(type(allowance) is int and 0 < allowance <= MAX_FINITE_STATE_MACHINE_ROWS,
          'positive machine row allowance within parser MAX_TUPLES required')
     return allowance
 
 
-def _machine_relation(reference, problem, snapshots, work, allowance):
+def _finite_state_machine_relation(reference, problem, snapshots, work, allowance):
     """Interpret the owned machine directly, without the smaller exchange-table profile.
 
     Raw decisions and predicates still come from the existing interpreter and
@@ -86,7 +88,7 @@ def _machine_relation(reference, problem, snapshots, work, allowance):
     raw_rows, configurations, successors = [], {}, {}
     def configuration(state, values):
         return canonical({'state': state, 'variables': values})
-    for given, outcome in table_export.decision_rows(model, maximum=MAX_MACHINE_ROWS, work=work):
+    for given, outcome in table_export.decision_rows(model, maximum=MAX_FINITE_STATE_MACHINE_ROWS, work=work):
         need(len(raw_rows) < allowance, 'machine exceeds caller row allowance')
         key = configuration(given['state'], given.get('variables', {}))
         if key not in configurations:
@@ -99,7 +101,7 @@ def _machine_relation(reference, problem, snapshots, work, allowance):
             destination = configuration(outcome['state'], outcome.get('variables', {}))
             successors.setdefault(key, []).append(destination)
         raw_rows.append((given, outcome, key))
-    initial = configuration(model.initial, model.initial_values() if isinstance(model, table_export.behavior2.Machine) else {})
+    initial = configuration(model.initial, model.initial_values() if isinstance(model, table_export.behavior2.FiniteStateMachine) else {})
     reachable, queue = {initial}, deque([initial])
     while queue:
         key = queue.popleft()
@@ -149,10 +151,16 @@ def _machine_relation(reference, problem, snapshots, work, allowance):
 
 def admit_reference(reference):
     """Endpoint header rules, shared by live and frozen-card admission."""
-    keys(reference, {'kind', 'path', 'sha256'}, {'syntax', 'model_source', 'accepting_output'}, 'shift statement')
+    keys(reference, {'kind', 'path', 'sha256'}, {'syntax', 'model_source', 'accepting_output', 'form'}, 'shift statement')
     need(type(reference['path']) is str, 'statement path required')
     need(reference['kind'] in {'problem-card', 'zal-model', 'zal-export'},
          'unsupported statement kind; arbitrary contracts need the native Authority, not supplied tables')
+    if reference['kind'] == 'zal-model':
+        need(type(reference.get('form', 'finite-state-machine')) is str and
+             reference.get('form', 'finite-state-machine') == 'finite-state-machine',
+             'unsupported zal-model form; expected finite-state-machine')
+    else:
+        need('form' not in reference, 'form is only supported for zal-model endpoints')
     if reference['kind'] == 'problem-card':
         need('accepting_output' not in reference, 'problem-card defines its own answer predicate')
 
@@ -198,6 +206,8 @@ def verify_statement(reference, base):
             table_export.behavior2.parse_any(raw.decode('ascii'), reference.get('syntax', 'symbolic'))
     need(actual == reference['sha256'], 'statement source digest mismatch: ' + str(path) + '; expected ' + str(reference['sha256']) + '; actual ' + actual)
     statement_ref = {**deepcopy(reference), 'path': str(path.absolute()), 'sha256': actual}
+    if kind == 'zal-model':
+        statement_ref.setdefault('form', 'finite-state-machine')
     problem = {'id': document['id'] if kind == 'problem-card' else str(path.absolute()),
                'version_sha256': actual, 'statement': statement_ref, 'domains': {},
                'assumptions': document.get('assumptions', []) if kind == 'problem-card' else [],
@@ -231,7 +241,7 @@ def _interpret_statement(reference, base, work, verified=None, machine_row_allow
     if kind == 'zal-model':
         allowance = machine_row_allowance if machine_row_allowance is not None else min(
             table_export.MAX_CASES, table_export.MAX_RELATION_ENTRIES)
-        return _machine_relation(reference, problem, snapshots, work, allowance)
+        return _finite_state_machine_relation(reference, problem, snapshots, work, allowance)
     table = table_export.generate(path, syntax=reference.get('syntax', 'symbolic'), _work=work,
                                   **({'model_source': Path(base) / reference['model_source']} if kind == 'zal-export' else {}))
     need(table['origin']['source_sha256'] == problem['version_sha256'], 'model changed during interpretation')

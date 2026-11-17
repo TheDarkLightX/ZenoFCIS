@@ -192,7 +192,7 @@ class Rule:
 
 
 @dataclass(frozen=True)
-class Model:
+class FiniteStateMachine:
     name: str
     states: tuple[str, ...]
     events: tuple[str, ...]
@@ -220,7 +220,7 @@ class Model:
 
     def render(self, english=False):
         if english:
-            lines = [f"ZAL version 1.", f"The machine is {self.name}.",
+            lines = [f"ZAL version 1.", f"The finite state machine is {self.name}.",
                      f"The states are {', '.join(self.states)}.", f"The events are {', '.join(self.events)}.",
                      f"The context observations are {', '.join(self.facts) or 'none'}.",
                      f"Initially the state is {self.initial}.",
@@ -232,7 +232,7 @@ class Model:
             lines.extend(f"Invariant {name}: {formula.render(True)}." for name, formula in self.invariants)
             lines.extend(f"Unresolved {kind}: {text}." for kind, text in self.obligations)
         else:
-            lines = ["zal 1;", f"machine {self.name};", f"states {', '.join(self.states)};",
+            lines = ["zal 1;", f"finite state machine {self.name};", f"states {', '.join(self.states)};",
                      f"events {', '.join(self.events)};", f"context {', '.join(self.facts) or 'none'};",
                      f"initial {self.initial};", "step atomic; frame control_only;",
                      f"default reject {self.default} unchanged;"]
@@ -263,17 +263,21 @@ class Model:
                 "reason": rule.reason, "rule": rule.id}
 
 
+# Compatibility name for existing Python callers.
+Model = FiniteStateMachine
+
+
 def canonical(value):
     return json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":"))
 
 
-def validate_model(model: Model):
+def validate_model(model: FiniteStateMachine):
     """Validate direct IR construction as strictly as surface elaboration."""
     reserved = {"none", "true", "false", "state", "not", "and", "or", "is", "default"}
     def valid_name(value):
         return isinstance(value, str) and re.fullmatch(NAME, value) and value not in reserved
     if not valid_name(model.name) or not valid_name(model.default):
-        raise Refusal("Invalid machine or default reason name")
+        raise Refusal("Invalid finite state machine or default reason name")
     if type(model.parser_policy) is not ParserPolicy:
         raise Refusal('owned parser policy required')
     for label, values, maximum, minimum in [("states", model.states, model.parser_policy.states, 1), ("events", model.events, model.parser_policy.events, 1), ("facts", model.facts, 4, 0)]:
@@ -324,7 +328,7 @@ def grammar_patterns(english=False):
     """The parser's active statement registry, also used by the live legend."""
     return {
         "header": r"ZAL version 1\." if english else r"zal 1;",
-        "name": rf"The machine is ({NAME})\." if english else rf"machine ({NAME});",
+        "name": rf"The (?:finite state )?machine is ({NAME})\." if english else rf"(?:finite state )?machine ({NAME});",
         "states": r"The states are (.+)\." if english else r"states (.+);",
         "events": r"The events are (.+)\." if english else r"events (.+);",
         "facts": r"The context observations are (.+)\." if english else r"context (.+);",
@@ -334,7 +338,7 @@ def grammar_patterns(english=False):
     }
 
 
-def legend(model: Model):
+def legend(model: FiniteStateMachine):
     patterns = grammar_patterns()
     entries = []
     for symbolic, english in zip(model.render().splitlines(), model.render(True).splitlines()):
@@ -346,7 +350,7 @@ def legend(model: Model):
             "unsupported": sorted(FUTURE), "identifiers": "ASCII lowercase letters, digits and underscores; max 32 characters"}
 
 
-def help_topic(model: Model, topic="", renderer_identity="unbound"):
+def help_topic(model: FiniteStateMachine, topic="", renderer_identity="unbound"):
     """Resolve canonical language/object help without interpreting free prose."""
     if not isinstance(topic, str) or len(topic) > 128:
         raise Refusal("Help topic must be text of at most 128 characters")
@@ -354,7 +358,7 @@ def help_topic(model: Model, topic="", renderer_identity="unbound"):
     pairs = legend(model)["entries"]
     concepts = {
         "header": "The language version selects this finite-FSM grammar and semantics.",
-        "name": "The machine name is part of the canonical model identity.",
+        "name": "The finite state machine name is part of the canonical model identity.",
         "states": "Exactly one declared control-state label is current at a time.",
         "events": "Events are input labels; their ordering is supplied by the caller.",
         "facts": "Context facts are fresh Boolean observations on every step. Naming a fact does not authenticate it.",
@@ -365,7 +369,7 @@ def help_topic(model: Model, topic="", renderer_identity="unbound"):
         "invariant": "An invariant constrains control-state labels. Reachable safety and all raw Accept successors are checked separately.",
         "unresolved": "This records an unsupported requirement. It remains visible and blocks factory lowering.",
     }
-    aliases = {"machine": "name", "state": "states", "event": "events", "context": "facts",
+    aliases = {"finite state machine": "name", "machine": "name", "state": "states", "event": "events", "context": "facts",
                "rules": "rule", "invariants": "invariant", "not": "!", "and": "&", "or": "|", "is": "=="}
     operators = {
         "!": ("Boolean NOT", "True exactly when its one Boolean operand is false.", Formula("not", (Formula("true"),))),
@@ -436,7 +440,7 @@ def help_topic(model: Model, topic="", renderer_identity="unbound"):
             "method": "built-in grammar/model metadata; no language model", "authority": "none"}
 
 
-def parse(text: str, syntax="symbolic", *, parser_policy=LEGACY_PARSER) -> Model:
+def parse(text: str, syntax="symbolic", *, parser_policy=LEGACY_PARSER) -> FiniteStateMachine:
     if type(parser_policy) is not ParserPolicy:
         raise Refusal('owned parser policy required')
     if not isinstance(text, str) or len(text.encode()) > parser_policy.source_bytes or not text.isascii():
@@ -520,7 +524,7 @@ def parse(text: str, syntax="symbolic", *, parser_policy=LEGACY_PARSER) -> Model
     for name, formula in raw_invariants:
         with at_source(locations[("invariant", name)]):
             invariants.append((name, parse_formula(formula, (), states, english, invariant=True)))
-    return Model(fields["name"], states, events, facts, fields["initial"], fields["default"],
+    return FiniteStateMachine(fields["name"], states, events, facts, fields["initial"], fields["default"],
                  tuple(sorted(rules, key=lambda r: r.id)), tuple(sorted(invariants)), tuple(sorted(obligations)), parser_policy)
 
 
@@ -528,7 +532,7 @@ def witness(state, event, context):
     return {"state": state, "event": event, "context": context}
 
 
-def check(model: Model, checker_identity="unbound") -> dict:
+def check(model: FiniteStateMachine, checker_identity="unbound") -> dict:
     rows, defaults = [], []
     metadata = {"invariant_count": len(model.invariants), "advisories": [] if model.invariants else [
         {"kind": "no-application-invariants", "message": "No application invariants declared; no unstated application safety or authorization policy has been proved."}]}
@@ -599,7 +603,7 @@ def check(model: Model, checker_identity="unbound") -> dict:
             "unresolved": list(model.obligations), "factory": "not-run", "authority": "none"}
 
 
-def semantic_diff(old: Model, new: Model) -> dict:
+def semantic_diff(old: FiniteStateMachine, new: FiniteStateMachine) -> dict:
     domain_same = (old.states, old.events, old.facts) == (new.states, new.events, new.facts)
     report = {"domain_same": domain_same, "changed_objects": [], "witnesses": [],
               "observations": ["business class", "control state", "reason", "initial state"],
@@ -633,7 +637,7 @@ def assumption_groups(context):
     return {"supplied_assumptions": {"observations": dict(context)}, "authenticated_facts": []}
 
 
-def replay(model: Model, inputs: list[dict]) -> list[dict]:
+def replay(model: FiniteStateMachine, inputs: list[dict]) -> list[dict]:
     if not isinstance(inputs, list):
         raise Refusal("Trace inputs must be an owned array")
     if len(inputs) > 64:
@@ -650,7 +654,7 @@ def replay(model: Model, inputs: list[dict]) -> list[dict]:
     return trace
 
 
-def explain(model: Model, state: str, event: str, context: dict[str, bool], checker_identity="unbound") -> dict:
+def explain(model: FiniteStateMachine, state: str, event: str, context: dict[str, bool], checker_identity="unbound") -> dict:
     """Explain one exact decision using only the admitted Boolean AST."""
     outcome = model.decide(state, event, context)  # Validate the complete original input first.
     def tree(formula):

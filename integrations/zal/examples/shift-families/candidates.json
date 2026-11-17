@@ -1,20 +1,20 @@
 {
-  "schema": "zal/shift-family-candidates/1",
   "candidates": [
     {
       "id": "identity",
       "path": "identity.json",
-      "sha256": "c682557ce05e02848de17578a33d195b6a679908dcac5149bd6464cf38d72bd6"
+      "sha256": "50311e54725f02dd0ceaf5a44b6c4307b0dca782e5f302148a311c51598d0601"
     },
     {
       "id": "wrong-only-at-5",
       "path": "wrong-only-at-5.json",
-      "sha256": "95769715790b614abb82eb0d1651b19360f58ee29d9a26c608d3b5ece41d9782"
+      "sha256": "6fc45c074b9d4b962185c870ac593a82707c07fcd78d1b1ae291c61e03a7a2dd"
     },
     {
       "id": "wrong-only-at-6",
       "path": "wrong-only-at-6.json",
-      "sha256": "6a49a3ced0badfaa5bc33dfc530056398fc1f63c3a6055962a36c3f200b4a614"
+      "sha256": "c65ebd1407f822eeb374cfe9a84c00a529ea33fa375dcb1c89aa2833ee873c38"
     }
-  ]
+  ],
+  "schema": "zal/shift-family-candidates/1"
 }

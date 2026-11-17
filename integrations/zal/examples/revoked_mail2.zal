@@ -1,6 +1,6 @@
 zal 2;
 # Revocation is retained in the control state; no observation authenticates a caller.
-machine mail_access;
+finite state machine mail_access;
 states active, revoked;
 events read_mail, revoke;
 context none;

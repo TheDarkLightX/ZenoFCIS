@@ -1,5 +1,5 @@
 zal 2;
-machine refund_effects;
+finite state machine refund_effects;
 states approved, draft, requested;
 events approve, reset;
 context authorized;

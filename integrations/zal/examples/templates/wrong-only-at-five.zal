@@ -1,6 +1,6 @@
 zal 2;
 param C in 1..;
-machine counter;
+finite state machine counter;
 states ready;
 events bump;
 context none;

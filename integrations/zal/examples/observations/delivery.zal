@@ -2,7 +2,7 @@
 # This fixture assumes one request and the declared retry/stop action alphabet.
 # It is not a model of an actual destination or a payment authorization.
 zal 1;
-machine delivery;
+finite state machine delivery;
 states start, applied, absent, good, bad;
 events apply, drop, retry, stop, hold;
 context none;

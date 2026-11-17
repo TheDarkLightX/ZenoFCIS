@@ -4,7 +4,7 @@ zal 2;
 # pays the lane by the template's alarm controller. An honored alarm pauses
 # payouts for two ticks; the last paused tick sets must_serve, and a
 # must-serve tick pays whatever the alarm says.
-machine withdrawal_lane;
+finite state machine withdrawal_lane;
 states idle, waiting;
 events deposit, request, tick;
 context alarm;

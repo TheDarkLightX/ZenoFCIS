@@ -315,7 +315,7 @@ def what_if(model, state, variables, event, context, change, checker_identity="u
 # Narrative sentences: template id -> (English, symbolic). Slots come only from
 # sentence facts and the model objects those facts name.
 TEMPLATES = {
-    "start": ("The machine starts in {configuration}.", "initial {symbolic_configuration};"),
+    "start": ("The finite state machine starts in {configuration}.", "initial {symbolic_configuration};"),
     "step": ("{label}: in {configuration}, event {event} arrives with {observations}; {decider} {outcome}.",
              "{symbolic_configuration} + {event} ({symbolic_observations}) -> {symbolic_outcome} [{rule}]"),
     "end": ("After {count} step{plural} the machine is in {configuration}.", "{symbolic_configuration}"),

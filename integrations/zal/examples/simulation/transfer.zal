@@ -1,5 +1,5 @@
 zal 2;
-machine transfer;
+finite state machine transfer;
 states ready, unused;
 events transfer;
 context none;

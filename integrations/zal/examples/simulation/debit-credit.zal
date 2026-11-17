@@ -1,5 +1,5 @@
 zal 2;
-machine split_transfer;
+finite state machine split_transfer;
 states ready, pending;
 events debit, credit;
 context none;

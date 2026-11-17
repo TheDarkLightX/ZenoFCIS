@@ -212,7 +212,7 @@ class NarrativeTests(unittest.TestCase):
         model = parse(ORDER + "invariant never_cancelled: !(state == cancelled);\n")
         result = self.narrate(model)
         self.assertEqual(result["english"], [
-            "The machine starts in draft.",
+            "The finite state machine starts in draft.",
             "Step 1: in draft, event submit arrives with authorized=no; rule submit_order accepts and moves to pending.",
             "Step 2: in pending, event cancel arrives with authorized=no; rule cancel_order accepts and moves to cancelled.",
             "After 2 steps the state is cancelled.",
@@ -234,7 +234,7 @@ class NarrativeTests(unittest.TestCase):
             "Invariant never_c requires (not state is c), which is false when the state is c."])
         start = parse(ORDER + "invariant not_draft: !(state == draft);\n")
         self.assertEqual(self.narrate(start)["english"], [
-            "The machine starts in draft.", "After 0 steps the state is draft.",
+            "The finite state machine starts in draft.", "After 0 steps the state is draft.",
             "Invariant not_draft requires (not state is draft), which is false when the state is draft."])
         trace = E.narrate_trace(parse(ORDER), [{"event": "submit", "context": {"authorized": False}},
                                                {"event": "approve", "context": {"authorized": True}}])
@@ -299,7 +299,7 @@ class NarrativeTests(unittest.TestCase):
         model = parse(ORDER + "invariant never_cancelled: !(state == cancelled);\n")
         report = check(model)
         good = E.narrate_check(model, report)["sentences"]
-        tampered = [dict(good[0], english="The machine starts somewhere pleasant."),
+        tampered = [dict(good[0], english="The finite state machine starts somewhere pleasant."),
                     dict(good[1], facts={**good[1]["facts"], "pre": "approved"}),
                     dict(good[-1], facts={**good[-1]["facts"], "state": "draft"}, backing={"invariant": ["invariant"]})]
         for index, sentence in zip([0, 1, len(good) - 1], tampered):

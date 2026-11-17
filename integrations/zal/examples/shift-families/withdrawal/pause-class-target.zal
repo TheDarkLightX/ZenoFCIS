@@ -1,5 +1,5 @@
 zal 2;
-machine withdrawal_lane;
+finite state machine withdrawal_lane;
 states idle, waiting;
 events deposit, request, tick;
 context alarm;

@@ -4,7 +4,7 @@ zal 2;
 # the template's alarm controller. An honored alarm pauses payouts for C ticks; the last paused tick sets
 # must_serve, and a must-serve tick pays whatever the alarm says. At C = 2 this is withdrawal2.
 param C in 1..;
-machine withdrawal_lane;
+finite state machine withdrawal_lane;
 states idle, waiting;
 events deposit, request, tick;
 context alarm;
