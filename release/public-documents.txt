@@ -528,3 +528,4 @@ examples/zal-apps/refund/README.md
 docs/SHELL_BACKENDS.md
 examples/shell-factory/sqlite-host/README.md
 docs/EVALUATOR_IDENTITY_V2_28.md
+docs/zal/SHIFT_FAMILIES.md

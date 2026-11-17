@@ -25,8 +25,9 @@ default reject full unchanged;
 rule bump_count: ready + bump [count < C] -> accept ready, count += 1;
 invariant bounded: count <= C;
 '''
-# Each identity expression has one term; the parameter test uses a 7-term lazy branch.
-SEMANTIC_BOUND = {'steps': 7, 'reason': 'QA: at most seven term visits in the parameter branch expressions'}
+# One if, one equality with two constants, then one selected variable/constant.
+PARAMETER_BRANCH_VISITS = 1 + 3 + 1
+SEMANTIC_BOUND = {'steps': PARAMETER_BRANCH_VISITS, 'reason': 'QA: one conditional, a three-term equality, and one selected branch term'}
 
 
 def family(root, *, target_template=True):

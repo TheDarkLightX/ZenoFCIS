@@ -1,0 +1,13 @@
+{
+  "schema": "zal/shift-family-values/1",
+  "id": "counter-held-out",
+  "reason": "Both are larger than every development value; 5 tests a gap and 6 tests failure at the largest held-out binding.",
+  "values": [
+    {
+      "C": 5
+    },
+    {
+      "C": 6
+    }
+  ]
+}

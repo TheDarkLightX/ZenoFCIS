@@ -90,6 +90,10 @@ allowances, each bounded by the command allowance. All must pin the same source
 problem. It retains a Found member when another remains Unknown, lists the
 unresolved candidates, and never ranks by cost or reports Optimal.
 
+For machine-template sources and parameterised encoder/decoder proposals, see
+[shift families](SHIFT_FAMILIES.md). The separate family entry point delegates
+each concrete instance to this unchanged judge.
+
 ## Finite expressions and problem statements
 
 This Python lane uses the separately versioned `zal/finite-expression/1` profile.

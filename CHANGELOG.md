@@ -6,6 +6,15 @@ embedded in ZenoFCIS values.
 
 ## Unreleased: 2.8.0 development
 
+- ZAL machine-template shift families: `shift_family.py instantiate` emits ordinary shift cards;
+  `check` checks explicit development values followed by held-out values through the existing judge,
+  with frozen value-file digests and parameter/input witnesses. Candidate files report per-value
+  verdicts/work, target kind and expression sizes without proposer labels. No value sets or work
+  budget default. Existing single-card outputs and checker identities are unchanged. The supplied
+  withdrawal pause template is included; its reachable-state checks pass on the declared test cases,
+  but the unchanged whole-domain shift endpoint refuses it (decision traps and finite-table limits).
+  Positive family claims cover listed bindings only. See `docs/zal/SHIFT_FAMILIES.md`.
+
 - ZAL shift judge, behaviour change: with no `--witness-mode`, `run.py shift-check` (cards and `--candidates`) and
   `shift_check.check`, `check_path` and `candidates` run repair mode with K = 4. The owner decided this on
   2026-11-17 after the held-out live test H1e ("Repair mode shouldbe the default. It seems to work well."); K = 4

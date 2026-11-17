@@ -12,14 +12,20 @@ from unittest.mock import patch
 import shift_check as judge
 from finite_evidence import read_json, sha
 from test_shift_check import expr
-from test_shift_family_card import family, HERE
+from test_shift_family_card import family, HERE, PARAMETER_BRANCH_VISITS
 from zal_notation.core import canonical
 
-# QA allowance: these counter controls have at most seven state/event tuples,
-# three predicate visits per row, and one-term maps; 100,000 is deliberately ample.
-QA_BUDGET = 100000
 DEVELOPMENT = (1, 2)  # lower endpoint and original-design binding
 HELD_OUT = (5, 6)    # includes a gap and a largest value, both larger than development
+# A conservative accounting bound for these counter controls, not a default:
+# N rows, at most N+1 outputs, at most b map visits. Two complete endpoint
+# interpretations cost <=2*(1+3*N), core <=N*(1+encoder+decoder). Repair adds
+# bookkeeping, input/option slots, fibre slots, and at most N*U*b decoder visits.
+QA_INPUTS = max(HELD_OUT)+1
+QA_OUTPUTS = QA_INPUTS+1
+QA_VERIFICATION = 2*(1+3*QA_INPUTS)+QA_INPUTS*(1+1+PARAMETER_BRANCH_VISITS)
+QA_REPORTING = 5*(QA_INPUTS+1)+QA_INPUTS*(QA_OUTPUTS+1)+(QA_INPUTS+1)+QA_INPUTS*QA_OUTPUTS*PARAMETER_BRANCH_VISITS
+QA_BUDGET = max(QA_VERIFICATION, QA_REPORTING)
 
 
 def write(path, document):

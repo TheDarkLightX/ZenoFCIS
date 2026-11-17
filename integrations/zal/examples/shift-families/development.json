@@ -1,0 +1,13 @@
+{
+  "schema": "zal/shift-family-values/1",
+  "id": "counter-development",
+  "reason": "The lower endpoint and the original two-slot counter; neither is a planted failure value.",
+  "values": [
+    {
+      "C": 1
+    },
+    {
+      "C": 2
+    }
+  ]
+}

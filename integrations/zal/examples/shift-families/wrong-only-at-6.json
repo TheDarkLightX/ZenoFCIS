@@ -1,0 +1,83 @@
+{
+  "schema": "zal/shift-family-card/1",
+  "id": "counter-wrong-only-at-6",
+  "source": {
+    "kind": "zal-template",
+    "path": "../templates/bounded-counter.zal",
+    "sha256": "2a06f0c0f17084c66ea6bfd7a0e4ee5028b7467b9f43b25c57eeec19f2e298d8",
+    "accepting_output": {
+      "program": {
+        "schema": "zal/finite-expression/1",
+        "expression": [
+          "const",
+          true
+        ]
+      },
+      "semantic_bound": {
+        "steps": 1,
+        "reason": "One Boolean constant accepts every defined decision, including rejection; this is a decision-preserving identity control."
+      }
+    }
+  },
+  "target": {
+    "kind": "zal-template",
+    "path": "../templates/bounded-counter.zal",
+    "sha256": "2a06f0c0f17084c66ea6bfd7a0e4ee5028b7467b9f43b25c57eeec19f2e298d8",
+    "accepting_output": {
+      "program": {
+        "schema": "zal/finite-expression/1",
+        "expression": [
+          "const",
+          true
+        ]
+      },
+      "semantic_bound": {
+        "steps": 1,
+        "reason": "One Boolean constant accepts every defined decision, including rejection; this is a decision-preserving identity control."
+      }
+    }
+  },
+  "encoder": {
+    "schema": "zal/finite-expression/1",
+    "expression": [
+      "var",
+      "x"
+    ]
+  },
+  "decoder": {
+    "interface": "g: Y' -> Y",
+    "program": {
+      "schema": "zal/finite-expression/1",
+      "expression": [
+        "if",
+        [
+          "eq",
+          [
+            "param",
+            "C"
+          ],
+          [
+            "const",
+            6
+          ]
+        ],
+        [
+          "const",
+          {}
+        ],
+        [
+          "var",
+          "z"
+        ]
+      ]
+    }
+  },
+  "strength": "exact",
+  "required": [
+    "nonvacuity"
+  ],
+  "semantic_bound": {
+    "steps": 5,
+    "reason": "The conditional visits one if, an equality and two constants, then one selected constant or variable: five visits."
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "budget_work_per_instance": 391,
+  "reason": "N=7 rows, U<=8 outcomes, b<=5 term visits: verification <=2*(1+3*N)+N*(1+1+b)=93; repair bookkeeping+options+fibres+decoding <=5*(N+1)+N*(U+1)+(N+1)+N*U*b=391; allowance is max of these bounds. Applies to this corpus and default repair only."
+}

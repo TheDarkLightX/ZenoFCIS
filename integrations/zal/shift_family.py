@@ -64,7 +64,9 @@ def preflight(path, development, held_out, budget_work, out, witness_mode, witne
     need(not dev & held, 'development and held-out parameter bindings overlap')
     # Admission before output: unknown parameters/grammar never leave a partial
     # family claiming to have checked an ill-formed proposal.
-    cards.instance_files(document, dict(source.parameters), base=path.parent)
+    for role in ('development', 'held_out'):
+        for bindings in sets[role]['values']:
+            cards.instance_files(document, bindings, base=path.parent)
     return document, source, sets, snapshots, new_destination(out)
 
 
