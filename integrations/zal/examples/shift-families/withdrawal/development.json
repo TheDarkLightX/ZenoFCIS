@@ -1,0 +1,1 @@
+{"id":"development","reason":"C=1 is the lower endpoint; C=2 is the original withdrawal instance.","schema":"zal/shift-family-values/1","values":[{"C":1},{"C":2}]}

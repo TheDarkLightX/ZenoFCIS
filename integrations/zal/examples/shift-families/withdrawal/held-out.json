@@ -1,0 +1,1 @@
+{"id":"held-out","reason":"C=3 and 4 replay the lead controls; all exceed development. C=21 is the parser maximum derived from 720(C+1) <= MAX_TUPLES.","schema":"zal/shift-family-values/1","values":[{"C":3},{"C":4},{"C":21}]}
