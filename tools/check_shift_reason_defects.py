@@ -16,7 +16,12 @@ from shift_witness_qa import check_machine
 
 ROOT = Path(__file__).resolve().parents[1]
 ZAL = ROOT / 'integrations/zal'
-DEFECTS = ({'after': "        need(True, 'K2-nonempty-intersection')",
+DEFECTS = ({'id': 'public-refusal-keeps-validator-memory',
+  'file': 'shift_reason_store.py',
+  'before': '        return self._check.transaction(lambda: deepcopy(self._append(rows)))',
+  'after': '        return deepcopy(self._append(rows))',
+  'test': 'test_shift_reason_boundaries.Boundaries.test_public_refusal_restores_validator_memory'},
+ {'after': "        need(True, 'K2-nonempty-intersection')",
   'before': "        need(not common, 'K2-nonempty-intersection')",
   'file': 'shift_reason_check.py',
   'id': 'validator-accepts-nonempty-intersection',
