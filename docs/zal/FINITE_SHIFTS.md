@@ -50,8 +50,8 @@ Since 2.8 a command with no `--witness-mode` reports in repair mode with K = 4
 (the owner's decision of 2026-11-17; see
 [SHIFT_WITNESSES.md](../../integrations/zal/SHIFT_WITNESSES.md), "Default mode").
 Add `--witness-mode first` for the historical first-mode output with its
-diagnostic rows. The machine-endpoint revision below intentionally refreshes
-source-bound identities; every other no-allowance output byte is preserved.
+diagnostic rows. The endpoint revisions below intentionally refresh
+source-bound identities. The admissible-domain revision intentionally changes model endpoint results.
 
 The budget is caller chosen. It charges each finite predicate pair, each visited
 expression term, graph search work, and each source, model or export row.
@@ -100,10 +100,7 @@ each concrete instance to this judge, with an explicit machine row allowance.
 `run.py shift-check --machine-row-allowance N` (Python keyword
 `machine_row_allowance=N`) lets a `zal-model` endpoint use its admitted machine
 input domain directly, without constructing the smaller `zal.finite-table/1`
-exchange representation. It still interprets every declared input, including
-unreachable configurations, through the existing machine interpreter and
-accepting-output evaluator. A trap, overlap, predicate fault or non-Boolean
-predicate is refused; no row is dropped or treated as a no-answer decision.
+exchange representation. It scans the declared domain through the existing interpreter, then judges every input at every admissible configuration, including unreachable ones. See the versioned domain rule below. An admissible-state trap, overlap, predicate fault or non-Boolean predicate refuses.
 
 The named ceiling `shift_check.MAX_MACHINE_ROWS` imports `behavior2.MAX_TUPLES`
 (16,384): the parser admits at most that many input tuples, and each tuple
@@ -116,8 +113,7 @@ and accounts for work independently. The allowance is recorded under
 key, and enforced on replay. A replay without the option uses the recorded
 allowance; an explicit mismatch refuses.
 
-Omitting this option retains the historical machine exchange cap and all
-no-allowance decisions, obligations, witnesses and work. Problem cards still use
+Omitting this option retains the historical declared-row capacity cap. Both capacity paths use the same admissible-state semantics. Problem cards still use
 `reasoning.MAX_CASES` for their complete D x Y relation; its allowance is not
 raised here. Exchange tables, relation tools and ZAL export endpoints retain
 their existing limits. The family entry point requires the row allowance with
@@ -143,6 +139,39 @@ scope by `judge_build`. The value checker identity changes through its shift
 checker dependency. The review wrapper's own identity does not change here;
 its displayed freshness alone does not establish that old shift evidence
 replays. Use the shift replay command to check it.
+
+## Admissible model endpoint domain (2.8 versioned change)
+
+A `zal-model` endpoint is a ZAL model in the form of a finite state machine.
+Its shift domain is **admissible states: every declared invariant holds**, with
+**every input** at each such state. This includes admissible states unreachable
+from the initial configuration. It excludes invariant-invalid declared states.
+The source and target must satisfy their invariants on reachable states; otherwise
+the endpoint refuses with `reachable-invariants` and the invariant name. The
+target must also pass its own invariant-preservation check, or it refuses with
+`target: invariant-preservation` and the invariant name. Other temporal or
+transition claims are outside this one-step shift judgment.
+
+The interpreter scans every declared tuple to construct reachability before it
+filters the domain. A reachable invariant violation cannot disappear through the
+filter. A range trap at an admissible configuration still refuses. A trap only at
+inadmissible configurations does not refuse. Source and target evidence state the
+domain in words and report declared, admissible and reachable configuration
+counts. Row capacity still bounds the complete declared scan; work charges that
+scan, configuration/invariant checks, reachable vertices and edges, and the
+admissible relation and expression evaluations.
+
+Every encoded input must belong to the target's admissible input domain. Failure
+is Refuted under obligation `encoder`, reason
+`encoder-output-outside-admissible-target-domain`, with the source input and its
+encoded value. Family results pair that witness with its parameter bindings.
+
+`zal-export` endpoints keep the lowering's numeric layout and admitted pre-state
+domain. Lowering already uses the invariants and checks its model; changing that
+reference format would change a separate contract artifact. The standalone
+`table` command still reports raw declared decisions, including explicit traps.
+Problem-card domains and predicates are unchanged. Checker identities and old
+recorded evidence must be refreshed for this intentional semantic revision.
 
 ## Finite expressions and problem statements
 

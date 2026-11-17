@@ -115,6 +115,7 @@ states ready, unused;
 events tick;
 context none;
 initial ready;
+step atomic; frame control_only;
 default reject idle unchanged;
 invariant admitted: state == ready;
 '''

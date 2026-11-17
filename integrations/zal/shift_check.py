@@ -4,6 +4,7 @@ Exact means existence equivalence with sound decoding; it does not assert
 surjectivity onto every source answer. No search or cost optimum is claimed.
 """
 from copy import deepcopy
+from collections import deque
 import json
 from pathlib import Path
 
@@ -79,11 +80,46 @@ def _machine_relation(reference, problem, snapshots, work, allowance):
         keys(specification, {'program', 'semantic_bound'}, where='accepting-output predicate')
         predicate = program.compile_program(specification['program'], {'x', 'y'})
         predicate_steps = program.bound(specification['semantic_bound'])
-    inputs, universe, answers = [], {}, []
+    # Scan the declared domain before filtering: otherwise a reachable state
+    # that violates an invariant could disappear and make a vacuous pass.
+    # Rows and reachability edges are exclusive invocation scratch.
+    raw_rows, configurations, successors = [], {}, {}
+    def configuration(state, values):
+        return canonical({'state': state, 'variables': values})
     for given, outcome in table_export.decision_rows(model, maximum=MAX_MACHINE_ROWS, work=work):
-        need(len(inputs) < allowance, 'machine exceeds caller row allowance')
+        need(len(raw_rows) < allowance, 'machine exceeds caller row allowance')
+        key = configuration(given['state'], given.get('variables', {}))
+        if key not in configurations:
+            # One charge per configuration and per invariant predicate visited.
+            work.charge()
+            for _ in model.invariants: work.charge()
+            configurations[key] = table_export.behavior2.configuration_invariant_failure(
+                model, given['state'], given.get('variables', {}))
+        if 'fault' not in outcome:
+            destination = configuration(outcome['state'], outcome.get('variables', {}))
+            successors.setdefault(key, []).append(destination)
+        raw_rows.append((given, outcome, key))
+    initial = configuration(model.initial, model.initial_values() if isinstance(model, table_export.behavior2.Machine) else {})
+    reachable, queue = {initial}, deque([initial])
+    while queue:
+        key = queue.popleft()
+        work.charge()
+        need(configurations[key] is None, 'reachable-invariants: ' + str(configurations[key]) +
+             '; admissible states would omit a reachable configuration')
+        for destination in successors.get(key, ()):
+            work.charge()
+            if destination not in reachable:
+                reachable.add(destination); queue.append(destination)
+    inputs, universe, answers = [], {}, []
+    preservation_failure = None
+    for given, outcome, key in raw_rows:
+        if configurations[key] is not None:
+            continue
         work.charge()
         need('fault' not in outcome, 'model decision fault; endpoint is not a total decision problem')
+        destination = configuration(outcome['state'], outcome.get('variables', {}))
+        if outcome['class'] == 'Accept' and configurations[destination] is not None:
+            preservation_failure = preservation_failure or configurations[destination]
         x, y = canonical(given), canonical(outcome)
         inputs.append(x); universe.setdefault(y, None)
         accepted = True
@@ -98,10 +134,16 @@ def _machine_relation(reference, problem, snapshots, work, allowance):
     problem = deepcopy(problem)
     # Keep the historical machine metadata, including the table generator's
     # interpreter identity, while avoiding its exchange representation/cap.
-    problem.update(domains={'inputs': len(inputs), 'outputs': len(universe)},
-                   assumptions=['every declared input, including unreachable configurations; claims are not checked'],
+    problem.update(domains={'inputs': len(inputs), 'outputs': len(universe),
+                            'declared_configurations': len(configurations),
+                            'admissible_configurations': sum(v is None for v in configurations.values()),
+                            'reachable_configurations': len(reachable)},
+                   assumptions=['admissible states: every declared invariant holds',
+                                'every input at every admissible state, including unreachable states; reachable invariants checked'],
                    semantics_version=table_export.identity())
     problem['statement'].setdefault('syntax', 'symbolic')
+    problem['invariant_checks'] = {'reachable_invariants': 'pass-with-scope',
+                                   'preservation_failure': preservation_failure}
     return problem_card.Relation(tuple(inputs), tuple(universe), tuple(answers)), problem
 
 
@@ -186,8 +228,10 @@ def _interpret_statement(reference, base, work, verified=None, machine_row_allow
         problem = deepcopy(problem)
         problem['domains'] = {'instances': len(relation.inputs), 'answer_universe': len(relation.universe)}
         return relation, problem
-    if kind == 'zal-model' and machine_row_allowance is not None:
-        return _machine_relation(reference, problem, snapshots, work, machine_row_allowance)
+    if kind == 'zal-model':
+        allowance = machine_row_allowance if machine_row_allowance is not None else min(
+            table_export.MAX_CASES, table_export.MAX_RELATION_ENTRIES)
+        return _machine_relation(reference, problem, snapshots, work, allowance)
     table = table_export.generate(path, syntax=reference.get('syntax', 'symbolic'), _work=work,
                                   **({'model_source': Path(base) / reference['model_source']} if kind == 'zal-export' else {}))
     need(table['origin']['source_sha256'] == problem['version_sha256'], 'model changed during interpretation')
@@ -233,7 +277,9 @@ def statement(reference, base, work, verified=None, cache=None, machine_row_allo
         work.charge()  # one admitted table lookup, not repeated interpretation
         relation, metadata = cache[key]
         fresh = deepcopy(problem)
-        for field in ('domains', 'assumptions', 'semantics_version'):
+        for field in ('domains', 'assumptions', 'semantics_version', 'invariant_checks'):
+            if field not in loads(metadata):
+                continue
             fresh[field] = loads(metadata)[field]
         return relation, fresh
     relation, interpreted = _interpret_statement(reference, base, work, verified, machine_row_allowance)
@@ -309,8 +355,16 @@ def check(document, *, base='.', budget_work, witness_mode=None, witness_seed=No
             feedback.record(obligation, len(rows), {'obligation': obligation, **witness})
 
     try:
-        source, source_problem = statement(document['source'], base, work, verified['source'], cache, machine_row_allowance)
-        target, target_problem = statement(document['target'], base, work, verified['target'], cache, machine_row_allowance)
+        try:
+            source, source_problem = statement(document['source'], base, work, verified['source'], cache, machine_row_allowance)
+        except ValueError as error:
+            raise ValueError('source: ' + str(error)) from error
+        try:
+            target, target_problem = statement(document['target'], base, work, verified['target'], cache, machine_row_allowance)
+        except ValueError as error:
+            raise ValueError('target: ' + str(error)) from error
+        preservation_failure = target_problem.get('invariant_checks', {}).get('preservation_failure')
+        need(preservation_failure is None, 'target: invariant-preservation: ' + str(preservation_failure))
         targets = {x: row for x, row in zip(target.inputs, target.answers)}
         for x_text, p in zip(source.inputs, source.answers):
             work.charge()
@@ -324,6 +378,12 @@ def check(document, *, base='.', budget_work, witness_mode=None, witness_seed=No
                 encoded, used = program.evaluate(encoder, {'x': x}, steps, work)
                 row.update(encoded=encoded, encoder_steps=used)
                 if canonical(encoded) not in targets:
+                    if document['target']['kind'] == 'zal-model':
+                        fail('encoder', input=x, encoded=encoded,
+                             reason='encoder-output-outside-admissible-target-domain')
+                        row['encoder_fault'] = 'encoder-output-outside-admissible-target-domain'
+                        completed_rows += 1
+                        continue
                     raise program.Fault('encoder-output-outside-target-domain')
             except program.Fault as error:
                 fail('encoder', input=x, reason=str(error))

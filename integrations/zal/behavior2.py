@@ -2113,6 +2113,21 @@ def _check_property(graph, model, name, formula):
     return None
 
 
+def configuration_invariant_failure(model, state, variables):
+    """Name the first failed invariant, using exactly the checker's state semantics.
+
+    Profile 1 has only control states; profile 2 also has integer variables.
+    Context and events cannot occur in a state invariant.
+    """
+    probe = _Step(state, variables, None, {})
+    for name, formula in model.invariants:
+        satisfied = (holds(formula, probe) if isinstance(model, Machine)
+                     else formula.value(state, {}))
+        if not satisfied:
+            return name
+    return None
+
+
 def check(model: Machine, checker_identity="unbound", *, no_symmetry=False) -> dict:
     if type(no_symmetry) is not bool:
         raise Refusal("Symmetry option: no_symmetry must be Boolean")
@@ -2147,7 +2162,7 @@ def _check(model, checker_identity, graph=None):
     graph.explore(steps)
     # Admissible configurations satisfy every invariant: the states a lowered contract can hold.
     admissible = [ci for ci in range(len(graph.configs))
-                  if all(holds(f, _Step(graph.configs[ci][0], graph.value_dicts[ci], None, {})) for _, f in model.invariants)]
+                  if configuration_invariant_failure(model, graph.configs[ci][0], graph.value_dicts[ci]) is None]
     def range_counterexample(ci):
         event, context, (_, rule, variable, value) = traps[ci]
         low, high = model._ranges[variable]
