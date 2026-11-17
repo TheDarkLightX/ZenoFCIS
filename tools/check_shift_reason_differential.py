@@ -28,7 +28,7 @@ from test_shift_check import BUDGET, expr, problem
 from test_shift_fibres import expression_nodes
 from zal_notation.core import canonical
 
-from shift_witness_qa import check_machine
+from shift_witness_qa import check_machine, MIN_FREE_BYTES
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--out', type=Path, required=True)
 args = parser.parse_args()
@@ -41,7 +41,8 @@ DECODERS = tuple(itertools.product(DOMAIN, repeat=len(DOMAIN)**2))
 ENCODERS = tuple(itertools.product(DOMAIN, repeat=len(DOMAIN)))
 OBLIGATIONS = tuple((strength, required) for strength in ('sound-for-yes', 'sound-for-no', 'exact')
                     for required in ([], ['nonvacuity']))
-MIN_FREE_BYTES = 6 * 1024**3  # Owner's stop line.
+REGISTERED_ORIGIN_SCOPES = 1536  # The review's complete binary origin domain.
+REGISTERED_APPLICATION_CANDIDATES = 30464  # The registered applicable binary population.
 start = time.monotonic()
 counts = Counter({'hit_disagreements': 0, 'Found_candidates_pruned': 0})
 build = judge.identity(witness_mode='reasons')
@@ -140,8 +141,8 @@ with (OUT / 'progress.jsonl').open('w') as progress:
         update = {'source_relation_complete': source_index, 'counts': dict(counts), 'seconds': time.monotonic()-start}
         progress.write(json.dumps(update) + '\n'); progress.flush()
         print(json.dumps(update), flush=True)
-assert counts['origin_scopes'] == plan['origin_scopes'] == 1536  # Registered binary origin domain.
-assert counts['application_candidates'] == 30464  # Registered application population, not a search cap.
+assert counts['origin_scopes'] == plan['origin_scopes'] == REGISTERED_ORIGIN_SCOPES
+assert counts['application_candidates'] == REGISTERED_APPLICATION_CANDIDATES
 assert judge.identity(witness_mode='reasons') == build
 summary = {'complete': True, 'counts': dict(counts), 'seconds': time.monotonic()-start, 'judge_build': build}
 (OUT / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
