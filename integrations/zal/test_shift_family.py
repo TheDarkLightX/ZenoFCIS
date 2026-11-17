@@ -158,7 +158,9 @@ class FamilyCheckTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);card,dev,held=inputs(root);document=read_json(card)
             text=(root/'source-template.zal').read_text()
-            text=text.replace('initial ready;', ''.join('var copy_'+str(i)+' in 0..=C initially 0;\n' for i in range(4))+'initial ready;')
+            text=text.replace('states ready;', 'states ready, idle, waiting, paused;')
+            # Four states and four C-width variables: C=2 has 324 configurations; C=5 has 5184.
+            text=text.replace('initial ready;', ''.join('var copy_'+str(i)+' in 0..=C initially 0;\n' for i in range(3))+'initial ready;')
             target=root/'target-template.zal';target.write_text(text)
             document['target'].update(path=target.name,sha256=sha(target.read_bytes()));write(card,document)
             with patch.object(judge,'check_path',wraps=judge.check_path) as spy, self.assertRaisesRegex(ValueError,'C.*configurations'):
