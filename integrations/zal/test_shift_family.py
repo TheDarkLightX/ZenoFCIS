@@ -94,7 +94,7 @@ class FamilyCheckTests(unittest.TestCase):
         self.tool()
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp); card,dev,held=inputs(root)
-            policies=({}, {'witness_mode':'first'}, {'witness_mode':'random','witness_seed':0}, {'witness_mode':'first-k','witnesses':1}, {'witness_mode':'first-k-last','witnesses':1}, {'witness_mode':'repair','witnesses':1}, {'witness_mode':'fibres'}, {'witness_mode':'reasons','witnesses':1})
+            policies=({}, {'witness_mode':'first'}, {'witness_mode':'random','witness_seed':0}, {'witness_mode':'first-k','witnesses':1}, {'witness_mode':'first-k-last','witnesses':1}, {'witness_mode':'repair','witnesses':1}, {'witness_mode':'fibres'}, {'witness_mode':'reasons'})
             for index, options in enumerate(policies):
                 with self.subTest(options=options), patch.object(judge, 'check_path', wraps=judge.check_path) as spy:
                     result=self.tool().check_path(card,development=dev,held_out=held,budget_work=QA_BUDGET,out=root/str(index),**options)
