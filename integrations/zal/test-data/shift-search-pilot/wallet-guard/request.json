@@ -1,0 +1,310 @@
+{
+ "base": {
+  "path": "base.json",
+  "sha256": "8c3f85ceceee4bbfb2c75571c3ecb07ab9c6ab101b88389d120a9d9c1243c9b8"
+ },
+ "budget_work": {
+  "reason": "Registered admissible formula (limits.budget_work) at the largest replay value P = 63 with the largest decoder of the grammar; an upper bound for every judged and replayed instance.",
+  "value": 37193
+ },
+ "card_allowance": {
+  "reason": "max(a_k): the grammar count at its size bound, computed by the search build's own enumerator.",
+  "value": 65
+ },
+ "dead_case_stop": {
+  "enabled": true,
+  "reason": "A case with a failing input on the encoder, C2 or nonvacuity with an empty target answer set, or on a field outside every slot, fails in every card of the product; the folds are then decided."
+ },
+ "decoder": {
+  "cases": [
+   "0",
+   "1"
+  ],
+  "interface": "g: D x Y' -> Y",
+  "skeleton": [
+   "let",
+   "b0",
+   [
+    "get",
+    [
+     "get",
+     [
+      "var",
+      "x"
+     ],
+     [
+      "const",
+      "variables"
+     ]
+    ],
+    [
+     "const",
+     "balance"
+    ]
+   ],
+   [
+    "let",
+    "c",
+    [
+     "if",
+     [
+      "eq",
+      [
+       "var",
+       "b0"
+      ],
+      [
+       "const",
+       0
+      ]
+     ],
+     [
+      "const",
+      0
+     ],
+     [
+      "const",
+      1
+     ]
+    ],
+    [
+     "let",
+     "w0",
+     [
+      "get",
+      [
+       "get",
+       [
+        "var",
+        "z"
+       ],
+       [
+        "const",
+        "variables"
+       ]
+      ],
+      [
+       "const",
+       "balance"
+      ]
+     ],
+     [
+      "let",
+      "r0",
+      [
+       "if",
+       [
+        "eq",
+        [
+         "var",
+         "c"
+        ],
+        [
+         "const",
+         0
+        ]
+       ],
+       [
+        "const",
+        0
+       ],
+       [
+        "const",
+        1
+       ]
+      ],
+      [
+       "record",
+       {
+        "class": [
+         "get",
+         [
+          "var",
+          "z"
+         ],
+         [
+          "const",
+          "class"
+         ]
+        ],
+        "reason": [
+         "get",
+         [
+          "var",
+          "z"
+         ],
+         [
+          "const",
+          "reason"
+         ]
+        ],
+        "state": [
+         "get",
+         [
+          "var",
+          "z"
+         ],
+         [
+          "const",
+          "state"
+         ]
+        ],
+        "variables": [
+         "record",
+         {
+          "balance": [
+           "if",
+           [
+            "eq",
+            [
+             "var",
+             "c"
+            ],
+            [
+             "const",
+             0
+            ]
+           ],
+           [
+            "hole",
+            "0"
+           ],
+           [
+            "hole",
+            "1"
+           ]
+          ]
+         }
+        ]
+       }
+      ]
+     ]
+    ]
+   ]
+  ]
+ },
+ "grammar": {
+  "guards": [
+   {
+    "expression": [
+     "eq",
+     [
+      "var",
+      "w0"
+     ],
+     [
+      "const",
+      0
+     ]
+    ],
+    "text": "w==0"
+   },
+   {
+    "expression": [
+     "eq",
+     [
+      "var",
+      "w0"
+     ],
+     [
+      "var",
+      "r0"
+     ]
+    ],
+    "text": "w==r"
+   },
+   {
+    "expression": [
+     "eq",
+     [
+      "var",
+      "w0"
+     ],
+     [
+      "const",
+      4
+     ]
+    ],
+    "text": "w==PT"
+   }
+  ],
+  "leaves": [
+   {
+    "expression": [
+     "var",
+     "b0"
+    ],
+    "text": "u"
+   },
+   {
+    "expression": [
+     "const",
+     0
+    ],
+    "text": "0"
+   },
+   {
+    "expression": [
+     "param",
+     "P"
+    ],
+    "text": "P"
+   },
+   {
+    "expression": [
+     "var",
+     "w0"
+    ],
+    "text": "w"
+   },
+   {
+    "expression": [
+     "add",
+     [
+      "var",
+      "b0"
+     ],
+     [
+      "sub",
+      [
+       "var",
+       "w0"
+      ],
+      [
+       "var",
+       "r0"
+      ]
+     ]
+    ],
+    "text": "d"
+   }
+  ],
+  "rules": [
+   "distinct-branches",
+   "no-repeated-enclosing-guard"
+  ],
+  "size_bound": {
+   "nodes": 10,
+   "reason": "Phase C bound S = 10 (limits.PIECE_SIZE_BOUND): the least bound that admits one guarded delta piece, if w == 0 then 0 else u + (w - r); 65 pieces (S = 11 gives 641)."
+  }
+ },
+ "id": "wallet-guard",
+ "machine_row_allowance": {
+  "reason": "The larger declared domain of the two endpoints at the largest replay value P = 63.",
+  "value": 384
+ },
+ "replay_allowance": {
+  "reason": "Replay share 300 s per request divided by the Phase C measured whole-card replay time (1.301 s).",
+  "value": 230
+ },
+ "replay_budget_work": {
+  "reason": "The pilot budget (registered admissible formula at the largest replay value P = 63 with the largest decoder of the grammar), which covers every replayed instance; a replay it stops is Unknown, never Found.",
+  "value": 37193
+ },
+ "schema": "zal/shift-search-request/2",
+ "values": {
+  "development": "../values/wallet-development.json",
+  "held_out": "../values/wallet-held-out.json",
+  "replay_held_out": "../values/wallet-replay-held-out.json"
+ }
+}

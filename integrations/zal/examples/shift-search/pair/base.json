@@ -1,0 +1,55 @@
+{
+  "encoder": {
+    "expression": [
+      "var",
+      "x"
+    ],
+    "schema": "zal/finite-expression/1"
+  },
+  "id": "pair-slot-search-base",
+  "required": [
+    "nonvacuity"
+  ],
+  "schema": "zal/shift-family-card/1",
+  "semantic_bound": {
+    "reason": "Loop-free expression trees: the node count bounds every evaluation. The largest decoder: the 47-node skeleton plus a 3-node piece of slot a and a 1-node piece of slot b in each of the two cases (55).",
+    "steps": 55
+  },
+  "source": {
+    "accepting_output": {
+      "program": {
+        "expression": [
+          "const",
+          true
+        ],
+        "schema": "zal/finite-expression/1"
+      },
+      "semantic_bound": {
+        "reason": "One Boolean constant accepts every defined decision, including rejection: one source answer per input.",
+        "steps": 1
+      }
+    },
+    "kind": "zal-template",
+    "path": "pair.zal",
+    "sha256": "3bae16c0e655d260c0ecc6ad96a02e0af4f2c04bd05f2a447f1f74d1619505cf"
+  },
+  "strength": "exact",
+  "target": {
+    "accepting_output": {
+      "program": {
+        "expression": [
+          "const",
+          true
+        ],
+        "schema": "zal/finite-expression/1"
+      },
+      "semantic_bound": {
+        "reason": "One Boolean constant accepts every defined decision, including rejection: one source answer per input.",
+        "steps": 1
+      }
+    },
+    "kind": "zal-template",
+    "path": "pair.zal",
+    "sha256": "3bae16c0e655d260c0ecc6ad96a02e0af4f2c04bd05f2a447f1f74d1619505cf"
+  }
+}

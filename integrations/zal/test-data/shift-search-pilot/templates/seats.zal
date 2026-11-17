@@ -1,0 +1,18 @@
+zal 2;
+# Seat holds with capacity P. A customer may hold a seat while unsold and unheld seats remain; a held seat is
+# bought or released. Holding fails when every seat is sold or held.
+param P in 1..;
+finite state machine seat_holds;
+states open;
+events hold, buy, release;
+context none;
+var sold in 0..=P initially 0;
+var held in 0..=P initially 0;
+initial open;
+step atomic; frame control_and_variables;
+default reject not_enabled unchanged;
+rule take_hold: open + hold [sold + held < P] -> accept open, held += 1;
+rule sold_out: open + hold [sold + held == P] -> reject sold_out unchanged;
+rule purchase: open + buy [held > 0] -> accept open, held -= 1, sold += 1;
+rule drop_hold: open + release [held > 0] -> accept open, held -= 1;
+invariant within_capacity: sold + held <= P;

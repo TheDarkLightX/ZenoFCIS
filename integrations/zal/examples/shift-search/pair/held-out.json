@@ -1,0 +1,13 @@
+{
+  "id": "pair-search-held-out",
+  "reason": "QA fixture: both larger than every development value.",
+  "schema": "zal/shift-family-values/1",
+  "values": [
+    {
+      "C": 3
+    },
+    {
+      "C": 4
+    }
+  ]
+}

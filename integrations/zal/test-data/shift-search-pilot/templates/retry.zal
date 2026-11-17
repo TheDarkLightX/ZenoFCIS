@@ -1,0 +1,22 @@
+zal 2;
+# Retry policy with at most N attempts. A job starts with its first attempt; each failure retries while attempts
+# remain; the failure of the last attempt gives up; a success finishes; reset returns a finished or failed job to idle.
+param N in 1..;
+finite state machine retry_policy;
+states idle, trying, failed, done;
+events start, fail, succeed, reset;
+context none;
+var attempts in 0..=N initially 0;
+initial idle;
+step atomic; frame control_and_variables;
+default reject not_enabled unchanged;
+rule begin: idle + start [true] -> accept trying, attempts = 1;
+rule retry: trying + fail [attempts < N] -> accept trying, attempts += 1;
+rule give_up: trying + fail [attempts == N] -> accept failed;
+rule finish: trying + succeed [true] -> accept done, attempts = 0;
+rule clear_failed: failed + reset [true] -> accept idle, attempts = 0;
+rule clear_done: done + reset [true] -> accept idle;
+invariant idle_clear: state == idle => attempts == 0;
+invariant trying_counted: state == trying => attempts >= 1;
+invariant failed_exhausted: state == failed => attempts == N;
+invariant done_clear: state == done => attempts == 0;

@@ -1,0 +1,190 @@
+{
+ "reason": "Phase D full runs of shift_family.py search at 5dadac51 (the case-split pilot, opus-28-case-split-pilot-1, REPORT.md phase D part 3): every piece judged on every case.",
+ "runs": {
+  "retry-guard": {
+   "answer": "none in this grammar: no correct piece for case(s) 0",
+   "cards": 65,
+   "correct": {
+    "0": [],
+    "1": [
+     "t005",
+     "t006",
+     "t015",
+     "t016",
+     "t020",
+     "t022",
+     "t023",
+     "t025",
+     "t032",
+     "t034",
+     "t035",
+     "t037",
+     "t041",
+     "t048",
+     "t051",
+     "t054",
+     "t059",
+     "t062"
+    ]
+   },
+   "pieces": 65,
+   "result_sha256": "91281b22104d08df61961edfd1a0959cc052e4cb13d89a9ee3f6406e368a3be4",
+   "status": "Refuted",
+   "wrong_count": {
+    "0": 65,
+    "1": 47
+   }
+  },
+  "seats-single-held": {
+   "answer": "none in this grammar: no correct piece for case(s) 0, 1, 2",
+   "cards": 65,
+   "correct": {
+    "0": [],
+    "1": [],
+    "2": [],
+    "3": [
+     "t004",
+     "t041",
+     "t042",
+     "t047",
+     "t048",
+     "t050",
+     "t063"
+    ],
+    "4": [
+     "t004",
+     "t041",
+     "t042",
+     "t047",
+     "t048",
+     "t050",
+     "t055",
+     "t058",
+     "t063"
+    ]
+   },
+   "pieces": 65,
+   "result_sha256": "92285bfef6f4d24d6e52b1d276dfe472dad5d625596416c88d29410922466325",
+   "status": "Refuted",
+   "wrong_count": {
+    "0": 65,
+    "1": 65,
+    "2": 65,
+    "3": 58,
+    "4": 56
+   }
+  },
+  "seats-single-sold": {
+   "answer": "none in this grammar: no correct piece for case(s) 0, 1, 2",
+   "cards": 65,
+   "correct": {
+    "0": [],
+    "1": [],
+    "2": [],
+    "3": [
+     "t004",
+     "t021",
+     "t036",
+     "t041",
+     "t042",
+     "t047",
+     "t048",
+     "t050",
+     "t053",
+     "t060",
+     "t063"
+    ],
+    "4": [
+     "t001",
+     "t002",
+     "t004",
+     "t005",
+     "t006",
+     "t009",
+     "t012",
+     "t015",
+     "t016",
+     "t020",
+     "t021",
+     "t022",
+     "t023",
+     "t024",
+     "t025",
+     "t032",
+     "t033",
+     "t034",
+     "t035",
+     "t036",
+     "t037",
+     "t041",
+     "t042",
+     "t044",
+     "t045",
+     "t047",
+     "t048",
+     "t050",
+     "t051",
+     "t052",
+     "t053",
+     "t054",
+     "t055",
+     "t058",
+     "t059",
+     "t060",
+     "t061",
+     "t062",
+     "t063"
+    ]
+   },
+   "pieces": 65,
+   "result_sha256": "8bcd4da548145c9c7c3727bb96f6ff43bab5ab033ced4b037522432059c71632",
+   "status": "Refuted",
+   "wrong_count": {
+    "0": 65,
+    "1": 65,
+    "2": 65,
+    "3": 54,
+    "4": 26
+   }
+  },
+  "wallet-guard": {
+   "answer": "none in this grammar: no correct piece for case(s) 1",
+   "cards": 65,
+   "correct": {
+    "0": [
+     "t003",
+     "t004",
+     "t007",
+     "t013",
+     "t019",
+     "t022",
+     "t025",
+     "t031",
+     "t037",
+     "t041",
+     "t046",
+     "t047",
+     "t048",
+     "t049",
+     "t050",
+     "t054",
+     "t055",
+     "t056",
+     "t057",
+     "t062",
+     "t063",
+     "t064"
+    ],
+    "1": []
+   },
+   "pieces": 65,
+   "result_sha256": "231524cf231bd0c8f8a79ebc7aa5cd8d550a6bd4768b5d61fe9a648a8f8e8c29",
+   "status": "Refuted",
+   "wrong_count": {
+    "0": 43,
+    "1": 65
+   }
+  }
+ },
+ "schema": "zal/qa-pilot-full-runs/1"
+}

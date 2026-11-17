@@ -335,7 +335,11 @@
     "reason": "The pilot's chosen set: 12 smallest decoders, replayed in 352.8 s (pilot-REPORT.md).",
     "value": 12
   },
-  "schema": "zal/shift-search-request/1",
+  "replay_budget_work": {
+    "reason": "The pilot allowance formula at the largest replay value C = 21 with the largest decoder of the grammar (2 + 3(N + 2160) + N(1 + 40 + 76), N = 15,840), an upper bound for every replayed instance; a replay that it stops is Unknown, never Found.",
+    "value": 1907282
+  },
+  "schema": "zal/shift-search-request/2",
   "values": {
     "development": "development.json",
     "held_out": "held-out.json",

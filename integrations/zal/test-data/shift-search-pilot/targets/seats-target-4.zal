@@ -1,0 +1,15 @@
+zal 2;
+finite state machine seat_holds;
+states open;
+events buy, hold, release;
+context none;
+var held in 0..=4 initially 0;
+var sold in 0..=4 initially 0;
+initial open;
+step atomic; frame control_and_variables;
+default reject not_enabled unchanged;
+rule drop_hold: open + release [held > 0] -> accept open, held -= 1;
+rule purchase: open + buy [held > 0] -> accept open, held -= 1, sold += 1;
+rule sold_out: open + hold [sold + held == 4] -> reject sold_out unchanged;
+rule take_hold: open + hold [sold + held < 4] -> accept open, held += 1;
+invariant within_capacity: sold + held <= 4;

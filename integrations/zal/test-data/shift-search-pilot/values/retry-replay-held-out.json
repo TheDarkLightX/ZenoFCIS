@@ -1,0 +1,1 @@
+{"id":"retry-replay-held-out","reason":"Replay held-out: the held-out values plus 63, the parser maximum (an integer variable ranges over at most 64 values, so 0..=P needs P <= 63; run.py instantiate refuses 64, measured 2026-11-17 on build 35e8eeec).","schema":"zal/shift-family-values/1","values":[{"N":6},{"N":7},{"N":63}]}

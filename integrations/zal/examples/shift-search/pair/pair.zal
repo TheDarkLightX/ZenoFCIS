@@ -1,0 +1,15 @@
+zal 2;
+param C in 1..;
+finite state machine pair;
+states ready;
+events left, right;
+context none;
+var a in 0..=C initially 0;
+var b in 0..=C initially 0;
+initial ready;
+step atomic; frame control_and_variables;
+default reject full unchanged;
+rule bump_left: ready + left [a < C] -> accept ready, a += 1;
+rule bump_right: ready + right [b < C] -> accept ready, b += 1;
+invariant a_bounded: a <= C;
+invariant b_bounded: b <= C;

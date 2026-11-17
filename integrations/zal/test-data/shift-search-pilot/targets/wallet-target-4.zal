@@ -1,0 +1,16 @@
+zal 2;
+finite state machine wallet;
+states active;
+events refund, spend, top_up;
+context none;
+input amount in 1..=2;
+var balance in 0..=4 initially 0;
+initial active;
+step atomic; frame control_and_variables;
+default reject not_enabled unchanged;
+rule add_credit: active + top_up [balance + amount <= 4] -> accept active, balance += amount;
+rule buy: active + spend [balance >= 1] -> accept active, balance -= 1;
+rule cash_out: active + refund [balance > 0] -> accept active, balance = 0;
+rule nothing_to_spend: active + spend [balance == 0] -> reject empty unchanged;
+rule over_cap: active + top_up [balance + amount > 4] -> reject over_cap unchanged;
+invariant within_cap: balance <= 4;

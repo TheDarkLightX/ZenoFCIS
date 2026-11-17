@@ -1,0 +1,13 @@
+{
+  "id": "pair-search-development",
+  "reason": "QA fixture: the lower endpoint and the first value with a middle count.",
+  "schema": "zal/shift-family-values/1",
+  "values": [
+    {
+      "C": 1
+    },
+    {
+      "C": 2
+    }
+  ]
+}

@@ -1,0 +1,622 @@
+{
+ "base": {
+  "path": "base.json",
+  "sha256": "b6dab8204f48806de13a25da1ce5a0ce6b63f5178c39645b7817de3a1eec142b"
+ },
+ "budget_work": {
+  "reason": "Registered admissible formula (limits.budget_work) at the largest replay value P = 63 with the largest decoder of the grammar; an upper bound for every judged and replayed instance.",
+  "value": 3453305
+ },
+ "card_allowance": {
+  "reason": "max(a_k): the grammar count at its size bound, computed by the search build's own enumerator.",
+  "value": 65
+ },
+ "dead_case_stop": {
+  "enabled": true,
+  "reason": "A case with a failing input on the encoder, C2 or nonvacuity with an empty target answer set, or on a field outside every slot, fails in every card of the product; the folds are then decided."
+ },
+ "decoder": {
+  "cases": [
+   "0",
+   "1",
+   "2",
+   "3",
+   "4"
+  ],
+  "interface": "g: D x Y' -> Y",
+  "skeleton": [
+   "let",
+   "b0",
+   [
+    "get",
+    [
+     "get",
+     [
+      "var",
+      "x"
+     ],
+     [
+      "const",
+      "variables"
+     ]
+    ],
+    [
+     "const",
+     "sold"
+    ]
+   ],
+   [
+    "let",
+    "c",
+    [
+     "if",
+     [
+      "eq",
+      [
+       "var",
+       "b0"
+      ],
+      [
+       "const",
+       0
+      ]
+     ],
+     [
+      "if",
+      [
+       "eq",
+       [
+        "var",
+        "b0"
+       ],
+       [
+        "const",
+        1
+       ]
+      ],
+      [
+       "const",
+       4
+      ],
+      [
+       "if",
+       [
+        "eq",
+        [
+         "var",
+         "b0"
+        ],
+        [
+         "sub",
+         [
+          "param",
+          "P"
+         ],
+         [
+          "const",
+          1
+         ]
+        ]
+       ],
+       [
+        "const",
+        4
+       ],
+       [
+        "if",
+        [
+         "eq",
+         [
+          "var",
+          "b0"
+         ],
+         [
+          "param",
+          "P"
+         ]
+        ],
+        [
+         "const",
+         4
+        ],
+        [
+         "const",
+         0
+        ]
+       ]
+      ]
+     ],
+     [
+      "if",
+      [
+       "eq",
+       [
+        "var",
+        "b0"
+       ],
+       [
+        "const",
+        1
+       ]
+      ],
+      [
+       "if",
+       [
+        "eq",
+        [
+         "var",
+         "b0"
+        ],
+        [
+         "sub",
+         [
+          "param",
+          "P"
+         ],
+         [
+          "const",
+          1
+         ]
+        ]
+       ],
+       [
+        "const",
+        4
+       ],
+       [
+        "if",
+        [
+         "eq",
+         [
+          "var",
+          "b0"
+         ],
+         [
+          "param",
+          "P"
+         ]
+        ],
+        [
+         "const",
+         4
+        ],
+        [
+         "const",
+         1
+        ]
+       ]
+      ],
+      [
+       "if",
+       [
+        "eq",
+        [
+         "var",
+         "b0"
+        ],
+        [
+         "sub",
+         [
+          "param",
+          "P"
+         ],
+         [
+          "const",
+          1
+         ]
+        ]
+       ],
+       [
+        "if",
+        [
+         "eq",
+         [
+          "var",
+          "b0"
+         ],
+         [
+          "param",
+          "P"
+         ]
+        ],
+        [
+         "const",
+         4
+        ],
+        [
+         "const",
+         3
+        ]
+       ],
+       [
+        "if",
+        [
+         "eq",
+         [
+          "var",
+          "b0"
+         ],
+         [
+          "param",
+          "P"
+         ]
+        ],
+        [
+         "const",
+         4
+        ],
+        [
+         "const",
+         2
+        ]
+       ]
+      ]
+     ]
+    ],
+    [
+     "let",
+     "w0",
+     [
+      "get",
+      [
+       "get",
+       [
+        "var",
+        "z"
+       ],
+       [
+        "const",
+        "variables"
+       ]
+      ],
+      [
+       "const",
+       "sold"
+      ]
+     ],
+     [
+      "let",
+      "r0",
+      [
+       "if",
+       [
+        "eq",
+        [
+         "var",
+         "c"
+        ],
+        [
+         "const",
+         0
+        ]
+       ],
+       [
+        "const",
+        0
+       ],
+       [
+        "if",
+        [
+         "eq",
+         [
+          "var",
+          "c"
+         ],
+         [
+          "const",
+          1
+         ]
+        ],
+        [
+         "const",
+         1
+        ],
+        [
+         "if",
+         [
+          "eq",
+          [
+           "var",
+           "c"
+          ],
+          [
+           "const",
+           2
+          ]
+         ],
+         [
+          "const",
+          2
+         ],
+         [
+          "if",
+          [
+           "eq",
+           [
+            "var",
+            "c"
+           ],
+           [
+            "const",
+            3
+           ]
+          ],
+          [
+           "const",
+           3
+          ],
+          [
+           "const",
+           4
+          ]
+         ]
+        ]
+       ]
+      ],
+      [
+       "record",
+       {
+        "class": [
+         "get",
+         [
+          "var",
+          "z"
+         ],
+         [
+          "const",
+          "class"
+         ]
+        ],
+        "reason": [
+         "get",
+         [
+          "var",
+          "z"
+         ],
+         [
+          "const",
+          "reason"
+         ]
+        ],
+        "state": [
+         "get",
+         [
+          "var",
+          "z"
+         ],
+         [
+          "const",
+          "state"
+         ]
+        ],
+        "variables": [
+         "record",
+         {
+          "held": [
+           "get",
+           [
+            "get",
+            [
+             "var",
+             "z"
+            ],
+            [
+             "const",
+             "variables"
+            ]
+           ],
+           [
+            "const",
+            "held"
+           ]
+          ],
+          "sold": [
+           "if",
+           [
+            "eq",
+            [
+             "var",
+             "c"
+            ],
+            [
+             "const",
+             0
+            ]
+           ],
+           [
+            "hole",
+            "0"
+           ],
+           [
+            "if",
+            [
+             "eq",
+             [
+              "var",
+              "c"
+             ],
+             [
+              "const",
+              1
+             ]
+            ],
+            [
+             "hole",
+             "1"
+            ],
+            [
+             "if",
+             [
+              "eq",
+              [
+               "var",
+               "c"
+              ],
+              [
+               "const",
+               2
+              ]
+             ],
+             [
+              "hole",
+              "2"
+             ],
+             [
+              "if",
+              [
+               "eq",
+               [
+                "var",
+                "c"
+               ],
+               [
+                "const",
+                3
+               ]
+              ],
+              [
+               "hole",
+               "3"
+              ],
+              [
+               "hole",
+               "4"
+              ]
+             ]
+            ]
+           ]
+          ]
+         }
+        ]
+       }
+      ]
+     ]
+    ]
+   ]
+  ]
+ },
+ "grammar": {
+  "guards": [
+   {
+    "expression": [
+     "eq",
+     [
+      "var",
+      "w0"
+     ],
+     [
+      "const",
+      0
+     ]
+    ],
+    "text": "w==0"
+   },
+   {
+    "expression": [
+     "eq",
+     [
+      "var",
+      "w0"
+     ],
+     [
+      "var",
+      "r0"
+     ]
+    ],
+    "text": "w==r"
+   },
+   {
+    "expression": [
+     "eq",
+     [
+      "var",
+      "w0"
+     ],
+     [
+      "const",
+      4
+     ]
+    ],
+    "text": "w==PT"
+   }
+  ],
+  "leaves": [
+   {
+    "expression": [
+     "var",
+     "b0"
+    ],
+    "text": "u"
+   },
+   {
+    "expression": [
+     "const",
+     0
+    ],
+    "text": "0"
+   },
+   {
+    "expression": [
+     "param",
+     "P"
+    ],
+    "text": "P"
+   },
+   {
+    "expression": [
+     "var",
+     "w0"
+    ],
+    "text": "w"
+   },
+   {
+    "expression": [
+     "add",
+     [
+      "var",
+      "b0"
+     ],
+     [
+      "sub",
+      [
+       "var",
+       "w0"
+      ],
+      [
+       "var",
+       "r0"
+      ]
+     ]
+    ],
+    "text": "d"
+   }
+  ],
+  "rules": [
+   "distinct-branches",
+   "no-repeated-enclosing-guard"
+  ],
+  "size_bound": {
+   "nodes": 10,
+   "reason": "Phase C bound S = 10 (limits.PIECE_SIZE_BOUND): the least bound that admits one guarded delta piece, if w == 0 then 0 else u + (w - r); 65 pieces (S = 11 gives 641)."
+  }
+ },
+ "id": "seats-single-sold",
+ "machine_row_allowance": {
+  "reason": "The larger declared domain of the two endpoints at the largest replay value P = 63.",
+  "value": 12288
+ },
+ "replay_allowance": {
+  "reason": "Replay share 300 s per request divided by the Phase C measured whole-card replay time (12.413 s).",
+  "value": 24
+ },
+ "replay_budget_work": {
+  "reason": "The pilot budget (registered admissible formula at the largest replay value P = 63 with the largest decoder of the grammar), which covers every replayed instance; a replay it stops is Unknown, never Found.",
+  "value": 3453305
+ },
+ "schema": "zal/shift-search-request/2",
+ "values": {
+  "development": "../values/seats-development.json",
+  "held_out": "../values/seats-held-out.json",
+  "replay_held_out": "../values/seats-replay-held-out.json"
+ }
+}

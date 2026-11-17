@@ -1,0 +1,19 @@
+zal 2;
+# A prepaid wallet holding at most P credits. A top-up adds 1 or 2 credits when the wallet stays within P; a
+# purchase spends one credit; a refund pays out the whole balance.
+param P in 1..;
+finite state machine wallet;
+states active;
+events top_up, spend, refund;
+context none;
+input amount in 1..=2;
+var balance in 0..=P initially 0;
+initial active;
+step atomic; frame control_and_variables;
+default reject not_enabled unchanged;
+rule add_credit: active + top_up [balance + amount <= P] -> accept active, balance += amount;
+rule over_cap: active + top_up [balance + amount > P] -> reject over_cap unchanged;
+rule buy: active + spend [balance >= 1] -> accept active, balance -= 1;
+rule nothing_to_spend: active + spend [balance == 0] -> reject empty unchanged;
+rule cash_out: active + refund [balance > 0] -> accept active, balance = 0;
+invariant within_cap: balance <= P;

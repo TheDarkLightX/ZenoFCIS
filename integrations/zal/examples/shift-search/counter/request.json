@@ -227,7 +227,11 @@
     "reason": "QA fixture: at most the 2 smallest decoders plus 2 further Pareto decoders.",
     "value": 4
   },
-  "schema": "zal/shift-search-request/1",
+  "replay_budget_work": {
+    "reason": "The counter corpus allowance (examples/shift-families/allowance.json), the same per-instance allowance at the replay values; a replay that it stops is Unknown, never Found.",
+    "value": 391
+  },
+  "schema": "zal/shift-search-request/2",
   "values": {
     "development": "development.json",
     "held_out": "held-out.json",

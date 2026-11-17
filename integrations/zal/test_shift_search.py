@@ -63,8 +63,8 @@ class GrammarTests(unittest.TestCase):
     def test_withdrawal_request_enumerates_exactly_the_pilot_piece_table(self):
         import shift_search
         admitted = shift_search.admit(WITHDRAWAL / 'request.json')
-        self.assertEqual(admitted['pieces'], json.loads(PILOT_PIECES.read_text()))
-        self.assertEqual({str(s): sum(1 for p in admitted['pieces'] if p['size'] == s) for s in (1, 3, 6, 8, 10)},
+        self.assertEqual(admitted['pieces'][None], json.loads(PILOT_PIECES.read_text()))
+        self.assertEqual({str(s): sum(1 for p in admitted['pieces'][None] if p['size'] == s) for s in (1, 3, 6, 8, 10)},
                          PILOT_BY_SIZE)
 
     def test_card_allowance_below_the_grammar_count_is_refused_before_judging(self):
@@ -152,13 +152,16 @@ class CounterSearchTests(unittest.TestCase):
         self.assertEqual(evaluation['smallest']['size'], result['skeleton_nodes'] + 2)
         self.assertEqual(sorted(map(tuple, evaluation['smallest']['decoders'])), [('t001', 't003'), ('t003', 't003')])
         self.assertEqual(len(evaluation['pareto']), 1)
-        self.assertEqual(result['judge_calls']['combined_cards'], result['grammar']['pieces'])
+        self.assertEqual(result['judge_calls']['combined_cards'], result['grammar']['']['pieces'])
         self.assertLessEqual(len((self.out / 'result.json').read_bytes()), MAX_BYTES)
 
     def test_every_chosen_decoder_is_replayed_found_with_its_predicted_work(self):
         chosen = {tuple(d) for d in self.result['evaluation']['smallest']['decoders']} | {
             tuple(d) for point in self.result['evaluation']['pareto'] for d in point['decoders']}
-        self.assertEqual({tuple(r['decoder']) for r in self.result['replays']}, chosen)
+        # One replay per distinct function (round 2); the other chosen decoders are listed, never replayed.
+        self.assertEqual({tuple(r['decoder']) for r in self.result['replays']} |
+                         {tuple(r['decoder']) for r in self.result['not_replayed']}, chosen)
+        self.assertEqual(len(self.result['replays']), self.result['evaluation']['distinct_function_count'])
         for replay in self.result['replays']:
             self.assertEqual(replay['status'], 'Found')
             self.assertTrue(replay['agrees'])
@@ -174,8 +177,8 @@ class CounterSearchTests(unittest.TestCase):
         # Soundness controls: whole cards of the product judged by the unchanged family judge.
         import shift_search
         admitted = shift_search.admit(COUNTER / 'request.json')
-        by_id = {p['id']: p for p in admitted['pieces']}
-        per_case = self.result['per_case']
+        by_id = {p['id']: p for p in admitted['pieces'][None]}
+        per_case = {k: {'correct': [p['id'] for p in v['correct']]} for k, v in self.result['per_case'].items()}
         wrong = {k: [p for p in by_id if p not in per_case[k]['correct']] for k in per_case}
         pairs = [((per_case['zero']['correct'][-1], per_case['more']['correct'][-1]), 'Found'),
                  ((per_case['zero']['correct'][0], wrong['more'][0]), 'Refuted'),
@@ -183,7 +186,8 @@ class CounterSearchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for (zero, more), expected in pairs:
                 with self.subTest(decoder=(zero, more)):
-                    path, _ = shift_search.card(admitted, {'zero': by_id[zero], 'more': by_id[more]}, Path(tmp))
+                    path, _ = shift_search.card(admitted, {('zero', None): by_id[zero], ('more', None): by_id[more]},
+                                                Path(tmp))
                     result = shift_family.check_path(
                         path, development=COUNTER / 'development.json', held_out=COUNTER / 'held-out.json',
                         budget_work=admitted['budget_work'], machine_row_allowance=admitted['machine_row_allowance'],
@@ -197,7 +201,7 @@ class CounterSearchTests(unittest.TestCase):
         rows = [json.loads(line) for line in lines]
         self.assertEqual(len({(r['scope']['case'], r['piece']['id']) for r in rows}), wrong)
         for row in rows:
-            self.assertEqual(row['schema'], 'zal/shift-search-refutation/1')
+            self.assertEqual(row['schema'], 'zal/shift-search-refutation/2')
             self.assertEqual(row['kind'], 'counterexample')
             self.assertEqual(set(row['scope']) >= {'case', 'bindings'}, True)
             self.assertTrue(row['failures'])
@@ -207,7 +211,8 @@ class CounterSearchTests(unittest.TestCase):
 
     def test_scope_names_only_the_checked_values(self):
         self.assertEqual(self.result['scope'],
-                         'replayed decoders finite checked at C in {1, 2, 3, 4, 6}; folds over this grammar at '
+                         'replayed decoders finite checked at C in {1, 2, 3, 4, 6}; decoders listed as not '
+                         'replayed compute the same function at C in {1, 2, 3, 4} only; folds over this grammar at '
                          'C in {1, 2, 3, 4}')
 
 
@@ -224,7 +229,7 @@ class BlockingTests(unittest.TestCase):
             self.assertEqual(result['replays'], [])
             for case, entry in result['per_case'].items():
                 self.assertEqual(entry['correct_count'] + entry['wrong_count'] + len(entry['unresolved']),
-                                 result['grammar']['pieces'])
+                                 result['grammar']['']['pieces'])
             self.assertTrue(any(entry['unresolved'] for entry in result['per_case'].values()))
 
     def test_an_empty_case_is_none_in_this_grammar(self):
@@ -251,15 +256,15 @@ class BlockingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             code, first = search(variant(Path(tmp) / 'a', COUNTER, dear), Path(tmp) / 'a-out')
             self.assertEqual(code, 0, first)
-            need = max(first['budget']['largest_product_work'].values())
-            combined = max(first['budget']['largest_combined_work'].values())
+            need = max(first['budget']['judged']['largest_product_work'].values())
+            combined = max(first['budget']['judged']['largest_combined_work'].values())
             self.assertGreater(need, combined)
             def tight(r):
                 dear(r); r['budget_work'].update(value=combined)
             code, result = search(variant(Path(tmp) / 'b', COUNTER, tight), Path(tmp) / 'b-out')
             self.assertEqual(code, 2, result)
             self.assertIn('budget-could-bind', result['blocked'])
-            self.assertTrue(result['budget']['could_bind'])
+            self.assertTrue(result['budget']['judged']['could_bind'])
             self.assertIsNone(result['evaluation'])
             self.assertEqual(result['per_case']['zero']['unresolved'], [])
 
@@ -289,13 +294,14 @@ class AlgebraTests(unittest.TestCase):
     def test_folds_are_products_minima_and_minkowski_fronts(self):
         import shift_search
         correct = {'a': ['p', 'q'], 'b': ['r', 's', 't']}
-        size = {'p': 1, 'q': 3, 'r': 2, 's': 2, 't': 5}
+        flat = {'p': 1, 'q': 3, 'r': 2, 's': 2, 't': 5}
+        size = {'a': flat, 'b': flat}                  # per factor (round 2: slots may reuse piece ids)
         work = {'a': {'p': 10, 'q': 4}, 'b': {'r': 7, 's': 9, 't': 1}}
         result = shift_search.folds(correct, size, work, 10, 100)
         self.assertEqual(result['syntactic_count'], 6)
         self.assertEqual(result['smallest'], {'size': 13, 'decoders': [['p', 'r'], ['p', 's']]})
         # Every product point, filtered, equals the Minkowski sum of the per-case fronts, filtered.
-        brute = shift_search.front([((10 + size[x] + size[y], 100 + work['a'][x] + work['b'][y]), [x, y])
+        brute = shift_search.front([((10 + flat[x] + flat[y], 100 + work['a'][x] + work['b'][y]), [x, y])
                                     for x in correct['a'] for y in correct['b']])
         self.assertEqual(sorted((p['size'], p['work']) for p in result['pareto']), sorted({pt for pt, _ in brute}))
         self.assertEqual(sorted(d for p in result['pareto'] for d in p['decoders']), sorted(d for _, d in brute))

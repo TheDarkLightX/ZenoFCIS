@@ -1,0 +1,16 @@
+{
+  "id": "pair-search-replay-held-out",
+  "reason": "QA fixture replay: the held-out values plus C = 6.",
+  "schema": "zal/shift-family-values/1",
+  "values": [
+    {
+      "C": 3
+    },
+    {
+      "C": 4
+    },
+    {
+      "C": 6
+    }
+  ]
+}

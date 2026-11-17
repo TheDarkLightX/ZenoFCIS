@@ -1,0 +1,330 @@
+{
+  "base": {
+    "path": "base.json",
+    "sha256": "f06935e558826349ae2387a113f8141ece478b51223fe70ff68264454248d25e"
+  },
+  "budget_work": {
+    "reason": "QA fixture: far above the measured largest product-card work (the search checks that no card of the product can reach it).",
+    "value": 100000
+  },
+  "card_allowance": {
+    "reason": "QA fixture: the larger slot grammar count (slot a: 5 pieces; slot b: 3).",
+    "value": 5
+  },
+  "decoder": {
+    "cases": [
+      "left",
+      "right"
+    ],
+    "interface": "g: D x Y' -> Y",
+    "skeleton": [
+      "let",
+      "xa",
+      [
+        "get",
+        [
+          "get",
+          [
+            "var",
+            "x"
+          ],
+          [
+            "const",
+            "variables"
+          ]
+        ],
+        [
+          "const",
+          "a"
+        ]
+      ],
+      [
+        "let",
+        "xb",
+        [
+          "get",
+          [
+            "get",
+            [
+              "var",
+              "x"
+            ],
+            [
+              "const",
+              "variables"
+            ]
+          ],
+          [
+            "const",
+            "b"
+          ]
+        ],
+        [
+          "let",
+          "za",
+          [
+            "get",
+            [
+              "get",
+              [
+                "var",
+                "z"
+              ],
+              [
+                "const",
+                "variables"
+              ]
+            ],
+            [
+              "const",
+              "a"
+            ]
+          ],
+          [
+            "let",
+            "zb",
+            [
+              "get",
+              [
+                "get",
+                [
+                  "var",
+                  "z"
+                ],
+                [
+                  "const",
+                  "variables"
+                ]
+              ],
+              [
+                "const",
+                "b"
+              ]
+            ],
+            [
+              "record",
+              {
+                "class": [
+                  "get",
+                  [
+                    "var",
+                    "z"
+                  ],
+                  [
+                    "const",
+                    "class"
+                  ]
+                ],
+                "reason": [
+                  "get",
+                  [
+                    "var",
+                    "z"
+                  ],
+                  [
+                    "const",
+                    "reason"
+                  ]
+                ],
+                "state": [
+                  "get",
+                  [
+                    "var",
+                    "z"
+                  ],
+                  [
+                    "const",
+                    "state"
+                  ]
+                ],
+                "variables": [
+                  "record",
+                  {
+                    "a": [
+                      "if",
+                      [
+                        "eq",
+                        [
+                          "get",
+                          [
+                            "var",
+                            "x"
+                          ],
+                          [
+                            "const",
+                            "event"
+                          ]
+                        ],
+                        [
+                          "const",
+                          "left"
+                        ]
+                      ],
+                      [
+                        "hole",
+                        "left",
+                        "a"
+                      ],
+                      [
+                        "hole",
+                        "right",
+                        "a"
+                      ]
+                    ],
+                    "b": [
+                      "if",
+                      [
+                        "eq",
+                        [
+                          "get",
+                          [
+                            "var",
+                            "x"
+                          ],
+                          [
+                            "const",
+                            "event"
+                          ]
+                        ],
+                        [
+                          "const",
+                          "left"
+                        ]
+                      ],
+                      [
+                        "hole",
+                        "left",
+                        "b"
+                      ],
+                      [
+                        "hole",
+                        "right",
+                        "b"
+                      ]
+                    ]
+                  }
+                ]
+              }
+            ]
+          ]
+        ]
+      ]
+    ],
+    "slots": [
+      "a",
+      "b"
+    ]
+  },
+  "grammar": {
+    "slots": {
+      "a": {
+        "guards": [],
+        "leaves": [
+          {
+            "expression": [
+              "var",
+              "xa"
+            ],
+            "text": "xa"
+          },
+          {
+            "expression": [
+              "var",
+              "za"
+            ],
+            "text": "za"
+          },
+          {
+            "expression": [
+              "const",
+              0
+            ],
+            "text": "0"
+          },
+          {
+            "expression": [
+              "const",
+              1
+            ],
+            "text": "1"
+          },
+          {
+            "expression": [
+              "add",
+              [
+                "var",
+                "xa"
+              ],
+              [
+                "const",
+                1
+              ]
+            ],
+            "text": "xa+1"
+          }
+        ],
+        "rules": [
+          "distinct-branches",
+          "no-repeated-enclosing-guard"
+        ],
+        "size_bound": {
+          "nodes": 3,
+          "reason": "QA fixture: the least bound that admits xa+1 (3 nodes); no guarded piece fits."
+        }
+      },
+      "b": {
+        "guards": [],
+        "leaves": [
+          {
+            "expression": [
+              "var",
+              "xb"
+            ],
+            "text": "xb"
+          },
+          {
+            "expression": [
+              "var",
+              "zb"
+            ],
+            "text": "zb"
+          },
+          {
+            "expression": [
+              "const",
+              0
+            ],
+            "text": "0"
+          }
+        ],
+        "rules": [
+          "distinct-branches",
+          "no-repeated-enclosing-guard"
+        ],
+        "size_bound": {
+          "nodes": 1,
+          "reason": "QA fixture: leaves only, so slot b has fewer pieces than slot a."
+        }
+      }
+    }
+  },
+  "id": "pair-slot-search",
+  "machine_row_allowance": {
+    "reason": "2 (C + 1)^2 declared rows at the largest replay value C = 6.",
+    "value": 98
+  },
+  "replay_allowance": {
+    "reason": "One source answer per input: every correct decoder computes the source answer at the judged values, so one replay.",
+    "value": 1
+  },
+  "replay_budget_work": {
+    "reason": "QA fixture: the same per-instance allowance at the replay values; a replay that it stops is Unknown, never Found.",
+    "value": 100000
+  },
+  "schema": "zal/shift-search-request/2",
+  "values": {
+    "development": "development.json",
+    "held_out": "held-out.json",
+    "replay_held_out": "replay-held-out.json"
+  }
+}
