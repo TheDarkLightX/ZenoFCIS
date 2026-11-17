@@ -15,8 +15,8 @@ class BaselineAllowanceAdapterTests(unittest.TestCase):
     def test_an_explicit_none_is_not_sent_to_historical_apis(self):
         # This legacy-shaped adapter intentionally has no new capacity keyword.
         # It tests argument transport; the full drivers load the pinned old judges.
-        def legacy_path(path,*,budget_work):
-            return judge.check_path(path,budget_work=budget_work,witness_mode='first')
+        def legacy_path(path,*,budget_work,witness_mode='first',witnesses=None):
+            return judge.check_path(path,budget_work=budget_work,witness_mode=witness_mode,witnesses=witnesses)
         old=SimpleNamespace(check=judge.check,check_path=legacy_path,candidates=judge.candidates)
         for name,checker in (('qualify_shift_witness','machine_check'),('qualify_shift_fibres','check_machine')):
             with self.subTest(driver=name):
