@@ -55,6 +55,12 @@ class AdmissibleShiftTests(unittest.TestCase):
                 target = result['evidence_card']['shift_obligations']['target_relation']
                 self.assertEqual(target['domains'], problem['domains'])
 
+    def test_model_relation_identity_binds_the_shift_domain_checker(self):
+        result=self.check(identity(self.source()))
+        card=result['evidence_card']
+        self.assertEqual(card['problem']['semantics_version'],judge.identity())
+        self.assertEqual(card['shift_obligations']['target_relation']['semantics_version'],judge.identity())
+
     def test_inadmissible_only_error_is_found(self):
         card = identity(self.source())
         card['decoder'] = {'interface': "g: D x Y' -> Y", 'program': expr(
