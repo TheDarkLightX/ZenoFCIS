@@ -145,7 +145,11 @@ artifacts are retained, and the remaining values are still attempted.
 
 `--witness-mode`, `--witness-seed` and `--witnesses` pass through unchanged.
 An omitted mode remains `None`, letting the judge select its own default
-(currently repair, K = 4). No witness mode is added. See
+(currently repair, K = 4). `--cases SPLIT` passes a case split to the judge's
+witness mode `cases` (2.8); its program may name the family parameters, which are
+substituted per instance, and each instance record then carries the judge's
+`case_report`. To search a declared grammar of per-case decoder pieces, use
+`shift_family.py search` ([per-case shift search](SHIFT_SEARCH.md)). See
 [the witness contract](../../integrations/zal/SHIFT_WITNESSES.md), including
 incomplete enumeration and exchange fallback. Exit codes are 0 Found, 1 Refuted,
 and 2 Unknown or input/output refusal.

@@ -6,6 +6,18 @@ embedded in ZenoFCIS values.
 
 ## Unreleased: 2.8.0 development
 
+- ZAL per-case shift search, versioned change of the shift judge. Witness mode `cases` takes a case expression over
+  `x` and reports, per case and obligation, the exact failing-input count, the first witness, the case's verification
+  work and a digest of the decoder's outputs, bounded by cases x obligations, so complete attribution no longer
+  meets the 2,000,000-byte exchange bound. `shift_family.py search` (`zal/shift-search-request/1`) judges max(a_k)
+  combined cards in that mode, folds exists, count, smallest and the Pareto set over size and work, counts distinct
+  functions, blocks on any unresolved piece, treats an empty case as none in this grammar, refuses a budget that could
+  bind, checks the dispatch and per-input obligations syntactically, replays the chosen whole cards before any Found
+  and writes per-case refutations as checker-decided negatives. Existing modes keep their verdicts, obligations,
+  witnesses and bytes except the checker identities: shift_first, every non-first mode and the value checker change
+  (old and new values in `docs/zal/FINITE_SHIFTS.md`); regenerate older shift evidence. First use on the withdrawal
+  pause decoder: see `docs/zal/SHIFT_SEARCH.md`. Prior art: EUSolver, STUN, Lau et al. 2003, ADP and Bellman's GAP,
+  QSyGuS, why-provenance.
 - ZAL withdrawal shift families now work through the parser's largest admitted pause C=21.
   The original template remains; a separate guarded template prevents `pay` underflow on invariant-invalid
   pre-states. Reachable checks and complete diff witnesses show the two machines differ only outside reachable

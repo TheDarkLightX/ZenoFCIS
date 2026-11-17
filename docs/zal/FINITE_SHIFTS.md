@@ -200,6 +200,29 @@ the admissible-domain tests, old/new family controls and production-defect
 checks qualify that change separately. Qualification records label each case's
 reference so this boundary is visible.
 
+## Witness mode cases and per-case search (2.8 versioned change)
+
+Witness mode `cases` reports, for a caller's case split over `x`, the exact failing-input count, the first witness,
+the verification work and a decoded-output digest of each case and obligation; `shift_family.py search` uses it to
+search a declared grammar of per-case decoder pieces. Both are described in [per-case shift search](SHIFT_SEARCH.md).
+Verdicts, obligations, verification work and witnesses of every existing mode are unchanged.
+
+The judge's sources change (`shift_check.py`, `shift_witness.py`) and `shift_cases.py` joins the judge closure, so
+the source-bound identities change and older shift evidence must be regenerated. Measured with
+`probe_checker_identities.py` at `35e8eeec` and at the implementation commit:
+
+| Checker | Before (`35e8eeec`) | After |
+|---|---|---|
+| shift_first | `3b1e36eca6562a387baba14372a81978ce840035c4dd94000ff2609dcc5d231f` | `018c7eff58f7e2d4d74fd170ddf1dd388c5f72d7ba77fd83bfcbee433fd6cf34` |
+| shift_repair (every non-first mode) | `40c698163fccc50d9c61e5294c4fb9ca083b70fa299a915d3d39ef47e413ed92` | `4a980c4bc347cea16f4a2f7318cf8ac623998b7e021b88c2daf9a7fe07a34ff8` |
+| value_checker | `8804f4e10cd9c03977bfff089cbc6d4dad2358ed87bbe530b9687b856a0ce540` | `ec9491627b3e91daf32025e5b642df0a034437ec39bbc1104f7e5c8b9e69c812` |
+| review_checker | `6bf50374285a6dfabb45f1c37d83d306d7b89134373ae834efef1de581a6f702` | unchanged |
+
+The first-mode golden for this revision is `test-data/shift-cases-first-bytes.json`. The admissible-domain golden
+`shift-admissible-first-bytes.json` stays byte identical, and a test maps the new first identity back to the old one
+in every shipped card's first-mode output and matches that golden exactly: the identity strings are the only bytes
+that change (57 of the 86 output digests contain one).
+
 ## Finite expressions and problem statements
 
 This Python lane uses the separately versioned `zal/finite-expression/1` profile.

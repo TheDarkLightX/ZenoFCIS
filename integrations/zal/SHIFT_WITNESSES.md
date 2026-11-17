@@ -36,6 +36,16 @@ resolved in one place, `shift_witness.resolve`).
   edit of the judge's sources does. Non-first evidence recorded before the edit no longer replays, and reasons
   recorded under the earlier reasons-mode build are out of scope (`judge_build`).
 
+## Cases mode (2.8, opt-in)
+
+`--witness-mode cases --cases SPLIT.json` takes a case split (`zal/shift-case-split/1`: a finite expression over `x`
+and a finite list of cases). For each case and applicable obligation it reports the exact count of distinct failing
+inputs, the first witness and the case's verification work, read from the verification meter and never charged to
+it, plus a digest of the decoder's outputs on that case. Output is bounded by cases x applicable obligations with one
+witness each, and refused by name above the exchange bound. `witnesses` lists first mode's witnesses and
+`failure_counts` the exact counts. The case split is recorded in `witness_policy`. Details and the search that uses
+it are in [per-case shift search](../../docs/zal/SHIFT_SEARCH.md).
+
 ## First mode
 
 `--witness-mode first` retains the first failing
