@@ -287,6 +287,10 @@ DEFECTS += ({'id': 'private-remember-without-admission',
   'test': 'test_shift_reason_boundaries.Boundaries.test_old_build_is_readmitted_as_a_new_checked_record'})
 
 DEFECTS += (
+    {'id': 'corpus-driver-resume-forgets-input-hashes', 'file': '../../tools/measure_shift_reasons.py',
+     'before': 'verification=verified, trace_pins=trace_pins, script_sha256=',
+     'after': 'verification=verified, script_sha256=',
+     'test': 'test_shift_reason_drivers.CorpusCommands.test_resume_refuses_changed_trace_or_source_bytes'},
     {'id': 'corpus-driver-wrong-import-root', 'file': '../../tools/measure_shift_reasons.py',
      'before': 'ROOT = Path(__file__).resolve().parents[1]',
      'after': 'ROOT = Path(__file__).resolve().parents[0]',
