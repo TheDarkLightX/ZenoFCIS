@@ -127,10 +127,10 @@ interface and default capacity.
 This is an intentional source-identity revision in both first and non-first
 modes. The first identity changes from
 `733cfd51854e7fdd5d1cafe78f3868459c2bb67d70926ca5fe74996ed9ffec09`
-to `a8d3679137118a556f25bd92e2850af3991677260b6b13b5194397d288401f3b`; repair/reasons changes from
+to `403d12d539336ce54c05e7cbf084654ae6b2802fa08856df6a109ba1ff8dac17`; repair/reasons changes from
 `a9ef0604c9e92caeefc177f27f9310f8e20777116abfd13353ead93cc68f55cd`
-to `9668b5456af8fcdd54b69b7c24a2ce7b89a61a9924b273bda1eb9e4044af595e`.
- First mode now binds the actual checker source; the historical byte
+to `84b71005ff0c9171431c58ef8ca0723f19dc55bd67634d6f86a317b8635a0ed2`.
+First mode now binds the actual checker source; the historical byte
 golden is checked after projecting only the new `semantics_version` value to
 its recorded identity. The two frozen-baseline qualification drivers perform
 the converse identity-only projection; they still compute and compare every

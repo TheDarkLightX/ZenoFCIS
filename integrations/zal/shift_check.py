@@ -520,7 +520,9 @@ def _replay_options(evidence, witness_mode, witness_seed, witnesses):
 def _replay_machine_allowance(evidence, allowance):
     if allowance is not None:
         admit_machine_row_allowance(allowance)
-    recorded = evidence.get('execution_semantics', {}).get('machine_row_allowance')
+    semantics = evidence.get('execution_semantics', {})
+    need(type(semantics) is dict, 'replay execution semantics must be an object')
+    recorded = semantics.get('machine_row_allowance')
     need(allowance is None or allowance == recorded, 'machine row allowance replay mismatch')
     if recorded is not None:
         admit_machine_row_allowance(recorded)
