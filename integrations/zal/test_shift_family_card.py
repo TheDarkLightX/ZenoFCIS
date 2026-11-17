@@ -101,6 +101,36 @@ class FamilyCardTests(unittest.TestCase):
                 with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
                     tool.instantiate(document, {'C': 2}, base=root, out=root/'refused')
 
+    def test_accepting_output_parameters_english_template_and_owned_results(self):
+        tool=self.tool()
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); document=family(root)
+            english=root/'english.zal'
+            english.write_text(B.parse_template(SAFE_TEMPLATE).render(True))
+            document['target'].update(path=english.name, sha256=sha(english.read_bytes()), syntax='english')
+            for side in ('source', 'target'):
+                document[side]['accepting_output']['program']=expr(['eq',['param','C'],['const',2]])
+                document[side]['accepting_output']['semantic_bound']={'steps':3,'reason':'QA: equality plus two constants'}
+            saved=deepcopy(document)
+            result=tool.instantiate(document,{'C':2},base=root,out=root/'instance')
+            for side in ('source','target'):
+                self.assertEqual(result[side]['accepting_output']['program'],expr(['eq',['const',2],['const',2]]))
+            result['source']['accepting_output']['program']['expression'].append('caller-edit')
+            self.assertEqual(document,saved)
+
+    def test_named_malformed_document_and_output_symlink_refusals(self):
+        tool=self.tool()
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);document=family(root)
+            for bad in ([], {**document,'target':[]}):
+                with self.subTest(bad=bad), self.assertRaisesRegex(ValueError,'object'):
+                    tool.instantiate(bad,{'C':2},base=root,out=root/'bad')
+            destination=root/'original';destination.mkdir()
+            linked=root/'linked';linked.symlink_to(destination,target_is_directory=True)
+            with self.assertRaisesRegex(ValueError,'symbolic link'):
+                tool.instantiate(document,{'C':2},base=root,out=linked/'escape')
+            self.assertFalse((destination/'escape').exists())
+
     def test_existing_cards_are_never_accepted_as_families_or_changed(self):
         tool=self.tool(); path=HERE/'examples/shifts/identity.json'; raw=path.read_bytes()
         with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(ValueError, 'family.*schema'):

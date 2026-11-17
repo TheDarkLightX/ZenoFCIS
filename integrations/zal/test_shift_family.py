@@ -90,6 +90,36 @@ class FamilyCheckTests(unittest.TestCase):
             self.assertNotIn('finite checked at', result['scope'])
             self.assertTrue(all(r['work']==1 for role in ('development','held_out') for r in result[role]))
 
+    def test_mixed_found_unknown_and_refuted_unknown_preserve_quantifiers(self):
+        self.tool()
+        for wrong in (False, True):
+            with self.subTest(wrong=wrong), tempfile.TemporaryDirectory() as tmp:
+                root=Path(tmp);card,dev,held=inputs(root)
+                if wrong:
+                    document=read_json(card)
+                    document['decoder']['program']=expr(['if',['eq',['param','C'],['const',1]],['const',{}],['var','z']])
+                    write(card,document)
+                full=self.tool().check_path(card,development=dev,held_out=held,budget_work=QA_BUDGET,out=root/'full')
+                budget=full['development'][0]['work']
+                partial=self.check(root,card,dev,held,budget_work=budget)
+                self.assertEqual(partial['development'][0]['verdict'],'Refuted' if wrong else 'Found')
+                self.assertTrue(partial['unknown_values'])
+                self.assertEqual(partial['status'],'Refuted' if wrong else 'Unknown')
+                self.assertEqual(partial['refuted_values'],[{'C':1}] if wrong else [])
+
+    def test_changed_frozen_file_cannot_emit_a_family_result(self):
+        self.tool()
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);card,dev,held=inputs(root);real=judge.check_path;calls=[]
+            def change(path,**kwargs):
+                result=real(path,**kwargs);calls.append(path)
+                if len(calls)==len(DEVELOPMENT+HELD_OUT):
+                    changed=read_json(held);changed['reason']='changed during run';write(held,changed)
+                return result
+            with patch.object(judge,'check_path',change), self.assertRaisesRegex(ValueError,'frozen value set changed'):
+                self.check(root,card,dev,held)
+            self.assertFalse((root/'checked/result.json').exists())
+
     def test_default_and_selected_witness_modes_are_passed_through(self):
         self.tool()
         with tempfile.TemporaryDirectory() as tmp:
