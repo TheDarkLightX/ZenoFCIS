@@ -139,6 +139,17 @@ def holes(term, path=()):
     return out
 
 
+def scopes(term, bound=frozenset()):
+    """{(case, slot): names bound at that hole}: let and quantifier names on the way to it."""
+    if term[0] == HOLE:
+        return {hole_key(term): set(bound)}
+    out = {}
+    for index, child in children(term):
+        inner = bound | {term[1]} if term[0] in {'let', 'all', 'any', 'sum'} and index == 3 else bound
+        out.update(scopes(child, inner))
+    return out
+
+
 def constants_of(term):
     if term[0] == CASE_CONSTANT:
         return {term[1]}
@@ -473,6 +484,17 @@ def admit(path):
         else:
             shared = admit_grammar(grammar, card_allowance, names)
             pieces = {s: deepcopy(shared) for s in slots}
+    # A piece reads only x, z and the names bound at every hole of its slot (SHIFT_SEARCH.md: pieces may read the
+    # skeleton's let-names); any other name would fault in the judge on every input of the case.
+    bound = scopes(decoder['skeleton'])
+    items = ({None: grammar} if slots == (None,) else
+             grammar['slots'] if 'slots' in grammar else {s: grammar for s in slots})
+    for slot in slots:
+        allowed = {'x', 'z'} | set.intersection(*[bound[(k, slot)] for k in cases])
+        for item in items[slot]['leaves'] + items[slot]['guards']:
+            missing = sorted(free_variables(item['expression']) - allowed)
+            refuse(not missing, 'grammar item ' + item['text'] + ' reads a name not bound at its holes: ' +
+                   ', '.join(missing))
     values = request['values']
     keys(values, {'development', 'held_out', 'replay_held_out'}, where='search values')
     files = {role: path.parent / values[role] for role in values}
