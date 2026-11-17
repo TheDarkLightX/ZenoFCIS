@@ -15,6 +15,36 @@ ALLOWANCE = 10000000  # The brief's ME1 per-call registered work allowance.
 
 
 class CorpusCommands(unittest.TestCase):
+    def test_resume_refuses_changed_trace_or_source_bytes(self):
+        from test_shift_fibres import generated
+        from zal_notation.core import canonical
+        from finite_evidence import sha
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder); traces = root/'traces'; card = traces/'h9'; card.mkdir(parents=True)
+            doc = generated(card)
+            row = dict(ordinal=1,status='Refuted',shift_text=canonical(doc),target_text=(card/'target.json').read_text())
+            trace = card/'candidates.jsonl'; trace.write_text(json.dumps(row)+'\n')
+            out = root/'out'
+            def invoke(option):
+                return subprocess.run([sys.executable,'-B',str(DRIVER),option,str(out),'--population','all',
+                    '--traces',str(traces),'--cards','h9','--budget-work',str(ALLOWANCE)],cwd=ROOT,
+                    capture_output=True,text=True,env={**os.environ,'ZAL_QA_CPU':'18'})
+            good = invoke('--out')
+            self.assertEqual(good.returncode,0,good.stdout+good.stderr)
+            source_path = card/'source.json'; original_source = source_path.read_bytes()
+            original_trace = trace.read_bytes()
+            # Same ordinal prefix and paths, but changed frozen input bytes.
+            source = json.loads(original_source); source['assumptions'].append('new version')
+            source_path.write_text(canonical(source)); doc['source']['sha256'] = sha(source_path.read_bytes())
+            row['shift_text'] = canonical(doc); trace.write_text(json.dumps(row)+'\n')
+            bad = invoke('--resume')
+            self.assertEqual(bad.returncode,3,bad.stdout+bad.stderr)
+            self.assertIn('resume-source-or-population-mismatch',bad.stderr)
+            source_path.write_bytes(original_source); trace.write_bytes(original_trace+b'\n')
+            bad = invoke('--resume')
+            self.assertEqual(bad.returncode,3,bad.stdout+bad.stderr)
+            self.assertIn('resume-source-or-population-mismatch',bad.stderr)
+
     def test_repository_entrypoint_help(self):
         done = subprocess.run([sys.executable,'-B',str(DRIVER),'--help'], cwd=ROOT, capture_output=True,text=True)
         self.assertEqual(done.returncode,0,done.stderr)
