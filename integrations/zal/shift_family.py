@@ -112,7 +112,18 @@ def run_instance(document, bindings, *, base, out, budget_work, witness_mode, wi
     # Keep the judge's complete ordinary result/evidence as separate artifacts,
     # unchanged. The family packet summarizes only what that judge reported.
     for file, value in (('result.json', result), ('evidence.json', evidence)):
-        (out/file).write_text(cards.exchange_text(value), encoding='utf-8')
+        try:
+            text = cards.exchange_text(value)
+        except ValueError as error:
+            if shift_witness.resolve(witness_mode, witnesses)[0] != 'first':
+                raise
+            # First mode keeps its bytes for every result that fits; only this refusal names the mode and the
+            # mode that returns the same verdict and work without first mode's per-input rows.
+            raise ValueError('witness-mode first: the result at ' + canonical(bindings) + ' exceeds the exchange '
+                             'limit (' + str(error) + '); first mode keeps every per-input diagnostic row. Use '
+                             '--witness-mode first-k --witnesses 1 for the same verdict, obligations and '
+                             'verification work with one witness per obligation') from error
+        (out/file).write_text(text, encoding='utf-8')
     return {'bindings': deepcopy(bindings), 'verdict': result['status'],
             'obligations': deepcopy(evidence['shift_obligations']),
             'checked_parts': deepcopy(result['checked_parts']),
@@ -229,9 +240,11 @@ def parser():
     check.add_argument('--witness-seed', type=int)
     check.add_argument('--witnesses', type=int)
     check.add_argument('--cases', type=Path, help='Case split (zal/shift-case-split/1) for witness-mode cases')
-    search = sub.add_parser('search', help='Per-case decoder search over a declared piece grammar; the judge decides')
-    search.add_argument('request', type=Path, help='zal/shift-search-request/1')
-    search.add_argument('--out', type=Path, required=True)
+    search = sub.add_parser('search', help='Per-case decoder search over declared piece grammars; the judge decides')
+    search.add_argument('request', type=Path, help='zal/shift-search-request/2')
+    search.add_argument('--out', type=Path, help='New output directory (required unless --plan)')
+    search.add_argument('--plan', action='store_true',
+                        help='Admit the request, enumerate the grammars and derive the case split; judge nothing')
     return command
 
 
@@ -252,8 +265,14 @@ def main(argv=None):
             code = 0
         elif options.command == 'search':
             import shift_search
-            result = shift_search.search_path(options.request, out=options.out)
-            code = EXIT[result['status']]
+            if options.plan:
+                need(options.out is None, 'search --plan judges nothing and writes nothing; give no --out')
+                result = shift_search.plan_path(options.request)
+                code = 0
+            else:
+                need(options.out is not None, 'search needs --out (or --plan)')
+                result = shift_search.search_path(options.request, out=options.out)
+                code = EXIT[result['status']]
         else:
             need((options.card is None) != (options.candidates is None), 'give one family card or --candidates')
             result = (check_path if options.card else candidates)(options.card or options.candidates,
