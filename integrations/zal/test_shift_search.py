@@ -89,7 +89,7 @@ class FactorisationCheckTests(unittest.TestCase):
             request = variant(tmp, COUNTER, change, base_change)
             code, reply = search(request, Path(tmp) / 'out')
             self.assertEqual(code, 2, reply)
-            self.assertIn(reason, reply['reason'])
+            self.assertIn(reason, reply.get('reason', ''))
             self.assertFalse((Path(tmp) / 'out').exists())
 
     @staticmethod
