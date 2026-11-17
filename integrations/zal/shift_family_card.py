@@ -64,11 +64,13 @@ def template(reference, base):
 def admit(document, base):
     # Own every supplied JSON value before preparation, retaining no caller alias.
     document = loads(canonical(document))
+    need(type(document) is dict, 'family card must be an object')
     need(document.get('schema') == PROFILE, 'unsupported family card schema')
     keys(document, {'schema', 'source', 'target', 'encoder', 'strength', 'required', 'semantic_bound'},
          {'id', 'decoder'}, 'shift family card')
     if 'id' in document: name(document['id'], 'family identity')
     source = template(document['source'], base)
+    need(type(document['target']) is dict, 'family target must be an object')
     if document['target'].get('kind') == TEMPLATE_KIND:
         target = template(document['target'], base)
         need(target.parameters == source.parameters, 'source and target must declare the same parameters and lower bounds')
@@ -137,6 +139,9 @@ def exchange_text(value):
 
 
 def instantiate(document, bindings, *, base, out):
+    out = Path(out).absolute()
+    need(not any(p.is_symlink() for p in (out, *out.parents)), 'family output path contains symbolic link')
+    need(not out.exists(), 'family output directory must be new: ' + str(out))
     files, card = instance_files(document, bindings, base=base)
-    write_new(files, Path(out), exact_utf8=True)
+    write_new(files, out, exact_utf8=True)
     return deepcopy(card)

@@ -77,7 +77,7 @@ def checked_scope(parameters, records):
 
 
 def run_instance(document, bindings, *, base, out, budget_work, witness_mode, witness_seed, witnesses):
-    cards.instantiate(document, bindings, base=base, out=out)
+    concrete = cards.instantiate(document, bindings, base=base, out=out)
     try:
         result = judge.check_path(out/'card.json', budget_work=budget_work,
                                   witness_mode=witness_mode, witness_seed=witness_seed, witnesses=witnesses)
@@ -87,7 +87,9 @@ def run_instance(document, bindings, *, base, out, budget_work, witness_mode, wi
         refusal = {'status': 'refused', 'reason': str(error), 'authority': 'none'}
         (out/'refusal.json').write_text(cards.exchange_text(refusal), encoding='utf-8')
         return {'bindings': deepcopy(bindings), 'verdict': 'Unknown', 'refusal': str(error),
-                'obligations': None, 'checked_parts': None, 'coverage': None, 'work': None,
+                'obligations': {'required': sorted(judge.admit_candidate(concrete)[0]),
+                                'status': 'unresolved:judge-refusal'},
+                'checked_parts': None, 'coverage': None, 'work': None,
                 'witnesses': [], 'unresolved_obligations': ['judge-refusal']}
     evidence = result['evidence_card']
     # Keep the judge's complete ordinary result/evidence as separate artifacts,
@@ -126,7 +128,7 @@ def check_path(path, *, development, held_out, budget_work, out,
               'parameters': [key for key, _ in source.parameters], 'value_sets': sets,
               'budget_work_per_instance': budget_work,
               'witness_options': {'mode': witness_mode, 'seed': witness_seed, 'witnesses': witnesses},
-              **phases, 'unknown_values': unknown,
+              **phases, 'unknown_values': unknown, 'refuted_values': [deepcopy(r['bindings']) for r in refuted],
               'refutations': [{'bindings': deepcopy(record['bindings']), 'witness': deepcopy(witness)}
                               for record in refuted for witness in record['witnesses']],
               'scope': checked_scope(source.parameters, records) if status == 'Found' else
