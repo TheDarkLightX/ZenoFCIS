@@ -120,8 +120,10 @@ their existing limits. The family entry point requires the row allowance with
 no default and passes it to every instance. The MCP tool retains its existing
 interface and default capacity.
 
-This is an intentional source-identity revision in both first and non-first
-modes. The first identity changes from
+### Historical row-allowance identity revision
+
+The preceding row-allowance change was an intentional source-identity revision in both first and non-first
+modes. The later admissible-domain revision below supersedes its byte-preservation boundary. The first identity changes from
 `733cfd51854e7fdd5d1cafe78f3868459c2bb67d70926ca5fe74996ed9ffec09`
 to `403d12d539336ce54c05e7cbf084654ae6b2802fa08856df6a109ba1ff8dac17`; repair/reasons changes from
 `a9ef0604c9e92caeefc177f27f9310f8e20777116abfd13353ead93cc68f55cd`
@@ -172,6 +174,31 @@ reference format would change a separate contract artifact. The standalone
 `table` command still reports raw declared decisions, including explicit traps.
 Problem-card domains and predicates are unchanged. Checker identities and old
 recorded evidence must be refreshed for this intentional semantic revision.
+
+### Identities for the admissible-domain and naming revision
+
+These are intentional source-bound revisions. Old shift evidence must be
+regenerated. The review and value checker dependency identities also change;
+a wrapper freshness label does not replay a shift receipt. Model relation metadata binds the shift checker, whose identity includes the
+interpreter and table-generator closure. Problem-card first-mode judgment bytes remain identical after
+projecting source identities alone. Default repair notices for Found cards are
+a separately declared reporting change with zero reporting work.
+
+| Checker | Before | After |
+|---|---|---|
+| shift_first | `403d12d539336ce54c05e7cbf084654ae6b2802fa08856df6a109ba1ff8dac17` | `3b1e36eca6562a387baba14372a81978ce840035c4dd94000ff2609dcc5d231f` |
+| shift_repair | `84b71005ff0c9171431c58ef8ca0723f19dc55bd67634d6f86a317b8635a0ed2` | `40c698163fccc50d9c61e5294c4fb9ca083b70fa299a915d3d39ef47e413ed92` |
+| review_checker | `9067ecf65eabb90b7d87699a99bb8a288a7c1ee64a8b4eb858c04949269f6c4e` | `6bf50374285a6dfabb45f1c37d83d306d7b89134373ae834efef1de581a6f702` |
+| value_checker | `056e714083c0fd7aa1612a48c9011d9b0c25842affc55492ea423b1ca592e1f7` | `8804f4e10cd9c03977bfff089cbc6d4dad2358ed87bbe530b9687b856a0ce540` |
+
+The historical `shift-first-bytes.json` remains byte identical. The separate
+`shift-admissible-first-bytes.json` binds this revision without projections.
+Frozen-baseline qualification still independently compares problem cards and
+exports. Model endpoints use current first mode as the explicit comparison
+reference for feedback modes, since the old domain is intentionally different;
+the admissible-domain tests, old/new family controls and production-defect
+checks qualify that change separately. Qualification records label each case's
+reference so this boundary is visible.
 
 ## Finite expressions and problem statements
 

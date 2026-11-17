@@ -180,88 +180,53 @@ are wrong only at 5 and only at 6. The judge must find each control at every oth
 listed value and refute it at its planted value, including the largest held-out
 value. These finite cases establish no general extrapolation guarantee.
 
-## Withdrawal lane admission boundary
+## Withdrawal admission and admissible-state first use
 
-The supplied [withdrawal pause template](../../integrations/zal/examples/templates/withdrawal-pause.zal)
-has 60(C+1) configurations: two states, five balances, three reserve values, two
-must-serve values, and C+1 pauses. Each configuration has 12 fresh inputs, so
-there are 720(C+1) tuples. The existing profile admits at most 4,096
-configurations, 16,384 tuples and 64 values in one integer range. The actual
-parser maximum is therefore min(67, 21, 63) = **21**. C = 22 refuses on tuples;
-C = 67 and 68 already refuse on the pause range. The configuration count alone
-does not determine admission.
+The [original withdrawal template](../../integrations/zal/examples/templates/withdrawal-pause.zal)
+is a ZAL model in the form of a finite state machine. It has 60(C+1) declared
+configurations and 720(C+1) declared input tuples. The parser's maximum admitted
+C is 21: min(4096/60 rounded down minus one, 16384/720 rounded down minus one,
+64 minus one) = min(67,21,63). The row allowance bounds that declared scan even
+though the shift domain contains only admissible configurations.
 
-Without a caller row allowance, the shift table retains the historical
-4,096-row cap, admitting only C <= 4. Those original instances still have
-decision traps in unreachable, invariant-invalid declared states. For example,
-waiting with balance 0, reserved 1, pause 0, must_serve 0, and an unalarmed tick
-runs `pay` and underflows balance to -1. Extra capacity never filters that fault.
+The four invariants leave 5(C+1) idle configurations and 7(C+1)+7 waiting
+configurations, a total of 12C+19. At C=2 this is 43. Each has 12 inputs.
+All of them are judged, including any that are unreachable. The original
+unguarded `pay` can underflow only in an invariant-invalid configuration;
+that fault no longer blocks the model endpoint. The old all-declared-state
+rule refused that source. The separate guarded template is retained as a
+comparison fixture; no guard has been added to the original.
 
-The separate [guarded template](../../integrations/zal/examples/templates/withdrawal-pause-total.zal)
-adds `reserved <= balance` to `pay`; the original template stays available.
-At development C in {1,2} and held-out C in {3,4,21}, `check` reports the
-reachable invariants holding, and every `run.py diff` witness between original
-and guarded instances has reserved > balance. Together those tool outputs show
-that the machines differ only outside reachable states at those checked values.
-This is a finite comparison, without a claim for every C.
+[Registered first uses](../../integrations/zal/examples/shift-families/admissible/registration.json)
+freeze development {1,2}, held-out {3,4,21}, each caller budget, row allowance
+and witness allowance, with their reasons before invocation. These held-out
+values were specified by the owner and previously used; they are finite scope,
+without a fresh-data generality claim. The
+[original-source controls](../../integrations/zal/examples/shift-families/admissible/original-controls.json)
+find identity at every value and refute the decoder controls exactly at 4 and 21.
+The [pause-class proposal](../../integrations/zal/examples/shift-families/admissible/pause-class.json)
+uses the previous round-two decoder and concrete target with pause values
+{0,1,2}. It is finite checked at C in {1,2,3,4,21} on the original source.
+The decoder retains the original counter; this is a one-step shift, without a
+claim that a running machine can discard that counter or that traces refine.
 
-## Withdrawal first use and fixed-target proposals
+The [free-balance proposal](../../integrations/zal/examples/shift-families/admissible/free-balance.json)
+uses a target template storing `free = balance - reserved`. The encoder changes
+the stored representation, the target computes the step, and the decoder
+restores balance as free plus reserved. It is finite checked at C in
+{1,2,3,4,21}. For an old/new build comparison, legacy-header snapshots of the
+same proposal avoid the old parser's syntax refusal. The old build refuses the
+original source's range fault before it reaches encoding. Using the existing
+guarded source isolates the domain rule: the same guarded free-balance family
+card is Refuted under the old rule at reserved > balance and Found under the
+admissible-state rule. No economic or execution-cost claim follows.
 
-The [withdrawal controls](../../integrations/zal/examples/shift-families/withdrawal/candidates.json)
-use development {1,2} (lower endpoint and original instance) and held-out
-{3,4,21} (lead comparison values and the parser maximum). Every held-out value
-exceeds development. Freeze the value files and their SHA-256 digests before
-running a proposal. Their reasons travel with the result.
-
-```sh
-python3 -B integrations/zal/shift_family.py check \
-  --candidates integrations/zal/examples/shift-families/withdrawal/candidates.json \
-  --development integrations/zal/examples/shift-families/withdrawal/development.json \
-  --held-out integrations/zal/examples/shift-families/withdrawal/held-out.json \
-  --budget-work 158402 --machine-row-allowance 15840 --out checked-withdrawal
-```
-
-The [allowance record](../../integrations/zal/examples/shift-families/withdrawal/allowance.json)
-derives both numbers. There are N=720(C+1) rows, so the largest domain has
-15,840 rows. Identical source/target bytes share one interpretation: 3N+1
-charges plus one cached lookup, then three charges per identity row, giving
-6N+2. A planted decoder visits five terms instead of one, giving 10N+2.
-The caller budget 158,402 is that latter bound at C=21. Optional repair
-reporting uses a separate allowance of the same size and can be incomplete;
-its exhaustion does not change completed verification. Preparation is outside
-the judge's work meter. These caller choices are not defaults.
-
-Identity is Found at every listed value. The controls wrong-only-at-4 and
-wrong-only-at-21 are Refuted exactly at their planted values. The identity
-scope is **finite checked at C in {1, 2, 3, 4, 21}**. Identity is a degenerate
-control that checks the plumbing; it establishes no useful representation change.
-
-The [pause-class proposals](../../integrations/zal/examples/shift-families/withdrawal/pause-class-rounds.json)
-use a concrete target whose pause domain is always {0,1,2}, where 2 represents
-values greater than one. Its statement has 2,160 input rows independent of C.
-The encoder has 40 expression nodes. The first decoder (40 nodes) lifts every
-resulting pause 2 to C. It is Found at C=1,2 and Refuted at C=3,4,21. For
-example, at C=3 a deposit with input pause 2 decodes to pause 3, while the
-source keeps 2. The parameter and complete input are retained by the judge.
-
-The revised decoder (58 nodes) keeps the original counter when the resulting
-representative is unchanged, lifts a reset to C, and lifts a decrement to the
-original counter minus one. It is **finite checked at C in {1, 2, 3, 4, 21}**.
-Both decoders use the target answer `z`; neither computes the source step from
-`x` alone. Class, reason, next state and the balance/reserve/must-serve outputs
-are read from `z`. The second decoder additionally reads the original pause.
-The tools decide these proposals. This establishes a non-trivial finite shift
-with a fixed target, without a cost or utility claim. Compare the entire
-encode/solve/decode path and preparation/reuse costs on fresh inputs before
-claiming an improvement over identity or the source interpreter. No all-C
-claim or owner acceptance follows.
-
-For both retained rounds, use `pause-class-rounds.json` with the same frozen
-value files, the 15,840-row allowance, and budget 1,622,162 from
-[pause-class-allowance.json](../../integrations/zal/examples/shift-families/withdrawal/pause-class-allowance.json).
-That bound is 2+3(Nsource+Ntarget)+Nsource(1+encoder_nodes+decoder_nodes),
-using Nsource=15,840, Ntarget=2,160 and the larger decoder. These are loop-free
-expressions: expression-node count bounds visited terms under every branch.
+The [domain controls](../../integrations/zal/examples/shift-families/admissible/domain-controls.json)
+use a small finite state machine with invariant count <= 1, declared counts
+{0,1,2}, and only count zero reachable. A decoder wrong only at count two is
+Found under the admissible rule and Refuted under the old rule. A decoder wrong
+only at count one is Refuted under the admissible rule. This distinguishes the
+owner's invariant-defined choice from a reachable-only domain.
 
 ## A concrete finite state machine target
 

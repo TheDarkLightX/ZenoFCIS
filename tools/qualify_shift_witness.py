@@ -20,7 +20,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from shift_witness_qa import check_machine as machine_check
-from shift_baseline_qa import map_first_core_identity
+from shift_baseline_qa import map_first_core_identity, uses_admissible_models
 
 ROOT = Path(__file__).resolve().parents[1]
 ZAL = ROOT / 'integrations/zal'
@@ -129,12 +129,15 @@ class Differential:
                 machine_check()
                 legacy_kwargs = deepcopy({k: v for k, v in kwargs.items()
                                           if k not in {'witness_mode', 'witness_seed', 'witnesses', 'machine_row_allowance'}})
-                old = extra_outcome(original, *args, **deepcopy(legacy_kwargs))
+                versioned_model = uses_admissible_models(name, args)
+                reference = current if versioned_model else original
+                reference_options = {'witness_mode': 'first'} if versioned_model else {}
+                old = extra_outcome(reference, *args, **deepcopy(legacy_kwargs), **reference_options)
                 fresh = outcome(current, *args, **kwargs)
                 need(encode(old) == encode(fresh), 'default bytes differ: ' + str(self.test) + ':' + name)
                 explicit = extra_outcome(current, *args, **{**deepcopy(legacy_kwargs), 'witness_mode': 'first'})
                 need(encode(old) == encode(explicit), 'explicit first bytes differ: ' + str(self.test))
-                record = {'test': self.test, 'function': name, 'baseline_bytes_sha256': sha(encode(old)),
+                record = {'test': self.test, 'function': name, 'reference': 'current-admissible-first' if versioned_model else 'frozen-first', 'baseline_bytes_sha256': sha(encode(old)),
                           'default_bytes_equal': True, 'first_bytes_equal': True, 'modes': []}
                 modes = MODES
                 if self.test.endswith('test_full_domain_witness_output_bound'):
@@ -187,13 +190,15 @@ def main():
     records = []
     for path, schema in fixtures.shipped_shifts():
         machine_check()
-        with patch.dict(sys.modules, {'shift_check': old}):
-            old_code, old_bytes = fixtures.capture_cli(path, schema)
+        versioned_model = uses_admissible_models('check_path', (path,))
+        reference = judge if versioned_model else old
+        with patch.dict(sys.modules, {'shift_check': reference}):
+            old_code, old_bytes = fixtures.capture_cli(path, schema, ('--witness-mode', 'first') if versioned_model else ())
         for extra in (('--witness-mode', 'first'),):  # since 2.8 a command with no mode runs repair mode
             code, raw = fixtures.capture_cli(path, schema, extra)
             need((code, raw) == (old_code, old_bytes), 'CLI byte mismatch: ' + str(path))
         first = json.loads(old_bytes['result.json']) if 'result.json' in old_bytes else None
-        row = {'path': str(path.relative_to(ROOT)), 'exit': old_code, 'default_and_first_bytes_equal': True,
+        row = {'reference': 'current-admissible-first' if versioned_model else 'frozen-first', 'path': str(path.relative_to(ROOT)), 'exit': old_code, 'default_and_first_bytes_equal': True,
                'baseline_output_sha256': {k: sha(v) for k, v in old_bytes.items()}, 'modes': []}
         for options in MODES:
             flags = ['--witness-mode', options['witness_mode']]

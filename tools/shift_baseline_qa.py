@@ -12,6 +12,38 @@ back to the recorded old identity only in JSON semantics_version fields.
 from unittest.mock import patch
 
 
+def uses_admissible_models(function, arguments):
+    """The declared semantic revision, never an exemption inferred from a diff.
+
+    Frozen judges retain all problem-card and export comparisons. A zal-model
+    call instead compares current first-mode judgment with current feedback
+    modes: old all-declared-state judgment is intentionally different. Dedicated
+    domain tests, old/new family controls and planted defects check that change.
+    """
+    from pathlib import Path
+    from finite_evidence import read_json
+    def contains(document, base):
+        if type(document) is not dict:
+            return False
+        if any(type(document.get(side)) is dict and document[side].get('kind') == 'zal-model'
+               for side in ('source', 'target')):
+            return True
+        candidates = document.get('candidates', [])
+        if type(candidates) is not list:
+            return False
+        return any(type(entry) is dict and type(entry.get('path')) is str and
+                   contains(read_json(base/entry['path']), (base/entry['path']).parent)
+                   for entry in candidates)
+    try:
+        if function == 'check':
+            return contains(arguments[0], Path('.'))
+        path = Path(arguments[0])
+        return contains(read_json(path), path.parent)
+    except (OSError, ValueError, TypeError, KeyError, IndexError):
+        # Invalid non-model inputs still exercise the frozen admission path.
+        return False
+
+
 def map_first_core_identity(baseline):
     """Give `baseline` (a loaded frozen shift_check module) production's first-mode core mapping; returns it."""
     import shift_check as production

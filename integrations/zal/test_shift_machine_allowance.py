@@ -37,20 +37,24 @@ class MachineAllowanceTests(unittest.TestCase):
                 with self.subTest(allowance=allowance),self.assertRaisesRegex(ValueError,'machine.*row allowance'):
                     self.check_instance(1,allowance,Path(tmp))
 
-    def test_exact_allowance_passes_and_work_matches_historical_path(self):
+    def test_exact_allowance_passes_and_work_matches_default_capacity_path(self):
         self.api()
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);explicit=self.check_instance(1,720*2,root)
             plain=judge.check(identity(root/'1.zal'),budget_work=BUDGET,witness_mode='first')
             self.assertEqual(explicit['status'],'Found')
-            self.assertEqual(explicit['evidence_card']['evidence']['coverage']['work'],8642)
+            # C=1: 1,440 declared tuples, 120 configurations, 31 admissible
+            # and reachable configurations, each with 12 inputs. Four invariants
+            # plus one configuration charge; one vertex plus 12 edge charges.
+            expected_work=2+1440+5*120+13*31+5*(31*12)
+            self.assertEqual(explicit['evidence_card']['evidence']['coverage']['work'],expected_work)
             self.assertEqual(explicit['evidence_card']['execution_semantics'].pop('machine_row_allowance'),720*2)
             self.assertEqual(explicit,plain)
 
     def test_no_allowance_keeps_legacy_capacity(self):
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/'five.zal';path.write_text(B.parse_template(TEMPLATE.read_text()).instantiate({'C':5}).render())
-            with self.assertRaisesRegex(ValueError,'finite relation domain allowance'):
+            with self.assertRaisesRegex(ValueError,'row allowance'):
                 judge.check(identity(path),budget_work=BUDGET)
 
     def test_problem_card_capacity_does_not_use_machine_allowance(self):
@@ -64,14 +68,14 @@ class MachineAllowanceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'domain|allowance'):
                 judge.check(card,budget_work=BUDGET,machine_row_allowance=B.MAX_TUPLES)
 
-    def test_explicit_allowance_never_filters_a_source_fault(self):
+    def test_explicit_allowance_never_filters_an_admissible_source_fault(self):
         self.api()
-        from test_withdrawal_total_template import ORIGINAL
+        from test_shift_admissible import MODEL, DECLARED_ROWS
         with tempfile.TemporaryDirectory() as tmp:
-            path=Path(tmp)/'original.zal'
-            path.write_text(B.parse_template(ORIGINAL.read_text()).instantiate({'C':1}).render())
+            path=Path(tmp)/'admissible-trap.zal'
+            path.write_text(MODEL+'rule broken: ready + tick [count == 1] -> accept ready, count -= 2;\n')
             with self.assertRaisesRegex(ValueError,'model decision fault; endpoint is not a total decision problem'):
-                judge.check(identity(path),budget_work=BUDGET,machine_row_allowance=720*2)
+                judge.check(identity(path),budget_work=BUDGET,machine_row_allowance=DECLARED_ROWS)
 
     def test_replay_records_and_enforces_machine_allowance(self):
         self.api()

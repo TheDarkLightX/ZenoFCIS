@@ -39,7 +39,13 @@ class WithdrawalFamilyUseTests(unittest.TestCase):
                 for record in records:
                     c=record['bindings']['C']
                     self.assertEqual(record['verdict'],'Refuted' if c==wrong else 'Found')
-                    self.assertEqual(record['work'],(6 if wrong is None else 10)*720*(c+1)+2)
+                    # Two endpoint admission/cache charges; declared scan; five
+                    # configuration/invariant charges; 13 reachable vertex/edge
+                    # charges per configuration; relation plus identity/control
+                    # evaluation costs five/nine per admitted input.
+                    admitted=12*c+19  # 5(C+1) idle + 7(C+1)+7 waiting
+                    expected_work=2+720*(c+1)+5*60*(c+1)+13*admitted+(5 if wrong is None else 9)*12*admitted
+                    self.assertEqual(record['work'],expected_work)
                     if c==wrong:
                         self.assertTrue(record['witnesses'])
                         self.assertIn('input',record['witnesses'][0])

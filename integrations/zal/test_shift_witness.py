@@ -23,7 +23,7 @@ import shift_witness
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-GOLDEN = HERE / 'test-data/shift-first-bytes.json'
+GOLDEN = HERE / 'test-data/shift-admissible-first-bytes.json'
 # These are test populations, not production limits. Four unequal positions
 # expose first-only sampling; 256 deterministic seeds give 64 expected per bin.
 PLANTED_INPUTS = 12
@@ -80,14 +80,12 @@ def expected_first_identity():
 
 def byte_record(path, schema, extra=()):
     code, outputs = capture_cli(path, schema, extra)
-    # The row-allowance revision changes the source-bound first identity.
-    # Match the historical golden after changing only JSON semantics_version
-    # fields containing that exact new identity; every other output byte counts.
-    old_identity = b'733cfd51854e7fdd5d1cafe78f3868459c2bb67d70926ca5fe74996ed9ffec09'
-    pattern = rb'("semantics_version"\s*:\s*")' + expected_first_identity().encode() + rb'(")'
+    # This revision has a separate exact-byte golden. The historical golden is
+    # retained byte for byte; the versioned model-domain change is not projected.
     return {'exit': code, 'sha256': {
-        field: sha(re.sub(pattern, lambda m: m[1]+old_identity+m[2], raw).replace(str(ROOT).encode(), b'<REPO>'))
+        field: sha(raw.replace(str(ROOT).encode(), b'<REPO>'))
         for field, raw in outputs.items()}}
+
 
 
 def planted(root, failed=PLANTED_FAILURES, inputs=PLANTED_INPUTS):
@@ -112,7 +110,7 @@ def planted(root, failed=PLANTED_FAILURES, inputs=PLANTED_INPUTS):
 
 
 class FirstCompatibilityTests(unittest.TestCase):
-    def test_first_bytes_match_3f856596(self):
+    def test_first_bytes_match_admissible_revision(self):
         self.assertEqual(judge.identity(), expected_first_identity(),
                          'first identity must bind exactly the declared four core files, not feedback sources')
         golden = read_json(GOLDEN)

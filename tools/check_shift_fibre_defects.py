@@ -24,7 +24,7 @@ DEFECTS = (
      'test': 'test_shift_fibres.FibreBoundaryTests.test_no_fibre_is_classified_from_partial_membership_or_partial_rows'},
     {'id': 'first-mode-one-output-byte', 'file': 'shift_check.py',
      'before': "not answer surjectivity'", 'after': "not answer surjectivity.'",
-     'test': 'test_shift_witness.FirstCompatibilityTests.test_first_bytes_match_3f856596'},
+     'test': 'test_shift_witness.FirstCompatibilityTests.test_first_bytes_match_admissible_revision'},
     {'id': 'fibres-replay-mode-mismatch-accepted', 'file': 'shift_check.py',
      'before': "    need(recorded['mode'] == requested['mode'],", 'after': '    need(True,',
      'test': 'test_shift_fibres.FibreBoundaryTests.test_cli_replay_and_candidate_scope_reproduce_reports_and_refuse_mode_mismatch'},

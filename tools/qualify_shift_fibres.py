@@ -19,7 +19,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from shift_witness_qa import check_machine
-from shift_baseline_qa import map_first_core_identity
+from shift_baseline_qa import map_first_core_identity, uses_admissible_models
 
 ROOT = Path(__file__).resolve().parents[1]
 ZAL = ROOT / 'integrations/zal'
@@ -141,14 +141,17 @@ class Differential:
                 check_machine()
                 old_kwargs = deepcopy({k: v for k, v in kwargs.items()
                                        if k not in {'witness_mode', 'witness_seed', 'witnesses', 'machine_row_allowance'}})
-                old = extra_outcome(original, *args, **deepcopy(old_kwargs))
+                versioned_model = uses_admissible_models(name, args)
+                reference = current if versioned_model else original
+                reference_options = {'witness_mode': 'first'} if versioned_model else {}
+                old = extra_outcome(reference, *args, **deepcopy(old_kwargs), **reference_options)
                 fresh = outcome(current, *args, **kwargs)
                 require(encode(old) == encode(fresh), 'default bytes differ: ' + str(self.test))
                 explicit = extra_outcome(current, *args, **deepcopy(old_kwargs), witness_mode='first')
                 require(encode(old) == encode(explicit), 'explicit first bytes differ: ' + str(self.test))
                 selected = extra_outcome(current, *args, **deepcopy(old_kwargs), witness_mode='fibres')
                 record = {'test': self.test, 'function': name, 'first_bytes_equal': True,
-                          'baseline_bytes_sha256': sha(encode(old))}
+                          'reference': 'current-admissible-first' if versioned_model else 'frozen-first', 'baseline_bytes_sha256': sha(encode(old))}
                 if selected.get('refusal') == 'ReportRefusal':
                     require('decoder' in selected['reason'] or 'form:' in selected['reason'],
                             'unexpected fibre report refusal: ' + str(selected))
@@ -157,7 +160,7 @@ class Differential:
                     require('value' in selected, 'fibres refused an admitted case: ' + str(self.test))
                     require(invariant_projection(old['value']) == invariant_projection(selected['value']),
                             'judgment fields differ: ' + str(self.test))
-                    counted = extra_outcome(original, *args, **deepcopy(old_kwargs), witness_mode='first-k', witnesses=1)
+                    counted = extra_outcome(reference, *args, **deepcopy(old_kwargs), witness_mode='first-k', witnesses=1)
                     require('value' in counted and counts(selected['value']) == counts(counted['value']),
                             'stage-1 counts differ: ' + str(self.test))
                     record.update(same_judgment=True, same_counts=True, measured=statistics(selected['value']))
@@ -192,15 +195,17 @@ def main():
     examples = []
     for path, schema in fixtures.shipped_shifts():
         check_machine()
-        with patch.dict(sys.modules, {'shift_check': old}):
-            old_code, old_bytes = fixtures.capture_cli(path, schema)
+        versioned_model = uses_admissible_models('check_path', (path,))
+        reference = judge if versioned_model else old
+        with patch.dict(sys.modules, {'shift_check': reference}):
+            old_code, old_bytes = fixtures.capture_cli(path, schema, ('--witness-mode', 'first') if versioned_model else ())
             counted_code, counted_bytes = fixtures.capture_cli(path, schema, ('--witness-mode', 'first-k', '--witnesses', '1'))
         for options in (('--witness-mode', 'first'),):  # since 2.8 a command with no mode runs repair mode
             require(fixtures.capture_cli(path, schema, options) == (old_code, old_bytes),
                     'CLI first byte mismatch: ' + str(path))
         code, raw = fixtures.capture_cli(path, schema, ('--witness-mode', 'fibres'))
         require(code == old_code == counted_code, 'CLI exit differs: ' + str(path))
-        row = {'path': str(path.relative_to(ROOT)), 'exit': code, 'first_bytes_equal': True,
+        row = {'reference': 'current-admissible-first' if versioned_model else 'frozen-first', 'path': str(path.relative_to(ROOT)), 'exit': code, 'first_bytes_equal': True,
                'baseline_output_sha256': {k: sha(v) for k, v in old_bytes.items()}}
         if 'result.json' in old_bytes:
             first, counted, selected = [json.loads(p['result.json']) for p in (old_bytes, counted_bytes, raw)]

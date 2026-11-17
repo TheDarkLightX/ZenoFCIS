@@ -72,14 +72,18 @@ class TotalWithdrawalTests(unittest.TestCase):
         with self.assertRaisesRegex(B.Refusal,'input tuples'):
             template.instantiate({'C':maximum+1})
 
-    def test_original_endpoint_refuses_named_fault(self):
+    def test_original_endpoint_uses_the_admissible_domain(self):
         template=B.parse_template(ORIGINAL.read_text())
         with tempfile.TemporaryDirectory() as tmp:
             # These are every lead probe value that fits the historical endpoint allowance.
             for c in (1,2,3,4):
                 with self.subTest(C=c):
                     path=Path(tmp)/f'original-{c}.zal';path.write_text(template.instantiate({'C':c}).render())
-                    with self.assertRaisesRegex(ValueError,'model decision fault; endpoint is not a total decision problem'):
-                        judge.check(identity(path),budget_work=QA_BUDGET)
+                    result=judge.check(identity(path),budget_work=QA_BUDGET)
+                    self.assertEqual(result['status'],'Found')
+                    # From the four invariants: idle has 5(C+1) states;
+                    # waiting has 7(C+1)+7, including must-serve at pause zero.
+                    admitted=12*c+19
+                    self.assertEqual(result['evidence_card']['problem']['domains']['admissible_configurations'],admitted)
 
 if __name__=='__main__':unittest.main()
