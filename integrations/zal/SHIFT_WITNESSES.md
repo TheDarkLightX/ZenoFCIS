@@ -25,6 +25,9 @@ resolved in one place, `shift_witness.resolve`).
 - Callers whose behaviour must not change name first mode: review (`extended_review.py`), value checking
   (`shift_value.py`) and the reason differential driver. The MCP tool `zal_shift_check` has no mode parameter and
   follows the default. (Naming first there would change the first-mode identity, which hashes the MCP source.)
+  The review and value checker identities change with this edit; a review workspace saved under the earlier review
+  build is refused on load (`review workspace snapshot mismatch`), because its stored freshness `current` is
+  recomputed as `stale`.
 - The evidence-card format is unchanged: `witness_policy` records the mode and K that produced the card. When
   repair mode's own result cannot be exchanged and first mode's own result of the same run comes back (case 3 of
   the exchange rule below), that card is first-mode evidence and replays as first; it does not record that repair

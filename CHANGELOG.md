@@ -13,8 +13,13 @@ embedded in ZenoFCIS values.
   identity. Repair mode without `--witnesses` takes K = 4; first-k and first-k-last still require K. A replay with no
   mode replays the policy recorded in the evidence, so first-mode evidence recorded under the old default still
   replays. Review, value checking and the reason differential name first mode; the MCP tool `zal_shift_check`
-  follows the default. Fibre mode and first-k-last stay opt-in. The evidence-card format is unchanged; the
-  non-first build identities change, as with any edit of the judge's sources.
+  follows the default. Fibre mode and first-k-last stay opt-in. The evidence-card format, the first-mode identity
+  and first-mode bytes are unchanged. As with any edit of the judge's sources, the non-first build identities
+  change: non-first evidence recorded at `e6adc0b3` no longer replays under the new build, and reason-store rows
+  recorded under the `e6adc0b3` judge build are out of scope (`judge_build`). The review and value checker
+  identities change too, since those callers now name first mode; a review workspace saved under the earlier
+  review build is refused on load (`review workspace snapshot mismatch`: its stored freshness `current` is
+  recomputed as `stale`).
 - Machine-code replay contracts, found by an independent review from a second model family: `realize --replay` of a
   record that leaves lengths undecided now ends `inconclusive` (it reported `replayed`), and lists those lengths as
   `undecided`; a portfolio proof that covers them with other records still replays. A `search` proof must claim a
