@@ -531,7 +531,7 @@ class AdmissionAtomicityTests(CertificateTests):
         self.assertFalse(path.exists())
 
 class BatchValidatorTests(CertificateTests):
-    def test_batch_prepares_semantics_once_but_rechecks_each_certificate(self):
+    def test_batch_prepares_each_certificate_and_rechecks_its_semantics(self):
         import shift_reason_spec
         proposed = records(self.result)
         validator = self.checker.new_validator(budget_work=BUDGET)
@@ -550,16 +550,21 @@ class BatchValidatorTests(CertificateTests):
     def test_batch_refuses_source_drift_before_releasing_checked_records(self):
         proposed = records(self.result)
         validator = self.checker.new_validator(budget_work=BUDGET)
-        validator.many(proposed)  # the final pin must also run on a prepared context
+        validator.many(proposed)
         original = judge.identity
-        calls = []
+        completed = []
+        check_record = self.checker._check
+        def checked(*args, **kwargs):
+            result = check_record(*args, **kwargs)
+            completed.append(result['id'])
+            return result
         def changing(*, witness_mode='first'):
             result = original(witness_mode=witness_mode)
-            calls.append(result)
-            if len(calls) > 1:
+            if len(completed) == len(proposed):
                 raise ValueError('source-drift-control')
             return result
-        with patch.object(judge, 'identity', side_effect=changing):
+        with patch.object(judge, 'identity', side_effect=changing), \
+             patch.object(self.checker, '_check', side_effect=checked):
             with self.assertRaisesRegex(ValueError, 'source-drift-control'):
                 validator.many(proposed)
 
