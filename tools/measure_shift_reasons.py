@@ -194,10 +194,12 @@ def main(argv=None):
     cards = args.cards or available
     if not set(cards) <= set(available):
         raise ValueError('unknown-trace-card')
+    trace_pins = {card: {filename:file_sha(args.traces/card/filename)
+                        for filename in ('source.json','candidates.jsonl')} for card in cards}
     settings = dict(judge_build=build, population=args.population, cards=cards, budget_work=args.budget_work,
                     traces=str(args.traces.resolve()), baseline=str(args.baseline.resolve()) if args.baseline else None,
                     learning_policy='Only miss reports are learned; hits are audited and add no knowledge',
-                    verification=verified, script_sha256=file_sha(Path(__file__)))
+                    verification=verified, trace_pins=trace_pins, script_sha256=file_sha(Path(__file__)))
     if args.resume:
         old = json.loads((out / 'manifest.json').read_text())
         if old['settings'] != settings:
@@ -219,6 +221,8 @@ def main(argv=None):
             row = json.loads(line)
             if row['status'] == 'Refuted' and (args.population == 'all' or row['ordinal'] in selected[card]):
                 traces.append(row)
+        if any(file_sha(source/filename) != pin for filename,pin in trace_pins[card].items()):
+            raise ValueError('trace-or-source-changed-during-replay: '+card)
         traces.sort(key=lambda r:r['ordinal'])
         committed = [json.loads(p.read_text()) for p in sorted((work / 'rounds').glob('*.json'))]
         if [r['ordinal'] for r in committed] != [r['ordinal'] for r in traces[:len(committed)]]:
