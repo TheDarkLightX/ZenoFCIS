@@ -13,9 +13,11 @@ import unittest
 from unittest.mock import patch
 
 import shift_check as judge
+import table_export
+from workflow import checker_identity
 from finite_evidence import read_json, sha
 from test_shift_check import BUDGET, FIXTURES, expr, problem
-from zal_notation.core import MAX_BYTES, canonical
+from zal_notation.core import MAX_BYTES, canonical, digest
 from zal_notation.reasoning import MAX_CASES
 import shift_witness
 
@@ -59,13 +61,30 @@ def capture_cli(path, schema, extra=()):
     return code, {'stdout': out.getvalue().encode(), 'stderr': err.getvalue().encode(), **files}
 
 
+# The first-mode closure policy is this explicit four-file inventory. Feedback
+# implementations are outside it. Derive from actual file bytes, independently
+# of identity()'s exclusion filter, so normalization cannot conceal a bad filter.
+FIRST_CORE_FILES = ('shift_check.py', 'finite_program.py', 'problem_card.py', 'adt.py')
+
+
+def expected_first_identity():
+    table_export.identity()  # retain the actual loaded-closure drift check
+    generator_sources = {p.name: sha(p.read_bytes()) for p in table_export._FILES}
+    if generator_sources['core.py'] == judge.NAMED_BOUND_CORE_SOURCE_SHA256:
+        generator_sources['core.py'] = judge.FIRST_JSON_CORE_SOURCE_SHA256
+    interpreter = checker_identity()
+    generator = digest({'generator': generator_sources, 'interpreter': interpreter})
+    return digest({'sources': {name: sha((HERE/name).read_bytes()) for name in FIRST_CORE_FILES},
+                   'table_generator': generator, 'interpreter': interpreter})
+
+
 def byte_record(path, schema, extra=()):
     code, outputs = capture_cli(path, schema, extra)
     # The row-allowance revision changes the source-bound first identity.
     # Match the historical golden after changing only JSON semantics_version
     # fields containing that exact new identity; every other output byte counts.
     old_identity = b'733cfd51854e7fdd5d1cafe78f3868459c2bb67d70926ca5fe74996ed9ffec09'
-    pattern = rb'("semantics_version"\s*:\s*")' + judge.identity().encode() + rb'(")'
+    pattern = rb'("semantics_version"\s*:\s*")' + expected_first_identity().encode() + rb'(")'
     return {'exit': code, 'sha256': {
         field: sha(re.sub(pattern, lambda m: m[1]+old_identity+m[2], raw).replace(str(ROOT).encode(), b'<REPO>'))
         for field, raw in outputs.items()}}
@@ -94,6 +113,8 @@ def planted(root, failed=PLANTED_FAILURES, inputs=PLANTED_INPUTS):
 
 class FirstCompatibilityTests(unittest.TestCase):
     def test_first_bytes_match_3f856596(self):
+        self.assertEqual(judge.identity(), expected_first_identity(),
+                         'first identity must bind exactly the declared four core files, not feedback sources')
         golden = read_json(GOLDEN)
         actual_paths = {str(p.relative_to(ROOT)) for p, _ in shipped_shifts()}
         self.assertEqual(actual_paths, set(golden['cases']))
