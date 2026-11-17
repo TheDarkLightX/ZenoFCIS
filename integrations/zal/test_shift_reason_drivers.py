@@ -15,6 +15,38 @@ ALLOWANCE = 10000000  # The brief's ME1 per-call registered work allowance.
 
 
 class CorpusCommands(unittest.TestCase):
+    def test_repository_entrypoint_help(self):
+        done = subprocess.run([sys.executable,'-B',str(DRIVER),'--help'], cwd=ROOT, capture_output=True,text=True)
+        self.assertEqual(done.returncode,0,done.stderr)
+        self.assertIn('--population',done.stdout)
+
+    def test_existing_output_refuses_without_changes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder) / 'existing'; out.mkdir()
+            (out/'marker').write_text('keep')
+            done = self.invoke('--out',str(out),'--population','selected','--stop-after-candidates','1')
+            self.assertNotEqual(done.returncode,0)
+            self.assertEqual(sorted(p.name for p in out.iterdir()),['marker'])
+
+    def test_candidate_exception_has_a_complete_transcript(self):
+        from test_shift_fibres import generated
+        from zal_notation.core import canonical
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder); traces = root/'traces'; card = traces/'h9'; card.mkdir(parents=True)
+            doc = generated(card); doc['id'] = ''
+            row = dict(ordinal=1,status='Refuted',shift_text=canonical(doc),target_text=(card/'target.json').read_text())
+            (card/'candidates.jsonl').write_text(json.dumps(row)+'\n')
+            out = root/'out'
+            done = subprocess.run([sys.executable,'-B',str(DRIVER),'--out',str(out),'--population','all',
+                '--traces',str(traces),'--cards','h9','--budget-work',str(ALLOWANCE)],cwd=ROOT,
+                capture_output=True,text=True,env={**os.environ,'ZAL_QA_CPU':'18'})
+            self.assertEqual(done.returncode,3)
+            transcripts = list((out/'h9').glob('exception-*.txt'))
+            self.assertTrue(transcripts)
+            text = transcripts[0].read_text()
+            for expected in ('command:', 'cwd:', 'Traceback', 'shift identity'):
+                self.assertIn(expected,text)
+
     def invoke(self, *args):
         return subprocess.run([sys.executable,'-B',str(DRIVER),*args,
             '--traces',str(TRACES),'--baseline',str(BASELINE),'--cards','h9',
