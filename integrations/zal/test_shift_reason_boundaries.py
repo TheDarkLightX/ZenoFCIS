@@ -102,6 +102,33 @@ class Boundaries(unittest.TestCase):
         self.assertEqual(path.read_bytes(), before_bytes)
         self.assertEqual(session.view(), before_view)
 
+    def test_public_refusal_restores_validator_memory(self):
+        import inspect
+        doc = generated(self.root)
+        row = records(report(doc), 'K2')[0]
+        forged = deepcopy(row)
+        forged['certificate']['members'][0]['acceptable_target_answers'] = []
+        for fault in ('certificate', 'serialization'):
+            with self.subTest(fault=fault):
+                path = self.root / (fault + '.jsonl')
+                session = store.Session(path, budget_work=BUDGET)
+                state = deepcopy(session.__dict__)
+                work = session._check.work()
+                cache = inspect.getclosurevars(session._check.many).nonlocals['semantic_cache']
+                prepared = dict(cache)
+                if fault == 'certificate':
+                    with self.assertRaisesRegex(ValueError, 'K2-acceptable-answer-set'):
+                        session.admit(reseal(forged))
+                else:
+                    with patch.object(store, 'exchange_text', side_effect=ValueError('serialization-refused')):
+                        with self.assertRaisesRegex(ValueError, 'serialization-refused'):
+                            session.admit(row)
+                self.assertFalse(path.exists())
+                self.assertEqual(session.__dict__, state)
+                self.assertEqual(session._check.work(), work)
+                self.assertEqual(set(cache), set(prepared))
+                self.assertTrue(all(cache[key] is value for key, value in prepared.items()))
+
     def test_cli_fault_and_list_hit_id_are_named_refusals(self):
         doc = generated(self.root)
         row = records(report(doc), 'K2')[0]
