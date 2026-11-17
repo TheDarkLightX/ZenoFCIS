@@ -1,0 +1,139 @@
+"""The unchanged judge decides every instance; family scope stays explicit."""
+from copy import deepcopy
+import importlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import shift_check as judge
+from finite_evidence import read_json, sha
+from test_shift_check import expr
+from test_shift_family_card import family, HERE
+from zal_notation.core import canonical
+
+# QA allowance: these counter controls have at most seven state/event tuples,
+# three predicate visits per row, and one-term maps; 100,000 is deliberately ample.
+QA_BUDGET = 100000
+DEVELOPMENT = (1, 2)  # lower endpoint and original-design binding
+HELD_OUT = (5, 6)    # includes a gap and a largest value, both larger than development
+
+
+def write(path, document):
+    path.write_text(canonical(document)+'\n'); return path
+
+
+def inputs(root):
+    root=Path(root)
+    card=write(root/'family.json', family(root))
+    paths=[]
+    for role, values in (('development', DEVELOPMENT), ('held-out', HELD_OUT)):
+        paths.append(write(root/(role+'.json'), {'schema':'zal/shift-family-values/1','id':role,'reason':'QA: '+str(values)+' test interpolation and extrapolation separately','values':[{'C':c} for c in values]}))
+    return card, *paths
+
+
+class FamilyCheckTests(unittest.TestCase):
+    def tool(self):
+        try: return importlib.import_module('shift_family')
+        except ModuleNotFoundError: self.fail('the family check entry point must exist')
+
+    def check(self, root, card, dev, held, **options):
+        return self.tool().check_path(card, development=dev, held_out=held, budget_work=options.pop('budget_work', QA_BUDGET), out=Path(root)/'checked', **options)
+
+    def test_all_values_are_checked_development_first_and_judge_bytes_are_preserved(self):
+        tool=self.tool()
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); card, dev, held=inputs(root); order=[]; real=judge.check_path
+            def spy(path, **kwargs):
+                order.append((Path(path).parent.parent.name, read_json(path)['source']['path']))
+                return real(path, **kwargs)
+            with patch.object(judge, 'check_path', spy): result=self.check(root, card, dev, held, witness_mode='first')
+            self.assertEqual([role for role,_ in order], ['development']*len(DEVELOPMENT)+['held-out']*len(HELD_OUT))
+            self.assertEqual(result['status'],'Found')
+            self.assertEqual(result['scope'], 'finite checked at C in {1, 2, 5, 6}')
+            for role, values, path in (('development',DEVELOPMENT,dev),('held_out',HELD_OUT,held)):
+                self.assertEqual(result['value_sets'][role]['sha256'], sha(path.read_bytes()))
+                self.assertEqual([r['bindings']['C'] for r in result[role]], list(values))
+                for record in result[role]:
+                    folder=root/'checked'/record['artifacts']
+                    plain=judge.check_path(folder/'card.json', budget_work=QA_BUDGET, witness_mode='first')
+                    self.assertEqual((folder/'result.json').read_bytes(), (canonical(plain)+'\n').encode())
+                    self.assertEqual(record['verdict'], plain['status'])
+                    self.assertEqual(record['coverage'], plain['evidence_card']['evidence']['coverage'])
+                    self.assertEqual(record['obligations'], plain['evidence_card']['shift_obligations'])
+
+    def test_planted_wrong_only_at_k_including_largest_held_out(self):
+        self.tool()
+        for k in HELD_OUT:
+            with self.subTest(k=k), tempfile.TemporaryDirectory() as tmp:
+                root=Path(tmp); card, dev, held=inputs(root); document=read_json(card)
+                document['decoder']['program']=expr(['if',['eq',['param','C'],['const',k]],['const',{}],['var','z']])
+                write(card,document); result=self.check(root,card,dev,held)
+                self.assertEqual([r['verdict'] for r in result['development']], ['Found']*len(DEVELOPMENT))
+                self.assertEqual(result['status'],'Refuted')
+                self.assertEqual([r['bindings']['C'] for r in result['held_out'] if r['verdict']=='Refuted'],[k])
+                self.assertTrue(result['refutations'])
+                for witness in result['refutations']:
+                    self.assertEqual(witness['bindings'], {'C':k})
+                    self.assertIn('input',witness['witness'])
+
+    def test_unknown_never_reports_found_and_lists_its_values(self):
+        self.tool()
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); card,dev,held=inputs(root)
+            result=self.check(root,card,dev,held,budget_work=1)
+            self.assertEqual(result['status'],'Unknown')
+            self.assertEqual(result['unknown_values'], [{'C':c} for c in DEVELOPMENT+HELD_OUT])
+            self.assertNotIn('finite checked at', result['scope'])
+            self.assertTrue(all(r['work']==1 for role in ('development','held_out') for r in result[role]))
+
+    def test_default_and_selected_witness_modes_are_passed_through(self):
+        self.tool()
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); card,dev,held=inputs(root)
+            policies=({}, {'witness_mode':'first'}, {'witness_mode':'random','witness_seed':0}, {'witness_mode':'first-k','witnesses':1}, {'witness_mode':'first-k-last','witnesses':1}, {'witness_mode':'repair','witnesses':1}, {'witness_mode':'fibres'}, {'witness_mode':'reasons','witnesses':1})
+            for index, options in enumerate(policies):
+                with self.subTest(options=options), patch.object(judge, 'check_path', wraps=judge.check_path) as spy:
+                    result=self.tool().check_path(card,development=dev,held_out=held,budget_work=QA_BUDGET,out=root/str(index),**options)
+                    for call in spy.call_args_list:
+                        self.assertEqual(call.kwargs['witness_mode'], options.get('witness_mode'))
+                        self.assertEqual(call.kwargs['witnesses'], options.get('witnesses'))
+                        self.assertEqual(call.kwargs['witness_seed'], options.get('witness_seed'))
+                    self.assertEqual(result['status'],'Found')
+                    evidence=read_json(root/str(index)/result['development'][0]['artifacts']/'evidence.json')
+                    if not options: self.assertEqual(evidence['evidence']['witness_policy']['mode'],'repair')
+
+    def test_no_defaults_for_value_sets_or_positive_budget_and_named_input_errors(self):
+        self.tool()
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);card,dev,held=inputs(root)
+            for value in (True, 0, -1):
+                with self.subTest(budget=value),self.assertRaisesRegex(ValueError,'positive.*budget-work'):
+                    self.check(root,card,dev,held,budget_work=value)
+            original=read_json(held)
+            for values, reason in (([], 'nonempty'),([{'C':1}],'overlap'),([{'C':5},{'C':5}],'duplicate'),([{}],'missing.*C'),([{'C':5,'D':1}],'extra.*D'),([{'C':False}],'integer.*C'),([{'C':0}],'range.*C')):
+                write(held,{**original,'values':values})
+                with self.subTest(reason=reason),self.assertRaisesRegex(ValueError,reason): self.check(root,card,dev,held)
+                self.assertFalse((root/'checked').exists())
+            command=[sys.executable,'-B',str(HERE/'shift_family.py'),'check',str(card),'--out',str(root/'cli')]
+            refusal=subprocess.run(command,capture_output=True,text=True)
+            self.assertEqual(refusal.returncode,2)
+            self.assertIn('--budget-work',refusal.stderr)
+
+    def test_judge_refusal_is_named_unknown_not_a_fabricated_refutation(self):
+        self.tool()
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);card,dev,held=inputs(root)
+            with patch.object(judge,'check_path',side_effect=ValueError('model decision fault; endpoint is not a total decision problem')):
+                result=self.check(root,card,dev,held)
+            self.assertEqual(result['status'],'Unknown')
+            self.assertFalse(result['refutations'])
+            for role in ('development','held_out'):
+                for record in result[role]:
+                    self.assertIsNone(record['work'])
+                    self.assertIn('model decision fault',record['refusal'])
+
+if __name__ == '__main__': unittest.main()
