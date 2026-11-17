@@ -1,0 +1,74 @@
+{
+  "frozen_at": "2026-11-17T12:23:46.994659+00:00",
+  "development": [
+    1,
+    2
+  ],
+  "held_out": [
+    3,
+    4,
+    21
+  ],
+  "value_reason": "Development: lower endpoint and original C=2. Held-out: 3 and 4 distinguish named controls; 21 is the existing parser maximum 720(C+1)<=16384.",
+  "witness_mode": "first-k",
+  "witnesses": 1,
+  "witness_reason": "The least positive witness listing preserves the first parameter-input refutation per obligation, avoiding the optional repair matrix in semantic comparisons.",
+  "runs": {
+    "original-controls": {
+      "budget_work": 269282,
+      "machine_row_allowance": 15840,
+      "reason": "At maximum listed C=21, each endpoint <=1+4N+(invariants+2)K: declared scan, configuration/invariant checks, reachable vertices and edges, relation membership and accepting predicate. Judge adds Ns*(1+encoder_nodes+decoder_nodes). This conservative declared-domain bound also covers the previous checker. First-k reporting uses its separate same-sized allowance.",
+      "source_declared_rows": 15840,
+      "source_configurations": 1320,
+      "target_declared_rows": 15840,
+      "target_configurations": 1320,
+      "encoder_nodes": 1,
+      "decoder_nodes": 6
+    },
+    "pause-class": {
+      "budget_work": 1649162,
+      "machine_row_allowance": 15840,
+      "reason": "At maximum listed C=21, each endpoint <=1+4N+(invariants+2)K: declared scan, configuration/invariant checks, reachable vertices and edges, relation membership and accepting predicate. Judge adds Ns*(1+encoder_nodes+decoder_nodes). This conservative declared-domain bound also covers the previous checker. First-k reporting uses its separate same-sized allowance.",
+      "source_declared_rows": 15840,
+      "source_configurations": 1320,
+      "target_declared_rows": 2160,
+      "target_configurations": 180,
+      "encoder_nodes": 40,
+      "decoder_nodes": 58
+    },
+    "free-balance": {
+      "budget_work": 1331882,
+      "machine_row_allowance": 15840,
+      "reason": "At maximum listed C=21, each endpoint <=1+4N+(invariants+2)K: declared scan, configuration/invariant checks, reachable vertices and edges, relation membership and accepting predicate. Judge adds Ns*(1+encoder_nodes+decoder_nodes). This conservative declared-domain bound also covers the previous checker. First-k reporting uses its separate same-sized allowance.",
+      "source_declared_rows": 15840,
+      "source_configurations": 1320,
+      "target_declared_rows": 15840,
+      "target_configurations": 1320,
+      "encoder_nodes": 37,
+      "decoder_nodes": 37
+    },
+    "free-balance-guarded": {
+      "budget_work": 1331882,
+      "machine_row_allowance": 15840,
+      "reason": "At maximum listed C=21, each endpoint <=1+4N+(invariants+2)K: declared scan, configuration/invariant checks, reachable vertices and edges, relation membership and accepting predicate. Judge adds Ns*(1+encoder_nodes+decoder_nodes). This conservative declared-domain bound also covers the previous checker. First-k reporting uses its separate same-sized allowance.",
+      "source_declared_rows": 15840,
+      "source_configurations": 1320,
+      "target_declared_rows": 15840,
+      "target_configurations": 1320,
+      "encoder_nodes": 37,
+      "decoder_nodes": 37
+    },
+    "domain-controls": {
+      "budget_work": 140,
+      "machine_row_allowance": 6,
+      "reason": "At maximum listed C=21, each endpoint <=1+4N+(invariants+2)K: declared scan, configuration/invariant checks, reachable vertices and edges, relation membership and accepting predicate. Judge adds Ns*(1+encoder_nodes+decoder_nodes). This conservative declared-domain bound also covers the previous checker. First-k reporting uses its separate same-sized allowance.",
+      "source_declared_rows": 6,
+      "source_configurations": 3,
+      "target_declared_rows": 6,
+      "target_configurations": 3,
+      "encoder_nodes": 1,
+      "decoder_nodes": 10
+    }
+  },
+  "cross_build_reason": "Previous syntax cannot read the new header or form field. Compare identical family proposals and legacy-keyword template snapshots in scratch. Original source comparison may refuse on its trap before encoding; the explicitly guarded source isolates the old-domain encoder failure without that earlier fault."
+}

@@ -1,0 +1,97 @@
+{
+  "decoder": {
+    "interface": "g: D x Y' -> Y",
+    "program": {
+      "schema": "zal/finite-expression/1",
+      "expression": [
+        "if",
+        [
+          "eq",
+          [
+            "get",
+            [
+              "get",
+              [
+                "var",
+                "x"
+              ],
+              [
+                "const",
+                "variables"
+              ]
+            ],
+            [
+              "const",
+              "count"
+            ]
+          ],
+          [
+            "const",
+            2
+          ]
+        ],
+        [
+          "const",
+          null
+        ],
+        [
+          "var",
+          "z"
+        ]
+      ]
+    }
+  },
+  "encoder": {
+    "expression": [
+      "var",
+      "x"
+    ],
+    "schema": "zal/finite-expression/1"
+  },
+  "id": "inadmissible-only",
+  "required": [
+    "nonvacuity"
+  ],
+  "schema": "zal/shift-family-card/1",
+  "semantic_bound": {
+    "steps": 10,
+    "reason": "Loop-free conditional AST node count; no iteration."
+  },
+  "source": {
+    "kind": "zal-template",
+    "path": "../../templates/admissible-unreachable.zal",
+    "sha256": "b8edbd30cb96acb285fa97841a3356316ee9e3fb9c68005bba33c2c24372d0e2",
+    "accepting_output": {
+      "program": {
+        "schema": "zal/finite-expression/1",
+        "expression": [
+          "const",
+          true
+        ]
+      },
+      "semantic_bound": {
+        "steps": 1,
+        "reason": "One Boolean constant admits every defined decision, including rejection."
+      }
+    }
+  },
+  "strength": "exact",
+  "target": {
+    "kind": "zal-template",
+    "path": "../../templates/admissible-unreachable.zal",
+    "sha256": "b8edbd30cb96acb285fa97841a3356316ee9e3fb9c68005bba33c2c24372d0e2",
+    "accepting_output": {
+      "program": {
+        "schema": "zal/finite-expression/1",
+        "expression": [
+          "const",
+          true
+        ]
+      },
+      "semantic_bound": {
+        "steps": 1,
+        "reason": "One Boolean constant admits every defined decision, including rejection."
+      }
+    }
+  }
+}

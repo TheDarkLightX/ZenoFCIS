@@ -1,0 +1,83 @@
+{
+  "decoder": {
+    "interface": "g: Y' -> Y",
+    "program": {
+      "expression": [
+        "if",
+        [
+          "eq",
+          [
+            "param",
+            "C"
+          ],
+          [
+            "const",
+            21
+          ]
+        ],
+        [
+          "const",
+          null
+        ],
+        [
+          "var",
+          "z"
+        ]
+      ],
+      "schema": "zal/finite-expression/1"
+    }
+  },
+  "encoder": {
+    "expression": [
+      "var",
+      "x"
+    ],
+    "schema": "zal/finite-expression/1"
+  },
+  "id": "wrong-only-at-21",
+  "required": [
+    "nonvacuity"
+  ],
+  "schema": "zal/shift-family-card/1",
+  "semantic_bound": {
+    "reason": "One conditional, three equality terms, and one selected variable/constant; identities visit one term.",
+    "steps": 5
+  },
+  "source": {
+    "kind": "zal-template",
+    "path": "../../templates/withdrawal-pause.zal",
+    "sha256": "f222115a0e68c4611e90cfe57b277392d97aa1b9ed24c94a73c5b121610a7892",
+    "accepting_output": {
+      "program": {
+        "schema": "zal/finite-expression/1",
+        "expression": [
+          "const",
+          true
+        ]
+      },
+      "semantic_bound": {
+        "steps": 1,
+        "reason": "One Boolean constant admits every defined decision, including rejection."
+      }
+    }
+  },
+  "strength": "exact",
+  "target": {
+    "kind": "zal-template",
+    "path": "../../templates/withdrawal-pause.zal",
+    "sha256": "f222115a0e68c4611e90cfe57b277392d97aa1b9ed24c94a73c5b121610a7892",
+    "accepting_output": {
+      "program": {
+        "schema": "zal/finite-expression/1",
+        "expression": [
+          "const",
+          true
+        ]
+      },
+      "semantic_bound": {
+        "steps": 1,
+        "reason": "One Boolean constant admits every defined decision, including rejection."
+      }
+    }
+  }
+}

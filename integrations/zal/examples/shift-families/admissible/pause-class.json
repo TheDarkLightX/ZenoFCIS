@@ -1,0 +1,419 @@
+{
+  "decoder": {
+    "interface": "g: D x Y' -> Y",
+    "program": {
+      "expression": [
+        "let",
+        "p",
+        [
+          "get",
+          [
+            "get",
+            [
+              "var",
+              "x"
+            ],
+            [
+              "const",
+              "variables"
+            ]
+          ],
+          [
+            "const",
+            "pause"
+          ]
+        ],
+        [
+          "let",
+          "represented",
+          [
+            "if",
+            [
+              "gt",
+              [
+                "var",
+                "p"
+              ],
+              [
+                "const",
+                1
+              ]
+            ],
+            [
+              "const",
+              2
+            ],
+            [
+              "var",
+              "p"
+            ]
+          ],
+          [
+            "let",
+            "q",
+            [
+              "get",
+              [
+                "get",
+                [
+                  "var",
+                  "z"
+                ],
+                [
+                  "const",
+                  "variables"
+                ]
+              ],
+              [
+                "const",
+                "pause"
+              ]
+            ],
+            [
+              "record",
+              {
+                "class": [
+                  "get",
+                  [
+                    "var",
+                    "z"
+                  ],
+                  [
+                    "const",
+                    "class"
+                  ]
+                ],
+                "reason": [
+                  "get",
+                  [
+                    "var",
+                    "z"
+                  ],
+                  [
+                    "const",
+                    "reason"
+                  ]
+                ],
+                "state": [
+                  "get",
+                  [
+                    "var",
+                    "z"
+                  ],
+                  [
+                    "const",
+                    "state"
+                  ]
+                ],
+                "variables": [
+                  "record",
+                  {
+                    "balance": [
+                      "get",
+                      [
+                        "get",
+                        [
+                          "var",
+                          "z"
+                        ],
+                        [
+                          "const",
+                          "variables"
+                        ]
+                      ],
+                      [
+                        "const",
+                        "balance"
+                      ]
+                    ],
+                    "must_serve": [
+                      "get",
+                      [
+                        "get",
+                        [
+                          "var",
+                          "z"
+                        ],
+                        [
+                          "const",
+                          "variables"
+                        ]
+                      ],
+                      [
+                        "const",
+                        "must_serve"
+                      ]
+                    ],
+                    "pause": [
+                      "if",
+                      [
+                        "eq",
+                        [
+                          "var",
+                          "q"
+                        ],
+                        [
+                          "var",
+                          "represented"
+                        ]
+                      ],
+                      [
+                        "var",
+                        "p"
+                      ],
+                      [
+                        "if",
+                        [
+                          "eq",
+                          [
+                            "var",
+                            "q"
+                          ],
+                          [
+                            "const",
+                            2
+                          ]
+                        ],
+                        [
+                          "param",
+                          "C"
+                        ],
+                        [
+                          "sub",
+                          [
+                            "var",
+                            "p"
+                          ],
+                          [
+                            "const",
+                            1
+                          ]
+                        ]
+                      ]
+                    ],
+                    "reserved": [
+                      "get",
+                      [
+                        "get",
+                        [
+                          "var",
+                          "z"
+                        ],
+                        [
+                          "const",
+                          "variables"
+                        ]
+                      ],
+                      [
+                        "const",
+                        "reserved"
+                      ]
+                    ]
+                  }
+                ]
+              }
+            ]
+          ]
+        ]
+      ],
+      "schema": "zal/finite-expression/1"
+    }
+  },
+  "encoder": {
+    "expression": [
+      "record",
+      {
+        "context": [
+          "get",
+          [
+            "var",
+            "x"
+          ],
+          [
+            "const",
+            "context"
+          ]
+        ],
+        "event": [
+          "get",
+          [
+            "var",
+            "x"
+          ],
+          [
+            "const",
+            "event"
+          ]
+        ],
+        "state": [
+          "get",
+          [
+            "var",
+            "x"
+          ],
+          [
+            "const",
+            "state"
+          ]
+        ],
+        "variables": [
+          "record",
+          {
+            "balance": [
+              "get",
+              [
+                "get",
+                [
+                  "var",
+                  "x"
+                ],
+                [
+                  "const",
+                  "variables"
+                ]
+              ],
+              [
+                "const",
+                "balance"
+              ]
+            ],
+            "must_serve": [
+              "get",
+              [
+                "get",
+                [
+                  "var",
+                  "x"
+                ],
+                [
+                  "const",
+                  "variables"
+                ]
+              ],
+              [
+                "const",
+                "must_serve"
+              ]
+            ],
+            "pause": [
+              "if",
+              [
+                "gt",
+                [
+                  "get",
+                  [
+                    "get",
+                    [
+                      "var",
+                      "x"
+                    ],
+                    [
+                      "const",
+                      "variables"
+                    ]
+                  ],
+                  [
+                    "const",
+                    "pause"
+                  ]
+                ],
+                [
+                  "const",
+                  1
+                ]
+              ],
+              [
+                "const",
+                2
+              ],
+              [
+                "get",
+                [
+                  "get",
+                  [
+                    "var",
+                    "x"
+                  ],
+                  [
+                    "const",
+                    "variables"
+                  ]
+                ],
+                [
+                  "const",
+                  "pause"
+                ]
+              ]
+            ],
+            "reserved": [
+              "get",
+              [
+                "get",
+                [
+                  "var",
+                  "x"
+                ],
+                [
+                  "const",
+                  "variables"
+                ]
+              ],
+              [
+                "const",
+                "reserved"
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "schema": "zal/finite-expression/1"
+  },
+  "id": "withdrawal-pause-classes-round-2",
+  "required": [
+    "nonvacuity"
+  ],
+  "schema": "zal/shift-family-card/1",
+  "semantic_bound": {
+    "reason": "Loop-free expression trees. Each visited AST term costs one step; the larger encoder/decoder node count bounds every lazy branch and let body.",
+    "steps": 58
+  },
+  "source": {
+    "kind": "zal-template",
+    "path": "../../templates/withdrawal-pause.zal",
+    "sha256": "f222115a0e68c4611e90cfe57b277392d97aa1b9ed24c94a73c5b121610a7892",
+    "accepting_output": {
+      "program": {
+        "schema": "zal/finite-expression/1",
+        "expression": [
+          "const",
+          true
+        ]
+      },
+      "semantic_bound": {
+        "steps": 1,
+        "reason": "One Boolean constant admits every defined decision, including rejection."
+      }
+    }
+  },
+  "strength": "exact",
+  "target": {
+    "accepting_output": {
+      "program": {
+        "expression": [
+          "const",
+          true
+        ],
+        "schema": "zal/finite-expression/1"
+      },
+      "semantic_bound": {
+        "reason": "One constant term admits every defined decision for identity plumbing, including rejection. This does not filter traps or assert safety.",
+        "steps": 1
+      }
+    },
+    "form": "finite-state-machine",
+    "kind": "zal-model",
+    "path": "../withdrawal/pause-class-target.zal",
+    "sha256": "bf50d706ec43afbb037c27a2ab1c0c43d108dd5054fd7cbb4cd49be77db5f947"
+  }
+}

@@ -1,0 +1,329 @@
+{
+  "decoder": {
+    "interface": "g: Y' -> Y",
+    "program": {
+      "schema": "zal/finite-expression/1",
+      "expression": [
+        "record",
+        {
+          "class": [
+            "get",
+            [
+              "var",
+              "z"
+            ],
+            [
+              "const",
+              "class"
+            ]
+          ],
+          "reason": [
+            "get",
+            [
+              "var",
+              "z"
+            ],
+            [
+              "const",
+              "reason"
+            ]
+          ],
+          "state": [
+            "get",
+            [
+              "var",
+              "z"
+            ],
+            [
+              "const",
+              "state"
+            ]
+          ],
+          "variables": [
+            "record",
+            {
+              "balance": [
+                "add",
+                [
+                  "get",
+                  [
+                    "get",
+                    [
+                      "var",
+                      "z"
+                    ],
+                    [
+                      "const",
+                      "variables"
+                    ]
+                  ],
+                  [
+                    "const",
+                    "free"
+                  ]
+                ],
+                [
+                  "get",
+                  [
+                    "get",
+                    [
+                      "var",
+                      "z"
+                    ],
+                    [
+                      "const",
+                      "variables"
+                    ]
+                  ],
+                  [
+                    "const",
+                    "reserved"
+                  ]
+                ]
+              ],
+              "reserved": [
+                "get",
+                [
+                  "get",
+                  [
+                    "var",
+                    "z"
+                  ],
+                  [
+                    "const",
+                    "variables"
+                  ]
+                ],
+                [
+                  "const",
+                  "reserved"
+                ]
+              ],
+              "pause": [
+                "get",
+                [
+                  "get",
+                  [
+                    "var",
+                    "z"
+                  ],
+                  [
+                    "const",
+                    "variables"
+                  ]
+                ],
+                [
+                  "const",
+                  "pause"
+                ]
+              ],
+              "must_serve": [
+                "get",
+                [
+                  "get",
+                  [
+                    "var",
+                    "z"
+                  ],
+                  [
+                    "const",
+                    "variables"
+                  ]
+                ],
+                [
+                  "const",
+                  "must_serve"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "encoder": {
+    "schema": "zal/finite-expression/1",
+    "expression": [
+      "record",
+      {
+        "state": [
+          "get",
+          [
+            "var",
+            "x"
+          ],
+          [
+            "const",
+            "state"
+          ]
+        ],
+        "event": [
+          "get",
+          [
+            "var",
+            "x"
+          ],
+          [
+            "const",
+            "event"
+          ]
+        ],
+        "context": [
+          "get",
+          [
+            "var",
+            "x"
+          ],
+          [
+            "const",
+            "context"
+          ]
+        ],
+        "variables": [
+          "record",
+          {
+            "free": [
+              "sub",
+              [
+                "get",
+                [
+                  "get",
+                  [
+                    "var",
+                    "x"
+                  ],
+                  [
+                    "const",
+                    "variables"
+                  ]
+                ],
+                [
+                  "const",
+                  "balance"
+                ]
+              ],
+              [
+                "get",
+                [
+                  "get",
+                  [
+                    "var",
+                    "x"
+                  ],
+                  [
+                    "const",
+                    "variables"
+                  ]
+                ],
+                [
+                  "const",
+                  "reserved"
+                ]
+              ]
+            ],
+            "reserved": [
+              "get",
+              [
+                "get",
+                [
+                  "var",
+                  "x"
+                ],
+                [
+                  "const",
+                  "variables"
+                ]
+              ],
+              [
+                "const",
+                "reserved"
+              ]
+            ],
+            "pause": [
+              "get",
+              [
+                "get",
+                [
+                  "var",
+                  "x"
+                ],
+                [
+                  "const",
+                  "variables"
+                ]
+              ],
+              [
+                "const",
+                "pause"
+              ]
+            ],
+            "must_serve": [
+              "get",
+              [
+                "get",
+                [
+                  "var",
+                  "x"
+                ],
+                [
+                  "const",
+                  "variables"
+                ]
+              ],
+              [
+                "const",
+                "must_serve"
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "id": "free-balance-guarded",
+  "required": [
+    "nonvacuity"
+  ],
+  "schema": "zal/shift-family-card/1",
+  "semantic_bound": {
+    "steps": 37,
+    "reason": "Loop-free encoder/decoder AST node count bounds all visited terms."
+  },
+  "source": {
+    "kind": "zal-template",
+    "path": "../../templates/withdrawal-pause-total.zal",
+    "sha256": "2011ae3e6560e9486ca91255ea1e3bd8d2f80304640e4d52b3fa43d9db69cf8a",
+    "accepting_output": {
+      "program": {
+        "schema": "zal/finite-expression/1",
+        "expression": [
+          "const",
+          true
+        ]
+      },
+      "semantic_bound": {
+        "steps": 1,
+        "reason": "One Boolean constant admits every defined decision, including rejection."
+      }
+    }
+  },
+  "strength": "exact",
+  "target": {
+    "kind": "zal-template",
+    "path": "../../templates/withdrawal-free-balance.zal",
+    "sha256": "2f59dab521670c69dddb9ffe699b825ab91a1fa90146f6dde8ef71f38d4579f9",
+    "accepting_output": {
+      "program": {
+        "schema": "zal/finite-expression/1",
+        "expression": [
+          "const",
+          true
+        ]
+      },
+      "semantic_bound": {
+        "steps": 1,
+        "reason": "One Boolean constant admits every defined decision, including rejection."
+      }
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "schema": "zal/shift-family-candidates/1",
+  "candidates": [
+    {
+      "id": "inadmissible-only",
+      "path": "inadmissible-only.json",
+      "sha256": "35bdbcdd3c24acdf17c0bda8665091d3dc3cdb606f4ce36d2fccb5fe49ba49e7"
+    },
+    {
+      "id": "admissible-unreachable",
+      "path": "admissible-unreachable.json",
+      "sha256": "a79687227b3abac9d153962821376d9ac02868df5d1cc7a2299529c55a323121"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+zal 2;
+param C in 1..;
+finite state machine domain_control;
+states ready;
+events tick;
+context flag;
+var count in 0..=2 initially 0;
+initial ready;
+step atomic; frame control_and_variables;
+default reject idle unchanged;
+invariant admitted: count <= 1;
