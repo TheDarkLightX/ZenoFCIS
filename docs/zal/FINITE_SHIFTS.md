@@ -50,7 +50,8 @@ Since 2.8 a command with no `--witness-mode` reports in repair mode with K = 4
 (the owner's decision of 2026-11-17; see
 [SHIFT_WITNESSES.md](../../integrations/zal/SHIFT_WITNESSES.md), "Default mode").
 Add `--witness-mode first` for the historical first-mode output with its
-diagnostic rows, byte for byte as before.
+diagnostic rows. The machine-endpoint revision below intentionally refreshes
+source-bound identities; every other no-allowance output byte is preserved.
 
 The budget is caller chosen. It charges each finite predicate pair, each visited
 expression term, graph search work, and each source, model or export row.
@@ -92,7 +93,56 @@ unresolved candidates, and never ranks by cost or reports Optimal.
 
 For machine-template sources and parameterised encoder/decoder proposals, see
 [shift families](SHIFT_FAMILIES.md). The separate family entry point delegates
-each concrete instance to this unchanged judge.
+each concrete instance to this judge, with an explicit machine row allowance.
+
+## Machine endpoint row allowance (2.8)
+
+`run.py shift-check --machine-row-allowance N` (Python keyword
+`machine_row_allowance=N`) lets a `zal-model` endpoint use its admitted machine
+input domain directly, without constructing the smaller `zal.finite-table/1`
+exchange representation. It still interprets every declared input, including
+unreachable configurations, through the existing machine interpreter and
+accepting-output evaluator. A trap, overlap, predicate fault or non-Boolean
+predicate is refused; no row is dropped or treated as a no-answer decision.
+
+The named ceiling `shift_check.MAX_MACHINE_ROWS` imports `behavior2.MAX_TUPLES`
+(16,384): the parser admits at most that many input tuples, and each tuple
+produces exactly one decision row. The caller must pass an actual positive
+integer no greater than that ceiling; Booleans, excessive allowances and a
+machine with even one row over its allowance refuse. This is a theoretical
+parser-domain bound, without a measured memory claim. The caller still chooses
+and accounts for work independently. The allowance is recorded under
+`execution_semantics.machine_row_allowance`, included in the invocation cache
+key, and enforced on replay. A replay without the option uses the recorded
+allowance; an explicit mismatch refuses.
+
+Omitting this option retains the historical machine exchange cap and all
+no-allowance decisions, obligations, witnesses and work. Problem cards still use
+`reasoning.MAX_CASES` for their complete D x Y relation; its allowance is not
+raised here. Exchange tables, relation tools and ZAL export endpoints retain
+their existing limits. The family entry point requires the row allowance with
+no default and passes it to every instance. The MCP tool retains its existing
+interface and default capacity.
+
+This is an intentional source-identity revision in both first and non-first
+modes. The first identity changes from
+`733cfd51854e7fdd5d1cafe78f3868459c2bb67d70926ca5fe74996ed9ffec09`
+to `a8d3679137118a556f25bd92e2850af3991677260b6b13b5194397d288401f3b`; repair/reasons changes from
+`a9ef0604c9e92caeefc177f27f9310f8e20777116abfd13353ead93cc68f55cd`
+to `9668b5456af8fcdd54b69b7c24a2ce7b89a61a9924b273bda1eb9e4044af595e`.
+ First mode now binds the actual checker source; the historical byte
+golden is checked after projecting only the new `semantics_version` value to
+its recorded identity. The two frozen-baseline qualification drivers perform
+the converse identity-only projection; they still compute and compare every
+decision field independently. The 24 shipped cases preserve every nonidentity
+byte in first and repair modes. Changed fields are problem and target
+`semantics_version` (also inside candidate results) and non-first
+`evidence.witness_policy.implementation_sha256`. Old recorded shift evidence
+with those identities must be regenerated; old reason-store rows are out of
+scope by `judge_build`. The value checker identity changes through its shift
+checker dependency. The review wrapper's own identity does not change here;
+its displayed freshness alone does not establish that old shift evidence
+replays. Use the shift replay command to check it.
 
 ## Finite expressions and problem statements
 
@@ -415,7 +465,7 @@ already do; it is optional for compatibility with existing shift files. A declar
 ID appears in the result. Digest refusals show expected and actual SHA-256.
 
 Within one invocation, tables are cached by verified kind, version, semantics,
-syntax and accepting predicate. Only completed tables are cached, using immutable
+syntax, accepting predicate and machine row allowance. Only completed tables are cached, using immutable
 relation values and canonical metadata. Source bytes are still admitted and
 rechecked. There is no persistent cache or mutable alias in returned evidence.
 

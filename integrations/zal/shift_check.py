@@ -713,8 +713,8 @@ def add_command(sub):
     # default=None means not given; shift_check.check and candidates resolve it (shift_witness.resolve).
     parser.add_argument('--witness-mode', choices=shift_witness.MODES, default=None,
                         help=f'Witness feedback; default {shift_witness.DEFAULT_MODE} with K '
-                             f'{shift_witness.DEFAULT_REPAIR_WITNESSES} (2.8). first keeps the historical output byte '
-                             'for byte; fibres and first-k-last are opt-in')
+                             f'{shift_witness.DEFAULT_REPAIR_WITNESSES} (2.8). first retains diagnostic rows; '
+                             'source identities are versioned. fibres and first-k-last are opt-in')
     parser.add_argument('--witness-seed', type=int, help='Required integer seed for random witnesses')
     parser.add_argument('--witnesses', type=int,
                         help=f'Positive K for first-k, first-k-last or repair entries; repair without K takes '

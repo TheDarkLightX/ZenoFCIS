@@ -6,24 +6,30 @@ embedded in ZenoFCIS values.
 
 ## Unreleased: 2.8.0 development
 
-- ZAL machine-template shift families: `shift_family.py instantiate` emits ordinary shift cards;
-  `check` checks explicit development values followed by held-out values through the existing judge,
-  with frozen value-file digests and parameter/input witnesses. Candidate files report per-value
-  verdicts/work, target kind and expression sizes without proposer labels. No value sets or work
-  budget default. Existing single-card outputs and checker identities are unchanged. The supplied
-  withdrawal pause template is included; its reachable-state checks pass on the declared test cases,
-  but the unchanged whole-domain shift endpoint refuses it (decision traps and finite-table limits).
-  Positive family claims cover listed bindings only. See `docs/zal/SHIFT_FAMILIES.md`.
+- ZAL withdrawal shift families now work through the parser's largest admitted pause C=21.
+  The original template remains; a separate guarded template prevents `pay` underflow on invariant-invalid
+  pre-states. Reachable checks and complete diff witnesses show the two machines differ only outside reachable
+  states at C=1,2,3,4,21. Explicit development/held-out controls find identity and refute planted wrong-only-at-k
+  decoders exactly at k, including 21. A proposed fixed three-value pause target with a 58-node decoder is finite
+  checked at those same values; runtime utility remains unmeasured. See `docs/zal/SHIFT_FAMILIES.md`.
+- ZAL shift judge, versioned machine capacity: optional `--machine-row-allowance` admits `zal-model` decision rows
+  directly, fail-closed at the caller allowance and the parser's `MAX_TUPLES` ceiling. No-allowance capacity,
+  problem-card limits and all shipped nonidentity output bytes are preserved. `shift_family.py` requires an explicit
+  allowance for every instance, with no default. The checker now binds actual source bytes in first mode too;
+  both first and repair/reasons identities change. Old shift evidence carrying either prior identity no longer
+  replays, and prior reason-store rows are out of scope (`judge_build`); regenerate evidence and dependent value
+  records. The historical golden and both frozen-baseline drivers compare every nonidentity byte, with explicit
+  identity-only projections. Details and replay boundaries are in `docs/zal/FINITE_SHIFTS.md`.
 
 - ZAL shift judge, behaviour change: with no `--witness-mode`, `run.py shift-check` (cards and `--candidates`) and
   `shift_check.check`, `check_path` and `candidates` run repair mode with K = 4. The owner decided this on
   2026-11-17 after the held-out live test H1e ("Repair mode shouldbe the default. It seems to work well."); K = 4
   is the K registered and measured in H1d and H1e. `--witness-mode first` keeps its bytes, golden and semantics
-  identity. Repair mode without `--witnesses` takes K = 4; first-k and first-k-last still require K. A replay with no
+  identity at that default-mode revision (the later capacity revision above refreshes it). Repair mode without `--witnesses` takes K = 4; first-k and first-k-last still require K. A replay with no
   mode replays the policy recorded in the evidence, so first-mode evidence recorded under the old default still
   replays. Review, value checking and the reason differential name first mode; the MCP tool `zal_shift_check`
   follows the default. Fibre mode and first-k-last stay opt-in. The evidence-card format, the first-mode identity
-  and first-mode bytes are unchanged. As with any edit of the judge's sources, the non-first build identities
+  and first-mode bytes were unchanged at that revision. As with any edit of the judge's sources, the non-first build identities
   change: non-first evidence recorded at `e6adc0b3` no longer replays under the new build, and reason-store rows
   recorded under the `e6adc0b3` judge build are out of scope (`judge_build`). The review and value checker
   identities change too, since those callers now name first mode; a review workspace saved under the earlier

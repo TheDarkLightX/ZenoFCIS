@@ -114,17 +114,20 @@ python3 -B integrations/zal/shift_family.py check \
   integrations/zal/examples/shift-families/identity.json \
   --development integrations/zal/examples/shift-families/development.json \
   --held-out integrations/zal/examples/shift-families/held-out.json \
-  --budget-work 391 --out checked-counter-family
+  --budget-work 391 --machine-row-allowance 7 --out checked-counter-family
 ```
 
-There are no default value sets or work budget. The caller supplies a positive
+There are no default value sets, work budget or machine row allowance. The
+example row allowance 7 is exactly the largest counter domain, C+1 at C=6.
+The family tool requires `--machine-row-allowance` and passes it explicitly to
+every development and held-out instance. See the [machine endpoint allowance](FINITE_SHIFTS.md#machine-endpoint-row-allowance-28). The caller supplies a positive
 verification allowance for **each instance**; a list of N values can consume
 up to N times that verification allowance, with the existing judge's reporting
 charges separate. Parsing, substitution and file preparation are outside that
 verification meter. Transport uses the existing JSON byte allowance, including
 the final newline; oversized family results refuse without truncation.
 
-For each value, the tool runs the unchanged judge and keeps its full ordinary
+For each value, the tool runs the shift judge and keeps its full ordinary
 `result.json` and `evidence.json` byte for byte in an indexed phase directory.
 The family packet separates `development` and `held_out` and records verdicts,
 obligations, checked parts, coverage/work, unresolved obligations and witnesses.
@@ -161,7 +164,7 @@ python3 -B integrations/zal/shift_family.py check \
   --candidates integrations/zal/examples/shift-families/candidates.json \
   --development integrations/zal/examples/shift-families/development.json \
   --held-out integrations/zal/examples/shift-families/held-out.json \
-  --budget-work 391 --out checked-counter-proposals
+  --budget-work 391 --machine-row-allowance 7 --out checked-counter-proposals
 ```
 
 Each candidate retains its family result and adds target-kind growth and encoder
@@ -188,13 +191,74 @@ parser maximum is therefore min(67, 21, 63) = **21**. C = 22 refuses on tuples;
 C = 67 and 68 already refuse on the pause range. The configuration count alone
 does not determine admission.
 
-The existing shift table has a separate 4,096-row limit, so only C <= 4 can even
-supply that whole-domain table. Those instances still have decision traps in
-unreachable, invariant-invalid declared states. For example, waiting with
-balance 0, reserved 1, pause 0, must_serve 0, and an unalarmed tick, runs `pay`
-and underflows balance to -1. The machine's reachable-state checks can pass
-while its whole-domain shift endpoint refuses. The family tool preserves that
-refusal. A working withdrawal-family pilot needs an explicitly admitted source
-interpretation and sufficient endpoint capacity. Silently dropping states,
-changing the supplied template or increasing frozen checker limits would change
-the statement being checked.
+Without a caller row allowance, the shift table retains the historical
+4,096-row cap, admitting only C <= 4. Those original instances still have
+decision traps in unreachable, invariant-invalid declared states. For example,
+waiting with balance 0, reserved 1, pause 0, must_serve 0, and an unalarmed tick
+runs `pay` and underflows balance to -1. Extra capacity never filters that fault.
+
+The separate [guarded template](../../integrations/zal/examples/templates/withdrawal-pause-total.zal)
+adds `reserved <= balance` to `pay`; the original template stays available.
+At development C in {1,2} and held-out C in {3,4,21}, `check` reports the
+reachable invariants holding, and every `run.py diff` witness between original
+and guarded instances has reserved > balance. Together those tool outputs show
+that the machines differ only outside reachable states at those checked values.
+This is a finite comparison, without a claim for every C.
+
+## Withdrawal first use and fixed-target proposals
+
+The [withdrawal controls](../../integrations/zal/examples/shift-families/withdrawal/candidates.json)
+use development {1,2} (lower endpoint and original instance) and held-out
+{3,4,21} (lead comparison values and the parser maximum). Every held-out value
+exceeds development. Freeze the value files and their SHA-256 digests before
+running a proposal. Their reasons travel with the result.
+
+```sh
+python3 -B integrations/zal/shift_family.py check \
+  --candidates integrations/zal/examples/shift-families/withdrawal/candidates.json \
+  --development integrations/zal/examples/shift-families/withdrawal/development.json \
+  --held-out integrations/zal/examples/shift-families/withdrawal/held-out.json \
+  --budget-work 158402 --machine-row-allowance 15840 --out checked-withdrawal
+```
+
+The [allowance record](../../integrations/zal/examples/shift-families/withdrawal/allowance.json)
+derives both numbers. There are N=720(C+1) rows, so the largest domain has
+15,840 rows. Identical source/target bytes share one interpretation: 3N+1
+charges plus one cached lookup, then three charges per identity row, giving
+6N+2. A planted decoder visits five terms instead of one, giving 10N+2.
+The caller budget 158,402 is that latter bound at C=21. Optional repair
+reporting uses a separate allowance of the same size and can be incomplete;
+its exhaustion does not change completed verification. Preparation is outside
+the judge's work meter. These caller choices are not defaults.
+
+Identity is Found at every listed value. The controls wrong-only-at-4 and
+wrong-only-at-21 are Refuted exactly at their planted values. The identity
+scope is **finite checked at C in {1, 2, 3, 4, 21}**. Identity is a degenerate
+control that checks the plumbing; it establishes no useful representation change.
+
+The [pause-class proposals](../../integrations/zal/examples/shift-families/withdrawal/pause-class-rounds.json)
+use a concrete target whose pause domain is always {0,1,2}, where 2 represents
+values greater than one. Its statement has 2,160 input rows independent of C.
+The encoder has 40 expression nodes. The first decoder (40 nodes) lifts every
+resulting pause 2 to C. It is Found at C=1,2 and Refuted at C=3,4,21. For
+example, at C=3 a deposit with input pause 2 decodes to pause 3, while the
+source keeps 2. The parameter and complete input are retained by the judge.
+
+The revised decoder (58 nodes) keeps the original counter when the resulting
+representative is unchanged, lifts a reset to C, and lifts a decrement to the
+original counter minus one. It is **finite checked at C in {1, 2, 3, 4, 21}**.
+Both decoders use the target answer `z`; neither computes the source step from
+`x` alone. Class, reason, next state and the balance/reserve/must-serve outputs
+are read from `z`. The second decoder additionally reads the original pause.
+The tools decide these proposals. This establishes a non-trivial finite shift
+with a fixed target, without a cost or utility claim. Compare the entire
+encode/solve/decode path and preparation/reuse costs on fresh inputs before
+claiming an improvement over identity or the source interpreter. No all-C
+claim or owner acceptance follows.
+
+For both retained rounds, use `pause-class-rounds.json` with the same frozen
+value files, the 15,840-row allowance, and budget 1,622,162 from
+[pause-class-allowance.json](../../integrations/zal/examples/shift-families/withdrawal/pause-class-allowance.json).
+That bound is 2+3(Nsource+Ntarget)+Nsource(1+encoder_nodes+decoder_nodes),
+using Nsource=15,840, Ntarget=2,160 and the larger decoder. These are loop-free
+expressions: expression-node count bounds visited terms under every branch.
