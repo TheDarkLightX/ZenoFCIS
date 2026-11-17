@@ -1,4 +1,130 @@
-# Checker-decided shift reasons
+# Checker-decided shift reasons (fix round 1)
+
+Reasons mode preserves the judge verdict, first witnesses and verification work.
+Every emitted reason passes independent admission before release. A refused
+certificate is withheld and identified by ID, kind and checker refusal; admission
+uses the same reporting meter. Exhaustion withholds all partial hard reasons.
+Replay and the existing report/notice/first fallback remain. The golden checks
+byte equality after the repository path is normalized to `<REPO>`.
+
+K1 replays an exact-candidate witness. K2 independently checks every acceptable
+answer set, empty-option flag, empty intersection and nonempty deletion
+intersection. K3 exhausts singleton answers and the permitted empty option.
+K4 checks every point and every extendible-face blocker; all fields use exact
+types or canonical comparison. Boolean aliases for integers are refused.
+K4 remains inclusion-maximal, with no maximum-volume claim and no real trace
+coordinate card. Its finite coordinate controls do not establish real use.
+
+All eight scope fields remain: card identity, SHA-256, source semantics, decoder
+identity including interface, ordered answer universe, required obligations,
+semantic bound and actual reasons-mode build. K1/K4 also bind the candidate
+digest. Both consumers check every field. Old builds are inert on open, before
+consumer comparisons. The judge and admission share `admit_candidate` and
+`admit_reference`, including name checks, the problem-card accepting-output
+prohibition and model/export C2 or nonvacuity restrictions.
+
+The active view keeps one K3 per exact scope and no K2 under it. Equal minimal
+core input sets are deduplicated. A strict-subset minimal core would contradict
+a deletion check of the larger core; strict-superset bookkeeping is removed.
+Other identical records are deduplicated. Historical file lines are complete
+and append-only. The producer emits one K3 per scope and no one-member core
+restating an obstructed input. These are semantic reductions, not arbitrary caps.
+
+The independent checker never **calls** producer classification, dependency
+analysis, minimisation or region growth. `witnesses_at`, `permits`, intersections
+and deletion checks remain. Root-form shortcuts, fixed tables and decoder
+execution memos are removed. Only immutable interpretations of frozen bytes
+remain prepared; reason decisions are recomputed. Shared specification functions
+include finite program compilation/evaluation and meters, problem-card/ADT
+interpretation, candidate/header admission, endpoint verification, model/export
+interpretation/provenance, source identities, canonical numeric/JSON helpers,
+scope and declared coordinate geometry. Shared transport includes
+`shift_repair.exchange_text` and framing. Interpreter/scope defects remain a
+correlated-failure risk; this is an engineering independence boundary.
+
+Sessions own immutable canonical strings. No checked flag or constructor
+collection can install rows. Underscore insertion methods admit independently
+too. Public admission accepts reason records only; internal ordering events
+have their own path. Certificate/schema/serialization refusals precede file
+and authoritative-index changes. Admission scratch and work may advance on
+refusal and confer no authority. Outputs are owned copies. Monkeypatching,
+mutation or assignment to private fields, and arbitrary code execution are
+outside the trusted-caller boundary. This API is not a Python sandbox.
+
+New stores and reports carry full records. Legacy split context/entry files
+remain readable to preserve history; there is no new split-context output or
+grouped lookup index. `MAX_JSON_STRING_CHARACTERS` is defined once in core and
+imported for frozen chunks and framing tests. Its value and ABI are unchanged.
+First mode projects only this exact neutral core refactor to its compatibility
+identity; actual loaded bytes and opt-in builds remain checked. Other core
+bytes do not receive that compatibility projection.
+
+From the repository root, the add/retrieve/export/prefilter commands in the
+superseded reference below keep their syntax. Additional commands are:
+
+    python3 -B integrations/zal/shift_reason_store.py session --enable-prefilter --base BASE --store STORE.jsonl --budget-work B
+    python3 -B integrations/zal/shift_reason_store.py readmit --store STORE.jsonl --budget-work B
+    python3 -B integrations/zal/shift_reason_store.py recover --store OLD.jsonl --output NEW.jsonl --budget-work B
+
+`session` reads one newline-framed candidate object per request, admits the
+store once and answers many candidates. Parse its individual `Refuted`, `NoHit`
+or `Refused` replies. API Sessions have the same lifetime. `readmit` checks old
+certificates under the current build and appends new records; old lines are
+never relabelled. Soft records remain proposed and never prune or appear as
+retrieved reasons. Rechecked truth is not producer authentication.
+
+Appends are flushed and fsynced. A torn final line is refused by name as
+`reason-store-torn-last-line`. Recovery validates and copies the complete-line
+prefix to a fresh file without editing the old file. Historical-build rows in
+that prefix remain inert. Power-loss/directory-durability and concurrent-writer
+qualification are not claimed. Unauthenticated ordering events affect order
+only, under `ordering_weight` / `ordering_weights`; they are not refutation counts.
+
+Every field and the field set of an exported object are reconstructed and
+compared with the admitted embedded record. A mismatch is refused by name.
+Success prints the normalized object, which consumers must use.
+`verdict.certificate_status` names the finite-check assertion; it replaces
+`quote`, which was not an actual quotation of the named command's output.
+The exact gate delivered for `nm.py add` is:
+
+    python3 -B integrations/zal/shift_reason_check.py --negative-memory --record - --budget-work B
+
+Feed one object on stdin, require exit 0, and consume normalized stdout. An
+impossibility without `zal_record` is refused as
+`negative-memory-zal-record-required`. D1 leaves wiring into `nm.py` to the
+owner; that skill and archive are unchanged. Without `--negative-memory`, the
+checker also checks raw hard records and returns finite-check receipts.
+
+Statuses are 0 for completed checking/NoHit/export, 1 **only** for a checked
+pre-filter Refuted reply, 2 for a named refusal (including program Fault,
+malformed values and admission allowance exhaustion), and 3 for an unexpected
+exception. Streaming sessions exit 0 at clean EOF; each reply carries its
+outcome. External timeout/termination is not a refutation.
+
+Repository corpus commands (apply the brief's serial machine wrapper):
+
+    python3 -B tools/measure_shift_reasons.py --out NEW --population selected --traces TRACES --baseline BASELINE --budget-work 10000000 --cards h9
+    python3 -B tools/measure_shift_reasons.py --out NEW --population all --traces TRACES --budget-work 10000000 --cards h9 --stop-after-candidates 1
+    python3 -B tools/measure_shift_reasons.py --resume NEW --population all --traces TRACES --budget-work 10000000 --cards h9
+
+TRACES is retained ME1 `logs/traces`; BASELINE is the original reason lane's
+`logs/corpus`. Selected means exactly its main-table ordinals after SHA-256
+verification against retained manifests. All is for the lead's later per-card
+population run (D2). Existing output paths are refused. Durable candidate rows
+record store byte boundaries; explicit resume preserves completed rows and
+copies an uncommitted store suffix's checked prefix to another file. Source or
+population changes refuse resume. Exceptions retain command, cwd and traceback.
+The driver calls production tools and supplies no alternative reason judge.
+
+The original paragraphs below are **superseded wherever they describe partial
+export binding, quoted verdicts, earlier-refutation counts, split-context
+output, root shortcuts, batch memos or the grouped lookup index**. Their finite
+reason definitions, exchange bounds and no-adoption limits remain reference
+material. The old archived reproduction commands are superseded by the
+repository commands above. No live proposer benefit, full-population result,
+owner acceptance, release readiness or adoption follows from these checks.
+
+<details><summary>Superseded original implementation reference</summary>
 
 Ask the existing judge for --witness-mode reasons. It keeps first mode's
 witnesses, verdict, checked parts and verification work, drops diagnostic rows,
@@ -140,3 +266,5 @@ checks that scope copies are absent from the lookup path; the scope-forgery
 and earlier-hit-order tests remain in force.
 
 Finite canonical values use the already pinned zal_notation.core._number_hooks numeric policy; the reason semantic path has no dependency on the separate json_numbers helper. NumericClosureTests plants an untracked-helper fault and checks that replay is unaffected.
+
+</details>
