@@ -9,6 +9,12 @@ legacy diagnostic rows, and includes the same exact `failure_counts` as
 `first-k` with K=1. Verdicts, obligations, verification coverage and verification
 work retain their existing meaning. `first` retains its historical bytes.
 
+Fibre mode is opt-in. Since 2.8 the judge's default is repair mode with K = 4
+([SHIFT_WITNESSES.md](SHIFT_WITNESSES.md), "Default mode"). Fibre mode stays
+opt-in until it has a compactness measure or a cap on what one refuted round
+can reveal: in the held-out live test H1e a median refuted fibre-mode round on
+a rule card revealed the whole hidden table, 943 of 943 hidden rows.
+
 For encoded target input y, let F(y) = {x : encode(x) = y}. Let
 A(x) = {z in the entire target answer universe : decode(x,z) belongs to the
 source's acceptable answers at x}. The x argument is supplied only for a
@@ -101,7 +107,8 @@ name (`fibres ... MAX_BYTES`) rather than truncating any fibre or certificate.
 JSON structure allowances still apply. CLI files add one newline framing byte.
 
 `--replay OLD/evidence.json --witness-mode fibres` recomputes the entire report
-and evidence with the same verification allowance. A mode disagreement refuses
+and evidence with the same verification allowance; without `--witness-mode` the
+recorded fibre policy is replayed. A mode disagreement refuses
 `witness-mode mismatch`; any changed report refuses `shift evidence replay
 mismatch`. Candidate evidence includes tagged reports for every child, so replay
 checks those reports as well. No verdict is accepted from replay input.

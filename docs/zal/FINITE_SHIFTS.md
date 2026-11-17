@@ -46,6 +46,12 @@ python3 -B integrations/zal/run.py shift-check integrations/zal/examples/shifts/
 python3 -B integrations/zal/run.py shift-check --candidates integrations/zal/examples/shifts/T4.json --budget-work 1000 --out /tmp/shift-T4
 ```
 
+Since 2.8 a command with no `--witness-mode` reports in repair mode with K = 4
+(the owner's decision of 2026-11-17; see
+[SHIFT_WITNESSES.md](../../integrations/zal/SHIFT_WITNESSES.md), "Default mode").
+Add `--witness-mode first` for the historical first-mode output with its
+diagnostic rows, byte for byte as before.
+
 The budget is caller chosen. It charges each finite predicate pair, each visited
 expression term, graph search work, and each source, model or export row.
 Model/export table generation shares the invocation meter; a verified cached
@@ -76,7 +82,8 @@ Endpoints are finite problem cards, ZAL models, or source-checked ZAL exports.
 Arbitrary native contracts require the native Authority and refuse in this
 Python profile. Endpoint predicate faults also refuse: a faulty specification
 cannot supply an answer relation. The MCP route is
-`zal_shift_check {card_path, budget_work}`; it returns the same result read-only.
+`zal_shift_check {card_path, budget_work}`; it returns the same result read-only,
+in the default mode (it has no mode parameter).
 
 `zal/shift-candidates/1` lists candidate IDs, paths and per-candidate work
 allowances, each bounded by the command allowance. All must pin the same source

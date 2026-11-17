@@ -1,5 +1,9 @@
 DONE
 
+> Note, 2026-11-17 (2.8): the judge's default changed to repair mode with K = 4; fibre mode stays opt-in. What this
+> report says about the default describes the judge before that change. See `integrations/zal/SHIFT_WITNESSES.md`,
+> "Default mode".
+
 Quality assurance on our own open-source tool, run offline. Base: `0e5c285e`.
 Feature commit: `74f9f64f`; qualification, documentation and their checks are
 committed locally on `lead/2.8-zal-fibre-feedback-20261115`. Started

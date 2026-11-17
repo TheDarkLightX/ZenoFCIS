@@ -1,8 +1,43 @@
 # Shift witness feedback
 
-`run.py shift-check CARD --budget-work B --out DIR` retains the first failing
-input per obligation and the legacy diagnostic rows. `--witness-mode first`
-is identical, including evidence bytes and the historical semantics identity.
+## Default mode (behaviour change of the 2.8 line, 2026-11-17)
+
+`run.py shift-check CARD --budget-work B --out DIR` with no `--witness-mode` runs **repair mode with K = 4**
+(`shift_witness.DEFAULT_MODE`, `shift_witness.DEFAULT_REPAIR_WITNESSES`). The owner decided this on 2026-11-17,
+after the held-out live test H1e: "Repair mode shouldbe the default. It seems to work well." K = 4 is the K
+registered and measured in the live test H1d and in H1e. The same default applies to `--candidates` and to the
+Python entry points `shift_check.check`, `check_path` and `candidates` (a mode or K that is not given is `None`,
+resolved in one place, `shift_witness.resolve`).
+
+- `--witness-mode repair` without `--witnesses` takes K = 4; a given K wins. `--witnesses K` with no mode is repair
+  mode with that K.
+- `--witness-mode first` is unchanged: the first failing input per obligation and the legacy diagnostic rows, the
+  same bytes as before (the first golden), evidence without a `witness_policy` field, and the same historical
+  semantics identity. Before 2.8 this was the default.
+- `first-k` and `first-k-last` still require `--witnesses`. `--witnesses` with `first`, `random` or `fibres` is
+  still refused, and so is `--witness-seed` without `random`.
+- `first-k-last` stays opt-in. [Fibre mode](SHIFT_FIBRES.md) stays opt-in until it has a compactness measure or a
+  cap on what one refuted round can reveal: in H1e one refuted fibre-mode round on a rule card revealed the whole
+  hidden table (median 943 of 943 hidden rows).
+- `--replay` with no `--witness-mode` replays the policy recorded in the evidence card, so evidence recorded under
+  the old default (no `witness_policy`, which means first) still replays. A given mode that differs from the
+  recorded one is refused (`witness-mode mismatch`); a given seed or K must agree with the record.
+- Callers whose behaviour must not change name first mode: review (`extended_review.py`), value checking
+  (`shift_value.py`) and the reason differential driver. The MCP tool `zal_shift_check` has no mode parameter and
+  follows the default. (Naming first there would change the first-mode identity, which hashes the MCP source.)
+- The evidence-card format is unchanged: `witness_policy` records the mode and K that produced the card. When
+  repair mode's own result cannot be exchanged and first mode's own result of the same run comes back (case 3 of
+  the exchange rule below), that card is first-mode evidence and replays as first; it does not record that repair
+  mode was asked for.
+- Every non-first mode's `implementation_sha256` binds the actual source bytes, so this edit changed it, as every
+  edit of the judge's sources does. Non-first evidence recorded before the edit no longer replays, and reasons
+  recorded under the earlier reasons-mode build are out of scope (`judge_build`).
+
+## First mode
+
+`--witness-mode first` retains the first failing
+input per obligation and the legacy diagnostic rows, with the same evidence bytes and the historical semantics
+identity as before 2.8, when it was the default.
 
 `--witness-mode random --witness-seed S` selects one distinct failing source
 input uniformly per failed obligation. `S` is an integer, including zero or
@@ -20,14 +55,14 @@ Uniformity uses the usual pseudorandom-stream model, not a claim that a finite
 empirical seed sweep proves randomness. At an input with several failing target
 answers, retain its first failing answer as the representative.
 
-Opt-in modes omit diagnostic `rows` (the field is an empty list), since those
+Every mode other than first omits diagnostic `rows` (the field is an empty list), since those
 rows disclose all failures. Random evidence discloses no failure counts or
 prefix certificate. `evidence.witness_policy` stores the mode, seed, PRNG name
 and current implementation identity. Missing policy means the historical
 `first` mode. Its absent field preserves old evidence bytes. Source-drift
 checks still cover actual loaded bytes; the first-mode identity is explicitly
-a compatibility identity pinned to the original `3f856596` semantics. Opt-in
-evidence additionally binds actual source bytes.
+a compatibility identity pinned to the original `3f856596` semantics. Evidence of
+every other mode additionally binds actual source bytes.
 
 The verification loop already visits all inputs and all current target answers,
 even in `first` mode. Random and first-k selection add no predicate, encoder or
@@ -112,7 +147,7 @@ mismatch`. Changed evidence, allowances or implementation identities refuse
 **For whom:** a proposer (a person, a model or a search algorithm) whose shift was refuted and who has to decide what
 to change next.
 
-`--witness-mode repair --witnesses K` keeps the verdict, the witnesses and every checked part of `first` mode, and
+`--witness-mode repair --witnesses K` (since 2.8 the default, with K = 4; see "Default mode" above) keeps the verdict, the witnesses and every checked part of `first` mode, and
 adds a report that answers one question: *holding this encoder and decoder fixed, how close is the shift to one that
 passes, and what exactly would have to change?* The keyword interface is
 `shift_check.check(document, base=..., budget_work=B, witness_mode='repair', witnesses=K)`.
@@ -239,15 +274,15 @@ limit is the caller's own `--budget-work` figure B (`work.limit`):
 This choice is open. Today's rule needs no new option and bounds the total at twice the figure the caller already
 chose, but the caller cannot buy a large report without also raising the verification allowance, or forbid
 reporting work while keeping the mode. A separate reporting option would let the two be set apart, at the price of
-one more number every caller must choose and every replay must repeat. The other opt-in modes are outside this
+one more number every caller must choose and every replay must repeat. The other modes are outside this
 rule: `random` and `first-k` charge a fixed `5 * (visited_inputs + 1)` per evaluated candidate, and `first-k-last`
 `5 * (visited_inputs + 2)`, bounded by the domain size and the number of candidates, not by B.
 
 `evidence.failure_counts` is the same exact count per obligation that `first-k` gives. `evidence.repair_output`
 names the output bound: `entry_bound = 2 * min(K, source_inputs)` (at most K target changes and K exceptions),
 `entries`, `canonical_bytes` of the report and the shared `exchange_byte_bound`. K has no cap; each exception entry
-lists at most one option per target answer plus the empty set. Diagnostic `rows` are omitted, as in the other
-opt-in modes. Replay works as for the other modes and refuses `witness-mode mismatch` and `witnesses mismatch` by
+lists at most one option per target answer plus the empty set. Diagnostic `rows` are omitted, as in every mode
+other than first. Replay works as for the other modes and refuses `witness-mode mismatch` and `witnesses mismatch` by
 name.
 
 **How it fits the other feedback.** `first-k` lists failing inputs under the current target, and its count is
@@ -271,7 +306,7 @@ lists target instances that no input reaches; `fibres.total` here counts only in
 
 **For whom:** a proposer who wants the most from a short packet.
 
-`--witness-mode first-k-last --witnesses K` is `first-k` with one more witness per failed obligation: the last
+`--witness-mode first-k-last --witnesses K` (opt-in) is `first-k` with one more witness per failed obligation: the last
 failing input in source order. The keyword interface is
 `shift_check.check(document, base=..., budget_work=B, witness_mode='first-k-last', witnesses=K)`.
 

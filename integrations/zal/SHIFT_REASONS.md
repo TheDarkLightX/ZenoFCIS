@@ -7,6 +7,12 @@ uses the same reporting meter. Exhaustion withholds all partial hard reasons.
 Replay and the existing report/notice/first fallback remain. The golden checks
 byte equality after the repository path is normalized to `<REPO>`.
 
+Reasons mode stays opt-in. Since 2.8 a judge call with no mode runs repair mode
+with K = 4 ([SHIFT_WITNESSES.md](SHIFT_WITNESSES.md), "Default mode"); the
+store, its checker and its drivers name the modes they use. That edit changed
+the reasons-mode build, so reasons recorded under an earlier build are out of
+scope (`judge_build`), as after any edit of the judge's sources.
+
 K1 replays an exact-candidate witness. K2 independently checks every acceptable
 answer set, empty-option flag, empty intersection and nonempty deletion
 intersection. K3 exhausts singleton answers and the permitted empty option.
@@ -57,7 +63,7 @@ remain readable to preserve history; there is no new split-context output or
 grouped lookup index. `MAX_JSON_STRING_CHARACTERS` is defined once in core and
 imported for frozen chunks and framing tests. Its value and ABI are unchanged.
 First mode projects only this exact neutral core refactor to its compatibility
-identity; actual loaded bytes and opt-in builds remain checked. Other core
+identity; actual loaded bytes and the builds of the other modes remain checked. Other core
 bytes do not receive that compatibility projection.
 
 From the repository root, the add/retrieve/export/prefilter commands in the

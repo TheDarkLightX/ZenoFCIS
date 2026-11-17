@@ -1,5 +1,9 @@
 DONE
 
+> Note, 2026-11-17 (2.8): the judge's default changed to repair mode with K = 4. What this report says about the
+> default describes the judge before that change; `--witness-mode first` keeps those bytes. See
+> `integrations/zal/SHIFT_WITNESSES.md`, "Default mode".
+
 Quality assurance on our own open-source tool, run offline. Completed within the caller’s 150-minute allocation. Scope: the witness-mode tool change; fresh-card experiments remain with the lead.
 
 ## Interface

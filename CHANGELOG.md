@@ -6,6 +6,15 @@ embedded in ZenoFCIS values.
 
 ## Unreleased: 2.8.0 development
 
+- ZAL shift judge, behaviour change: with no `--witness-mode`, `run.py shift-check` (cards and `--candidates`) and
+  `shift_check.check`, `check_path` and `candidates` run repair mode with K = 4. The owner decided this on
+  2026-11-17 after the held-out live test H1e ("Repair mode shouldbe the default. It seems to work well."); K = 4
+  is the K registered and measured in H1d and H1e. `--witness-mode first` keeps its bytes, golden and semantics
+  identity. Repair mode without `--witnesses` takes K = 4; first-k and first-k-last still require K. A replay with no
+  mode replays the policy recorded in the evidence, so first-mode evidence recorded under the old default still
+  replays. Review, value checking and the reason differential name first mode; the MCP tool `zal_shift_check`
+  follows the default. Fibre mode and first-k-last stay opt-in. The evidence-card format is unchanged; the
+  non-first build identities change, as with any edit of the judge's sources.
 - Machine-code replay contracts, found by an independent review from a second model family: `realize --replay` of a
   record that leaves lengths undecided now ends `inconclusive` (it reported `replayed`), and lists those lengths as
   `undecided`; a portfolio proof that covers them with other records still replays. A `search` proof must claim a
