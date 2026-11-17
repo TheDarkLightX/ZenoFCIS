@@ -115,13 +115,18 @@ def _finite_state_machine_relation(reference, problem, snapshots, work, allowanc
     inputs, universe, answers = [], {}, []
     preservation_failure = None
     for given, outcome, key in raw_rows:
+        # Profile 1's own checker checks every raw Accept successor. Profiles
+        # 2/3 check preservation from admissible pre-states. Retain each target
+        # checker's invariant precondition without narrowing the source domain.
+        if ('fault' not in outcome and outcome['class'] == 'Accept' and
+                (isinstance(model, table_export.behavior.FiniteStateMachine) or configurations[key] is None)):
+            destination = configuration(outcome['state'], outcome.get('variables', {}))
+            if configurations[destination] is not None:
+                preservation_failure = preservation_failure or configurations[destination]
         if configurations[key] is not None:
             continue
         work.charge()
         need('fault' not in outcome, 'model decision fault; endpoint is not a total decision problem')
-        destination = configuration(outcome['state'], outcome.get('variables', {}))
-        if outcome['class'] == 'Accept' and configurations[destination] is not None:
-            preservation_failure = preservation_failure or configurations[destination]
         x, y = canonical(given), canonical(outcome)
         inputs.append(x); universe.setdefault(y, None)
         accepted = True
