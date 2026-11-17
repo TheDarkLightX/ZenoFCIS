@@ -19,6 +19,7 @@ from zal_notation.core import canonical, keys, loads, name, need
 
 VALUES = 'zal/shift-family-values/1'
 RESULT = 'zal/shift-family-result/1'
+CANDIDATES = 'zal/shift-family-candidates/1'
 EXIT = {'Found': 0, 'Refuted': 1, 'Unknown': 2}
 
 
@@ -135,6 +136,53 @@ def check_path(path, *, development, held_out, budget_work, out,
     return result
 
 
+def candidates(path, *, development, held_out, budget_work, out,
+               witness_mode=None, witness_seed=None, witnesses=None):
+    path = Path(path); raw = read_bytes(path); manifest = loads(raw.decode('utf-8'))
+    keys(manifest, {'schema', 'candidates'}, where='family candidate manifest')
+    need(manifest['schema'] == CANDIDATES, 'unsupported family candidate schema')
+    entries = manifest['candidates']
+    need(type(entries) is list and bool(entries), 'nonempty family candidate list required')
+    seen = set(); prepared = []; source_key = None
+    out = new_destination(out)
+    for index, entry in enumerate(entries):
+        keys(entry, {'id', 'path', 'sha256'}, where='family candidate')
+        name(entry['id'], 'candidate identity')
+        need(entry['id'] not in seen, 'duplicate family candidate identity: ' + entry['id'])
+        seen.add(entry['id'])
+        need(type(entry['path']) is str, 'candidate path required')
+        candidate_path = path.parent/entry['path']; candidate_raw = read_bytes(candidate_path)
+        need(sha(candidate_raw) == entry['sha256'], 'candidate source digest mismatch: ' + entry['id'])
+        document, source, _, _, _ = preflight(candidate_path, development, held_out, budget_work, out/str(index),
+                                             witness_mode, witness_seed, witnesses)
+        # Compare only outputs for the same source statement and interpretation.
+        reference = {k: v for k, v in document['source'].items() if k != 'path'}
+        key = canonical(reference)
+        source_key = key if source_key is None else source_key
+        need(key == source_key, 'family candidates must pin the same source template and accepting predicate')
+        prepared.append((entry, candidate_path, candidate_raw, document))
+    out.mkdir(parents=True)
+    replies = []
+    for index, (entry, candidate_path, candidate_raw, document) in enumerate(prepared):
+        need(read_bytes(candidate_path) == candidate_raw, 'candidate changed before checking: ' + entry['id'])
+        result = check_path(candidate_path, development=development, held_out=held_out, budget_work=budget_work,
+                            out=out/str(index), witness_mode=witness_mode, witness_seed=witness_seed, witnesses=witnesses)
+        replies.append({'id': entry['id'], 'sha256': entry['sha256'], 'artifacts': str(index), 'result': result,
+                        'target_grows_with_parameters': document['target']['kind'] == cards.TEMPLATE_KIND,
+                        'expression_nodes': {'encoder': cards.expression_nodes(document['encoder']),
+                                             'decoder': cards.expression_nodes(document['decoder']['program'])
+                                             if 'decoder' in document else None}})
+    statuses = [r['result']['status'] for r in replies]
+    status = 'Found' if 'Found' in statuses else 'Unknown' if 'Unknown' in statuses else 'Refuted'
+    result = {'schema': 'zal/shift-family-candidates-result/1', 'status': status, 'authority': 'none',
+              'manifest': {'path': str(path.absolute()), 'sha256': sha(raw)}, 'candidates': replies,
+              'scope': 'listed candidates and bindings only; Found means some candidate is finite checked at every listed binding; no ranking'}
+    need(read_bytes(path) == raw, 'candidate manifest changed during checking')
+    need(all(read_bytes(p) == data for _, p, data, _ in prepared), 'candidate changed during checking')
+    (out/'result.json').write_text(cards.exchange_text(result), encoding='utf-8')
+    return result
+
+
 def parser():
     command = argparse.ArgumentParser(description=__doc__)
     sub = command.add_subparsers(dest='command', required=True)
@@ -143,7 +191,8 @@ def parser():
     instantiate.add_argument('--param', action='append', required=True)
     instantiate.add_argument('--out', type=Path, required=True)
     check = sub.add_parser('check', help='Check development values, then held-out values with the existing judge')
-    check.add_argument('card', type=Path)
+    check.add_argument('card', type=Path, nargs='?')
+    check.add_argument('--candidates', type=Path)
     check.add_argument('--development', type=Path, required=True)
     check.add_argument('--held-out', type=Path, required=True)
     check.add_argument('--budget-work', type=int, required=True, help='Positive verification allowance for EACH instance')
@@ -170,7 +219,9 @@ def main(argv=None):
                       'verification': 'not run', 'authority': 'none'}
             code = 0
         else:
-            result = check_path(options.card, development=options.development, held_out=options.held_out,
+            need((options.card is None) != (options.candidates is None), 'give one family card or --candidates')
+            result = (check_path if options.card else candidates)(options.card or options.candidates,
+                                development=options.development, held_out=options.held_out,
                                 budget_work=options.budget_work, out=options.out, witness_mode=options.witness_mode,
                                 witness_seed=options.witness_seed, witnesses=options.witnesses)
             code = EXIT[result['status']]
