@@ -1,0 +1,50 @@
+"""End-to-end commands documented in SHIFT_REASONS; production judges only."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+DRIVER = ROOT / 'tools/measure_shift_reasons.py'
+TRACES = Path('/home/trevormoc/zf-builds/sol-28-me1-shift-traces-1/logs/traces')
+BASELINE = Path('/home/trevormoc/zf-builds/sol-28-reason-store-1/logs/corpus')
+ALLOWANCE = 10000000  # The brief's ME1 per-call registered work allowance.
+
+
+class CorpusCommands(unittest.TestCase):
+    def invoke(self, *args):
+        return subprocess.run([sys.executable,'-B',str(DRIVER),*args,
+            '--traces',str(TRACES),'--baseline',str(BASELINE),'--cards','h9',
+            '--budget-work',str(ALLOWANCE)], cwd=ROOT, capture_output=True, text=True,
+            env={**os.environ, 'ZAL_QA_CPU':'18'})
+
+    def test_documented_selected_command_runs_h9_and_refuses_existing_output(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder) / 'selected'
+            done = self.invoke('--out',str(out),'--population','selected')
+            self.assertEqual(done.returncode,0,done.stdout+done.stderr)
+            summary = json.loads((out/'summary.json').read_text())['cards'][0]
+            self.assertEqual(summary['selected_completed'],16)
+            self.assertEqual(summary['full_judge_refuted_hits'],sum(summary['hits'].values()))
+            refused = self.invoke('--out',str(out),'--population','selected')
+            self.assertNotEqual(refused.returncode,0)
+            self.assertIn('FileExistsError',refused.stderr)
+
+    def test_documented_population_command_resumes_h9_at_candidate_boundaries(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder) / 'population'
+            first = self.invoke('--out',str(out),'--population','all','--stop-after-candidates','1')
+            self.assertEqual(first.returncode,0,first.stdout+first.stderr)
+            self.assertTrue((out/'checkpoint.json').exists())
+            before = list((out/'h9/rounds').glob('*.json'))
+            self.assertEqual(len(before),1)
+            prefix = before[0].read_bytes()
+            resumed = self.invoke('--resume',str(out),'--population','all')
+            self.assertEqual(resumed.returncode,0,resumed.stdout+resumed.stderr)
+            self.assertEqual(before[0].read_bytes(),prefix)
+            summary = json.loads((out/'summary.json').read_text())['cards'][0]
+            self.assertEqual(summary['selected_completed'],16)
+            self.assertTrue(summary['complete'])

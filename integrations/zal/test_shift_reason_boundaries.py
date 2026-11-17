@@ -365,6 +365,77 @@ class Boundaries(unittest.TestCase):
         self.assertEqual(spec.FROZEN_TEXT_CHUNK_CHARACTERS, MAX_JSON_STRING_CHARACTERS)
         self.assertEqual(STRING_LIMIT, MAX_JSON_STRING_CHARACTERS)
 
+    def test_shared_admission_refuses_review_headers(self):
+        doc = generated(self.root)
+        for change, name in (({'id': ''}, 'shift identity'),
+                             ({'target': {**doc['target'], 'accepting_output': {}}}, 'problem-card defines')):
+            changed = {**deepcopy(doc), **change}
+            frozen = spec.freeze(judge.verify_endpoints(doc, '.'))
+            for call in (lambda: judge.check(changed, budget_work=BUDGET),
+                         lambda: spec.context(changed, frozen, program.Work(BUDGET))):
+                with self.assertRaisesRegex(ValueError, name):
+                    call()
+
+    def test_honest_producer_has_no_withheld_reasons(self):
+        doc = generated(self.root, sets=({0}, {1}), encoding=(0, 1), target_inputs=2)
+        result = report(doc)
+        self.assertEqual(result['evidence_card']['evidence']['reason_report']['withheld'], [])
+        self.assertEqual([r['kind'] for r in records(result)], ['K1'])
+
+    def test_honest_coordinate_producer_has_no_withheld_regions(self):
+        from test_shift_reasons import coordinate_control
+        result = report(coordinate_control(self.root))
+        self.assertEqual(result['evidence_card']['evidence']['reason_report']['withheld'], [])
+        self.assertTrue(records(result, 'K4'))
+
+    def test_session_cli_keeps_one_open_snapshot(self):
+        doc = generated(self.root, sets=(set(), {0}), encoding=(0, 1))
+        path = self.root / 'serve.jsonl'; store.admit(path, records(report(doc), 'K3')[0], budget_work=BUDGET)
+        command = [sys.executable, '-B', store.__file__, 'session', '--store', str(path),
+                   '--enable-prefilter', '--budget-work', str(BUDGET)]
+        done = subprocess.run(command, input=(canonical(doc)+'\n')*2, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        replies = [__import__('json').loads(line) for line in done.stdout.splitlines()]
+        self.assertEqual([r['status'] for r in replies], ['Refuted', 'Refuted'])
+        self.assertEqual([r['hit']['ordering_weight'] for r in replies], [0, 1])
+
+    def test_all_endpoint_and_obligation_forms_have_admission_parity(self):
+        import behavior2
+        import table_export
+        from factory import lower, write_new
+        from finite_evidence import sha
+        model_path = self.root / 'model.zal'
+        model_path.write_bytes((FIXTURES / 'review/always_accept.zal').read_bytes())
+        export_path = self.root / 'export'
+        write_new(lower(behavior2.parse_any(model_path.read_text())), export_path)
+        table = table_export.generate(export_path, model_source=model_path)
+        base = generated(self.root)
+        refs = [base['source'], {'kind':'zal-model', 'path':str(model_path), 'sha256':sha(model_path.read_bytes())},
+                {'kind':'zal-export', 'path':str(export_path), 'model_source':str(model_path), 'sha256':table['origin']['source_sha256']}]
+        for ref in refs:
+            for strength in judge.STRENGTH:
+                for required in ([], ['C1'], ['C2'], ['nonvacuity'], ['C1','C2','nonvacuity']):
+                    for predicate in (None, ['const', True], ['const', 1], ['div', ['const',1], ['const',0]]):
+                        doc = deepcopy(base); doc.update(source=deepcopy(ref), target=deepcopy(ref), strength=strength, required=required)
+                        doc['decoder'] = {'interface':"g: Y' -> Y", 'program':expr(['var','z'])}
+                        if predicate is not None:
+                            for side in ('source','target'):
+                                doc[side]['accepting_output'] = {'program':expr(predicate), 'semantic_bound':{'steps':BUDGET,'reason':'QA allowance'}}
+                        def outcome(call):
+                            try:
+                                call(); return True
+                            except ValueError:
+                                return False
+                        frozen = spec.freeze(judge.verify_endpoints(base, '.')) if ref['kind']=='problem-card' else None
+                        # Header-invalid combinations refuse before freezing; valid frozen
+                        # bytes come from the same production endpoint admission as the judge.
+                        def admission():
+                            admitted = judge.admit_candidate(doc)
+                            snapshots = spec.freeze(judge.verify_endpoints(doc, '.'))
+                            return spec.context(doc, snapshots, program.Work(BUDGET))
+                        with self.subTest(kind=ref['kind'], strength=strength, required=required, predicate=predicate):
+                            self.assertEqual(outcome(admission), outcome(lambda:judge.check(doc,budget_work=BUDGET)))
+
 
 SCOPE_FIELDS = ('card_id', 'card_sha256', 'source_semantics', 'decoder_id',
                 'target_answer_universe', 'required_obligations', 'semantic_bound', 'judge_build')
