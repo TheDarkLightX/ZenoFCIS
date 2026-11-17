@@ -16,6 +16,13 @@ LISTING = frozenset({'first-k', 'first-k-last'})
 # Modes that promise the caller first mode's verdict whenever first mode's result can be exchanged: if their
 # richer result cannot be exchanged, first mode's own result of the same run is returned instead.
 FALLBACK = frozenset({'repair', 'first-k-last', 'reasons'})
+# The judge's default mode, a behaviour change of the 2.8 line. Owner, 2026-11-17, after the held-out live test
+# H1e: "Repair mode shouldbe the default. It seems to work well." First mode stays available by name and keeps its
+# byte golden; fibre mode and first-k-last stay opt-in (SHIFT_WITNESSES.md, "Default mode").
+DEFAULT_MODE = 'repair'
+# K for repair mode when none is given: K = 4 is the K registered and measured in the live test H1d and the held-out
+# test H1e (~/zf-builds/lead-28-live-feedback-results/RESULTS.md, ~/zf-builds/lead-28-heldout-feedback-results/RESULTS.md).
+DEFAULT_REPAIR_WITNESSES = 4
 # These are exactly the failure sites in shift_check.check, including maps.
 FAILURE_OBLIGATIONS = ('encoder', 'decoder', 'C1', 'C2', 'nonvacuity')
 # A byte has eight bits; SHA-256 defines the block width. Rejection removes
@@ -23,6 +30,19 @@ FAILURE_OBLIGATIONS = ('encoder', 'decoder', 'C1', 'C2', 'nonvacuity')
 BITS_PER_BYTE = 8
 PRNG_RANGE = 1 << (hashlib.sha256().digest_size * BITS_PER_BYTE)
 PRNG = 'sha256-counter-be256-rejection/1'
+
+
+def resolve(mode, witnesses):
+    """The one place where an option that was not given (None) takes its default.
+
+    No mode means DEFAULT_MODE. Repair mode with no K means DEFAULT_REPAIR_WITNESSES; a given K wins. Every other K
+    stays as given: first-k and first-k-last still require one, and policy() still refuses one for the other modes.
+    """
+    if mode is None:
+        mode = DEFAULT_MODE
+    if mode == 'repair' and witnesses is None:
+        witnesses = DEFAULT_REPAIR_WITNESSES
+    return mode, witnesses
 
 
 def policy(mode, seed=None, witnesses=None):

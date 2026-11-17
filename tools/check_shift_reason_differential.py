@@ -124,7 +124,8 @@ with (OUT / 'progress.jsonl').open('w') as progress:
                     for encoding in ENCODERS:
                         document['encoder'] = expr(encoder_term(encoding))
                         hit = session.prefilter(document, base=root, budget_work=BUDGET, enabled=True)
-                        full = judge.check(document, base=root, budget_work=BUDGET, _cache=cache)
+                        # First mode, named: this differential must not follow the judge's 2.8 default.
+                        full = judge.check(document, base=root, budget_work=BUDGET, _cache=cache, witness_mode='first')
                         counts['application_candidates'] += 1
                         counts['full_' + full['status']] += 1
                         if hit is not None:

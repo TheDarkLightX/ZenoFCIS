@@ -143,14 +143,17 @@ def _inspect(document, prior=None):
         if kind == 'replayed-evidence':
             keys(request, {'schema','request','evidence_card'}, where='review evidence replay')
             need(request['request'].get('schema') == shift_check.PROFILE, 'review evidence replay currently requires a shift request')
-            detail = shift_check.check(request['request'], base=document.base, budget_work=document.budget_work)
+            # First mode, named: review must not follow the judge's 2.8 default (repair).
+            detail = shift_check.check(request['request'], base=document.base, budget_work=document.budget_work,
+                                       witness_mode='first')
             offered = request['evidence_card']; fresh = deepcopy(detail['evidence_card'])
             # A caller may preserve an explicitly unresolved optimum, never promote it.
             if offered.get('result',{}).get('optimality') == 'unresolved': fresh['result']['optimality'] = 'unresolved'
             need(canonical(offered) == canonical(fresh), 'review evidence does not match fresh shift checking')
             detail['evidence_card'] = fresh
         elif kind == 'shift':
-            detail = shift_check.check(request, base=document.base, budget_work=document.budget_work)
+            detail = shift_check.check(request, base=document.base, budget_work=document.budget_work,
+                                       witness_mode='first')   # named, as above
         elif prior is not None and request['metric']['kind'] == 'estimated':
             checked = deepcopy(request); checked['metric'] = {'kind':'certified','aggregate':'expected'}
             fresh = shift_value.check(checked, base=document.base, budget_work=document.budget_work)

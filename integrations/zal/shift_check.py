@@ -222,8 +222,10 @@ def admit_candidate(document):
     return required, steps, encoder, decoder, interface
 
 
-def check(document, *, base='.', budget_work, witness_mode='first', witness_seed=None, witnesses=None,
+def check(document, *, base='.', budget_work, witness_mode=None, witness_seed=None, witnesses=None,
           _verified=None, _work=None, _cache=None, _report=None, _twin=None):
+    # None means not given: shift_witness.resolve applies the default mode and the default repair K.
+    witness_mode, witnesses = shift_witness.resolve(witness_mode, witnesses)
     configuration = shift_witness.policy(witness_mode, witness_seed, witnesses)
     feedback = (None if witness_mode == 'first' else shift_repair.Repair(configuration) if witness_mode == 'repair'
                 else shift_reasons.Feedback(configuration) if witness_mode == 'reasons'
@@ -418,7 +420,7 @@ def check(document, *, base='.', budget_work, witness_mode='first', witness_seed
     return result
 
 
-def check_path(path, *, budget_work, witness_mode='first', witness_seed=None, witnesses=None):
+def check_path(path, *, budget_work, witness_mode=None, witness_seed=None, witnesses=None):
     path = Path(path)
     raw = read_bytes(path)
     result = check(read_json(path), base=path.parent, budget_work=budget_work,
@@ -428,13 +430,23 @@ def check_path(path, *, budget_work, witness_mode='first', witness_seed=None, wi
 
 
 def _replay_options(evidence, witness_mode, witness_seed, witnesses):
-    requested = shift_witness.policy(witness_mode, witness_seed, witnesses)
+    # A mode that is given is checked against the evidence, with the same defaults as a check (a repair K that is
+    # not given is the default K). With no mode given, the policy recorded in the evidence is replayed, so evidence
+    # recorded under any earlier default still replays; a seed or K that is given must still agree with the record.
+    if witness_mode is not None:
+        witness_mode, witnesses = shift_witness.resolve(witness_mode, witnesses)
+        requested = shift_witness.policy(witness_mode, witness_seed, witnesses)
     need(type(evidence) is dict and evidence.get('schema') == 'zal/evidence-card/1',
          'shift evidence card required for replay')
     detail = evidence.get('evidence')
     need(type(detail) is dict, 'shift evidence detail required for replay')
+    # A missing policy is the evidence format's historical first mode, not the current default.
     recorded = detail.get('witness_policy', {'mode': 'first'})
     need(type(recorded) is dict and type(recorded.get('mode')) is str, 'invalid replay witness-mode')
+    if witness_mode is None:
+        requested = shift_witness.policy(recorded['mode'],
+                                         recorded.get('seed') if witness_seed is None else witness_seed,
+                                         recorded.get('witnesses') if witnesses is None else witnesses)
     need(recorded['mode'] == requested['mode'],
          'witness-mode mismatch: requested ' + requested['mode'] + '; evidence ' + recorded['mode'])
     for field, label in (('seed', 'witness-seed'), ('witnesses', 'witnesses')):
@@ -448,7 +460,7 @@ def _replay_options(evidence, witness_mode, witness_seed, witnesses):
             'witnesses': configuration.get('witnesses')}
 
 
-def replay(document, evidence, *, base='.', budget_work, witness_mode='first', witness_seed=None, witnesses=None):
+def replay(document, evidence, *, base='.', budget_work, witness_mode=None, witness_seed=None, witnesses=None):
     options = _replay_options(evidence, witness_mode, witness_seed, witnesses)
     result = check(document, base=base, budget_work=budget_work, **options)
     need(canonical(result['evidence_card']) == canonical(evidence), 'shift evidence replay mismatch')
@@ -456,7 +468,7 @@ def replay(document, evidence, *, base='.', budget_work, witness_mode='first', w
 
 
 def replay_path(path, evidence_path, *, budget_work, candidate_scope=False,
-                witness_mode='first', witness_seed=None, witnesses=None):
+                witness_mode=None, witness_seed=None, witnesses=None):
     raw = read_bytes(evidence_path)
     evidence = loads(raw.decode('utf-8'))
     options = _replay_options(evidence, witness_mode, witness_seed, witnesses)
@@ -467,7 +479,9 @@ def replay_path(path, evidence_path, *, budget_work, candidate_scope=False,
     return result
 
 
-def candidates(path, *, budget_work, witness_mode='first', witness_seed=None, witnesses=None):
+def candidates(path, *, budget_work, witness_mode=None, witness_seed=None, witnesses=None):
+    # None means not given: shift_witness.resolve applies the default mode and the default repair K.
+    witness_mode, witnesses = shift_witness.resolve(witness_mode, witnesses)
     configuration = shift_witness.policy(witness_mode, witness_seed, witnesses)
     path = Path(path)
     manifest = read_json(path)
@@ -618,10 +632,18 @@ def add_command(sub):
     parser.add_argument('--candidates', type=Path)
     parser.add_argument('--budget-work', type=int, required=True)
     parser.add_argument('--out', type=Path, required=True)
-    parser.add_argument('--replay', type=Path, help='Recompute and match an evidence card, refusing witness policy mismatches')
-    parser.add_argument('--witness-mode', choices=shift_witness.MODES, default='first')
+    parser.add_argument('--replay', type=Path,
+                        help='Recompute and match an evidence card. Without --witness-mode the policy recorded in the '
+                             'card is replayed; a different mode, seed or K is refused by name')
+    # default=None means not given; shift_check.check and candidates resolve it (shift_witness.resolve).
+    parser.add_argument('--witness-mode', choices=shift_witness.MODES, default=None,
+                        help=f'Witness feedback; default {shift_witness.DEFAULT_MODE} with K '
+                             f'{shift_witness.DEFAULT_REPAIR_WITNESSES} (2.8). first keeps the historical output byte '
+                             'for byte; fibres and first-k-last are opt-in')
     parser.add_argument('--witness-seed', type=int, help='Required integer seed for random witnesses')
-    parser.add_argument('--witnesses', type=int, help='Positive K for first-k, first-k-last or repair entries')
+    parser.add_argument('--witnesses', type=int,
+                        help=f'Positive K for first-k, first-k-last or repair entries; repair without K takes '
+                             f'{shift_witness.DEFAULT_REPAIR_WITNESSES}')
 
 
 def main(options):
