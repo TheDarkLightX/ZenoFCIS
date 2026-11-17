@@ -89,6 +89,17 @@ class MachineAllowanceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'machine.*row allowance'):
             judge._replay_machine_allowance(evidence,True)
 
+    def test_malformed_replay_semantics_is_a_named_refusal(self):
+        self.api()
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);result=self.check_instance(1,720*2,root);card=identity(root/'1.zal')
+            for malformed in (None,[],True,1,'invalid'):
+                with self.subTest(semantics=malformed):
+                    from copy import deepcopy
+                    evidence=deepcopy(result['evidence_card']);evidence['execution_semantics']=malformed
+                    with self.assertRaisesRegex(ValueError,'execution semantics.*object'):
+                        judge.replay(card,evidence,budget_work=BUDGET,witness_mode='first')
+
     def test_family_has_no_default_and_passes_allowance_in_both_phases(self):
         self.assertIn('machine_row_allowance',inspect.signature(family.check_path).parameters,
                       'family callers must name the row allowance')
