@@ -116,7 +116,8 @@ class Differential:
             # boundary, clone scratch handles before any real work is spent.
             if self.depth:
                 return current(*args, **kwargs)
-            if (kwargs.get('witness_mode', 'first') != 'first' or kwargs.get('witness_seed') is not None
+            # Since 2.8 a call that names no mode runs repair mode; only a call that names first is first mode.
+            if (kwargs.get('witness_mode') != 'first' or kwargs.get('witness_seed') is not None
                     or kwargs.get('witnesses') is not None):
                 return current(*args, **kwargs)
             self.depth += 1
@@ -184,7 +185,7 @@ def main():
         machine_check()
         with patch.dict(sys.modules, {'shift_check': old}):
             old_code, old_bytes = fixtures.capture_cli(path, schema)
-        for extra in ((), ('--witness-mode', 'first')):
+        for extra in (('--witness-mode', 'first'),):  # since 2.8 a command with no mode runs repair mode
             code, raw = fixtures.capture_cli(path, schema, extra)
             need((code, raw) == (old_code, old_bytes), 'CLI byte mismatch: ' + str(path))
         first = json.loads(old_bytes['result.json']) if 'result.json' in old_bytes else None

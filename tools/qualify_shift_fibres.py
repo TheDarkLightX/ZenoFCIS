@@ -127,7 +127,8 @@ class Differential:
 
         @functools.wraps(current)
         def wrapped(*args, **kwargs):
-            if self.depth or kwargs.get('witness_mode', 'first') != 'first' or any(
+            # Since 2.8 a call that names no mode runs repair mode; only a call that names first is first mode.
+            if self.depth or kwargs.get('witness_mode') != 'first' or any(
                     kwargs.get(k) is not None for k in ('witness_seed', 'witnesses')):
                 return current(*args, **kwargs)
             self.depth += 1
@@ -189,7 +190,7 @@ def main():
         with patch.dict(sys.modules, {'shift_check': old}):
             old_code, old_bytes = fixtures.capture_cli(path, schema)
             counted_code, counted_bytes = fixtures.capture_cli(path, schema, ('--witness-mode', 'first-k', '--witnesses', '1'))
-        for options in ((), ('--witness-mode', 'first')):
+        for options in (('--witness-mode', 'first'),):  # since 2.8 a command with no mode runs repair mode
             require(fixtures.capture_cli(path, schema, options) == (old_code, old_bytes),
                     'CLI first byte mismatch: ' + str(path))
         code, raw = fixtures.capture_cli(path, schema, ('--witness-mode', 'fibres'))
