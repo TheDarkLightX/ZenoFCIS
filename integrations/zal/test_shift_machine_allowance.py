@@ -64,6 +64,15 @@ class MachineAllowanceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'domain|allowance'):
                 judge.check(card,budget_work=BUDGET,machine_row_allowance=B.MAX_TUPLES)
 
+    def test_explicit_allowance_never_filters_a_source_fault(self):
+        self.api()
+        from test_withdrawal_total_template import ORIGINAL
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'original.zal'
+            path.write_text(B.parse_template(ORIGINAL.read_text()).instantiate({'C':1}).render())
+            with self.assertRaisesRegex(ValueError,'model decision fault; endpoint is not a total decision problem'):
+                judge.check(identity(path),budget_work=BUDGET,machine_row_allowance=720*2)
+
     def test_replay_records_and_enforces_machine_allowance(self):
         self.api()
         with tempfile.TemporaryDirectory() as tmp:
@@ -71,6 +80,14 @@ class MachineAllowanceTests(unittest.TestCase):
             self.assertEqual(judge.replay(card,result['evidence_card'],budget_work=BUDGET,witness_mode='first'),result)
             with self.assertRaisesRegex(ValueError,'machine.*allowance.*mismatch'):
                 judge.replay(card,result['evidence_card'],budget_work=BUDGET,machine_row_allowance=720*2+1)
+
+    def test_replay_does_not_accept_boolean_alias_for_integer_allowance(self):
+        # Equality alone would accept True for a recorded integer 1. Caller
+        # admission must check exact type before comparing replay options.
+        self.api()
+        evidence={'execution_semantics':{'machine_row_allowance':1}}
+        with self.assertRaisesRegex(ValueError,'machine.*row allowance'):
+            judge._replay_machine_allowance(evidence,True)
 
     def test_family_has_no_default_and_passes_allowance_in_both_phases(self):
         self.assertIn('machine_row_allowance',inspect.signature(family.check_path).parameters,
