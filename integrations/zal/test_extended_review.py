@@ -88,7 +88,7 @@ class ExtendedReviewTests(unittest.TestCase):
 
     def test_T4_unresolved_optimality_is_displayed_and_recorded(self):
         request = json.loads((SHIFTS/'identity.json').read_text())
-        card = shift_check.check(request,base=SHIFTS,budget_work=100000)['evidence_card']
+        card = shift_check.check(request,base=SHIFTS,budget_work=100000,witness_mode='first')['evidence_card']
         card['result']['optimality'] = 'unresolved'
         source = json.dumps({'schema':REPLAY,'request':request,'evidence_card':card})
         store = self.store(source,base=SHIFTS); client = ReviewClient(store)
@@ -112,7 +112,7 @@ class ExtendedReviewTests(unittest.TestCase):
 
     def test_bare_or_forged_evidence_can_be_read_but_not_accepted(self):
         request = json.loads((SHIFTS/'identity.json').read_text())
-        card = shift_check.check(request,base=SHIFTS,budget_work=100000)['evidence_card']
+        card = shift_check.check(request,base=SHIFTS,budget_work=100000,witness_mode='first')['evidence_card']
         store = self.store(json.dumps(card)); client = ReviewClient(store)
         result,text = self.displayed(client,'show')
         self.assertIn('unverified',text)

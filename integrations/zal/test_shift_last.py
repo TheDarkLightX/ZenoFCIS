@@ -33,7 +33,7 @@ class LastWitnessTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             document = planted(tmp)
             original = deepcopy(document)
-            first = judge.check(document, budget_work=BUDGET)
+            first = judge.check(document, budget_work=BUDGET, witness_mode='first')
             for k in (1, 2, len(PLANTED_FAILURES), PLANTED_INPUTS, LARGE_K):
                 result = last_mode(document, k)
                 same = first_k(document, k)
@@ -83,7 +83,7 @@ class LastWitnessTests(unittest.TestCase):
                     Path(tmp, 'target.json').write_text(json.dumps(target))
                     document['target']['sha256'] = sha(Path(tmp, 'target.json').read_bytes())
                     document['decoder']['program'] = expr(['const', 0])
-                first = judge.check(document, budget_work=BUDGET)
+                first = judge.check(document, budget_work=BUDGET, witness_mode='first')
                 result = last_mode(document, 1)
                 self.assertEqual(result['status'], first['status'], obligation)
                 self.assertEqual(result['failures'], first['failures'], obligation)   # K = 1 is first mode's witness
@@ -107,9 +107,9 @@ class LastWitnessTests(unittest.TestCase):
     def test_verdict_at_every_work_boundary_and_no_last_witness_from_a_partial_table(self):
         with tempfile.TemporaryDirectory() as tmp:
             document = planted(tmp, failed=(0, 1), inputs=2)
-            used = detail(judge.check(document, budget_work=BUDGET))['coverage']['work']
+            used = detail(judge.check(document, budget_work=BUDGET, witness_mode='first'))['coverage']['work']
             for budget in range(used + 1):
-                first = judge.check(document, budget_work=budget)
+                first = judge.check(document, budget_work=budget, witness_mode='first')
                 result = last_mode(document, 1, budget)
                 self.assertEqual(result['status'], first['status'], budget)
                 self.assertEqual(result['checked_parts'], first['checked_parts'], budget)
@@ -129,7 +129,7 @@ class LastWitnessTests(unittest.TestCase):
         for path, schema in shipped_shifts():
             run = judge.candidates if schema.endswith('candidates/1') else judge.check_path
             try:
-                first = run(path, budget_work=BUDGET)
+                first = run(path, budget_work=BUDGET, witness_mode='first')
             except ValueError as refusal:
                 with self.subTest(path=path), self.assertRaises(ValueError) as again:
                     run(path, budget_work=BUDGET, witness_mode='first-k-last', witnesses=1)

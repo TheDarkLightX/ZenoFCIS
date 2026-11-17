@@ -203,7 +203,7 @@ class StoreTests(CertificateTests):
         self.assertEqual(before, path.read_bytes())
         hit = self.store.prefilter(path, self.document, base='.', budget_work=BUDGET, enabled=True)
         self.assertEqual(hit['status'], 'Refuted')
-        self.assertEqual(judge.check(self.document, budget_work=BUDGET)['status'], 'Refuted')
+        self.assertEqual(judge.check(self.document, budget_work=BUDGET, witness_mode='first')['status'], 'Refuted')
         changed = deepcopy(self.document); changed['decoder']['program'] = expr(['const', 0])
         self.assertIsNone(self.store.prefilter(path, changed, base='.', budget_work=BUDGET, enabled=True))
         retrieved = self.store.retrieve(path, changed, base='.', budget_work=BUDGET)
@@ -249,7 +249,7 @@ class FeedbackTests(unittest.TestCase):
     def test_first_witness_verdict_and_work_preserved_and_replay(self):
         with tempfile.TemporaryDirectory() as root:
             document = generated(Path(root))
-            first = judge.check(document, budget_work=BUDGET)
+            first = judge.check(document, budget_work=BUDGET, witness_mode='first')
             richer = report(document)
             self.assertEqual(richer['status'], first['status'])
             self.assertEqual(richer['failures'], first['failures'])
@@ -264,10 +264,10 @@ class FeedbackTests(unittest.TestCase):
 
     def test_every_budget_boundary_retains_verdict_and_withholds_incomplete_reasons(self):
         document = read_json(FIXTURES / 'T3.json')
-        full = judge.check(document, base=FIXTURES, budget_work=BUDGET)
+        full = judge.check(document, base=FIXTURES, budget_work=BUDGET, witness_mode='first')
         work = full['evidence_card']['evidence']['coverage']['work']
         for budget in range(work + 1):
-            first = judge.check(document, base=FIXTURES, budget_work=budget)
+            first = judge.check(document, base=FIXTURES, budget_work=budget, witness_mode='first')
             result = report(document, FIXTURES, budget)
             self.assertEqual(first['status'], result['status'])
             self.assertEqual(first['failures'], result['failures'])
@@ -280,7 +280,7 @@ class FeedbackTests(unittest.TestCase):
     def test_exchange_uses_framed_allowance_notice_then_first_fallback(self):
         import shift_reasons
         with tempfile.TemporaryDirectory() as root:
-            document = generated(Path(root)); first = judge.check(document, budget_work=BUDGET)
+            document = generated(Path(root)); first = judge.check(document, budget_work=BUDGET, witness_mode='first')
             result = report(document)
             self.assertEqual(shift_reasons.exchange(result, first), result)
             with patch.object(shift_reasons, 'fits', side_effect=[False, True]):
@@ -350,7 +350,7 @@ class RemainingContractTests(CertificateTests):
         manifest.write_text(canonical({'schema': 'zal/shift-candidates/1', 'candidates': [
             {'id': 'c' + str(i), 'path': str(path), 'budget_work': BUDGET}
             for i, path in enumerate(paths)]}))
-        first = judge.candidates(manifest, budget_work=BUDGET)
+        first = judge.candidates(manifest, budget_work=BUDGET, witness_mode='first')
         richer = judge.candidates(manifest, budget_work=BUDGET, witness_mode='reasons')
         self.assertEqual(richer['status'], first['status'])
         self.assertEqual(richer['evidence_card']['evidence']['coverage']['work'],
@@ -462,7 +462,7 @@ class RetrievalOrderTests(CertificateTests):
         document['encoder'] = expr(['const', 1])
         hit = self.store.prefilter(path, document, base='.', budget_work=BUDGET, enabled=True)
         self.assertEqual(hit['status'], 'Refuted')
-        self.assertEqual(judge.check(document, budget_work=BUDGET)['status'], 'Refuted')
+        self.assertEqual(judge.check(document, budget_work=BUDGET, witness_mode='first')['status'], 'Refuted')
 
 
 class ShippedReasonTests(unittest.TestCase):
@@ -474,7 +474,7 @@ class ShippedReasonTests(unittest.TestCase):
         for path, schema in shipped_shifts():
             function = judge.candidates if schema == 'zal/shift-candidates/1' else judge.check_path
             try:
-                first = function(path, budget_work=BUDGET)
+                first = function(path, budget_work=BUDGET, witness_mode='first')
             except ValueError as refusal:
                 with self.assertRaisesRegex(ValueError, __import__('re').escape(str(refusal))):
                     function(path, budget_work=BUDGET, witness_mode='reasons')

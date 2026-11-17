@@ -34,6 +34,8 @@ CONTROL_CHANGED = (1, 3)                    # fibres whose best answer differs f
 CONTROL_SINGLE_FIBRE = 6                    # six inputs need answer 1 and six need answer 0
 # Larger than the whole input domain and than any machine word, to show there is no hidden cap on K.
 LARGE_K = 1 << 100
+# First mode named on the command line. Since 2.8 a command with no mode runs repair mode (shift_witness.DEFAULT_MODE).
+FIRST_CLI = ('--witness-mode', 'first')
 # Fields that only feedback modes add or empty. Everything else must match first mode exactly.
 FEEDBACK_ONLY = frozenset({'witness_policy', 'failure_counts', 'repair', 'repair_output', 'witness_work', 'total_work',
                            'last_witnesses', 'witness_output'})
@@ -113,7 +115,7 @@ class RepairReportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             document = control(tmp)
             original = deepcopy(document)
-            first = judge.check(document, budget_work=BUDGET)
+            first = judge.check(document, budget_work=BUDGET, witness_mode='first')
             result = repair(document)
             self.assertEqual(document, original)
             self.assertEqual(result['status'], 'Refuted')
@@ -186,18 +188,18 @@ class RepairReportTests(unittest.TestCase):
                 sets.append(entry['passes_with'][0])
                 encoder = ['if', ['eq', ['var', 'x'], ['const', entry['input']]], ['const', CONTROL_FIBRES + rank], encoder]
             repaired = control(tmp, target_sets=sets, encoder=encoder)
-            self.assertEqual(judge.check(repaired, budget_work=BUDGET)['status'], 'Found')
+            self.assertEqual(judge.check(repaired, budget_work=BUDGET, witness_mode='first')['status'], 'Found')
             # Dropping any one exception or any one target change leaves a refuted shift: nothing listed is spare.
             for rank in range(len(listed)):
                 partial = ['mod', ['var', 'x'], ['const', CONTROL_FIBRES]]
                 for other, entry in enumerate(listed):
                     if other != rank:
                         partial = ['if', ['eq', ['var', 'x'], ['const', entry['input']]], ['const', CONTROL_FIBRES + other], partial]
-                self.assertEqual(judge.check(control(tmp, target_sets=sets, encoder=partial), budget_work=BUDGET)['status'], 'Refuted')
+                self.assertEqual(judge.check(control(tmp, target_sets=sets, encoder=partial), budget_work=BUDGET, witness_mode='first')['status'], 'Refuted')
             for change in report['target_changes']['listed']:
                 undone = [list(s) for s in sets]
                 undone[change['encoded']] = change['current']
-                self.assertEqual(judge.check(control(tmp, target_sets=undone, encoder=encoder), budget_work=BUDGET)['status'], 'Refuted')
+                self.assertEqual(judge.check(control(tmp, target_sets=undone, encoder=encoder), budget_work=BUDGET, witness_mode='first')['status'], 'Refuted')
 
     def test_input_dependent_decoder_empty_answer_sets_and_ties(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -224,7 +226,7 @@ class RepairReportTests(unittest.TestCase):
             # Input 11 is sent outside the target domain; the rest keep x mod 4.
             encoder = ['if', ['eq', ['var', 'x'], ['const', 11]], ['const', CONTROL_FIBRES], ['mod', ['var', 'x'], ['const', CONTROL_FIBRES]]]
             document = control(tmp, encoder=encoder)
-            first = judge.check(document, budget_work=BUDGET)
+            first = judge.check(document, budget_work=BUDGET, witness_mode='first')
             result = repair(document)
             self.assertEqual(result['status'], first['status'])
             self.assertEqual(result['failures'], first['failures'])
@@ -250,7 +252,7 @@ class RepairReportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             document = dependent_control(tmp)
             document['encoder'] = expr(['const', 7])           # outside the target domain 0..2 for every input
-            first = judge.check(document, budget_work=BUDGET)
+            first = judge.check(document, budget_work=BUDGET, witness_mode='first')
             for k, listed in ((1, 1), (2, 2), (LARGE_K, 6)):
                 result = repair(document, k)
                 self.assertEqual(result['status'], first['status'])
@@ -289,7 +291,7 @@ class RepairVerdictAndMeterTests(unittest.TestCase):
         for path, schema in shipped_shifts():
             run = judge.candidates if schema.endswith('candidates/1') else judge.check_path
             try:
-                first = run(path, budget_work=BUDGET)
+                first = run(path, budget_work=BUDGET, witness_mode='first')
             except ValueError as refusal:
                 for k in (1, LARGE_K):
                     with self.subTest(path=path, k=k), self.assertRaises(ValueError) as again:
@@ -319,7 +321,7 @@ class RepairVerdictAndMeterTests(unittest.TestCase):
 
     def test_first_mode_output_has_no_repair_fields(self):
         with tempfile.TemporaryDirectory() as tmp:
-            for options in ({}, {'witness_mode': 'first'}):
+            for options in ({'witness_mode': 'first'},):
                 evidence = detail(judge.check(control(tmp), budget_work=BUDGET, **options))
                 self.assertTrue(FEEDBACK_ONLY.isdisjoint(evidence))
                 self.assertTrue(FEEDBACK_ONLY.isdisjoint(evidence['coverage']))
@@ -329,7 +331,7 @@ class RepairVerdictAndMeterTests(unittest.TestCase):
             # Two answers decoded once each; three answers decoded for each of six inputs.
             for build, answers, decodings in ((control, 2, 2), (dependent_control, 3, 18)):
                 document = build(tmp)
-                first = judge.check(document, budget_work=BUDGET)
+                first = judge.check(document, budget_work=BUDGET, witness_mode='first')
                 result = repair(document)
                 coverage = detail(result)['coverage']
                 self.assertEqual(coverage['work'], detail(first)['coverage']['work'])
@@ -352,9 +354,9 @@ class RepairVerdictAndMeterTests(unittest.TestCase):
     def test_verdict_is_preserved_at_every_work_boundary_and_no_partial_table_is_classified(self):
         with tempfile.TemporaryDirectory() as tmp:
             document = control(tmp)
-            used = detail(judge.check(document, budget_work=BUDGET))['coverage']['work']
+            used = detail(judge.check(document, budget_work=BUDGET, witness_mode='first'))['coverage']['work']
             for budget in range(used + 1):
-                first = judge.check(document, budget_work=budget)
+                first = judge.check(document, budget_work=budget, witness_mode='first')
                 result = repair(document, budget=budget)
                 self.assertEqual(result['status'], first['status'], budget)
                 self.assertEqual(result['failures'], first['failures'], budget)
@@ -378,14 +380,14 @@ class RepairVerdictAndMeterTests(unittest.TestCase):
                                                    ['mod', ['var', 'x'], ['const', 3]],
                                                    ['mod', ['add', costly, ['var', 'x']], ['const', 3]]])
             document['semantic_bound'] = {'steps': 1000, 'reason': 'QA decoder sums forty terms'}
-            first = judge.check(document, budget_work=BUDGET)
+            first = judge.check(document, budget_work=BUDGET, witness_mode='first')
             used = detail(first)['coverage']['work']
             ample = repair(document)
             self.assertTrue(detail(ample)['repair']['completed'])
             self.assertGreater(detail(ample)['repair']['work']['decoder_work'], used)
             tight = repair(document, budget=used)
             self.assertEqual(tight['status'], first['status'])
-            self.assertEqual(tight['failures'], judge.check(document, budget_work=used)['failures'])
+            self.assertEqual(tight['failures'], judge.check(document, budget_work=used, witness_mode='first')['failures'])
             self.assertTrue(detail(tight)['coverage']['completed'])
             self.assertEqual(detail(tight)['coverage']['work'], used)
             self.assertEqual(detail(tight)['repair'], {'completed': False, 'reason': 'reporting-allowance-exhausted'})
@@ -396,7 +398,8 @@ class RepairVerdictAndMeterTests(unittest.TestCase):
     def test_invalid_repair_arguments_are_refused_by_name(self):
         with tempfile.TemporaryDirectory() as tmp:
             document = control(tmp)
-            for k in (None, 0, -1, True, 1.0):
+            # Since 2.8 an omitted K (None) takes shift_witness.DEFAULT_REPAIR_WITNESSES; test_shift_default checks it.
+            for k in (0, -1, True, 1.0):
                 with self.subTest(k=k), self.assertRaisesRegex(ValueError, 'positive.*witnesses'):
                     judge.check(document, budget_work=BUDGET, witness_mode='repair', witnesses=k)
             with self.assertRaisesRegex(ValueError, 'witness-seed'):
@@ -444,9 +447,10 @@ class RepairReplayAndCliTests(unittest.TestCase):
                                                            '--replay', str(evidence_path)))
                 self.assertEqual(bad_code, 2)
                 self.assertIn('witness-mode mismatch', json.loads(bad['stderr'])['reason'])
+        # Since 2.8 repair mode with no K takes the K registered in H1d and H1e (shift_witness.DEFAULT_REPAIR_WITNESSES).
         code, outputs = capture_cli(FIXTURES / 'T1.json', judge.PROFILE, ('--witness-mode', 'repair'))
-        self.assertEqual(code, 2)
-        self.assertIn('witnesses', json.loads(outputs['stderr'])['reason'])
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(outputs['evidence.json'])['evidence']['witness_policy']['witnesses'], 4)
 
 
 def sets_control(root, name, source_sets, target_sets, answers, encoder, decoder=None, interface="g: Y' -> Y",
@@ -504,7 +508,7 @@ class RepairReportingFailureTests(unittest.TestCase):
     def test_an_oversized_report_is_withheld_by_name_and_the_verdict_and_work_stand(self):
         with tempfile.TemporaryDirectory() as tmp:
             document, answers = oversize_control(tmp)
-            first = judge.check(document, budget_work=BUDGET)
+            first = judge.check(document, budget_work=BUDGET, witness_mode='first')
             self.assertEqual(first['status'], 'Refuted')
             result = repair(document, MAX_CASES)
             self.assertEqual(result['status'], first['status'])
@@ -522,7 +526,7 @@ class RepairReportingFailureTests(unittest.TestCase):
     def test_the_size_boundary_is_exact_and_every_result_on_either_side_fits(self):
         with tempfile.TemporaryDirectory() as tmp:
             document, _ = oversize_control(tmp)
-            first = judge.check(document, budget_work=BUDGET)
+            first = judge.check(document, budget_work=BUDGET, witness_mode='first')
             low, high = 1, MAX_CASES                                # given at 1, withheld at the whole domain
             while high - low > 1:
                 middle = (low + high) // 2
@@ -548,7 +552,7 @@ class RepairReportingFailureTests(unittest.TestCase):
             _, answers = oversize_control(tmp)
             shift = Path(tmp) / 'shift.json'
             one = manifest(tmp, 'one.json', [('only', shift)], BUDGET)
-            first = judge.candidates(one, budget_work=BUDGET)
+            first = judge.candidates(one, budget_work=BUDGET, witness_mode='first')
             result = judge.candidates(one, budget_work=BUDGET, witness_mode='repair', witnesses=MAX_CASES)
             self.assertEqual(first['status'], 'Refuted')
             self.assertEqual(result['status'], first['status'])
@@ -562,7 +566,7 @@ class RepairReportingFailureTests(unittest.TestCase):
             half, quarter = MAX_CASES // 2, MAX_CASES // 4
             self.assertTrue(detail(repair(json.loads(shift.read_text()), half))['repair']['completed'])
             two = manifest(tmp, 'two.json', [('a', shift), ('b', shift)], BUDGET)
-            first = judge.candidates(two, budget_work=BUDGET)
+            first = judge.candidates(two, budget_work=BUDGET, witness_mode='first')
             for k, reason in ((half, 'list-exceeds-exchange-bound'), (quarter, None)):
                 result = judge.candidates(two, budget_work=BUDGET, witness_mode='repair', witnesses=k)
                 self.assertEqual(result['status'], first['status'], k)
@@ -587,14 +591,14 @@ class RepairAllowanceTests(unittest.TestCase):
             document['semantic_bound'] = {'steps': 1000, 'reason': 'QA decoder sums forty terms'}
             shift = Path(tmp) / 'shift.json'
             shift.write_text(json.dumps(document))
-            used = detail(judge.check(document, budget_work=BUDGET))['coverage']['work']
+            used = detail(judge.check(document, budget_work=BUDGET, witness_mode='first'))['coverage']['work']
             alone = detail(repair(document))['coverage']['witness_work']
             self.assertGreater(alone, used)                         # one complete report costs more than verification
             # The list's allowance is three verifications; three complete reports would need more than that.
             budget = 3 * used
             self.assertGreater(3 * alone, budget)
             three = manifest(tmp, 'three.json', [(name, shift) for name in ('a', 'b', 'c')], budget)
-            first = judge.candidates(three, budget_work=budget)
+            first = judge.candidates(three, budget_work=budget, witness_mode='first')
             result = judge.candidates(three, budget_work=budget, witness_mode='repair', witnesses=LARGE_K)
             self.assertEqual(result['status'], first['status'])
             coverage = detail(result)['coverage']
@@ -629,14 +633,14 @@ class RepairAllowanceTests(unittest.TestCase):
             document['semantic_bound'] = {'steps': 1000, 'reason': 'QA decoder sums forty terms'}
             shift = Path(tmp) / 'shift.json'
             shift.write_text(json.dumps(document))
-            own = detail(judge.check(document, budget_work=BUDGET))['coverage']['work']
+            own = detail(judge.check(document, budget_work=BUDGET, witness_mode='first'))['coverage']['work']
             alone = detail(repair(document))['coverage']['witness_work']
             self.assertGreater(alone, own)
             # The smallest multiple of the candidate's verification cost that holds one complete report.
             outer = ((alone + own - 1) // own) * own
             self.assertGreaterEqual(outer, alone)
             one = manifest(tmp, 'unequal.json', [('only', shift)], own)
-            first = judge.candidates(one, budget_work=outer)
+            first = judge.candidates(one, budget_work=outer, witness_mode='first')
             result = judge.candidates(one, budget_work=outer, witness_mode='repair', witnesses=LARGE_K)
             child = detail(result['candidates'][0]['result'])
             self.assertEqual(result['status'], first['status'])
@@ -661,7 +665,7 @@ class RepairPremiseTests(unittest.TestCase):
             self.assertEqual(report['target_changes'], {'count': 0, 'complete': True, 'listed': []})
             self.assertEqual(report['exceptions']['listed'], [{'input': 1, 'encoded': 0, 'best': [0], 'passes_with': [[1]]}])
             applied = sets_control(tmp, 'strict-applied', [[0], [1]], [[0], [1]], 2, ['var', 'x'], strength='sound-for-yes')
-            self.assertEqual(judge.check(applied, budget_work=BUDGET)['status'], 'Found')
+            self.assertEqual(judge.check(applied, budget_work=BUDGET, witness_mode='first')['status'], 'Found')
             # Without nonvacuity the best answer set can be the empty one. No input then fails, but the obligation has
             # no case left, and the judge says Unknown, not Found.
             loose = sets_control(tmp, 'loose', [[0], [1]], [[0]], 2, ['const', 0], strength='sound-for-yes', required=())
@@ -670,7 +674,7 @@ class RepairPremiseTests(unittest.TestCase):
             self.assertEqual(report['target_changes']['listed'], [
                 {'encoded': 0, 'first_input': 0, 'size': 2, 'failing': 1, 'exceptions': 0, 'current': [0], 'best': []}])
             applied = judge.check(sets_control(tmp, 'loose-applied', [[0], [1]], [[]], 2, ['const', 0],
-                                               strength='sound-for-yes', required=()), budget_work=BUDGET)
+                                               strength='sound-for-yes', required=()), budget_work=BUDGET, witness_mode='first')
             self.assertEqual(applied['status'], 'Unknown')
             self.assertEqual(applied['evidence_card']['result']['unresolved_obligations'], ['vacuous:C1'])
 
@@ -688,7 +692,7 @@ class RepairPremiseTests(unittest.TestCase):
             sets = [report['target_changes']['listed'][0]['best'], [0, 1], [2]]
             routed = ['if', ['eq', ['var', 'x'], ['const', 2]], ['const', 2], encoder]
             applied = sets_control(tmp, 'cut-applied', sources, sets, 3, routed)
-            self.assertEqual(judge.check(applied, budget_work=BUDGET)['status'], 'Found')
+            self.assertEqual(judge.check(applied, budget_work=BUDGET, witness_mode='first')['status'], 'Found')
 
     def test_an_exception_can_pass_under_another_answer_at_the_price_of_other_inputs(self):
         # The exception count is a joint minimum, not a list of inputs beyond repair.
@@ -713,9 +717,9 @@ class RepairPremiseTests(unittest.TestCase):
             self.assertEqual((report['target_changes']['count'], report['target_changes']['complete']), (2, False))
             self.assertEqual(len(report['target_changes']['listed']), 1)
             partly = sets_control(tmp, 'two-partly', [[1], [1]], [[1], [0]], 2, ['var', 'x'])
-            self.assertEqual(judge.check(partly, budget_work=BUDGET)['status'], 'Refuted')
+            self.assertEqual(judge.check(partly, budget_work=BUDGET, witness_mode='first')['status'], 'Refuted')
             fully = sets_control(tmp, 'two-fully', [[1], [1]], [[1], [1]], 2, ['var', 'x'])
-            self.assertEqual(judge.check(fully, budget_work=BUDGET)['status'], 'Found')
+            self.assertEqual(judge.check(fully, budget_work=BUDGET, witness_mode='first')['status'], 'Found')
             # The source needs answer 1 and the decoder can only give 0: no target answer passes either input, and
             # sending them to other target instances cannot help. The report says so with an empty `passes_with`.
             stuck = sets_control(tmp, 'stuck', [[1], [1]], [[0]], 2, ['const', 0], decoder=['const', 0])
@@ -743,8 +747,8 @@ class NearBound:
         self.chunks = (MAX_BYTES + STRING_LIMIT - 1) // STRING_LIMIT
         self.target = card(self.root / 'target.json', table_problem([[1]], 2))
         path = self.materialize(0)
-        _, emitted = capture_cli(path, self.schema)
-        self.framing = len(emitted['result.json']) - len(canonical(self.run(path, budget_work=BUDGET)).encode())
+        _, emitted = capture_cli(path, self.schema, FIRST_CLI)
+        self.framing = len(emitted['result.json']) - len(canonical(self.run(path, budget_work=BUDGET, witness_mode='first')).encode())
         self.lines = {}
         self.empty, self.per_character = self.line(())
 
@@ -777,7 +781,7 @@ class NearBound:
         return manifest(self.root, 'scope.json', [(name, shift)], BUDGET) if self.listed else shift
 
     def first_bytes(self, padding, **options):
-        return len(json.dumps(self.run(self.materialize(padding), budget_work=BUDGET, **options), ensure_ascii=False,
+        return len(json.dumps(self.run(self.materialize(padding), budget_work=BUDGET, **{'witness_mode': 'first', **options}), ensure_ascii=False,
                               sort_keys=True, separators=(',', ':')).encode()) + self.framing
 
     def padding_for(self, room, options=()):
@@ -806,14 +810,14 @@ class ExchangeFallbackTests(unittest.TestCase):
     """
 
     def check_same_as_first(self, control, path, options):
-        first = control.run(path, budget_work=BUDGET)
+        first = control.run(path, budget_work=BUDGET, witness_mode='first')
         self.assertTrue(shift_repair.fits(first))
         result = control.run(path, budget_work=BUDGET, **dict(options))
         self.assertEqual(result['status'], first['status'])
         self.assertTrue(shift_repair.fits(result))
         self.assertEqual(canonical(result), canonical(first))
         # The caller's side: same exit, same files.
-        code_first, out_first = capture_cli(path, control.schema)
+        code_first, out_first = capture_cli(path, control.schema, FIRST_CLI)
         code, out = capture_cli(path, control.schema, cli_options(options))
         self.assertEqual(code, code_first)
         self.assertEqual(code, 1)
@@ -825,7 +829,7 @@ class ExchangeFallbackTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             control = NearBound(tmp, listed=False)
             path = control.materialize(control.padding_for(0))
-            self.assertGreater(control.file_bytes(control.run(path, budget_work=BUDGET)), MAX_BYTES - control.per_character)
+            self.assertGreater(control.file_bytes(control.run(path, budget_work=BUDGET, witness_mode='first')), MAX_BYTES - control.per_character)
             for options in MODES:
                 with self.subTest(options=options):
                     first = self.check_same_as_first(control, path, options)
@@ -863,7 +867,7 @@ class ExchangeFallbackTests(unittest.TestCase):
         for path, schema in shipped_shifts():
             run = judge.candidates if schema.endswith('candidates/1') else judge.check_path
             try:
-                first = run(path, budget_work=BUDGET)
+                first = run(path, budget_work=BUDGET, witness_mode='first')
             except ValueError:
                 continue                                           # admission refusals are the same in every mode
             for options in MODES:
@@ -877,7 +881,7 @@ class ExchangeFallbackTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             control = NearBound(tmp, listed=True)
             path = control.materialize(control.padding_for(0))
-            self.assertGreater(control.file_bytes(control.run(path, budget_work=BUDGET)), MAX_BYTES - control.per_character)
+            self.assertGreater(control.file_bytes(control.run(path, budget_work=BUDGET, witness_mode='first')), MAX_BYTES - control.per_character)
             for options in MODES:
                 with self.subTest(options=options):
                     first = self.check_same_as_first(control, path, options)
@@ -887,7 +891,7 @@ class ExchangeFallbackTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             control = NearBound(tmp, listed=False)
             path = control.materialize(0)
-            first = control.run(path, budget_work=BUDGET)
+            first = control.run(path, budget_work=BUDGET, witness_mode='first')
             full = control.run(path, budget_work=BUDGET, witness_mode='repair', witnesses=1)
             self.assertTrue(detail(full)['repair']['completed'])
             notice = deepcopy(full)
@@ -901,7 +905,7 @@ class ExchangeFallbackTests(unittest.TestCase):
             for room, expected in cases:
                 with self.subTest(room=room):
                     path = control.materialize(control.padding_for(room))
-                    first = control.run(path, budget_work=BUDGET)
+                    first = control.run(path, budget_work=BUDGET, witness_mode='first')
                     result = control.run(path, budget_work=BUDGET, witness_mode='repair', witnesses=1)
                     self.assertTrue(shift_repair.fits(first))
                     self.assertTrue(shift_repair.fits(result))
@@ -922,7 +926,7 @@ class ExchangeFallbackTests(unittest.TestCase):
 # Every witness mode with the options it requires: K = 1, the least positive K, and any integer seed for random mode
 # (the property under test does not depend on which witness is drawn).
 RANDOM_SEED = 0
-ALL_MODES = ((), ('--witness-mode', 'random', '--witness-seed', str(RANDOM_SEED)),
+ALL_MODES = (FIRST_CLI, ('--witness-mode', 'random', '--witness-seed', str(RANDOM_SEED)),
              ('--witness-mode', 'first-k', '--witnesses', '1'), ('--witness-mode', 'first-k-last', '--witnesses', '1'),
              ('--witness-mode', 'repair', '--witnesses', '1'))
 FALLBACK_MODES = {cli_options(options) for options in MODES}
@@ -958,7 +962,7 @@ class ArtifactFramingTests(unittest.TestCase):
                     documents[name] = read_json(emitted)
                 except ValueError as refusal:
                     self.fail(f'{name} of {len(out[name])} bytes is refused by the bounded reader: {refusal}')
-            if extra == ():
+            if extra == FIRST_CLI:
                 # Replay reads the emitted evidence through the same bounded reader.
                 replayed = judge.replay_path(path, Path(tmp) / 'evidence.json', budget_work=BUDGET,
                                              candidate_scope=control.listed)
@@ -972,15 +976,15 @@ class ArtifactFramingTests(unittest.TestCase):
                 control = NearBound(tmp, listed)
                 for room in (0, -1):
                     path = control.materialize(control.padding_for(room))
-                    first = control.run(path, budget_work=BUDGET)
+                    first = control.run(path, budget_work=BUDGET, witness_mode='first')
                     # Exactly at the allowance, then the adjacent byte: the padding step is one byte.
                     self.assertEqual(control.file_bytes(first), MAX_BYTES - room)
                     for extra in ALL_MODES:
                         with self.subTest(listed=listed, room=room, mode=extra):
                             code, documents = self.read_back(control, path, extra)
-                            if room == 0 and (extra == () or extra in FALLBACK_MODES):
+                            if room == 0 and (extra == FIRST_CLI or extra in FALLBACK_MODES):
                                 self.assertEqual(code, 1)
-                            if room == -1 and extra == ():
+                            if room == -1 and extra == FIRST_CLI:
                                 self.assertEqual(code, 2)          # first mode refuses the file it cannot emit
                             if documents is not None:
                                 self.assertEqual(documents['result.json']['status'], first['status'])
@@ -996,7 +1000,7 @@ class ArtifactFramingTests(unittest.TestCase):
                     for room in (0, -1):
                         with self.subTest(listed=listed, options=options, room=room):
                             path = control.materialize(control.padding_for(room, options))
-                            first = control.run(path, budget_work=BUDGET)
+                            first = control.run(path, budget_work=BUDGET, witness_mode='first')
                             result = control.run(path, budget_work=BUDGET, **dict(options))
                             mine = own_detail(result, listed)
                             if dict(options)['witness_mode'] == 'repair':
@@ -1031,7 +1035,7 @@ class OneWayGuaranteeTests(unittest.TestCase):
                     break
             # Forward: first mode's file exactly at the allowance; every mode gives first mode's status.
             path = control.materialize(control.padding_for(0))
-            code_first, _ = capture_cli(path, control.schema)
+            code_first, _ = capture_cli(path, control.schema, FIRST_CLI)
             self.assertEqual(code_first, 1)
             for options in MODES:
                 code, out = capture_cli(path, control.schema, cli_options(options))
@@ -1039,7 +1043,7 @@ class OneWayGuaranteeTests(unittest.TestCase):
             # Not the converse: first mode's canonical body one byte over the allowance, so first mode refuses under
             # the framing contract before and after fix round 3; the concise results still come back.
             path = control.materialize(control.padding_for(-1 - control.framing))
-            code_first, out_first = capture_cli(path, control.schema)
+            code_first, out_first = capture_cli(path, control.schema, FIRST_CLI)
             self.assertEqual(code_first, 2)
             self.assertEqual(json.loads(out_first['stderr'])['status'], 'refused')
             for options in MODES:

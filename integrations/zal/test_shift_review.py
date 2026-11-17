@@ -22,7 +22,7 @@ class DecoderReview(unittest.TestCase):
                     card.update(strength=strength, required=[])
                     card['semantic_bound']['steps'] = 2
                     card['decoder']['program'] = expr(term)
-                    result = judge.check(card, base=FIXTURES, budget_work=BUDGET)
+                    result = judge.check(card, base=FIXTURES, budget_work=BUDGET, witness_mode='first')
                     self.assertEqual(result['status'], 'Refuted')
                     self.assertEqual(result['failures'][0]['obligation'], 'decoder')
                     self.assertEqual(result['failures'][0]['reason'], reason)
@@ -30,11 +30,11 @@ class DecoderReview(unittest.TestCase):
 
     def test_c2_repro_and_no_decoder_control(self):
         card = read_json(REPROS / 'c2_broken_decoder.json')
-        result = judge.check(card, base=REPROS, budget_work=BUDGET)
+        result = judge.check(card, base=REPROS, budget_work=BUDGET, witness_mode='first')
         self.assertEqual(result['status'], 'Refuted')
         self.assertEqual(result['failures'][0]['obligation'], 'decoder')
         del card['decoder']
-        result = judge.check(card, base=REPROS, budget_work=BUDGET)
+        result = judge.check(card, base=REPROS, budget_work=BUDGET, witness_mode='first')
         self.assertEqual(result['status'], 'Found')
         self.assertEqual(result['checked_parts']['decoder'],
                          {'declared': False, 'status': 'no decoder was declared', 'attempted_answers': 0})
@@ -44,9 +44,9 @@ class DecoderReview(unittest.TestCase):
         card = read_json(FIXTURES / 'T1.json')
         del card['decoder']
         with self.assertRaisesRegex(ValueError, 'C1 requires a decoder'):
-            judge.check(card, base=FIXTURES, budget_work=BUDGET)
+            judge.check(card, base=FIXTURES, budget_work=BUDGET, witness_mode='first')
         card.update(strength='sound-for-no', required=['C2'])
-        result = judge.check(card, base=FIXTURES, budget_work=BUDGET)
+        result = judge.check(card, base=FIXTURES, budget_work=BUDGET, witness_mode='first')
         self.assertEqual(result['status'], 'Found')
         self.assertEqual(result['checked_parts']['obligations'], ['C2'])
         self.assertFalse(result['evidence_card']['shift_obligations']['total_transfer'])
@@ -54,7 +54,7 @@ class DecoderReview(unittest.TestCase):
     def test_decoder_checks_all_target_answers_even_without_C1(self):
         card = read_json(FIXTURES / 'T1.json')
         card.update(strength='sound-for-no', required=['C2'])
-        result = judge.check(card, base=FIXTURES, budget_work=BUDGET)
+        result = judge.check(card, base=FIXTURES, budget_work=BUDGET, witness_mode='first')
         self.assertEqual(result['status'], 'Found')
         self.assertEqual(result['checked_parts']['decoder']['attempted_answers'], 4)
         self.assertEqual([d['target_answer'] for d in result['rows'][0]['decodings']], [0, 1])
@@ -79,36 +79,36 @@ class FunctionalReview(unittest.TestCase):
             if strength != 'sound-for-no':
                 card['decoder'] = {'interface': "g: Y' -> Y", 'program': expr(['var', 'z'])}
             with self.subTest(strength=strength), self.assertRaisesRegex(ValueError, 'accepting-output predicate'):
-                judge.check(card, base=REPROS, budget_work=BUDGET)
+                judge.check(card, base=REPROS, budget_work=BUDGET, witness_mode='first')
 
     def test_accepting_outcomes_and_vacuous_reverse_are_honest(self):
         card = self.card()
         for side in ('source', 'target'): self.accepting(card[side])
-        result = judge.check(card, base=REPROS, budget_work=BUDGET)
+        result = judge.check(card, base=REPROS, budget_work=BUDGET, witness_mode='first')
         self.assertEqual(result['status'], 'Refuted')
         self.assertEqual(result['failures'][0]['obligation'], 'C2')
         self.assertTrue(result['rows'][0]['source_answers'])
         self.assertEqual(result['rows'][0]['target_answers'], [])
         card['source'], card['target'] = card['target'], card['source']
-        result = judge.check(card, base=REPROS, budget_work=BUDGET)
+        result = judge.check(card, base=REPROS, budget_work=BUDGET, witness_mode='first')
         self.assertEqual(result['status'], 'Unknown')
         self.assertEqual(result['checked_parts']['claims']['C2']['status'], 'vacuous')
         self.assertIn('vacuous:C2', result['evidence_card']['result']['unresolved_obligations'])
         card['source'] = deepcopy(card['target'])
-        self.assertEqual(judge.check(card, base=REPROS, budget_work=BUDGET)['status'], 'Found')
+        self.assertEqual(judge.check(card, base=REPROS, budget_work=BUDGET, witness_mode='first')['status'], 'Found')
 
     def test_C1_outcomes_use_canonical_records_and_empty_targets_are_vacuous(self):
         card = self.card()
         card.update(strength='sound-for-yes', required=['C1'])
         card['decoder'] = {'interface': "g: Y' -> Y", 'program': expr(['var', 'z'])}
-        result = judge.check(card, base=REPROS, budget_work=BUDGET)
+        result = judge.check(card, base=REPROS, budget_work=BUDGET, witness_mode='first')
         # Reject records differ from Accept records even when both are total functions.
         self.assertEqual(result['status'], 'Refuted')
         self.assertEqual(result['failures'][0]['obligation'], 'decoder')
         card['target'] = deepcopy(card['source'])
-        self.assertEqual(judge.check(card, base=REPROS, budget_work=BUDGET)['status'], 'Found')
+        self.assertEqual(judge.check(card, base=REPROS, budget_work=BUDGET, witness_mode='first')['status'], 'Found')
         self.accepting(card['target'], ['const', False])
-        result = judge.check(card, base=REPROS, budget_work=BUDGET)
+        result = judge.check(card, base=REPROS, budget_work=BUDGET, witness_mode='first')
         self.assertEqual(result['status'], 'Unknown')
         self.assertEqual(result['checked_parts']['claims']['C1']['status'], 'vacuous')
 
@@ -129,16 +129,16 @@ class FunctionalReview(unittest.TestCase):
             card = self.card()
             card.update(source=deepcopy(ref), target=deepcopy(ref))
             with self.assertRaisesRegex(ValueError, 'accepting-output predicate'):
-                judge.check(card, budget_work=BUDGET)
+                judge.check(card, budget_work=BUDGET, witness_mode='first')
             for side in ('source', 'target'):
                 self.accepting(card[side], ['eq', ['get', ['var', 'y'], ['const', 'class']], ['const', 'accept']])
-            self.assertEqual(judge.check(card, budget_work=BUDGET)['status'], 'Found')
+            self.assertEqual(judge.check(card, budget_work=BUDGET, witness_mode='first')['status'], 'Found')
             self.accepting(card['source'], ['const', 1])
             with self.assertRaisesRegex(ValueError, 'accepting-output predicate.*Boolean'):
-                judge.check(card, budget_work=BUDGET)
+                judge.check(card, budget_work=BUDGET, witness_mode='first')
             self.accepting(card['source'], ['eq', ['const', 0], ['div', ['const', 1], ['const', 0]]])
             with self.assertRaisesRegex(ValueError, 'accepting-output predicate fault'):
-                judge.check(card, budget_work=BUDGET)
+                judge.check(card, budget_work=BUDGET, witness_mode='first')
 
 
 class AdmissionReview(unittest.TestCase):
@@ -149,9 +149,9 @@ class AdmissionReview(unittest.TestCase):
                 card = read_json(FIXTURES / 'identity.json')
                 card[side].update(change)
                 with self.subTest(side=side, change=change), self.assertRaisesRegex(ValueError, side + '.*' + reason):
-                    judge.check(card, base=FIXTURES, budget_work=0)
+                    judge.check(card, base=FIXTURES, budget_work=0, witness_mode='first')
         card=read_json(FIXTURES / 'identity.json')
-        result=judge.check(card,base=FIXTURES,budget_work=0)
+        result=judge.check(card,base=FIXTURES,budget_work=0,witness_mode='first')
         for info in (result['evidence_card']['problem'],result['evidence_card']['shift_obligations']['target_relation']):
             self.assertEqual(info['version_sha256'],sha((FIXTURES/'only-zero.json').read_bytes()))
             self.assertEqual(info['statement']['kind'],'problem-card')
@@ -164,14 +164,14 @@ class AdmissionReview(unittest.TestCase):
             card=read_json(FIXTURES/'identity.json')
             card['target']={'kind':'problem-card','path':str(target),'sha256':sha(target.read_bytes())}
             with self.assertRaisesRegex(ValueError,'target.*schema'):
-                judge.check(card,base=FIXTURES,budget_work=0)
+                judge.check(card,base=FIXTURES,budget_work=0,witness_mode='first')
             link=root/'link'; link.symlink_to(FIXTURES,target_is_directory=True)
             card['target']={'kind':'problem-card','path':str(link/'only-zero.json'),'sha256':read_json(FIXTURES/'identity.json')['target']['sha256']}
             with self.assertRaisesRegex(ValueError,'target.*ordinary source file'):
-                judge.check(card,base=FIXTURES,budget_work=0)
+                judge.check(card,base=FIXTURES,budget_work=0,witness_mode='first')
             filelink=root/'card.json';filelink.symlink_to(FIXTURES/'identity.json')
             with self.assertRaisesRegex(ValueError,'ordinary source file'):
-                judge.check_path(filelink,budget_work=0)
+                judge.check_path(filelink,budget_work=0,witness_mode='first')
 
     def test_every_list_candidate_is_admitted_and_source_versions_match(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -186,26 +186,26 @@ class AdmissionReview(unittest.TestCase):
                 {'id':'good','path':'good.json','budget_work':1000},
                 {'id':'bad','path':'bad.json','budget_work':0}]}))
             with self.assertRaisesRegex(ValueError,'bad.*source.*digest mismatch'):
-                judge.candidates(manifest,budget_work=BUDGET)
+                judge.candidates(manifest,budget_work=BUDGET,witness_mode='first')
             bad['source']={'kind':'problem-card','path':str(FIXTURES/'zero-or-one.json'),'sha256':sha((FIXTURES/'zero-or-one.json').read_bytes())}
             candidate.write_text(json.dumps(bad))
             with self.assertRaisesRegex(ValueError,'same source problem kind and version'):
-                judge.candidates(manifest,budget_work=BUDGET)
+                judge.candidates(manifest,budget_work=BUDGET,witness_mode='first')
 
     def test_review_manifests_refused_by_name(self):
         for path in ('manifest_mismatch.json','unverified_target.json'):
             with self.subTest(path=path),self.assertRaisesRegex(ValueError,'(cand_mismatch|target)'):
                 fn=judge.candidates if path.startswith('manifest') else judge.check_path
-                fn(REPROS/path,budget_work=0)
+                fn(REPROS/path,budget_work=0,witness_mode='first')
 
 
 class CandidateFaultReview(unittest.TestCase):
     def test_value_blowup_refutes_and_preserves_incumbent(self):
-        result=judge.check_path(REPROS/'let_blowup_shift.json',budget_work=BUDGET)
+        result=judge.check_path(REPROS/'let_blowup_shift.json',budget_work=BUDGET,witness_mode='first')
         self.assertEqual(result['status'],'Refuted')
         self.assertEqual(result['failures'][0]['obligation'],'encoder')
         self.assertEqual(result['failures'][0]['reason'],'value-size-bound-exceeded')
-        result=judge.candidates(REPROS/'let_blowup_candidates.json',budget_work=BUDGET)
+        result=judge.candidates(REPROS/'let_blowup_candidates.json',budget_work=BUDGET,witness_mode='first')
         self.assertEqual(result['status'],'Found')
         self.assertEqual(result['selected_candidate'],'valid-incumbent')
         self.assertEqual(result['candidates'][1]['result']['status'],'Refuted')
@@ -230,7 +230,7 @@ class CandidateFaultReview(unittest.TestCase):
             manifest={'schema':'zal/shift-candidates/1','candidates':[
                 {'id':i,'path':i+'.json','budget_work':BUDGET} for i in ('good','bad')]}
             (root/'list.json').write_text(json.dumps(manifest))
-            result=judge.candidates(root/'list.json',budget_work=BUDGET)
+            result=judge.candidates(root/'list.json',budget_work=BUDGET,witness_mode='first')
             self.assertEqual(result['status'],'Found')
             self.assertEqual(result['selected_candidate'],'good')
             self.assertEqual(result['candidates'][1]['result']['status'],'Unknown')
@@ -260,14 +260,14 @@ class ListEvidenceReview(unittest.TestCase):
         self.assertEqual(evidence['result']['authority'],'none')
 
     def test_corrupted_evidence_regression(self):
-        result=judge.candidates(REPROS/'corrupted_evidence_candidates.json',budget_work=1000)
+        result=judge.candidates(REPROS/'corrupted_evidence_candidates.json',budget_work=1000,witness_mode='first')
         self.assertEqual(result['status'],'Unknown')
         self.assertFalse(result['evidence_card']['evidence']['coverage']['completed'])
         self.assert_card(result,1000)
         self.assertEqual(result['evidence_card']['evidence']['exclusions'][0]['candidate'],'first-refuted')
 
     def test_shared_work_budget_and_never_reached_candidates(self):
-        full=judge.check_path(FIXTURES/'identity.json',budget_work=BUDGET)
+        full=judge.check_path(FIXTURES/'identity.json',budget_work=BUDGET,witness_mode='first')
         work=full['evidence_card']['evidence']['coverage']['work']
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/'list.json'
@@ -277,7 +277,7 @@ class ListEvidenceReview(unittest.TestCase):
                                     (work+1,['Found','Unknown','NotEvaluated']),
                                     (work*3,['Found']*3)):
                 with self.subTest(budget=budget):
-                    result=judge.candidates(path,budget_work=budget)
+                    result=judge.candidates(path,budget_work=budget,witness_mode='first')
                     self.assertEqual([r['result']['status'] for r in result['candidates']],expected)
                     self.assert_card(result,budget)
                     if budget <= work+1:
@@ -289,7 +289,7 @@ class ListEvidenceReview(unittest.TestCase):
             path=Path(tmp)/'list.json'
             path.write_text(json.dumps({'schema':'zal/shift-candidates/1','candidates':[
                 {'id':str(i),'path':str(FIXTURES/'T1.json'),'budget_work':BUDGET} for i in range(2)]}))
-            result=judge.candidates(path,budget_work=BUDGET)
+            result=judge.candidates(path,budget_work=BUDGET,witness_mode='first')
             self.assertEqual(result['status'],'Refuted')
             self.assertTrue(result['evidence_card']['evidence']['coverage']['completed'])
             self.assert_card(result,BUDGET)
@@ -304,7 +304,7 @@ class StructureReview(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             output=Path(tmp)/'out'
             call=subprocess.run([sys.executable,'-B',str(Path(judge.__file__).with_name('run.py')),
-                                 'shift-check',str(path),'--budget-work','100000','--out',str(output)],capture_output=True,text=True)
+                                 'shift-check',str(path),'--witness-mode','first','--budget-work','100000','--out',str(output)],capture_output=True,text=True)
             self.assertEqual(call.returncode,0,call.stderr)
             result=loads(call.stdout)
             self.assertEqual(result['status'],'Found')
@@ -318,7 +318,7 @@ class StructureReview(unittest.TestCase):
             p=root/'full.json';p.write_text(json.dumps(document))
             card=read_json(FIXTURES/'identity.json')
             for side in ('source','target'):card[side]={'kind':'problem-card','path':str(p),'sha256':sha(p.read_bytes())}
-            result=judge.check(card,budget_work=BUDGET)
+            result=judge.check(card,budget_work=BUDGET,witness_mode='first')
             self.assertEqual(len(result['rows']),MAX_CASES)
             self.assertEqual(loads(canonical(result)),result)
 
@@ -433,15 +433,15 @@ class FrictionReview(unittest.TestCase):
 
     def test_digest_refusal_shows_actual_and_ids_are_consistent(self):
         card=read_json(FIXTURES/'identity.json');card['id']='named-shift'
-        result=judge.check(card,base=FIXTURES,budget_work=BUDGET)
+        result=judge.check(card,base=FIXTURES,budget_work=BUDGET,witness_mode='first')
         self.assertEqual(result['id'],'named-shift')
         actual=card['source']['sha256'];card['source']['sha256']='0'*64
-        with self.assertRaisesRegex(ValueError,'actual '+actual):judge.check(card,base=FIXTURES,budget_work=0)
+        with self.assertRaisesRegex(ValueError,'actual '+actual):judge.check(card,base=FIXTURES,budget_work=0,witness_mode='first')
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/'list.json'
             path.write_text(json.dumps({'schema':'zal/shift-candidates/1','id':'named-scope','candidates':[
                 {'id':'named-candidate','path':str(FIXTURES/'identity.json'),'budget_work':BUDGET}]}))
-            self.assertEqual(judge.candidates(path,budget_work=BUDGET)['id'],'named-scope')
+            self.assertEqual(judge.candidates(path,budget_work=BUDGET,witness_mode='first')['id'],'named-scope')
 
     def test_tables_cached_only_within_verified_invocation(self):
         import problem_card
@@ -451,17 +451,17 @@ class FrictionReview(unittest.TestCase):
             path.write_text(json.dumps({'schema':'zal/shift-candidates/1','candidates':[
                 {'id':str(i),'path':str(FIXTURES/'euler4.json'),'budget_work':BUDGET} for i in range(10)]}))
             with patch.object(problem_card,'interpret',wraps=problem_card.interpret) as counted:
-                result=judge.candidates(path,budget_work=BUDGET)
+                result=judge.candidates(path,budget_work=BUDGET,witness_mode='first')
                 self.assertEqual(result['status'],'Found')
                 self.assertEqual(counted.call_count,2)
-                judge.candidates(path,budget_work=BUDGET)
+                judge.candidates(path,budget_work=BUDGET,witness_mode='first')
                 self.assertEqual(counted.call_count,4)
 
 
 class GeminiExampleReview(unittest.TestCase):
     def test_signed_root_proposal_and_sign_forgetting_countercontrol(self):
         folder=FIXTURES/'signed-isqrt'
-        good=judge.check_path(folder/'z2_symmetry_shift.json',budget_work=BUDGET)
+        good=judge.check_path(folder/'z2_symmetry_shift.json',budget_work=BUDGET,witness_mode='first')
         self.assertEqual(good['status'],'Found')
         self.assertTrue(good['evidence_card']['shift_obligations']['total_transfer'])
         self.assertEqual(good['evidence_card']['evidence']['coverage']['visited_inputs'],61)
@@ -472,10 +472,10 @@ class GeminiExampleReview(unittest.TestCase):
             self.assertEqual(row['source_answers'],[expected])
             self.assertEqual(len(row['target_answers']),1)
             self.assertEqual(row['decodings'][0]['decoded'],row['source_answers'][0])
-        bad=judge.check_path(folder/'z2_symmetry_bad_decoder.json',budget_work=BUDGET)
+        bad=judge.check_path(folder/'z2_symmetry_bad_decoder.json',budget_work=BUDGET,witness_mode='first')
         self.assertEqual(bad['status'],'Refuted')
         self.assertEqual(bad['failures'][0],{'obligation':'C1','input':-30,'target_answer':5,'decoded':5,'reason':'decoded-answer-not-in-source'})
-        result=judge.candidates(folder/'z2_symmetry_candidates.json',budget_work=BUDGET)
+        result=judge.candidates(folder/'z2_symmetry_candidates.json',budget_work=BUDGET,witness_mode='first')
         self.assertEqual(result['status'],'Found')
         self.assertEqual(result['selected_candidate'],'sign-restoring-decoder')
         self.assertEqual(len(result['evidence_card']['evidence']['exclusions']),1)
@@ -502,12 +502,12 @@ class DecisionFormReview(unittest.TestCase):
             path=Path(tmp)/'decision.json';path.write_text(json.dumps(document))
             card=read_json(FIXTURES/'identity.json')
             for side in ('source','target'):card[side]={'kind':'problem-card','path':str(path),'sha256':sha(path.read_bytes())}
-            result=judge.check(card,budget_work=BUDGET)
+            result=judge.check(card,budget_work=BUDGET,witness_mode='first')
             self.assertEqual(result['status'],'Found')
             self.assertTrue(result['evidence_card']['shift_obligations']['total_transfer'])
             self.assertEqual(result['rows'][1]['source_answers'],[False])
             card['decoder']['program']=expr(['not',['var','z']]);card['semantic_bound']['steps']=2
-            result=judge.check(card,budget_work=BUDGET)
+            result=judge.check(card,budget_work=BUDGET,witness_mode='first')
             self.assertEqual(result['status'],'Refuted')
             self.assertEqual(result['failures'][0]['obligation'],'C1')
             self.assertEqual(result['failures'][0]['decoded'],False)
@@ -551,11 +551,11 @@ class DecisionFormReview(unittest.TestCase):
 
 class DecisionExampleReview(unittest.TestCase):
     def test_euler_decision_total_transfer_and_degree_countercontrol(self):
-        result=judge.check_path(FIXTURES/'decision/euler4.json',budget_work=BUDGET)
+        result=judge.check_path(FIXTURES/'decision/euler4.json',budget_work=BUDGET,witness_mode='first')
         self.assertEqual(result['status'],'Found')
         self.assertTrue(result['evidence_card']['shift_obligations']['total_transfer'])
         self.assertTrue(any(row['source_answers']==[False] for row in result['rows']))
-        result=judge.check_path(FIXTURES/'decision/degree5-control.json',budget_work=BUDGET)
+        result=judge.check_path(FIXTURES/'decision/degree5-control.json',budget_work=BUDGET,witness_mode='first')
         self.assertEqual(result['status'],'Refuted')
         self.assertEqual(result['failures'][0]['obligation'],'C1')
         self.assertEqual(result['failures'][0]['decoded'],True)

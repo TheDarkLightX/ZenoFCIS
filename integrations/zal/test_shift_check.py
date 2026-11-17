@@ -33,7 +33,7 @@ def problem(predicate, input_type='int 0..=1', answer_type='int 0..=1'):
 
 class ShiftTests(unittest.TestCase):
     def run_fixture(self, name, budget=BUDGET):
-        return judge.check_path(FIXTURES / (name + '.json'), budget_work=budget)
+        return judge.check_path(FIXTURES / (name + '.json'), budget_work=budget, witness_mode='first')
 
     def test_T1_tool_enumerates_omitted_valid_target_answer(self):
         result = self.run_fixture('T1')
@@ -44,7 +44,7 @@ class ShiftTests(unittest.TestCase):
         proposed = read_json(FIXTURES / 'T1.json')
         proposed['answers'] = [0]
         with self.assertRaisesRegex(ValueError, 'unknown keys'):
-            judge.check(proposed, base=FIXTURES, budget_work=BUDGET)
+            judge.check(proposed, base=FIXTURES, budget_work=BUDGET, witness_mode='first')
 
     def test_T2_nonvacuity_and_existence_preservation(self):
         result = self.run_fixture('T2')
@@ -60,7 +60,7 @@ class ShiftTests(unittest.TestCase):
         self.assertEqual(result['failures'][0]['obligation'], 'decoder')
 
     def test_T4_unknown_never_erases_found(self):
-        result = judge.candidates(FIXTURES / 'T4.json', budget_work=BUDGET)
+        result = judge.candidates(FIXTURES / 'T4.json', budget_work=BUDGET, witness_mode='first')
         self.assertEqual(result['status'], 'Found')
         self.assertEqual(result['selected_candidate'], 'known')
         self.assertEqual(result['evidence_card']['result']['optimality'], 'unresolved')
@@ -70,7 +70,7 @@ class ShiftTests(unittest.TestCase):
     def test_T5_cost_ranking_refused_here(self):
         document = read_json(FIXTURES / 'T5.json')
         with self.assertRaisesRegex(ValueError, 'unknown keys'):
-            judge.check(document, base=FIXTURES, budget_work=BUDGET)
+            judge.check(document, base=FIXTURES, budget_work=BUDGET, witness_mode='first')
         result = self.run_fixture('identity')
         self.assertEqual(result['evidence_card']['cost']['kind'], 'none')
         self.assertEqual(result['evidence_card']['result']['optimality'], 'not-claimed')
@@ -104,11 +104,11 @@ class ShiftTests(unittest.TestCase):
     def test_encoder_domain_and_source_digest_are_checked(self):
         shift = read_json(FIXTURES / 'identity.json')
         shift['encoder'] = expr(['const', 9])
-        result = judge.check(shift, base=FIXTURES, budget_work=BUDGET)
+        result = judge.check(shift, base=FIXTURES, budget_work=BUDGET, witness_mode='first')
         self.assertEqual(result['failures'][0]['reason'], 'encoder-output-outside-target-domain')
         shift['source']['sha256'] = '0' * 64
         with self.assertRaisesRegex(ValueError, 'digest mismatch'):
-            judge.check(shift, base=FIXTURES, budget_work=BUDGET)
+            judge.check(shift, base=FIXTURES, budget_work=BUDGET, witness_mode='first')
 
     def test_invalid_endpoint_predicate_never_passes(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -117,25 +117,27 @@ class ShiftTests(unittest.TestCase):
             shift = read_json(FIXTURES / 'identity.json')
             shift['source'] = {'kind': 'problem-card', 'path': str(path), 'sha256': sha(path.read_bytes())}
             with self.assertRaisesRegex(ValueError, 'predicate fault'):
-                judge.check(shift, base=FIXTURES, budget_work=BUDGET)
+                judge.check(shift, base=FIXTURES, budget_work=BUDGET, witness_mode='first')
 
     def test_decoder_interface_is_enforced_even_on_unused_branches(self):
         shift = read_json(FIXTURES / 'identity.json')
         shift['decoder']['interface'] = "g: Y' -> Y"
         shift['decoder']['program'] = expr(['if', ['const', False], ['var', 'x'], ['var', 'z']])
         with self.assertRaisesRegex(ValueError, 'unknown expression variable'):
-            judge.check(shift, base=FIXTURES, budget_work=BUDGET)
+            judge.check(shift, base=FIXTURES, budget_work=BUDGET, witness_mode='first')
 
     def test_strength_cannot_drop_its_obligation(self):
         shift = read_json(FIXTURES / 'T1.json')
         shift['required'] = []
-        self.assertEqual(judge.check(shift, base=FIXTURES, budget_work=BUDGET)['status'], 'Refuted')
+        self.assertEqual(judge.check(shift, base=FIXTURES, budget_work=BUDGET, witness_mode='first')['status'], 'Refuted')
         shift['strength'] = 'sound-for-no'
-        self.assertEqual(judge.check(shift, base=FIXTURES, budget_work=BUDGET)['status'], 'Found')
+        self.assertEqual(judge.check(shift, base=FIXTURES, budget_work=BUDGET, witness_mode='first')['status'], 'Found')
 
     def test_cli_mcp_parity_and_source_ownership(self):
         from mcp import Bridge
-        expected = self.run_fixture('identity')
+        # The MCP tool names no mode, like the command line below, so both follow the judge's default mode
+        # (shift_witness.DEFAULT_MODE; test_shift_default checks which mode that is).
+        expected = judge.check_path(FIXTURES / 'identity.json', budget_work=BUDGET)
         result = Bridge(None).call('zal_shift_check', {'card_path': str(FIXTURES / 'identity.json'), 'budget_work': BUDGET})
         self.assertEqual(result, expected)
         for bad_budget in (True, -1):
@@ -148,7 +150,7 @@ class ShiftTests(unittest.TestCase):
             self.assertEqual(json.loads(call.stdout), expected)
         original = read_json(FIXTURES / 'identity.json')
         saved = deepcopy(original)
-        result = judge.check(original, base=FIXTURES, budget_work=BUDGET)
+        result = judge.check(original, base=FIXTURES, budget_work=BUDGET, witness_mode='first')
         result['evidence_card']['execution_semantics']['semantic_bound']['steps'] = 0
         self.assertEqual(original, saved)
 

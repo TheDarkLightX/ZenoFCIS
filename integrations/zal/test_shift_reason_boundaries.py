@@ -56,7 +56,7 @@ class Boundaries(unittest.TestCase):
                         call(); return True
                     except (ValueError, TypeError, KeyError):
                         return False
-                full = accepted(lambda: judge.check(candidate, budget_work=BUDGET))
+                full = accepted(lambda: judge.check(candidate, budget_work=BUDGET, witness_mode='first'))
                 independent = accepted(lambda: spec.context(candidate, frozen, program.Work(BUDGET)))
                 self.assertEqual(independent, full)
                 if not full:
@@ -69,13 +69,13 @@ class Boundaries(unittest.TestCase):
         doc.update(strength='sound-for-yes', required=['nonvacuity'])
         frozen = spec.freeze(judge.verify_endpoints(doc, FIXTURES / 'review'))
         with self.assertRaisesRegex(ValueError, 'functional existence'):
-            judge.check(doc, base=FIXTURES / 'review', budget_work=BUDGET)
+            judge.check(doc, base=FIXTURES / 'review', budget_work=BUDGET, witness_mode='first')
         with self.assertRaisesRegex(ValueError, 'functional existence'):
             spec.context(doc, frozen, program.Work(BUDGET))
 
     def test_private_remember_cannot_prune_found(self):
         doc = generated(self.root, sets=({0}, {0}), encoding=(0, 0))
-        self.assertEqual(judge.check(doc, budget_work=BUDGET)['status'], 'Found')
+        self.assertEqual(judge.check(doc, budget_work=BUDGET, witness_mode='first')['status'], 'Found')
         frozen = spec.freeze(judge.verify_endpoints(doc, '.'))
         ctx = spec.context(doc, frozen, program.Work(BUDGET))
         forged = spec.record('K3', {'input': 0, 'options': []}, doc, frozen, spec.scope(doc, frozen, ctx.target))
@@ -398,7 +398,7 @@ class Boundaries(unittest.TestCase):
                              ({'target': {**doc['target'], 'accepting_output': {}}}, 'problem-card defines')):
             changed = {**deepcopy(doc), **change}
             frozen = spec.freeze(judge.verify_endpoints(doc, '.'))
-            for call in (lambda: judge.check(changed, budget_work=BUDGET),
+            for call in (lambda: judge.check(changed, budget_work=BUDGET, witness_mode='first'),
                          lambda: spec.context(changed, frozen, program.Work(BUDGET))):
                 with self.assertRaisesRegex(ValueError, name):
                     call()
@@ -461,7 +461,7 @@ class Boundaries(unittest.TestCase):
                             snapshots = spec.freeze(judge.verify_endpoints(doc, '.'))
                             return spec.context(doc, snapshots, program.Work(BUDGET))
                         with self.subTest(kind=ref['kind'], strength=strength, required=required, predicate=predicate):
-                            self.assertEqual(outcome(admission), outcome(lambda:judge.check(doc,budget_work=BUDGET)))
+                            self.assertEqual(outcome(admission), outcome(lambda:judge.check(doc,budget_work=BUDGET, witness_mode='first')))
 
 
 SCOPE_FIELDS = ('card_id', 'card_sha256', 'source_semantics', 'decoder_id',
@@ -503,7 +503,7 @@ class ScopeBoundaries(unittest.TestCase):
             target_path.write_text(canonical(target)); changed['target']['sha256'] = sha(target_path.read_bytes())
         elif field == 'required_obligations':
             changed.update(strength='sound-for-yes', required=[])
-            self.assertEqual(judge.check(changed, budget_work=BUDGET)['status'], 'Found')
+            self.assertEqual(judge.check(changed, budget_work=BUDGET, witness_mode='first')['status'], 'Found')
         elif field == 'semantic_bound':
             changed['semantic_bound']['steps'] += 1
         return doc, changed, row

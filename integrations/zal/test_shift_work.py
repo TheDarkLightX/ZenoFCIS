@@ -34,11 +34,11 @@ class EndpointWorkTests(unittest.TestCase):
                 # One table preparation, two generated rows, two relation rows,
                 # two predicate visits, one reused table, two mapping rows and
                 # two encoder visits = 12. No decoder is declared.
-                full=S.check(document,budget_work=12)
+                full=S.check(document,budget_work=12,witness_mode='first')
                 self.assertEqual(full['status'],'Found')
                 self.assertEqual(full['evidence_card']['evidence']['coverage']['work'],12)
                 for budget in range(12):
-                    result=S.check(document,budget_work=budget)
+                    result=S.check(document,budget_work=budget,witness_mode='first')
                     coverage=result['evidence_card']['evidence']['coverage']
                     self.assertEqual(result['status'],'Unknown',(exported,budget))
                     self.assertFalse(coverage['completed']);self.assertEqual(coverage['work'],budget)
@@ -49,7 +49,7 @@ class EndpointWorkTests(unittest.TestCase):
             (root/'card.json').write_text(json.dumps(document));manifest=root/'list.json'
             manifest.write_text(json.dumps({'schema':'zal/shift-candidates/1','candidates':[
                 {'id':str(i),'path':'card.json','budget_work':12} for i in range(3)]}))
-            result=S.candidates(manifest,budget_work=18)
+            result=S.candidates(manifest,budget_work=18,witness_mode='first')
             self.assertEqual([r['result']['status'] for r in result['candidates']],['Found','Found','NotEvaluated'])
             self.assertEqual([r['result']['evidence_card']['evidence']['coverage']['work'] for r in result['candidates']],[12,6,0])
             evidence=result['evidence_card']['evidence'];self.assertEqual(evidence['coverage']['work'],18)

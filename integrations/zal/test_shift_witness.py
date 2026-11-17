@@ -92,7 +92,9 @@ class FirstCompatibilityTests(unittest.TestCase):
         actual_paths = {str(p.relative_to(ROOT)) for p, _ in shipped_shifts()}
         self.assertEqual(actual_paths, set(golden['cases']))
         for path, schema in shipped_shifts():
-            for extra in ((), ('--witness-mode', 'first')):
+            # Since 2.8 a command with no mode runs repair mode (shift_witness.DEFAULT_MODE), so the first golden binds
+            # the explicitly named first mode; test_shift_default checks the bytes of a command with no mode.
+            for extra in (('--witness-mode', 'first'),):
                 with self.subTest(path=path, extra=extra):
                     self.assertEqual(byte_record(path, schema, extra), golden['cases'][str(path.relative_to(ROOT))])
 
@@ -147,10 +149,10 @@ class RandomWitnessTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for failed in ((), PLANTED_FAILURES):
                 document = planted(tmp, failed=failed)
-                full = judge.check(document, budget_work=BUDGET)
+                full = judge.check(document, budget_work=BUDGET, witness_mode='first')
                 used = full['evidence_card']['evidence']['coverage']['work']
                 for budget in range(used + 1):
-                    first = judge.check(document, budget_work=budget)
+                    first = judge.check(document, budget_work=budget, witness_mode='first')
                     random = judge.check(document, budget_work=budget, witness_mode='random', witness_seed=-1)
                     self.assertEqual(random['status'], first['status'], budget)
                     self.assertEqual(random['checked_parts'], first['checked_parts'], budget)
@@ -185,8 +187,8 @@ class RandomWitnessTests(unittest.TestCase):
         for kwargs, reason in (({'witness_mode': 'other'}, 'witness-mode'),
                                ({'witness_mode': 'random'}, 'witness-seed'),
                                ({'witness_mode': 'random', 'witness_seed': True}, 'witness-seed'),
-                               ({'witness_seed': 0}, 'witness-seed'),
-                               ({'witnesses': 1}, 'witnesses')):
+                               ({'witness_mode': 'first', 'witness_seed': 0}, 'witness-seed'),
+                               ({'witness_mode': 'first', 'witnesses': 1}, 'witnesses')):
             with self.subTest(kwargs=kwargs), self.assertRaisesRegex(ValueError, reason):
                 judge.check(document, base=FIXTURES, budget_work=BUDGET, **kwargs)
 
@@ -205,7 +207,7 @@ class FirstKWitnessTests(unittest.TestCase):
                 path.write_text(json.dumps(endpoint))
                 document[side]['sha256'] = sha(path.read_bytes())
             document['decoder']['program'] = expr(['const', 1])
-            first = judge.check(document, budget_work=BUDGET)
+            first = judge.check(document, budget_work=BUDGET, witness_mode='first')
             result = judge.check(document, budget_work=BUDGET, witness_mode='first-k', witnesses=FULL_DOMAIN_K)
             self.assertEqual(result['status'], first['status'])
             self.assertEqual(result['status'], 'Refuted')
@@ -223,7 +225,7 @@ class FirstKWitnessTests(unittest.TestCase):
             for mask in range(1 << input_count):
                 failed = tuple(i for i in range(input_count) if mask & (1 << i))
                 document = planted(tmp, failed=failed, inputs=input_count)
-                first = judge.check(document, budget_work=BUDGET)
+                first = judge.check(document, budget_work=BUDGET, witness_mode='first')
                 for k in (1, input_count):
                     many = judge.check(document, budget_work=BUDGET, witness_mode='first-k', witnesses=k)
                     self.assertEqual(many['status'], first['status'], (mask, k))
@@ -273,7 +275,7 @@ class FirstKWitnessTests(unittest.TestCase):
                     Path(tmp, 'target.json').write_text(json.dumps(target))
                     document['target']['sha256'] = sha(Path(tmp, 'target.json').read_bytes())
                     document['decoder']['program'] = expr(['const', 0])
-                first = judge.check(document, budget_work=BUDGET)
+                first = judge.check(document, budget_work=BUDGET, witness_mode='first')
                 many = judge.check(document, budget_work=BUDGET, witness_mode='first-k', witnesses=PLANTED_INPUTS)
                 random = judge.check(document, budget_work=BUDGET, witness_mode='random', witness_seed=-7)
                 self.assertEqual(first['status'], 'Refuted', obligation)
@@ -292,10 +294,10 @@ class FirstKWitnessTests(unittest.TestCase):
     def test_first_k_partial_counts_are_unknown_and_verdicts_are_preserved(self):
         with tempfile.TemporaryDirectory() as tmp:
             document = planted(tmp, failed=(0,), inputs=2)
-            full = judge.check(document, budget_work=BUDGET)
+            full = judge.check(document, budget_work=BUDGET, witness_mode='first')
             used = full['evidence_card']['evidence']['coverage']['work']
             for budget in range(used + 1):
-                first = judge.check(document, budget_work=budget)
+                first = judge.check(document, budget_work=budget, witness_mode='first')
                 many = judge.check(document, budget_work=budget, witness_mode='first-k', witnesses=1)
                 self.assertEqual(many['status'], first['status'], budget)
                 detail = many['evidence_card']['evidence']
@@ -341,7 +343,7 @@ class ReplayWitnessTests(unittest.TestCase):
                 evidence = deepcopy(result['evidence_card'])
                 self.assertEqual(judge.replay(document, evidence, budget_work=BUDGET, **options), result)
                 self.assertEqual(evidence, result['evidence_card'])
-                if not options:
+                if options == {'witness_mode': 'first'}:
                     self.assertNotIn('witness_policy', evidence['evidence'])
 
     def test_replay_refuses_mode_mismatch_by_name(self):

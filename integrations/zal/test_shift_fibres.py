@@ -195,11 +195,11 @@ class FibreBoundaryTests(unittest.TestCase):
     def test_no_fibre_is_classified_from_partial_membership_or_partial_rows(self):
         with tempfile.TemporaryDirectory() as tmp:
             document = generated(tmp, sets=({0}, {1}), encoding=(0, 1))
-            full = judge.check(document, budget_work=BUDGET)
+            full = judge.check(document, budget_work=BUDGET, witness_mode='first')
             used = detail(full)['coverage']['work']
             saw_complete_and_unknown = False
             for budget in range(used + 1):
-                first = judge.check(document, budget_work=budget)
+                first = judge.check(document, budget_work=budget, witness_mode='first')
                 result = judge.check(document, budget_work=budget, witness_mode='fibres')
                 self.assertEqual(result['status'], first['status'], budget)
                 self.assertEqual(result['checked_parts'], first['checked_parts'], budget)
@@ -329,7 +329,7 @@ class FibreBoundaryTests(unittest.TestCase):
                 evidence_path.write_bytes(raw['evidence.json'])
                 replay_code, replayed = capture_cli(path, schema, ('--witness-mode', 'fibres', '--replay', str(evidence_path)))
                 self.assertEqual((replay_code, replayed), (code, raw))
-                bad_code, bad = capture_cli(path, schema, ('--replay', str(evidence_path)))
+                bad_code, bad = capture_cli(path, schema, ('--witness-mode', 'first', '--replay', str(evidence_path)))
                 self.assertEqual(bad_code, 2)
                 self.assertIn('witness-mode mismatch', json.loads(bad['stderr'])['reason'])
                 evidence = json.loads(raw['evidence.json'])
@@ -347,7 +347,7 @@ class FibreBoundaryTests(unittest.TestCase):
             function = judge.candidates if schema.endswith('candidates/1') else judge.check_path
             with self.subTest(path=path):
                 try:
-                    first = function(path, budget_work=BUDGET)
+                    first = function(path, budget_work=BUDGET, witness_mode='first')
                 except (ValueError, OSError, KeyError, TypeError):
                     with self.assertRaises((ValueError, OSError, KeyError, TypeError)):
                         function(path, budget_work=BUDGET, witness_mode='fibres')
