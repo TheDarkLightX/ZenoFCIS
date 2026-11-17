@@ -122,13 +122,13 @@ class Differential:
                 return current(*args, **kwargs)
             # Since 2.8 a call that names no mode runs repair mode; only a call that names first is first mode.
             if (kwargs.get('witness_mode') != 'first' or kwargs.get('witness_seed') is not None
-                    or kwargs.get('witnesses') is not None):
+                    or kwargs.get('witnesses') is not None or kwargs.get('machine_row_allowance') is not None):
                 return current(*args, **kwargs)
             self.depth += 1
             try:
                 machine_check()
                 legacy_kwargs = deepcopy({k: v for k, v in kwargs.items()
-                                          if k not in {'witness_mode', 'witness_seed', 'witnesses'}})
+                                          if k not in {'witness_mode', 'witness_seed', 'witnesses', 'machine_row_allowance'}})
                 old = extra_outcome(original, *args, **deepcopy(legacy_kwargs))
                 fresh = outcome(current, *args, **kwargs)
                 need(encode(old) == encode(fresh), 'default bytes differ: ' + str(self.test) + ':' + name)

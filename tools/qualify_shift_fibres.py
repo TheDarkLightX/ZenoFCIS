@@ -134,13 +134,13 @@ class Differential:
         def wrapped(*args, **kwargs):
             # Since 2.8 a call that names no mode runs repair mode; only a call that names first is first mode.
             if self.depth or kwargs.get('witness_mode') != 'first' or any(
-                    kwargs.get(k) is not None for k in ('witness_seed', 'witnesses')):
+                    kwargs.get(k) is not None for k in ('witness_seed', 'witnesses', 'machine_row_allowance')):
                 return current(*args, **kwargs)
             self.depth += 1
             try:
                 check_machine()
                 old_kwargs = deepcopy({k: v for k, v in kwargs.items()
-                                       if k not in {'witness_mode', 'witness_seed', 'witnesses'}})
+                                       if k not in {'witness_mode', 'witness_seed', 'witnesses', 'machine_row_allowance'}})
                 old = extra_outcome(original, *args, **deepcopy(old_kwargs))
                 fresh = outcome(current, *args, **kwargs)
                 require(encode(old) == encode(fresh), 'default bytes differ: ' + str(self.test))
