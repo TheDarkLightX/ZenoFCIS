@@ -117,7 +117,9 @@ class DefaultModeTests(unittest.TestCase):
     def test_first_mode_by_name_versions_identity_and_keeps_its_golden(self):
         # The golden's bytes are compared by test_shift_witness.FirstCompatibilityTests; here its file and the
         # historical golden file stays pinned; only the source-bound checker identity is versioned.
-        self.assertEqual(sha(GOLDEN.read_bytes()), FIRST_GOLDEN_SHA256)
+        # The imported GOLDEN now binds the admissible-domain revision. This
+        # historical digest still guards the original file, retained verbatim.
+        self.assertEqual(sha((GOLDEN.parent/'shift-first-bytes.json').read_bytes()), FIRST_GOLDEN_SHA256)
         self.assertNotEqual(judge.identity(), FIRST_IDENTITY)
         self.assertEqual(judge.identity(witness_mode='first'), judge.identity())
         result = judge.check_path(FIXTURES / 'T1.json', budget_work=BUDGET, witness_mode='first')
