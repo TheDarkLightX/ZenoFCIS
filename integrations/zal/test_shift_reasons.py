@@ -673,7 +673,7 @@ class SemanticEvaluationTests(CertificateTests):
             for row in records(self.result):
                 self.validate(row)
 
-    def test_many_answers_do_not_repeat_an_x_only_decoder_for_every_z(self):
+    def test_producer_reuses_dependencies_but_admission_evaluates_each_option(self):
         from finite_evidence import sha
         import shift_reasons
         import finite_program
@@ -695,11 +695,16 @@ class SemanticEvaluationTests(CertificateTests):
         with patch.object(finite_program, 'evaluate', side_effect=observed):
             result = report(document)
         current_decodings = source_count  # the current target has one answer
-        self.assertGreaterEqual(len(calls), current_decodings + source_count)
+        emitted = records(result)
+        # This control has one target answer per current input, one producer
+        # evaluation per x, one K1 replay per point, and all options at the K3.
+        independent_decodings = (sum(r['kind'] == 'K1' for r in emitted)
+                                 + target_count * sum(r['kind'] == 'K3' for r in emitted))
+        self.assertEqual(len(calls), current_decodings + source_count + independent_decodings)
         calls.clear()
         with patch.object(finite_program, 'evaluate', side_effect=observed):
             self.checker.new_validator(budget_work=BUDGET).many(records(result))
-        self.assertGreaterEqual(len(calls), source_count)
+        self.assertEqual(len(calls), independent_decodings)
 
 
 class BatchOwnershipTests(CertificateTests):
