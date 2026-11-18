@@ -1,0 +1,10 @@
+{
+ "id": "joint-vacuous-development",
+ "reason": "QA fixture: C = 1, where the source predicate admits no decision.",
+ "schema": "zal/shift-family-values/1",
+ "values": [
+  {
+   "C": 1
+  }
+ ]
+}

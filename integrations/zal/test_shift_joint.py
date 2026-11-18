@@ -469,6 +469,22 @@ class BlockingTests(unittest.TestCase):
             self.assertEqual(result['status'], 'Unknown')
             self.assertIn('budget-could-bind', result['blocked'])
 
+    def test_a_binding_where_every_probe_is_vacuous_for_c2_blocks_the_folds(self):
+        # The source predicate admits no decision at C = 1 (stay/vacuous): every probe there is vacuous for C2.
+        with tempfile.TemporaryDirectory() as scratch:
+            code, result = search(STAY / 'vacuous' / 'request.json', Path(scratch) / 'out')
+            runs = sorted((Path(scratch) / 'out' / 'runs').iterdir())
+            self.assertEqual(len(runs), 2)
+            for run in runs:
+                packet = read_json(run / 'result.json')
+                self.assertIn('vacuous:C2', packet['development'][0]['unresolved_obligations'])
+                self.assertNotIn('vacuous:C2', packet['held_out'][0]['unresolved_obligations'])
+            self.assertEqual(result['status'], 'Unknown', result.get('answer'))
+            self.assertTrue(any(b.startswith('vacuous-at-binding') and '{"C":1}' in b for b in result['blocked']),
+                            result['blocked'])
+            self.assertIsNone(result['evaluation'])
+            self.assertEqual(result['replays'], [])
+
     def test_a_replay_whose_work_differs_from_the_prediction_blocks(self):
         def inflating(*args, **kwargs):
             result = shift_family.check_path(*args, **kwargs)

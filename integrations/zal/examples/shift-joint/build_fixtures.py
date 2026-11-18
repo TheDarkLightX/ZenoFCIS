@@ -249,6 +249,41 @@ def stay_padded():
             selection='all-survivors')
 
 
+def stay_vacuous():
+    """Every probe at C = 1 is vacuous for C2: the source accepting predicate admits a decision only at C = 2, so at
+    C = 1 every source answer set is empty (a lead review of D1, 2026-11-18). C1 then fails on every input there."""
+    folder = HERE / 'stay'
+    sub = folder / 'vacuous'
+    sub.mkdir(exist_ok=True)
+    keys = [0, 1]
+    encoder = copy_encoder(['c', 'p'])
+    encoder['expression'][1]['variables'][1]['c'] = ['if', ['gt', X('variables', 'c'), ['const', 2]], ['const', 2],
+                                                     X('variables', 'c')]
+    encoder_nodes = node_count(encoder['expression']) - node_count(X('variables', 'p')) + tree_nodes(keys)
+    skeleton = answer(['record', {'p': ['shared', 'd'], 'c': X('variables', 'c')}])
+    menu = {'d': [{'text': 'copy source p', 'expression': X('variables', 'p')}]}
+    largest = largest_decoder(skeleton, menu)
+    steps = max(encoder_nodes, largest)
+    base = base_card(sub, 'joint-stay-vacuous-base', '../stay.zal', '../target.zal', encoder, steps,
+                     'Loop-free expression trees: the larger of the encoder with its 2-key lookup tree (' +
+                     str(encoder_nodes) + ' nodes) and the decoder (' + str(largest) + ' nodes).')
+    card = json.loads((sub / 'base.json').read_text())
+    card['source']['accepting_output'] = {
+        'program': {'schema': 'zal/finite-expression/1', 'expression': ['eq', ['param', 'C'], ['const', 2]]},
+        'semantic_bound': {'steps': 3, 'reason': 'Three loop-free nodes: eq, the bound parameter and a constant.'}}
+    base = write(sub / 'base.json', card)
+    values(sub, 'development', 'QA fixture: C = 1, where the source predicate admits no decision.', [{'C': 1}])
+    values(sub, 'held-out', 'QA fixture: C = 2, where it admits every decision.', [{'C': 2}])
+    values(sub, 'replay-held-out', 'QA fixture: the held-out binding only.', [{'C': 2}])
+    alw = allowances(folder / 'stay.zal', folder / 'target.zal', None, {'C': 2}, encoder_nodes, largest, 5, True)
+    request(sub, ident='joint-stay-vacuous', base=base, axes=[{'from': 'p', 'to': 'p', 'image': [0, 1]}],
+            interface="g: D x Y' -> Y", skeleton=skeleton, menus=menu, cost={'C': 2}, alw=alw,
+            cards_needed=(2, '1 decoder x 2 uniform images = 2 probe cards.'),
+            fold=(1, 'One conditioned slice per decoder with one axis: 1.'),
+            replay=(4, 'Every design of the flat space at most: 2^2 tables x 1 decoder.'),
+            selection='all-survivors')
+
+
 def grid():
     folder = HERE / 'grid'
     keys_a, keys_b = [0, 1], [0, 1, 2]
@@ -432,6 +467,7 @@ def withdrawal():
 if __name__ == '__main__':
     stay()
     stay_padded()
+    stay_vacuous()
     grid()
     dual()
     dual_reduced()
