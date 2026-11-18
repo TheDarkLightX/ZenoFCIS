@@ -10,6 +10,7 @@ import hashlib
 import json
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -661,6 +662,84 @@ class ChooserVerbTests(unittest.TestCase):
         words = choice_surfaces.legend()["words"]
         self.assertIn("may choose any one", words)
         self.assertIn("chooses any one", words)
+
+
+# --------------------------------------------------------------------------------------------- the lowering gate
+class LoweringGateTests(unittest.TestCase):
+    """Lowering runs the source checks first: a policy is not meaning, so a statement whose check fails has no contract
+    (choice-lowering-unchecked, with the failed check's kind and witness); a passing source lowers as before."""
+
+    # The paper's round-5 review fixture (opus-28-paper-any-1 logs/r3checks/empty-caller.zal): at ask = bid = 0 the
+    # caller's site is enabled and no price below the ask exists.
+    EMPTY_CALLER = (text("auction_price.zal").replace("any[system]", "any[caller]")
+                    .replace("where ask <= price & price <= bid", "where price < ask")
+                    .replace("policy lowest for clear: least;\n", ""))
+    WITNESS = {"state": "open", "variables": {"paid": 0}, "event": "settle", "context": {"ask": 0, "bid": 0}}
+
+    def refusal(self, model, **options):
+        with self.assertRaises(choice.Refusal) as caught:
+            choice.lower(model, **options)
+        return caught.exception
+
+    def test_a_source_whose_check_fails_is_not_lowered(self):
+        model = choice.parse(self.EMPTY_CALLER)
+        report = choice.check(model)
+        self.assertEqual((report["status"], report["obligation"]), ("counterexample", "existence"))
+        self.assertEqual(report["obligations"]["existence"]["witness"], self.WITNESS)
+        refused = self.refusal(model)
+        self.assertEqual(getattr(refused, "code", None), "choice-lowering-unchecked", refused)
+        self.assertEqual({k: (refused.details or {}).get(k) for k in ("status", "obligation", "kind", "witness")},
+                         {"status": "counterexample", "obligation": "existence", "kind": "empty-active-choice",
+                          "witness": self.WITNESS})
+
+    def test_the_cli_refuses_and_names_the_failed_check(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "empty-caller.zal"
+            path.write_text(self.EMPTY_CALLER)
+            run = subprocess.run([sys.executable, "-B", str(HERE / "choice.py"), "lower", str(path)],
+                                 capture_output=True, text=True, cwd=HERE)
+        self.assertEqual(run.returncode, 2, run.stdout)
+        out = json.loads(run.stdout)
+        self.assertEqual((out["status"], out["code"]), ("refused", "choice-lowering-unchecked"))
+        self.assertEqual((out["details"]["obligation"], out["details"]["witness"]), ("existence", self.WITNESS))
+
+    def test_every_failed_check_refuses_lowering_by_its_kind(self):
+        # Robustness: hub_fresh fails on the statement although each fixed policy passes check --policy.
+        hub = self.refusal(load("hub_fresh.zal"), policy="go_left")
+        details = getattr(hub, "details", None) or {}
+        self.assertEqual((getattr(hub, "code", None), details.get("obligation"), details.get("law")),
+                         ("choice-lowering-unchecked", "robustness", "return_left"))
+        overlap = choice.parse(text("auction.zal").replace(
+            "rule no_cross: open + settle [bid < ask] -> reject no_crossing unchanged;",
+            "rule no_cross: open + settle [bid < ask] -> reject no_crossing unchanged;\n"
+            "rule no_cross_again: open + settle [bid < ask] -> reject no_crossing unchanged;"))
+        refused = self.refusal(overlap, policy="lowest")
+        details = getattr(refused, "details", None) or {}
+        self.assertEqual((getattr(refused, "code", None), details.get("obligation")), ("choice-lowering-unchecked", "determinacy"))
+
+    def test_a_passing_source_lowers_byte_identically(self):
+        baseline = json.loads((HERE / "test-data" / "choice-lowering-baseline.json").read_text())
+        caller = text("auction.zal").replace("any[system]", "any[caller]").replace("policy lowest for clear: first;\n", "")
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, expected in baseline["cases"].items():
+                source = caller if name.endswith("no policy") else text(name)
+                model = choice.parse(source)
+                with self.subTest(name=name):
+                    self.assertEqual(choice.check(model)["status"], "pass-with-scope")
+                    lowered = choice.lower(model, policy=expected["policy"])
+                    self.assertEqual({k: hashlib.sha256(v.encode()).hexdigest() for k, v in lowered["files"].items()},
+                                     expected["files"])
+                    self.assertEqual(hashlib.sha256(json.dumps(lowered["obligations"], sort_keys=True).encode()).hexdigest(),
+                                     expected["obligations"])
+                    self.assertEqual((lowered["statement_revision"], lowered["model"].revision),
+                                     (expected["statement_revision"], expected["lowered_revision"]))
+                    path = Path(tmp) / "source.zal"
+                    path.write_text(source)
+                    policy = ["--policy", expected["policy"]] if expected["policy"] else []
+                    run = subprocess.run([sys.executable, "-B", str(HERE / "choice.py"), "lower", str(path), *policy],
+                                         capture_output=True, cwd=HERE)
+                    self.assertEqual((run.returncode, hashlib.sha256(run.stdout).hexdigest()),
+                                     (expected["cli"]["exit"], expected["cli"]["stdout_sha256"]))
 
 
 if __name__ == "__main__":

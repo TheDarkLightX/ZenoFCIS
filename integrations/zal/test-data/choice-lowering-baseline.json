@@ -1,0 +1,126 @@
+{
+  "base_commit": "68c303a7",
+  "reason": "choice.lower before the lowering gate (choice-lowering-unchecked); a source whose checks pass must lower byte-identically",
+  "cases": {
+    "auction.zal": {
+      "policy": "lowest",
+      "files": {
+        "project.zeno": "5a652dcc03b37217032233d649f51fa6fe943625ba755a4b27aa201e4759e967",
+        "tests/decision-examples.txt": "5583fcf215fc6f122d4dc6cb4071efa121e5986ebcbadd94c507a520d1760e9e",
+        "tests/zal-authority-examples.txt": "81552c716f8d8ba5b9beea8444173d508924abb5785559314a72933a05094ccd",
+        "tests/zal_correspondence.rs": "203b5381e2ab99b9816a5714c70970fa38a1eccd35aac764b3f982ad325faa27",
+        "v2/policy.json": "829e66d54e21e313a2a9b0d0e3c49eb18abb4e9587ba40ebaa0eef42dfeab6fa",
+        "zal-choice-policy.json": "c3c96ceba92b4aa418df494641e78cff0a682abafe5db028ec7682176b8b91a7",
+        "zal-source-map.json": "6845f2ae84ae62a8ce7b80fdd5999ab7b7707b9d52b8189379ad889882195315"
+      },
+      "obligations": "f1bb3a23f373124fd17bc0283f02ae7da58fa6e229f7cb1b8bd59101933fc5ab",
+      "statement_revision": "05ef709c42fe0ab409f8659503d9a51bf5665b1ce99e8cd432df402e40cecb51",
+      "lowered_revision": "55bc9a61d57c87745cdac058520ae92e36e1e185d4f3e8fab42c25b813326d66",
+      "cli": {
+        "exit": 0,
+        "stdout_sha256": "80b286c4636ce78e7b28ce88fe18bdf9ff81692fc84a04e689d6d0544b64c7bf",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "auction_price.zal": {
+      "policy": "lowest",
+      "files": {
+        "project.zeno": "5a652dcc03b37217032233d649f51fa6fe943625ba755a4b27aa201e4759e967",
+        "tests/decision-examples.txt": "5583fcf215fc6f122d4dc6cb4071efa121e5986ebcbadd94c507a520d1760e9e",
+        "tests/zal-authority-examples.txt": "81552c716f8d8ba5b9beea8444173d508924abb5785559314a72933a05094ccd",
+        "tests/zal_correspondence.rs": "203b5381e2ab99b9816a5714c70970fa38a1eccd35aac764b3f982ad325faa27",
+        "v2/policy.json": "a1c854df4ae89bd1208e1f31c842b5f74b38599aba1c14e70fe41f96e6757a9a",
+        "zal-choice-policy.json": "1741769ff132dc8ef292a2a093352690e24cfe4d70e5364ed960e9a9ed0a2b36",
+        "zal-source-map.json": "443a16473e8639bc86c254836be8a57bdb471345599bcf9b9c408901a0671173"
+      },
+      "obligations": "f1bb3a23f373124fd17bc0283f02ae7da58fa6e229f7cb1b8bd59101933fc5ab",
+      "statement_revision": "451e2b5e09acfb70a7b4c1b6df0d946f2c9683628a33e080b1c9ee587f30bb67",
+      "lowered_revision": "f8dec1f839246478f3aa24e83bd75454c19529f26d45106d0360703aa108734c",
+      "cli": {
+        "exit": 0,
+        "stdout_sha256": "db4195007bc5091b2dd4d86303b220bf2326afab6d3ce82db29b54480b223a87",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "u3_cells.zal": {
+      "policy": "least_fill",
+      "files": {
+        "project.zeno": "e79ea0fb240581c856622a341be3dda0522a81ca64f84e233b2431db8d7ae816",
+        "tests/decision-examples.txt": "d168658a1648b1d470901c24450d802e878e594d7817ae15c5650022143a28e8",
+        "tests/zal-authority-examples.txt": "09fa0b26544eef0c32d3d09ec75dc363fe6d73ab085031b8d534165e025458ec",
+        "tests/zal_correspondence.rs": "749bb6b7e30787c6150e77c7a8f4a9e5cea2a10a6381c274ae307e065855d221",
+        "v2/policy.json": "5ae80907ba0cc8faebdb1355e00b272dfb5a0f4227633cf4584e6525c4f2990a",
+        "zal-choice-policy.json": "06c8990e8a273e7d3fe566e92e8445683ba0c0a6629afd203111aa6c74e703bc",
+        "zal-source-map.json": "b8d85cfeb9f2a0b9a41df44fd0ee4d402136a3f87904021c183da7b3853cc6ef"
+      },
+      "obligations": "c7b7bb9f47d123acae747da42f212c50b22107e0bc2b19418fa2869c6120d831",
+      "statement_revision": "6b9581faa140a83b4eaa93da30fafb53297707c7f766d20cc995b813b0c03836",
+      "lowered_revision": "f97993f2883ed9dc85837af37b985b3275f1790c026f03fab22995e76ffe7edc",
+      "cli": {
+        "exit": 0,
+        "stdout_sha256": "58745d066f69146a3b356dc33c7d08abe426d338ce4db1ecbdd8cab8ec4810de",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "u5_target.zal": {
+      "policy": "positive",
+      "files": {
+        "project.zeno": "cb530b90025cba94ca1ed3c82b30e3f482d7bb1a4baa60dfb529399e5e238d8c",
+        "tests/decision-examples.txt": "569e781cbbae0cd9c7089b9f7e8074e29c559806b301802c6497e1237e15008b",
+        "tests/zal-authority-examples.txt": "ca6ca68f57e14e8e0e2133d9fcbab90d9b6e57b4fc7c57672be364c8310d2f91",
+        "tests/zal_correspondence.rs": "77ecdc2b9a386c62004bc74ee405ce306a6e42307abb6075ea0235e7d7bf44a9",
+        "v2/policy.json": "ed4b85249c04d9ccd86375b54425c200b5e24ecf3932e39f4064f048bc6e5f6c",
+        "zal-choice-policy.json": "d0e5f0570bb14241eb72346c95207f4ed5715140445fa516a2b93662e6405dde",
+        "zal-source-map.json": "91ef462b13adda1cede94f5d3dc2b882be150433c304bf06403a9ab9230333dd"
+      },
+      "obligations": "5844e63ee267214deaf9555bcb91ecda59d570ef18beb3e7903adb324fa2c9a8",
+      "statement_revision": "163c7bd898232e9119449ee6f75e65a8f654c36ac06a618e1b110d389e4e8a72",
+      "lowered_revision": "d8c900dfbc2f7ba9e10d5ba569674ddca5f9c723051d036dc2f39da64303706d",
+      "cli": {
+        "exit": 0,
+        "stdout_sha256": "076d069dc1fe39df64b85715f0e95b230d69a651e49a9eb2e1e34f14b6ce86ba",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "hidden.zal": {
+      "policy": "constant",
+      "files": {
+        "project.zeno": "6226aa5983ecff0d020aca7fdbc1e04607b4e50c60c9ed9d1a185b64b88a7f0e",
+        "tests/decision-examples.txt": "db15962f0cc436750180f9d75a50be1cbf8f4bf1789db177f4e303d7fabf01ad",
+        "tests/zal-authority-examples.txt": "8aab0e95cec4ad9ed74c95594ea973c0897a2eefe8b5719b91b3ecf8114963bb",
+        "tests/zal_correspondence.rs": "8ef62bbb489169674b66ce83e7c56086e479fed27c48899a8e58402ae4047367",
+        "v2/policy.json": "d21e219c746bd82f5243c41fa15eef44e22ee7c7008d88ee925333c769b35ce8",
+        "zal-choice-policy.json": "7a026ed951994b97c217a008fe8d9c85d3ce37b311d31040c13c4fa08445be81",
+        "zal-source-map.json": "a2b428ea40139c26f2f336dcd9c699beb0ea3b016d8e3c988def96e25b4a61d5"
+      },
+      "obligations": "64ecf3ea4e8fd157874cc0de688e3af9693ff8dde22d585f5d806a088a369929",
+      "statement_revision": "840cacf077166e5bf61eecc5786e53586576ee3bf4c53cc101789080c9b884cf",
+      "lowered_revision": "5bcd9a50079a2aec32ecdc725c492039c0ee648d0e930a25350d59e1ca422a39",
+      "cli": {
+        "exit": 0,
+        "stdout_sha256": "ace147ce89d680689e26f09ee67b36e408aaf30961118d216c53ac1a7222d1cb",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "auction.zal with any[caller], no policy": {
+      "policy": null,
+      "files": {
+        "project.zeno": "5a652dcc03b37217032233d649f51fa6fe943625ba755a4b27aa201e4759e967",
+        "tests/decision-examples.txt": "5583fcf215fc6f122d4dc6cb4071efa121e5986ebcbadd94c507a520d1760e9e",
+        "tests/zal-authority-examples.txt": "81552c716f8d8ba5b9beea8444173d508924abb5785559314a72933a05094ccd",
+        "tests/zal_correspondence.rs": "203b5381e2ab99b9816a5714c70970fa38a1eccd35aac764b3f982ad325faa27",
+        "v2/policy.json": "829e66d54e21e313a2a9b0d0e3c49eb18abb4e9587ba40ebaa0eef42dfeab6fa",
+        "zal-choice-policy.json": "56e6fd74bd722e0a30cf71aaa7ffdb044f72bdf3cb58be0266a0e6b5e2aef17e",
+        "zal-source-map.json": "6845f2ae84ae62a8ce7b80fdd5999ab7b7707b9d52b8189379ad889882195315"
+      },
+      "obligations": "a84ee9af84942d581455f564ad7476437199c51848e726d9897cfbf2360e37ec",
+      "statement_revision": "b45aa95d6ed602642c7e2fcd8773d346a5ba308e4257a1e60c43c3f2c6ac63fd",
+      "lowered_revision": "55bc9a61d57c87745cdac058520ae92e36e1e185d4f3e8fab42c25b813326d66",
+      "cli": {
+        "exit": 0,
+        "stdout_sha256": "f9737cc902896d416f3b5ea7a93306ea82543d48b2dc43742b23513771e73a22",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    }
+  }
+}
