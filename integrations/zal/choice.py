@@ -590,8 +590,17 @@ def _with_rules(site):
     return site
 
 
+def _read_source(path):
+    """The text of a source file, or a refusal by name (choice-source-unreadable) carrying the path."""
+    try:
+        return Path(path).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        reason = error.strerror if isinstance(error, OSError) and error.strerror else type(error).__name__
+        _refuse("choice-source-unreadable", f"{path}: {reason}", path=str(path))
+
+
 def load(path):
-    text = Path(path).read_text()
+    text = _read_source(path)
     first = next((line.strip() for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")), "")
     model = parse(text, "english" if first == HEADER[True] else "symbolic")
     return model
@@ -1590,7 +1599,7 @@ def replay(model, record, table):
 # ------------------------------------------------------------------------------------------------------ CLI
 
 def _load_any(path):
-    text = Path(path).read_text()
+    text = _read_source(path)
     first = next((line.strip() for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")), "")
     if first in (HEADER[False], HEADER[True]):
         return load(path)

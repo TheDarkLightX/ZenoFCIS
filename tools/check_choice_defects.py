@@ -169,6 +169,12 @@ DEFECTS = (
      'before': '        name = chosen.get(site.id)\n',
      'after': '        name = None\n',
      'test': T + 'PerSitePolicyTests.test_each_site_keeps_its_one_declared_policy_or_takes_the_named_one'},
+    # Unreadable sources (lead, 2026-11-18): refused by name, never a traceback
+    {'id': 'missing-source-raises-a-traceback', 'file': CHOICE, 'check': 'source-unreadable',
+     'obligation': 'a missing or unreadable source is refused by name (choice-source-unreadable) with its path',
+     'before': '    except (OSError, UnicodeDecodeError) as error:\n',
+     'after': '    except UnicodeDecodeError as error:\n',
+     'test': T + 'SourceUnreadableTests.test_every_subcommand_refuses_a_missing_or_unreadable_file_by_name'},
 )
 
 

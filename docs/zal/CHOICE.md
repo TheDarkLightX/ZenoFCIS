@@ -52,7 +52,8 @@ the choice header, so old tools fail closed.
 ## The checks
 
 `python3 -B integrations/zal/choice.py check FILE [--policy NAME]` prints the report; exit 0 is pass-with-scope,
-1 a counterexample, 2 a refusal. Every report carries `obligations` (`zal/choice-obligations/1`).
+1 a counterexample, 2 a refusal. A missing or unreadable FILE is the refusal `choice-source-unreadable` with its path, on
+every subcommand (`check`, `diff`, `lower`). Every report carries `obligations` (`zal/choice-obligations/1`).
 
 | Check | Obligation | Witness |
 |---|---|---|
