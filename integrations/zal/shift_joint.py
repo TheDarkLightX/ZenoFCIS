@@ -474,6 +474,7 @@ def search_path(path, *, out, _judge=None):
     verdict, work, inputs, shared = {}, {}, {}, {theta: set() for theta in J}
     probe_work = {theta: [] for theta in J}
     clean = {theta: False for theta in J}
+    independent = set()
     problems, negatives = [], []
     judge_seconds = 0.0
     calls = 0
@@ -509,6 +510,11 @@ def search_path(path, *, out, _judge=None):
                     key = (theta, g['id'], case, chosen)
                     if cell is not None and cell['failures']:
                         verdict[key] = 'fail'
+                        if set(cell['failures']) <= set(S.DECODER_INDEPENDENT):
+                            # Refuted by an obligation the decoder cannot change (encoder, C2, nonvacuity): this
+                            # eliminates only this local assignment (decoder, image); another image of the same key
+                            # can still pass, so no case is dead across image choices (DESIGN.md).
+                            independent.add((theta, case))
                     elif complete and cell is not None and cell['failing_inputs'] == 0:
                         verdict[key] = 'pass'
                     else:
@@ -576,6 +582,9 @@ def search_path(path, *, out, _judge=None):
     observed = [sorted({k for theta in J for k in active[theta][i]}) for i in range(len(axes))]
     budget_check = None
     bound = {}
+    if not blocked and any((theta, g['id'], c, chosen) not in work for theta in J for g in decoders
+                           for chosen in images for c in labels):
+        blocked.append('cell-work-not-measured')
     if not blocked:
         for theta in J:
             s = next(iter(shared[theta]))
@@ -661,6 +670,7 @@ def search_path(path, *, out, _judge=None):
                                                       'the product over cells with inputs of the locally passing '
                                                       '(decoder, image) choices; a negative control, never a count '
                                                       'of designs',
+                      'decoder_independent_failing_cells': len(independent),
                       'smallest': None, 'pareto': []}
         if len(axes) == 1:
             evaluation['local'] = [{'decoder': g, 'decoder_choices': by_id[g]['choices'],
@@ -730,8 +740,7 @@ def search_path(path, *, out, _judge=None):
                         if canonical([g, tables]) not in seen:
                             if len(rest) >= listing:
                                 break
-                            rest.append({**design_entry(admitted, by_id[g], tables, size_of[g]),
-                                         'scope': 'survives the folds at J only; not replayed'})
+                            rest.append(design_entry(admitted, by_id[g], tables, size_of[g]))
                 not_replayed = rest
 
     agreeing = []
@@ -793,6 +802,9 @@ def search_path(path, *, out, _judge=None):
     values_text = shift_family.checked_scope(admitted['source'].parameters, [{'bindings': b} for b in
                                                                              admitted['judged']])
     values_text = values_text.replace('finite checked at ', '')
+    for design in not_replayed:
+        # Only an actually replayed card gets its expanded scope; a survivor that was not replayed keeps the folds'.
+        design['scope'] = 'survives the folds at ' + values_text + ' only; not replayed'
     scope = ('no positive claim; folds at ' + values_text + ' only' if status != 'Found' else
              'replayed designs (' + str(len(agreeing)) + ') ' + agreeing[0]['scope'] + '; designs not replayed '
              'survive the folds at ' + values_text + ' only; folds over this grammar at ' + values_text)
