@@ -29,6 +29,47 @@ class Refusal(ValueError):
         self.location = location
 
 
+# The two named decision obligations every finite-profile check reports before
+# lowering (plan row RW2, owner-approved 2026-11-18). Each is decided by the
+# check's own exhaustive enumeration of the declared finite domain: finite
+# checked on that domain, never a proof. Profiles 1 to 3 refuse a domain over
+# their caps at admission, before any obligation is computed, so a check
+# result carries `holds` or `refuted` and never `unknown`.
+DECISION_OBLIGATIONS = ("determinacy", "existence")
+OBLIGATIONS_SCHEMA = "zal/decision-obligations/1"
+OBLIGATIONS_SCOPE = "finite checked on the declared domain"
+DETERMINACY_MEANING = ("At most one rule is enabled, so the statement admits at most one decision; "
+                       "rule order gives no precedence.")
+EXISTENCE_MEANING = ("At least one decision: the one enabled rule's outcome within every declared range, "
+                     "or the explicit default when no rule is enabled.")
+P1_DOMAIN = "every declared state, event and context"
+
+
+def obligation_record(meaning, domain, inputs, refutation=None):
+    """One named obligation over `inputs` enumerated inputs: holds, or refuted at the first witness."""
+    record = {"status": "holds" if refutation is None else "refuted", "domain": domain, "inputs": inputs,
+              "meaning": meaning}
+    if refutation is not None:
+        record.update(refutation)
+    return record
+
+
+def obligations_record(determinacy, existence):
+    return {"schema": OBLIGATIONS_SCHEMA, "scope": OBLIGATIONS_SCOPE,
+            "determinacy": determinacy, "existence": existence}
+
+
+def competing(witness, decisions):
+    """A determinacy refutation: the witness input and each enabled rule's own decision there.
+
+    `distinct_outcomes` counts the different decisions the competing rules make, rule names set
+    aside; a rule whose update leaves its range (profiles 2 and 3) makes none and is not counted.
+    """
+    return {"witness": witness, "decisions": decisions,
+            "distinct_outcomes": len({canonical(item["outcome"]) for item in decisions
+                                      if item["outcome"]["class"] != "Trap"})}
+
+
 def source_lines(text):
     """Retain physical positions; a whole comment, including semicolons, is ignored."""
     return [(number, len(line) - len(line.lstrip()) + 1, line.strip())
@@ -258,7 +299,10 @@ class FiniteStateMachine:
             raise Refusal("Overlapping transitions; no precedence is implied")
         if not enabled:
             return {"class": "Reject", "state": state, "reason": self.default, "rule": "default"}
-        rule = enabled[0]
+        return self.rule_outcome(enabled[0], state)
+
+    def rule_outcome(self, rule, state):
+        """One rule's own declared outcome at a pre-state, as if it were the only rule enabled there."""
         return {"class": "Accept" if rule.target else "Reject", "state": rule.target or state,
                 "reason": rule.reason, "rule": rule.id}
 
@@ -539,18 +583,33 @@ def check(model: FiniteStateMachine, checker_identity="unbound") -> dict:
     checks = {"initial_nonempty": "pass-with-scope", "typing": "pass-with-scope",
               "determinism": "not-run", "coverage_with_explicit_default": "not-run",
               "reachable_invariants": "not-run", "raw_commit_invariants": "not-run"}
+    overlap, inputs = None, 0
     for state, event, context in model.inputs():
+        inputs += 1
         enabled = model.enabled(state, event, context)
         if len(enabled) > 1:
-            return {**metadata, "status": "counterexample", "revision": model.revision, "profile": PROFILE,
-                    "checker": checker_identity, "obligation": "determinism",
-                    "witness": witness(state, event, context), "rules": [r.id for r in enabled],
-                    "checks": {**checks, "determinism": "counterexample"}}
+            # The first overlap in canonical order is the witness; the scan still covers the whole domain.
+            if overlap is None:
+                overlap = (witness(state, event, context), enabled)
+            continue
         result = model.decide(state, event, context)
         row = {**witness(state, event, context), "outcome": result}
         rows.append(row)
         if result["rule"] == "default":
             defaults.append(row)
+    refutation = None if overlap is None else competing(overlap[0], [
+        {"rule": r.id, "outcome": {k: v for k, v in model.rule_outcome(r, overlap[0]["state"]).items() if k != "rule"}}
+        for r in overlap[1]])
+    # Every input decides: a rule's declared outcome cannot trap here, and the explicit
+    # default (a required declaration) decides every input that no rule enables.
+    metadata["obligations"] = obligations_record(
+        obligation_record(DETERMINACY_MEANING, P1_DOMAIN, inputs, refutation),
+        obligation_record(EXISTENCE_MEANING, P1_DOMAIN, inputs))
+    if overlap is not None:
+        return {**metadata, "status": "counterexample", "revision": model.revision, "profile": PROFILE,
+                "checker": checker_identity, "obligation": "determinism",
+                "witness": overlap[0], "rules": [r.id for r in overlap[1]],
+                "checks": {**checks, "determinism": "counterexample"}}
     checks.update(determinism="pass-with-scope", coverage_with_explicit_default="pass-with-scope")
     paths = {model.initial: []}
     todo = [model.initial]
@@ -595,7 +654,7 @@ def check(model: FiniteStateMachine, checker_identity="unbound") -> dict:
     return {"status": "unsupported" if model.obligations else "pass-with-scope",
             "revision": model.revision, "profile": PROFILE, "checker": checker_identity,
             "scope": "Finite atomic control-state safety; context ranges over fresh Boolean inputs on every step",
-            "checks": checks,
+            "checks": checks, "obligations": metadata["obligations"],
             "input_tuples": len(rows), "reachable_states": sorted(paths),
             "unreachable_rules": sorted({r.id for r in model.rules} - used),
             "invariant_count": len(model.invariants), "advisories": advisories,

@@ -16,6 +16,75 @@ route. A model with no context facts or integer inputs gets a context record
 with a single integer field whose only value is zero. It introduces no new
 observation or choice. Reference examples include that zero wire value.
 
+## Determinacy and existence
+
+Before any lowering, `run.py check` reports two named obligations in its
+result, under `obligations` (schema `zal/decision-obligations/1`):
+
+- **determinacy**: at most one rule is enabled at an input, so the statement
+  admits at most one decision there;
+- **existence**: at least one decision exists there, either the one enabled
+  rule's outcome within every declared range or the explicit default.
+
+Each obligation is `holds` or `refuted`, and it names the domain it covered
+and the number of inputs. A refuted determinacy gives the witness input and
+each enabled rule's own decision there. `distinct_outcomes` counts how many
+of those decisions differ when the rule name is set aside; a rule that would
+leave a declared range makes no decision and is not counted. A refuted
+existence gives the witness input, an empty `decisions` list, and each
+enabled rule with the range it would leave.
+
+`export`, `lower` and every route built on them (`qualify`, `refine-check`,
+workspace export, app bindings, table export) refuse such a statement by
+name, before they write a file. For example:
+
+```text
+Lowering refused: determinacy refuted at state running, count=1, event tick:
+rules tick_counter, tick_stop are all enabled; rule order gives no precedence
+```
+
+The command-line refusal JSON carries `obligation` and the full `obligations`
+record. Its source diagnostic code is `obligation-refuted`.
+
+**Background.** Henniger, Chong and Amin, *Djinnlang: Higher-Level
+Programming by Unambiguous Specification with an LLM in the Compiler*,
+arXiv 2609.23954 (2026-09-21), state the same pair for specifications, that a
+specification admits at most one and at least one output, and prove it in
+Dafny.
+
+**What is new here.** Before this change ZAL already refused both failures,
+under other names: rule overlap as a `determinism` counterexample, and a
+range trap as a `range` counterexample. Both are still reported. The new
+parts are these:
+
+- the two obligations have names;
+- the determinacy witness shows the competing decisions, not only the rule
+  names;
+- existence is a separate result, so a statement that fails both shows both;
+- a lowering refusal says which obligation failed and where. Before, every
+  refusal said "Lowering needs passing finite-profile checks".
+
+The check is still the enumeration it was; no second checker was added.
+
+**Scope.** Both obligations are finite checked on the declared domain, never
+proved. Determinacy covers every declared configuration, event and context,
+including configurations that break an invariant. That domain is wider than
+the admissible one, and it is the domain the existing determinism check
+used. In profiles 2 and 3, existence covers the admissible configurations,
+those that satisfy every invariant: these are the states a lowered contract
+can hold. In profile 1, existence holds by construction, because the default
+is a required declaration and a profile 1 outcome cannot trap.
+
+Three limits apply:
+
+- Two rules that give the same decision still refute determinacy: rule order
+  gives no precedence, and a ZAL outcome names its rule. `distinct_outcomes`
+  of 1 shows that case.
+- `unknown` is not produced. Profiles 1 to 3 refuse a domain over their caps
+  at admission, before an obligation is computed.
+- ZAL has no construct that declares an input free to have several
+  decisions, so no statement is exempt.
+
 ## Safety properties
 
 Profile 2 lowers `always(P)` and `never(P)` when P is a step formula. Never

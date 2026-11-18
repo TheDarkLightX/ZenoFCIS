@@ -15,7 +15,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from behavior import Formula, Model, Refusal, check
+from behavior import DECISION_OBLIGATIONS, Formula, Model, Refusal, check
 import behavior2
 from workflow import checker_identity
 from finite_resources import LEGACY, component_allowance, SCHEMA_ID_STOP
@@ -63,11 +63,50 @@ def correspondence_test(table, initial):
             .replace("@REFERENCE@", json.dumps("\n".join(table) + "\n")))
 
 
+def _input_text(witness):
+    parts = [f"state {witness['state']}"]
+    parts += [f"{name}={json.dumps(value)}" for name, value in sorted(witness.get("variables", {}).items())]
+    parts.append(f"event {witness['event']}")
+    parts += [f"{name}={json.dumps(value)}" for name, value in sorted(witness["context"].items())]
+    return ", ".join(parts)
+
+
+class ObligationRefusal(Refusal):
+    """Lowering refused because a named decision obligation does not hold (plan row RW2)."""
+
+    def __init__(self, obligation, obligations):
+        self.obligation, self.obligations = obligation, obligations
+        record = obligations.get(obligation) if isinstance(obligations, dict) else None
+        status = record.get("status") if isinstance(record, dict) else "unreported"
+        if status != "refuted":
+            message = f"Lowering refused: {obligation} {status}; no finite result covers the declared domain"
+        elif obligation == "determinacy":
+            rules = ", ".join(item["rule"] for item in record["decisions"])
+            message = (f"Lowering refused: determinacy refuted at {_input_text(record['witness'])}: "
+                       f"rules {rules} are all enabled; rule order gives no precedence")
+        else:
+            traps = "; ".join(f"rule {item['rule']} would set {item['outcome']['variable']} to "
+                              f"{item['outcome']['value']}, outside {item['outcome']['range'][0]}..="
+                              f"{item['outcome']['range'][1]}" for item in record["rules"])
+            message = f"Lowering refused: existence refuted at {_input_text(record['witness'])}: no decision; {traps}"
+        super().__init__(message)
+
+
+def require_decision_obligations(report):
+    """Refuse by name a statement whose determinacy or existence does not hold on its declared domain."""
+    obligations = report.get("obligations")
+    for name in DECISION_OBLIGATIONS:
+        record = obligations.get(name) if isinstance(obligations, dict) else None
+        if not isinstance(record, dict) or record.get("status") != "holds":
+            raise ObligationRefusal(name, obligations)
+
+
 def lower(model: Model, *, component_steps=LEGACY.component_steps) -> dict[str, str]:
     component_allowance(component_steps)
     if isinstance(model, behavior2.Machine):
         return lower_machine(model, component_steps=component_steps)
     report = check(model, checker_identity())
+    require_decision_obligations(report)
     if report["status"] != "pass-with-scope":
         raise Refusal("Lowering needs passing finite-profile checks and no unresolved obligations")
     if len(model.states) < 2:
@@ -288,6 +327,7 @@ def lower_machine(model: behavior2.Machine, *, _bindings=None, component_steps=L
     for kind, _ in model.obligations:
         raise Refusal(f"unsupported lowering: unresolved {kind}")
     report = behavior2.check(model, checker_identity())
+    require_decision_obligations(report)
     if report["status"] != "pass-with-scope":
         raise Refusal("Lowering needs passing finite-profile checks and no unresolved obligations")
     if len(model.states) < 2:

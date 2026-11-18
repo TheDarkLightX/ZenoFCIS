@@ -15,7 +15,7 @@ if __name__ == "__main__" and sys.argv[1:2] == ["word-kernel"]:
 import behavior
 from behavior import MAX_SOURCE
 import behavior2
-from factory import lower, qualify, write_new
+from factory import ObligationRefusal, lower, qualify, write_new
 import json_numbers
 from workflow import checker_identity
 
@@ -302,8 +302,11 @@ def main(argv=None):
         return verdict_exit(result)
     except (ValueError, OSError) as error:
         from diagnostics import describe
-        print(json.dumps({"status": "refused", "diagnostic": str(error),
-                          "source_diagnostic": describe(error, source, options.source), "authority": "none"}), file=sys.stderr)
+        refusal = {"status": "refused", "diagnostic": str(error),
+                   "source_diagnostic": describe(error, source, options.source)}
+        if isinstance(error, ObligationRefusal):
+            refusal.update(obligation=error.obligation, obligations=error.obligations)
+        print(json.dumps({**refusal, "authority": "none"}), file=sys.stderr)
         return 2
 
 

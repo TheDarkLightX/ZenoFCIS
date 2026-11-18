@@ -11,6 +11,9 @@ def describe(error, source, path):
     """
     reason = " ".join(str(error).splitlines())
     cases = [
+        ("obligation-refuted", r"^Lowering refused: (?:determinacy|existence) ",
+         "Make the statement decide each admissible input exactly once: make overlapping guards disjoint "
+         "(determinacy), or keep the enabled rule's updates within their declared ranges (existence)."),
         ("identifier-too-long", "exceeds 32 characters", "Shorten the identifier to at most 32 ASCII characters and update its references."),
         ("missing-terminator", "missing statement terminator", "End the declaration with a semicolon (symbolic) or period (English); put comments on separate lines."),
         ("duplicate-declaration", r"Statement \d+: duplicate", "Keep exactly one declaration of this kind."),

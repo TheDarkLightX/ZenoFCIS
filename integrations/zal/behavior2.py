@@ -16,6 +16,8 @@ import re
 from types import MappingProxyType
 
 from behavior import Model, FUTURE, NAME, Refusal, at_source, canonical, grammar_refusal, source_lines
+from behavior import (DETERMINACY_MEANING, EXISTENCE_MEANING, competing, obligation_record,
+                      obligations_record)
 from diagnostics import describe as source_diagnostic
 from finite_resources import LEGACY, LEGACY_PARSER, ParserPolicy
 
@@ -850,11 +852,19 @@ class FiniteStateMachine:
         enabled = [r for r in self._index.get((state, event), ()) if holds(r.guard, step)]
         if len(enabled) > 1:
             return ("overlap", enabled)
-        if not enabled or enabled[0].target is None:
+        return self._settle(step, enabled[0] if enabled else None, state, values)
+
+    def rule_outcome(self, rule, state, values, event, context):
+        """One rule's own outcome at a valid input, as if it were the only rule enabled there."""
+        return self._settle(_Step(state, values, event, context), rule, state, values)
+
+    def _settle(self, step, rule, state, values):
+        """('trap', rule, variable, value) | ('step', step): the outcome of one rule, or the default for None."""
+        if rule is None or rule.target is None:
             step.accepted, step.post_state, step.post_values = False, state, values
-            step.rule, step.reason = (enabled[0].id, enabled[0].reason) if enabled else ("default", self.default)
+            step.rule, step.reason = (rule.id, rule.reason) if rule is not None else ("default", self.default)
             return ("step", step)
-        rule, post = enabled[0], dict(values)
+        post = dict(values)
         for update in rule.updates:
             operand = value_of(update.term, step)
             before = values[update.variable]
@@ -2145,7 +2155,31 @@ def check(model: FiniteStateMachine, checker_identity="unbound", *, no_symmetry=
     return _check(model, checker_identity)
 
 
+P2_DETERMINACY_DOMAIN = "every declared configuration, event and context"
+P2_EXISTENCE_DOMAIN = "every admissible configuration (each invariant holds), event and context"
+
+
+def _rule_decision(model, rule, state, values, event, context):
+    """One enabled rule's own decision at an input, or the trap that leaves it with none."""
+    result = model.rule_outcome(rule, state, dict(values), event, dict(context))
+    if result[0] == "trap":
+        _, _, variable, value = result
+        return {"rule": rule.id, "outcome": {"class": "Trap", "variable": variable, "value": value,
+                                             "range": list(model._ranges[variable])}}
+    outcome = _outcome_data(result[1])
+    del outcome["rule"]
+    return {"rule": rule.id, "outcome": outcome}
+
+
 def _check(model, checker_identity, graph=None):
+    """The profile 2 and 3 check; every result carries the named decision obligations (plan row RW2)."""
+    found = {}
+    result = _check_finite(model, checker_identity, graph, found)
+    result["obligations"] = found["obligations"]
+    return result
+
+
+def _check_finite(model, checker_identity, graph, found):
     checks = {"initial_nonempty": "pass-with-scope", "typing": "pass-with-scope", "determinism": "not-run",
               "update_ranges": "not-run", "coverage_with_explicit_default": "not-run",
               "reachable_invariants": "not-run", "invariant_preservation": "not-run",
@@ -2154,23 +2188,59 @@ def _check(model, checker_identity, graph=None):
         checks["game_properties"] = "not-run"
     graph = graph if graph is not None else _Graph(model)
     steps, traps, defaults = [[] for _ in graph.configs], {}, []
+    # Admissible configurations satisfy every invariant: the states a lowered contract can hold.
+    admitted = [configuration_invariant_failure(model, graph.configs[ci][0], graph.value_dicts[ci]) is None
+                for ci in range(len(graph.configs))]
+    overlap = empty = None
+    inputs = admitted_inputs = 0
     for ci, event, context, result in graph.raw():
+        inputs += 1
+        admitted_inputs += admitted[ci]
         if result[0] == "overlap":
-            state, values = graph.configs[ci][0], graph.value_dicts[ci]
-            return counterexample(model, checker_identity, "determinism", {**checks, "determinism": "counterexample"},
-                                  witness={"state": state, "variables": dict(values), "event": event, "context": context},
-                                  rules=[r.id for r in result[1]])
+            # The first overlap in canonical order is the witness; the scan still covers the whole domain.
+            if overlap is None:
+                overlap = (ci, event, context, result[1])
+            if (empty is None and admitted[ci] and all(
+                    model.rule_outcome(r, graph.configs[ci][0], dict(graph.value_dicts[ci]), event, dict(context))[0]
+                    == "trap" for r in result[1])):
+                empty = (ci, event, context, result[1])
+            continue
         if result[0] == "trap":
+            if empty is None and admitted[ci]:
+                empty = (ci, event, context, [result[1]])
             traps.setdefault(ci, (event, context, result))
             continue
         steps[ci].append(result[1])
         if result[1].rule == "default":
             defaults.append(result[1])
+
+    def refutation(item):
+        ci, event, context, rules = item
+        state, values = graph.configs[ci][0], graph.value_dicts[ci]
+        witness = {"state": state, "variables": dict(values), "event": event, "context": dict(context)}
+        return witness, [_rule_decision(model, r, state, values, event, context) for r in rules]
+
+    if overlap is None:
+        determinacy = obligation_record(DETERMINACY_MEANING, P2_DETERMINACY_DOMAIN, inputs)
+    else:
+        determinacy = obligation_record(DETERMINACY_MEANING, P2_DETERMINACY_DOMAIN, inputs,
+                                        competing(*refutation(overlap)))
+    if empty is None:
+        existence = obligation_record(EXISTENCE_MEANING, P2_EXISTENCE_DOMAIN, admitted_inputs)
+    else:
+        witness, trapped = refutation(empty)
+        existence = obligation_record(EXISTENCE_MEANING, P2_EXISTENCE_DOMAIN, admitted_inputs,
+                                      {"witness": witness, "decisions": [], "rules": trapped})
+    found["obligations"] = obligations_record(determinacy, existence)
+    if overlap is not None:
+        ci, event, context, rules = overlap
+        state, values = graph.configs[ci][0], graph.value_dicts[ci]
+        return counterexample(model, checker_identity, "determinism", {**checks, "determinism": "counterexample"},
+                              witness={"state": state, "variables": dict(values), "event": event, "context": context},
+                              rules=[r.id for r in rules])
     checks["determinism"] = "pass-with-scope"
     graph.explore(steps)
-    # Admissible configurations satisfy every invariant: the states a lowered contract can hold.
-    admissible = [ci for ci in range(len(graph.configs))
-                  if configuration_invariant_failure(model, graph.configs[ci][0], graph.value_dicts[ci]) is None]
+    admissible = [ci for ci, ok in enumerate(admitted) if ok]
     def range_counterexample(ci):
         event, context, (_, rule, variable, value) = traps[ci]
         low, high = model._ranges[variable]

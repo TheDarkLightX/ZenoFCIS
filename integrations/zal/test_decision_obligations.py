@@ -89,6 +89,11 @@ P2_BOTH = P2_TRAP_ADMISSIBLE.replace(
     "rule tick_counter: running + tick [count < 2] -> accept running, count += 1;\n"
     "rule tick_stop: running + tick [count >= 1] -> accept idle;").replace("trap_probe", "both_probe")
 
+# The only trap is an overlap at idle, count 2, tick where both enabled rules leave the range:
+# the statement admits no decision there, so both obligations are refuted at one input.
+P2_OVERLAP_ALL_TRAP = (P2_TRAP_ADMISSIBLE.replace("trap_probe", "overlap_trap_probe")
+                       + "rule idle_jump: idle + tick [count >= 2] -> accept running, count += 1;\n")
+
 
 def p1(source):
     return behavior.parse(source)
@@ -110,7 +115,7 @@ def replay_enabled(model, witness):
 class DeterminacyTests(unittest.TestCase):
     def test_profile1_overlap_is_refuted_with_competing_decisions(self):
         report = behavior.check(p1(P1_OVERLAP))
-        self.assertEqual((report["status"], report["obligation"]), ("counterexample", "determinism"))
+        self.assertEqual((report["status"], report.get("obligation")), ("counterexample", "determinism"))
         record = report["obligations"]["determinacy"]
         self.assertEqual(record["status"], "refuted")
         self.assertEqual(record["witness"], {"state": "pending", "event": "approve", "context": {"authorized": True}})
@@ -129,7 +134,7 @@ class DeterminacyTests(unittest.TestCase):
 
     def test_profile2_overlap_is_refuted_with_competing_decisions(self):
         report = behavior2.check(p2(P2_OVERLAP))
-        self.assertEqual((report["status"], report["obligation"]), ("counterexample", "determinism"))
+        self.assertEqual((report["status"], report.get("obligation")), ("counterexample", "determinism"))
         record = report["obligations"]["determinacy"]
         self.assertEqual(record["status"], "refuted")
         self.assertEqual(record["witness"], {"state": "running", "variables": {"count": 1}, "event": "tick", "context": {}})
@@ -170,7 +175,7 @@ class DeterminacyTests(unittest.TestCase):
 class ExistenceTests(unittest.TestCase):
     def test_admissible_unreachable_trap_refutes_existence(self):
         report = behavior2.check(p2(P2_TRAP_ADMISSIBLE))
-        self.assertEqual((report["status"], report["obligation"]), ("counterexample", "range"))
+        self.assertEqual((report["status"], report.get("obligation")), ("counterexample", "range"))
         self.assertEqual(report["obligations"]["determinacy"]["status"], "holds")
         record = report["obligations"]["existence"]
         self.assertEqual(record["status"], "refuted")
@@ -202,6 +207,18 @@ class ExistenceTests(unittest.TestCase):
         self.assertEqual(obligations["existence"]["status"], "refuted")
         self.assertEqual(obligations["existence"]["witness"]["state"], "idle")
 
+    def test_overlap_where_every_enabled_rule_traps_refutes_existence(self):
+        obligations = behavior2.check(p2(P2_OVERLAP_ALL_TRAP))["obligations"]
+        trap = {"class": "Trap", "variable": "count", "value": 3, "range": [0, 2]}
+        witness = {"state": "idle", "variables": {"count": 2}, "event": "tick", "context": {}}
+        self.assertEqual(obligations["existence"]["status"], "refuted")
+        self.assertEqual(obligations["existence"]["witness"], witness)
+        self.assertEqual(obligations["existence"]["rules"], [{"rule": "idle_jump", "outcome": trap},
+                                                             {"rule": "idle_tick", "outcome": trap}])
+        self.assertEqual(obligations["determinacy"]["witness"], witness)
+        # Neither competing rule decides, so no decision outcome is counted.
+        self.assertEqual(obligations["determinacy"]["distinct_outcomes"], 0)
+
     def test_profile1_existence_holds_by_the_explicit_default(self):
         record = behavior.check(p1(P1_OVERLAP))["obligations"]["existence"]
         self.assertEqual(record["status"], "holds")
@@ -226,13 +243,14 @@ class LoweringRefusalTests(unittest.TestCase):
                                         (P2_TRAP_ADMISSIBLE, "existence", "idle_tick")]:
                 with self.subTest(command=command, obligation=name, rules=rules):
                     refusal = self.refused(command, source)
-                    self.assertEqual(refusal["status"], "refused")
-                    self.assertEqual(refusal["obligation"], name)
-                    self.assertTrue(refusal["diagnostic"].startswith(f"Lowering refused: {name} refuted at "),
-                                    refusal["diagnostic"])
-                    self.assertIn(rules, refusal["diagnostic"])
-                    self.assertEqual(refusal["obligations"][name]["status"], "refuted")
-                    self.assertEqual(refusal["source_diagnostic"]["code"], "obligation-refuted")
+                    # .get keeps a missing field an assertion failure, never an error.
+                    self.assertEqual(refusal.get("status"), "refused")
+                    self.assertEqual(refusal.get("obligation"), name)
+                    self.assertTrue(refusal.get("diagnostic", "").startswith(f"Lowering refused: {name} refuted at "),
+                                    refusal.get("diagnostic"))
+                    self.assertIn(rules, refusal.get("diagnostic", ""))
+                    self.assertEqual(refusal.get("obligations", {}).get(name, {}).get("status"), "refuted")
+                    self.assertEqual(refusal.get("source_diagnostic", {}).get("code"), "obligation-refuted")
 
     def test_every_lowering_route_names_the_obligation(self):
         model = p1(P1_OVERLAP)
@@ -240,16 +258,17 @@ class LoweringRefusalTests(unittest.TestCase):
         for route in [lambda: factory.lower(model), lambda: factory.lower(p2(P2_TRAP_ADMISSIBLE)),
                       lambda: factory.refine_check(model, HERE, missing),
                       lambda: factory.qualify(model, HERE, missing)]:
-            with self.assertRaises(factory.ObligationRefusal) as caught:
+            with self.assertRaises(behavior.Refusal) as caught:
                 route()
-            self.assertIn(caught.exception.obligation, {"determinacy", "existence"})
+            self.assertIsInstance(caught.exception, factory.ObligationRefusal)
+            self.assertIn(getattr(caught.exception, "obligation", None), {"determinacy", "existence"})
             self.assertRegex(str(caught.exception), r"^Lowering refused: (determinacy|existence) refuted at ")
 
     def test_refusal_witness_is_the_check_witness(self):
         model = p2(P2_OVERLAP)
-        with self.assertRaises(factory.ObligationRefusal) as caught:
+        with self.assertRaises(behavior.Refusal) as caught:
             factory.lower(model)
-        self.assertEqual(caught.exception.obligations, behavior2.check(model)["obligations"])
+        self.assertEqual(getattr(caught.exception, "obligations", None), behavior2.check(model)["obligations"])
 
     def test_passing_model_still_lowers(self):
         files = factory.lower(p1((HERE / "examples/order.zal").read_text()))
