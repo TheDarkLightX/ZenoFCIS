@@ -1,5 +1,5 @@
 zal 3 choice;
-finite state machine vaults;
+finite state machine allocation;
 states open;
 events deposit;
 context none;

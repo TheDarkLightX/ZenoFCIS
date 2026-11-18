@@ -258,7 +258,7 @@ class RobustnessTests(unittest.TestCase):
         self.assertEqual(report["obligations"]["robustness"]["law"], "visit_both")
 
     def test_pay_the_ask_fails_on_the_free_auction_and_passes_the_forced_twin(self):
-        law = "require pays_the_ask: (state' == cleared) => paid' == ask;\n"
+        law = "require pays_the_ask: (state == open & state' == cleared) => paid' == ask;\n"
         free = choice.check(choice.parse(text("auction.zal") + law))
         record = free["obligations"]["robustness"]
         self.assertEqual(record["status"], "refuted")
