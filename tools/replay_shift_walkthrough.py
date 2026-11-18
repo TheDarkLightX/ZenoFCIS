@@ -204,17 +204,25 @@ def census(packet, out):
     expected = read(root / 'native81-rows.json')
     require(len(controls) == expected['tables'], 'native census card count differs')
     definitions = read(request)
-    passed = {b['C']: 0 for b in expected['J']}
+    axis = fresh['axes'][0]['from']
+    fold_counts = fresh['evaluation']['syntactic_count_by_binding']
+    active_positions = {row['bindings']['C']: [expected['keys'].index(key) for key in row['active_keys'][axis]]
+                        for row in fold_counts}
+    flat_passed = {str(b['C']): 0 for b in expected['J']}
+    projected = {b['C']: set() for b in expected['J']}
     for card, recorded in zip(controls, expected['rows']):
         proposal = relocate_card(card, out, packet, family)
         result = check_family(out, card.stem, proposal, root/'development.json', root/'held-out.json',
                               definitions['budget_work']['value'], definitions['machine_row_allowance']['value'],
                               recorded['refuted_values'])
         for instance in result['development'] + result['held_out']:
-            passed[instance['bindings']['C']] += instance['verdict'] == 'Found'
-    require([{'bindings': {'C': c}, 'count': n} for c, n in passed.items()] ==
-            [{'bindings': r['bindings'], 'count': r['count']} for r in fresh['evaluation']['syntactic_count_by_binding']],
-            'native census per-binding counts differ from the fold')
+            if instance['verdict'] == 'Found':
+                c = instance['bindings']['C']
+                flat_passed[str(c)] += 1
+                projected[c].add(tuple(recorded['table'][i] for i in active_positions[c]))
+    require(flat_passed == expected['not_refuted_at'], 'native census raw per-binding counts differ from the archive')
+    require(all(len(projected[row['bindings']['C']]) == row['count'] for row in fold_counts),
+            'native census projected per-binding counts differ from the fold')
 
 
 def shipped(out):
