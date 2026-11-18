@@ -142,5 +142,10 @@ has a test in `integrations/zal/test_ladder_cnl_repairs.py` and a planted defect
    `MAX_NODES`, `MAX_DEPTH` and `EARLEY_MAX_ITEMS`; `ladder.limits(...)` lets a caller set its own values behind a
    fail-closed check; a stop is `UNKNOWN` and names its limit and value. Measurements: [LIMITS.md](LIMITS.md).
 
-These are finite checked on the stated fixtures and enumerations only; see LIMITS.md for the enumeration sizes.
+Finite checked up to the stated sizes only. On a two-domain context with a noun predicate, a plain predicate and a
+zero-argument state function, every closed tree up to 5 nodes (10,140 trees) renders on all seven rungs and parses
+back to its own normal form (70,980 round trips). Up to 4 nodes, 2,468 of 7,280 round trips failed before the repair
+(2,420 ambiguous, 48 without an inverse). The minimal drifting trees have 6 and 7 nodes; the four idioms are pinned
+by tests. Every shipped statement keeps its rendering on every rung. In the existing exhaustive and random
+enumerations, only question texts that contain `exists1` change (3,320 texts, repair 5).
 
