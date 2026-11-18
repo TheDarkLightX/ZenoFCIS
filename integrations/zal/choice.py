@@ -328,19 +328,19 @@ def _patterns(english):
         "decision": rf"decision ({NAME}) in ({NAME}): (.+);",
         "policy": rf"policy ({NAME}) for ({NAME}): (?:({NAME})|value (.+));",
         "secret": rf"secret ({NAME}): hides ({NAME});",
-        "initially": rf"initially (any\b.*?) ({NAME}) in ({INTEGER})\.\.=({INTEGER}) where (.+);",
+        "initially": rf"initially ({re.escape(TYPED_KEYWORD)}\b.*?) ({NAME}) in ({INTEGER})\.\.=({INTEGER}) where (.+);",
         "site": rf"rule ({NAME}): ({NAME}) \+ ({NAME}) \[(.+?)\] -> ({TYPED_KEYWORD}\b.*);",
     }
 
 
 def _chooser_slot(text):
     """The bracket after `any`: exactly one chooser; lifetime comes from the position, never from a slot."""
-    match = re.fullmatch(r"any(\s*\[(.*?)\])?\s*(.*)", text)
+    match = re.fullmatch(rf"{re.escape(TYPED_KEYWORD)}(\s*\[(.*?)\])?\s*(.*)", text)
     if not match or match[1] is None:
-        _refuse("choice-bare-any", "a choice needs its chooser in brackets: any[system], any[caller] or any[PLAYER]")
+        _refuse("choice-bare-any", f"a choice needs its chooser in brackets: {TYPED_KEYWORD}[system], {TYPED_KEYWORD}[caller] or {TYPED_KEYWORD}[PLAYER]")
     slots = [item.strip() for item in match[2].split(",")] if match[2].strip() else []
     if not slots or not slots[0]:
-        _refuse("choice-missing-chooser", "name who chooses: any[system], any[caller] or any[PLAYER]")
+        _refuse("choice-missing-chooser", f"name who chooses: {TYPED_KEYWORD}[system], {TYPED_KEYWORD}[caller] or {TYPED_KEYWORD}[PLAYER]")
     if len(slots) > 1:
         if "fixed" in slots[1:]:
             _refuse("choice-per-input-fixed", "a choice fixed per input (same request, same answer) has no check "
@@ -442,7 +442,7 @@ def _elaborate(base, found, english):
         else:
             chooser, rest = _chooser_slot(groups[0])
             if rest:
-                _refuse("choice-bare-any", "initially any[CHOOSER] NAME in LOW..=HIGH where PREDICATE")
+                _refuse("choice-bare-any", f"initially {TYPED_KEYWORD}[CHOOSER] NAME in LOW..=HIGH where PREDICATE")
             name, low, high, where_text = groups[1:]
         if chooser not in choosers or chooser == "caller":
             _refuse("choice-unknown-chooser", f"initially any needs the system or a declared player, not {chooser}")
@@ -555,8 +555,8 @@ def _site(rid, source, event, guard, chooser, rest, english, base, by_member, by
         where = behavior2.parse_formula(where_text, declarations, "step", english)
         return _with_rules(Site(rid, source, event, guard, chooser, "catalog", binder, where, catalog.entries,
                                 catalog.name, None, None, None, mixed, False, FRESH, catalog.member))
-    _refuse("choice-form", f"site {rid}: any[CHOOSER] NAME in CATALOG where PREDICATE, or "
-            "any[CHOOSER] NAME in LOW..=HIGH where PREDICATE: OUTCOME")
+    _refuse("choice-form", f"site {rid}: {TYPED_KEYWORD}[CHOOSER] NAME in CATALOG where PREDICATE, or "
+            f"{TYPED_KEYWORD}[CHOOSER] NAME in LOW..=HIGH where PREDICATE: OUTCOME")
 
 
 def _with_rules(site):

@@ -534,6 +534,30 @@ class SurfaceControlTests(unittest.TestCase):
         with self.assertRaises(choice.ChoiceRefusal):
             choice_surfaces.parse_surface(load("auction.zal"), "english", old.replace("chooses", "may choose"), **B12)
 
+    def test_finite_and_unbounded_spellings_are_one_constant_each(self):
+        self.assertEqual((choice.CHOICE_GLYPH, choice.TYPED_KEYWORD), ("⋔", "any"))
+        self.assertEqual((choice.UNBOUNDED_GLYPH, choice.UNBOUNDED_KEYWORD), ("⊛", "any_unbounded"))
+        for source in (text("auction.zal").replace("any[system]", "any_unbounded[system]"),
+                       text("hub_initially.zal").replace("initially any[system]", "initially any_unbounded[system]"),
+                       text("auction.zal").replace("where ask", "where ⊛ ask")):
+            with self.assertRaises(choice.ChoiceRefusal) as caught:
+                choice.parse(source)
+            self.assertEqual(caught.exception.code, "choice-unbounded")
+            self.assertIn("unbounded choice needs a proof route", str(caught.exception))
+        saved = choice.TYPED_KEYWORD
+        try:
+            choice.TYPED_KEYWORD = "pick"
+            for name in ("auction.zal", "hub_initially.zal"):
+                renamed = text(name).replace("any[", "pick[")
+                model = choice.parse(renamed)
+                self.assertEqual(model.render(), choice.parse(model.render()).render(), name)
+                self.assertIn("pick[", model.render(), name)
+            surfaces = choice_surfaces.render_surfaces(choice.parse(text("auction.zal").replace("any[", "pick[")),
+                                                       "clear", **B12)
+            self.assertIn("-> pick[system]", surfaces["typed"])
+        finally:
+            choice.TYPED_KEYWORD = saved
+
     def test_choice_sentences_and_quantifier_sentences_never_share_a_text(self):
         import ladder
         model = load("auction.zal")
