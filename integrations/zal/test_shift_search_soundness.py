@@ -141,6 +141,9 @@ class VacuityTests(unittest.TestCase):
             self.assertNotEqual(result.get('status'), 'Found', result)
             self.assertNotEqual(code, 0)
             self.assertIsNone(result.get('evaluation'), 'a blocked packet publishes no fold')
+            # Fold eligibility itself: the vacuous claim at C = 4 holds on every card, so no piece is correct.
+            for case in ('zero', 'more'):
+                self.assertEqual(correct_ids(result, case), [], case)
 
     def test_replay_values_must_cover_every_judged_value(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -187,6 +190,8 @@ class ValueSnapshotTests(unittest.TestCase):
                 return packet
             try:
                 result = shift_search.search_path(request, out=Path(tmp) / 'out', _judge=schedule)
+            except ValueError as error:
+                self.fail('the edit reached the judge: ' + str(error))
             finally:
                 held.write_bytes(original)
             controls = {a + '+' + b: whole(Path(tmp) / 'r', a + '-' + b, [ea, eb])['status']
@@ -264,7 +269,10 @@ class DigestInputTests(unittest.TestCase):
             work = 2 * (1 + 2 * n) + 3 * n                 # the review's allowance: endpoint lookups and rows
             listing = judge.check(card, base=tmp, budget_work=work, witness_mode='first-k', witnesses=1)
             self.assertEqual(listing['status'], 'Found')
-            result = judge.check(card, base=tmp, budget_work=work, witness_mode='cases', case_split=ONE)
+            try:
+                result = judge.check(card, base=tmp, budget_work=work, witness_mode='cases', case_split=ONE)
+            except ValueError as error:
+                self.fail('mode cases refused an exchangeable result: ' + str(error))
             self.assertEqual(result['status'], 'Found')
             report = result['evidence_card']['evidence']['case_report']
             self.assertTrue(report['completed'])
