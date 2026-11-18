@@ -233,7 +233,7 @@ revision:
 | Checker | Before (`5dadac51`) | After |
 |---|---|---|
 | shift_first | `45a15deee727f0a906ad5ddbf923af3b301102bc07dbf9d326f2a4d10895d4df` | unchanged |
-| shift_repair (every non-first mode, cases included) | `75a032af39c9595df81870220da6b027107da428740d60f78387e83ca36c651c` | `4d7105e24cf4e7dfc09411f25097465c4e0963a4d4de16ff51dc128325bbc8c6` |
+| shift_repair (every non-first mode, cases included) | `75a032af39c9595df81870220da6b027107da428740d60f78387e83ca36c651c` | `5a44475199904e2d1d95609a426309e75e90593157e8bbb01f3afa0f857cb0e6` |
 | value_checker | `04d23147b04924c92ebff679685f19b016d4de1b5cfcdbaa708346a9392afeee` | unchanged |
 | review_checker | `6bf50374285a6dfabb45f1c37d83d306d7b89134373ae834efef1de581a6f702` | unchanged |
 
