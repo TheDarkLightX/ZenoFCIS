@@ -334,6 +334,33 @@ Run on 2026-11-17 at commit `e68c836e` (CPU 15, nice 19), output 48 MB. The late
 - Scope: the 12 replayed decoders are finite checked at C in {1, 2, 3, 4, 21}; the folds are over this grammar at
   C in {1, 2, 3, 4}.
 
+## Round 2 first uses
+
+Run on 2026-11-18 at commit `ab633fb3` (CPU 16, nice 19), one at a time, against the case-split pilot's phase D runs
+of round 1 on the same templates, value files and budgets. The requests were converted from the pilot's requests:
+slot holes and case constants replace the pilot's record grammar and skeleton lets; `-stop` adds `dead_case_stop`.
+
+| Request | Judge calls (phase D) | Seconds (phase D) | Outcome | Smallest decoder (phase D) |
+|---|---|---|---|---|
+| seats pair, slot holes and case constants | 65 cards + 1 replay (1,465 + 6) | 105.5 (1,449.5) | Found | 104 nodes, 6 decoders (137, 6) |
+| retry-ac, case constants | 65 + 1 (65 + 24) | 67.7 (65.5) | Found | 85 nodes, 24 decoders (102, 24) |
+| rate_limit-ac, case constants | 65 + 1 (65 + 24) | 50.5 (47.4) | Found | 85 nodes, 24 decoders (102, 24) |
+| retry-guard, stop | 1 (65) | 0.9 (35.8) | Refuted: case 0 dead, encoder at N = 4 | none |
+| wallet-guard, stop | 1 (65) | 0.9 (35.5) | Refuted: case 1 dead, C1 outside every slot at P = 4 | none |
+| seats single held, stop | 1 (65) | 1.4 (58.6) | Refuted: cases 0 to 2 dead, encoder at P = 5 | none |
+| seats single sold, stop | 1 (65) | 1.5 (58.4) | Refuted: cases 0 to 2 dead, encoder at P = 5 | none |
+
+- The seats decoders are phase D's six smallest record decoders field by field, and include the in-process phase C
+  pieces; the decoder size equals phase C's 104 nodes, and its replay work at P = 4 and P = 63 (6,160 and 926,245)
+  equals phase C's replays of its own card.
+- retry and rate_limit: correct pieces per case, syntactic counts (14,256 and 17,424) and refutations (786 and 770)
+  equal phase D's; the Pareto work at P = 7 falls from 4,983 to 4,503 and from 1,885 to 1,685 without the skeleton let.
+- Without the stop, each dead split judges all 65 cards and gives phase D's correct lists exactly, with the same dead
+  cases named.
+- The shipped withdrawal request: every count, decoder and the Pareto point of round 1, with 1 replay instead of 12.
+- Scope: each Found's replayed decoder is finite checked at P in {4, 5, 6, 7, 63} (withdrawal: C in {1, 2, 3, 4, 21});
+  the folds are over the grammar at the judged values.
+
 ## Review fixes (2026-11-18)
 
 An independent review of round 1 (`5dadac51`) graded soundness D. Each finding has a test that failed on `5dadac51`
