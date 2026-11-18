@@ -3,6 +3,8 @@
 
 Offline quality assurance of our own open-source tool. Each defect names the obligation it breaks; a defect is
 caught only when its named test fails by assertion (no errors). Every production source is restored byte for byte.
+Round 1 (2.8) planted the first seven; round 2 adds nine for slot holes, case constants, plan mode, dead cases and
+per-function replays, each named here before it is planted.
 """
 import argparse
 import hashlib
@@ -30,7 +32,7 @@ DEFECTS = (
     {'id': 'unknown-piece-folded-as-wrong', 'file': 'shift_search.py',
      'obligation': 'an Unknown or unresolved piece blocks the folds and is never counted as wrong',
      'before': "        if report is None or not report.get('cases'):\n            resolved = False\n            continue",
-     'after': "        if report is None or not report.get('cases'):\n            return 'wrong'",
+     'after': "        if report is None or not report.get('cases'):\n            return 'wrong', None",
      'test': 'test_shift_search.AlgebraTests.test_an_unresolved_instance_never_makes_a_piece_wrong'},
     {'id': 'pareto-keeps-a-dominated-point', 'file': 'shift_search.py',
      'obligation': 'the Pareto set keeps no dominated point',
@@ -39,7 +41,7 @@ DEFECTS = (
      'test': 'test_shift_search.AlgebraTests.test_pareto_keeps_ties_and_drops_dominated_points'},
     {'id': 'found-before-the-whole-card-replay', 'file': 'shift_search.py',
      'obligation': 'no Found is reported before every chosen whole card is replayed Found',
-     'before': '    if not blocked and chosen:', 'after': '    if False:',
+     'before': '    if not blocked and chosen_set:', 'after': '    if False:',
      'test': 'test_shift_search.BlockingTests.test_a_replay_that_disagrees_withholds_found'},
     {'id': 'relational-obligation-accepted', 'file': 'shift_search.py',
      'obligation': 'every required obligation is decided per input; one that relates two inputs is refused',
@@ -51,6 +53,117 @@ DEFECTS = (
      'before': '        if any(n > budget for n in need_by_binding.values()):',
      'after': '        if False:',
      'test': 'test_shift_search.BlockingTests.test_a_budget_that_could_bind_on_a_product_card_is_refused'},
+    # Round 2.
+    {'id': 'slot-attribution-with-a-multi-answer-source', 'file': 'shift_cases.py',
+     'obligation': 'slot attribution is refused unless the judge reports one source answer per input',
+     'before': "            entries[k]['source_answers_not_one'] += 1",
+     'after': "            entries[k]['source_answers_not_one'] += 0",
+     'test': 'test_shift_search_round2.SlotRefusalTests.'
+             'test_a_source_with_other_than_one_answer_per_input_is_refused_by_name'},
+    {'id': 'field-difference-attributed-to-another-field', 'file': 'shift_cases.py',
+     'obligation': 'a difference is counted at the declared field that contains it',
+     'before': '    return next((i for i, field in enumerate(fields) if tuple(field) == tuple(path[:len(field)])), None)',
+     'after': '    return next((len(fields) - 1 - i for i, field in enumerate(fields)\n'
+              '                 if tuple(field) == tuple(path[:len(field)])), None)',
+     'test': 'test_shift_search_round2.FieldReportTests.'
+             'test_field_counts_equal_an_independent_attribution_of_the_complete_listing'},
+    {'id': 'slot-wrong-on-another-slot-field', 'file': 'shift_search.py',
+     'obligation': "a slot piece is wrong only where the decoded answer differs at that slot's own field",
+     'before': "                hit = fields['differs'][canonical(field)]",
+     'after': "                hit = next((v for v in fields['differs'].values() if v['first'] is not None),\n"
+              "                           fields['differs'][canonical(field)])",
+     'test': 'test_shift_search_round2.SlotSearchTests.test_found_with_one_card_per_piece_of_the_largest_slot_grammar'},
+    {'id': 'slot-correct-while-an-outside-field-differs', 'file': 'shift_search.py',
+     'obligation': 'no slot is correct on a case where a field outside every slot differs',
+     'before': "        if single and fields['outside']['first'] is not None and independent is None:",
+     'after': "        if False:",
+     'test': 'test_shift_search_round2.OutsideFieldTests.'
+             'test_a_slot_is_never_correct_where_a_field_outside_the_slots_differs'},
+    {'id': 'dead-case-on-a-decoder-dependent-obligation', 'file': 'shift_search.py',
+     'obligation': 'only the encoder, C2, nonvacuity and fields outside every slot kill a case',
+     'before': "DECODER_INDEPENDENT = ('encoder', 'C2', 'nonvacuity')",
+     'after': "DECODER_INDEPENDENT = ('encoder', 'C2', 'nonvacuity', 'C1')",
+     'test': 'test_shift_search_round2.DeadCaseTests.test_a_case_with_only_decoder_dependent_failures_is_never_dead'},
+    {'id': 'unreplayed-variant-reported-as-a-found-replay', 'file': 'shift_search.py',
+     'obligation': 'a decoder that only computes the same function at the judged values is never reported Found',
+     'before': "            for other in group[1:]:\n"
+               "                not_replayed.append({'decoder': other, 'pieces': texts(order, other, by_id),\n"
+               "                                     'status': NOT_REPLAYED, 'same_function_as': decoder})",
+     'after': "            for other in group[1:]:\n"
+              "                replays.append({**replays[-1], 'decoder': other, 'pieces': texts(order, other, by_id)})",
+     'test': 'test_shift_search_round2.ReplayTests.test_one_replay_per_distinct_function_and_the_others_are_never_found'},
+    {'id': 'case-constant-of-another-case', 'file': 'shift_search.py',
+     'obligation': "each hole's per-case constants are its own case's",
+     'before': "        return substitute(pieces[(case, slot)], (constants or {}).get(case, {}))",
+     'after': "        return substitute(pieces[(case, slot)], (constants or {}).get(\n"
+              "            next((k for k in (constants or {}) if k != case), case), {}))",
+     'test': 'test_shift_search_round2.CaseConstantTests.test_a_case_constant_is_substituted_with_its_own_case_value'},
+    {'id': 'replays-under-the-search-budget', 'file': 'shift_search.py',
+     'obligation': 'replays run under replay_budget_work, never silently under budget_work',
+     'before': "                                          held_out=files['replay_held_out'], budget_work=replay_budget,",
+     'after': "                                          held_out=files['replay_held_out'], budget_work=budget,",
+     'test': 'test_shift_search_round2.ReplayTests.test_replays_run_under_the_replay_budget'},
+    {'id': 'plan-counts-the-product-of-slot-grammars', 'file': 'shift_search.py',
+     'obligation': 'the plan reports max over slots of the grammar count, the cards the search judges',
+     'before': "        'cards': max(len(pieces[s]) for s in slots),",
+     'after': "        'cards': len(pieces[slots[0]]) * len(pieces[slots[-1]]),",
+     'test': 'test_shift_search_round2.PlanTests.test_plan_reports_counts_and_allowances_and_judges_nothing'},
+    # The independent review of 5dadac51 (astra62-28-search-review-1): findings 1 to 6 and its surviving defect.
+    {'id': 'vacuous-obligation-ignored-in-the-fold', 'file': 'shift_search.py',
+     'obligation': "a piece is never correct at a binding where the judge leaves a claim vacuous (finding 1)",
+     'before': "        if instance['verdict'] == 'Unknown' or not report['completed'] or instance.get('unresolved_obligations'):",
+     'after': "        if instance['verdict'] == 'Unknown' or not report['completed']:",
+     'test': 'test_shift_search_soundness.VacuityTests.test_no_positive_fold_where_the_judge_finds_no_decoder'},
+    {'id': 'replay-coverage-not-required', 'file': 'shift_search.py',
+     'obligation': 'the replay values cover every judged value (finding 1)',
+     'before': "    missing = [b for b in snapshots['held_out']['bindings'] if b not in snapshots['replay_held_out']['bindings']]",
+     'after': "    missing = []",
+     'test': 'test_shift_search_soundness.VacuityTests.test_replay_values_must_cover_every_judged_value'},
+    {'id': 'blocked-packet-publishes-folds', 'file': 'shift_search.py',
+     'obligation': 'a blocked packet publishes no exists, count or smallest fold (finding 1)',
+     'before': "        # No fold is a claim unless every check passed: a blocked packet publishes none.\n        evaluation = None\n",
+     'after': "",
+     'test': 'test_shift_search_soundness.VacuityTests.test_a_blocked_packet_publishes_no_fold'},
+    {'id': 'value-files-not-snapshotted', 'file': 'shift_search.py',
+     'obligation': 'every card is judged on one snapshot of the value files (finding 2)',
+     'before': "        result = checked(family_check(target, development=files['development'], held_out=files['held_out'],",
+     'after': "        result = checked(family_check(target, development=admitted['files']['development'],\n"
+              "                                      held_out=admitted['files']['held_out'],",
+     'test': 'test_shift_search_soundness.ValueSnapshotTests.test_an_edit_between_cards_does_not_change_what_is_judged'},
+    {'id': 'packet-value-set-not-checked', 'file': 'shift_search.py',
+     'obligation': "each packet's value-set digest and bindings equal the snapshot's (finding 2)",
+     'before': "        for role, packet_role in zip(roles, ('development', 'held_out')):",
+     'after': "        for role, packet_role in zip(roles, ()):",
+     'test': 'test_shift_search_soundness.ValueSnapshotTests.test_a_packet_judged_on_other_values_is_refused'},
+    {'id': 'budget-certified-without-every-measurement', 'file': 'shift_search.py',
+     'obligation': 'the product budget is certified only with a work measurement for every binding, case and card '
+                   '(finding 3)',
+     'before': "    if unmeasured and not dead:",
+     'after': "    if False:",
+     'test': 'test_shift_search_soundness.BudgetMeasurementTests.test_a_budget_that_stopped_a_card_blocks'},
+    {'id': 'digest-input-capped-before-the-report', 'file': 'shift_cases.py',
+     'obligation': 'the exchange bound applies to the exchanged result, not to the private digest input (finding 4)',
+     'before': "'decoded_sha256': streamed_digest(decoded[k]) if decoder_declared else None,",
+     'after': "'decoded_sha256': digest(decoded[k]) if decoder_declared else None,",
+     'test': 'test_shift_search_soundness.DigestInputTests.'
+             'test_one_case_split_returns_where_its_digest_input_exceeds_the_exchange_bound'},
+    {'id': 'empty-grammar-admitted', 'file': 'shift_search.py',
+     'obligation': 'a grammar with no piece is refused by name before judging (finding 5)',
+     'before': "    refuse(bool(terms), 'the grammar admits no piece within its size bound (' + str(bound) + ' nodes); nothing to '\n"
+               "                        'judge')\n",
+     'after': "",
+     'test': 'test_shift_search_soundness.EmptyGrammarTests.test_an_empty_grammar_is_refused_by_name_before_judging'},
+    {'id': 'expression-count-counts-labels', 'file': 'shift_search.py',
+     'obligation': 'decoder_expression_count counts distinct expanded expressions, not labels (finding 6)',
+     'before': "                expressions *= len({digest(substitute(by_id[s][p]['expression'], admitted['constants'][k]))\n"
+               "                                    for p in correct[(k, s)]})",
+     'after': "                expressions *= len(correct[(k, s)])",
+     'test': 'test_shift_search_soundness.CountUnitTests.test_the_count_names_its_unit_and_expressions_are_counted_once'},
+    {'id': 'decoded-values-dropped-from-the-digest', 'file': 'shift_cases.py',
+     'obligation': "the case digest covers the decoded values (the review's surviving planted defect)",
+     'before': "{'fault': decoding['fault']} if 'fault' in decoding else decoding['decoded']])",
+     'after': "{'fault': decoding['fault']} if 'fault' in decoding else None])",
+     'test': 'test_shift_search_soundness.CensusTests.test_search_agrees_with_every_whole_card'},
 )
 
 
@@ -76,7 +189,8 @@ def main():
     check_machine()
     args.out.mkdir(parents=True, exist_ok=False)
     originals = {row['file']: (ZAL / row['file']).read_bytes() for row in DEFECTS}
-    sources = [ZAL / 'test_shift_cases.py', ZAL / 'test_shift_search.py', Path(__file__)]
+    sources = [ZAL / 'test_shift_cases.py', ZAL / 'test_shift_search.py', ZAL / 'test_shift_search_round2.py',
+               ZAL / 'test_shift_search_soundness.py', Path(__file__)]
     (args.out / 'manifest.json').write_text(json.dumps({
         'command': sys.argv, 'qa_source_sha256': {p.name: sha(p.read_bytes()) for p in sources},
         'production_source_sha256': {name: sha(raw) for name, raw in originals.items()}}, indent=2) + '\n')
