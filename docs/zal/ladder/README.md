@@ -144,8 +144,9 @@ has a test in `integrations/zal/test_ladder_cnl_repairs.py` and a planted defect
 
 Finite checked up to the stated sizes only. On a two-domain context with a noun predicate, a plain predicate and a
 zero-argument state function, every closed tree up to 5 nodes (10,140 trees) renders on all seven rungs and parses
-back to its own normal form (70,980 round trips). Up to 4 nodes, 2,468 of 7,280 round trips failed before the repair
-(2,420 ambiguous, 48 without an inverse). The minimal drifting trees have 6 and 7 nodes; the four idioms are pinned
-by tests. Every shipped statement keeps its rendering on every rung. In the existing exhaustive and random
+back to its own normal form (70,980 round trips); up to 6 nodes (101,848 trees) the same holds on the intuitive,
+plain and question rungs (309,704 round trips), which covers the minimal drifting tree of 6 nodes. Up to 4 nodes,
+2,468 of 7,280 round trips failed before the repair (2,420 ambiguous, 48 without an inverse). The 7-node drifting
+idioms are pinned by tests. Every shipped statement keeps its rendering on every rung. In the existing exhaustive and random
 enumerations, only question texts that contain `exists1` change (3,320 texts, repair 5).
 
