@@ -1,0 +1,314 @@
+{
+  "examples": 24,
+  "admitted": 19,
+  "refusals": 5,
+  "statuses": {
+    "Refuted": 8,
+    "Found": 10,
+    "Unknown": 1
+  },
+  "verification_work_total": 428010,
+  "feedback_work_total_per_opt_in_mode": 14925,
+  "measurements": [
+    {
+      "path": "shifts/T1.json",
+      "status": "Refuted",
+      "verification_work": 34,
+      "feedback_work": 15,
+      "first_result_bytes": 3812,
+      "random_result_bytes": 3656,
+      "first_k_12_result_bytes": 3993
+    },
+    {
+      "path": "shifts/T2.json",
+      "status": "Refuted",
+      "verification_work": 55,
+      "feedback_work": 15,
+      "first_result_bytes": 3834,
+      "random_result_bytes": 3808,
+      "first_k_12_result_bytes": 3945
+    },
+    {
+      "path": "shifts/T3.json",
+      "status": "Refuted",
+      "verification_work": 28,
+      "feedback_work": 15,
+      "first_result_bytes": 3729,
+      "random_result_bytes": 3637,
+      "first_k_12_result_bytes": 3950
+    },
+    {
+      "path": "shifts/T4.json",
+      "status": "Found",
+      "verification_work": 24,
+      "feedback_work": 20,
+      "first_result_bytes": 9467,
+      "random_result_bytes": 9819,
+      "first_k_12_result_bytes": 10003
+    },
+    {
+      "path": "shifts/decision/degree5-control.json",
+      "status": "Refuted",
+      "verification_work": 310,
+      "feedback_work": 15,
+      "first_result_bytes": 3975,
+      "random_result_bytes": 3869,
+      "first_k_12_result_bytes": 4006
+    },
+    {
+      "path": "shifts/decision/euler4.json",
+      "status": "Found",
+      "verification_work": 8986,
+      "feedback_work": 325,
+      "first_result_bytes": 13270,
+      "random_result_bytes": 3617,
+      "first_k_12_result_bytes": 3752
+    },
+    {
+      "path": "shifts/degree4.json",
+      "status": "Found",
+      "verification_work": 4317,
+      "feedback_work": 325,
+      "first_result_bytes": 12535,
+      "random_result_bytes": 3354,
+      "first_k_12_result_bytes": 3474
+    },
+    {
+      "path": "shifts/degree5-exact.json",
+      "status": "Refuted",
+      "verification_work": 183,
+      "feedback_work": 15,
+      "first_result_bytes": 3706,
+      "random_result_bytes": 3605,
+      "first_k_12_result_bytes": 3726
+    },
+    {
+      "path": "shifts/degree5-no.json",
+      "status": "Found",
+      "verification_work": 183,
+      "feedback_work": 15,
+      "first_result_bytes": 3403,
+      "random_result_bytes": 3302,
+      "first_k_12_result_bytes": 3414
+    },
+    {
+      "path": "shifts/euler4.json",
+      "status": "Found",
+      "verification_work": 5350,
+      "feedback_work": 325,
+      "first_result_bytes": 12544,
+      "random_result_bytes": 3363,
+      "first_k_12_result_bytes": 3483
+    },
+    {
+      "path": "shifts/identity.json",
+      "status": "Found",
+      "verification_work": 24,
+      "feedback_work": 15,
+      "first_result_bytes": 3523,
+      "random_result_bytes": 3455,
+      "first_k_12_result_bytes": 3590
+    },
+    {
+      "path": "shifts/review/c2_broken_decoder.json",
+      "status": "Refuted",
+      "verification_work": 28,
+      "feedback_work": 15,
+      "first_result_bytes": 3542,
+      "random_result_bytes": 3450,
+      "first_k_12_result_bytes": 3740
+    },
+    {
+      "path": "shifts/review/corrupted_evidence_candidates.json",
+      "status": "Unknown",
+      "verification_work": 34,
+      "feedback_work": 20,
+      "first_result_bytes": 10482,
+      "random_result_bytes": 10746,
+      "first_k_12_result_bytes": 11560
+    },
+    {
+      "path": "shifts/review/let_blowup_candidates.json",
+      "status": "Found",
+      "verification_work": 146,
+      "feedback_work": 30,
+      "first_result_bytes": 10531,
+      "random_result_bytes": 10704,
+      "first_k_12_result_bytes": 11465
+    },
+    {
+      "path": "shifts/review/let_blowup_shift.json",
+      "status": "Refuted",
+      "verification_work": 138,
+      "feedback_work": 15,
+      "first_result_bytes": 3672,
+      "random_result_bytes": 3701,
+      "first_k_12_result_bytes": 3982
+    },
+    {
+      "path": "shifts/review/shift_2500.json",
+      "status": "Found",
+      "verification_work": 17502,
+      "feedback_work": 12505,
+      "first_result_bytes": 366088,
+      "random_result_bytes": 3526,
+      "first_k_12_result_bytes": 3661
+    },
+    {
+      "path": "shifts/signed-isqrt/z2_symmetry_bad_decoder.json",
+      "status": "Refuted",
+      "verification_work": 129857,
+      "feedback_work": 310,
+      "first_result_bytes": 12336,
+      "random_result_bytes": 3867,
+      "first_k_12_result_bytes": 6253
+    },
+    {
+      "path": "shifts/signed-isqrt/z2_symmetry_candidates.json",
+      "status": "Found",
+      "verification_work": 130650,
+      "feedback_work": 620,
+      "first_result_bytes": 28021,
+      "random_result_bytes": 11267,
+      "first_k_12_result_bytes": 18749
+    },
+    {
+      "path": "shifts/signed-isqrt/z2_symmetry_shift.json",
+      "status": "Found",
+      "verification_work": 130161,
+      "feedback_work": 310,
+      "first_result_bytes": 12147,
+      "random_result_bytes": 3650,
+      "first_k_12_result_bytes": 3785
+    }
+  ],
+  "full_domain": [
+    {
+      "test": "test_shift_witness.FirstKWitnessTests.test_full_domain_witness_output_bound",
+      "function": "check",
+      "baseline_bytes_sha256": "47fff7ee24f622140dbe65ceaeaaf1dae1ed9e6982870b1fcc3c080c91dd74c6",
+      "default_bytes_equal": true,
+      "first_bytes_equal": true,
+      "modes": [
+        {
+          "options": {
+            "witness_mode": "random",
+            "witness_seed": 0
+          },
+          "answer": "Refuted",
+          "same": true,
+          "coverage": {
+            "source_inputs": 4096,
+            "completed": true,
+            "visited_inputs": 4096,
+            "work": 36866,
+            "budget_work": 1000000,
+            "witness_work": 20485,
+            "total_work": 57351
+          },
+          "result_bytes": 3647,
+          "witness_bytes": 107
+        },
+        {
+          "options": {
+            "witness_mode": "random",
+            "witness_seed": -7
+          },
+          "answer": "Refuted",
+          "same": true,
+          "coverage": {
+            "source_inputs": 4096,
+            "completed": true,
+            "visited_inputs": 4096,
+            "work": 36866,
+            "budget_work": 1000000,
+            "witness_work": 20485,
+            "total_work": 57351
+          },
+          "result_bytes": 3648,
+          "witness_bytes": 107
+        },
+        {
+          "options": {
+            "witness_mode": "first-k",
+            "witnesses": 1
+          },
+          "answer": "Refuted",
+          "same": true,
+          "coverage": {
+            "source_inputs": 4096,
+            "completed": true,
+            "visited_inputs": 4096,
+            "work": 36866,
+            "budget_work": 1000000,
+            "witness_work": 20485,
+            "total_work": 57351
+          },
+          "result_bytes": 3779,
+          "witness_bytes": 104,
+          "witness_output": {
+            "entry_bound": 5,
+            "entries": 1,
+            "canonical_bytes": 104,
+            "exchange_byte_bound": 2000000
+          }
+        },
+        {
+          "options": {
+            "witness_mode": "first-k",
+            "witnesses": 12
+          },
+          "answer": "Refuted",
+          "same": true,
+          "coverage": {
+            "source_inputs": 4096,
+            "completed": true,
+            "visited_inputs": 4096,
+            "work": 36866,
+            "budget_work": 1000000,
+            "witness_work": 20485,
+            "total_work": 57351
+          },
+          "result_bytes": 6053,
+          "witness_bytes": 1239,
+          "witness_output": {
+            "entry_bound": 60,
+            "entries": 12,
+            "canonical_bytes": 1239,
+            "exchange_byte_bound": 2000000
+          }
+        },
+        {
+          "options": {
+            "witness_mode": "first-k",
+            "witnesses": 4097
+          },
+          "answer": "Refuted",
+          "same": true,
+          "coverage": {
+            "source_inputs": 4096,
+            "completed": true,
+            "visited_inputs": 4096,
+            "work": 36866,
+            "budget_work": 1000000,
+            "witness_work": 20485,
+            "total_work": 57351
+          },
+          "result_bytes": 869718,
+          "witness_bytes": 433067,
+          "witness_output": {
+            "entry_bound": 20480,
+            "entries": 4096,
+            "canonical_bytes": 433067,
+            "exchange_byte_bound": 2000000
+          }
+        }
+      ]
+    }
+  ],
+  "tests": 100,
+  "fixture_calls": 1074,
+  "api_mode_comparisons": 4297,
+  "cli_mode_comparisons": 96,
+  "elapsed_seconds": 341.37943659099983
+}
