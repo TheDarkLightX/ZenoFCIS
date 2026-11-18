@@ -1,0 +1,461 @@
+"""Plan, revise, seal and replay a bounded ZAL problem language."""
+import argparse
+from contextlib import contextmanager
+import fcntl
+from pathlib import Path
+import sys
+
+from language_credit import POLICY
+from language_io import Reader, atomic_bytes, decode, file_bytes, hash_string, publish, sync_directory
+from language_joint import joint, read_task
+from language_learn import NATIVE_MAX_CELLS, NATIVE_MAX_ROWS, NATIVE_MAX_WORK, checked_learn
+from language_selection import (BOOLEAN_BANK_NODES, BOOLEAN_BODY_NODES, BOOLEAN_SLOTS,
+                                boolean_pairs, canonical, choose, development_bank, digest)
+from problem_language import (KINDS, MAX_ARITY, MAX_EXPANDED_DEPTH, MAX_EXPANDED_NODES,
+    MAX_SURFACE, PROFILE, SIGNATURES, THEORY, Refusal, Stopped, admit, chart,
+    definition_review, domain_values, fields, identifier, integer, require, rows_for)
+
+ISSUE = "zal/language-issue/1"
+CAPS = ("surface_nodes", "body_nodes", "definitions", "expanded_nodes", "expanded_depth",
+        "rows", "roots", "attempts", "native_work", "native_cells", "audit_steps", "deadline")
+
+
+def key(value):
+    return digest(canonical(value))
+
+
+def read(path):
+    return decode(file_bytes(path))
+
+
+def port_list(ports):
+    require(type(ports) is list and 0 < len(ports) <= MAX_ARITY, "invalid ports")
+    names = []
+    for entry in ports:
+        fields(entry, "name domain", "port")
+        require(identifier(entry["name"]) and entry["name"] not in names, "invalid or duplicate port")
+        domain_values(entry["domain"])
+        names.append(entry["name"])
+    return [p["domain"]["kind"] for p in ports]
+
+
+def test_record(test, adapter):
+    fields(test, "schema kind relation", "test")
+    require(test["schema"] == "zal/language-test/1" and test["kind"] == adapter and
+            test["relation"] == "exact", "unissued original test", "different-problem")
+
+
+def load_tasks(reader, path, manifest, context):
+    fields(manifest, "schema tasks", "tasks")
+    require(manifest["schema"] == "zal/language-tasks/1" and type(manifest["tasks"]) is list, "task manifest")
+    tasks, seen = [], set()
+    for task in manifest["tasks"]:
+        fields(task, "id family lineage domain ports output test adapter", "task")
+        require(identifier(task["id"].replace("-", "_")) and task["id"] not in seen and identifier(task["family"].replace("-", "_")),
+                "duplicate or invalid task identity")
+        seen.add(task["id"])
+        require(type(task["lineage"]) is dict and identifier(task["lineage"].get("template_id")),
+                "task lineage")
+        task_kind = task["adapter"]["kind"]
+        require(task_kind == context["issue"]["adapter"], "task adapter differs from issue", "different-problem")
+        _, test = reader.get(path, task["test"])
+        test_record(test, task_kind)
+        port_list(task["ports"])
+        require(task["domain"] == [p["domain"] for p in task["ports"]],
+                "task domain disagrees with ports", "different-problem")
+        profile = context["profile"]
+        require(task["ports"] == profile["ports"], "task ports differ from frozen interface", "different-problem")
+        domain_values(task["output"])
+        require(task["output"]["kind"] == context["base"]["grammar"]["start"],
+                "task output sort differs from grammar", "different-problem")
+        rows = rows_for(task["domain"], context["limits"]["rows"])
+        adapter = task["adapter"]
+        if task_kind == "learn":
+            fields(adapter, "kind original width initial_ordinals" +
+                   (" historical" if "historical" in adapter else ""), "learn adapter")
+            require(adapter["width"] == "i128", "native width not issued", "outside-profile")
+            require(type(adapter["initial_ordinals"]) is list and
+                    adapter["initial_ordinals"] == sorted({0, len(rows) - 1}) and
+                    all(type(n) is int for n in adapter["initial_ordinals"]), "invalid initial label schedule")
+            _, original = reader.get(path, adapter["original"], raw=True)
+            loaded = {**task, "_original": original}
+            if "historical" in adapter:
+                _, loaded["_historical"] = reader.get(path, adapter["historical"], raw=True)
+            tasks.append(loaded)
+        else:
+            tasks.append({**task, "_joint": read_task(reader, path, adapter)})
+    return tasks
+
+
+def load_issue(path):
+    path = path.absolute()
+    reader = Reader(path.parent)
+    raw = file_bytes(path)
+    issue = decode(raw)
+    fields(issue, "schema class_id question test adapter dev sealed_commitment base profile credit limits arms tools",
+           "issue")
+    require(issue["schema"] == ISSUE and identifier(issue["class_id"]) and type(issue["question"]) is str
+            and issue["question"].strip() and issue["adapter"] in ("learn", "joint")
+            and hash_string(issue["sealed_commitment"]), "invalid or unissued issue")
+    pinned = {field: reader.get(path, issue[field]) for field in ("test", "base", "profile", "credit", "limits", "arms", "dev")}
+    test_record(pinned["test"][1], issue["adapter"])
+    profile = pinned["profile"][1]
+    fields(profile, "schema ports operators literals theory", "scalar profile")
+    require(profile["schema"] == PROFILE and profile["theory"] == THEORY, "unsupported scalar theory",
+            "outside-profile")
+    kinds = port_list(profile["ports"])
+    ops = profile["operators"]
+    require(type(ops) is list and ops == [op for op in SIGNATURES if op in ops], "profile operator registry")
+    literals = profile["literals"]
+    require(type(literals) is list and all(type(x) is list and len(x) == 2 and x[0] == "Int"
+            for x in literals) and len({x[1] for x in literals if type(x[1]) is str}) == len(literals),
+            "profile literal registry")
+    for literal in literals:
+        integer(literal[1])
+    credit = pinned["credit"][1]
+    fields(credit, "schema policy", "credit")
+    require(credit == {"schema": "zal/language-credit/1", "policy": POLICY}, "unsupported credit policy",
+            "outside-profile")
+    allocations = pinned["limits"][1]
+    fields(allocations, " ".join(CAPS), "allocations")
+    limits = {}
+    for name, entry in allocations.items():
+        fields(entry, "value unit basis reason evidence", name)
+        require(type(entry["value"]) is int and entry["value"] > 0 and all(
+            type(entry[k]) is str and entry[k].strip() for k in ("unit", "basis", "reason", "evidence")),
+            f"unreasoned or nonpositive allocation: {name}")
+        limits[name] = entry["value"]
+    require(limits["surface_nodes"] <= MAX_SURFACE and limits["body_nodes"] <= MAX_EXPANDED_NODES
+            and limits["expanded_nodes"] <= MAX_EXPANDED_NODES and
+            limits["expanded_depth"] <= MAX_EXPANDED_DEPTH, "native expression ceiling", "outside-profile")
+    if issue["adapter"] == "learn":
+        require(limits["native_work"] <= NATIVE_MAX_WORK and limits["native_cells"] <= NATIVE_MAX_CELLS
+                and limits["rows"] <= NATIVE_MAX_ROWS, "native learn allocation exceeds inherited ceilings",
+                "outside-profile")
+    base = admit(pinned["base"][1], profile, limits)
+    require(not base["definitions"], "the base cannot contain generated definitions")
+    arm = pinned["arms"][1]
+    fields(arm, "schema feedback seed slots", "arms")
+    require(arm["schema"] == "zal/language-arms/1" and arm["feedback"] in ("full", "verdict", "blind")
+            and type(arm["seed"]) is str and type(arm["slots"]) is list, "arm registration")
+    require(type(issue["tools"]) is list and len(issue["tools"]) <= 1, "expected one pinned learn executable")
+    tool = reader.get(path, issue["tools"][0], executable=True)[0] if issue["tools"] else None
+    context = {"issue": issue, "issue_sha256": digest(raw), "path": path, "reader": reader,
+               "profile": profile, "base": base, "limits": limits, "arms": arm, "tool": tool,
+               "test_key": issue["test"]["sha256"]}
+    context["tasks"] = load_tasks(reader, *pinned["dev"], context)
+    require(tool is not None or not context["tasks"] or issue["adapter"] == "joint", "missing native executable",
+            "unissued")
+    count, _ = chart(base, kinds)
+    grammar = base["grammar"]
+    plan = {"schema": "zal/language-plan/1", "status": "planned", "authority": "none",
+            "issue_sha256": digest(raw), "test_key": context["test_key"], "adapter": issue["adapter"],
+            "allocations": allocations, "base_shells": [count(grammar["start"], n)
+                for n in range(1, grammar["surface_nodes"] + 1)],
+            "development_tasks": len(context["tasks"]), "sealed_commitment": issue["sealed_commitment"]}
+    context["plan"] = {**plan, "plan_sha256": key(plan)}
+    return context
+
+
+def results(context, model, tasks, directory, controls=None):
+    directory.mkdir()
+    answers = []
+    for task in tasks:
+        path = directory / task["id"]
+        try:
+            if task["adapter"]["kind"] == "learn":
+                control = None if controls is None else controls[task["id"]]
+                answer = checked_learn(task, model, path, context["tool"], context["limits"], control)
+            else:
+                answer = joint(task, model, path, context["limits"])
+        except Stopped as error:
+            answer = {"task": task["id"], "status": "stopped", "reason": str(error)}
+        answers.append(answer)
+    return answers
+
+
+def state_path(session):
+    return session / "state.json"
+
+
+def state_at(session):
+    require(state_path(session).is_file(), "unknown session", "unissued")
+    state = decode(state_path(session).read_bytes())
+    head = state["plan"]
+    for revision, event in enumerate(state["events"]):
+        require(event["parent_event_hash"] == head and event["prior_revision"] == revision,
+                "session event binding differs", "different-problem")
+        head = key(event)
+    require(head == state["head"] and len(state["events"]) == state["revision"],
+            "session state does not match its event chain", "different-problem")
+    return state
+
+
+def state_context(session, state):
+    context = load_issue(Path(state["issue"]))
+    require(context["plan"]["plan_sha256"] == state["plan"],
+            "frozen plan differs", "different-problem")
+    return context
+
+
+@contextmanager
+def locked(session):
+    require(session.is_dir(), "unknown session", "unissued")
+    with (session / "lock").open("ab") as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        yield state_at(session)
+
+
+def packet(context, state):
+    mode = context["arms"]["feedback"]
+    feedback = state["feedback"] if mode == "full" else (
+        [r["status"] for r in state["feedback"]] if mode == "verdict" else [])
+    tried = [{"id": event["id"], "language_key": event.get("language_key")}
+             for event in state["events"] if "id" in event]
+    return {"schema": "zal/language-packet/1", "session": state["session"], "revision": state["revision"],
+            "public_question": context["issue"]["question"], "test_key": context["test_key"],
+            "public_interface": context["profile"], "allowed_space": context["base"],
+            "capability": {"profile": PROFILE, "credit": POLICY}, "remaining": state["remaining"],
+            "tried": tried, "feedback": feedback}
+
+
+def task_feedback(answers):
+    return [{"task": r["task"], "status": r["status"], "reason": r.get("reason"),
+             "confirmed": r.get("feedback", []), "counterexample": r.get("counterexample"),
+             "shells": r.get("shells")} for r in answers]
+
+
+
+def public_task(row):
+    """Return authorized development feedback and scoped evidence summaries."""
+    if "credit" not in row:
+        return row
+    audit = row["credit"]
+    summary = {k: audit[k] for k in ("policy", "status", "reason", "work")}
+    summary["collision_pairs"] = [{k: pair[k] for k in ("word", "path", "rows")}
+                                  for pair in audit["collision_pairs"]]
+    summary["intervention_rows"] = [{k: evidence[k] for k in ("word", "row")}
+                                    for evidence in audit["intervention_rows"]]
+    return {**row, "credit": summary}
+
+def commit_state(session, state, event):
+    record = {**event, "parent_event_hash": state["head"], "prior_revision": state["revision"]}
+    state["head"] = key(record)
+    state["revision"] += 1
+    state["events"].append(record)
+    publish(state_path(session), state)
+
+
+def open_session(context, session, planned):
+    require(planned == context["plan"]["plan_sha256"], "plan digest differs", "different-problem")
+    require(not session.exists(), "session directory must be new", "conflict")
+    session.mkdir(mode=0o700)
+    (session / "blobs").mkdir()
+    (session / "runs").mkdir()
+    publish(session / "opening.json", {"plan": planned, "phase": "base-running"})
+    base = results(context, context["base"], context["tasks"], session / "runs" / "base")
+    state = {"schema": "zal/language-session/1", "phase": "development", "revision": 0,
+             "session": key([planned, str(session.absolute())]), "issue": str(context["path"]),
+             "plan": planned, "remaining": context["limits"]["attempts"], "feedback": task_feedback(base),
+             "head": planned, "events": [], "base": base, "pending": None}
+    publish(state_path(session), state)
+    return {"status": "opened", "revision": 0, "plan_sha256": planned, "base": task_feedback(base)}
+
+
+def submit(session, state, context, revision, attempt, raw, proposer="external"):
+    require(identifier(attempt), "invalid attempt ID")
+    payload = digest(raw)
+    for event in state["events"]:
+        if event.get("id") == attempt:
+            require(event["raw_payload_hash"] == payload and event["prior_revision"] == revision,
+                    "attempt ID has different request bytes", "conflict")
+            return event["result"]
+    require(state["phase"] == "development", "session is sealed", "sealed")
+    require(revision == state["revision"], "fetch current packet", "stale")
+    require(state["pending"] is None, "prior attempt reserved with incomplete evidence", "stopped")
+    require(state["remaining"] > 0, "proposal allocation exhausted", "stopped")
+    packet_hash = key(packet(context, state))
+    raw_path = session / "blobs" / payload
+    if not raw_path.exists():
+        atomic_bytes(raw_path, raw)
+    state["remaining"] -= 1
+    state["pending"] = {"id": attempt, "hash": payload, "revision": revision}
+    publish(state_path(session), state)
+    event = {"id": attempt, "raw_payload_hash": payload, "packet_hash": packet_hash,
+             "plan_hash": state["plan"], "proposer_kind": proposer, "split": "development",
+             "scope_key": key([state["plan"], context["test_key"], payload]),
+             "counters_before": {"attempts_remaining": state["remaining"] + 1},
+             "counters_after": {"attempts_remaining": state["remaining"]},
+             "artifacts": [f"blobs/{payload}"], "phase": "admission"}
+    try:
+        value = admit(decode(raw), context["profile"], context["limits"], base=context["base"])
+        lang_key = key(value)
+        target = session / "blobs" / lang_key
+        if not target.exists():
+            publish(target, value)
+        event["language_key"] = lang_key
+        event["phase"] = "checking"
+        event["artifacts"].extend((f"blobs/{lang_key}", f"runs/{attempt}"))
+        answers = results(context, value, context["tasks"], session / "runs" / attempt,
+                          {r["task"]: r for r in state["base"]})
+        state["feedback"] = task_feedback(answers)
+        event["frontier"] = [{"task": row["task"], "status": row["status"],
+                             "shells": row.get("shells"), "rank": row.get("rank")} for row in answers]
+        verdict = "admitted" if not answers else (
+            "found" if any(r["status"] == "found" for r in answers) else
+            "stopped" if any(r["status"] == "stopped" for r in answers) else "checked")
+        result = {"status": verdict, "authority": "none", "language_key": lang_key,
+                  "test_key": context["test_key"], "tasks": [public_task(row) for row in answers]}
+        publish(session / "runs" / attempt / "results.json", answers)
+    except Refusal as error:
+        result = {"status": error.status, "reason": str(error)}
+        if error.status == "trusted-disagreement":
+            state["phase"] = "incomplete"
+    result.update(revision=revision + 1, opened_inputs=context["reader"].opened)
+    event["result"] = result
+    event["feedback_hash"] = key(state["feedback"])
+    state["pending"] = None
+    commit_state(session, state, event)
+    return result
+
+
+def render(context, session, language_key, rung):
+    require(hash_string(language_key), "invalid language digest")
+    path = session / "blobs" / language_key
+    require(path.is_file(), "unknown language", "unissued")
+    value = read(path)
+    require(key(value) == language_key, "language blob identity", "different-problem")
+    ports = context["profile"]["ports"]
+    definitions = []
+    for definition in value["definitions"]:
+        choices = {}
+        for t in KINDS:
+            values = []
+            for port in ports:
+                if port["domain"]["kind"] == t:
+                    for item in domain_values(port["domain"]):
+                        if item not in values:
+                            values.append(item)
+                        if len(values) > context["limits"]["rows"]:
+                            raise Stopped("reading carrier allocation")
+            choices[t] = values
+        from itertools import product
+        import math
+        carriers = [choices[t] for t in definition["args"]]
+        if not all(carriers) or math.prod(map(len, carriers)) > context["limits"]["rows"]:
+            definitions.append({"definition": definition, "status": "open", "reason": "unbound reading scope"})
+            continue
+        review = definition_review(definition, list(product(*carriers)))
+        review["reading"] = review["round_trips"].get(rung)
+        definitions.append(review)
+    return {"status": "open" if any(x["status"] != "finite-checked" for x in definitions) else "finite-checked",
+            "language_key": language_key, "authority": "none", "definitions": definitions}
+
+
+def symbolic(context, state):
+    base = context["base"]
+    require(base["grammar"]["start"] == "Bool" and base["operators"] == ["and", "or", "not"] and
+            context["limits"]["body_nodes"] >= BOOLEAN_BODY_NODES and
+            context["limits"]["definitions"] >= BOOLEAN_SLOTS,
+            "symbolic proposer requires the issued Boolean two-slot profile", "outside-profile")
+    _, libraries = boolean_pairs()
+    tried = {event.get("language_key") for event in state["events"]}
+    options = [p for p in libraries if key({**base, "definitions": list(p)}) not in tried]
+    require(bool(options), "complete language cursor visited", "stopped")
+    feedback = state["feedback"] if context["arms"]["feedback"] == "full" else []
+    bank, _ = development_bank(base, context["profile"], feedback, context["limits"]["roots"],
+                               BOOLEAN_BANK_NODES) if feedback else ([], {})
+    return {**base, "definitions": list(choose(options, bank, base["grammar"]["surface_nodes"]))}
+
+
+def parser():
+    p = argparse.ArgumentParser(description=__doc__)
+    sub = p.add_subparsers(dest="command", required=True)
+    for name in ("plan", "open", "packet", "candidate", "search", "status", "render", "seal", "confirm", "replay"):
+        q = sub.add_parser(name)
+        if name in ("plan", "open"):
+            q.add_argument("--issue", type=Path, required=True)
+        if name not in ("plan", "replay"):
+            q.add_argument("--session", type=Path, required=True)
+        if name == "open":
+            q.add_argument("--plan-sha256", required=True)
+        if name in ("packet", "candidate", "search", "seal"):
+            q.add_argument("--revision", type=int, required=True)
+        if name == "candidate":
+            q.add_argument("--id", required=True)
+            q.add_argument("--file", type=Path, required=True)
+        if name == "search":
+            q.add_argument("--proposer", choices=["symbolic"], required=True)
+        if name == "render":
+            from ladder import RUNGS
+            q.add_argument("--language", required=True)
+            q.add_argument("--rung", choices=RUNGS, required=True)
+        if name in ("confirm", "replay"):
+            q.add_argument("--private", type=Path, required=True)
+        if name == "confirm":
+            q.add_argument("--out", type=Path, required=True)
+        if name == "replay":
+            q.add_argument("--receipt", type=Path, required=True)
+    return p
+
+
+def dispatch(args):
+    cmd = args.command
+    if cmd in ("plan", "open"):
+        context = load_issue(args.issue)
+        return context["plan"] if cmd == "plan" else open_session(context, args.session, args.plan_sha256)
+    if cmd == "replay":
+        from language_confirmation import replay
+        return replay(args.receipt, args.private)
+    with locked(args.session) as state:
+        if cmd == "status" and state["phase"] in ("sealed", "confirming", "completed", "incomplete"):
+            return {"status": state["phase"], "revision": state["revision"]}
+        context = state_context(args.session, state)
+        if cmd == "candidate":
+            return submit(args.session, state, context, args.revision, args.id, file_bytes(args.file))
+        if cmd == "status":
+            return {"status": state["phase"], "revision": state["revision"], "base": task_feedback(state["base"]),
+                    "pending": state["pending"]}
+        if cmd == "render":
+            require(state["phase"] == "development", "session is sealed", "sealed")
+            return render(context, args.session, args.language, args.rung)
+        if cmd in ("packet", "search", "seal"):
+            require(state["phase"] == "development", "session is sealed", "sealed")
+            require(args.revision == state["revision"], "fetch current packet", "stale")
+            require(state["pending"] is None, "incomplete reserved attempt", "stopped")
+        if cmd == "packet":
+            return packet(context, state)
+        if cmd == "search":
+            value = symbolic(context, state)
+            return submit(args.session, state, context, args.revision, f"symbolic_{args.revision}",
+                          canonical(value), "symbolic")
+        if cmd == "seal":
+            state["phase"] = "sealed"
+            commit_state(args.session, state, {"status": "sealed", "commitment": context["issue"]["sealed_commitment"]})
+            return {"status": "sealed", "revision": state["revision"]}
+        if cmd == "confirm":
+            from language_confirmation import confirm
+            return confirm(context, state, args.session, args.private, args.out)
+    raise RuntimeError(f"unexpected command {cmd}")
+
+
+def main():
+    args = parser().parse_args()
+    try:
+        result = dispatch(args)
+    except (Refusal, OSError, ValueError, KeyError, TypeError) as error:
+        result = {"status": error.status if isinstance(error, Refusal) else "malformed", "reason": str(error)}
+        print(canonical(result).decode("ascii"), end="")
+        return 3 if result["status"] == "trusted-disagreement" else 2
+    print(canonical(result).decode("ascii"), end="")
+    status = result.get("status")
+    if status == "trusted-disagreement":
+        return 3
+    if status in {"planned", "opened", "admitted", "found", "development", "checked",
+                  "finite-checked", "sealed", "completed", "replayed", "transfer-supported"} or "public_question" in result:
+        return 0
+    return 1 if status in ("refuted", "certified-empty", "transfer-not-demonstrated") else 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

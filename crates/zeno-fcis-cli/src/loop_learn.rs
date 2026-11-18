@@ -5,10 +5,10 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::time::Instant;
-use zeno_fcis_loop_doors::expr::print_symbolic;
+use zeno_fcis_loop_doors::expr::{Expr, Op, print_symbolic};
 use zeno_fcis_loop_doors::learn::{
-    self, Budget, Example, ExampleCheck, Limits, Observation, Operation, Specification, Status,
-    Stop,
+    self, Budget, Example, ExampleCheck, Limits, Observation, Operation, Primitive, Specification,
+    Status, Stop, Surface,
 };
 use zeno_fcis_synthesis::finite::Domain;
 
@@ -17,6 +17,7 @@ use crate::neural_loop::program_json::{encode, program_to_json};
 use crate::transform::sha256_hex;
 
 const SCHEMA: &str = "zeno-fcis/loop-learn/1";
+const PRIMITIVE_SCHEMA: &str = "zeno-fcis/loop-learn/2";
 
 enum DomainDocument {
     Bool {},
@@ -142,6 +143,10 @@ fn specification(bytes: &[u8]) -> Result<Specification, String> {
     if doc.schema != SCHEMA {
         return Err("learn-schema".into());
     }
+    declaration(doc)
+}
+
+fn declaration(doc: Document) -> Result<Specification, String> {
     if doc.misses != 0 {
         return Err("learn-confirmed-examples-require-zero-misses".into());
     }
@@ -209,6 +214,142 @@ fn specification(bytes: &[u8]) -> Result<Specification, String> {
     };
     spec.vocabulary().map_err(|e| format!("{e:?}"))?;
     Ok(spec)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PrimitiveParameterDocument {
+    name: String,
+    kind: String,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PrimitiveDocument {
+    name: String,
+    parameters: Vec<PrimitiveParameterDocument>,
+    output: String,
+    body: String,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PrimitiveLanguageDocument {
+    schema: String,
+    inputs: Vec<InputDocument>,
+    outputs: Vec<DomainDocument>,
+    #[serde(default)]
+    vocabulary: VocabularyDocument,
+    #[serde(default = "size")]
+    max_size: usize,
+    #[serde(default)]
+    misses: usize,
+    #[serde(default)]
+    examples: Vec<ExampleDocument>,
+    primitives: Vec<PrimitiveDocument>,
+}
+
+fn language(bytes: &[u8]) -> Result<(Specification, Vec<Primitive>, bool), String> {
+    // The exact v1 parser (and its exact errors) remains the first path.
+    let old_reason = match specification(bytes) {
+        Ok(spec) => return Ok((spec, Vec::new(), false)),
+        Err(reason) => reason,
+    };
+    #[derive(Deserialize)]
+    struct Header {
+        schema: String,
+    }
+    if !bytes.is_ascii()
+        || serde_json::from_slice::<Header>(bytes)
+            .ok()
+            .is_none_or(|h| h.schema != PRIMITIVE_SCHEMA)
+    {
+        return Err(old_reason);
+    }
+    let doc: PrimitiveLanguageDocument =
+        serde_json::from_slice(bytes).map_err(|e| format!("learn-v2-document:{e}"))?;
+    if doc.schema != PRIMITIVE_SCHEMA {
+        return Err("learn-schema".into());
+    }
+    let spec = declaration(Document {
+        schema: SCHEMA.into(),
+        inputs: doc.inputs,
+        outputs: doc.outputs,
+        vocabulary: doc.vocabulary,
+        max_size: doc.max_size,
+        misses: doc.misses,
+        examples: doc.examples,
+    })?;
+    let mut primitives = Vec::new();
+    for primitive in doc.primitives {
+        let kind = |text: &str| match text {
+            "Bool" => Ok(zeno_fcis_loop_doors::expr::Kind::Bool),
+            "Int" => Ok(zeno_fcis_loop_doors::expr::Kind::Int),
+            _ => Err(format!("learn-primitive:{}:kind", primitive.name)),
+        };
+        let output = kind(&primitive.output)?;
+        let parameters = primitive
+            .parameters
+            .into_iter()
+            .map(|p| Ok((p.name, kind(&p.kind)?)))
+            .collect::<Result<Vec<_>, String>>()?;
+        primitives.push(
+            Primitive::new(primitive.name, parameters, output, &primitive.body)
+                .map_err(|e| format!("{e:?}"))?,
+        );
+    }
+    Ok((spec, primitives, true))
+}
+
+fn application(tag: &str, children: impl Iterator<Item = Value>) -> Value {
+    let mut nodes = vec![json!(tag)];
+    nodes.extend(children);
+    Value::Array(nodes)
+}
+
+fn surface_data(term: &Surface) -> Value {
+    match term {
+        Surface::Port(index) => json!(["port", index]),
+        Surface::Int(value) => json!(["Int", value.to_string()]),
+        Surface::Call(name, actuals) => {
+            let mut data = vec![json!("call"), json!(name)];
+            data.extend(actuals.iter().map(surface_data));
+            Value::Array(data)
+        }
+        Surface::Fixed(op, actuals) => {
+            let tag = match op {
+                Operation::Add => "add",
+                Operation::Sub => "sub",
+                Operation::Eq => "eq",
+                Operation::Lt => "lt",
+                Operation::And => "and",
+                Operation::Or => "or",
+                Operation::Not => "not",
+                _ => return Value::Null,
+            };
+            application(tag, actuals.iter().map(surface_data))
+        }
+    }
+}
+
+fn indexed(node: &Expr, names: &[String], leaf: &str) -> Value {
+    match node {
+        Expr::Int(value) => json!(["Int", value.to_string()]),
+        Expr::Var(name) => names.iter().position(|n| n == name)
+            .map_or(Value::Null, |index| json!([leaf, index])),
+        Expr::Not(child) => json!(["not", indexed(child, names, leaf)]),
+        Expr::Bin(op, a, b) => {
+            let tag = match op {
+                Op::Add => "add",
+                Op::Sub => "sub",
+                Op::Eq => "eq",
+                Op::Lt => "lt",
+                Op::And => "and",
+                Op::Or => "or",
+                _ => return Value::Null,
+            };
+            json!([tag, indexed(a, names, leaf), indexed(b, names, leaf)])
+        }
+        _ => Value::Null,
+    }
 }
 
 fn usage(budget: &Budget, bytes: usize) -> Value {
@@ -283,7 +424,7 @@ pub(super) fn run(
         }
     };
     let input_bytes = bytes.len();
-    let spec = match specification(&bytes) {
+    let (spec, primitives, primitive_language) = match language(&bytes) {
         Ok(spec) => spec,
         Err(reason) => return stop("refused", &reason, &budget, input_bytes),
     };
@@ -310,7 +451,13 @@ pub(super) fn run(
     };
     // END L2.
     let mut stages = Stages::new(begun, STATELESS_DEADLINE, 0);
-    let analysis = match stages.run(true, || learn::analyze(&spec, &mut budget)) {
+    let analysis = match stages.run(true, || {
+        if primitive_language {
+            learn::analyze_with_primitives(&spec, &primitives, &mut budget)
+        } else {
+            learn::analyze(&spec, &mut budget)
+        }
+    }) {
         Err(reason) => return stop("inconclusive", &reason, &budget, input_bytes),
         Ok(Err(e)) => return stopped(e, &budget, input_bytes),
         Ok(Ok(analysis)) => analysis,
@@ -363,9 +510,16 @@ pub(super) fn run(
         "buckets": q.buckets.iter().map(|bs| bs.iter().map(|b| json!({"observation": observation(b.observation),
             "remaining": b.remaining})).collect::<Vec<_>>()).collect::<Vec<_>>()
     }));
-    let representatives: Vec<Value> = analysis.representatives.iter().enumerate().map(|(j, r)|
-        json!({"output": j, "size": r.size, "text": r.text, "expanded": print_symbolic(&r.expression),
-            "smallest": "proposal under declared vocabulary cost"})).collect();
+    let representatives: Vec<Value> = analysis.representatives.iter().enumerate().map(|(j, r)| {
+        let mut row = json!({"output": j, "size": r.size, "text": r.text, "expanded": print_symbolic(&r.expression),
+            "smallest": "proposal under declared vocabulary cost"});
+        if let Some(surface) = &r.surface {
+            row["expanded_size"] = json!(zeno_fcis_loop_doors::expr::size(&r.expression));
+            row["surface"] = surface_data(surface);
+            row["core"] = indexed(&r.expression, &spec.names, "port");
+        }
+        row
+    }).collect();
     let (learning_status, exit) = match analysis.status {
         Status::Determined => ("determined", 0),
         Status::Question => ("question", crate::BLOCKED),
@@ -381,6 +535,17 @@ pub(super) fn run(
         "learning_status":learning_status,"limits":limits_data(limits,Some(spec.max_size)),
         "search_bounds":{"max_size":spec.max_size,"operations":format!("{:?}",spec.operations)},
         "verification":{"status":"unsupported","reason":"complete-native-reference-required"}});
+    if primitive_language {
+        detail["primitive_language"] = json!({
+            "schema": PRIMITIVE_SCHEMA,
+            "description_length": primitives.iter().map(Primitive::description_len).sum::<usize>(),
+            "definitions": primitives.iter().map(|p| json!({"name":p.name(),"body_size":p.description_len(),
+                "indexed_body":indexed(p.body(),p.parameters(),"arg")})).collect::<Vec<_>>(),
+            "operations":spec.operations.len()+primitives.len(),
+            "emitted_nodes":analysis.candidate.as_ref().map(|p| p.nodes().len()),
+            "exports":"fixed-operations-only"
+        });
+    }
     // Every lowered fitting candidate flows to capture when a reference exists,
     // including a candidate whose vocabulary status remains `question`.
     if let (Some(reference), Some(program)) = (reference.as_deref(), analysis.candidate.as_ref()) {
@@ -431,6 +596,78 @@ mod tests {
         json!({"schema": SCHEMA, "inputs": [{"name": "x", "domain": {"kind": "Int", "min": 0, "max": 2}}],
             "outputs": [{"kind": "Int", "min": 0, "max": 2}], "max_size": 1,
             "vocabulary": {"constants": [], "arithmetic": []}, "examples": []})
+    }
+
+    fn primitive_declaration() -> Value {
+        let mut value = declaration();
+        value["schema"] = json!(PRIMITIVE_SCHEMA);
+        value["outputs"] = json!([{"kind":"Int","min":0,"max":14}]);
+        value["max_size"] = json!(12);
+        value["primitives"] = json!([{"name":"sevenfold", "parameters":[{"name":"a","kind":"Int"}],
+            "output":"Int", "body":"a + a + a + a + a + a + a"}]);
+        value["examples"] = json!([{"input":[0],"output":[0]},{"input":[1],"output":[7]},{"input":[2],"output":[14]}]);
+        value
+    }
+
+    #[test]
+    fn learn_v2_document_admits_typed_fixed_bodies_and_reports_description_length() {
+        let value = primitive_declaration();
+        let (spec, primitives, version_two) = language(value.to_string().as_bytes()).unwrap();
+        assert!(version_two);
+        assert_eq!(primitives[0].description_len(), 13);
+        let result =
+            learn::analyze_with_primitives(&spec, &primitives, &mut Budget::new(Limits::default()))
+                .unwrap();
+        assert_eq!(result.status, Status::Determined);
+        assert_eq!(result.candidate.unwrap().evaluate(&[2]), Ok(vec![14]));
+    }
+
+    #[test]
+    fn learn_v2_refuses_typed_recursion_and_oversized_sections_by_name() {
+        for body in ["a && a", "sevenfold(a)"] {
+            let mut value = primitive_declaration();
+            value["primitives"][0]["body"] = json!(body);
+            assert!(
+                language(value.to_string().as_bytes())
+                    .unwrap_err()
+                    .contains("learn-primitive:sevenfold:")
+            );
+        }
+        let mut value = primitive_declaration();
+        value["primitives"]=Value::Array((0..21).map(|k| json!({"name":format!("f{k}"),"parameters":[{"name":"a","kind":"Int"}],"output":"Int","body":"a+1"})).collect());
+        let (spec, primitives, _) = language(value.to_string().as_bytes()).unwrap();
+        assert!(
+            matches!(learn::analyze_with_primitives(&spec,&primitives,&mut Budget::new(Limits::default())),Err(Stop::Refused(ref s)) if s=="learn-primitive:f20:operation-ceiling")
+        );
+    }
+
+    #[test]
+    fn learn_v1_parser_errors_and_empty_extension_stay_unchanged() {
+        let plain = declaration();
+        let (_, primitives, version_two) = language(plain.to_string().as_bytes()).unwrap();
+        assert!(primitives.is_empty());
+        assert!(!version_two);
+        let mut old_with_new_field = plain;
+        old_with_new_field["primitives"] = json!([]);
+        let bytes = old_with_new_field.to_string();
+        assert_eq!(
+            language(bytes.as_bytes()).unwrap_err(),
+            specification(bytes.as_bytes()).unwrap_err()
+        );
+    }
+
+    #[test]
+    fn learn_v2_keeps_full_i128_tokens_without_json_value_roundtrips() {
+        let wide = 1i128 << 100;
+        let bytes = format!(
+            r#"{{"schema":"zeno-fcis/loop-learn/2","inputs":[{{"name":"x","domain":{{"kind":"Int","min":{wide},"max":{wide}}}}}],"outputs":[{{"kind":"Int","min":{wide},"max":{wide}}}],"vocabulary":{{"arithmetic":[],"constants":[]}},"max_size":1,"primitives":[{{"name":"identity","parameters":[{{"name":"a","kind":"Int"}}],"output":"Int","body":"a"}}],"examples":[{{"input":[{wide}],"output":[{wide}]}}]}}"#
+        );
+        let (spec, primitives, _) = language(bytes.as_bytes()).unwrap();
+        assert_eq!(spec.examples[0].output, vec![wide]);
+        let result =
+            learn::analyze_with_primitives(&spec, &primitives, &mut Budget::new(Limits::default()))
+                .unwrap();
+        assert_eq!(result.candidate.unwrap().evaluate(&[wide]), Ok(vec![wide]));
     }
 
     #[test]
