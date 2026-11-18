@@ -38,6 +38,7 @@ refuted local choice (a table entry with a decoder) as a checker-decided negativ
 | `fold_allowance` | Conditioned slices: decoders (one axis), or decoders × whole first-axis maps (two axes). |
 | `replay_allowance` | Selected designs to replay; more is a named block. |
 | `replay_selection` | `smallest-and-pareto` or `all-survivors`. |
+| `probe_packing` | Optional: `whole-decoder` (the default) or `branches`, the packed route below. |
 
 Each table has one integer entry per declared source value of `from` at the bindings of J. The base encoder's field
 `variables.to` is replaced by a lazy tree of `if x.variables.from == k then leaf_k else …` tests, ending in the
@@ -69,6 +70,18 @@ probe of that leaf's value, so:
 
 An encoder, C2 or nonvacuity failure eliminates only its own local choice (that decoder and that image); another
 image for the same key can still pass, so no key is ever marked dead across images.
+
+### The packed route
+
+With `probe_packing: branches`, one probe per branch-local menu index replaces one probe per decoder. It is
+admitted only when the smallest subterm holding every shared hole is a dispatch (lazy conditionals whose guards hold
+no hole and read only x), each shared hole occurs in exactly one branch, and the menus form the admitted decoder
+product. The case split is then by (cell, branch). Probe i fills every branch with its i-th local choice (a shorter
+branch repeats its first). Only the selected branch can affect an input's result and cost, so a whole decoder's cell
+passes when each of its branch cells passes on the probe of that branch's own choice, and its work is their sum. A
+branch choice judged on several probes (a fixed branch is judged on every probe) must give identical records, or the
+search blocks. For the dual counter this is 16 probes per image pair instead of 256, and both routes write the same
+`whole-cells.jsonl`.
 
 ## Folds
 
@@ -113,11 +126,28 @@ native cell records), `negatives.jsonl` (`zal/shift-joint-negative/1`: one count
 cell and binding, with the first witness and the native evidence file), and the judge's own `runs/` and `replays/`.
 `search --plan` admits the request and reports the counts and allowances without judging.
 
+## First use (2026-11-18)
+
+All runs were on one CPU at nice 19. Every count below is folded from the judge's own cell verdicts; every listed
+design was replayed as a whole card.
+
+| Search | Probes (instances) | Result | Replays | Seconds (probes + replays) |
+|---|---:|---|---|---:|
+| Withdrawal, 81-map control: J = {2, 3}, one decoder | 3 (6) | one design, pause map (0, 1, 2, 2); all 81 native whole cards agree at each binding | 1, Found, work equal | 8.0 + 2.5 |
+| Withdrawal wide: J = {2, 3, 4, 5, 6, 8, 21}, two decoders | 6 (42) | one design: the #64 decoder with p -> min(p, 2); the zero mutant has no passing image at any key | 1, finite checked at C in {2, 3, 4, 5, 6, 8, 21} | 108.5 + 16.3 |
+| Dual counter, whole decoders: J = {(2, 3), (3, 3)}, 256 decoders | 1,536 (3,072) | 4 designs (4 at each binding), 4 joint functions, 1 composed function | 4, finite checked at (A, B) in {(2, 2), (2, 3), (3, 3)} | 741.5 + 2.3 |
+| Dual counter, packed | 96 (192) | identical folds; 49,152 whole cells equal to the whole-decoder run | the same 4 | 47.5 + 2.2 |
+| Shared-decoder contradiction: J = {1, 2} | 4 (8) | none in this grammar; all 8 native whole cards Refuted | none | 0.65 |
+
+The dual counter's four designs all decode tick by decrementing each positive source counter and reset to the
+parameters; they map delay 0 to 0 and every positive delay to 1, backlog 0 and 1 independently to 0 or 1, and every
+larger backlog to 2. The deliberately unsound split count of PR #73, recomputed from the native cells, is
+198,135,565,516,800 at (2, 3) and 570,630,428,688,384,000 at (3, 3).
+
 ## What this does not claim
 
 - Nothing outside the listed bindings, the declared grammar and the declared images.
 - One-step transfer on every invariant-admissible state, as the judge checks; not trace equivalence.
-- The packed route of DESIGN.md (one probe per branch-local menu index) is not built; every decoder is probed whole.
 - No pair negative memory: a negative here is already scoped to one table entry with one decoder, which is where
   Crucible PR #75's pair rules would plug in.
 
