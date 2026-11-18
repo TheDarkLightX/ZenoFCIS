@@ -263,6 +263,8 @@ class Production(unittest.TestCase):
         row = self.shell("status", "--session", self.session)["base"][0]
         self.assertEqual(row["status"], "refuted")
         self.assertEqual(row["counterexample"]["ordinal"], 1)
+        self.assertNotIn(b"reference_program", raw(row))
+        self.assertEqual(row["confirmed"][-1], {"ordinal": 1, "input": [1], "required": 0})
 
     @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
     def test_base_obstruction_then_native_label_capture_and_replay(self):
