@@ -8,6 +8,7 @@ existence are unchanged. Every verdict here is finite checked on the declared do
 
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -839,6 +840,44 @@ class PerSitePolicyTests(unittest.TestCase):
                                           "--policy", policy], capture_output=True, cwd=HERE)
                     self.assertEqual((run.returncode, hashlib.sha256(run.stdout).hexdigest()),
                                      (expected["exit"], expected["stdout_sha256"]))
+
+
+# --------------------------------------------------------------------------------------------- unreadable sources
+class SourceUnreadableTests(unittest.TestCase):
+    """A missing or unreadable FILE is refused by name on every subcommand (choice-source-unreadable, with the path),
+    exit 2 and no traceback."""
+
+    def run_cli(self, *args):
+        run = subprocess.run([sys.executable, "-B", str(HERE / "choice.py"), *args], capture_output=True, text=True, cwd=HERE)
+        try:
+            out = json.loads(run.stdout)
+        except ValueError:
+            out = {"stdout": run.stdout[-300:]}
+        return run.returncode, out, run.stderr
+
+    def test_every_subcommand_refuses_a_missing_or_unreadable_file_by_name(self):
+        good = str(EXAMPLES / "auction.zal")
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = str(Path(tmp) / "missing.zal")
+            binary = Path(tmp) / "binary.zal"
+            binary.write_bytes(b"zal 3 choice;\n\xff\xfe\n")
+            cases = [(("check", missing), missing), (("lower", missing), missing), (("lower", missing, "--policy", "x"), missing),
+                     (("diff", missing, good), missing), (("diff", good, missing), missing), (("check", tmp), tmp),
+                     (("check", str(binary)), str(binary))]
+            if os.geteuid() != 0:  # the owner cannot read a file with no permissions unless it is root
+                locked = Path(tmp) / "locked.zal"
+                locked.write_text(text("auction.zal"))
+                locked.chmod(0)
+                cases.append((("lower", str(locked)), str(locked)))
+            for args, path in cases:
+                with self.subTest(args=args[0], path=Path(path).name):
+                    code, out, err = self.run_cli(*args)
+                    self.assertEqual((code, out.get("status"), out.get("code")), (2, "refused", "choice-source-unreadable"), out)
+                    self.assertEqual((out.get("details") or {}).get("path"), path)
+                    self.assertNotIn("Traceback", err)
+        with self.assertRaises(Exception) as caught:  # an OSError here is the defect: the API refuses by name too
+            choice.load(Path(missing))
+        self.assertEqual(getattr(caught.exception, "code", None), "choice-source-unreadable", repr(caught.exception))
 
 
 if __name__ == "__main__":
