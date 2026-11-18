@@ -1141,12 +1141,14 @@ def diff(old, new):
         prior = old_names.get(policy.name)
         if prior is None or prior.site != policy.site or relation["comparison"] == "domain-changed":
             continue
-        before = _table_index(selector_table(old, prior.name))
-        after = _table_index(selector_table(new, policy.name))
+        before = _selected(old, selector_table(old, prior.name))
+        after = _selected(new, selector_table(new, policy.name))
         for key in sorted(before.keys() | after.keys()):
-            if before.get(key) != after.get(key):
+            # Labels name candidates of one statement; the comparison is of the selected full decisions.
+            if before.get(key, (None, None))[1] != after.get(key, (None, None))[1]:
                 policies["selected_rows_changed"].append({"input": json.loads(key), "policy": policy.name,
-                                                          "before": before.get(key), "after": after.get(key)})
+                                                          "before": before.get(key, (None,))[0],
+                                                          "after": after.get(key, (None,))[0]})
     laws = [name for name in ("invariants", "requirements", "fairness", "properties", "games", "players")
             if old.base.data().get(name, []) != new.base.data().get(name, [])]
     if [s.data() for s in old.secrets] != [s.data() for s in new.secrets]:
@@ -1154,6 +1156,18 @@ def diff(old, new):
     return {"interface": interface, "relation": relation, "policy": policies, "laws": laws,
             "old_revision": old.revision, "new_revision": new.revision,
             "scope": "every admissible input of the declared domain; finite checked"}
+
+
+def _selected(model, table):
+    """Each selector row as (label, the selected public decision), keyed by input."""
+    site = model.site(table["site"])
+    found = {}
+    for row in table["rows"]:
+        where = row["input"]
+        steps = _candidate_steps(model, site, where["state"], where["variables"], where["event"], where["context"])
+        step = steps.get(row["label"])
+        found[canonical(where)] = (row["label"], None if step is None else canonical(_public(step, site)))
+    return found
 
 
 def _labelled(model, state, values, event, context):

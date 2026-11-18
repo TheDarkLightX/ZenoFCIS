@@ -421,6 +421,11 @@ class DiffTests(unittest.TestCase):
         self.assertEqual(report["relation"]["comparison"], "unchanged")
         self.assertEqual(report["policy"]["selected_rows_changed"], [])
 
+    def test_selected_rows_compare_decisions_not_labels(self):
+        report = choice.diff(load("auction.zal"), load("auction_price.zal"))
+        self.assertEqual(report["relation"]["comparison"], "unchanged")
+        self.assertEqual(report["policy"]["selected_rows_changed"], [])
+
     def test_lifetime_change_is_an_interface_change(self):
         fresh = load("hub_fresh.zal")
         fixed = load("hub_initially.zal")
@@ -487,6 +492,59 @@ class UseCaseTests(unittest.TestCase):
         model = load("u5_target.zal")
         self.assertEqual(decisions(model, "respond", x("start", "solve", {"z": 0})), ["answer=-1", "answer=1"])
         self.assertEqual(choice.compose(model, behavior2.parse(text("u5_decoder.zal")), event="decode")["status"], "holds")
+
+
+# --------------------------------------------------------------------------------------------- surface controls
+class SurfaceControlTests(unittest.TestCase):
+    """The owner's open choices are one constant each; the choice sentence never collides with ∀ or ∃."""
+
+    def test_the_may_phrase_and_another_glyph_change_every_surface_at_once(self):
+        saved = (choice.CHOICE_PHRASE, choice.CHOICE_GLYPH)
+        try:
+            choice.CHOICE_PHRASE, choice.CHOICE_GLYPH = "may choose any one", "⑂"
+            model = choice.parse(text("auction.zal"))
+            self.assertEqual(choice.parse(model.render(True), "english").data(), model.data())
+            surfaces = choice_surfaces.render_surfaces(model, "clear", **B12)
+            self.assertIn("may choose any one", surfaces["english"])
+            self.assertIn("⑂", surfaces["formula"])
+            expected = choice_surfaces.tagged_relation(model, "clear", **B12)
+            for kind in ("formula", "english"):
+                self.assertEqual(choice_surfaces.parse_surface(model, kind, surfaces[kind], **B12), expected, kind)
+        finally:
+            choice.CHOICE_PHRASE, choice.CHOICE_GLYPH = saved
+        old = choice_surfaces.render_surfaces(load("auction.zal"), "clear", **B12)["english"]
+        with self.assertRaises(choice.ChoiceRefusal):
+            choice_surfaces.parse_surface(load("auction.zal"), "english", old.replace("chooses", "may choose"), **B12)
+
+    def test_choice_sentences_and_quantifier_sentences_never_share_a_text(self):
+        import ladder
+        model = load("auction.zal")
+        site = model.site("clear")
+        ctx = choice_surfaces.context(model, site)
+        body = choice_surfaces._tree(site.where, site)
+        quantified = [("forall", "x", "Inputs", (binder, "d", "Quotes", body)) for binder in ("forall", "exists")]
+        readings = {ladder.render(tree, rung, ctx) for tree in quantified for rung in ("precise", "intuitive", "plain")}
+        self.assertFalse(any(" any" in reading.lower() for reading in readings), readings)
+        texts = set()
+        for chooser in ("system", "caller"):
+            variant = choice.parse(text("auction.zal").replace("any[system]", f"any[{chooser}]"))
+            sentence = choice_surfaces.render_surfaces(variant, "clear", **B12)["english"]
+            texts.add(sentence)
+            with self.assertRaises(ladder.Refusal):
+                ladder.parse(sentence, "precise", ctx)
+        self.assertEqual(len(texts), 2)
+        self.assertFalse(texts & readings)
+        for reading in readings:
+            with self.assertRaises(choice.ChoiceRefusal):
+                choice_surfaces.parse_surface(model, "english", reading, **B12)
+
+    def test_the_lowered_reference_table_refuses_outside_values(self):
+        lowered = choice.lower(load("auction.zal"), policy="lowest")
+        rows = [line for line in lowered["files"]["tests/zal-authority-examples.txt"].splitlines()
+                if line.split(" | ")[0].split()[:3] == ["151", "0", "120"] and line.split(" | ")[0].split()[4:] == ["1", "2"]]
+        self.assertEqual(sorted(rows), ["151 0 120 0 1 2 | reject 200 151 0 | -",
+                                        "151 0 120 1 1 2 | accept - 150 1 | -",
+                                        "151 0 120 2 1 2 | accept - 150 2 | -"])
 
 
 # --------------------------------------------------------------------------------------------- the record
