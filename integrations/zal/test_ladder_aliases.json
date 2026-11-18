@@ -3,7 +3,8 @@
   "provenance": {
     "baseline_ladder_sha256": "12e1ca707f63775b5ea016ef9329479f07bc5343ce54fd1a332d50064221d6bd",
     "original_example_sha256": "a56e33b3a0803e559e35dd29e45392c863a79052f9d9b3bdeb42a201b27bb6e1",
-    "fixture_expectations": "finite owner/car/has relation arithmetic; views captured before alias port"
+    "fixture_expectations": "finite owner/car/has relation arithmetic; views captured before alias port",
+    "question_views_revised": "2026-11-18, controlled-English repair 5: the question rung keeps exists1 unexpanded, so the two exists1 counterexample tasks read \"not (there exists exactly one ...)\"; every other view is byte-identical to the original capture"
   },
   "context": {
     "theory": "steps-over-integers",
@@ -537,7 +538,7 @@
         "precise": "There exists exactly one entity y such that y is a car.",
         "intuitive": "There exists exactly one entity y such that y is a car.",
         "plain": "There exists exactly one entity y such that y is a car.",
-        "question": "Is it true that there exists exactly one entity y such that y is a car?\nCounterexample search: evaluate for every entity y, not y is a car or (there exists a car w such that w does not equal y)."
+        "question": "Is it true that there exists exactly one entity y such that y is a car?\nCounterexample search: evaluate not (there exists exactly one entity y such that y is a car)."
       },
       "fixture_truth": [
         true,
@@ -744,7 +745,7 @@
         "precise": "For every entity x, if x is an owner, then (there exists exactly one entity y such that y is a car and x has y).",
         "intuitive": "For every owner x, there exists exactly one entity y such that y is a car and x has y.",
         "plain": "For every owner x, there exists exactly one entity y such that y is a car and x has y.",
-        "question": "Is it true that for every owner x, there exists exactly one entity y such that y is a car and x has y?\nCounterexample search: find an owner x such that for every entity y, not y is a car or not x has y or (there exists an entity w such that w is a car and x has w and w does not equal y)."
+        "question": "Is it true that for every owner x, there exists exactly one entity y such that y is a car and x has y?\nCounterexample search: find an owner x such that not (there exists exactly one entity y such that y is a car and x has y)."
       },
       "fixture_truth": [
         true,

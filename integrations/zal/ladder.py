@@ -13,6 +13,8 @@ from functools import lru_cache
 from itertools import product
 from collections import defaultdict, deque
 from collections.abc import Mapping
+from contextlib import contextmanager
+import contextvars
 from decimal import Decimal
 import json
 import math
@@ -35,8 +37,16 @@ BIND = ('forall', 'exists', 'exists1', 'count')
 PREC = {'<=>': 1, '=>': 2, 'or': 3, 'and': 4, 'not': 5,
         **{k: 6 for k in COMPARE}, '+': 7, '-': 7, '*': 8}
 NAME = r'[A-Za-z_][A-Za-z_0-9]*'
+# Budgets. Each stop is UNKNOWN for the intended parse and names its limit. Every limit is caller-adjustable through
+# limits(...) behind a fail-closed check; LIMITS records its operation, unit, basis and reason (measurements in
+# docs/zal/ladder/LIMITS.md).
 MAX_TEXT, MAX_TOKENS, MAX_NODES, MAX_DEPTH = 2000, 400, 1024, 80
 EARLEY_MAX_ITEMS = 250000
+# Python frames one tree level costs in the deepest recursive walker, and the frames the walkers use above the
+# caller beyond that: the worst of 18 walkers on seven deep-tree shapes (five at depths 20 and 60, four at three
+# depths), CPython 3.12.3, one CPU, 2026-11-18 (docs/zal/ladder/LIMITS.md). CPython's recursion limit (1000 by
+# default) is an outside definition.
+FRAMES_PER_LEVEL, FRAMES_BASE = 5, 13
 
 # Exact identifier aliases, using the usual mathematical epsilon/phi variants.
 # The canonical trees and declarations retain the ASCII keys.
@@ -56,6 +66,79 @@ def formula_identifier(name):
 
 class Refusal(ValueError):
     """A named syntax/context/model refusal; exhaustion is UNKNOWN."""
+
+
+def call_depth():
+    """Python frames below the caller of this function."""
+    depth, frame = 0, sys._getframe(1)
+    while frame is not None:
+        depth, frame = depth + 1, frame.f_back
+    return depth
+
+
+def depth_ceiling():
+    """Deepest tree the recursive walkers can visit from the caller's frame under the current recursion limit."""
+    return (sys.getrecursionlimit() - call_depth() - FRAMES_BASE) // FRAMES_PER_LEVEL
+
+
+def text_ceiling():
+    """Longest text whose every digit run converts with int(); CPython refuses longer digit strings by ValueError."""
+    digits = sys.get_int_max_str_digits()
+    return digits or None
+
+
+LIMITS = MappingProxyType({name: MappingProxyType(entry) for name, entry in {
+    'MAX_TEXT': dict(default=MAX_TEXT, operation='tokenize: length of one input text before it is tokenized',
+                     unit='Unicode code points', basis='caller-adjustable', ceiling='text_ceiling',
+                     reason='policy default, no derivation; adjustable by the caller up to the integer-literal '
+                            'ceiling (sys.get_int_max_str_digits(), 4300 digits by default), since every digit run '
+                            'becomes an int literal; measured cost at the default in LIMITS.md'),
+    'MAX_TOKENS': dict(default=MAX_TOKENS, operation='tokenize: tokens of one input text before Earley parsing',
+                       unit='tokens of the ladder tokenizer', basis='caller-adjustable', ceiling=None,
+                       reason='policy default, no derivation; adjustable by the caller; measured parse time, chart '
+                              'items and peak memory at the default in LIMITS.md'),
+    'MAX_NODES': dict(default=MAX_NODES, operation='bounded: nodes of one syntax or expanded tree (definitions, '
+                                                   'exists1 and within expanded)',
+                      unit='tree nodes', basis='caller-adjustable', ceiling=None,
+                      reason='policy default, no derivation; adjustable by the caller; measured expansion sizes '
+                             'in LIMITS.md'),
+    'MAX_DEPTH': dict(default=MAX_DEPTH, operation='bounded: depth of one syntax or expanded tree',
+                      unit='tree levels', basis='derived', ceiling='depth_ceiling',
+                      reason='the walkers recurse once per level; the ceiling (recursion limit - caller depth - '
+                             'FRAMES_BASE) // FRAMES_PER_LEVEL keeps every walk inside CPython\'s recursion limit '
+                             '(1000 by default, an outside definition) with the measured frames per level; the '
+                             'default is below that ceiling for callers measured in LIMITS.md and adjustable up '
+                             'to the ceiling'),
+    'EARLEY_MAX_ITEMS': dict(default=EARLEY_MAX_ITEMS, operation='earley: distinct chart items of one parse, '
+                                                                 'semantic values included',
+                             unit='chart items', basis='caller-adjustable', ceiling=None,
+                             reason='policy default, no derivation; adjustable by the caller; measured items, time '
+                                    'and peak memory of the largest admitted parses in LIMITS.md'),
+}.items()})
+_LIMIT_OVERRIDES = contextvars.ContextVar('zal_ladder_limits', default=MappingProxyType({}))
+
+
+def limit(name):
+    """The caller's value for a limit inside limits(...), else the module default (read at call time)."""
+    return _LIMIT_OVERRIDES.get().get(name, globals()[name])
+
+
+@contextmanager
+def limits(**overrides):
+    """Run with the caller's own limits; refuse an unknown name, a non-positive or non-int value, or a ceiling breach."""
+    for name, value in overrides.items():
+        if name not in LIMITS:
+            raise Refusal('limits:unknown-limit: ' + str(name))
+        if type(value) is not int or value < 1:
+            raise Refusal(f'limits:{name} must be a positive int, got {value!r}')
+        ceiling = LIMITS[name]['ceiling'] and globals()[LIMITS[name]['ceiling']]()
+        if ceiling is not None and value > ceiling:
+            raise Refusal(f'limits:{name}={value} exceeds its ceiling {ceiling} ({LIMITS[name]["ceiling"]})')
+    token = _LIMIT_OVERRIDES.set(MappingProxyType({**_LIMIT_OVERRIDES.get(), **overrides}))
+    try:
+        yield
+    finally:
+        _LIMIT_OVERRIDES.reset(token)
 
 
 def freeze(x):
@@ -99,12 +182,14 @@ def rebuild(n, cs):
 
 
 def bounded(n):
-    stack, count = [(n, 1)], 0
+    stack, count, max_nodes, max_depth = [(n, 1)], 0, limit('MAX_NODES'), limit('MAX_DEPTH')
     while stack:
         node, depth = stack.pop()
         count += 1
-        if count > MAX_NODES or depth > MAX_DEPTH:
-            raise Refusal('UNKNOWN:tree-budget')
+        if count > max_nodes:
+            raise Refusal(f'UNKNOWN:tree-budget MAX_NODES={max_nodes} nodes per tree exceeded')
+        if depth > max_depth:
+            raise Refusal(f'UNKNOWN:tree-budget MAX_DEPTH={max_depth} levels per tree exceeded')
         stack.extend((c, depth + 1) for c in children(node))
     return n
 
@@ -130,10 +215,25 @@ def names_in(n):
 
 
 def declared_names(ctx):
-    """Generated binders share the reader's namespace with every declaration."""
+    """Generated binders share the reader's namespace with every declaration and every one-word noun."""
     return (set(ctx.data['symbols']) | set(ctx.data['domains']) |
             {name for name, _, _ in ctx.definitions} |
-            {p['name'] for _, d, _ in ctx.definitions for p in d['params']})
+            {p['name'] for _, d, _ in ctx.definitions for p in d['params']} | binder_nouns(ctx))
+
+
+@lru_cache(maxsize=32)
+def binder_nouns(ctx):
+    """One-word English readings of zero-argument functions: a bound variable spelled so reads as the function."""
+    words = set()
+    for name in (*ctx.data['symbols'], *(d[0] for d in ctx.definitions)):
+        s = ctx.symbol(name)
+        if s['kind'] != 'function' or s['arity']:
+            continue
+        for primed in ((False, True) if is_state(name, ctx) else (False,)):
+            text = body_text(('call', name, primed, ()), 'precise', ctx)
+            if re.fullmatch(NAME, text):
+                words.add(text)
+    return frozenset(words)
 
 
 def substitute(n, env, reserved=frozenset()):
@@ -204,6 +304,7 @@ class Context:
                 slots = [field for _, field, _, _ in Formatter().parse(s['clause']) if field is not None]
                 if slots != [str(i) for i in range(s['arity'])] or (s['arity'] and not s['clause'].startswith('{0}')) or (not s['arity'] and data['theory'] != TEMPORAL_THEORY):
                     raise Refusal('context:subject-slot-first')
+        admit_lexicon(data)
         for name, d, body in ctx.definitions:
             params = {p['name']: p['domain'] for p in d['params']}
             if len(params) != len(d['params']) or any(v not in data['domains'] for v in params.values()):
@@ -231,6 +332,61 @@ class Context:
         if name not in self.data['domains']:
             raise Refusal('unknown-domain:' + name)
         return self.data['domains'][name]
+
+
+def template_skeleton(template):
+    """Tokens of a template with every slot replaced by one marker; None for a malformed template."""
+    try:
+        parts = list(Formatter().parse(template))
+    except ValueError:
+        return None
+    out = []
+    for literal, field, spec, conversion in parts:
+        if spec or conversion or '{' in literal or '}' in literal:
+            return None
+        out.extend(re.findall(r"<=>|=>|!=|<=|>=|∃!|[^\W\d]\w*|[0-9]+|[^\s]", literal))
+        if field is not None:
+            out.append('\0slot')
+    return tuple(out)
+
+
+def builtin_skeletons(temporal):
+    """English operator templates (and their input aliases) whose slots are formula or term arguments."""
+    keys = (*COMPARE, *LOGIC, *ARITH, 'not')
+    found = {}
+    for key in keys:
+        for template in (REGISTRY['templates']['precise'][key], *REGISTRY.get('input_aliases', {}).get('precise', {}).get(key, ())):
+            found.setdefault(template_skeleton(template), key)
+    if temporal:
+        for mode in ('precise', 'intuitive'):
+            for key, template in REGISTRY['temporal_templates'][mode].items():
+                found.setdefault(template_skeleton(template), key)
+        found.setdefault(template_skeleton('provided {a}, {b}'), '=>')
+    return found
+
+
+def admit_lexicon(data):
+    """Admit clause and noun templates before use: well-formed slots, no stray braces, no built-in reading."""
+    builtins = builtin_skeletons(data['theory'] == TEMPORAL_THEORY)
+    entries = [(name, s.get('clause'), s['arity']) for name, s in data['symbols'].items() if s['kind'] == 'predicate']
+    entries += [(d['name'], d.get('clause'), len(d['params'])) for d in data['definitions'] if d.get('clause')]
+    for name, clause, arity in entries:
+        if not isinstance(clause, str):
+            raise Refusal('context:clause-template: ' + str(name))
+        skeleton = template_skeleton(clause)
+        fields = [field for _, field, _, _ in Formatter().parse(clause) if field is not None] if skeleton else None
+        if skeleton is None or sorted(fields) != [str(i) for i in range(arity)]:
+            raise Refusal(f'context:clause-template: {name} "{clause}" needs slots {{0}} to {{{arity - 1}}} once each, '
+                          'no format spec and no literal braces')
+        if skeleton in builtins:
+            raise Refusal(f'context:clause-collides-with-builtin: {name} "{clause}" reads as the built-in '
+                          f'{builtins[skeleton]} template; choose other words')
+    words = [s['noun'] for s in data['symbols'].values() if s.get('noun')]
+    words += [d['noun'] for d in data['definitions'] if d.get('noun')]
+    words += [d.get(key) for d in data['domains'].values() for key in ('member', 'plural', 'noun') if d.get(key)]
+    for word in words:
+        if not isinstance(word, str) or '{' in word or '}' in word:
+            raise Refusal('context:lexicon-braces: ' + repr(word))
 
 
 def _number_hooks():
@@ -294,7 +450,8 @@ def expand(n, ctx, stack=(), derived=True):
         _, v, dom, body = n
         w = fresh(names_in(body) | {v} | declared_names(ctx))
         other = substitute(body, {v: ('var', w)}, declared_names(ctx))
-        return ('exists', v, dom, ('and', body, ('forall', w, dom, ('=>', other, ('=', ('var', w), ('var', v))))))
+        # The expansion doubles its body; it is bounded like every other expanded tree.
+        return bounded(('exists', v, dom, ('and', body, ('forall', w, dom, ('=>', other, ('=', ('var', w), ('var', v)))))))
     return bounded(n)
 
 
@@ -312,6 +469,9 @@ def validate(n, ctx, env=None):
         return 'int' if ctx.domain(d).get('integer') else d
     if tag in BIND:
         ctx.domain(n[2])
+        if n[1] in binder_nouns(ctx):
+            raise Refusal(f'name:binder-spelled-like-noun: bound variable {n[1]} reads as the zero-argument '
+                          f'function whose controlled-English noun is "{n[1]}"; rename the binder')
         if validate(n[3], ctx, {**env, n[1]: n[2]}) != 'bool':
             raise Refusal('type:binder-body')
         return 'int' if tag == 'count' else 'bool'
@@ -380,8 +540,14 @@ def article(word, override=None, variable=False):
     return override or ('an' if vowel else 'a')
 
 
+def sentence_initial(word):
+    """A word as it begins a sentence: an all-lower-case word gains a capital; any other keeps its lexical case."""
+    return word[:1].upper() + word[1:] if word == word.lower() else word
+
+
 def sentence(text):
-    return text[0].upper() + text[1:] + '.'
+    first = re.match(r'\w*', text).group()
+    return sentence_initial(first) + text[len(first):] + '.' if first else text[:1].upper() + text[1:] + '.'
 
 
 def precedence(n):
@@ -450,6 +616,22 @@ def alpha(n):
     return walk(n,())
 
 
+def fill(template, *args, **slots):
+    """Format a registry or lexicon template; a missing or malformed slot is a named refusal, never a crash."""
+    try:
+        return template.format(*args, **slots)
+    except (IndexError, KeyError, ValueError) as exc:
+        raise Refusal(f'template-slot: {template!r} cannot be filled: {type(exc).__name__} {exc}') from None
+
+
+def subject_phrase(clause):
+    """The clause after its subject slot and one space, for subject-eliding idioms; None when it has no such slot."""
+    if not clause.startswith('{0} '):
+        return None
+    rest = clause[len('{0} '):]
+    return rest if all(field is None for _, field, _, _ in Formatter().parse(rest)) else None
+
+
 def unary_clause(n, v, ctx):
     if n[0] != 'call' or n[2] or n[3] != (('var', v),):
         return None
@@ -475,24 +657,24 @@ def idiom(n, ctx, show, quantity):
         if tag == 'forall' and n[3][0] == '=>':
             v, dom, (_, guard, body) = n[1:]
             p = unary_clause(guard, v, ctx)
-            if not p or not p.get('noun'):
+            # The parser rebuilds the binder over the noun predicate's own domain: use the idiom only then.
+            if not p or not p.get('noun') or p['args'] != (dom,):
                 continue
             noun = p['noun']
             if number == 3 and body[0] == '>=':
                 after, before = body[1:]
-                if quantity_ok(before, v, ctx) and after == prime(before, ctx):
+                if (quantity_ok(before, v, ctx) and after == prime(before, ctx) and
+                        all(c[0] != 'call' or ctx.symbol(c[1])['args'] == (dom,) for c in walk_nodes(before))):
                     slots = {'noun':noun, 'quantity':quantity(before, v)}
             if number in (4,5):
                 c = unary_clause(body[1] if number == 5 and body[0] == 'not' else body, v, ctx)
-                if c and (number == 4 or body[0] == 'not'):
-                    slots = {'noun':noun, 'phrase':c['clause'].format('')[1:]}
-                    # Strip the one separating space after the subject slot.
-                    slots['phrase'] = c['clause'].removeprefix('{0} ').format()
+                if c and (number == 4 or body[0] == 'not') and c['args'] == (dom,) and subject_phrase(c['clause']) is not None:
+                    slots = {'noun':noun, 'phrase':subject_phrase(c['clause'])}
             if number == 1:
                 slots = {'noun':noun, 'v':v, 'body':REGISTRY['templates']['precise']['group'].format(a=show(body)) if body[0]=='=>' else show(body)}
         if number == 2 and tag == 'exists' and n[3][0] == 'and':
             p = unary_clause(n[3][1], n[1], ctx)
-            if p and p.get('noun'):
+            if p and p.get('noun') and p['args'] == (n[2],):
                 slots = {'noun':p['noun'], 'v':n[1], 'article':article(p['noun'],p.get('article')), 'body':show(n[3][2])}
         if number == 6 and tag == ('<=' if rule['name'] == 'at most one' else '=') and n[1][0] == 'count' and n[2] == ('int',1):
             _, v, dom, body = n[1]
@@ -502,11 +684,11 @@ def idiom(n, ctx, show, quantity):
             slots = {'member':ctx.domain(n[2])['member'], 'v':n[1], 'member2':ctx.domain(dom2)['member'], 'w':w,'body':show(body)}
         if number == 8 and tag == 'exists':
             p = unary_clause(n[3], n[1], ctx)
-            if p:
+            if p and p['args'] == (n[2],) and subject_phrase(p['clause']) is not None:
                 d = ctx.domain(n[2])
-                slots = {'article':article(d['member'],d.get('article')), 'member':d['member'], 'domain_noun':d.get('noun',d['plural']), 'phrase':p['clause'].removeprefix('{0} ')}
+                slots = {'article':article(d['member'],d.get('article')), 'member':d['member'], 'domain_noun':d.get('noun',d['plural']), 'phrase':subject_phrase(p['clause'])}
         if slots is not None:
-            return rule['template'].format(**slots)
+            return fill(rule['template'], **slots)
     return None
 
 
@@ -556,11 +738,11 @@ def body_text(n, rung, ctx, drop=None):
             key = 'atom' if s['kind'] == 'predicate' else 'prime_call' if primed else 'call'
             if not args:
                 key = 'zero_atom' if s['kind'] == 'predicate' else 'zero_call'
-            if not args and primed and s['kind']=='function' and ctx.data['theory']==TEMPORAL_THEORY:
+            if not args and primed and s['kind']=='function':
                 return name+' prime of no arguments'
             return templates[key].format(name=name,args=', '.join(rendered))
         if s['kind'] == 'predicate':
-            return s['clause'].format(*rendered)
+            return fill(s['clause'], *rendered)
         if drop is not None and args == (('var',drop),):
             return s['noun'] + (' after' if primed else '')
         state = s.get('state') or primed or ctx.definition(name) and prime(expand(n,ctx),ctx) != expand(n,ctx)
@@ -569,7 +751,8 @@ def body_text(n, rung, ctx, drop=None):
             key=('zero_prime_state' if primed else 'zero_state') if not args else 'prime_state' if primed else 'state'
             return theory_info(ctx.data)['state_terms'][key].format(noun=s['noun'],args=', '.join(rendered))
         if not args:
-            key = 'zero_function'
+            # A zero-argument state function keeps its before and after forms, as unary ones do.
+            key = 'zero_prime_state' if primed else 'zero_state' if state else 'zero_function'
         return templates[key].format(noun=s['noun'],args=', '.join(rendered))
     if tag == 'not':
         return templates[tag].format(a=operand(n[1],0))
@@ -593,6 +776,21 @@ def negate(n):
     return ('not',n)
 
 
+def question_negation(n, ctx):
+    """The counterexample target of a question: definitions expanded, exists1 and within kept as single nodes."""
+    return negate(expand(n,ctx,derived=False))
+
+
+def root_unfoldings(t, ctx):
+    """A parsed main question folded at its root: the definition's body as declared, then fully expanded."""
+    if t[0] != 'call' or t[2] or not (definition := ctx.definition(t[1])):
+        return ()
+    d, body = definition
+    one = substitute(body, dict(zip((p['name'] for p in d['params']), t[3])), declared_names(ctx))
+    full = expand(t, ctx, derived=False)
+    return (one,) if full == one else (one, full)
+
+
 def question(n, ctx):
     q = REGISTRY['questions']
     plain = body_text(fold(n,ctx),'plain',ctx)
@@ -604,9 +802,11 @@ def question(n, ctx):
         slots = {'article':article(d['member'],d.get('article')), 'member':d['member'], 'v':v,
                  'domain_noun':d.get('noun',d['plural'])}
         task = q['witness' if unary_clause(target,v,ctx) else 'general_witness'].format(**slots,condition=body_text(fold(target,ctx),'plain',ctx))
-        main=q['exists'].format(tail=plain.removeprefix('there exists ')) if ctx.data['theory']!=TEMPORAL_THEORY or plain.startswith('there exists ') else q['target'].format(plain=plain)
+        # The frame follows the folded clause: a definition that folds the whole existential reads as a claim.
+        main=q['exists'].format(tail=plain.removeprefix('there exists ')) if plain.startswith('there exists ') else q['target'].format(plain=plain)
         return main + '\n' + task
-    neg = negate(expand(n,ctx,derived=ctx.data['theory']!=TEMPORAL_THEORY))
+    # exists1 stays one node: its negation reads "not (there exists exactly one ...)", once per level.
+    neg = question_negation(n,ctx)
     def find_task(m):
         if m[0] != 'exists':
             return q['evaluate'].format(body=body_text(fold(m,ctx),'plain',ctx))
@@ -616,7 +816,7 @@ def question(n, ctx):
         slots = {'article':article(d['member'],d.get('article')), 'member':d['member'], 'v':v,
                  'body':body_text(fold(body,ctx),'plain',ctx)}
         key = 'find'
-        if p and p.get('noun'):
+        if p and p.get('noun') and p['args'] == (dom,):
             key = 'find_restricted'
             slots.update(noun=p['noun'],article=article(p['noun'],p.get('article')),body=body_text(fold(body[2],ctx),'plain',ctx))
         return q[key].format(**slots)
@@ -626,6 +826,7 @@ def question(n, ctx):
 def render(n, rung, ctx):
     if rung not in RUNGS:
         raise Refusal('unknown-rung')
+    bounded(n)  # every recursive walk below stays inside MAX_DEPTH and MAX_NODES
     if validate(n,ctx) != 'bool':
         raise Refusal('type:formula-required')
     registered = refund_reading(n, ctx, rung)
@@ -657,12 +858,17 @@ class Rule:
 
 
 def tokenize(text):
-    if not isinstance(text, str) or len(text) > MAX_TEXT:
-        raise Refusal('input-bound at token 0; expected at most 2000 characters')
+    max_text, max_tokens = limit('MAX_TEXT'), limit('MAX_TOKENS')
+    if not isinstance(text, str):
+        raise Refusal('input-bound at token 0; expected a text')
+    if len(text) > max_text:
+        raise Refusal(f'UNKNOWN:input-bound MAX_TEXT={max_text} code points at token 0; '
+                      f'expected at most {max_text} characters')
     pattern = r"<=>|=>|!=|<=|>=|∃!|[^\W\d]\w*|[0-9]+|[^\s]"
     tokens = tuple(ASCII_GREEK_IDENTIFIERS.get(token, token) for token in re.findall(pattern, text))
-    if len(tokens) > MAX_TOKENS:
-        raise Refusal('input-bound at token 400; expected at most 400 tokens')
+    if len(tokens) > max_tokens:
+        raise Refusal(f'UNKNOWN:input-bound MAX_TOKENS={max_tokens} tokens at token {max_tokens}; '
+                      f'expected at most {max_tokens} tokens')
     return tokens
 
 
@@ -689,15 +895,15 @@ def earley(tokens, rules, start='@F', sentence_case=False):
     waiting = [defaultdict(set) for _ in chart]
     for i in by_lhs[start]:
         chart[0].add((i, 0, 0, ()))
-    items_used=sum(map(len,chart))
+    items_used=sum(map(len,chart));max_items=limit('EARLEY_MAX_ITEMS')
     for pos in range(len(chart)):
         queue = deque(chart[pos])
         def put(item, end=pos):
             nonlocal items_used
             if item not in chart[end]:
                 items_used+=1
-                if items_used>EARLEY_MAX_ITEMS:
-                    raise Refusal('UNKNOWN:parse-item-budget')
+                if items_used>max_items:
+                    raise Refusal(f'UNKNOWN:parse-item-budget EARLEY_MAX_ITEMS={max_items} chart items per parse exceeded')
                 chart[end].add(item)
                 if end == pos:
                     queue.append(item)
@@ -707,7 +913,9 @@ def earley(tokens, rules, start='@F', sentence_case=False):
             if dot == len(rule.rhs):
                 try:
                     value = rule.action(values)
-                except Refusal:
+                except Refusal as exc:
+                    if str(exc).startswith('UNKNOWN:'):
+                        raise
                     continue
                 for wi, wd, wo, wv in tuple(waiting[origin][rule.lhs]):
                     put((wi, wd + 1, wo, (*wv, value)))
@@ -721,7 +929,7 @@ def earley(tokens, rules, start='@F', sentence_case=False):
                 token = tokens[pos]
                 matches = (re.fullmatch(NAME, token) if symbol == '$NAME' else
                            token.isascii() and token.isdigit() if symbol == '$INT' else
-                           token == symbol or sentence_case and pos == 0 and token == symbol.capitalize())
+                           token == symbol or sentence_case and pos == 0 and token == sentence_initial(symbol))
                 if matches:
                     put((ri, dot + 1, origin, (*values, token)), pos + 1)
     results = []
@@ -855,14 +1063,14 @@ class Compiler:
                     if not s['arity']:
                         key='zero_atom' if s['kind']=='predicate' else 'zero_call'
                     text=t[key].replace('{name}',name).replace('{args}',', '.join('{'+str(i)+'}' for i in range(s['arity'])))
-                    if not s['arity'] and primed and s['kind']=='function' and self.temporal:
+                    if not s['arity'] and primed and s['kind']=='function':
                         text=name+' prime of no arguments'
                 elif s['kind']=='predicate':
                     text=s['clause']
                 else:
                     key='prime_state' if primed else 'state' if is_state(name,self.ctx) else 'function'
                     if not s['arity']:
-                        key='zero_function'
+                        key='zero_prime_state' if primed else 'zero_state' if is_state(name,self.ctx) else 'zero_function'
                     text=t[key].replace('{noun}',s['noun']).replace('{args}',', '.join('{'+str(i)+'}' for i in range(s['arity'])))
                     if is_state(name,self.ctx) and self.temporal:
                         key=('zero_prime_state' if primed else 'zero_state') if not s['arity'] else 'prime_state' if primed else 'state'
@@ -927,9 +1135,9 @@ class Compiler:
                     if num in (4,5):
                         for cn in (*ctx.data['symbols'],*(d[0] for d in ctx.definitions)):
                             c=ctx.symbol(cn)
-                            if c['kind']!='predicate' or c['args']!=(dom,):
+                            phrase=subject_phrase(c['clause']) if c['kind']=='predicate' and c['args']==(dom,) else None
+                            if phrase is None:
                                 continue
-                            phrase=c['clause'].removeprefix('{0} ')
                             def every(v,nm=name,cm=cn,dm=dom,negative=num==5):
                                 x=fresh(declared_names(ctx), '@implicit');a=('call',nm,False,(('var',x),));b=('call',cm,False,(('var',x),))
                                 return ('forall',x,dm,('=>',a,('not',b) if negative else b))
@@ -957,11 +1165,11 @@ class Compiler:
             if num==8:
                 for nm in (*ctx.data['symbols'],*(d[0] for d in ctx.definitions)):
                     p=ctx.symbol(nm)
-                    if p['kind']!='predicate' or p['arity']!=1:
+                    if p['kind']!='predicate' or p['arity']!=1 or subject_phrase(p['clause']) is None:
                         continue
                     dm=p['args'][0];d=ctx.domain(dm)
                     self.rule('@F',rule['template'],{'article':article(d['member'],d.get('article')),'member':d['member'],
-                        'domain_noun':d.get('noun',d['plural']),'phrase':p['clause'].removeprefix('{0} ')},
+                        'domain_noun':d.get('noun',d['plural']),'phrase':subject_phrase(p['clause'])},
                         lambda v,n=nm,dom=dm:('exists','@implicit',dom,('call',n,False,(('var','@implicit'),))))
         # A quantity is an integer state expression with its single step argument
         # omitted. Independent precedence categories preserve its exact tree.
@@ -1032,6 +1240,9 @@ def admit(trees,ctx):
                 continue
             key=normal(t,ctx)
         except Refusal as exc:
+            # A budget stop on any reading leaves the parse unknown: that reading might be a second meaning.
+            if str(exc).startswith('UNKNOWN:'):
+                raise
             reason=str(exc);continue
         distinct.setdefault(key,t)
         if len(distinct)==2:
@@ -1109,7 +1320,7 @@ def parse_question(text,ctx):
                 if a[0]!=b[0]:return
                 if a[0] in BIND and a[1] in renames and b[1]!='@implicit' and renames[a[1]]==a[1]:renames[a[1]]=b[1]
                 for x,y in zip(children(a),children(b)):align(x,y)
-            if task[0]=='counter':align(negate(expand(t,ctx)),expand(task[1],ctx))
+            if task[0]=='counter':align(question_negation(t,ctx),expand(task[1],ctx,derived=False))
             elif t[0]=='exists' and t[1] in renames:renames[t[1]]=task[1]
             def restore(node):
                 if node[0] in BIND and node[1] in renames:
@@ -1117,10 +1328,16 @@ def parse_question(text,ctx):
                     node=(node[0],v,node[2],substitute(node[3],{node[1]:('var',v)},declared_names(ctx)))
                 return rebuild(node,[restore(c) for c in children(node)])
             t=restore(t)
-            if validate(t,ctx)=='bool' and question(t,ctx)==text:
-                valid.append(t)
-        except Refusal:
-            pass
+            # A main question folded at its root (the target frame) is checked against its unfolded forms too,
+            # with the witness task naming the root binder.
+            for candidate in (t,*root_unfoldings(t,ctx)):
+                if task[0]=='witness' and candidate[0] in BIND and candidate[1]!=task[1]:
+                    candidate=(candidate[0],task[1],candidate[2],substitute(candidate[3],{candidate[1]:('var',task[1])},declared_names(ctx)))
+                if validate(candidate,ctx)=='bool' and question(candidate,ctx)==text:
+                    valid.append(candidate);break
+        except Refusal as exc:
+            if str(exc).startswith('UNKNOWN:'):
+                raise
     if not valid:
         raise Refusal(f'question-task at token {mark+1}; expected exact polarity-preserving engine task')
     return admit(valid,ctx)
@@ -1206,7 +1423,7 @@ def legend(n,ctx):
             d=ctx.domain(dm);put(formula_identifier(dm),dm,'the '+d['plural']);walk(n[3]);return
         if tag=='call':
             nm,p,args=n[1:];s=ctx.symbol(nm);key=body_text(n,'formula',ctx)
-            read=nm+(' prime' if p else '')+' of '+(', '.join(body_text(a,'typed',ctx) for a in args) if args else 'no arguments' if ctx.data['theory']==TEMPORAL_THEORY else '')
+            read=nm+(' prime' if p else '')+' of '+(', '.join(body_text(a,'typed',ctx) for a in args) if args else 'no arguments')
             if s['kind']=='predicate':
                 meaning=s['clause'].format(*(body_text(a,'typed',ctx) for a in args))
                 if p:
@@ -1214,12 +1431,14 @@ def legend(n,ctx):
             else:
                 value=', '.join((ctx.domain(dm)['member']+' '+body_text(a,'typed',ctx)) for dm,a in zip(s['args'],args))
                 meaning=s['noun']+(' before ' if is_state(nm,ctx) else ' of ')+value
+                if not args:
+                    meaning=s['noun']+(' before the step' if is_state(nm,ctx) else '')
                 if p:
                     entry=dictionary['prime']
                     read=entry['read'].format(name=nm,args=', '.join(body_text(a,'typed',ctx) for a in args))
                     meaning=entry['meaning'].format(noun=s['noun'],step=value)
-                    if not args and ctx.data['theory']==TEMPORAL_THEORY:
-                        read=nm+' prime of no arguments';meaning=s['noun']+' after this event'
+                    if not args:
+                        read=nm+' prime of no arguments';meaning=s['noun']+(' after this event' if ctx.data['theory']==TEMPORAL_THEORY else ' after the step')
                     if not prime_explained:
                         meaning+=entry['first_suffix'];prime_explained=True
             if s['kind']=='function' and is_state(nm,ctx) and ctx.data['theory']==TEMPORAL_THEORY:

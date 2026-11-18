@@ -36,6 +36,7 @@ S_SYMBOLS = {'P': {'kind': 'predicate', 'arity': 1, 'args': ['D'], 'clause': '{0
 WORLD = {'domains': {'D': [0], 'E': [1]},
          'symbols': {'P': {'rows': [], 'default': True}, 'Q': {'rows': [[[0], True]], 'default': False}}}
 NUMBERS = {'N': {'member': 'number', 'plural': 'numbers', 'integer': True}}
+ATOM_Q = ('call', 'Q', False, (('int', 0),))
 POSSESSIVE = {'P': {'kind': 'predicate', 'arity': 1, 'args': ['X'], 'clause': "{0}'s balance is positive"},
               'A': {'kind': 'predicate', 'arity': 1, 'args': ['X'], 'clause': '{0} is an account', 'noun': 'account'}}
 
@@ -238,26 +239,39 @@ class LimitTests(unittest.TestCase):
             'MAX_TEXT': verdict(lambda: L.tokenize(' ' * (L.MAX_TEXT + 1))),
             'MAX_TOKENS': verdict(lambda: L.tokenize('( ' * (L.MAX_TOKENS + 1))),
             'MAX_DEPTH': verdict(lambda: L.bounded(('=', deep, ('int', 0)))),
+            'MAX_DEPTH (render)': verdict(lambda: L.render(('=', deep, ('int', 0)), 'precise', ctx)),
             'MAX_NODES': verdict(lambda: L.bounded(wide)),
         }
         with patch.object(L, 'EARLEY_MAX_ITEMS', 1):
             stops['EARLEY_MAX_ITEMS'] = verdict(lambda: L.parse('Q(0)', 'typed', ctx))
-        for name, got in stops.items():
-            with self.subTest(limit=name):
-                self.assertRegex(got, r'^refused: UNKNOWN:', got)
-                self.assertIn(name + '=', got)
+        # A stop inside a nested parse (a registered reading of the vault example's question, at 512 items) was
+        # reported as the semantic refusal "question-task"; it must stay UNKNOWN.
+        vault = L.load(L.Path(L.__file__).with_name('examples') / 'temporal/vault_drain.json')
+        question = L.render(L.parse(vault.data['formula'], 'typed', vault), 'question', vault)
+        with patch.object(L, 'EARLEY_MAX_ITEMS', 512):
+            stops['EARLEY_MAX_ITEMS (nested)'] = verdict(lambda: L.parse(question, 'question', vault))
+        # One reading whose expansion passes MAX_NODES beside a valid one: the parse is unknown, not the valid one.
+        wide_reading = ATOM_Q
+        for i in range(10):  # exists1 doubles its body per level when expanded
+            wide_reading = ('exists1', f'v{i}', 'D', wide_reading)
+        stops['MAX_NODES (admit)'] = verdict(lambda: L.admit([wide_reading, ATOM_Q], ctx))
+        for label, got in stops.items():
+            name = label.split(' ')[0]
+            with self.subTest(limit=label):
+                self.assertRegex(str(got), r'^refused: UNKNOWN:', got)
+                self.assertIn(name + '=', str(got))
 
     def test_limits_are_caller_adjustable_and_fail_closed(self):
         ctx = context(S_SYMBOLS, domains=TWO)
         def balanced(count):  # a balanced conjunction stays 8 levels deep while its text passes MAX_TOKENS
             return 'Q(0)' if count == 1 else '(' + balanced(count // 2) + ') and (' + balanced(count - count // 2) + ')'
-        text = balanced(64)  # 64 atoms of 4 tokens, 63 operators and 126 parentheses: 445 tokens
+        text = balanced(64)  # 64 atoms of 4 tokens, 63 operators and 252 parentheses: 571 tokens
         self.assertGreater(len(re.findall(TOKEN, text)), L.MAX_TOKENS)
         self.assertRegex(verdict(lambda: L.parse(text, 'typed', ctx)), 'MAX_TOKENS=')
         adjust = getattr(L, 'limits', None)
         self.assertIsNotNone(adjust, 'ladder.limits(...) must let a caller set its own limits')
         with adjust(MAX_TOKENS=2 * L.MAX_TOKENS):
-            self.assertEqual(L.validate(L.parse(text, 'typed', ctx), ctx), 'bool')
+            self.assertEqual(verdict(lambda: L.validate(L.parse(text, 'typed', ctx), ctx)), 'bool')
         self.assertRegex(verdict(lambda: L.parse(text, 'typed', ctx)), 'MAX_TOKENS=', 'the override must not leak')
         for bad in ({'MAX_TOKENS': 0}, {'MAX_TOKENS': True}, {'MAX_TOKENS': 1.5}, {'MAX_TOKENS': '9'},
                     {'UNDECLARED_LIMIT': 1}, {'MAX_DEPTH': 10 ** 6}, {'MAX_TEXT': 10 ** 9}):
