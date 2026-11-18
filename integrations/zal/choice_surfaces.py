@@ -10,7 +10,7 @@ Finite checked at the given input; never proved.
 
 from __future__ import annotations
 
-import json
+import copy
 
 import choice
 import ladder
@@ -140,7 +140,7 @@ def render_surfaces(model, site_id, state, variables, event, context):
             "chooser": site.chooser, "lifetime": site.lifetime,
             "edges": [{"label": d["label"], "decision": {k: v for k, v in d.items() if k != "label"}} for d in edges]}
     return {"formula": formula, "typed": typed, "english": english, "diagram": "\n".join(lines) + "\n",
-            "rows": json.loads(canonical(rows)), "legend": legend()}
+            "rows": copy.deepcopy(rows), "legend": legend()}
 
 
 def legend():

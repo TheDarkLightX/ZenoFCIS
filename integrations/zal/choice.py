@@ -1021,14 +1021,15 @@ def check(model, *, policy=None, checker=None):
     if robustness["status"] == "holds":
         initial_chooser = model.initial_choices[0].chooser if model.initial_choices else None
         for name, player, objective, payload in model.base.games:
-            verdicts = {canonical(f): _game_verdict(graphs[canonical(f)], model, name, player, objective, payload)
-                        for f in functions}
+            judged = [(f, _game_verdict(graphs[canonical(f)], model, name, player, objective, payload))
+                      for f in functions]
+            verdicts = {canonical(f): verdict for f, verdict in judged}
             if "unknown" in verdicts.values():
                 robustness.update(status="unknown", law=name, kind="game", diagnostic="solvers disagree")
                 break
             exists = initial_chooser == player
             wins = any(verdicts.values()) if exists else all(verdicts.values())
-            losing = [json.loads(k) for k, v in verdicts.items() if not v]
+            losing = [f for f, verdict in judged if not verdict]
             if not wins:
                 robustness.update(status="refuted", law=name, kind="game", player=player,
                                   quantifier="exists" if exists else "forall",
@@ -1065,24 +1066,26 @@ def two_run(model, table=None):
         groups = {}
         for state, values, event, context in _domain(model):
             public = {k: v for k, v in context.items() if k != secret.input}
-            key = canonical(_witness(state, values, event, public))
+            where = _witness(state, values, event, public)
+            key = canonical(where)
             result = _evaluate(model, state, values, event, context)
             if result[0] == "choice":
                 site, steps = result[1], result[2]
                 if lookup is not None and site.id == table["site"]:
                     label = lookup.get(canonical(_witness(state, values, event, context)))
                     steps = [s for s in steps if s.choice == label]
-                found = sorted({canonical(_public(s, site)) for s in steps})
+                decisions = {canonical(_public(s, site)): _public(s, site) for s in steps}
             elif result[0] == "step":
-                found = [canonical(_public(result[1]))]
+                decisions = {canonical(_public(result[1])): _public(result[1])}
             else:
                 continue
-            groups.setdefault(key, {})[str(context[secret.input])] = found
-        for key, by_secret in groups.items():
-            if len({tuple(v) for v in by_secret.values()}) > 1:
+            group = groups.setdefault(key, (where, {}))
+            group[1][str(context[secret.input])] = [decisions[k] for k in sorted(decisions)]
+        for where, by_secret in groups.values():
+            if len({canonical(v) for v in by_secret.values()}) > 1:
                 return {"status": "refuted", "meaning": TWO_RUN_MEANING, "secret": secret.input,
-                        "law": secret.name, "witness": json.loads(key),
-                        "observations": {h: [json.loads(d) for d in found] for h, found in sorted(by_secret.items())},
+                        "law": secret.name, "witness": where,
+                        "observations": dict(sorted(by_secret.items())),
                         "implementation": None if table is None else table["policy"]}
     return {"status": "holds", "meaning": TWO_RUN_MEANING, "secrets": [s.input for s in model.secrets],
             "implementation": None if table is None else table["policy"]}
@@ -1152,7 +1155,8 @@ def diff(old, new):
         for key in sorted(before.keys() | after.keys()):
             # Labels name candidates of one statement; the comparison is of the selected full decisions.
             if before.get(key, (None, None))[1] != after.get(key, (None, None))[1]:
-                policies["selected_rows_changed"].append({"input": json.loads(key), "policy": policy.name,
+                where = (before.get(key) or after.get(key))[2]
+                policies["selected_rows_changed"].append({"input": where, "policy": policy.name,
                                                           "before": before.get(key, (None,))[0],
                                                           "after": after.get(key, (None,))[0]})
     laws = [name for name in ("invariants", "requirements", "fairness", "properties", "games", "players")
@@ -1172,7 +1176,7 @@ def _selected(model, table):
         where = row["input"]
         steps = _candidate_steps(model, site, where["state"], where["variables"], where["event"], where["context"])
         step = steps.get(row["label"])
-        found[canonical(where)] = (row["label"], None if step is None else canonical(_public(step, site)))
+        found[canonical(where)] = (row["label"], None if step is None else canonical(_public(step, site)), where)
     return found
 
 
