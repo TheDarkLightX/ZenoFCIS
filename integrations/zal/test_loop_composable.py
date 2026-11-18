@@ -73,7 +73,7 @@ class Shell(unittest.TestCase):
         self.original.write_bytes(b"owned program snapshot")
         subject = deepcopy(COUNTER_SUBJECT)
         subject["original_sha256"] = hashlib.sha256(self.original.read_bytes()).hexdigest()
-        self.state = {"subject": subject, "original_program": "original.zcve", "events": [],
+        self.state = {"profile": Z.PROFILE, "subject": subject, "original_program": "original.zcve", "events": [],
                       "next_document": 1, "incumbent": {"unchanged": True}, "questions": {}, "family": None}
         self.ctx = Z.Context(subject)
         self.calls = []

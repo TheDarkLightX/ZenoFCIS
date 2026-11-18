@@ -12,6 +12,8 @@ import itertools
 import json
 from pathlib import Path
 import random
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -276,6 +278,21 @@ class FlatOracleTests(unittest.TestCase):
 
 
 class SchemaTests(unittest.TestCase):
+    def test_joint_cli_plans_and_searches_the_same_request(self):
+        request = STAY / 'contradiction.json'
+        command = [sys.executable, '-B', str(HERE / 'shift_joint.py'), 'search', str(request)]
+        with tempfile.TemporaryDirectory() as scratch:
+            out = Path(scratch) / 'out'
+            planned = subprocess.run(command + ['--plan'], capture_output=True, text=True)
+            self.assertEqual(planned.returncode, 0, planned.stderr)
+            self.assertTrue(planned.stdout, 'the joint script must emit a plan')
+            self.assertEqual(json.loads(planned.stdout), plan(request)[1])
+            self.assertFalse(out.exists())
+            judged = subprocess.run(command + ['--out', str(out)], capture_output=True, text=True)
+            self.assertEqual(judged.returncode, 1, judged.stderr)
+            self.assertEqual(json.loads(judged.stdout)['status'], 'Refuted')
+            self.assertEqual(read_json(out / 'result.json')['status'], 'Refuted')
+
     """Refusals, multiple parameters and compatibility with round-2 requests."""
 
     def refused(self, change, text, base_change=None, name='positive.json'):
@@ -389,7 +406,10 @@ class FoldTests(unittest.TestCase):
             passes = {(g, (a, b), (q, r)): rng.random() < 0.8 for g in decoders for a in ka for b in kb
                       for q in ia for r in ib}
             slices = shift_joint.two_axes(passes, decoders, ka, kb, ia, ib)
-            count = sum(shift_joint.product_size(columns) for _, _, columns in slices)
+            self.assertIs(iter(slices), slices, 'conditioned slices must stream')
+            sizes = [shift_joint.product_size(columns) for _, _, columns in slices]
+            self.assertTrue(all(sizes), 'the conditioned join must discard dead slices')
+            count = sum(sizes)
             self.assertEqual(count, len(brute_two(passes, decoders, ka, kb, ia, ib)))
 
     def test_union_count_of_boxes_equals_brute_force(self):
@@ -496,6 +516,46 @@ class BlockingTests(unittest.TestCase):
             self.assertEqual(result['status'], 'Unknown')
             self.assertIn('replay-disagrees', result['blocked'])
             self.assertFalse(any(r['agrees'] for r in result['replays']))
+
+    def test_replay_allowance_blocks_before_constructing_any_design(self):
+        import shift_joint
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            _, expected = search(STAY / 'positive.json', root / 'reference')
+            selected = len(expected['designs']['selected'])
+            self.assertGreater(selected, 1)
+            for selection, count in [('smallest-and-pareto', selected),
+                                     ('all-survivors', expected['evaluation']['syntactic_count'])]:
+                def lower_allowance(request):
+                    request['replay_allowance']['value'] = 1
+                    request['replay_selection'] = selection
+
+                path = variant(root / selection, STAY, 'positive.json', lower_allowance)
+                with patch.object(shift_joint, 'design_entry', wraps=shift_joint.design_entry) as listed:
+                    _, result = search(path, root / (selection + '-out'))
+                self.assertEqual(result['status'], 'Unknown')
+                self.assertIn(f'replay-allowance-below-selected-designs: {count} selected, allowance 1',
+                              result['blocked'])
+                self.assertIsNone(result['evaluation'])
+                self.assertEqual(result['replays'], [])
+                self.assertEqual(listed.call_count, 0)
+
+    def test_replay_only_unknown_is_reported_as_unknown(self):
+        def interrupt_replay(*args, **kwargs):
+            result = shift_family.check_path(*args, **kwargs)
+            if kwargs.get('witness_mode') == 'first-k':
+                result['status'] = 'Unknown'
+                for instance in result['held_out']:
+                    if instance['bindings'] == {'C': 3}:
+                        instance['verdict'] = 'Unknown'
+            return result
+
+        with tempfile.TemporaryDirectory() as scratch:
+            _, result = search(STAY / 'positive.json', Path(scratch) / 'out', judge=interrupt_replay)
+            self.assertEqual(result['status'], 'Unknown')
+            self.assertTrue(result['evaluation']['exists'])
+            self.assertTrue(result['notices'])
+            self.assertTrue(all('Unknown' in notice for notice in result['notices']), result['notices'])
 
     def test_an_unreplayed_alias_gets_no_expanded_scope(self):
         with tempfile.TemporaryDirectory() as scratch:

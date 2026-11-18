@@ -22,7 +22,7 @@ def main():
         let Shape::Vector{bytes,..}=d.ty(st)?.shape'''
  mutations=[
  ('stale-nicr-accepted',B+'redemption.rs','if fresh==0 || pcmp(priority(s,v.id,m)?,fresh,m)? != Ordering::Equal','if false && (fresh==0 || pcmp(priority(s,v.id,m)?,fresh,m)? != Ordering::Equal)','ordered_redemption','redemption_refuses_stale_nicr_and_unsorted_redistribution'),
- ('unverified-hint',B+'ordered.rs','if endpoints_exist && gap(d,mt,map,xs,p,u,l,m)?','if endpoints_exist','ordered_tables','ordered_v1_hints_preserve_history_and_payload'),
+ ('unverified-hint',B+'ordered.rs','if endpoints_exist && gap(d,mt,map,xs,p,(u,l),m)?','if endpoints_exist','ordered_tables','ordered_v1_hints_preserve_history_and_payload'),
  ('skipped-eligibility',B+'redemption.rs','if !eligible(coll,debt,s.price_e8,m)?{continue;}','if false && !eligible(coll,debt,s.price_e8,m)?{continue;}','ordered_redemption','redemption_rechecks_eligibility_inside_floor_tie'),
  ('wrong-tie-order',B+'ordered.rs','let Shape::Vector{bytes,..}=d.ty(st)?.shape',tie,'ordered_tables','ordered_v1_hints_preserve_history_and_payload'),
  ('redistribution-unsorted-admitted',B+'redemption.rs','if i>0 && pcmp(priority(s,s.order[i-1],m)?,priority(s,*id,m)?,m)? == Ordering::Less','if false && i>0 && priority(s,s.order[i-1],m)?<priority(s,*id,m)?','ordered_redemption','redemption_refuses_stale_nicr_and_unsorted_redistribution'),

@@ -32,10 +32,11 @@ DEFECTS = (
      'test': T + 'FlatOracleTests.test_the_eight_card_contradiction_is_refuted_with_two_locally_feasible_keys'},
     {'id': 'private-encoder-choice-per-cell', 'file': 'shift_joint.py',
      'obligation': 'the same first-axis entry serves a whole row and the same second-axis entry a whole column',
-     'before': "            columns = [[r for r in image_b if all(passes[(g, (a, b), (u[i], r))] for i, a in "
-               "enumerate(keys_a))]",
-     'after': "            columns = [[r for r in image_b if all(any(passes[(g, (a, b), (q, r))] for q in image_a)\n"
-              "                                                  for i, a in enumerate(keys_a))]",
+     'before': "                choices = [r for r in image_b\n"
+               "                           if all(passes[(g, (a, b), (u[i], r))] for i, a in enumerate(keys_a))]",
+     'after': "                choices = [r for r in image_b\n"
+              "                           if all(any(passes[(g, (a, b), (q, r))] for q in image_a)\n"
+              "                                  for a in keys_a)]",
      'test': T + 'FlatOracleTests.test_the_two_axis_join_equals_the_native_flat_enumeration'},
     {'id': 'decoder-holes-tied', 'file': 'shift_joint.py',
      'obligation': 'every combination of menu entries over the shared holes is enumerated (tick and reset, or two '

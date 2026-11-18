@@ -16,8 +16,8 @@ class NumericRepairsTests(unittest.TestCase):
     def test_nonfinite_retention_is_inert_and_owned(self):
         for literal, name in (('1e309','+infinity'),('-1e309','-infinity')):
             value=dict(nested=[dict(solver_seconds=json.loads(literal))],legacy_receipt=literal)
-            with self.assertRaises(ValueError):r.encode(value)
             retained=r.rejected_numbers(value)
+            self.assertEqual(r.encode(value), r.encode(retained))
             self.assertEqual(retained['nested'][0]['solver_seconds'],dict(schema='zal/rejected-number/1',value=name))
             self.assertFalse(r.number(retained['nested'][0]['solver_seconds']))
             self.assertEqual(retained['legacy_receipt'],literal)
@@ -31,13 +31,15 @@ class NumericRepairsTests(unittest.TestCase):
                   observed=dict(max_states=0,max_edges=0,solver_seconds=0))
         recovery.invocation_metadata(dict(accounting=cost))
         cost['search_work']['compiler']=maximum
-        with self.assertRaisesRegex(r.Refusal,'results.binding: aggregate child search work'):
+        with self.assertRaisesRegex(r.Refusal,'results.binding: aggregate child work'):
             recovery.invocation_metadata(dict(accounting=cost))
 
     def test_number_boundaries_without_integer_coercion(self):
         maximum=int(r.MAX_FINITE_REAL)
         self.assertTrue(r.number(maximum,integer=True))
-        self.assertFalse(r.number(maximum+1,integer=True))
+        self.assertTrue(r.number(maximum+1,integer=True))
+        self.assertFalse(r.number(maximum+1,integer=True,maximum=maximum))
+        self.assertFalse(r.number(maximum+1))
         for literal in ('1e309','-1e309'):
             self.assertFalse(r.number(json.loads(literal)))
         for value in (True,False,'0',{},[],None):

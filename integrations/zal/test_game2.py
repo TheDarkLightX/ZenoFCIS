@@ -49,7 +49,7 @@ property reaches: user can force eventually (state == bb);
 
 WITHDRAWAL_SOURCE = """zal 2;
 # Can the user keep withdrawing, whatever the operator does, if the operator reopens the window now and then?
-machine withdrawal_game;
+finite state machine withdrawal_game;
 states open, paused, withdrawn;
 events pause, reopen, withdraw;
 context none;
@@ -99,7 +99,7 @@ property quick_withdrawal: user can force within 1 (state == withdrawn);
 
 MULTI_GOAL_SOURCE = """zal 2;
 # Can the user make both states recur, whatever the operator does?
-machine recurring_goals;
+finite state machine recurring_goals;
 states open, withdrawn;
 events tick;
 context none;

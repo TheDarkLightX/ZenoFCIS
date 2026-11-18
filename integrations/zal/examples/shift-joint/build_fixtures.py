@@ -22,7 +22,7 @@ sys.path.insert(0, str(HERE.parents[1]))
 import behavior2 as B                                   # noqa: E402
 import shift_family_card as cards                       # noqa: E402
 import shift_search                                     # noqa: E402
-from finite_evidence import sha                         # noqa: E402
+from finite_evidence import read_json, sha              # noqa: E402
 
 TRUE = {'program': {'schema': 'zal/finite-expression/1', 'expression': ['const', True]},
         'semantic_bound': {'steps': 1, 'reason': 'One Boolean constant admits every defined decision, including '
@@ -267,7 +267,7 @@ def stay_vacuous():
     base = base_card(sub, 'joint-stay-vacuous-base', '../stay.zal', '../target.zal', encoder, steps,
                      'Loop-free expression trees: the larger of the encoder with its 2-key lookup tree (' +
                      str(encoder_nodes) + ' nodes) and the decoder (' + str(largest) + ' nodes).')
-    card = json.loads((sub / 'base.json').read_text())
+    card = read_json(sub / 'base.json')
     card['source']['accepting_output'] = {
         'program': {'schema': 'zal/finite-expression/1', 'expression': ['eq', ['param', 'C'], ['const', 2]]},
         'semantic_bound': {'steps': 3, 'reason': 'Three loop-free nodes: eq, the bound parameter and a constant.'}}
@@ -382,7 +382,7 @@ def dual_reduced():
     encoder = copy_encoder(['backlog', 'delay'])
     encoder_nodes = (node_count(encoder['expression']) - 2 * node_count(X('variables', 'delay')) +
                      tree_nodes(keys_a) + tree_nodes(keys_b))
-    full = json.loads((folder / 'request.json').read_text())
+    full = read_json(folder / 'request.json')
     skeleton = full['decoder']['skeleton']
     menus = {'DAt': [{'text': 'copy target', 'expression': Z('variables', 'delay')},
                      {'text': 'decrement if positive', 'expression': dec('delay')}],
@@ -418,7 +418,7 @@ def dual_reduced():
 def withdrawal():
     folder = HERE / 'withdrawal'
     admissible = HERE.parent / 'shift-families' / 'admissible'
-    original = json.loads((admissible / 'pause-class.json').read_text())
+    original = read_json(admissible / 'pause-class.json')
     decoder = original['decoder']['program']['expression']
     pause_term = decoder[3][3][3][1]['variables'][1]['pause']
     skeleton = deepcopy(decoder)

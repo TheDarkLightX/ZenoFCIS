@@ -9,14 +9,36 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 DRIVER = ROOT / 'tools/measure_shift_reasons.py'
-TRACES = Path('/home/trevormoc/zf-builds/sol-28-me1-shift-traces-1/logs/traces')
-BASELINE = Path('/home/trevormoc/zf-builds/sol-28-reason-store-1/logs/corpus')
 ALLOWANCE = 10000000  # The brief's ME1 per-call registered work allowance.
 # Driver subprocesses inherit ZAL_QA_CPU: a repository test must not override
 # the caller's assigned CPU (which need not be the original driver lane's CPU).
 
 
 class CorpusCommands(unittest.TestCase):
+    def setUp(self):
+        from test_shift_fibres import generated
+        from zal_notation.core import canonical, digest
+        from finite_evidence import sha
+
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.traces = root / 'traces'
+        card = self.traces / 'h9'
+        doc = generated(card)
+        for side in ('source', 'target'):
+            doc[side]['path'] = side + '.json'
+        trace = card / 'candidates.jsonl'
+        trace.write_text(''.join(json.dumps(dict(ordinal=ordinal, status='Refuted',
+                                                 shift_text=canonical(doc),
+                                                 target_text=(card / 'target.json').read_text())) + '\n'
+                                 for ordinal in (1, 2)))
+        self.baseline = root / 'baseline'
+        run = self.baseline / 'run'
+        run.mkdir(parents=True)
+        (self.baseline / 'selected-summary.json').write_text(json.dumps([
+            dict(card='h9', run=run.name, ordinals=[2], trace_sha256=sha(trace.read_bytes()),
+                 source_sha256=sha((card / 'source.json').read_bytes()))]))
+        (run / 'rows.jsonl').write_text(json.dumps(dict(card='h9', ordinal=2, candidate_sha256=digest(doc))) + '\n')
+
     def test_resume_refuses_changed_trace_or_source_bytes(self):
         from test_shift_fibres import generated
         from zal_notation.core import canonical
@@ -81,7 +103,7 @@ class CorpusCommands(unittest.TestCase):
 
     def invoke(self, *args):
         return subprocess.run([sys.executable,'-B',str(DRIVER),*args,
-            '--traces',str(TRACES),'--baseline',str(BASELINE),'--cards','h9',
+            '--traces',str(self.traces),'--baseline',str(self.baseline),'--cards','h9',
             '--budget-work',str(ALLOWANCE)], cwd=ROOT, capture_output=True, text=True,
             env=os.environ.copy())
 
@@ -91,7 +113,8 @@ class CorpusCommands(unittest.TestCase):
             done = self.invoke('--out',str(out),'--population','selected')
             self.assertEqual(done.returncode,0,done.stdout+done.stderr)
             summary = json.loads((out/'summary.json').read_text())['cards'][0]
-            self.assertEqual(summary['selected_completed'],16)
+            self.assertEqual(summary['ordinals'], [2])
+            self.assertEqual(summary['selected_completed'], 1)
             self.assertEqual(summary['full_judge_refuted_hits'],sum(summary['hits'].values()))
             refused = self.invoke('--out',str(out),'--population','selected')
             self.assertNotEqual(refused.returncode,0)
@@ -110,5 +133,6 @@ class CorpusCommands(unittest.TestCase):
             self.assertEqual(resumed.returncode,0,resumed.stdout+resumed.stderr)
             self.assertEqual(before[0].read_bytes(),prefix)
             summary = json.loads((out/'summary.json').read_text())['cards'][0]
-            self.assertEqual(summary['selected_completed'],16)
+            self.assertEqual(summary['ordinals'], [1, 2])
+            self.assertEqual(summary['selected_completed'], 2)
             self.assertTrue(summary['complete'])

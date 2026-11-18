@@ -125,7 +125,7 @@ def baseline_rows(baseline, traces):
         card = summary['card']; selected[card] = summary['ordinals']
         for filename, field in (('candidates.jsonl', 'trace_sha256'), ('source.json', 'source_sha256')):
             actual = file_sha(traces / card / filename)
-            if actual != summary.get(field, pins[card][field]):
+            if actual != summary.get(field, pins[card].get(field)):
                 raise ValueError('baseline-trace-digest-mismatch: ' + card + '/' + filename)
             verification.append(dict(card=card, file=filename, sha256=actual, matches=True))
         by_run[summary['run']].add(card)

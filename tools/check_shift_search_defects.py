@@ -172,6 +172,46 @@ DEFECTS = (
      'before': "v['verdict'] == 'Found' and (attributed or not v['judged_in_search'] or v['predicted'] == v['work'])",
      'after': "v['verdict'] == 'Found' and True",
      'test': 'test_shift_search_soundness.ReplayWorkTests.test_a_replay_with_other_work_at_a_judged_binding_blocks'},
+    {'id': 'joint-cli-does-not-run', 'file': 'shift_joint.py',
+     'obligation': 'the supported joint command runs the plan or native search',
+     'before': "if __name__ == '__main__':\n    sys.exit(main())",
+     'after': "if __name__ == '__main__':\n    sys.exit(0)",
+     'test': 'test_shift_joint.SchemaTests.test_joint_cli_plans_and_searches_the_same_request'},
+    {'id': 'dead-joint-slice-retained', 'file': 'shift_joint.py',
+     'obligation': 'a two-axis slice with an impossible column is discarded',
+     'before': '                if not choices:\n                    break\n                columns.append(choices)',
+     'after': '                columns.append(choices)',
+     'test': 'test_shift_joint.FoldTests.test_two_axis_conditioned_join_equals_brute_force'},
+    {'id': 'joint-replay-allowance-not-enforced', 'file': 'shift_joint.py',
+     'obligation': 'count the selected designs before constructing any when the replay allowance is too low',
+     'before': '            if total > listing:',
+     'after': '            if False:',
+     'test': 'test_shift_joint.BlockingTests.test_replay_allowance_blocks_before_constructing_any_design'},
+    {'id': 'joint-replay-unknown-mislabelled', 'file': 'shift_joint.py',
+     'obligation': 'preserve an Unknown at a replay-only binding in the diagnostic',
+     'before': '''notices.append(f"replay-only binding {binding}: {row['verdict']} "''',
+     'after': '''notices.append(f"replay-only binding {binding}: Refuted "''',
+     'test': 'test_shift_joint.BlockingTests.test_replay_only_unknown_is_reported_as_unknown'},
+    {'id': 'selected-reason-digest-ignores-inline-pin', 'file': '../../tools/measure_shift_reasons.py',
+     'obligation': 'an inline selected trace digest does not require a separate fallback pin',
+     'before': 'summary.get(field, pins[card].get(field))',
+     'after': 'summary.get(field, pins[card][field])',
+     'test': 'test_shift_reason_drivers.CorpusCommands.test_documented_selected_command_runs_h9_and_refuses_existing_output'},
+    {'id': 'vacuous-fixture-bypasses-json-reader', 'file': 'examples/shift-joint/build_fixtures.py',
+     'obligation': 'the vacuity fixture reads exact JSON numbers through the shared policy',
+     'before': "card = read_json(sub / 'base.json')",
+     'after': "card = json.loads((sub / 'base.json').read_text())",
+     'test': 'test_json_numbers.Readers.test_every_json_reader_uses_the_policy_or_is_listed'},
+    {'id': 'reduced-fixture-bypasses-json-reader', 'file': 'examples/shift-joint/build_fixtures.py',
+     'obligation': 'the reduced dual fixture reads exact JSON numbers through the shared policy',
+     'before': "full = read_json(folder / 'request.json')",
+     'after': "full = json.loads((folder / 'request.json').read_text())",
+     'test': 'test_json_numbers.Readers.test_every_json_reader_uses_the_policy_or_is_listed'},
+    {'id': 'withdrawal-fixture-bypasses-json-reader', 'file': 'examples/shift-joint/build_fixtures.py',
+     'obligation': 'the withdrawal fixture reads exact JSON numbers through the shared policy',
+     'before': "original = read_json(admissible / 'pause-class.json')",
+     'after': "original = json.loads((admissible / 'pause-class.json').read_text())",
+     'test': 'test_json_numbers.Readers.test_every_json_reader_uses_the_policy_or_is_listed'},
 )
 
 
@@ -198,7 +238,8 @@ def main():
     args.out.mkdir(parents=True, exist_ok=False)
     originals = {row['file']: (ZAL / row['file']).read_bytes() for row in DEFECTS}
     sources = [ZAL / 'test_shift_cases.py', ZAL / 'test_shift_search.py', ZAL / 'test_shift_search_round2.py',
-               ZAL / 'test_shift_search_soundness.py', Path(__file__)]
+               ZAL / 'test_shift_search_soundness.py', ZAL / 'test_shift_joint.py',
+               ZAL / 'test_shift_reason_drivers.py', ZAL / 'test_json_numbers.py', Path(__file__)]
     (args.out / 'manifest.json').write_text(json.dumps({
         'command': sys.argv, 'qa_source_sha256': {p.name: sha(p.read_bytes()) for p in sources},
         'production_source_sha256': {name: sha(raw) for name, raw in originals.items()}}, indent=2) + '\n')

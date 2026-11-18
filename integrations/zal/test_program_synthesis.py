@@ -160,10 +160,16 @@ source, binding = json.load(sys.stdin)
 print(json.dumps(program_synthesis.prepare(source.encode(), binding.encode(), "begin")))
 """
         with tempfile.TemporaryDirectory() as temporary:
-            directory = Path(temporary)
-            for name in modules:
+            root = Path(temporary)
+            directory = root / "integrations" / "zal"
+            directory.mkdir(parents=True)
+            source = Path(synthesis.__file__).parent
+            for name in (*modules, "finite_resources"):
                 (directory / f"{name}.py").write_bytes(
-                    (Path(synthesis.__file__).parent / f"{name}.py").read_bytes())
+                    (source / f"{name}.py").read_bytes())
+            resource_policy = Path("tools/trace_game/resource_policy.py")
+            (root / resource_policy).parent.mkdir(parents=True)
+            (root / resource_policy).write_bytes((source.parents[1] / resource_policy).read_bytes())
 
             def prepare_fresh():
                 process = subprocess.run(

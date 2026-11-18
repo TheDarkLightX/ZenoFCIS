@@ -82,7 +82,7 @@ class AdapterTests(unittest.TestCase):
 
     def test_empty_source(self):
         source, binding = inputs(True)
-        self.assertEqual(results.digest(source.encode()), "b7cdfdc606479f3b3a147799979c284cd551aa3f74aa93f0d218791a21cbabf9")
+        self.assertEqual(results.digest(source.encode()), "deffb3cf329fc6a992d309fc36b895acca435ae90f7ceba0b9cd205d4c19d258")
         q = recovery.question(receiver="D")
         a = recovery.produce(source, binding, q)
         v = recovery.validate(source, binding, q, a)

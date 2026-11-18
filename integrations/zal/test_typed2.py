@@ -14,7 +14,7 @@ ZAL = Path(__file__).resolve().parent
 RELAY = (ZAL / "examples/relay_typed.zal").read_text()
 # The relay's elaboration, written by hand in profile 2: answer sent=0, not_sent=1, unknown=2; false=0, true=1.
 ELABORATED = """zal 2;
-machine relay;
+finite state machine relay;
 states awaiting, delivered, pending, stuck;
 events reply, send;
 context none;
@@ -33,7 +33,7 @@ require delivered_only_on_a_sent_report: ((accepted & state' == delivered) => an
 property never_stuck_early: always((accepted & state' == stuck) => tries == 2);
 """
 DOOR = """zal typed 1;
-machine door;
+finite state machine door;
 states closed, open;
 events push, tick;
 context authorized;
