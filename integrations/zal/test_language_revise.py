@@ -73,7 +73,7 @@ class Production(unittest.TestCase):
                 "test": pin(self.write("test.json", {"schema": "zal/language-test/1",
                                                      "kind": adapter, "relation": "exact"})),
                 "dev": pin(self.write("tasks.json", {"schema": "zal/language-tasks/1", "tasks": list(tasks)})),
-                "sealed_commitment": sealed_commitment, "base": pin(self.write("base.json", base)),
+                "sealed_commitment": sealed_commitment, "base": pin(self.write("language-base.json", base)),
                 "profile": pin(self.write("profile.json", profile or {
                     "schema": "scalar-strict/1", "ports": ports, "operators": ["add", "sub", "lt", "eq", "and", "or", "not"],
                     "literals": base["literals"], "theory": "steps-over-integers"})),
@@ -158,6 +158,28 @@ class Production(unittest.TestCase):
         self.write(issue.name, data)
         self.assertEqual(self.shell("plan", "--issue", issue, code=2)["status"], "outside-profile")
 
+    def test_a_valid_but_changed_arm_order_refuses_an_old_session(self):
+        issue = self.issue()
+        self.open(issue)
+        arms = self.root / "arms.json"
+        data = json.loads(arms.read_bytes())
+        data["slots"] = ["f1", "f0"]
+        self.write(arms.name, data)
+        doc = json.loads(issue.read_bytes())
+        doc["arms"] = pin(arms)
+        self.write(issue.name, doc)
+        self.assertEqual(self.shell("plan", "--issue", issue)["status"], "planned")
+        refused = self.shell("status", "--session", self.session, code=2)
+        self.assertEqual(refused["status"], "different-problem")
+        self.assertIn("frozen plan", refused["reason"])
+
+    def test_proposer_cannot_supply_a_test_digest(self):
+        self.open(self.issue())
+        injected = {**language(), "test_sha256": "0" * 64}
+        rejected = self.candidate(injected, code=2)
+        self.assertEqual(rejected["status"], "malformed")
+        self.assertIn("unexpected fields", rejected["reason"])
+
     def test_derived_reading_and_unchanged_test(self):
         plan = self.open(self.issue())
         result = self.candidate(language([TRIPLE]))
@@ -166,6 +188,81 @@ class Production(unittest.TestCase):
                             "--rung", "precise")
         self.assertIn("plus", review["definitions"][0]["reading"])
         self.assertEqual(len(review["definitions"][0]["round_trips"]), 7)
+
+    def joint_case(self, source, request_name, port_names, tweak=None):
+        for path in source.iterdir():
+            if path.is_file():
+                (self.root / path.name).write_bytes(path.read_bytes())
+        request = json.loads((self.root / request_name).read_bytes())
+        if tweak:
+            tweak(request)
+        template = self.write(request_name, request)
+        holes = {hole: [{"kind": "Int", "path": ["x", "variables", name]} for name in port_names]
+                 for hole in request["decoder"]["menus"]}
+        bindings = self.write("holes.json", {"schema": "zal/language-hole-ports/1", "holes": holes})
+        dependencies = [request["base"]["path"], *set(request["values"].values())]
+        base = json.loads((self.root / request["base"]["path"]).read_bytes())
+        dependencies.extend(base[role]["path"] for role in ("source", "target"))
+        ports = [{"name": f"v{i}", "domain": INT} for i in range(len(port_names))]
+        test = self.write("joint-test.json", {"schema": "zal/language-test/1", "kind": "joint", "relation": "exact"})
+        task = {"id": "joint_case", "family": "fixture", "lineage": {"template_id": "joint"},
+                "domain": [INT] * len(ports), "ports": ports, "output": INT, "test": pin(test),
+                "adapter": {"kind": "joint", "request_template": pin(template), "hole_ports": pin(bindings),
+                            "dependencies": [pin(self.root / f) for f in sorted(set(dependencies))]}}
+        profile = {"schema": "scalar-strict/1", "ports": ports, "operators": ["add"],
+                   "literals": [], "theory": "steps-over-integers"}
+        return task, profile
+
+    def test_joint_generated_menu_plan_and_whole_card_replay(self):
+        from test_shift_joint import STAY, flat
+        task, profile = self.joint_case(STAY, "positive.json", ["p"])
+        self.open(self.issue([task], language(size=2), profile, adapter="joint"))
+        identity = definition("identity", A)
+        attempt = self.candidate(language([identity], size=2))
+        checked = attempt["tasks"][0]
+        self.assertEqual(checked["status"], "found")
+        self.assertEqual(checked["plan"]["grammar_choices"], 2)
+        self.assertEqual(checked["plan"]["decoders"], 1)
+        self.assertTrue(all(r["agrees"] for r in checked["replays"]))
+        path = self.session / "runs" / "first" / "joint_case"
+        mapping = json.loads((path / "lowering.json").read_bytes())
+        self.assertEqual(mapping["menus"]["d"][1]["surface"], ["call", "identity", X])
+        flat_rows, _ = flat(path / "language-request.json", self.root / "flat-control")
+        expected = sum(all(v == "Found" for v in r["verdicts"].values()) for r in flat_rows.values())
+        self.assertEqual(expected, len(checked["replays"]))
+
+    def test_joint_stopped_scope_does_not_claim_empty(self):
+        from test_shift_joint import STAY
+        def change(request):
+            request["budget_work"] = {"value": 1, "reason": "One unit is a reproducible incomplete probe control."}
+        task, profile = self.joint_case(STAY, "positive.json", ["p"], change)
+        outcome = self.open(self.issue([task], language(size=1), profile, adapter="joint"))
+        self.assertEqual(outcome["status"], "planned")
+        row = self.shell("status", "--session", self.session)["base"][0]
+        self.assertEqual(row["status"], "unknown")
+
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_examples_fit_does_not_substitute_for_original_replay(self):
+        bounded = {"kind": "Int", "min": 0, "max": 2}
+        abi = {"kind": "Int", "min": "0", "max": "2"}
+        ports = [{"name": "x", "domain": bounded}]
+        source = self.write("lookalike.json", {"inputs": [abi], "outputs": [abi],
+            "nodes": [["Input", 0], ["Int", "1"], ["Eq", 0, 1], ["Int", "0"], ["Select", 2, 3, 0]],
+            "roots": [4]})
+        original = self.root / "lookalike.zcve"
+        subprocess.run([NATIVE, "loop", "encode", "--program", source, "--out", original],
+                       capture_output=True, check=True)
+        test = self.write("native-test.json", {"schema": "zal/language-test/1", "kind": "learn", "relation": "exact"})
+        task = {"id": "lookalike", "family": "fixture", "lineage": {"template_id": "scalar"},
+                "domain": [bounded], "ports": ports, "output": bounded, "test": pin(test),
+                "adapter": {"kind": "learn", "original": pin(original), "width": "i128",
+                            "initial_ordinals": [0, 2]}}
+        profile = {"schema": "scalar-strict/1", "ports": ports, "operators": ["add"],
+                   "literals": [], "theory": "steps-over-integers"}
+        self.open(self.issue([task], language(size=1), profile))
+        row = self.shell("status", "--session", self.session)["base"][0]
+        self.assertEqual(row["status"], "refuted")
+        self.assertEqual(row["counterexample"]["ordinal"], 1)
 
     @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
     def test_base_obstruction_then_native_label_capture_and_replay(self):
@@ -197,6 +294,11 @@ class Production(unittest.TestCase):
         self.assertEqual(checked["rank"], 13)
         self.assertEqual(checked["credit"]["status"], "credited")
         self.assertEqual(checked["credit"]["collision_pairs"][0]["rows"], [0, 1])
+        calls = self.session / "runs" / "first" / "triple-plus" / "native" / "commands.json"
+        arguments = [v for v in json.loads(calls.read_bytes()) if v[:2] == ["loop", "learn"]]
+        work_caps = [int(v[v.index("--max-work") + 1]) for v in arguments]
+        self.assertGreaterEqual(len(work_caps), 3)
+        self.assertTrue(all(a > b for a, b in zip(work_caps, work_caps[1:])), work_caps)
         original.write_bytes(b"lookalike")
         self.assertEqual(self.shell("status", "--session", self.session, code=2)["status"],
                          "different-problem")
@@ -222,6 +324,74 @@ class FiniteControls(unittest.TestCase):
             self.pl.expand(["call", "triple", ["call", "triple", X]], model, 12, 32)
         with self.assertRaisesRegex(self.pl.Refusal, "expanded-depth"):
             self.pl.expand(["call", "triple", X], model, 256, 2)
+
+    def test_collision_faults_and_all_seven_rungs(self):
+        overflow = definition("overflow", ["sub", ["add", A, ["Int", "1"]], ["Int", "1"]])
+        rows = [(self.pl.INTEGER_MAX - 1,), (self.pl.INTEGER_MAX,)]
+        review = self.pl.definition_review(overflow, rows)
+        self.assertEqual(review["status"], "finite-checked")
+        self.assertEqual(len(review["round_trips"]), 7)
+        self.assertEqual(len(review["guards"]), 2)
+        import finite_program
+        for capacity in (0, 4):
+            with self.assertRaises(finite_program.BudgetStop):
+                self.pl.observe(overflow["body"], rows[0], meter=finite_program.Work(capacity))
+        exact_meter = finite_program.Work(5)
+        self.assertEqual(self.pl.observe(overflow["body"], rows[0], meter=exact_meter),
+                         ("value", self.pl.INTEGER_MAX - 1))
+        self.assertEqual(exact_meter.used, 5)
+
+    def test_native_declaration_preserves_formal_order(self):
+        from language_learn import declaration
+        body = definition("difference", ["sub", A, B], ("Int", "Int"))
+        task = {"ports": [{"name": "a", "domain": INT}, {"name": "b", "domain": INT}], "output": INT}
+        native = declaration(task, language([body]), [])
+        self.assertEqual(native["primitives"][0]["body"], "(p0 - p1)")
+        self.assertEqual([p["name"] for p in native["primitives"][0]["parameters"]], ["p0", "p1"])
+
+    def test_local_projection_is_by_binding_identity(self):
+        from language_joint import binding_sites, projection
+        scopes = binding_sites(["list", ["let", "v", ["const", 0], ["shared", "h"]],
+                                ["let", "v", ["const", 1], ["shared", "h"]]])["h"]
+        args = {"x": {"p"}, "z": set()}
+        with self.assertRaisesRegex(self.pl.Refusal, "different binders"):
+            projection({"kind": "Int", "path": ["local", "v"]}, scopes, "g: D x Y' -> Y", args)
+        with self.assertRaisesRegex(self.pl.Refusal, "unissued projection"):
+            projection({"kind": "Int", "path": ["x", "variables", "private"]}, scopes,
+                       "g: D x Y' -> Y", args)
+        with self.assertRaisesRegex(self.pl.Refusal, "shadowed decoder local"):
+            binding_sites(["let", "x", ["const", 0], ["shared", "h"]])
+
+    def test_frozen_denominator_contains_stops_and_failures(self):
+        names = ("base", "generated", "random", "first_random", "greedy")
+        tasks = {"a": "first_family", "b": "second_family"}
+        rows = {name: {"a": {"status": "stopped"}, "b": {"status": "certified-empty"}} for name in names}
+        value = self.credit.score_comparison(list(tasks), tasks, rows, list(tasks))
+        self.assertEqual(value["raw_denominator"], 2)
+        self.assertEqual(value["eligible_denominator"], 2)
+        self.assertEqual(value["status"], "transfer-not-demonstrated")
+        del rows["random"]["a"]
+        with self.assertRaisesRegex(self.pl.Refusal, "missing or invalid comparison"):
+            self.credit.score_comparison(list(tasks), tasks, rows, list(tasks))
+
+    def test_fixed_seed_and_issuer_template_lineage(self):
+        from language_selection import digest, canonical, boolean_pairs, random_order
+        from language_trial import SEED, generate_specs, public_catalogue
+        public = public_catalogue()
+        families = generate_specs(public)
+        self.assertEqual(digest(canonical(families["gated_union"])),
+                         "cef3135e7f7b9aea98a516d631719e5a430fd4ce403d82e11a84813ec27e40c2")
+        self.assertEqual(digest(canonical(families["union_of_gate"])),
+                         "4050a3323448d21967a3ab1f409b8e8b865550ebab4a0d5dcba1385ab2e4c8de")
+        self.assertEqual(len({c["lineage"]["template_id"] for f in families.values() for c in f["cases"]}), 2)
+        self.assertTrue(all(c["lineage"]["parent"] and c["lineage"]["seed"]
+                            for f in families.values() for c in f["cases"]))
+        libraries = boolean_pairs()[1]
+        draw = random_order(libraries, SEED)
+        expected = sorted(libraries, key=lambda lib: (digest(canonical([SEED, digest(canonical(lib))])),
+                                                      digest(canonical(lib))))
+        self.assertEqual(draw, expected)
+        self.assertEqual(len({digest(canonical(lib)) for lib in draw}), 60)
 
     def test_exhaustive_tiny_chart(self):
         from functools import cache
@@ -250,20 +420,24 @@ class FiniteControls(unittest.TestCase):
     def test_leaks_are_task_local_and_stripped_preserves_operators(self):
         literals = [["Int", "0"], ["Int", "1"]]
         successor = definition("slot", ["add", A, ["Int", "1"]])
-        random = definition("slot", ["sub", A, A])
+        random = definition("slot", ["sub", ["Int", "0"], A])
         base = language(operators=("add", "sub"), literals=literals)
         selected = language([successor], operators=base["operators"], literals=literals)
         sampled = language([random], operators=base["operators"], literals=literals)
         before = raw([selected, sampled])
         rows = list(itertools.product((0, 1), repeat=2))
         root = ["call", "slot", X]
-        leak = self.credit.audit(sampled, root, ["Int", "Int"], rows,
+        leak = self.credit.audit(sampled, ["call", "slot", ["Int", "0"]], ["Int", "Int"], rows,
                                  [("value", 0)] * len(rows), 10000)
         self.assertEqual(leak["status"], "credit-refused")
-        self.assertIn([["Int", "0"]], leak["forbidden_wirings"]["slot"])
+        self.assertEqual(leak["forbidden_wirings"]["slot"], [[["Int", "0"]]])
         live = self.credit.audit(selected, ["add", root, Y], ["Int", "Int"], rows,
                                  [("value", a + 1 + b) for a, b in rows], 10000)
         self.assertEqual(live["status"], "live")
+        self.assertEqual(raw([selected, sampled]), before)
+        other = self.credit.audit(sampled, ["sub", Y, root], ["Int", "Int"], rows,
+                                  [("value", a + b) for a, b in rows], 10000)
+        self.assertEqual(other["status"], "live")
         self.assertEqual(raw([selected, sampled]), before)
         self.assertEqual(self.credit.stripped(selected), base)
         self.assertEqual(self.credit.stripped(sampled), base)
