@@ -573,7 +573,7 @@ The first command prints this JSON:
   "status": "pass-with-scope",
   "revision": "62f361bbe3dbdb74bdbfe7050626e26f4d029990be5ddc1d37f9187dd729b8e0",
   "profile": "zal/finite-fsm/2",
-  "checker": "c5a35462ee6624368c5f6ef055ddfbe9dad17014503a27aa0735bb113602035b",
+  "checker": "6433b4ef7c8e634d94a35f6c4e0a31f9d9ddc97286df99d9094cf1c6f682987a",
   "scope": "Finite atomic steps over declared control states and integer variables; context ranges over fresh Boolean and integer inputs on every step. Ranges, invariant preservation and requirements cover every admissible configuration (declared and satisfying every invariant); properties range over every infinite execution from the initial configuration, liveness only over executions satisfying every fairness declaration; game properties range over every play from the initial configuration in which each player chooses the event in its own states and the other player chooses the context.",
   "checks": {
     "initial_nonempty": "pass-with-scope",
@@ -635,7 +635,23 @@ The first command prints this JSON:
   "unresolved": [],
   "factory": "not-run",
   "authority": "none",
-  "game_property_count": 1
+  "game_property_count": 1,
+  "obligations": {
+    "schema": "zal/decision-obligations/1",
+    "scope": "finite checked on the declared domain",
+    "determinacy": {
+      "status": "holds",
+      "domain": "every declared configuration, event and context",
+      "inputs": 9,
+      "meaning": "At most one rule is enabled, so the statement admits at most one decision; rule order gives no precedence."
+    },
+    "existence": {
+      "status": "holds",
+      "domain": "every admissible configuration (each invariant holds), event and context",
+      "inputs": 9,
+      "meaning": "At least one decision: the one enabled rule's outcome within every declared range, or the explicit default when no rule is enabled."
+    }
+  }
 }
 ```
 
@@ -683,7 +699,7 @@ The first command prints:
   "status": "pass-with-scope",
   "revision": "f9d5a4db71761f0ef6b9a5dff04bfec3189c617f56ff8cfe18b77facd49e9aef",
   "profile": "zal/finite-fsm/2",
-  "checker": "c5a35462ee6624368c5f6ef055ddfbe9dad17014503a27aa0735bb113602035b",
+  "checker": "6433b4ef7c8e634d94a35f6c4e0a31f9d9ddc97286df99d9094cf1c6f682987a",
   "scope": "Finite atomic steps over declared control states and integer variables; context ranges over fresh Boolean and integer inputs on every step. Ranges, invariant preservation and requirements cover every admissible configuration (declared and satisfying every invariant); properties range over every infinite execution from the initial configuration, liveness only over executions satisfying every fairness declaration; game properties range over every play from the initial configuration in which each player chooses the event in its own states and the other player chooses the context.",
   "checks": {
     "initial_nonempty": "pass-with-scope",
@@ -746,7 +762,23 @@ The first command prints:
   "unresolved": [],
   "factory": "not-run",
   "authority": "none",
-  "game_property_count": 1
+  "game_property_count": 1,
+  "obligations": {
+    "schema": "zal/decision-obligations/1",
+    "scope": "finite checked on the declared domain",
+    "determinacy": {
+      "status": "holds",
+      "domain": "every declared configuration, event and context",
+      "inputs": 8,
+      "meaning": "At most one rule is enabled, so the statement admits at most one decision; rule order gives no precedence."
+    },
+    "existence": {
+      "status": "holds",
+      "domain": "every admissible configuration (each invariant holds), event and context",
+      "inputs": 8,
+      "meaning": "At least one decision: the one enabled rule's outcome within every declared range, or the explicit default when no rule is enabled."
+    }
+  }
 }
 ```
 
@@ -831,7 +863,7 @@ The first command prints:
   "status": "pass-with-scope",
   "revision": "5eb629ebc9bff7c65dc6e06613dd1126f0cf4775a080f161adabbfb7531da3af",
   "profile": "zal/finite-fsm/2",
-  "checker": "c5a35462ee6624368c5f6ef055ddfbe9dad17014503a27aa0735bb113602035b",
+  "checker": "6433b4ef7c8e634d94a35f6c4e0a31f9d9ddc97286df99d9094cf1c6f682987a",
   "scope": "Finite atomic steps over declared control states and integer variables; context ranges over fresh Boolean and integer inputs on every step. Ranges, invariant preservation and requirements cover every admissible configuration (declared and satisfying every invariant); properties range over every infinite execution from the initial configuration, liveness only over executions satisfying every fairness declaration; game properties range over every play from the initial configuration in which each player chooses the event in its own states and the other player chooses the context.",
   "checks": {
     "initial_nonempty": "pass-with-scope",
@@ -880,7 +912,23 @@ The first command prints:
   "unresolved": [],
   "factory": "not-run",
   "authority": "none",
-  "game_property_count": 1
+  "game_property_count": 1,
+  "obligations": {
+    "schema": "zal/decision-obligations/1",
+    "scope": "finite checked on the declared domain",
+    "determinacy": {
+      "status": "holds",
+      "domain": "every declared configuration, event and context",
+      "inputs": 2,
+      "meaning": "At most one rule is enabled, so the statement admits at most one decision; rule order gives no precedence."
+    },
+    "existence": {
+      "status": "holds",
+      "domain": "every admissible configuration (each invariant holds), event and context",
+      "inputs": 2,
+      "meaning": "At least one decision: the one enabled rule's outcome within every declared range, or the explicit default when no rule is enabled."
+    }
+  }
 }
 ```
 

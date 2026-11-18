@@ -242,6 +242,26 @@ outputs of every shipped card and the first-mode family files of the pause-class
 new non-first identity back to the old one and matches every output digest. Non-first evidence recorded before this
 revision must be regenerated; first-mode evidence still replays.
 
+### Decision obligations before lowering (plan row RW2, 2.8)
+
+The decision obligations of [lowering](LOWERING.md#determinacy-and-existence) change the interpreter closure
+(`behavior.py`, `behavior2.py`, `factory.py`, `run.py`, `diagnostics.py`). Every identity that binds the interpreter
+moves; no shift decision changes. Measured in-process on 2026-11-18 at `7e16921e` and at this revision:
+
+| Checker | Before (`7e16921e`) | After |
+|---|---|---|
+| interpreter (`workflow.checker_identity`) | `13b6bd03aa21069fabe3e42a075f57222c466a722a06f5562afc90bcca9c452d` | `6433b4ef7c8e634d94a35f6c4e0a31f9d9ddc97286df99d9094cf1c6f682987a` |
+| shift_first | `45a15deee727f0a906ad5ddbf923af3b301102bc07dbf9d326f2a4d10895d4df` | `f18c12ee5b6fc082e504ffb97e9340d77e9f1cb5a4c22e72290daa81e251df7c` |
+| shift_repair (every non-first mode, cases included) | `5a44475199904e2d1d95609a426309e75e90593157e8bbb01f3afa0f857cb0e6` | `367c8a3b00e7ba77fd072eee9d4307912b53f6dbea949aa57b3d97bc848eff31` |
+| value_checker | `04d23147b04924c92ebff679685f19b016d4de1b5cfcdbaa708346a9392afeee` | `e86274c83364fab7528ff05ddb32ccd5091512c44b44178143127dcf5a9c5e84` |
+| review_checker | `6bf50374285a6dfabb45f1c37d83d306d7b89134373ae834efef1de581a6f702` | `aaad92ca38977554188ebc6c5cfd0e879f7a76f812bdaf6dfa09013d282d3921` |
+
+`test_shift_cases.VersionedChangeTests` maps the new first identity back and matches the admissible-domain golden.
+`test_shift_search_round2.IdentityMappingTests` maps both new identities back and matches the round-2 golden. So the
+identity strings are the only bytes that change. The 57 digests of `test-data/shift-cases-first-bytes.json` that
+contain the first identity were regenerated, and its header is unchanged. Evidence recorded before this revision must
+be regenerated.
+
 ## Finite expressions and problem statements
 
 This Python lane uses the separately versioned `zal/finite-expression/1` profile.

@@ -444,8 +444,14 @@ invariant small: x <= 1;
     def test_profile1_goldens_unchanged(self):
         model = behavior.parse(V1_ORDER)
         self.assertEqual(model.revision, "a2f11dc7c2519e58354c4f0da47a17d0577a75d04fedf57f23dd55127bab02f6")
-        digest = hashlib.sha256(json.dumps(behavior.check(model, "fixed"), sort_keys=True, default=str).encode()).hexdigest()
+        report = behavior.check(model, "fixed")
+        # Plan row RW2 (2026-11-18) adds only the named decision obligations; every other field keeps its golden.
+        obligations = report.pop("obligations")
+        digest = hashlib.sha256(json.dumps(report, sort_keys=True, default=str).encode()).hexdigest()
         self.assertEqual(digest[:16], "c6ab9bc15b87f431")
+        self.assertEqual({name: (obligations[name]["status"], obligations[name]["inputs"])
+                          for name in behavior.DECISION_OBLIGATIONS},
+                         {"determinacy": ("holds", 24), "existence": ("holds", 24)})
 
 
 if __name__ == "__main__":

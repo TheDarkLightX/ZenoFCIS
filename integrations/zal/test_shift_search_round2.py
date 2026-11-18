@@ -39,6 +39,9 @@ PILOT_KILLS = {'retry-guard': {'0': ('encoder', 4)}, 'wallet-guard': {'1': ('C1'
 GOLDEN = HERE / 'test-data/shift-search-2-identity-bytes.json'
 # The non-first identity at 5dadac51, the round-1 closing commit (round-1 REPORT part 2, logs/identities-fix).
 PREVIOUS_FEEDBACK_IDENTITY = '75a032af39c9595df81870220da6b027107da428740d60f78387e83ca36c651c'
+# The first-mode identity at 5dadac51 and through round 2 (docs/zal/FINITE_SHIFTS.md, round-1 table). It moves
+# whenever the interpreter closure moves (workflow._disk_checker_identity); plan row RW2 (2026-11-18) moved it.
+PREVIOUS_FIRST_IDENTITY = '45a15deee727f0a906ad5ddbf923af3b301102bc07dbf9d326f2a4d10895d4df'
 # One case holding every input: the split every card admits (test_shift_cases.ONE).
 ONE = {'schema': 'zal/shift-case-split/1', 'cases': ['all'],
        'program': {'schema': 'zal/finite-expression/1', 'expression': ['const', 'all']},
@@ -521,6 +524,7 @@ class IdentityMappingTests(unittest.TestCase):
     def test_shipped_cards_change_only_in_the_feedback_identity(self):
         golden = read_json(GOLDEN)
         current = judge.identity(witness_mode='repair').encode()
+        first = judge.identity(witness_mode='first').encode()
         self.assertEqual(judge.identity(witness_mode='cases').encode(), current)
         with tempfile.TemporaryDirectory() as tmp:
             split = Path(tmp) / 'one.json'
@@ -532,6 +536,7 @@ class IdentityMappingTests(unittest.TestCase):
                     with self.subTest(path=path, mode=mode):
                         code, outputs = capture_cli(path, schema, extra)
                         projected = {field: sha(raw.replace(current, PREVIOUS_FEEDBACK_IDENTITY.encode())
+                                                .replace(first, PREVIOUS_FIRST_IDENTITY.encode())
                                                 .replace(str(ROOT).encode(), b'<REPO>')
                                                 .replace(str(split).encode(), b'<SPLIT>'))
                                      for field, raw in outputs.items()}
@@ -550,7 +555,9 @@ class IdentityMappingTests(unittest.TestCase):
                            '--machine-row-allowance', str(ROW_ALLOWANCE), '--witness-mode', 'first',
                            '--out', str(out)])
             self.assertEqual(code, golden['exit'])
-            files = {str(p.relative_to(out)): sha(p.read_bytes().replace(str(ROOT).encode(), b'<REPO>')
+            first = judge.identity(witness_mode='first').encode()
+            files = {str(p.relative_to(out)): sha(p.read_bytes().replace(first, PREVIOUS_FIRST_IDENTITY.encode())
+                                                  .replace(str(ROOT).encode(), b'<REPO>')
                                                   .replace(str(out).encode(), b'<OUT>'))
                      for p in sorted(out.rglob('*')) if p.is_file()}
             self.assertEqual(files, golden['files'])
