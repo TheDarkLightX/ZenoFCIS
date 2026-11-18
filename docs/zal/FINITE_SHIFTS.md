@@ -304,6 +304,25 @@ after each one, with the new identity mapped back, matched its recorded digest) 
 [ZAL guide](README.md) that `test_game2` compares. Later ladder changes on this branch move these identities again;
 the section that makes them records the new values.
 
+### Free choice and lexicon admission in the ladder (2.8)
+
+The ladder's free-choice rules and lexicon admission ([ladder guide](ladder/README.md#free-choice-and-lexicon-admission-28))
+change `ladder.py`, in the interpreter closure. Every identity that binds the interpreter moves once more; no shift
+decision changes. Measured in-process on 2026-11-18:
+
+| Checker | Merged (`12cfc21e`) | After |
+|---|---|---|
+| interpreter (`workflow.checker_identity`) | `57250f2252fbd41b5095f2ddb4182c84bd7cb7cc758c82b823f261266c465596` | `9021b63c47e4743d00c239ac7ef87d1ad648ae52046b5ed17021f180591308c2` |
+| shift_first | `479638958a6b12a324bb5ac441d5dc04f3dc92d337905e35ac3e3270dd7e52ab` | `4b26db2cf981c4705788a4109cd50e81b015f7465387e1df07c9c79001cb384d` |
+| shift_repair (every non-first mode, cases included) | `78e2b1a74d730552f4acab83767d2c194d60b70df95538e8f5b479e479df47b5` | `f60293ee9b2b35e9ec9ee2b2854229d388ade779c5bf6e1a4317b2786a386b05` |
+| value_checker | `ff8dd9f0f3f77602bda53599d371d66f39d05eca3b20b04d7fd7ffa5f6c43ecb` | `9a20823fbc4a3d0811fa8d7118293329e80c36759d6411a919fd8ac519bc8237` |
+| review_checker | `d5e39cfb32deb7e8a9e5141926655a177ba5f49b190237cb02f180376725ff2e` | `73a5fb35c7eb217fd19b2e0fb799a1d44eda9a0ad6073cec8cc3a64446284bb6` |
+
+`test_shift_cases.VersionedChangeTests` passed before the 57 digests of `test-data/shift-cases-first-bytes.json` were
+regenerated (header unchanged). The 7 digests of `test-data/choice-legacy-baseline.json` were regenerated after each
+one, with the new identity mapped back, matched its recorded digest, and the three `"checker"` lines of the
+[ZAL guide](README.md) were moved. Evidence recorded before this revision must be regenerated.
+
 ## Finite expressions and problem statements
 
 This Python lane uses the separately versioned `zal/finite-expression/1` profile.

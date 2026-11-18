@@ -1,40 +1,40 @@
 {
   "base_commit": "0bda50ba",
-  "checker_identity": "57250f2252fbd41b5095f2ddb4182c84bd7cb7cc758c82b823f261266c465596",
+  "checker_identity": "9021b63c47e4743d00c239ac7ef87d1ad648ae52046b5ed17021f180591308c2",
   "fixtures": {
     "order.zal": {
       "exit": 0,
-      "stdout_sha256": "a6ba256d3330d71a3ceb2b056c9d77e58b60751deb233c44394fffe01f8bfd7d",
+      "stdout_sha256": "476ca09d21b4a504ec890ebf8863475d84bdf9b83e4fe937027487c7bae1aa52",
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "order2.zal": {
       "exit": 0,
-      "stdout_sha256": "b67906a59d53c7e0dc4944e6e29293bcf27d7fb0d8b898b04dd2de8e5d1671b0",
+      "stdout_sha256": "349fd410a89d22863d16f160801972c1a54747e03f9b0a3c284a6c504bdd6d3d",
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "keeper2.zal": {
       "exit": 0,
-      "stdout_sha256": "4422479173b628fb80327346177409b0388a789bf3edd3372f08281f8f67e4c6",
+      "stdout_sha256": "5d243c257faa75aa0cb854a209fdd3d8d66856ebd56e606cf7a5b9da4229785b",
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "deadline_game2.zal": {
       "exit": 0,
-      "stdout_sha256": "8f6b818c6fbb2ecfee82508ece3172fec596e36c41909fd672645a0d4a057f47",
+      "stdout_sha256": "4b7c9f098d7f01501ea0d64e2d1d6f23af18f8ba3dc9f1a9c82b393894522952",
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "recurring_goals_game2.zal": {
       "exit": 0,
-      "stdout_sha256": "aa8b2e9d683c1b0b0f36f0b6a428414c511e1e4d4d73679fdca71cde5db1d434",
+      "stdout_sha256": "49a4c95e66ebe34561d1b5392fe99d6b0caf3e336f01da7c354d2829a11afada",
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "withdrawal2.zal": {
       "exit": 0,
-      "stdout_sha256": "d1d2189c0530cfc20ca5cbbf42f06e3c6a3ea5f1db193afdb7a23a2a197e7d53",
+      "stdout_sha256": "e8ee20f2cd829bd75bb071b646764961c953c7bd05f1e1f5059c64253f00a761",
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "revoked_mail2.zal": {
       "exit": 0,
-      "stdout_sha256": "8532ce910b4753b61863fb5226c5cd465a0b3b2635f152136c6b77249ccc020f",
+      "stdout_sha256": "19f46d040f574676bb3a413a0cd240abf1f273e9171659756f8ab2e28d08f8ec",
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
   }
