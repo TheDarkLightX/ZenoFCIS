@@ -132,8 +132,10 @@ DEFECTS = (
      'test': 'test_shift_search_soundness.ValueSnapshotTests.test_an_edit_between_cards_does_not_change_what_is_judged'},
     {'id': 'packet-value-set-not-checked', 'file': 'shift_search.py',
      'obligation': "each packet's value-set digest and bindings equal the snapshot's (finding 2)",
-     'before': "        for role, packet_role in zip(roles, ('development', 'held_out')):",
-     'after': "        for role, packet_role in zip(roles, ()):",
+     # 2026-11-18: the packet check moved to shift_search.check_packet (shared with the joint search); same
+     # mutation at its new indentation.
+     'before': "    for role, packet_role in zip(roles, ('development', 'held_out')):",
+     'after': "    for role, packet_role in zip(roles, ()):",
      'test': 'test_shift_search_soundness.ValueSnapshotTests.test_a_packet_judged_on_other_values_is_refused'},
     {'id': 'budget-certified-without-every-measurement', 'file': 'shift_search.py',
      'obligation': 'the product budget is certified only with a work measurement for every binding, case and card '
