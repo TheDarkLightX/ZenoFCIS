@@ -6,6 +6,26 @@ embedded in ZenoFCIS values.
 
 ## Unreleased: 2.8.0 development
 
+- ZAL per-case shift search, round 2 (`zal/shift-search-request/2`, result, refutation and pieces `/2`; a request
+  `/1` is refused with the reason). Slot holes `["hole", CASE, SLOT]` with one grammar per slot judge max over slots
+  of the grammar count cards instead of their product, from a new per-field report in witness mode `cases`
+  (declared output `fields`); slot attribution needs C1 and one source answer per input, which the judge's report
+  decides, and its proof is in `docs/zal/SHIFT_SEARCH.md`. Per-case constants `["case-const", NAME]`.
+  `search --plan` reports counts, cards, sizes and allowances without judging. Dead cases (a failing input on the
+  encoder, C2, nonvacuity or a field outside every slot) are named with their obligation, and `dead_case_stop` ends
+  the search at the first one. One replay per distinct function at the judged values; the other chosen decoders are
+  listed as not replayed, never Found. `replay_budget_work` bounds the replays, and the result says which values each
+  budget check covers. Results give piece texts next to ids. A piece that reads a name unbound at its holes is refused.
+  `shift_family.py check --witness-mode first` names the mode and suggests `first-k --witnesses 1` when a result
+  exceeds the exchange limit. The non-first shift identity changes (first mode, value and review checkers do not;
+  `docs/zal/FINITE_SHIFTS.md`).
+- ZAL per-case shift search, soundness fixes from an independent review of round 1: a judge-unresolved obligation
+  (such as `vacuous:C2`) makes a piece unresolved, so search no longer reports Found where no whole card is; replay
+  values must cover every judged value; a blocked packet publishes no fold; value files are snapshotted once per
+  search and every packet is checked against the snapshot; the product budget is certified only with a work
+  measurement for every value, case and card; mode `cases` hashes its digest input incrementally, so a case with
+  many inputs no longer refuses an exchangeable result; an empty grammar is refused by name; the syntactic count
+  names its unit (labelled grammar choices) beside a count of distinct decoder expressions.
 - ZAL per-case shift search, versioned change of the shift judge. Witness mode `cases` takes a case expression over
   `x` and reports, per case and obligation, the exact failing-input count, the first witness, the case's verification
   work and a digest of the decoder's outputs, bounded by cases x obligations, so complete attribution no longer

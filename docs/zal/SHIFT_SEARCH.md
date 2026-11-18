@@ -6,7 +6,9 @@ space of decoders for a [family of finite state machine shifts](SHIFT_FAMILIES.m
 
 - **witness mode `cases`** in the judge: per-case provenance over the judge's complete failure set;
 - **`shift_family.py search`**: a per-case decoder search that judges one combined card per piece, folds the
-  judge's per-case verdicts under four algebras and replays the chosen whole cards before reporting any Found.
+  judge's per-case verdicts under four algebras and replays one whole card per distinct function before reporting
+  any Found. Round 2 (also 2.8) adds slot holes for record-valued cases, per-case constants, `search --plan`,
+  dead cases that no piece can repair, and a separate replay budget.
 
 A pass is reported as **finite checked at C in {…}** for the replayed decoders and the listed values only. Nothing is
 claimed for other values of C, for other grammars, for runtime utility or for optimality outside the grammar.
@@ -18,8 +20,16 @@ kinds of input: for the withdrawal family, one rule when the source pause is 0, 
 larger. They declare the decoder's skeleton with one hole per case, a small grammar of pieces, the values of C and
 the budgets, each with its reason. The tool says whether some decoder in that space passes, how many do, how many
 distinct functions they compute, which are smallest, and which are best for size and verification work. It replays
-those whole cards through the unchanged family judge, and stores each piece that failed on a case, at a value of C,
-as a checker-decided negative.
+one whole card per distinct function through the unchanged family judge, and stores each piece that failed on a
+case, at a value of C, as a checker-decided negative.
+
+When a case's answer is a record with several fields that each need their own rule (for seat holds, `held` and
+`sold`), they declare one slot per field and one grammar per slot, and the search still judges only as many cards as
+the largest slot grammar has pieces. When a piece needs a value that differs per case (a class representative),
+they declare it once as a per-case constant. Before spending any judge call they can run `search --plan` to see the
+piece and card counts and the allowances the request needs. When a proposed case split cannot work at all, because
+the encoder or a copied field already fails on some case, the search can stop at the first card that shows it and
+name the obligation.
 
 ## Witness mode `cases`
 
@@ -41,6 +51,15 @@ The case split is a `zal/shift-case-split/1` object:
 ```
 
 - `program` is a finite expression over `x` alone. `cases` is a nonempty list of distinct strings or integers.
+- The decoded-output digests hash the canonical array of per-input outputs one element at a time, giving the same
+  digest as before wherever that array fits the exchange bound; the bound applies only to the exchanged result, so
+  a case with many inputs no longer refuses an exchangeable result.
+- `fields` (optional, round 2) lists output paths of the decoded answer, such as `[["variables", "held"],
+  ["variables", "sold"]]`, none a prefix of another. Each case entry then also carries `fields`: per declared field
+  the `count` and `first` witness of failing inputs whose decoded answer differs from the source answer at or below
+  that field, `outside` (a difference at no declared field), `unattributed` (a decoder fault with no decoded value),
+  `source_answers_not_one` (inputs with no or several source answers, never attributed) and `decoded_sha256` per
+  field. Without `fields` the report is byte for byte the round-1 report.
   In a family, the program may name the family parameters; they are substituted per instance, like the encoder's.
 - The judge decides exactly as in every other mode. Verdict, `shift_obligations`, `result`, verification `work`,
   coverage and the first witness of each obligation equal first mode's on the same card (tested on every shipped
@@ -70,61 +89,223 @@ The case split is a `zal/shift-case-split/1` object:
 
 ```sh
 python3 -B integrations/zal/shift_family.py search REQUEST.json --out DIR
+python3 -B integrations/zal/shift_family.py search REQUEST.json --plan     # judges nothing, writes nothing
 ```
 
-The request is a `zal/shift-search-request/1` object; every number in it carries its reason
+Run the CLI with `python3 -B`, not `python3 -I`: isolated mode drops the script's folder from the import path, so
+`param_templates` and the other sibling modules are not found. An extract of the tree for a separate run needs
+`integrations/zal` and `tools/trace_game` (the judge imports `resource_policy` from there).
+
+The request is a `zal/shift-search-request/2` object; every number in it carries its reason
 (`examples/shift-search/withdrawal-pause/request.json` is the withdrawal first use, `examples/shift-search/counter/`
-a small QA fixture):
+a small QA fixture with one hole per case, `examples/shift-search/pair/` a QA fixture with two slots). A round-1
+`zal/shift-search-request/1` is refused with the reason: it has no `replay_budget_work`, so its replays would run
+under `budget_work` at values the search never judged.
 
 | Field | Meaning |
 |---|---|
 | `base` | A family card (path and SHA-256) with source, target, encoder, strength, required obligations and one semantic bound for every card of the search. It declares no decoder. |
-| `decoder` | The interface (`g: D x Y' -> Y`), the skeleton (a finite expression with one `["hole", CASE]` per case) and the list of cases. |
-| `grammar` | Leaves and guards (text and finite expression each), form rules (`distinct-branches`, `no-repeated-enclosing-guard`) and `size_bound` with `nodes` and its `reason`. |
+| `decoder` | The interface (`g: D x Y' -> Y`), the skeleton (a finite expression with one `["hole", CASE]` per case, or with `slots` one `["hole", CASE, SLOT]` per case and slot), the list of cases and, optionally, the list of `slots`. |
+| `grammar` | Leaves and guards (text and finite expression each), form rules (`distinct-branches`, `no-repeated-enclosing-guard`) and `size_bound` with `nodes` and its `reason`. With slots, either one grammar for every slot or `{"slots": {SLOT: grammar, ...}}`, one per slot. |
+| `case_constants` | Optional: `{"NAME": {CASE: value, ...}, ..., "reason": TEXT}`, one value per case for each name, read by the leaf `["case-const", "NAME"]` in pieces and guards. |
+| `dead_case_stop` | Optional: `{"enabled": true or false, "reason": TEXT}`; see [dead cases](#dead-cases-that-no-piece-can-repair). |
 | `values` | Development, held-out and replay-held-out value files (`zal/shift-family-values/1`). |
-| `budget_work`, `machine_row_allowance` | The per-instance verification allowance and row allowance, each `{value, reason}`. |
+| `budget_work`, `machine_row_allowance` | The per-instance verification allowance of the search's judge calls and the row allowance, each `{value, reason}`. |
+| `replay_budget_work` | The per-instance verification allowance of the replays, `{value, reason}`. |
 | `card_allowance`, `replay_allowance` | The most combined cards and replays the caller allows, each `{value, reason}`. |
+
+Pieces may read `x`, `z` and every let-name the skeleton binds on the way to all of their slot's holes, for example
+`["var", "q"]` for the target pause in the withdrawal request. A grammar item that reads any other name is refused
+before any judge call (`reads a name not bound at its holes`).
 
 The command, in order:
 
-1. **Checks factorisation syntactically, before any judge call.** Each case has exactly one hole and there is no
-   other. The smallest subterm holding every hole is a tree of conditionals whose branches are holes or further
-   conditionals. Every guard reads only `x` and let-names bound, on the way to that tree, to loop-free expressions
-   over `x`. So at any input every evaluation of the dispatch selects the hole of that input's case, and a piece can
-   change the decoder's output only on its own case. The case expression for mode `cases` is derived from that same
-   dispatch, not supplied separately. Every required obligation must be in the judge's per-input set (C1, C2,
-   nonvacuity); an obligation that relates two inputs would make factorisation unsound and is refused.
-2. **Enumerates the grammar**: every `leaf | if guard then piece else piece` within the size bound under the declared
-   form rules, ordered by (size, text). It refuses, while enumerating, once the count passes `card_allowance`.
-3. **Judges max(a_k) combined cards**: card i puts piece i in every hole. Each card is judged by
+0. **Snapshots the value files** once (`values/` in the output folder, digests in `value_sets`). Every card and
+   replay is judged on those bytes, every judge packet must carry the snapshot's value-set digest and bindings in
+   order (a packet judged on other values is refused), and the original files must be unchanged at the end.
+1. **Checks factorisation syntactically, before any judge call.** Each case (and slot) has exactly one hole and there
+   is no other. For each slot, the smallest subterm holding every hole of that slot (its dispatch) is a tree of
+   conditionals whose branches are holes or further conditionals. Every guard reads only `x` and let-names bound, on
+   the way to that tree, to loop-free expressions over `x`. So at any input every evaluation of a dispatch selects the
+   hole of that input's case, and a piece can change the decoder's output only on its own case. The case expression
+   for mode `cases` is derived from that same dispatch, not supplied separately; with slots every dispatch must
+   derive the same one. When a dispatch sits at an output field, reached from the root only through let bodies and
+   record fields, the split also declares that field (`fields`), and the judge reports differences per field. Every
+   required obligation must be in the judge's per-input set (C1, C2, nonvacuity); an obligation that relates two
+   inputs would make factorisation unsound and is refused.
+2. **Enumerates each slot's grammar**: every `leaf | if guard then piece else piece` within the size bound under the
+   declared form rules, ordered by (size, text). It refuses, while enumerating, once a count passes
+   `card_allowance`; `search --plan` reports the counts. A grammar with no piece within its bound is refused by name
+   (`admits no piece`).
+3. **Judges the combined cards**: card i puts piece i of each slot's grammar in every (case, slot), with each case's
+   constants substituted; a slot with fewer pieces repeats its first piece, whose own verdict came from card 0. So
+   the search judges max over slots of the grammar count, not their product. Each card is judged by
    `shift_family.check_path` in mode `cases` at every development and held-out value.
-4. **Decides each piece on each case from the judge's report**: wrong if the judge found a failing input of that case
-   at some value; correct if every instance completed with a completed case report and no failing input of that
-   case; otherwise unresolved.
-5. **Blocks** (status Unknown, no folds) on any unresolved piece, on shared work that differs between cards, and on a
-   **budget that could bind**: for each value, the shared work plus the largest work of any piece on each case must
-   not exceed `budget_work`. This is measured from the judge's per-case work, so it covers every card of the whole
-   product, not only the combined cards.
+4. **Decides each piece on each case (and slot) from the judge's report**:
+   - wrong by a decoder-independent obligation: a failing input of the case on the encoder, on C2 or nonvacuity (an
+     empty target answer set), or, with declared fields and one source answer per input, a decoded answer that
+     differs at no slot field; every card of the product fails there, whatever fills the case;
+   - wrong: with slots, a failing input of the case whose decoded answer differs at this slot's field; with one hole
+     per case, any failing input of the case;
+   - correct: every instance completed with a completed case report, no such failing input (with slots, also no
+     decoder fault that hides the fields) and no unresolved obligation of the judge's own (such as `vacuous:C2` on a
+     completed enumeration: a claim with no exercised instance at that value holds on every card, so no decoder of
+     the product is Found there);
+   - otherwise unresolved.
+5. **Blocks** (status Unknown, and the packet publishes no fold: `evaluation` is null) on any unresolved piece, on
+   an unresolved obligation of the judge's (`judge-unresolved: vacuous:C2 at {"C":4}`), on shared work that differs
+   between cards, on a missing work measurement (`budget-not-measured-for-every-piece`: a card the budget stopped
+   leaves its pieces' work unmeasured at that value, even when they are wrong elsewhere) and on a
+   **budget that could bind**: for each judged value, the shared work plus the largest work of any piece on each case
+   must not exceed `budget_work`. This is measured from the judge's per-case work, so it covers every card of the
+   whole product at the judged values. With slots the judge reports work per case, not per slot, so the check uses an
+   upper bound (below). A dead case decides the folds, so unresolved pieces elsewhere and the budget check no longer
+   block; they are listed under `not_blocking`.
 6. **Folds**, when nothing blocks:
-   - exists (Boolean): every case has a correct piece; a case with none gives status Refuted, "none in this
-     grammar", with no smallest decoder and no per-case argmin combined across it;
-   - syntactic count (counting): the product of the per-case correct counts;
-   - distinct-function count: the product of the per-case numbers of distinct `decoded_sha256` vectors over all
-     judged values, so syntactic variants that compute the same outputs count once;
-   - smallest (tropical): skeleton nodes plus each case's least piece size, with every decoder attaining it;
+   - exists (Boolean): every case (and slot) has a correct piece and no case is dead; otherwise status Refuted,
+     "none in this grammar", naming the empty factors or the dead cases with the obligation that killed them;
+   - syntactic count (counting): the product of the per-factor correct counts. Its unit is **labelled grammar
+     choices** (`syntactic_count_unit`): two leaf texts with the same expression count twice.
+     `decoder_expression_count` counts distinct expanded decoder expressions instead;
+   - distinct-function count: the product of the per-factor numbers of distinct output digests (per case, or with
+     slots per slot field). A digest covers the decoded outputs on the target answers reached at every judged
+     binding, so two pieces that agree there count once even if they differ on a target answer no judged input
+     reaches; distinct digests are taken as distinct vectors (the SHA-256 collision assumption);
+   - smallest (tropical): skeleton nodes plus each factor's least piece size, with every decoder attaining it;
    - Pareto over (decoder nodes, verification work at the largest judged value): per-case fronts, their Minkowski
-     sum and one more filter. This is exact because both coordinates are sums over the cases.
-7. **Replays** every chosen decoder (smallest and Pareto, at most `replay_allowance`, else blocked) as a whole card
-   through the unchanged `shift_family.check_path` (first-k, K = 1) at the development and replay-held-out values.
-   Found is reported only when every replay is Found and its work equals the factorised prediction at every judged
-   value; otherwise the result is blocked (`replay-disagrees`).
-8. **Writes** `result.json` (`zal/shift-search-result/1`), `pieces.json`, `case-split.json`, every card and judge
-   artifact, and `refutations.jsonl`: one `zal/shift-search-refutation/1` record (kind `counterexample`) per wrong
-   piece, case and value, scoped to that case, binding, request, base, skeleton and case split, with the failing
-   counts, the first witnesses and the path of the judge's evidence card. Each is decided by the judge and can be
-   rechecked by replaying that evidence card.
+     sum and one more filter. This is exact because both coordinates are sums over the cases. With slots it is not
+     reported (`pareto: null`): work is a sum over cases but the judge does not split a case's work by slot.
+7. **Replays one decoder per distinct function.** The chosen decoders (smallest and Pareto) are grouped by their
+   vector of per-factor output digests at the judged values; the first of each group is replayed as a whole card
+   through the unchanged `shift_family.check_path` (first-k, K = 1) at the development and replay-held-out values,
+   under `replay_budget_work`. The replay-held-out values must include every held-out value (refused at admission
+   otherwise: `replay values must cover every judged value`), so every judged value is replayed. The others are listed in `not_replayed` with status "same function at the judged
+   values; not replayed" and are never reported Found: equality of digests holds only at the judged values, never at
+   a replay-only value. `replay_counts` gives how many were chosen, replayed and not replayed; more groups than
+   `replay_allowance` block (`replay-allowance-below-distinct-functions`). Found is reported only when every replay
+   is Found at every judged value and every replay-only value and, with one hole per case, its work equals the
+   factorised prediction at every judged value (a replay-only value has no prediction); otherwise the result is
+   blocked (`replay-disagrees`).
+8. **Writes** `result.json` (`zal/shift-search-result/2`), `pieces.json` (`zal/shift-search-pieces/2`, per slot, with
+   the case constants), `case-split.json`, every card and judge artifact, and `refutations.jsonl`: one
+   `zal/shift-search-refutation/2` record (kind `counterexample`) per wrong piece, case, slot and value, with its
+   `cause` (decoder-dependent or decoder-independent, the obligation, the field and the witness), scoped to that case,
+   slot, binding, request, base, skeleton, case split and case constants, with the failing counts, the first
+   witnesses and the path of the judge's evidence card. Each is decided by the judge and can be rechecked by
+   replaying that evidence card. `result.json` lists piece texts and sizes next to ids, and for each dead case the
+   obligation, field, binding, witness and card that killed it.
 
 Exit codes: 0 Found, 1 Refuted (none in this grammar), 2 Unknown (blocked) or refusal.
+
+## Slot holes
+
+A record-valued case, such as a seat-holds class whose decoder must set both `held` and `sold`, used to need a
+record-valued grammar: every pair of field pieces was one piece, so the cards were the product of the field
+grammars (1,465 for the pilot's seats split, against 65 per field). With slots the decoder declares
+`"slots": ["held", "sold"]`, the skeleton puts a dispatch with holes `["hole", CASE, "held"]` at
+`variables.held` and one with `["hole", CASE, "sold"]` at `variables.sold`, and each slot has its own grammar.
+
+The judge's case report then carries, per case, a `fields` entry (witness mode `cases` with the split's `fields`):
+for each declared field the failing inputs whose decoded answer differs from the source answer at or below that
+field, `outside` for differences at no declared field, `unattributed` for decoder faults with no decoded value, the
+number of inputs with no or several source answers, and a digest of the decoded values at each field. With C1
+required, the inputs with a difference or an unattributed fault are exactly the judge's C1 and decoder failures of the
+case; the report checks this before it is returned.
+
+Admission requires C1 (strength exact or sound-for-yes) and a base semantic bound at least the node count of the
+largest decoder of the grammars; the search refuses by name, after the first card, a source whose judge report shows
+an input with no or several source answers (`source-not-one-answer-per-input`).
+
+**Why slot attribution is exact** (a paper proof of the attribution rule, not machine-checked; the verdicts it
+folds are the judge's). Hypotheses, each checked by the tool:
+
+- (H1) every required obligation is decided per input (step 1), and C1 is required;
+- (H2) the source relation has exactly one answer y(x) per input x (the judge's `source_answers_not_one` is 0 at
+  every judged value);
+- (H3) each slot's dispatch sits at its own output field P_s, reached from the root only through let bodies and
+  record fields, the fields are distinct and none is a prefix of another, and every hole lies in a dispatch;
+- (H4) every dispatch derives the same case expression, whose guards read only x (step 1);
+- (H5) pieces read only x, z and skeleton let-names bound on the way to their holes, and those let values hold no
+  hole (by H3: no hole lies in a let value);
+- (H6) the base semantic bound covers the largest decoder's node count, and every term is loop-free.
+
+Claim: for any choice of pieces π(k, s), at any judged input x of case k and target answer z, the decoder passes C1
+and the decoder obligation if and only if the encoder, C2 and nonvacuity pass at x, the decoded answer agrees with
+y(x) outside every slot field, and for each slot s the value of π(k, s) at (x, z) equals y(x) at P_s.
+
+Proof. By H4 every dispatch selects the hole of case k at x. By H3 and the evaluator's semantics (a record evaluates
+each field once, a let evaluates its value once, a conditional only its taken branch), the decoded answer d is the
+skeleton's record with the value v_s of π(k, s) at each P_s; by H5, v_s depends only on π(k, s), x and z, and every
+part of d outside the slot fields is computed by hole-free skeleton terms, the same for every card. By H6 no
+combination exceeds the step bound, and when every v_s equals y(x) at P_s and the rest agrees, d equals y(x), a
+source value, so no size bound is exceeded either. The judge's field report compares d with y(x) path by path: records
+key by key (an extra or missing key is a difference at that record), every other value by its canonical form, so the
+set of differences is empty exactly when d and y(x) have the same canonical form (tested on 4,000 random value pairs).
+A difference at or below P_s involves only v_s; any other difference involves only the fixed part. By H1 and H2, C1
+at (x, z) passes exactly when d equals y(x), and then d is in the source universe, so the decoder obligation passes
+too. So a piece judged on its card with no difference at its field, at every input of its case and every judged
+value, has that property on every card of the product; a difference at its field on its card is a difference on every
+card; and a difference outside every slot field, or a failure on the encoder, C2 or nonvacuity, is the same on every
+card. Hence the per-(case, slot) verdicts fold exactly, at the judged values. A decoder fault with no decoded value
+hides which slot faulted, so it leaves the slots of that case unresolved (the search blocks) unless another input
+already decided them. ∎
+
+What breaks without each hypothesis, each a planted production defect caught by its test
+(`tools/check_shift_search_defects.py`): judging a slot wrong on another slot's field
+(`slot-wrong-on-another-slot-field`); judging a slot correct while a field outside the slots differs
+(`slot-correct-while-an-outside-field-differs`); attributing differences with a source that has several or no
+answers per input (`slot-attribution-with-a-multi-answer-source`); counting a difference at the wrong field
+(`field-difference-attributed-to-another-field`).
+
+**Budget with slots.** A case's work on a card is a fixed part plus one part per slot (each piece is visited once
+per decoding, one work unit per visited term), and each part is at most that case's largest work on any judged card.
+So every product card's work at a judged value is at most the shared work plus, per case, the number of slots times
+that largest work. The search checks this upper bound; it can refuse a budget that a finer split would accept, never
+the reverse.
+
+## Per-case constants
+
+A piece that needs a value that differs per case, such as the class representative r in the delta leaf
+d = u + (w - r), reads `["case-const", "r"]`; the request declares `case_constants: {"r": {"0": 0, "1": 1, ...},
+"reason": ...}`, and the search substitutes each hole's own case value as `["const", value]` when it builds the
+cards (one node, the same as the constant it becomes). The skeleton may not read a case constant. Before this, the
+pilot bound `r0` by a skeleton let over the class dispatch, which added 17 nodes to every decoder of a 4-case split.
+
+## `search --plan`
+
+`search REQUEST --plan` admits the request, enumerates each slot's grammar, derives the case split and prints a
+`zal/shift-search-plan/1` object, with no judge call and no output folder: the piece counts and counts by size per
+slot, the number of cards, the skeleton nodes, the smallest and largest possible decoder sizes, the case split with
+its fields, and the allowances the request needs: `card_allowance` (the cards), the semantic bound (the larger of the
+encoder and the largest decoder), `machine_row_allowance` (the larger declared input-tuple count of the template
+endpoints at each listed value), `replay_allowance` (at least 1; with C1 and one source answer per input every
+correct decoder computes the source answer at the judged values, so exactly 1), and `budget_work` and
+`replay_budget_work`, which are not known before judging.
+
+## Dead cases that no piece can repair
+
+A failing input of a case on an obligation that does not depend on the decoder fails in every card of the product:
+the encoder, C2 or nonvacuity with an empty target answer set, or (with declared fields and one source answer per
+input) a decoded answer that differs from the source answer at a field outside every slot, such as a field the
+skeleton copies from the target answer. The search names such a case dead in every run, with the obligation, field,
+binding, witness and card that decided it.
+
+With `dead_case_stop: {"enabled": true, "reason": ...}` the search also stops after the first card that shows a dead
+case. A dead case makes every fold decided (exists false, count 0, no smallest decoder, no Pareto point, no replay),
+so the folds stay exact. The pieces of the dead case that were not judged are listed as "wrong by a
+decoder-independent obligation" (`inferred_wrong`), citing that card and witness; the pieces of the other cases that
+were not judged are counted as `not_judged`, and their counts cover the judged cards only. Without the option every
+card is judged and only the label is added. On the case-split pilot's four dead splits the stop takes one card each,
+and the dead cases, their obligations and every inferred verdict equal the full runs' (tested against the pilot's
+frozen phase D results).
+
+## Budgets and the values each check covers
+
+- `budget_work` bounds every combined card's judge call at the development and held-out values. The budget-could-bind
+  check covers exactly those values (`budget.judged.values`, with its rule in `budget.judged.check`).
+- `replay_budget_work` bounds every replay instance, at the development and replay-held-out values. Values that the
+  search never judged (`budget.replay.values_never_judged_in_search`, such as C = 21) have no product-wide check: each
+  replay there is its own judge run, and one that its budget stops is Unknown, never Found.
 
 ## First use: the withdrawal pause decoder
 
@@ -153,11 +334,31 @@ Run on 2026-11-17 at commit `e68c836e` (CPU 15, nice 19), output 48 MB. The late
 - Scope: the 12 replayed decoders are finite checked at C in {1, 2, 3, 4, 21}; the folds are over this grammar at
   C in {1, 2, 3, 4}.
 
+## Review fixes (2026-11-18)
+
+An independent review of round 1 (`5dadac51`) graded soundness D. Each finding has a test that failed on `5dadac51`
+(`test_shift_search_soundness.py`) and a planted production defect that the test catches:
+
+| Finding | Fix |
+|---|---|
+| 1. A Refuted diagonal with `vacuous:C2` made the other case correct; search reported Found where no whole card is | The judge's unresolved obligations make a piece unresolved; replay values must cover every judged value; a blocked packet publishes no fold |
+| 2. A value file edited between cards changed the count, not the scope | One snapshot per search; every packet checked against it |
+| 3. A budget that stopped a card was reported as unable to bind | Every (value, case, card) needs a work measurement before the product budget is certified |
+| 4. Mode `cases` refused an exchangeable result on its private digest input | The digest input is hashed incrementally |
+| 5. An empty grammar crashed with exit 1 | Refused by name before judging |
+| 6. The syntactic count counted labels | The unit is named; `decoder_expression_count` counts expressions |
+
+A whole-decoder census (25 whole cards of the counter under `sound-for-no`, four distinct functions) now guards the
+decoded-output digest, whose loss the earlier tests did not catch.
+
 ## What this does not claim
 
 - No claim for any C outside the listed values; there is no cutoff theorem for these families.
 - No claim outside the declared grammar and skeleton; "none in this grammar" is not "none".
-- The count of distinct functions is over the judged domain only.
+- The count of distinct functions is over the judged domain only. A decoder listed as not replayed computes the same
+  function as a replayed one at the judged values only; nothing is claimed for it at a replay-only value.
+- With `dead_case_stop`, the counts of the cases that were not dead cover the judged cards only.
+- With slots no Pareto set is reported, and the budget check uses an upper bound.
 - Work is the judge's verification work, a cost measure, not runtime.
 
 ## Prior art

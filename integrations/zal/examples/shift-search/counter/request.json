@@ -1,7 +1,7 @@
 {
   "base": {
     "path": "base.json",
-    "sha256": "6d817f12e441912ea4df9ae28489cac3dab08bbe3cdb95b6ae32f51540265f76"
+    "sha256": "ec3c45a63f6993df416042ecff58f313a18ccb62f472d3128094f674029afa77"
   },
   "budget_work": {
     "reason": "The counter corpus allowance (examples/shift-families/allowance.json); the search checks that no card of the product can reach it.",

@@ -43,8 +43,15 @@ and a finite list of cases). For each case and applicable obligation it reports 
 inputs, the first witness and the case's verification work, read from the verification meter and never charged to
 it, plus a digest of the decoder's outputs on that case. Output is bounded by cases x applicable obligations with one
 witness each, and refused by name above the exchange bound. `witnesses` lists first mode's witnesses and
-`failure_counts` the exact counts. The case split is recorded in `witness_policy`. Details and the search that uses
-it are in [per-case shift search](../../docs/zal/SHIFT_SEARCH.md).
+`failure_counts` the exact counts. The case split is recorded in `witness_policy`. A split may also declare output
+`fields` (round 2): each case then reports, per field, the failing inputs whose decoded answer differs from the
+source answer there, plus differences outside every field, decoder faults that hide the fields, and inputs without
+exactly one source answer, which are never attributed. Without `fields` the report is unchanged. Details and the
+search that uses it are in [per-case shift search](../../docs/zal/SHIFT_SEARCH.md).
+
+In `shift_family.py check --witness-mode first`, a result that exceeds the exchange limit is refused with the mode
+named and the alternative given: `--witness-mode first-k --witnesses 1` returns the same verdict, obligations and
+verification work with one witness per obligation. First mode's bytes are unchanged for every result that fits.
 
 ## First mode
 

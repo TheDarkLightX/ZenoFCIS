@@ -12,7 +12,7 @@
   ],
   "schema": "zal/shift-family-card/1",
   "semantic_bound": {
-    "reason": "Loop-free expression trees: the node count bounds every evaluation. The largest decoder of this grammar has 24 skeleton nodes plus an 8-node piece in each of two holes (40).",
+    "reason": "Loop-free expression trees: one evaluation visits each term at most once and only the taken branch of the dispatch. The skeleton has 27 nodes and the largest piece 8, so one evaluation takes at most 35 steps; the largest expanded decoder has 43 nodes (27 + 2 x 8), and 40 covers every evaluation.",
     "steps": 40
   },
   "source": {

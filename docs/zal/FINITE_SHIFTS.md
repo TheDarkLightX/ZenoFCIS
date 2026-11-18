@@ -223,6 +223,25 @@ The first-mode golden for this revision is `test-data/shift-cases-first-bytes.js
 in every shipped card's first-mode output and matches that golden exactly: the identity strings are the only bytes
 that change (57 of the 86 output digests contain one).
 
+### Round 2: per-field reports in mode cases (2.8)
+
+Round 2 of the per-case search adds declared output `fields` to the case split. Only `shift_cases.py` changes in the
+judge closure, so the first-mode identity, the value checker and the review checker do not move, and the non-first
+identity does. Measured with `probe_checker_identities.py` at the round-1 closing commit `5dadac51` and at this
+revision:
+
+| Checker | Before (`5dadac51`) | After |
+|---|---|---|
+| shift_first | `45a15deee727f0a906ad5ddbf923af3b301102bc07dbf9d326f2a4d10895d4df` | unchanged |
+| shift_repair (every non-first mode, cases included) | `75a032af39c9595df81870220da6b027107da428740d60f78387e83ca36c651c` | `4d7105e24cf4e7dfc09411f25097465c4e0963a4d4de16ff51dc128325bbc8c6` |
+| value_checker | `04d23147b04924c92ebff679685f19b016d4de1b5cfcdbaa708346a9392afeee` | unchanged |
+| review_checker | `6bf50374285a6dfabb45f1c37d83d306d7b89134373ae834efef1de581a6f702` | unchanged |
+
+`test-data/shift-search-2-identity-bytes.json`, generated at `5dadac51`, holds the repair-mode and cases-mode CLI
+outputs of every shipped card and the first-mode family files of the pause-class card at C in {1, 2}; a test maps the
+new non-first identity back to the old one and matches every output digest. Non-first evidence recorded before this
+revision must be regenerated; first-mode evidence still replays.
+
 ## Finite expressions and problem statements
 
 This Python lane uses the separately versioned `zal/finite-expression/1` profile.
