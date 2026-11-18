@@ -251,11 +251,11 @@ interpreter moves; no shift decision changes. Measured in-process on 2026-11-18 
 
 | Checker | Before (`7e16921e`) | After |
 |---|---|---|
-| interpreter (`workflow.checker_identity`) | `13b6bd03aa21069fabe3e42a075f57222c466a722a06f5562afc90bcca9c452d` | `6ce47edf1ea31c973c81afef91228ca9662aa00d42b89be22b3a94bb51061a31` |
-| shift_first | `45a15deee727f0a906ad5ddbf923af3b301102bc07dbf9d326f2a4d10895d4df` | `771f7ae6e6bbd616cff69fbe66abaa49da6e61c2eda6c2fb1c3676ae531f20ed` |
-| shift_repair (every non-first mode, cases included) | `5a44475199904e2d1d95609a426309e75e90593157e8bbb01f3afa0f857cb0e6` | `a864e4ee46202aa1b517e3366fc8df13899125b7c03c83aac8cb65a70e3eea3e` |
-| value_checker | `04d23147b04924c92ebff679685f19b016d4de1b5cfcdbaa708346a9392afeee` | `4a1751a4cb123b402689d327790c7eb9629153857f173abd4fa948c4925ada71` |
-| review_checker | `6bf50374285a6dfabb45f1c37d83d306d7b89134373ae834efef1de581a6f702` | `30d6ccd6e6fcc6b6a45bad7e86bf9acad09a528aa1ebe3e8eeaf4e8fa8cf2805` |
+| interpreter (`workflow.checker_identity`) | `13b6bd03aa21069fabe3e42a075f57222c466a722a06f5562afc90bcca9c452d` | `951e654133b4637f327cbc3f22f4851ad0e50e08b65d589f01ad3ff129da715b` |
+| shift_first | `45a15deee727f0a906ad5ddbf923af3b301102bc07dbf9d326f2a4d10895d4df` | `51f9084531b014649b7dcc1d943be001d5bedae4620fcb9d629384a2d9c9af3c` |
+| shift_repair (every non-first mode, cases included) | `5a44475199904e2d1d95609a426309e75e90593157e8bbb01f3afa0f857cb0e6` | `5840acbd8447d6d90a9fc2bd7d17ab25ff18ecbfc828e651f070ce710ae3dee4` |
+| value_checker | `04d23147b04924c92ebff679685f19b016d4de1b5cfcdbaa708346a9392afeee` | `3abe3d281096d38c409c510ae6a14f2b1d13c199be02411976b0a81e81639170` |
+| review_checker | `6bf50374285a6dfabb45f1c37d83d306d7b89134373ae834efef1de581a6f702` | `355f1e16eaa4cffb19e269e971cd876c255d6380573f9eb3610c0b6284d88a18` |
 
 `test_shift_cases.VersionedChangeTests` maps the new first identity back and matches the admissible-domain golden,
 so the identity strings are the only bytes that change. The 57 digests of `test-data/shift-cases-first-bytes.json`

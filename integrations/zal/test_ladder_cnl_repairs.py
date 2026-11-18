@@ -122,6 +122,16 @@ class LexiconTests(unittest.TestCase):
                 got = verdict(lambda: L.parse(source, 'typed', ctx))
                 self.assertIsInstance(got, str, 'a binder spelled like the noun "total" must be refused')
                 self.assertRegex(got, r'^refused: .*total', got)
+        # A zero-argument integer definition that calls a parameterised one: reserving nouns must not need expansion.
+        nested = {**NUMBERS}
+        defined = verdict(lambda: L.Context.from_data({
+            'theory': 'steps-over-integers', 'id': 'nouns', 'kind': 'law', 'authority': {'status': 'OPEN', 'source': 't'},
+            'domains': nested, 'symbols': {'f': {'kind': 'function', 'arity': 1, 'args': ['N'], 'state': True, 'noun': 'level'}},
+            'definitions': [{'name': 'k', 'params': [{'name': 'z', 'domain': 'N'}], 'body': 'f(z)+1', 'noun': 'the shifted level'},
+                            {'name': 'total', 'params': [], 'body': 'k(0)', 'noun': 'total'}], 'formula': '0 = 0', 'fixtures': []}))
+        self.assertIsInstance(defined, L.Context, defined)
+        self.assertEqual(round_trip(defined, L.parse('total() = 1', 'typed', defined), 'precise'), ('Total before the step equals 1.', 'same'))
+        self.assertRegex(str(verdict(lambda: L.parse('forall total in N: total() = 1', 'typed', defined))), '^refused: .*total')
         for source in ('forall x in N: total() = 1', 'forall x in N: x = 1'):  # clean-name controls
             tree = L.parse(source, 'typed', ctx)
             for rung in L.RUNGS:

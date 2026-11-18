@@ -223,17 +223,12 @@ def declared_names(ctx):
 
 @lru_cache(maxsize=32)
 def binder_nouns(ctx):
-    """One-word English readings of zero-argument functions: a bound variable spelled so reads as the function."""
-    words = set()
-    for name in (*ctx.data['symbols'], *(d[0] for d in ctx.definitions)):
-        s = ctx.symbol(name)
-        if s['kind'] != 'function' or s['arity']:
-            continue
-        for primed in ((False, True) if is_state(name, ctx) else (False,)):
-            text = body_text(('call', name, primed, ()), 'precise', ctx)
-            if re.fullmatch(NAME, text):
-                words.add(text)
-    return frozenset(words)
+    """One-word nouns of zero-argument functions and integer definitions: a bound variable spelled so would read as
+    the function. Read from the declarations alone (no expansion, which reserves these names itself); a state
+    function's own reading has more words ("level before the step"), so reserving its noun too is conservative."""
+    nouns = [s.get('noun') for s in ctx.data['symbols'].values() if s['kind'] == 'function' and not s['arity']]
+    nouns += [d.get('noun') for _, d, _ in ctx.definitions if not d['params'] and not d.get('clause')]
+    return frozenset(noun for noun in nouns if isinstance(noun, str) and re.fullmatch(NAME, noun))
 
 
 def substitute(n, env, reserved=frozenset()):
