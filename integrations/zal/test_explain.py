@@ -423,7 +423,10 @@ class RegistryHelpTests(unittest.TestCase):
             with self.subTest(rung=rung):
                 self.assertLessEqual(constructors | {"call", "int", "var", "prime_call"}, set(templates))
                 extra = set(templates) - constructors - {"call", "int", "var", "prime_call"}
-                self.assertLessEqual(extra, {"atom", "function", "prime_state", "state", "zero_atom", "zero_call", "zero_function"})
+                # zero_state and zero_prime_state: the 2.8 controlled-English repair (a zero-argument state function
+                # keeps "before the step" and "after the step"); they are noun templates like state and prime_state.
+                self.assertLessEqual(extra, {"atom", "function", "prime_state", "state", "zero_atom", "zero_call",
+                                             "zero_function", "zero_prime_state", "zero_state"})
         self.assertEqual(set(l.REGISTRY["temporal_legend"]), set(l.TEMPORAL))
         for mode, templates in l.REGISTRY["temporal_templates"].items():
             self.assertEqual(set(templates) - {"never"}, set(l.TEMPORAL), mode)

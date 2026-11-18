@@ -36,7 +36,8 @@ finite domain was exhausted or suitable proof evidence was checked.
 
 Input limits remain 2,000 characters and 400 tokens. Tree limits are 1,024
 nodes and depth 80; complete parsing additionally has a deterministic 250,000
-item budget. Parser scratch is local to one invocation. Context data and
+item budget. Each is caller-adjustable and its reason is recorded in
+[LIMITS.md](LIMITS.md). Parser scratch is local to one invocation. Context data and
 returned tuple trees are transitively immutable.
 
 Five [sample statements](../../../integrations/zal/examples/ladders) cover

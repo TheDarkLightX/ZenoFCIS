@@ -64,7 +64,9 @@ class RefundLadderTests(unittest.TestCase):
         data = ladder.plain_data(ladder.REGISTRY)
         del data["theories"][recovery.THEORY]
         del data["refund_readings"]
-        self.assertEqual(results.digest(data), "e72a063ba501e0d9ca277de54637e60ffa521f21de749313ebe93665b43ad683")
+        # e72a063b... until 2026-11-18; the controlled-English repair added the precise zero_state and
+        # zero_prime_state templates ("{noun} before the step", "{noun} after the step") and nothing else.
+        self.assertEqual(results.digest(data), "020f5044740c894591c09601d40038ecb93f1ba7df6253717c80bd79ab807848")
 
 
 if __name__ == "__main__":

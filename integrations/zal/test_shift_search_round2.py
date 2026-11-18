@@ -40,7 +40,8 @@ GOLDEN = HERE / 'test-data/shift-search-2-identity-bytes.json'
 # The non-first identity at 5dadac51, the round-1 closing commit (round-1 REPORT part 2, logs/identities-fix).
 PREVIOUS_FEEDBACK_IDENTITY = '75a032af39c9595df81870220da6b027107da428740d60f78387e83ca36c651c'
 # The first-mode identity at 5dadac51 and through round 2 (docs/zal/FINITE_SHIFTS.md, round-1 table). It moves
-# whenever the interpreter closure moves (workflow._disk_checker_identity); plan row RW2 (2026-11-18) moved it.
+# whenever the interpreter closure moves (workflow._disk_checker_identity); plan row RW2 and the controlled-English
+# ladder repair (both 2026-11-18, ladder.py is in that closure) each move it.
 PREVIOUS_FIRST_IDENTITY = '45a15deee727f0a906ad5ddbf923af3b301102bc07dbf9d326f2a4d10895d4df'
 # One case holding every input: the split every card admits (test_shift_cases.ONE).
 ONE = {'schema': 'zal/shift-case-split/1', 'cases': ['all'],

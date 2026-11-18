@@ -262,6 +262,48 @@ identity strings are the only bytes that change. The 57 digests of `test-data/sh
 contain the first identity were regenerated, and its header is unchanged. Evidence recorded before this revision must
 be regenerated.
 
+### Controlled-English ladder repairs (2.8)
+
+The ladder repairs of [the ladder guide](ladder/README.md#controlled-english-repairs-28) change `ladder.py` and
+`ladder_en.json`, both in the interpreter closure (`workflow._disk_checker_identity`). Every identity that binds the
+interpreter moves; no shift decision changes. Measured in-process on 2026-11-18 at `7e16921e` and at this revision
+(this lane is a sibling of RW2 on `7e16921e`, so its identities are not RW2's):
+
+| Checker | Before (`7e16921e`) | After |
+|---|---|---|
+| interpreter (`workflow.checker_identity`) | `13b6bd03aa21069fabe3e42a075f57222c466a722a06f5562afc90bcca9c452d` | `951e654133b4637f327cbc3f22f4851ad0e50e08b65d589f01ad3ff129da715b` |
+| shift_first | `45a15deee727f0a906ad5ddbf923af3b301102bc07dbf9d326f2a4d10895d4df` | `51f9084531b014649b7dcc1d943be001d5bedae4620fcb9d629384a2d9c9af3c` |
+| shift_repair (every non-first mode, cases included) | `5a44475199904e2d1d95609a426309e75e90593157e8bbb01f3afa0f857cb0e6` | `5840acbd8447d6d90a9fc2bd7d17ab25ff18ecbfc828e651f070ce710ae3dee4` |
+| value_checker | `04d23147b04924c92ebff679685f19b016d4de1b5cfcdbaa708346a9392afeee` | `3abe3d281096d38c409c510ae6a14f2b1d13c199be02411976b0a81e81639170` |
+| review_checker | `6bf50374285a6dfabb45f1c37d83d306d7b89134373ae834efef1de581a6f702` | `355f1e16eaa4cffb19e269e971cd876c255d6380573f9eb3610c0b6284d88a18` |
+
+`test_shift_cases.VersionedChangeTests` maps the new first identity back and matches the admissible-domain golden,
+so the identity strings are the only bytes that change. The 57 digests of `test-data/shift-cases-first-bytes.json`
+that contain the first identity were regenerated, header unchanged; `test_shift_search_round2.IdentityMappingTests`
+also projects the first identity (the same change RW2 made). Evidence recorded before this revision must be
+regenerated. Merging this lane with RW2 moves the identities again; both goldens are then regenerated once.
+
+### Merge of RW2, the any construct and the ladder repairs (2.8)
+
+The integration branch merges the ladder repairs (`c7de2eeb`) into RW2 with the any construct (`9092319c`). The any
+construct leaves the interpreter closure unchanged (the identities at `9092319c` equal RW2's), so the merge moves every
+identity once, from both sides. Measured in-process on 2026-11-18:
+
+| Checker | RW2 and the any construct (`9092319c`) | Ladder repairs (`c7de2eeb`) | Merged |
+|---|---|---|---|
+| interpreter (`workflow.checker_identity`) | `6433b4ef7c8e634d94a35f6c4e0a31f9d9ddc97286df99d9094cf1c6f682987a` | `951e654133b4637f327cbc3f22f4851ad0e50e08b65d589f01ad3ff129da715b` | `57250f2252fbd41b5095f2ddb4182c84bd7cb7cc758c82b823f261266c465596` |
+| shift_first | `f18c12ee5b6fc082e504ffb97e9340d77e9f1cb5a4c22e72290daa81e251df7c` | `51f9084531b014649b7dcc1d943be001d5bedae4620fcb9d629384a2d9c9af3c` | `479638958a6b12a324bb5ac441d5dc04f3dc92d337905e35ac3e3270dd7e52ab` |
+| shift_repair (every non-first mode, cases included) | `367c8a3b00e7ba77fd072eee9d4307912b53f6dbea949aa57b3d97bc848eff31` | `5840acbd8447d6d90a9fc2bd7d17ab25ff18ecbfc828e651f070ce710ae3dee4` | `78e2b1a74d730552f4acab83767d2c194d60b70df95538e8f5b479e479df47b5` |
+| value_checker | `e86274c83364fab7528ff05ddb32ccd5091512c44b44178143127dcf5a9c5e84` | `3abe3d281096d38c409c510ae6a14f2b1d13c199be02411976b0a81e81639170` | `ff8dd9f0f3f77602bda53599d371d66f39d05eca3b20b04d7fd7ffa5f6c43ecb` |
+| review_checker | `aaad92ca38977554188ebc6c5cfd0e879f7a76f812bdaf6dfa09013d282d3921` | `355f1e16eaa4cffb19e269e971cd876c255d6380573f9eb3610c0b6284d88a18` | `d5e39cfb32deb7e8a9e5141926655a177ba5f49b190237cb02f180376725ff2e` |
+
+`test_shift_cases.VersionedChangeTests` passed on the merged tree before the 57 digests of
+`test-data/shift-cases-first-bytes.json` were regenerated once (header unchanged). Two more records bind the
+interpreter identity: `test-data/choice-legacy-baseline.json` (its 7 `run.py check` digests were regenerated only
+after each one, with the new identity mapped back, matched its recorded digest) and the three `"checker"` lines of the
+[ZAL guide](README.md) that `test_game2` compares. Later ladder changes on this branch move these identities again;
+the section that makes them records the new values.
+
 ## Finite expressions and problem statements
 
 This Python lane uses the separately versioned `zal/finite-expression/1` profile.

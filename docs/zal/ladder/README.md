@@ -110,3 +110,43 @@ mistake a declared weight function for the witness variable. Capture-avoiding
 substitution carries the same reserved set through definition expansion.
 
 [Collections design proposal](COLLECTIONS_DESIGN.md): finite sums, lists and ordered folds, with no implementation in this lane.
+
+## Controlled-English repairs (2.8)
+
+Two independent searches of the ladder (S5 Problem 2, 2026-11-18) found texts that parse back to a different
+meaning, texts shared by two meanings, a crash and an unreasoned budget. The ladder now keeps these rules; each
+has a test in `integrations/zal/test_ladder_cnl_repairs.py` and a planted defect in
+`tools/check_ladder_cnl_defects.py`.
+
+1. **An idiom keeps the binder's domain.** "Every selected member is red." is used only when the bound variable
+   ranges over the domain the noun "selected member" is declared on. Over another domain the explicit binder is
+   rendered: `forall v0 in E: P(v0) => Q(v0)` reads "For every guest v0, if v0 is selected, then v0 is red." The
+   same rule holds for "no ...", "for every ... v", "there exists a ... v", the owner's existential and the
+   question's search task.
+2. **A zero-argument state function keeps before and after.** `g()` reads "level before the step" and `g'()`
+   "level after the step"; the formal rung reads "g prime of no arguments", as the temporal theory already did.
+3. **Names and templates are admitted before use.** A bound variable spelled like the one-word noun of a
+   zero-argument function (`forall total in N: total = 1` beside `total()` read "total") is refused by name. A
+   clause with the words of a built-in operator ("{0} is at most {1}") is refused at context load, as is a clause
+   whose slots are not `{0}` to `{k-1}` once each, or a template with a format spec or a literal brace. A word that
+   is not all lower case keeps its case at the start of a sentence ("zUSD supply equals 1.").
+4. **Templates are total and slot-safe.** Subject-eliding idioms ("every ... is", "no ...", "there exists ... that
+   ...") apply only to a clause that starts with its subject slot and a space; "{0}'s balance is positive" falls
+   back to the explicit binder. A template that cannot be filled is the named refusal `template-slot`, never an
+   `IndexError`.
+5. **Questions.** The frame follows the folded clause: a definition that folds a whole existential reads "Is it true
+   that the puzzle is solvable?" with its witness task. `exists1` stays one node in the counterexample task ("not
+   (there exists exactly one ...)"), so the question grows by a constant number of tokens per nesting level instead
+   of doubling.
+6. **Budgets.** `ladder.LIMITS` records the operation, unit, basis and reason of `MAX_TEXT`, `MAX_TOKENS`,
+   `MAX_NODES`, `MAX_DEPTH` and `EARLEY_MAX_ITEMS`; `ladder.limits(...)` lets a caller set its own values behind a
+   fail-closed check; a stop is `UNKNOWN` and names its limit and value. Measurements: [LIMITS.md](LIMITS.md).
+
+Finite checked up to the stated sizes only. On a two-domain context with a noun predicate, a plain predicate and a
+zero-argument state function, every closed tree up to 5 nodes (10,140 trees) renders on all seven rungs and parses
+back to its own normal form (70,980 round trips); up to 6 nodes (101,848 trees) the same holds on the intuitive,
+plain and question rungs (309,704 round trips), which covers the minimal drifting tree of 6 nodes. Up to 4 nodes,
+2,468 of 7,280 round trips failed before the repair (2,420 ambiguous, 48 without an inverse). The 7-node drifting
+idioms are pinned by tests. Every shipped statement keeps its rendering on every rung. In the existing exhaustive and random
+enumerations, only question texts that contain `exists1` change (3,320 texts, repair 5).
+

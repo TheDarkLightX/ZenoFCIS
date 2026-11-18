@@ -101,7 +101,9 @@
       "state": "{noun} before {args}",
       "prime_state": "{noun} after {args}",
       "function": "{noun} of {args}",
-      "zero_function": "{noun}"
+      "zero_function": "{noun}",
+      "zero_state": "{noun} before the step",
+      "zero_prime_state": "{noun} after the step"
     },
     "formal": {
       "forall": "for every {v} in {domain}, {body}",
