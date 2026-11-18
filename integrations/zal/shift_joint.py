@@ -36,7 +36,6 @@ from pathlib import Path
 import sys
 import time
 
-import behavior2 as B
 import finite_program as program
 import shift_cases
 import shift_family
@@ -420,8 +419,9 @@ def admit(path):
     replay_only = [loads(b) for b in snapshots['replay_held_out']['bindings']
                    if b not in snapshots['held_out']['bindings'] and b not in snapshots['development']['bindings']]
     cost = request['cost_binding']
-    refuse(type(cost) is dict and any(cost == b for b in judged), 'the cost binding must be one of the judged '
-                                                                   'bindings J (development plus held-out)')
+    cards.bound_bindings(source, cost)
+    refuse(canonical(cost) in snapshots['development']['bindings'] + snapshots['held_out']['bindings'],
+           'the cost binding must be one of the judged bindings J (development plus held-out)')
     models = [cards.bound_bindings(source, b) for b in judged]
     refuse(S.operations(document['encoder']['expression']) <= S.LOOP_FREE - {S.CASE_CONSTANT},
            'the base encoder must be loop-free')
@@ -734,7 +734,12 @@ def search_path(path, *, out, _judge=None):
 
     blocked, notices = [], []
     if problems:
-        blocked.append('native-report-check-failed: ' + '; '.join(sorted(set(problems))[:5]))
+        reasons = sorted(set(problems))
+        diagnostics = out / 'native-report-checks.jsonl'
+        with diagnostics.open('w', encoding='utf-8') as stream:
+            for reason in reasons:
+                stream.write(canonical(reason) + '\n')
+        blocked.append(f'native-report-check-failed: {len(reasons)} reason(s) in {diagnostics.name}')
     unresolved = sorted({text_of[k[0]] for k, v in verdict.items() if v == 'unresolved'})
     if unresolved:
         blocked.append('unresolved-cells: ' + str(sum(1 for v in verdict.values() if v == 'unresolved')) +
@@ -1025,24 +1030,11 @@ def search_path(path, *, out, _judge=None):
 
 # --- the plan (no judge calls) ---------------------------------------------------------------------------------------
 
-def endpoint_rows(admitted, bindings):
-    document = admitted['document']
-    counts = [S.declared_rows(cards.bound_bindings(admitted['source'], bindings))]
-    target = document['target']
-    if target['kind'] == cards.TEMPLATE_KIND:
-        counts.append(S.declared_rows(cards.bound_bindings(cards.template(target, admitted['base_path'].parent),
-                                                           bindings)))
-    elif target.get('form') == 'finite-state-machine':
-        counts.append(S.declared_rows(B.parse(read_bytes(admitted['base_path'].parent / target['path'])
-                                              .decode('ascii'))))
-    return max(counts)
-
-
 def plan_path(path):
     admitted = admit(path)
     axes, decoders, images = admitted['axes'], admitted['decoders'], admitted['images']
     every = admitted['judged'] + admitted['replay_only']
-    rows = {canonical(b): endpoint_rows(admitted, b) for b in every}
+    rows = S.endpoint_rows(admitted, every)
     probes = len(decoders if admitted['packing'] is None else admitted['packing']['probes']) * len(images)
     flat = len(decoders)
     for axis in axes:

@@ -23,7 +23,7 @@ DEFECTS = (
      'after': '        if False:  # omit completion gate',
      'test': 'test_shift_fibres.FibreBoundaryTests.test_no_fibre_is_classified_from_partial_membership_or_partial_rows'},
     {'id': 'first-mode-one-output-byte', 'file': 'shift_check.py',
-     'before': "not answer surjectivity'", 'after': "not answer surjectivity.'",
+     'before': "surjectivity' if status", 'after': "surjectivity.' if status",
      'test': 'test_shift_witness.FirstCompatibilityTests.test_first_bytes_match_admissible_revision'},
     {'id': 'fibres-replay-mode-mismatch-accepted', 'file': 'shift_check.py',
      'before': "    need(recorded['mode'] == requested['mode'],", 'after': '    need(True,',

@@ -209,11 +209,12 @@ def candidates(path, *, development, held_out, budget_work, machine_row_allowanc
                         'expression_nodes': {'encoder': cards.expression_nodes(document['encoder']),
                                              'decoder': cards.expression_nodes(document['decoder']['program'])
                                              if 'decoder' in document else None}})
-    statuses = [r['result']['status'] for r in replies]
-    status = 'Found' if 'Found' in statuses else 'Unknown' if 'Unknown' in statuses else 'Refuted'
+    found = next((r for r in replies if r['result']['status'] == 'Found'), None)
+    status = 'Found' if found else 'Unknown' if any(r['result']['status'] == 'Unknown' for r in replies) else 'Refuted'
     result = {'schema': 'zal/shift-family-candidates-result/1', 'status': status, 'authority': 'none',
               'manifest': {'path': str(path.absolute()), 'sha256': sha(raw)}, 'candidates': replies,
-              'scope': 'listed candidates and bindings only; Found means some candidate is finite checked at every listed binding; no ranking'}
+              'selected_candidate': found['id'] if found else None,
+              'scope': found['result']['scope'] if found else 'listed candidates and bindings only; no positive claim'}
     need(read_bytes(path) == raw, 'candidate manifest changed during checking')
     need(all(read_bytes(p) == data for _, p, data, _ in prepared), 'candidate changed during checking')
     (out/'result.json').write_text(cards.exchange_text(result), encoding='utf-8')

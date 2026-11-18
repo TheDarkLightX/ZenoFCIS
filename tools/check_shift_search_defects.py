@@ -75,7 +75,7 @@ DEFECTS = (
      'test': 'test_shift_search_round2.SlotSearchTests.test_found_with_one_card_per_piece_of_the_largest_slot_grammar'},
     {'id': 'slot-correct-while-an-outside-field-differs', 'file': 'shift_search.py',
      'obligation': 'no slot is correct on a case where a field outside every slot differs',
-     'before': "        if single and fields['outside']['first'] is not None and independent is None:",
+     'before': "        if 'C1' in required and single and fields['outside']['first'] is not None and independent is None:",
      'after': "        if False:",
      'test': 'test_shift_search_round2.OutsideFieldTests.'
              'test_a_slot_is_never_correct_where_a_field_outside_the_slots_differs'},
@@ -212,6 +212,117 @@ DEFECTS = (
      'before': "original = read_json(admissible / 'pause-class.json')",
      'after': "original = json.loads((admissible / 'pause-class.json').read_text())",
      'test': 'test_json_numbers.Readers.test_every_json_reader_uses_the_policy_or_is_listed'},
+    {'id': 'c2-outside-field-treated-as-c1',
+     'file': 'shift_search.py',
+     'obligation': 'Outside-field evidence requires C1 before it can kill a case.',
+     'before': ("        if 'C1' in required and single and fields['outside']['first'] is not None and independent "
+                'is None:'),
+     'after': "        if single and fields['outside']['first'] is not None and independent is None:",
+     'test': 'test_shift_adoption.AdoptionTests.test_c2_only_counter_agrees_with_whole_replay'},
+    {'id': 'skip-negative-receipt-replay',
+     'file': 'shift_search.py',
+     'obligation': 'A changed native receipt blocks the grammar refutation.',
+     'before': ('        if not decisive or not confirm_refutation(\n'
+                '                decisive, bindings=bindings, budget=budget, split=split, attributed=attributed, '
+                'field_of=field_of):'),
+     'after': '        if not decisive:',
+     'test': 'test_shift_adoption.AdoptionTests.test_missing_refutation_confirmation_is_unknown'},
+    {'id': 'negative-replay-witness-omitted',
+     'file': 'shift_search.py',
+     'obligation': 'The top-level grammar refutation carries its native witness.',
+     'before': "                          'witness': first['cause']['witness'], 'evidence': first['evidence'],",
+     'after': "                          'witness': None, 'evidence': first['evidence'],",
+     'test': 'test_shift_adoption.AdoptionTests.test_exact_counter_refutation_names_a_replayed_witness'},
+    {'id': 'ignore-probe-budget-stop',
+     'file': 'shift_search.py',
+     'obligation': 'A verification budget stop blocks the fixed-encoder result even with a local witness.',
+     'before': "    if budget_stops:\n        blocked.append('budget-stopped')",
+     'after': "    if budget_stops and not dead:\n        blocked.append('budget-stopped')",
+     'test': 'test_shift_adoption.AdoptionTests.test_partial_counter_stops_with_frontier_and_no_refuted_exit'},
+    {'id': 'read-unmeasured-work-on-stop',
+     'file': 'shift_search.py',
+     'obligation': 'The fold reads shared work only when that work was measured.',
+     'before': '    if not blocked:\n        if dead:\n            evaluation =',
+     'after': ('    unused_shared_cost = next(iter(shared[cost_binding]))\n'
+                '    if not blocked:\n'
+                '        if dead:\n'
+                '            evaluation ='),
+     'test': 'test_shift_adoption.AdoptionTests.test_partial_counter_stops_with_frontier_and_no_refuted_exit'},
+    {'id': 'fixed-plan-drops-concrete-target',
+     'file': 'shift_search.py',
+     'obligation': 'Fixed-encoder planning counts a pinned concrete machine target.',
+     'before': ('            declared_rows(cards.bound_bindings(target_template, bindings)) if target_template else '
+                'concrete_rows)'),
+     'after': '            declared_rows(cards.bound_bindings(target_template, bindings)) if target_template else 0)',
+     'test': 'test_shift_adoption.AdoptionTests.test_fixed_plan_counts_the_concrete_target_used_by_search'},
+    {'id': 'concrete-plan-ignores-target-syntax',
+     'file': 'shift_search.py',
+     'obligation': 'Concrete target planning uses the target syntax from its card.',
+     'before': '        concrete_rows = declared_rows(judge.parse_machine(target, snapshots[0][1]))',
+     'after': ("        concrete_rows = declared_rows(judge.parse_machine({**target, 'syntax': 'symbolic'}, "
+                'snapshots[0][1]))'),
+     'test': 'test_shift_adoption.AdoptionTests.test_joint_plan_uses_concrete_targets_declared_syntax'},
+    {'id': 'joint-cost-treats-boolean-as-integer',
+     'file': 'shift_joint.py',
+     'obligation': 'A Boolean cannot identify the integer binding of the measured Pareto cost.',
+     'before': ('    cards.bound_bindings(source, cost)\n'
+                "    refuse(canonical(cost) in snapshots['development']['bindings'] + "
+                "snapshots['held_out']['bindings'],"),
+     'after': '    refuse(cost in judged,',
+     'test': 'test_shift_adoption.AdoptionTests.test_joint_cost_binding_must_be_integer_in_plan_and_search'},
+    {'id': 'standalone-joint-unknown-exits-zero',
+     'file': 'shift_joint.py',
+     'obligation': 'The standalone joint executable returns exit 2 for Unknown.',
+     'before': '        return code\n    except (ValueError, OSError, KeyError, TypeError) as error:',
+     'after': ("        return 0 if result.get('status') == 'Unknown' else code\n"
+                '    except (ValueError, OSError, KeyError, TypeError) as error:'),
+     'test': 'test_shift_adoption.AdoptionTests.test_joint_unknown_packet_exits_two'},
+    {'id': 'candidate-aggregate-loses-member-pin',
+     'file': 'shift_check.py',
+     'obligation': 'List evidence binds the admitted bytes of the selected member.',
+     'before': ("        evidence['candidate_scope']['members'] = [\n"
+                "            {'id': entry['id'], 'sha256': sha(raw)} for entry, _, raw, _, _ in admitted]"),
+     'after': '        pass',
+     'test': 'test_shift_adoption.AdoptionTests.test_candidate_replay_binds_selected_decoder_and_exact_bytes'},
+    {'id': 'candidate-aggregate-ignores-unjudged-bytes',
+     'file': 'shift_check.py',
+     'obligation': 'List evidence also binds the admitted bytes of unjudged members.',
+     'before': "            {'id': entry['id'], 'sha256': sha(raw)} for entry, _, raw, _, _ in admitted]",
+     'after': ("            {'id': entry['id'], 'sha256': sha(raw)} for entry, _, raw, _, _ in admitted\n"
+                "            if entry['id'] not in unknown]"),
+     'test': 'test_shift_adoption.AdoptionTests.test_candidate_replay_also_binds_an_unevaluated_member'},
+    {'id': 'unknown-card-claims-finite-coverage',
+     'file': 'shift_check.py',
+     'obligation': 'A stopped concrete receipt states the intended domain and coverage.',
+     'before': "surjectivity' if status == 'Found' else",
+     'after': "surjectivity' if status in {'Found', 'Unknown'} else",
+     'test': 'test_shift_adoption.AdoptionTests.test_zero_row_unknown_receipts_claim_only_a_declared_domain'},
+    {'id': 'unknown-list-claims-finite-coverage',
+     'file': 'shift_check.py',
+     'obligation': 'An Unknown list receipt states the declared scope without affirmative coverage.',
+     'before': ("                                               if found else 'declared domain; listed candidates "
+                "only')},"),
+     'after': ("                                               if found or unknown else 'declared domain; listed "
+                "candidates only')},"),
+     'test': 'test_shift_adoption.AdoptionTests.test_zero_row_unknown_receipts_claim_only_a_declared_domain'},
+    {'id': 'receipt-binds-expanded-local-path',
+     'file': 'shift_check.py',
+     'obligation': 'Relative endpoint references keep evidence stable when the packet moves.',
+     'before': "    statement_ref = {**deepcopy(reference), 'sha256': actual}",
+     'after': "    statement_ref = {**deepcopy(reference), 'path': str(path.absolute()), 'sha256': actual}",
+     'test': 'test_shift_adoption.AdoptionTests.test_packet_replay_can_move_and_changed_endpoints_still_refuse'},
+    {'id': 'family-list-hides-winning-binding-scope',
+     'file': 'shift_family.py',
+     'obligation': 'A positive family list names the bindings checked by its selected member.',
+     'before': ("              'scope': found['result']['scope'] if found else 'listed candidates and bindings only; "
+                "no positive claim'}"),
+     'after': "              'scope': 'listed candidates and bindings only; see the candidate results'}",
+     'test': 'test_shift_adoption.AdoptionTests.test_family_candidates_surface_the_winning_scope'},
+    {'id': 'joint-diagnostics-truncated', 'file': 'shift_joint.py',
+     'obligation': 'The named diagnostic artifact retains every distinct native report failure.',
+     'before': '            for reason in reasons:',
+     'after': '            for reason in reasons[:5]:',
+     'test': 'test_shift_adoption.AdoptionTests.test_joint_report_keeps_every_distinct_native_diagnostic'},
 )
 
 
@@ -239,7 +350,7 @@ def main():
     originals = {row['file']: (ZAL / row['file']).read_bytes() for row in DEFECTS}
     sources = [ZAL / 'test_shift_cases.py', ZAL / 'test_shift_search.py', ZAL / 'test_shift_search_round2.py',
                ZAL / 'test_shift_search_soundness.py', ZAL / 'test_shift_joint.py',
-               ZAL / 'test_shift_reason_drivers.py', ZAL / 'test_json_numbers.py', Path(__file__)]
+               ZAL / 'test_shift_reason_drivers.py', ZAL / 'test_json_numbers.py', ZAL / 'test_shift_adoption.py', Path(__file__)]
     (args.out / 'manifest.json').write_text(json.dumps({
         'command': sys.argv, 'qa_source_sha256': {p.name: sha(p.read_bytes()) for p in sources},
         'production_source_sha256': {name: sha(raw) for name, raw in originals.items()}}, indent=2) + '\n')

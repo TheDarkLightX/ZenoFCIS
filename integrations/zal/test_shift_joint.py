@@ -28,7 +28,8 @@ JOINT = HERE / 'examples/shift-joint'
 STAY = JOINT / 'stay'
 GRID = JOINT / 'grid'
 ROUND2 = HERE / 'examples/shift-search'
-IDENTITIES = HERE / 'test-data/joint-search-round2-identities.json'
+IDENTITIES = HERE / 'test-data/shift-adoption-plan-identities.json'
+PREVIOUS_IDENTITIES = HERE / 'test-data/joint-search-round2-identities.json'
 
 
 def search(request_path, out, judge=None):
@@ -345,6 +346,7 @@ class SchemaTests(unittest.TestCase):
     def test_round_two_requests_keep_their_bytes_and_plan_identity(self):
         import shift_search
         recorded = read_json(IDENTITIES)
+        self.assertEqual(recorded['previous_golden_sha256'], sha(PREVIOUS_IDENTITIES.read_bytes()))
         for name, identity in recorded['requests'].items():
             path = ROUND2 / name / 'request.json'
             self.assertEqual(sha(path.read_bytes()), identity['request_sha256'])

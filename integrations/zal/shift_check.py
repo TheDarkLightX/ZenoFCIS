@@ -83,7 +83,7 @@ def _finite_state_machine_relation(reference, problem, snapshots, work, allowanc
     finite-expression evaluator. Scratch lists belong only to this invocation;
     the retained relation and cache metadata are transitively immutable.
     """
-    model = table_export.behavior2.parse_any(snapshots[0][1].decode('ascii'), reference.get('syntax', 'symbolic'))
+    model = parse_machine(reference, snapshots[0][1])
     predicate = None
     if 'accepting_output' in reference:
         specification = reference['accepting_output']
@@ -178,6 +178,10 @@ def admit_reference(reference):
         need('accepting_output' not in reference, 'problem-card defines its own answer predicate')
 
 
+def parse_machine(reference, raw):
+    return table_export.behavior2.parse_any(raw.decode('ascii'), reference.get('syntax', 'symbolic'))
+
+
 def verify_statement(reference, base):
     """Admission reads and pins bytes only; no verification work is spent here.
 
@@ -195,7 +199,7 @@ def verify_statement(reference, base):
         model_path = Path(base) / reference['model_source']
         raw = read_bytes(model_path)
         # Parsing verifies the declared ZAL header without enumerating outcomes.
-        table_export.behavior2.parse_any(raw.decode('ascii'), reference.get('syntax', 'symbolic'))
+        parse_machine(reference, raw)
         snapshots.append((model_path, raw))
         sources = {'model': sha(raw)}
         for filename in table_export.EXPORT_FILES:
@@ -216,12 +220,14 @@ def verify_statement(reference, base):
             need(type(document) is dict and document.get('schema') == problem_card.PROFILE,
                  'problem-card schema header mismatch')
         else:
-            table_export.behavior2.parse_any(raw.decode('ascii'), reference.get('syntax', 'symbolic'))
+            parse_machine(reference, raw)
     need(actual == reference['sha256'], 'statement source digest mismatch: ' + str(path) + '; expected ' + str(reference['sha256']) + '; actual ' + actual)
-    statement_ref = {**deepcopy(reference), 'path': str(path.absolute()), 'sha256': actual}
+    # The declared locator and verified content identify the endpoint. A
+    # relative locator remains valid when the card and its inputs move together.
+    statement_ref = {**deepcopy(reference), 'sha256': actual}
     if kind == 'zal-model':
         statement_ref.setdefault('form', 'finite-state-machine')
-    problem = {'id': document['id'] if kind == 'problem-card' else str(path.absolute()),
+    problem = {'id': document['id'] if kind == 'problem-card' else reference['path'],
                'version_sha256': actual, 'statement': statement_ref, 'domains': {},
                'assumptions': document.get('assumptions', []) if kind == 'problem-card' else [],
                'semantics_version': identity()}
@@ -483,7 +489,9 @@ def check(document, *, base='.', budget_work, witness_mode=None, witness_seed=No
                                         meter=_report if _report is not None else program.Work(budget_work))
     else:
         reported_failures = list(failures.values()) if feedback is None else feedback.finish(completed)
-    scope = 'finite checked on the declared domain; exact is existence equivalence with sound decoding, not answer surjectivity'
+    scope = ('finite checked on the declared domain; exact is existence equivalence with sound decoding, not answer '
+             'surjectivity' if status == 'Found' else
+             'declared domain only; see the verdict, coverage and witnesses for the checked scope')
     evidence = card(problem=source_problem, candidate=document, answer=status, unresolved=unresolved,
                     semantics={'semantic_bound': document['semantic_bound'], 'timeout_means': 'unknown',
                                'fault_means': 'bounded candidate fails on the named input', 'undefined_means': 'candidate fails',
@@ -776,12 +784,15 @@ def candidates(path, *, budget_work, witness_mode=None, witness_seed=None, witne
                         obligations={'required': 'per-candidate; see candidates',
                                      'total_transfer': bool(found and found['result']['evidence_card']['shift_obligations']['total_transfer']),
                                      'target_relation': [{'candidate': e['id'], **v['target'][0]} for e, _, _, _, v in admitted],
-                                     'scope': 'finite checked on the declared domain; listed candidates only'},
+                                     'scope': ('a listed candidate is finite checked on the declared domain'
+                                               if found else 'declared domain; listed candidates only')},
                         evidence={'membership': {'found': [r['id'] for r in replies if r['result']['status'] == 'Found']},
                                   'exclusions': exclusions, 'coverage': coverage, 'witnesses': witnesses})
         if machine_row_allowance is not None:
             evidence['execution_semantics']['machine_row_allowance'] = machine_row_allowance
         evidence['candidate_scope']['admission'] = 'the listed candidates only; no cost ranking'
+        evidence['candidate_scope']['members'] = [
+            {'id': entry['id'], 'sha256': sha(raw)} for entry, _, raw, _, _ in admitted]
         if mode != 'first':
             evidence['evidence']['witness_policy'] = {
                 **configuration, 'implementation_sha256': identity(witness_mode=mode)}

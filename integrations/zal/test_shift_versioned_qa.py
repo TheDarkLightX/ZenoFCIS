@@ -15,9 +15,10 @@ from test_withdrawal_total_template import identity
 
 class VersionedQATests(unittest.TestCase):
     def test_new_domain_has_a_separate_byte_golden(self):
-        # The cases revision versions the checker identity again; the admissible-domain golden stays verbatim.
-        self.assertEqual(GOLDEN.name, 'shift-cases-first-bytes.json')
-        self.assertEqual(read_json(GOLDEN)['revision'], '2.8-shift-cases')
+        # The adoption revision has a new identity and retains historical goldens.
+        self.assertEqual(GOLDEN.name, 'shift-adoption-first-bytes.json')
+        self.assertEqual(read_json(GOLDEN)['revision'], '2.8-shift-adoption-round-2')
+        self.assertEqual(read_json(GOLDEN.parent/'shift-cases-first-bytes.json')['revision'], '2.8-shift-cases')
         self.assertEqual(read_json(GOLDEN.parent/'shift-admissible-first-bytes.json')['revision'],
                          '2.8-admissible-state-domain')
         self.assertTrue((GOLDEN.parent/'shift-first-bytes.json').is_file())

@@ -19,7 +19,7 @@ import shift_family
 import shift_family_card as cards
 from finite_evidence import read_json, sha
 from test_shift_check import BUDGET, FIXTURES
-from test_shift_witness import GOLDEN, PREVIOUS_GOLDEN, ROOT, capture_cli, planted, shipped_shifts
+from test_shift_witness import GOLDEN, PREVIOUS_GOLDEN, capture_cli, planted, shipped_shifts
 from zal_notation.core import MAX_BYTES, canonical, loads
 
 HERE = Path(__file__).resolve().parent
@@ -50,8 +50,7 @@ CONTROL_VALUES = (1, 2, 3, 4)
 # complete first-k listing of the all-zero card exceeds the exchange bound (measured 2026-11-17: refused).
 EXCHANGE_C = 21
 WITHDRAWAL_BUDGET = 1907282
-# shift_check.identity() at 35e8eeec, before witness mode cases (logs/baseline-identities-35e8eeec.json).
-ADMISSIBLE_FIRST_IDENTITY = '3b1e36eca6562a387baba14372a81978ce840035c4dd94000ff2609dcc5d231f'
+CASES_FIRST_GOLDEN_SHA256 = 'd1cdf1901a38a179b203a303b9a6b10756fe762ee6f158e6f084b1c34319b245'
 ROW_ALLOWANCE = 15840
 
 
@@ -217,22 +216,12 @@ class AgreementTests(unittest.TestCase):
 
 
 class VersionedChangeTests(unittest.TestCase):
-    def test_first_mode_bytes_change_only_in_the_checker_identity(self):
-        previous = read_json(PREVIOUS_GOLDEN)['cases']
-        current = judge.identity().encode()
-        cases = 0
-        for path, schema in shipped_shifts():
-            with self.subTest(path=path):
-                code, outputs = capture_cli(path, schema, ('--witness-mode', 'first'))
-                projected = {field: sha(raw.replace(current, ADMISSIBLE_FIRST_IDENTITY.encode())
-                                        .replace(str(ROOT).encode(), b'<REPO>')) for field, raw in outputs.items()}
-                self.assertEqual({'exit': code, 'sha256': projected}, previous[str(path.relative_to(ROOT))])
-                cases += 1
-        self.assertEqual(cases, len(previous))
+    def test_previous_first_mode_golden_bytes_are_preserved(self):
+        self.assertEqual(sha(PREVIOUS_GOLDEN.read_bytes()), CASES_FIRST_GOLDEN_SHA256)
 
     def test_this_revision_has_its_own_golden_and_keeps_the_previous_one(self):
         golden = read_json(GOLDEN)
-        self.assertEqual(golden['revision'], '2.8-shift-cases')
+        self.assertEqual(golden['revision'], '2.8-shift-adoption-round-2')
         self.assertEqual(golden['previous_golden_sha256'], sha(PREVIOUS_GOLDEN.read_bytes()))
         self.assertEqual(set(golden['cases']), set(read_json(PREVIOUS_GOLDEN)['cases']))
 

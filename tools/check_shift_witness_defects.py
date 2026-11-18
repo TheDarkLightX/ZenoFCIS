@@ -25,7 +25,7 @@ DEFECTS = (
      'after': '{o: feedback.counts.get(o, 0) + 1 for o in sorted(applicable)}',
      'test': 'test_shift_witness.FirstKWitnessTests.test_first_k_counts_distinct_inputs_and_has_no_hidden_k_cap'},
     {'id': 'first-one-extra-byte', 'file': 'shift_check.py',
-     'before': "not answer surjectivity'", 'after': "not answer surjectivity.'",
+     'before': "surjectivity' if status", 'after': "surjectivity.' if status",
      'test': 'test_shift_witness.FirstCompatibilityTests.test_first_bytes_match_admissible_revision'},
     {'id': 'replay-accepts-mode-mismatch', 'file': 'shift_check.py',
      'before': "    need(recorded['mode'] == requested['mode'],", 'after': '    need(True,',

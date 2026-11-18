@@ -758,9 +758,11 @@ class NearBound:
         return len(canonical(value).encode()) + self.framing
 
     def line(self, options):
-        """Emitted size with no padding, per padding character, and for a one-character-longer candidate name, of
-        the result this mode returns while it fits. A list echoes the source twice (two bytes per character); the
-        name's step is then what reaches the other parity."""
+        """Measure size with no padding, per assumption character, and per extra character in the member's reason.
+
+        A candidate list repeats the source assumptions twice. Its member's semantic bound reason is echoed once,
+        so it reaches the other parity even when the receipt repeats the candidate ID.
+        """
         if options not in self.lines:
             empty = self.first_bytes(0, **dict(options))
             self.lines[options] = (empty, self.first_bytes(1, **dict(options)) - empty,
@@ -768,7 +770,7 @@ class NearBound:
         return self.lines[options][:2]
 
     def materialize(self, padding):
-        """`padding` is a count of assumption characters, or a pair (count, longer candidate name) from padding_for."""
+        """`padding` is an assumption character count, optionally paired with an extra character in the reason."""
         characters, longer = padding if type(padding) is tuple else (padding, False)
         source = table_problem([[0]] * self.inputs, 2)
         source['assumptions'] = ['a' * min(STRING_LIMIT, max(0, characters - i * STRING_LIMIT)) for i in range(self.chunks)]
@@ -776,10 +778,11 @@ class NearBound:
                     'encoder': expr(['const', 0]), 'decoder': {'interface': "g: Y' -> Y", 'program': expr(['var', 'z'])},
                     'strength': 'exact', 'required': ['nonvacuity'],
                     'semantic_bound': {'steps': 1, 'reason': 'the encoder constant and the decoder variable are one term each'}}
+        if longer:
+            document['semantic_bound']['reason'] += '.'
         shift = self.root / 'shift.json'
         shift.write_text(json.dumps(document))
-        name = 'only' + ('0' if longer else '')
-        return manifest(self.root, 'scope.json', [(name, shift)], BUDGET) if self.listed else shift
+        return manifest(self.root, 'scope.json', [('only', shift)], BUDGET) if self.listed else shift
 
     def first_bytes(self, padding, **options):
         return len(json.dumps(self.run(self.materialize(padding), budget_work=BUDGET, **{'witness_mode': 'first', **options}), ensure_ascii=False,
@@ -789,10 +792,10 @@ class NearBound:
         """The padding at which the emitted file of this mode's own result (first mode's unless `options` name
         another) is `room` bytes below the exchange bound, or as near below as the steps allow."""
         self.line(tuple(options))
-        empty, step, name_step = self.lines[tuple(options)]
+        empty, step, reason_step = self.lines[tuple(options)]
         gap = MAX_BYTES - room - empty
-        if self.listed and gap % step and (gap - name_step) % step == 0:
-            return (gap - name_step) // step, True
+        if self.listed and gap % step and (gap - reason_step) % step == 0:
+            return (gap - reason_step) // step, True
         return gap // step
 
 

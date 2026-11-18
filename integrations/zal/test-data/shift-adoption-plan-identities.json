@@ -1,0 +1,19 @@
+{
+  "previous_golden_sha256": "b9b9a4dde14914ccd344c0be6fea5c68485e1b2935e7055d5e2ed299f47f130b",
+  "reason": "Frozen round-2 requests with plans that count both machine endpoints.",
+  "recorded_at": "2.8-shift-adoption-round-2",
+  "requests": {
+    "counter": {
+      "plan_sha256": "9c5d1b720816aa4aa6ded701dd05cb2b304802dfa343c7f2f86e71a2127ef495",
+      "request_sha256": "c49432228be756aea07cf9d4b2a422e8ff5aaf7b53f80ea39f8039dfb14540ce"
+    },
+    "pair": {
+      "plan_sha256": "d79a3350c99d6fcb0ebf73db62c2ccee583d0c9f6b8ed03c6e5f318686d04ff3",
+      "request_sha256": "989cc27a231bb656e294bbd0ec05ae560d01fedd87f258a45f9acf6b96676220"
+    },
+    "withdrawal-pause": {
+      "plan_sha256": "bca4b9cca8a3bb01ef354b89a7b8f941ef040bdfcf01d39b7347cd9cd2d4891f",
+      "request_sha256": "0bc9cf2aff98f6957e2f33967fb657ef950496c45d6a13d46d1b92a202ad7131"
+    }
+  }
+}

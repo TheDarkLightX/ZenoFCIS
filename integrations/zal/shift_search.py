@@ -618,7 +618,8 @@ def factor_verdict(case, field, instances, *, attributed=False):
                                'witness': failure['first']}
         fields = entry.get('fields')
         single = fields is not None and fields['source_answers_not_one'] == 0
-        if single and fields['outside']['first'] is not None and independent is None:
+        required = (instance.get('obligations') or {}).get('required', ())
+        if 'C1' in required and single and fields['outside']['first'] is not None and independent is None:
             independent = {'kind': INDEPENDENT, 'obligation': 'C1', 'field': 'outside every slot',
                            'bindings': bindings, 'witness': fields['outside']['first']}
         if attributed:
@@ -716,12 +717,31 @@ def declared_rows(model):
     """The declared input tuples of a finite state machine instance: one decision row each (behavior2 admission,
     the same product the parser bounds by MAX_TUPLES)."""
     configurations = len(model.states)
-    for item in model.variables:
+    for item in getattr(model, 'variables', ()):
         configurations *= item.high - item.low + 1
     tuples = configurations * len(model.events) * 2 ** len(model.facts)
-    for item in model.inputs:
+    for item in getattr(model, 'inputs', ()):
         tuples *= item.high - item.low + 1
     return tuples
+
+
+def endpoint_rows(admitted, bindings_list):
+    """Count declared rows using the same pinned endpoint forms as the family judge."""
+    document, base = admitted['document'], admitted['base_path'].parent
+    target = document['target']
+    target_template = None
+    concrete_rows = 0  # problem-card targets do not consume a machine-row allowance
+    if target['kind'] == cards.TEMPLATE_KIND:
+        target_template = cards.template(target, base)
+    elif target['kind'] == 'zal-model':
+        _, snapshots = judge.verify_statement(target, base)
+        concrete_rows = declared_rows(judge.parse_machine(target, snapshots[0][1]))
+    return {
+        canonical(bindings): max(
+            declared_rows(cards.bound_bindings(admitted['source'], bindings)),
+            declared_rows(cards.bound_bindings(target_template, bindings)) if target_template else concrete_rows)
+        for bindings in bindings_list
+    }
 
 
 def plan_path(path):
@@ -735,20 +755,12 @@ def plan_path(path):
     values = {}
     for role in ('development', 'held_out', 'replay_held_out'):
         values[role] = shift_family.value_set(admitted['files'][role], admitted['source'])[0]['values']
-    rows = {}
     document = admitted['document']
-    for role, bindings_list in values.items():
-        for bindings in bindings_list:
-            counts = []
-            for side in ('source', 'target'):
-                if document[side]['kind'] == cards.TEMPLATE_KIND:
-                    counts.append(declared_rows(cards.bound_bindings(
-                        cards.template(document[side], admitted['base_path'].parent), bindings)))
-            rows[canonical(bindings)] = max(counts) if counts else None
+    rows = endpoint_rows(admitted, (b for bindings_list in values.values() for b in bindings_list))
     encoder_nodes = cards.expression_nodes(document['encoder'])
     smallest_possible = admitted['skeleton_nodes'] + len(admitted['split']['cases']) * sum(
         min(p['size'] for p in pieces[s]) for s in slots)
-    needed_rows = max((r for r in rows.values() if r is not None), default=None)
+    needed_rows = max(rows.values())
     needed_bound = max(encoder_nodes, admitted['largest_decoder_nodes'])
     return {
         'schema': PLAN, 'status': 'planned', 'authority': 'none', 'judged': 'nothing',
@@ -774,7 +786,7 @@ def plan_path(path):
                                          'terms take at most one step per node'},
             'machine_row_allowance': {'needed': needed_rows, 'declared': admitted['machine_row_allowance'],
                                       'per_binding': rows,
-                                      'reason': 'the larger declared input-tuple count of the template endpoints '
+                                      'reason': 'the larger declared input-tuple count of the machine endpoints '
                                                 'at each listed value (one decision row per tuple)'},
             'replay_allowance': {'needed_at_least': 1, 'declared': admitted['replay_allowance'],
                                  'reason': 'one replay per distinct function among the chosen decoders, known only '
@@ -919,6 +931,13 @@ def search_path(path, *, out, _judge=None):
     unresolved = {f: [p for p in verdicts[f] if verdicts[f][p] == 'unresolved'] for f in order}
     not_judged = {f: [p for p in verdicts[f] if verdicts[f][p] == 'not-judged'] for f in order}
     blocked, not_blocking = [], []
+    budget_stops = [
+        {'card': r['index'], 'bindings': i['bindings']}
+        for r in records for i in r['instances']
+        if 'verification-budget-exhausted' in (i.get('unresolved_obligations') or [])
+    ]
+    if budget_stops:
+        blocked.append('budget-stopped')
     if refused:
         blocked.append('source-not-one-answer-per-input')
     if any(unresolved.values()):
@@ -965,14 +984,13 @@ def search_path(path, *, out, _judge=None):
     chosen_set = []
     replay_seconds = 0.0
     if not blocked:
-        cost = cost_binding
-        shared_cost = next(iter(shared[cost_binding]))
-        case_work = {f: {p: work[cost][f[0]][position[f[1]][p]] for p in correct[f]}
-                     for f in order} if not attributed and not dead else None
         if dead:
             evaluation = {'exists': False, 'syntactic_count': 0, 'smallest': None, 'pareto': [] if not attributed
                           else None}
         else:
+            shared_cost = next(iter(shared[cost_binding]))
+            case_work = {f: {p: work[cost_binding][f[0]][position[f[1]][p]] for p in correct[f]}
+                         for f in order} if not attributed else None
             evaluation = folds(correct, size, case_work, skeleton, shared_cost, pareto=not attributed)
         evaluation['syntactic_count_unit'] = 'labelled grammar choices'
         if dead or not evaluation['exists']:
@@ -1075,6 +1093,33 @@ def search_path(path, *, out, _judge=None):
                                          'at this slot field' if cause['kind'] == DEPENDENT else
                                          'the judge found a failing input of this case on an obligation that does '
                                          'not depend on the decoder')})
+    refutation = None
+    if not blocked and not evaluation['exists']:
+        if dead:
+            case, cause = next(iter(dead.items()))
+            decisive = [r for r in refutations
+                        if r['scope']['case'] == case and r['scope']['slot'] == cause['slot']
+                        and r['cause']['bindings'] == cause['bindings'] and r['cause']['kind'] == INDEPENDENT
+                        and r['card']['path'] == cause['card_path']][:1]  # one independent failure rules out every piece
+        else:
+            case, slot = next(f for f in order if not correct[f])
+            # An empty factor rules out the product only when every piece of the factor has a witness.
+            by_piece = {}
+            for r in refutations:
+                if r['scope']['case'] == case and r['scope']['slot'] == slot:
+                    by_piece.setdefault(r['piece']['id'], r)
+            decisive = list(by_piece.values()) if by_piece.keys() == by_id[slot].keys() else []
+        if not decisive or not confirm_refutation(
+                decisive, bindings=bindings, budget=budget, split=split, attributed=attributed, field_of=field_of):
+            blocked.append('refutation-replay-disagrees')
+        else:
+            first = decisive[0]
+            refutation = {'case': first['scope']['case'], 'slot': first['scope']['slot'],
+                          'bindings': first['scope']['bindings'], 'obligation': first['cause']['obligation'],
+                          'witness': first['cause']['witness'], 'evidence': first['evidence'],
+                          'confirmed_witnesses': len(decisive)}
+            for row in decisive:
+                row['replay_confirmed'] = True
     with (out / 'refutations.jsonl').open('w', encoding='utf-8') as stream:
         for row in refutations:
             line = canonical(row)
@@ -1130,6 +1175,8 @@ def search_path(path, *, out, _judge=None):
     result = {
         'schema': RESULT, 'status': status, 'answer': answer, 'authority': 'none', 'blocked': blocked,
         'not_blocking': not_blocking,
+        'frontier': {'budget_stops': budget_stops, 'combined_cards_visited': judged_cards,
+                     'combined_cards_planned': total_cards},
         **({'refusal': refused} if refused else {}),
         'request': {'path': str(admitted['path'].absolute()), 'sha256': sha(admitted['raw'])},
         'value_sets': {role: {'path': str(admitted['files'][role].absolute()), 'snapshot': str(files[role]),
@@ -1173,12 +1220,14 @@ def search_path(path, *, out, _judge=None):
         'not_replayed': not_replayed,
         'replay_counts': {'chosen': len(chosen_set), 'replayed': len(replays), 'not_replayed': len(not_replayed)},
         'refutations': {'path': str(out / 'refutations.jsonl'), 'records': len(refutations)},
+        'refutation': refutation,
         'scope': ('replayed decoders finite checked at ' + parameter + ' in {' + ', '.join(map(str, replay_values))
                   + '}; decoders listed as not replayed compute the same function at ' + parameter + ' in {' +
                   ', '.join(map(str, values)) + '} only; folds over this grammar at ' + parameter + ' in {' +
                   ', '.join(map(str, values)) + '}'
-                  if status == 'Found' else 'no positive claim; folds at ' + parameter + ' in {' +
-                  ', '.join(map(str, values)) + '} only'),
+                  if status == 'Found' else 'declared ' + parameter + ' in {' + ', '.join(map(str, values)) +
+                  '}; grammar refuted by replay-confirmed witnesses' if status == 'Refuted' else
+                  'declared ' + parameter + ' in {' + ', '.join(map(str, values)) + '}; search unresolved'),
     }
     need(read_bytes(admitted['path']) == admitted['raw'], 'search request changed during the search')
     need(read_bytes(admitted['base_path']) == admitted['base_raw'], 'base card changed during the search')
@@ -1186,6 +1235,31 @@ def search_path(path, *, out, _judge=None):
          'a value file changed during the search (every judge call used the snapshot in values/)')
     (out / 'result.json').write_text(cards.exchange_text(result), encoding='utf-8')
     return result
+
+
+def confirm_refutation(rows, *, bindings, budget, split, attributed, field_of):
+    """Recompute the concrete receipts and re-identify the decisive case witnesses."""
+    for row in rows:
+        binding = row['scope']['bindings']
+        if canonical(binding) not in bindings:
+            return False
+        evidence_path = Path(row['evidence'])
+        try:
+            replay = judge.replay_path(evidence_path.with_name('card.json'), evidence_path, budget_work=budget,
+                                       witness_mode='cases', case_split=shift_family.bind_case_split(split, binding))
+        except (ValueError, OSError, KeyError, TypeError):
+            return False
+        evidence = replay['evidence_card']
+        if replay['status'] != 'Refuted':
+            return False
+        case, slot = row['scope']['case'], row['scope']['slot']
+        _, cause = factor_verdict(case, field_of[slot] if attributed else None, [{
+            'bindings': binding, 'verdict': replay['status'], 'obligations': evidence['shift_obligations'],
+            'case_report': evidence['evidence']['case_report'],
+        }], attributed=attributed)
+        if canonical(cause) != canonical(row['cause']):
+            return False
+    return True
 
 
 def digest_of(instance, case, field):

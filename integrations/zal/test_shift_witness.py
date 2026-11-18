@@ -23,10 +23,9 @@ import shift_witness
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-# The witness-mode-cases revision (2.8) has its own byte golden; the admissible-domain golden is retained verbatim
-# and test_shift_cases checks that the first-mode bytes differ from it only in the checker identity.
-GOLDEN = HERE / 'test-data/shift-cases-first-bytes.json'
-PREVIOUS_GOLDEN = HERE / 'test-data/shift-admissible-first-bytes.json'
+# Adoption round 2 changes endpoint locators, non-Found scope, candidate-list receipts and checker identity.
+GOLDEN = HERE / 'test-data/shift-adoption-first-bytes.json'
+PREVIOUS_GOLDEN = HERE / 'test-data/shift-cases-first-bytes.json'
 # These are test populations, not production limits. Four unequal positions
 # expose first-only sampling; 256 deterministic seeds give 64 expected per bin.
 PLANTED_INPUTS = 12
