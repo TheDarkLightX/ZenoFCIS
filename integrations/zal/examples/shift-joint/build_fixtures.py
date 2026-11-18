@@ -325,6 +325,16 @@ def dual():
             replay=(4, 'DESIGN.md predicts four surviving designs and replays all four; a fifth would be a '
                        'prediction miss, so the allowance blocks it by name.'),
             selection='all-survivors')
+    request(folder, ident='joint-dual-packed', base=base,
+            axes=[{'from': 'delay', 'to': 'delay', 'image': [0, 1]},
+                  {'from': 'backlog', 'to': 'backlog', 'image': [0, 1, 2]}],
+            interface="g: D x Y' -> Y", skeleton=skeleton, menus=menus, cost={'A': 3, 'B': 3}, alw=alw,
+            cards_needed=(96, '16 tick and 16 reset choices, packed: 16 probes per image x 6 uniform image pairs = 96 '
+                              'probe cards (DESIGN.md, "How 96 probes cover #73").'),
+            fold=(4096, '256 decoders x 2^4 delay maps u = 4,096 conditioned slices.'),
+            replay=(4, 'DESIGN.md predicts four surviving designs and replays all four; a fifth would be a '
+                       'prediction miss, so the allowance blocks it by name.'),
+            selection='all-survivors', name='packed', packing='branches')
 
 
 def dual_reduced():
