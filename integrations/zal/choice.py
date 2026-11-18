@@ -1449,10 +1449,36 @@ def _require_checked(model):
                         details=details)
 
 
+def _site_policies(model, policy):
+    """{site: policy name} chosen by the caller: None (no choice), one NAME (the single-name form: it selects at the
+    system site that declares it; policy names are unique in a statement) or a {site: name} mapping, which names
+    only system sites and only their own policies."""
+    systems = [s.id for s in model.sites if s.chooser == "system"]
+    if policy is None:
+        return {}
+    if isinstance(policy, str):
+        site = next((p.site for p in model.policies if p.name == policy and p.site in systems), None)
+        # A name no system site declares is asked of every system site, so the first one refuses it as before.
+        return {site: policy} if site is not None else {s: policy for s in systems}
+    if not isinstance(policy, dict):
+        _refuse("choice-policy-form", "a policy choice is one NAME or a {site: name} mapping")
+    for site, name in policy.items():
+        if site not in systems:
+            _refuse("choice-policy-unknown-site", f"{site} is not a system choice site of this statement "
+                    f"(system sites: {', '.join(systems) or 'none'})")
+        declared = [p.name for p in model.policies if p.site == site]
+        if name not in declared:
+            _refuse("choice-policy-mismatch", f"site {site}: {name} is not one of its policies "
+                    f"({', '.join(declared) or 'none declared'})")
+    return dict(policy)
+
+
 def lower(model, policy=None, table=None):
     """Lower to a deterministic statement and a contract: a named selector per system site, refusals by name.
-    The source checks run first (choice-lowering-unchecked)."""
+    The source checks run first (choice-lowering-unchecked). `policy` chooses the selectors (_site_policies); a
+    site the caller leaves out keeps its one declared policy, and a site with several needs an explicit choice."""
     _require_checked(model)
+    chosen = _site_policies(model, policy)
     tables = {}
     for site in model.sites:
         if site.chooser != "system":
@@ -1460,11 +1486,17 @@ def lower(model, policy=None, table=None):
         if table is not None and table["site"] == site.id:
             tables[site.id] = table
             continue
-        named = [p for p in model.policies if p.site == site.id and (policy is None or p.name == policy)]
-        if len(named) != 1:
+        declared = [p.name for p in model.policies if p.site == site.id]
+        name = chosen.get(site.id)
+        if name is None:
+            if len(declared) > 1:
+                _refuse("choice-policy-ambiguous", f"site {site.id} declares several policies ({', '.join(declared)}); "
+                        f"choose one: --policy {site.id}=NAME, or {{\"{site.id}\": NAME}}")
+            name = declared[0] if declared else None
+        if name not in declared:
             _refuse("choice-policy-missing", f"site {site.id}: lowering a system choice needs one named total "
                     "selector (policy NAME for SITE: ...)")
-        tables[site.id] = selector_table(model, named[0].name)
+        tables[site.id] = selector_table(model, name)
     lowered = _lowered_model(model)
     records = {site_id: lowering_check(model, t) for site_id, t in tables.items()}
     for record in records.values():
@@ -1565,6 +1597,21 @@ def _load_any(path):
     return behavior2.parse_any(text, "english" if first.startswith("ZAL") else "symbolic")
 
 
+def _cli_policy(values):
+    """--policy values: none, one NAME, or SITE=NAME once per site (choice-policy-form otherwise)."""
+    if not values:
+        return None
+    pairs = [value.split("=", 1) for value in values]
+    if all(len(pair) == 2 for pair in pairs):
+        sites = [site for site, _ in pairs]
+        if len(set(sites)) != len(sites):
+            _refuse("choice-policy-form", "name each site once: --policy SITE=NAME")
+        return dict(pairs)
+    if len(values) == 1:
+        return values[0]
+    _refuse("choice-policy-form", "give one --policy NAME, or --policy SITE=NAME once per site, not both")
+
+
 def main(argv=None):
     import argparse
     parser = argparse.ArgumentParser(description="ZAL finite any (zal/finite-fsm-choice/1): check, diff, lower")
@@ -1577,7 +1624,8 @@ def main(argv=None):
     diff_cmd.add_argument("new")
     lower_cmd = sub.add_parser("lower")
     lower_cmd.add_argument("path")
-    lower_cmd.add_argument("--policy")
+    lower_cmd.add_argument("--policy", action="append",
+                           help="NAME (one policy, at the site that declares it) or SITE=NAME, once per site")
     args = parser.parse_args(argv)
     try:
         if args.command == "check":
@@ -1587,7 +1635,7 @@ def main(argv=None):
         if args.command == "diff":
             print(json.dumps(diff(load(args.old), load(args.new)), indent=2, sort_keys=True))
             return 0
-        lowered = lower(load(args.path), policy=args.policy)
+        lowered = lower(load(args.path), policy=_cli_policy(args.policy))
         print(json.dumps({"obligations": lowered["obligations"], "files": sorted(lowered["files"]),
                           "statement_revision": lowered["statement_revision"],
                           "lowered_revision": lowered["model"].revision}, indent=2, sort_keys=True))

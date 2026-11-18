@@ -163,6 +163,12 @@ DEFECTS = (
      'before': '    _require_checked(model)\n    tables = {}\n',
      'after': '    tables = {}\n',
      'test': T + 'LoweringGateTests.test_a_source_whose_check_fails_is_not_lowered'},
+    # Per-site policy selection (paper round-7 controls)
+    {'id': 'per-site-policy-choice-ignored', 'file': CHOICE, 'check': 'policy-per-site',
+     'obligation': 'a {site: name} choice selects that policy at that site; other sites keep their one policy',
+     'before': '        name = chosen.get(site.id)\n',
+     'after': '        name = None\n',
+     'test': T + 'PerSitePolicyTests.test_each_site_keeps_its_one_declared_policy_or_takes_the_named_one'},
 )
 
 

@@ -106,8 +106,14 @@ and `SITE_not_allowed`, which rejects with `choice_not_allowed` and keeps the st
 profile 3 statement that passes RW2, and `factory.lower_machine` lowers it with the choice field bound to the
 command root (`zal/factory-source-map/3`): `field 166 101 input_choice_clear`, `reason 200
 refused_choice_not_allowed`. `zal-choice-policy.json` pins the statement revision, the lowered revision, each
-selector's revision, its table and digest. A system site needs one named policy (`choice-policy-missing`); a caller
-site needs none; a player-owned site or `initially any` is refused for lowering. Lowering runs the source checks first (`check`,
+selector's revision, its table and digest. A system site needs one named policy (`choice-policy-missing`), chosen
+per site: `{site: name}` in the API, `--policy SITE=NAME` (once per site) on the command line. A site the caller
+leaves out keeps its one declared policy; a site that declares several needs an explicit choice
+(`choice-policy-ambiguous`); a name that is not one of the site's policies is refused (`choice-policy-mismatch`), as
+is a site that is not a system site (`choice-policy-unknown-site`) and a mixed or repeated form (`choice-policy-form`).
+The single-name form `--policy NAME` selects at the site that declares NAME (policy names are unique) and lowers
+every statement with one system site byte-identically to before (`test-data/choice-policy-single-name-baseline.json`).
+A caller site needs none; a player-owned site or `initially any` is refused for lowering. Lowering runs the source checks first (`check`,
 M1 to M4 and M9 on the statement) and refuses a source whose check does not pass as `choice-lowering-unchecked`,
 with the failed check, its kind and its witness: a policy is not meaning, so a statement whose laws fail for some
 allowed decision has no contract, whichever selector would be pinned (`hub_fresh.zal` with `--policy go_left` is
