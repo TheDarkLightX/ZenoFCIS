@@ -1133,7 +1133,9 @@ def search_path(path, *, out, _judge=None):
         'cost_binding': loads(cost_binding),
         'budget': {
             'judged': {'budget_work': budget, 'values': values, 'largest_product_work': need_by_binding,
-                       'largest_combined_work': combined_work, 'could_bind': 'budget-could-bind' in blocked,
+                       'largest_combined_work': combined_work,
+                       # null when the check did not run (blocked earlier, unmeasured work or a dead case)
+                       'could_bind': ('budget-could-bind' in blocked) if budget_check is not None else None,
                        'check': budget_check},
             'replay': {'replay_budget_work': admitted['replay_budget_work'], 'values': replay_values,
                        'values_never_judged_in_search': replay_only,
