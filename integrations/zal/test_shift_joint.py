@@ -451,7 +451,8 @@ class BlockingTests(unittest.TestCase):
             request['card_allowance']['value'] = 4
             request['fold_allowance']['value'] = 2
         with tempfile.TemporaryDirectory() as scratch:
-            path = variant(Path(scratch) / 'r', STAY, 'positive.json', first)
+            raise_bound = lambda b: b['semantic_bound'].update(steps=60, reason='The 52-node costly decoders.')
+            path = variant(Path(scratch) / 'r', STAY, 'positive.json', first, raise_bound)
             code, result = search(path, Path(scratch) / 'out')
             self.assertEqual(result['status'], 'Found', result.get('answer'))
             budget = result['budget']['judged']
@@ -463,7 +464,7 @@ class BlockingTests(unittest.TestCase):
             def second(request):
                 first(request)
                 request['budget_work']['value'] = (largest_probe + bound) // 2
-            path = variant(Path(scratch) / 'r2', STAY, 'positive.json', second)
+            path = variant(Path(scratch) / 'r2', STAY, 'positive.json', second, raise_bound)
             code, result = search(path, Path(scratch) / 'out2')
             self.assertEqual(result['status'], 'Unknown')
             self.assertIn('budget-could-bind', result['blocked'])

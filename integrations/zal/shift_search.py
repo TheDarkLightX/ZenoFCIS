@@ -42,6 +42,8 @@ from zal_notation.core import MAX_BYTES, canonical, digest, keys, loads, name, n
 REQUEST = 'zal/shift-search-request/2'
 # Round 1's request schema: it had no replay_budget_work, so replays used budget_work at values it never judged.
 PREVIOUS_REQUEST = 'zal/shift-search-request/1'
+# Joint encoder lookup tables and decoder grammar (shift_joint.py); the same command dispatches on the schema.
+JOINT_REQUEST = 'zal/shift-joint-search-request/1'
 RESULT = 'zal/shift-search-result/2'
 REFUTATION = 'zal/shift-search-refutation/2'
 PIECES = 'zal/shift-search-pieces/2'
@@ -497,21 +499,7 @@ def admit(path):
             missing = sorted(free_variables(item['expression']) - allowed)
             refuse(not missing, 'grammar item ' + item['text'] + ' reads a name not bound at its holes: ' +
                    ', '.join(missing))
-    values = request['values']
-    keys(values, {'development', 'held_out', 'replay_held_out'}, where='search values')
-    files = {role: path.parent / values[role] for role in values}
-    # One snapshot of every value file for the whole search: every card and replay is judged on these bytes, and
-    # every packet is checked against them (a file edited between cards would otherwise change what is judged).
-    snapshots = {}
-    for role, file in files.items():
-        data = read_bytes(file)
-        value, _ = shift_family.value_set(file, source)
-        refuse(read_bytes(file) == data, 'value file changed during admission: ' + str(file))
-        snapshots[role] = {'raw': data, 'sha256': sha(data), 'bindings': [canonical(b) for b in value['values']]}
-    # Replays must cover every judged value: a Found and its work agreement are claimed at each judged value.
-    missing = [b for b in snapshots['held_out']['bindings'] if b not in snapshots['replay_held_out']['bindings']]
-    refuse(not missing, 'replay values must cover every judged value: held-out binding(s) ' + ', '.join(missing) +
-           ' not in replay_held_out')
+    files, snapshots = snapshot_values(path, request['values'], source)
     skeleton_nodes = nodes(decoder['skeleton'])
     largest = skeleton_nodes + len(cases) * sum(max(p['size'] for p in pieces[s]) for s in slots)
     bound = base['semantic_bound']['steps']
@@ -530,6 +518,44 @@ def admit(path):
             'machine_row_allowance': named_value(request['machine_row_allowance'], 'machine row allowance'),
             'card_allowance': card_allowance,
             'replay_allowance': named_value(request['replay_allowance'], 'replay allowance')}
+
+
+def snapshot_values(path, values, source):
+    """Admit the three value files and take one snapshot of each for the whole search: every card and replay is
+    judged on these bytes, and every packet is checked against them (a file edited between cards would otherwise
+    change what is judged). Replays must cover every judged held-out value."""
+    keys(values, {'development', 'held_out', 'replay_held_out'}, where='search values')
+    files = {role: Path(path).parent / values[role] for role in values}
+    snapshots = {}
+    for role, file in files.items():
+        data = read_bytes(file)
+        value, _ = shift_family.value_set(file, source)
+        refuse(read_bytes(file) == data, 'value file changed during admission: ' + str(file))
+        snapshots[role] = {'raw': data, 'sha256': sha(data), 'bindings': [canonical(b) for b in value['values']]}
+    # Replays must cover every judged value: a Found and its work agreement are claimed at each judged value.
+    missing = [b for b in snapshots['held_out']['bindings'] if b not in snapshots['replay_held_out']['bindings']]
+    refuse(not missing, 'replay values must cover every judged value: held-out binding(s) ' + ', '.join(missing) +
+           ' not in replay_held_out')
+    return files, snapshots
+
+
+def check_packet(result, roles, snapshots):
+    """Every packet must be judged on the snapshot value sets, at their bindings in order."""
+    for role, packet_role in zip(roles, ('development', 'held_out')):
+        need(result['value_sets'][packet_role]['sha256'] == snapshots[role]['sha256'],
+             'search: a judge packet used a value set other than the snapshot (' + role + ')')
+        need([canonical(i['bindings']) for i in result[packet_role]] == snapshots[role]['bindings'],
+             'search: a judge packet judged bindings other than the value set snapshot (' + role + ')')
+    return result
+
+
+def joint(path):
+    """True when the request names the joint encoder-decoder schema (shift_joint.py), dispatched before admission."""
+    try:
+        value = loads(read_bytes(Path(path)).decode('utf-8'))
+    except (ValueError, OSError, UnicodeDecodeError):
+        return False                                   # admit() refuses it by name
+    return type(value) is dict and value.get('schema') == JOINT_REQUEST
 
 
 def factors(admitted):
@@ -700,6 +726,9 @@ def declared_rows(model):
 
 def plan_path(path):
     """Admit the request, enumerate each slot's grammar and derive the case split; judge nothing."""
+    if joint(path):
+        import shift_joint
+        return shift_joint.plan_path(path)
     admitted = admit(path)
     request, pieces, slots = admitted['request'], admitted['pieces'], admitted['slots']
     count = {slot_label(s) if s is not None else '': len(pieces[s]) for s in slots}
@@ -765,6 +794,9 @@ def plan_path(path):
 # --- the search --------------------------------------------------------------------------------------------------
 
 def search_path(path, *, out, _judge=None):
+    if joint(path):
+        import shift_joint
+        return shift_joint.search_path(path, out=out, _judge=_judge)
     started = time.monotonic()
     admitted = admit(path)
     out = shift_family.new_destination(out)
@@ -786,13 +818,7 @@ def search_path(path, *, out, _judge=None):
         files[role].write_bytes(snapshot['raw'])
 
     def checked(result, roles):
-        """Every packet must be judged on the snapshot value sets, at their bindings in order."""
-        for role, packet_role in zip(roles, ('development', 'held_out')):
-            need(result['value_sets'][packet_role]['sha256'] == snapshots[role]['sha256'],
-                 'search: a judge packet used a value set other than the snapshot (' + role + ')')
-            need([canonical(i['bindings']) for i in result[packet_role]] == snapshots[role]['bindings'],
-                 'search: a judge packet judged bindings other than the value set snapshot (' + role + ')')
-        return result
+        return check_packet(result, roles, snapshots)
     (out / 'pieces.json').write_text(cards.exchange_text({
         'schema': PIECES, 'slots': [{'slot': s, 'pieces': pieces[s]} for s in slots],
         'case_constants': admitted['constants']}), encoding='utf-8')

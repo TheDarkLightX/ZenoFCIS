@@ -241,7 +241,7 @@ def parser():
     check.add_argument('--witnesses', type=int)
     check.add_argument('--cases', type=Path, help='Case split (zal/shift-case-split/1) for witness-mode cases')
     search = sub.add_parser('search', help='Per-case decoder search over declared piece grammars; the judge decides')
-    search.add_argument('request', type=Path, help='zal/shift-search-request/2')
+    search.add_argument('request', type=Path, help='zal/shift-search-request/2 or zal/shift-joint-search-request/1')
     search.add_argument('--out', type=Path, help='New output directory (required unless --plan)')
     search.add_argument('--plan', action='store_true',
                         help='Admit the request, enumerate the grammars and derive the case split; judge nothing')
