@@ -236,6 +236,7 @@ class BudgetMeasurementTests(unittest.TestCase):
             self.assertFalse(stopped['coverage']['completed'])
             self.assertNotEqual(result['status'], 'Found', result)
             self.assertTrue(any('budget' in b for b in result['blocked']), result['blocked'])
+            self.assertIsNone(result['budget']['judged']['could_bind'], 'an uncertified budget is not reported unable to bind')
 
 
 class DigestInputTests(unittest.TestCase):
