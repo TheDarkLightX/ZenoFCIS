@@ -8,7 +8,8 @@ space of decoders for a [family of finite state machine shifts](SHIFT_FAMILIES.m
 - **`shift_family.py search`**: a per-case decoder search that judges one combined card per piece, folds the
   judge's per-case verdicts under four algebras and replays one whole card per distinct function before reporting
   any Found. Round 2 (also 2.8) adds slot holes for record-valued cases, per-case constants, `search --plan`,
-  dead cases that no piece can repair, and a separate replay budget.
+  dead cases that no piece can repair, and a separate replay budget. The same command also searches encoder
+  lookup tables and a decoder grammar together: see [joint encoder–decoder search](SHIFT_JOINT_SEARCH.md).
 
 A pass is reported as **finite checked at C in {…}** for the replayed decoders and the listed values only. Nothing is
 claimed for other values of C, for other grammars, for runtime utility or for optimality outside the grammar.

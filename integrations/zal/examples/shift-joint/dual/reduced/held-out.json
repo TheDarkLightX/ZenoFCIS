@@ -1,0 +1,11 @@
+{
+ "id": "joint-reduced-held-out",
+ "reason": "QA fixture: (A, B) = (2, 2).",
+ "schema": "zal/shift-family-values/1",
+ "values": [
+  {
+   "A": 2,
+   "B": 2
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+{
+ "id": "joint-reduced-replay-held-out",
+ "reason": "QA fixture: the held-out binding only.",
+ "schema": "zal/shift-family-values/1",
+ "values": [
+  {
+   "A": 2,
+   "B": 2
+  }
+ ]
+}

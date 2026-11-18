@@ -110,7 +110,7 @@ def allowances(source_path, target_path, target_bindings, largest, encoder_nodes
 
 
 def request(folder, *, ident, base, axes, interface, skeleton, menus, cost, alw, cards_needed, replay, selection,
-            fold, extra_rows=None, name='request'):
+            fold, extra_rows=None, name='request', packing=None):
     value = {
         'schema': 'zal/shift-joint-search-request/1', 'id': ident,
         'base': {'path': 'base.json', 'sha256': base},
@@ -126,6 +126,8 @@ def request(folder, *, ident, base, axes, interface, skeleton, menus, cost, alw,
         'fold_allowance': {'value': fold[0], 'reason': fold[1]},
         'replay_allowance': {'value': replay[0], 'reason': replay[1]},
         'replay_selection': selection}
+    if packing is not None:
+        value['probe_packing'] = packing
     write(folder / (name + '.json'), value)
 
 
@@ -325,6 +327,49 @@ def dual():
             selection='all-survivors')
 
 
+def dual_reduced():
+    """A reduced dual grammar (two entries per hole) for the packed route's agreement test: the winner's tick choice
+    (decrement, decrement) is tick index 3 and its reset choice (parameter, parameter) is reset index 0."""
+    folder = HERE / 'dual'
+    sub = folder / 'reduced'
+    sub.mkdir(exist_ok=True)
+    keys_a, keys_b = [0, 1, 2], [0, 1, 2]
+    encoder = copy_encoder(['backlog', 'delay'])
+    encoder_nodes = (node_count(encoder['expression']) - 2 * node_count(X('variables', 'delay')) +
+                     tree_nodes(keys_a) + tree_nodes(keys_b))
+    full = json.loads((folder / 'request.json').read_text())
+    skeleton = full['decoder']['skeleton']
+    menus = {'DAt': [{'text': 'copy target', 'expression': Z('variables', 'delay')},
+                     {'text': 'decrement if positive', 'expression': dec('delay')}],
+             'DBt': [{'text': 'copy target', 'expression': Z('variables', 'backlog')},
+                     {'text': 'decrement if positive', 'expression': dec('backlog')}],
+             'DAr': [{'text': 'reset to parameter A', 'expression': ['param', 'A']},
+                     {'text': 'copy source', 'expression': X('variables', 'delay')}],
+             'DBr': [{'text': 'reset to parameter B', 'expression': ['param', 'B']},
+                     {'text': 'copy target', 'expression': Z('variables', 'backlog')}]}
+    largest = largest_decoder(skeleton, menus)
+    steps = max(encoder_nodes, largest)
+    base = base_card(sub, 'joint-dual-reduced-base', '../dual_counter.zal', '../target.zal', encoder, steps,
+                     'Loop-free expression trees: the larger of the encoder with its two 3-key lookup trees (' +
+                     str(encoder_nodes) + ' nodes) and the largest decoder of the menus (' + str(largest) + ' nodes).')
+    values(sub, 'development', 'QA fixture: (A, B) = (1, 2), the target binding.', [{'A': 1, 'B': 2}])
+    values(sub, 'held-out', 'QA fixture: (A, B) = (2, 2).', [{'A': 2, 'B': 2}])
+    values(sub, 'replay-held-out', 'QA fixture: the held-out binding only.', [{'A': 2, 'B': 2}])
+    alw = allowances(sub / '../dual_counter.zal', sub / '../target.zal', None, {'A': 2, 'B': 2}, encoder_nodes,
+                     largest, 13, True)
+    for name, packing, cards_needed in (('whole', 'whole-decoder', 96), ('packed', 'branches', 24)):
+        request(sub, ident='joint-dual-reduced-' + name, base=base,
+                axes=[{'from': 'delay', 'to': 'delay', 'image': [0, 1]},
+                      {'from': 'backlog', 'to': 'backlog', 'image': [0, 1, 2]}],
+                interface="g: D x Y' -> Y", skeleton=skeleton, menus=menus, cost={'A': 2, 'B': 2}, alw=alw,
+                cards_needed=(cards_needed, ('2^4 = 16 decoders' if packing == 'whole-decoder' else
+                                             '4 tick and 4 reset choices, packed: 4 probes per image') +
+                              ' x 6 uniform image pairs = ' + str(cards_needed) + ' probe cards.'),
+                fold=(128, '16 decoders x 2^3 delay maps u = 128 conditioned slices.'),
+                replay=(16, 'QA fixture: at most 16 selected designs.'),
+                selection='all-survivors', name=name, packing=packing)
+
+
 def withdrawal():
     folder = HERE / 'withdrawal'
     admissible = HERE.parent / 'shift-families' / 'admissible'
@@ -379,4 +424,5 @@ if __name__ == '__main__':
     stay_padded()
     grid()
     dual()
+    dual_reduced()
     withdrawal()

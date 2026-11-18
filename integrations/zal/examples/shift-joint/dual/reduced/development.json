@@ -1,0 +1,11 @@
+{
+ "id": "joint-reduced-development",
+ "reason": "QA fixture: (A, B) = (1, 2), the target binding.",
+ "schema": "zal/shift-family-values/1",
+ "values": [
+  {
+   "A": 1,
+   "B": 2
+  }
+ ]
+}

@@ -1,0 +1,461 @@
+{
+ "base": {
+  "path": "base.json",
+  "sha256": "00949dc10c606d98b7e81f00d2fca7e58db4ddf86d0cfc0008c7567a562d742c"
+ },
+ "budget_work": {
+  "reason": "At the largest listed binding {\"A\": 2, \"B\": 2}: source endpoint 1+4D+(I+2)K = 1+4*54+2*9 = 235; target endpoint 1+4*36+2*6 = 157; loop-free rows D_source(1+encoder+largest decoder) = 54*(1+67+83) = 8154; verification total 8546; reporting meter D_source(L+3) = 54*(13+3) = 864; the larger is taken. The search also checks the product bound from measured cell work.",
+  "value": 8546
+ },
+ "card_allowance": {
+  "reason": "2^4 = 16 decoders x 6 uniform image pairs = 96 probe cards.",
+  "value": 96
+ },
+ "cost_binding": {
+  "A": 2,
+  "B": 2
+ },
+ "decoder": {
+  "interface": "g: D x Y' -> Y",
+  "menus": {
+   "DAr": [
+    {
+     "expression": [
+      "param",
+      "A"
+     ],
+     "text": "reset to parameter A"
+    },
+    {
+     "expression": [
+      "get",
+      [
+       "get",
+       [
+        "var",
+        "x"
+       ],
+       [
+        "const",
+        "variables"
+       ]
+      ],
+      [
+       "const",
+       "delay"
+      ]
+     ],
+     "text": "copy source"
+    }
+   ],
+   "DAt": [
+    {
+     "expression": [
+      "get",
+      [
+       "get",
+       [
+        "var",
+        "z"
+       ],
+       [
+        "const",
+        "variables"
+       ]
+      ],
+      [
+       "const",
+       "delay"
+      ]
+     ],
+     "text": "copy target"
+    },
+    {
+     "expression": [
+      "if",
+      [
+       "gt",
+       [
+        "get",
+        [
+         "get",
+         [
+          "var",
+          "x"
+         ],
+         [
+          "const",
+          "variables"
+         ]
+        ],
+        [
+         "const",
+         "delay"
+        ]
+       ],
+       [
+        "const",
+        0
+       ]
+      ],
+      [
+       "sub",
+       [
+        "get",
+        [
+         "get",
+         [
+          "var",
+          "x"
+         ],
+         [
+          "const",
+          "variables"
+         ]
+        ],
+        [
+         "const",
+         "delay"
+        ]
+       ],
+       [
+        "const",
+        1
+       ]
+      ],
+      [
+       "const",
+       0
+      ]
+     ],
+     "text": "decrement if positive"
+    }
+   ],
+   "DBr": [
+    {
+     "expression": [
+      "param",
+      "B"
+     ],
+     "text": "reset to parameter B"
+    },
+    {
+     "expression": [
+      "get",
+      [
+       "get",
+       [
+        "var",
+        "z"
+       ],
+       [
+        "const",
+        "variables"
+       ]
+      ],
+      [
+       "const",
+       "backlog"
+      ]
+     ],
+     "text": "copy target"
+    }
+   ],
+   "DBt": [
+    {
+     "expression": [
+      "get",
+      [
+       "get",
+       [
+        "var",
+        "z"
+       ],
+       [
+        "const",
+        "variables"
+       ]
+      ],
+      [
+       "const",
+       "backlog"
+      ]
+     ],
+     "text": "copy target"
+    },
+    {
+     "expression": [
+      "if",
+      [
+       "gt",
+       [
+        "get",
+        [
+         "get",
+         [
+          "var",
+          "x"
+         ],
+         [
+          "const",
+          "variables"
+         ]
+        ],
+        [
+         "const",
+         "backlog"
+        ]
+       ],
+       [
+        "const",
+        0
+       ]
+      ],
+      [
+       "sub",
+       [
+        "get",
+        [
+         "get",
+         [
+          "var",
+          "x"
+         ],
+         [
+          "const",
+          "variables"
+         ]
+        ],
+        [
+         "const",
+         "backlog"
+        ]
+       ],
+       [
+        "const",
+        1
+       ]
+      ],
+      [
+       "const",
+       0
+      ]
+     ],
+     "text": "decrement if positive"
+    }
+   ]
+  },
+  "skeleton": [
+   "record",
+   {
+    "class": [
+     "get",
+     [
+      "var",
+      "z"
+     ],
+     [
+      "const",
+      "class"
+     ]
+    ],
+    "reason": [
+     "get",
+     [
+      "var",
+      "z"
+     ],
+     [
+      "const",
+      "reason"
+     ]
+    ],
+    "state": [
+     "get",
+     [
+      "var",
+      "z"
+     ],
+     [
+      "const",
+      "state"
+     ]
+    ],
+    "variables": [
+     "if",
+     [
+      "eq",
+      [
+       "get",
+       [
+        "var",
+        "x"
+       ],
+       [
+        "const",
+        "event"
+       ]
+      ],
+      [
+       "const",
+       "tick"
+      ]
+     ],
+     [
+      "record",
+      {
+       "backlog": [
+        "shared",
+        "DBt"
+       ],
+       "delay": [
+        "shared",
+        "DAt"
+       ]
+      }
+     ],
+     [
+      "if",
+      [
+       "and",
+       [
+        "eq",
+        [
+         "get",
+         [
+          "var",
+          "x"
+         ],
+         [
+          "const",
+          "event"
+         ]
+        ],
+        [
+         "const",
+         "alarm"
+        ]
+       ],
+       [
+        "get",
+        [
+         "get",
+         [
+          "var",
+          "x"
+         ],
+         [
+          "const",
+          "context"
+         ]
+        ],
+        [
+         "const",
+         "siren"
+        ]
+       ]
+      ],
+      [
+       "record",
+       {
+        "backlog": [
+         "shared",
+         "DBr"
+        ],
+        "delay": [
+         "shared",
+         "DAr"
+        ]
+       }
+      ],
+      [
+       "record",
+       {
+        "backlog": [
+         "get",
+         [
+          "get",
+          [
+           "var",
+           "x"
+          ],
+          [
+           "const",
+           "variables"
+          ]
+         ],
+         [
+          "const",
+          "backlog"
+         ]
+        ],
+        "delay": [
+         "get",
+         [
+          "get",
+          [
+           "var",
+           "x"
+          ],
+          [
+           "const",
+           "variables"
+          ]
+         ],
+         [
+          "const",
+          "delay"
+         ]
+        ]
+       }
+      ]
+     ]
+    ]
+   }
+  ]
+ },
+ "encoder_axes": [
+  {
+   "from": "delay",
+   "image": [
+    0,
+    1
+   ],
+   "to": "delay"
+  },
+  {
+   "from": "backlog",
+   "image": [
+    0,
+    1,
+    2
+   ],
+   "to": "backlog"
+  }
+ ],
+ "fold_allowance": {
+  "reason": "16 decoders x 2^3 delay maps u = 128 conditioned slices.",
+  "value": 128
+ },
+ "id": "joint-dual-reduced-whole",
+ "machine_row_allowance": {
+  "reason": "The larger declared row count of the two endpoints at {\"A\": 2, \"B\": 2}: max(54, 36).",
+  "value": 54
+ },
+ "probe_packing": "whole-decoder",
+ "replay_allowance": {
+  "reason": "QA fixture: at most 16 selected designs.",
+  "value": 16
+ },
+ "replay_budget_work": {
+  "reason": "At the largest listed binding {\"A\": 2, \"B\": 2}: source endpoint 1+4D+(I+2)K = 1+4*54+2*9 = 235; target endpoint 1+4*36+2*6 = 157; loop-free rows D_source(1+encoder+largest decoder) = 54*(1+67+83) = 8154; verification total 8546; reporting meter D_source(L+3) = 54*(13+3) = 864; the larger is taken. The search also checks the product bound from measured cell work. The same bound covers every replay binding.",
+  "value": 8546
+ },
+ "replay_selection": "all-survivors",
+ "schema": "zal/shift-joint-search-request/1",
+ "values": {
+  "development": "development.json",
+  "held_out": "held-out.json",
+  "replay_held_out": "replay-held-out.json"
+ }
+}

@@ -505,5 +505,60 @@ class BlockingTests(unittest.TestCase):
             self.assertTrue(all(r['agrees'] for r in copies))
 
 
+REDUCED = JOINT / 'dual' / 'reduced'
+
+
+def whole_cells(result):
+    with open(Path(result['cells']['path']).parent / 'whole-cells.jsonl') as stream:
+        return [json.loads(line) for line in stream]
+
+
+class PackingTests(unittest.TestCase):
+    """DESIGN.md "How 96 probes cover #73": the packed route agrees with the whole-decoder route cell by cell."""
+
+    def test_packed_probes_recover_every_whole_decoder_cell_and_its_work(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            code, whole = search(REDUCED / 'whole.json', Path(scratch) / 'whole')
+            code, packed = search(REDUCED / 'packed.json', Path(scratch) / 'packed')
+            self.assertEqual(whole['status'], 'Found', whole.get('answer'))
+            self.assertEqual(packed['status'], 'Found', packed.get('answer'))
+            self.assertEqual(whole['judge_calls']['probe_cards'], 96)
+            self.assertEqual(packed['judge_calls']['probe_cards'], 24)
+            self.assertEqual(whole_cells(whole), whole_cells(packed))
+            self.assertEqual(whole['evaluation'], packed['evaluation'])
+            self.assertEqual([(r['design'], r['bindings']) for r in whole['replays']],
+                             [(r['design'], r['bindings']) for r in packed['replays']])
+            # The winner uses tick index 3 (decrement, decrement) and reset index 0 (parameter, parameter).
+            winners = {tuple(sorted(d['choices'].items())) for d in packed['designs']['selected']}
+            self.assertIn((('DAr', 'reset to parameter A'), ('DAt', 'decrement if positive'),
+                           ('DBr', 'reset to parameter B'), ('DBt', 'decrement if positive')), winners)
+
+    def test_packing_is_refused_when_a_hole_is_shared_by_two_branches_or_a_guard_reads_z(self):
+        def shared_hole(request):
+            variables = request['decoder']['skeleton'][1]['variables']
+            variables[3][2][1]['delay'] = ['shared', 'DAt']        # the reset branch reuses the tick hole
+            del request['decoder']['menus']['DAr']
+        def guard_reads_z(request):
+            variables = request['decoder']['skeleton'][1]['variables']
+            variables[1] = ['eq', ['get', ['var', 'z'], ['const', 'class']], ['const', 'Accept']]
+        for change, text in ((shared_hole, 'exclusively'), (guard_reads_z, 'read only x')):
+            with self.subTest(text=text), tempfile.TemporaryDirectory() as scratch:
+                root = Path(scratch) / 'r'
+                root.mkdir()
+                for path in REDUCED.iterdir():
+                    (root / path.name).write_bytes(path.read_bytes())
+                base = read_json(root / 'base.json')
+                for side in ('source', 'target'):
+                    base[side]['path'] = str((REDUCED / base[side]['path']).resolve())
+                (root / 'base.json').write_text(json.dumps(base))
+                request = read_json(root / 'packed.json')
+                request['base']['sha256'] = sha((root / 'base.json').read_bytes())
+                change(request)
+                (root / 'packed.json').write_text(json.dumps(request))
+                code, result = plan(root / 'packed.json')
+                self.assertEqual(code, 2, result)
+                self.assertIn(text, result['reason'])
+
+
 if __name__ == '__main__':
     unittest.main()
