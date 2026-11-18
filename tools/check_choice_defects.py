@@ -160,8 +160,8 @@ DEFECTS = (
     # Lowering gate (paper round-5 review): the source checks run before lowering
     {'id': 'lowering-skips-the-source-check', 'file': CHOICE, 'check': 'lowering-gate',
      'obligation': 'a source whose check fails is refused for lowering (choice-lowering-unchecked)',
-     'before': '    _require_checked(model)\n    tables = {}\n',
-     'after': '    tables = {}\n',
+     'before': '    _require_checked(model)\n    chosen = _site_policies(model, policy)\n',
+     'after': '    chosen = _site_policies(model, policy)\n',
      'test': T + 'LoweringGateTests.test_a_source_whose_check_fails_is_not_lowered'},
     # Per-site policy selection (paper round-7 controls)
     {'id': 'per-site-policy-choice-ignored', 'file': CHOICE, 'check': 'policy-per-site',
