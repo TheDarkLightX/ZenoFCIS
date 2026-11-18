@@ -220,9 +220,10 @@ injectivity check, which is open.
 
 Finite checked on the stated fixtures and sizes only: the H5 fixtures (free choice, Ross, scope, the "no" form) keep
 their fixture truths and parse back on every rung; every shipped ladder context still loads. The H5 lane's collision
-harness (`cnl_search.py`, a byte copy) on the P1 context found no failure: fragment H5 (the context's symbols and
-definitions, `=`, `≠`, `and`, `or`, `⇒`, `not`, `∀`, `∃`) at closed sizes 3 to 7 on the formal, precise, intuitive and
-plain rungs, 33,846 trees, with 4,502 more refused by rule 1 (4,324 `not-any`, 178 `if-any`); fragment H5X (H5 with
-`⇔` and `∃!`) at sizes 3 to 6, 16,995 trees (1,671 refused); fragment S at sizes 3 and 4 on all seven rungs, 333
-trees (6 refused). CPU 21, 2026-11-18, four runs (H5 also to size 6), 550 s in all. The exists1 normal form
+harness (`cnl_search.py`, a byte copy) on the P1 context found no failure with the polarity rule (`6688ecd0`, CPU 21,
+2026-11-18): fragment H5 (the context's symbols and definitions, `=`, `≠`, `and`, `or`, `⇒`, `not`, `∀`, `∃`) at
+closed sizes 3 to 7 on the formal, precise, intuitive and plain rungs, 33,846 trees, with 4,502 more refused by rule 1
+(4,318 `not-any`, 184 `if-any`); fragment H5X (H5 with `⇔` and `∃!`) at sizes 3 to 6, 14,654 trees (4,012 refused:
+2,951 `any-nonmonotone`, 1,052 `not-any`, 9 `if-any`); fragment S (with counts) at sizes 3 and 4 on all seven rungs,
+312 trees (27 refused: 22 `any-nonmonotone`, 5 `not-any`). Three runs, 478 s in all. The exists1 normal form
 stops at `MAX_NODES` as `UNKNOWN` (see [LIMITS.md](LIMITS.md)).
