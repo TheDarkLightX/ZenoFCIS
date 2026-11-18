@@ -77,13 +77,16 @@ is a required declaration and a profile 1 outcome cannot trap.
 
 Three limits apply:
 
-- Two rules that give the same decision still refute determinacy: rule order
-  gives no precedence, and a ZAL outcome names its rule. `distinct_outcomes`
-  of 1 shows that case.
+- ZAL's overlap rule is stricter than the Djinnlang obligation. Djinnlang
+  asks for at most one output, so two rules with the same output would pass.
+  ZAL refuses any overlap, even when both rules give the same decision,
+  because rule order gives no precedence and a ZAL outcome names its rule.
+  `distinct_outcomes` of 1 shows that case.
 - `unknown` is not produced. Profiles 1 to 3 refuse a domain over their caps
   at admission, before an obligation is computed.
 - ZAL has no construct that declares an input free to have several
-  decisions, so no statement is exempt.
+  decisions, so no statement is exempt. Such a construct, Djinnlang's
+  "principled relaxation of unambiguity", is an open question for the owner.
 
 ## Safety properties
 
