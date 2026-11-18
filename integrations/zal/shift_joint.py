@@ -27,11 +27,13 @@ disagreement is a named block; a blocked packet publishes no fold.
 
 Nothing here decides an obligation. Every verdict, count, witness and work figure is the judge's.
 """
+import argparse
 from copy import deepcopy
 from functools import lru_cache
 import itertools
 import json
 from pathlib import Path
+import sys
 import time
 
 import behavior2 as B
@@ -143,16 +145,20 @@ def one_axis(passes, decoders, keys_, image):
 
 
 def two_axes(passes, decoders, keys_a, keys_b, image_a, image_b):
-    """[(g, u, [B_b for b in keys_b])] over every decoder g and whole first-axis map u (DESIGN.md, "Two axes"):
+    """Yield nonempty (g, u, [B_b for b in keys_b]) slices (DESIGN.md, "Two axes"):
     B_b = the images r such that cell (a, b) passes on (g, (u[a], r)) for every key a. The same u[a] serves a row and
     the same r serves a column, so the good second-axis maps for (g, u) are exactly the product of the B_b."""
-    out = []
     for g in decoders:
         for u in itertools.product(image_a, repeat=len(keys_a)):
-            columns = [[r for r in image_b if all(passes[(g, (a, b), (u[i], r))] for i, a in enumerate(keys_a))]
-                       for b in keys_b]
-            out.append((g, u, columns))
-    return out
+            columns = []
+            for b in keys_b:
+                choices = [r for r in image_b
+                           if all(passes[(g, (a, b), (u[i], r))] for i, a in enumerate(keys_a))]
+                if not choices:
+                    break
+                columns.append(choices)
+            else:
+                yield g, u, columns
 
 
 def union_count(boxes):
@@ -864,50 +870,40 @@ def search_path(path, *, out, _judge=None):
                 minima = [min(c) for c in costs]
                 ties = [[v for v, c in zip(columns[i], costs[i]) if c == minima[i]] for i in range(len(columns))]
                 points.append(((size_of[g], s_cost + sum(minima)), (g, u, ties)))
-            kept = sorted({p for p, _ in points if not dominated(p, [q for q, _ in points])})
+            unique_points = {p for p, _ in points}
+            kept = sorted(p for p in unique_points if not dominated(p, unique_points))
             listing = admitted['replay_allowance']
-
-            def listed(slice_list):
-                out_list = []
-                for g, u, columns in slice_list:
-                    for tables in designs_of(g, u, columns):
-                        if len(out_list) >= listing:
-                            return None
-                        out_list.append(design_entry(admitted, by_id[g], tables, size_of[g]))
-                return out_list
-            evaluation['smallest'] = {'size': least, 'count': sum(product_size(c) for _, _, c in smallest_slices),
-                                      'designs': listed(smallest_slices)}
-            evaluation['pareto'] = [{'size': p[0], 'work': p[1],
-                                     'count': sum(product_size(t) for q, (_, _, t) in points if q == p),
-                                     'designs': listed([s for q, s in points if q == p])} for p in kept]
             if request['replay_selection'] == 'all-survivors':
                 pool = [(g, u, columns) for g, u, columns, n in live]
             else:
-                pool = smallest_slices + [s for q, s in points if q in kept]
-            seen = set()
-            total = 0
-            for g, u, columns in pool:
-                for tables in designs_of(g, u, columns):
-                    key = canonical([g, tables])
-                    if key in seen:
-                        continue
-                    seen.add(key)
-                    total += 1
-                    if len(selected) < admitted['replay_allowance']:
-                        selected.append((by_id[g], tables))
-            if total > admitted['replay_allowance']:
+                # A slice is unique by (decoder, fixed first-axis map). Any Pareto ties in a smallest slice
+                # already belong to its full product, so the replay pool is a disjoint union of products.
+                pool = smallest_slices + [s for q, s in points if q in kept and q[0] != least]
+            total = sum(product_size(columns) for _, _, columns in pool)
+            if total > listing:
                 blocked.append('replay-allowance-below-selected-designs: ' + str(total) + ' selected, allowance ' +
-                               str(admitted['replay_allowance']))
-                selected = []
+                               str(listing))
             else:
-                rest = []
-                for g, u, columns, n in live:
-                    for tables in designs_of(g, u, columns):
-                        if canonical([g, tables]) not in seen:
-                            if len(rest) >= listing:
-                                break
-                            rest.append(design_entry(admitted, by_id[g], tables, size_of[g]))
-                not_replayed = rest
+                def listed(slice_list):
+                    return [design_entry(admitted, by_id[g], tables, size_of[g])
+                            for g, u, columns in slice_list for tables in designs_of(g, u, columns)]
+
+                evaluation['smallest'] = {'size': least,
+                                          'count': sum(product_size(c) for _, _, c in smallest_slices),
+                                          'designs': listed(smallest_slices)}
+                pareto = []
+                for p in kept:
+                    ties = [s for q, s in points if q == p]
+                    pareto.append({'size': p[0], 'work': p[1],
+                                   'count': sum(product_size(c) for _, _, c in ties), 'designs': listed(ties)})
+                evaluation['pareto'] = pareto
+                selected = [(by_id[g], tables) for g, u, columns in pool for tables in designs_of(g, u, columns)]
+                if total < syntactic:
+                    seen = {canonical([g['id'], tables]) for g, tables in selected}
+                    unselected = (design_entry(admitted, by_id[g], tables, size_of[g])
+                                  for g, u, columns, _ in live for tables in designs_of(g, u, columns)
+                                  if canonical([g, tables]) not in seen)
+                    not_replayed = list(itertools.islice(unselected, listing))
 
     agreeing = []
     if not blocked and selected:
@@ -951,7 +947,10 @@ def search_path(path, *, out, _judge=None):
             if agrees and at_r:
                 agreeing.append(entry)
             elif agrees:
-                notices.append('replay refuted at a replay-only binding: design' + str(number) + ' (' + g['id'] + ')')
+                for binding, row in judged.items():
+                    if not row['judged_in_search'] and row['verdict'] != 'Found':
+                        notices.append(f"replay-only binding {binding}: {row['verdict']} "
+                                       f"for design{number} ({g['id']})")
         if not all(r['agrees_at_J'] for r in replays):
             blocked.append('replay-disagrees')
 
@@ -1079,3 +1078,22 @@ def plan_path(path):
                             'reason': 'the search measures every product bound from the judge\'s per-cell work and '
                                       'blocks a budget that could bind'}},
     }
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description='Search encoder lookup tables and decoder menus together.')
+    shift_family.add_search_parser(parser.add_subparsers(dest='command', required=True),
+                                   help='Joint search over a declared target, encoder axes and decoder menus',
+                                   schema=REQUEST)
+    options = parser.parse_args(argv)
+    try:
+        result, code = shift_family.search_command(options, plan_path=plan_path, search_path=search_path)
+        print(json.dumps(result))
+        return code
+    except (ValueError, OSError, KeyError, TypeError) as error:
+        print(json.dumps({'status': 'refused', 'reason': str(error), 'authority': 'none'}), file=sys.stderr)
+        return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main())

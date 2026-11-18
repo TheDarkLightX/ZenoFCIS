@@ -98,8 +98,13 @@ def planted(env, logs):
     logs.mkdir(parents=True, exist_ok=True)
     before = {name: hashlib.sha256((ZAL / name).read_bytes()).hexdigest() for name in OWNED}
     with tempfile.TemporaryDirectory(prefix="zal-effects-defects-") as directory:
-        work = Path(directory) / "zal"
+        root = Path(directory)
+        work = root / "integrations" / "zal"
         shutil.copytree(ZAL, work, ignore=shutil.ignore_patterns("__pycache__", "node_modules"))
+        tools = root / "tools"
+        (tools / "trace_game").mkdir(parents=True)
+        shutil.copyfile(ROOT / "tools/trace_game/resource_policy.py", tools / "trace_game/resource_policy.py")
+        shutil.copyfile(ROOT / "tools/guide_help.py", tools / "guide_help.py")
         for label, test, name, edits in CONTROLS:
             original = (work / name).read_text()
             mutated = original

@@ -240,12 +240,26 @@ def parser():
     check.add_argument('--witness-seed', type=int)
     check.add_argument('--witnesses', type=int)
     check.add_argument('--cases', type=Path, help='Case split (zal/shift-case-split/1) for witness-mode cases')
-    search = sub.add_parser('search', help='Per-case decoder search over declared piece grammars; the judge decides')
-    search.add_argument('request', type=Path, help='zal/shift-search-request/2 or zal/shift-joint-search-request/1')
+    add_search_parser(sub, help='Per-case decoder search over a fixed encoder and declared piece grammars',
+                      schema='zal/shift-search-request/2')
+    return command
+
+
+def add_search_parser(sub, *, help, schema):
+    search = sub.add_parser('search', help=help)
+    search.add_argument('request', type=Path, help=schema)
     search.add_argument('--out', type=Path, help='New output directory (required unless --plan)')
     search.add_argument('--plan', action='store_true',
                         help='Admit the request, enumerate the grammars and derive the case split; judge nothing')
-    return command
+
+
+def search_command(options, *, plan_path, search_path):
+    if options.plan:
+        need(options.out is None, 'search --plan judges nothing and writes nothing; give no --out')
+        return plan_path(options.request), 0
+    need(options.out is not None, 'search needs --out (or --plan)')
+    result = search_path(options.request, out=options.out)
+    return result, EXIT[result['status']]
 
 
 def main(argv=None):
@@ -265,14 +279,8 @@ def main(argv=None):
             code = 0
         elif options.command == 'search':
             import shift_search
-            if options.plan:
-                need(options.out is None, 'search --plan judges nothing and writes nothing; give no --out')
-                result = shift_search.plan_path(options.request)
-                code = 0
-            else:
-                need(options.out is not None, 'search needs --out (or --plan)')
-                result = shift_search.search_path(options.request, out=options.out)
-                code = EXIT[result['status']]
+            result, code = search_command(options, plan_path=shift_search.plan_path,
+                                          search_path=shift_search.search_path)
         else:
             need((options.card is None) != (options.candidates is None), 'give one family card or --candidates')
             result = (check_path if options.card else candidates)(options.card or options.candidates,
