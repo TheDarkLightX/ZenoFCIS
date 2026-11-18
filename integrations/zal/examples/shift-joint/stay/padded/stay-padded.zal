@@ -1,0 +1,15 @@
+zal 2;
+# The stay-put machine with a padded table key: p is declared in 0..2, but the invariant admits no state with p = 2,
+# so the key p = 2 has no admissible input at any binding.
+param C in 1..;
+finite state machine stay_padded;
+states s;
+events stay;
+context none;
+var p in 0..=2 initially 0;
+var c in 0..=C initially 0;
+initial s;
+step atomic; frame control_and_variables;
+default reject closed unchanged;
+rule keep: s + stay [true] -> accept s;
+invariant p_is_a_bit: p <= 1;

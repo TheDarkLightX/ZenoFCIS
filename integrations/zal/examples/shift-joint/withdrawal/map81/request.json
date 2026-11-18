@@ -1,0 +1,280 @@
+{
+ "base": {
+  "path": "base.json",
+  "sha256": "c9e5f25f68f30a372cacef2f245645ab41f34a09d1a94ddd68e37c68e2a15d07"
+ },
+ "budget_work": {
+  "reason": "At the largest listed binding {\"C\": 3}: source endpoint 1+4D+(I+2)K = 1+4*2880+6*240 = 12961; target endpoint 1+4*2160+6*180 = 9721; loop-free rows D_source(1+encoder+largest decoder) = 2880*(1+63+58) = 351360; verification total 374042; reporting meter D_source(L+3) = 2880*(5+3) = 23040; the larger is taken. The search also checks the product bound from measured cell work.",
+  "value": 374042
+ },
+ "card_allowance": {
+  "reason": "1 decoder(s) x 3 uniform images = 3 probe cards.",
+  "value": 3
+ },
+ "cost_binding": {
+  "C": 3
+ },
+ "decoder": {
+  "interface": "g: D x Y' -> Y",
+  "menus": {
+   "pause": [
+    {
+     "expression": [
+      "if",
+      [
+       "eq",
+       [
+        "var",
+        "q"
+       ],
+       [
+        "var",
+        "represented"
+       ]
+      ],
+      [
+       "var",
+       "p"
+      ],
+      [
+       "if",
+       [
+        "eq",
+        [
+         "var",
+         "q"
+        ],
+        [
+         "const",
+         2
+        ]
+       ],
+       [
+        "param",
+        "C"
+       ],
+       [
+        "sub",
+        [
+         "var",
+         "p"
+        ],
+        [
+         "const",
+         1
+        ]
+       ]
+      ]
+     ],
+     "text": "original #64 pause decoding"
+    }
+   ]
+  },
+  "skeleton": [
+   "let",
+   "p",
+   [
+    "get",
+    [
+     "get",
+     [
+      "var",
+      "x"
+     ],
+     [
+      "const",
+      "variables"
+     ]
+    ],
+    [
+     "const",
+     "pause"
+    ]
+   ],
+   [
+    "let",
+    "represented",
+    [
+     "if",
+     [
+      "gt",
+      [
+       "var",
+       "p"
+      ],
+      [
+       "const",
+       1
+      ]
+     ],
+     [
+      "const",
+      2
+     ],
+     [
+      "var",
+      "p"
+     ]
+    ],
+    [
+     "let",
+     "q",
+     [
+      "get",
+      [
+       "get",
+       [
+        "var",
+        "z"
+       ],
+       [
+        "const",
+        "variables"
+       ]
+      ],
+      [
+       "const",
+       "pause"
+      ]
+     ],
+     [
+      "record",
+      {
+       "class": [
+        "get",
+        [
+         "var",
+         "z"
+        ],
+        [
+         "const",
+         "class"
+        ]
+       ],
+       "reason": [
+        "get",
+        [
+         "var",
+         "z"
+        ],
+        [
+         "const",
+         "reason"
+        ]
+       ],
+       "state": [
+        "get",
+        [
+         "var",
+         "z"
+        ],
+        [
+         "const",
+         "state"
+        ]
+       ],
+       "variables": [
+        "record",
+        {
+         "balance": [
+          "get",
+          [
+           "get",
+           [
+            "var",
+            "z"
+           ],
+           [
+            "const",
+            "variables"
+           ]
+          ],
+          [
+           "const",
+           "balance"
+          ]
+         ],
+         "must_serve": [
+          "get",
+          [
+           "get",
+           [
+            "var",
+            "z"
+           ],
+           [
+            "const",
+            "variables"
+           ]
+          ],
+          [
+           "const",
+           "must_serve"
+          ]
+         ],
+         "pause": [
+          "shared",
+          "pause"
+         ],
+         "reserved": [
+          "get",
+          [
+           "get",
+           [
+            "var",
+            "z"
+           ],
+           [
+            "const",
+            "variables"
+           ]
+          ],
+          [
+           "const",
+           "reserved"
+          ]
+         ]
+        }
+       ]
+      }
+     ]
+    ]
+   ]
+  ]
+ },
+ "encoder_axes": [
+  {
+   "from": "pause",
+   "image": [
+    0,
+    1,
+    2
+   ],
+   "to": "pause"
+  }
+ ],
+ "fold_allowance": {
+  "reason": "One conditioned slice per decoder with one axis: 1.",
+  "value": 1
+ },
+ "id": "joint-withdrawal-map81",
+ "machine_row_allowance": {
+  "reason": "The larger declared row count of the two endpoints at {\"C\": 3}: max(2880, 2160).",
+  "value": 2880
+ },
+ "replay_allowance": {
+  "reason": "DESIGN.md predicts exactly one family design; a second is a prediction miss and the allowance blocks it by name.",
+  "value": 1
+ },
+ "replay_budget_work": {
+  "reason": "At the largest listed binding {\"C\": 3}: source endpoint 1+4D+(I+2)K = 1+4*2880+6*240 = 12961; target endpoint 1+4*2160+6*180 = 9721; loop-free rows D_source(1+encoder+largest decoder) = 2880*(1+63+58) = 351360; verification total 374042; reporting meter D_source(L+3) = 2880*(5+3) = 23040; the larger is taken. The search also checks the product bound from measured cell work. The same bound covers every replay binding.",
+  "value": 374042
+ },
+ "replay_selection": "all-survivors",
+ "schema": "zal/shift-joint-search-request/1",
+ "values": {
+  "development": "development.json",
+  "held_out": "held-out.json",
+  "replay_held_out": "replay-held-out.json"
+ }
+}

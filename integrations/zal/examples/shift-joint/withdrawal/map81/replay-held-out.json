@@ -1,0 +1,10 @@
+{
+ "id": "joint-map81-replay-held-out",
+ "reason": "Replays cover every judged binding; R is empty.",
+ "schema": "zal/shift-family-values/1",
+ "values": [
+  {
+   "C": 3
+  }
+ ]
+}

@@ -1,0 +1,13 @@
+{
+ "id": "joint-stay-replay-held-out",
+ "reason": "QA fixture: the held-out binding plus C = 3, never judged in the search.",
+ "schema": "zal/shift-family-values/1",
+ "values": [
+  {
+   "C": 2
+  },
+  {
+   "C": 3
+  }
+ ]
+}

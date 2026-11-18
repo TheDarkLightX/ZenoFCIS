@@ -1,0 +1,22 @@
+{
+ "id": "joint-wide-replay-held-out",
+ "reason": "Replays cover every judged binding; R is empty.",
+ "schema": "zal/shift-family-values/1",
+ "values": [
+  {
+   "C": 4
+  },
+  {
+   "C": 5
+  },
+  {
+   "C": 6
+  },
+  {
+   "C": 8
+  },
+  {
+   "C": 21
+  }
+ ]
+}

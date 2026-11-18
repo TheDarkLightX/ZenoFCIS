@@ -1,0 +1,19 @@
+zal 2;
+# A tiny two-counter machine for the two-axis join: poke opens only when a == 0 and b <= 1, and drop decrements each
+# positive counter. Two parameters, so bindings with equal A and different B are distinct.
+param A in 1..;
+param B in 1..;
+finite state machine grid;
+states s;
+events poke, drop;
+context none;
+var a in 0..=A initially 0;
+var b in 0..=B initially 0;
+initial s;
+step atomic; frame control_and_variables;
+default reject busy unchanged;
+rule poke_open: s + poke [a == 0 & b <= 1] -> accept s;
+rule drop_both: s + drop [a > 0 & b > 0] -> accept s, a -= 1, b -= 1;
+rule drop_a: s + drop [a > 0 & b == 0] -> accept s, a -= 1;
+rule drop_b: s + drop [a == 0 & b > 0] -> accept s, b -= 1;
+rule drop_none: s + drop [a == 0 & b == 0] -> accept s;

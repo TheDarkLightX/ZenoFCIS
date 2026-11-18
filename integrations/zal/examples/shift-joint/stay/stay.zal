@@ -1,0 +1,14 @@
+zal 2;
+# Shared-decoder contradiction (#72's control): a stay-put machine. The bit p never changes, and c is a framed,
+# copied variable whose range grows with C.
+param C in 1..;
+finite state machine stay_put;
+states s;
+events stay;
+context none;
+var p in 0..=1 initially 0;
+var c in 0..=C initially 0;
+initial s;
+step atomic; frame control_and_variables;
+default reject closed unchanged;
+rule keep: s + stay [true] -> accept s;

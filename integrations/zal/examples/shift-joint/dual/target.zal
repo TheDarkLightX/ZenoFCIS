@@ -1,0 +1,17 @@
+zal 2;
+finite state machine dual_regulator;
+states ready;
+events alarm, request, tick;
+context siren;
+var backlog in 0..=2 initially 0;
+var delay in 0..=1 initially 0;
+initial ready;
+step atomic; frame control_and_variables;
+default reject not_ready unchanged;
+rule alarm_off: ready + alarm [(!siren)] -> accept ready;
+rule alarm_on: ready + alarm [siren] -> accept ready, backlog = 2, delay = 1;
+rule request_open: ready + request [(backlog <= 1 & delay == 0)] -> accept ready;
+rule tick_backlog: ready + tick [(delay == 0 & backlog > 0)] -> accept ready, backlog -= 1;
+rule tick_both: ready + tick [(backlog > 0 & delay > 0)] -> accept ready, backlog -= 1, delay -= 1;
+rule tick_delay: ready + tick [(backlog == 0 & delay > 0)] -> accept ready, delay -= 1;
+rule tick_quiet: ready + tick [(backlog == 0 & delay == 0)] -> accept ready;

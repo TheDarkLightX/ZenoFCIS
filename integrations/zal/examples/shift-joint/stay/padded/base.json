@@ -1,0 +1,131 @@
+{
+ "encoder": {
+  "expression": [
+   "record",
+   {
+    "context": [
+     "get",
+     [
+      "var",
+      "x"
+     ],
+     [
+      "const",
+      "context"
+     ]
+    ],
+    "event": [
+     "get",
+     [
+      "var",
+      "x"
+     ],
+     [
+      "const",
+      "event"
+     ]
+    ],
+    "state": [
+     "get",
+     [
+      "var",
+      "x"
+     ],
+     [
+      "const",
+      "state"
+     ]
+    ],
+    "variables": [
+     "record",
+     {
+      "c": [
+       "get",
+       [
+        "get",
+        [
+         "var",
+         "x"
+        ],
+        [
+         "const",
+         "variables"
+        ]
+       ],
+       [
+        "const",
+        "c"
+       ]
+      ],
+      "p": [
+       "get",
+       [
+        "get",
+        [
+         "var",
+         "x"
+        ],
+        [
+         "const",
+         "variables"
+        ]
+       ],
+       [
+        "const",
+        "p"
+       ]
+      ]
+     }
+    ]
+   }
+  ],
+  "schema": "zal/finite-expression/1"
+ },
+ "id": "joint-stay-padded-base",
+ "required": [
+  "nonvacuity"
+ ],
+ "schema": "zal/shift-family-card/1",
+ "semantic_bound": {
+  "reason": "Loop-free expression trees: the larger of the encoder with its 3-key lookup tree (44 nodes) and the largest decoder (24 nodes).",
+  "steps": 44
+ },
+ "source": {
+  "accepting_output": {
+   "program": {
+    "expression": [
+     "const",
+     true
+    ],
+    "schema": "zal/finite-expression/1"
+   },
+   "semantic_bound": {
+    "reason": "One Boolean constant admits every defined decision, including rejection: one source answer per input.",
+    "steps": 1
+   }
+  },
+  "kind": "zal-template",
+  "path": "stay-padded.zal",
+  "sha256": "6445678294bd2046e5aa3a1f651f0d1884af74a9b4d98dd42dc3e4192f9c6080"
+ },
+ "strength": "exact",
+ "target": {
+  "accepting_output": {
+   "program": {
+    "expression": [
+     "const",
+     true
+    ],
+    "schema": "zal/finite-expression/1"
+   },
+   "semantic_bound": {
+    "reason": "One Boolean constant admits every defined decision, including rejection: one source answer per input.",
+    "steps": 1
+   }
+  },
+  "form": "finite-state-machine",
+  "kind": "zal-model",
+  "path": "target-padded.zal",
+  "sha256": "cb8e0e423ba94f2d16413a5296dcef66d5360bf918f9cd8bb6f7a6270a251952"
+ }
+}

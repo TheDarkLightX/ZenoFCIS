@@ -1,0 +1,11 @@
+{
+ "id": "joint-grid-held-out",
+ "reason": "QA fixture: A = 1, B = 2, the target binding; equal A, different B.",
+ "schema": "zal/shift-family-values/1",
+ "values": [
+  {
+   "A": 1,
+   "B": 2
+  }
+ ]
+}

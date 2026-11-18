@@ -1,0 +1,10 @@
+{
+ "id": "joint-stay-held-out",
+ "reason": "QA fixture: the target binding, larger than development.",
+ "schema": "zal/shift-family-values/1",
+ "values": [
+  {
+   "C": 2
+  }
+ ]
+}

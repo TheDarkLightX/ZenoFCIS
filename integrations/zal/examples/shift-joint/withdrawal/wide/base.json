@@ -1,0 +1,199 @@
+{
+ "encoder": {
+  "expression": [
+   "record",
+   {
+    "context": [
+     "get",
+     [
+      "var",
+      "x"
+     ],
+     [
+      "const",
+      "context"
+     ]
+    ],
+    "event": [
+     "get",
+     [
+      "var",
+      "x"
+     ],
+     [
+      "const",
+      "event"
+     ]
+    ],
+    "state": [
+     "get",
+     [
+      "var",
+      "x"
+     ],
+     [
+      "const",
+      "state"
+     ]
+    ],
+    "variables": [
+     "record",
+     {
+      "balance": [
+       "get",
+       [
+        "get",
+        [
+         "var",
+         "x"
+        ],
+        [
+         "const",
+         "variables"
+        ]
+       ],
+       [
+        "const",
+        "balance"
+       ]
+      ],
+      "must_serve": [
+       "get",
+       [
+        "get",
+        [
+         "var",
+         "x"
+        ],
+        [
+         "const",
+         "variables"
+        ]
+       ],
+       [
+        "const",
+        "must_serve"
+       ]
+      ],
+      "pause": [
+       "if",
+       [
+        "gt",
+        [
+         "get",
+         [
+          "get",
+          [
+           "var",
+           "x"
+          ],
+          [
+           "const",
+           "variables"
+          ]
+         ],
+         [
+          "const",
+          "pause"
+         ]
+        ],
+        [
+         "const",
+         1
+        ]
+       ],
+       [
+        "const",
+        2
+       ],
+       [
+        "get",
+        [
+         "get",
+         [
+          "var",
+          "x"
+         ],
+         [
+          "const",
+          "variables"
+         ]
+        ],
+        [
+         "const",
+         "pause"
+        ]
+       ]
+      ],
+      "reserved": [
+       "get",
+       [
+        "get",
+        [
+         "var",
+         "x"
+        ],
+        [
+         "const",
+         "variables"
+        ]
+       ],
+       [
+        "const",
+        "reserved"
+       ]
+      ]
+     }
+    ]
+   }
+  ],
+  "schema": "zal/finite-expression/1"
+ },
+ "id": "joint-withdrawal-wide-base",
+ "required": [
+  "nonvacuity"
+ ],
+ "schema": "zal/shift-family-card/1",
+ "semantic_bound": {
+  "reason": "Loop-free expression trees: the larger of the encoder with its 22-key pause lookup tree (225 nodes) and the largest decoder of the menu (58 nodes).",
+  "steps": 225
+ },
+ "source": {
+  "accepting_output": {
+   "program": {
+    "expression": [
+     "const",
+     true
+    ],
+    "schema": "zal/finite-expression/1"
+   },
+   "semantic_bound": {
+    "reason": "One Boolean constant admits every defined decision, including rejection.",
+    "steps": 1
+   }
+  },
+  "kind": "zal-template",
+  "path": "../../../templates/withdrawal-pause.zal",
+  "sha256": "f222115a0e68c4611e90cfe57b277392d97aa1b9ed24c94a73c5b121610a7892"
+ },
+ "strength": "exact",
+ "target": {
+  "accepting_output": {
+   "program": {
+    "expression": [
+     "const",
+     true
+    ],
+    "schema": "zal/finite-expression/1"
+   },
+   "semantic_bound": {
+    "reason": "One constant term admits every defined decision for identity plumbing, including rejection. This does not filter traps or assert safety.",
+    "steps": 1
+   }
+  },
+  "form": "finite-state-machine",
+  "kind": "zal-model",
+  "path": "../../../shift-families/withdrawal/pause-class-target.zal",
+  "sha256": "bf50d706ec43afbb037c27a2ab1c0c43d108dd5054fd7cbb4cd49be77db5f947"
+ }
+}

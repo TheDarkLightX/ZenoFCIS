@@ -1,0 +1,11 @@
+{
+ "id": "joint-grid-replay-held-out",
+ "reason": "QA fixture: the held-out binding only.",
+ "schema": "zal/shift-family-values/1",
+ "values": [
+  {
+   "A": 1,
+   "B": 2
+  }
+ ]
+}

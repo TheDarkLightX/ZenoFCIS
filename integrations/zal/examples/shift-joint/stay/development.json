@@ -1,0 +1,10 @@
+{
+ "id": "joint-stay-development",
+ "reason": "QA fixture: the lower endpoint.",
+ "schema": "zal/shift-family-values/1",
+ "values": [
+  {
+   "C": 1
+  }
+ ]
+}

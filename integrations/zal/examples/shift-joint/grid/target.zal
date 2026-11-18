@@ -1,0 +1,15 @@
+zal 2;
+finite state machine grid;
+states s;
+events drop, poke;
+context none;
+var a in 0..=1 initially 0;
+var b in 0..=2 initially 0;
+initial s;
+step atomic; frame control_and_variables;
+default reject busy unchanged;
+rule drop_a: s + drop [(b == 0 & a > 0)] -> accept s, a -= 1;
+rule drop_b: s + drop [(a == 0 & b > 0)] -> accept s, b -= 1;
+rule drop_both: s + drop [(a > 0 & b > 0)] -> accept s, a -= 1, b -= 1;
+rule drop_none: s + drop [(a == 0 & b == 0)] -> accept s;
+rule poke_open: s + poke [(b <= 1 & a == 0)] -> accept s;

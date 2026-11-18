@@ -1,0 +1,20 @@
+zal 2;
+# Independent two-counter regulator for testing coupled shift synthesis.
+param A in 1..;
+param B in 2..;
+finite state machine dual_regulator;
+states ready;
+events request, tick, alarm;
+context siren;
+var delay in 0..=A initially 0;
+var backlog in 0..=B initially 0;
+initial ready;
+step atomic; frame control_and_variables;
+default reject not_ready unchanged;
+rule request_open: ready + request [delay == 0 & backlog <= 1] -> accept ready;
+rule tick_both: ready + tick [delay > 0 & backlog > 0] -> accept ready, delay -= 1, backlog -= 1;
+rule tick_delay: ready + tick [delay > 0 & backlog == 0] -> accept ready, delay -= 1;
+rule tick_backlog: ready + tick [delay == 0 & backlog > 0] -> accept ready, backlog -= 1;
+rule tick_quiet: ready + tick [delay == 0 & backlog == 0] -> accept ready;
+rule alarm_on: ready + alarm [siren] -> accept ready, delay = A, backlog = B;
+rule alarm_off: ready + alarm [!siren] -> accept ready;

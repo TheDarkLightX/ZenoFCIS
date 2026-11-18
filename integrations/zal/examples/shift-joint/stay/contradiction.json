@@ -1,0 +1,137 @@
+{
+ "base": {
+  "path": "base.json",
+  "sha256": "d85906f9594998470ed77536ffdcbe885c3123798d784344852ea02a0b2738e6"
+ },
+ "budget_work": {
+  "reason": "At the largest listed binding {\"C\": 3}: source endpoint 1+4D+(I+2)K = 1+4*8+2*8 = 49; target endpoint 1+4*6+2*6 = 37; loop-free rows D_source(1+encoder+largest decoder) = 8*(1+44+48) = 744; verification total 830; reporting meter D_source(L+3) = 8*(5+3) = 64; the larger is taken. The search also checks the product bound from measured cell work.",
+  "value": 830
+ },
+ "card_allowance": {
+  "reason": "2 decoders x 2 uniform images = 4 probe cards.",
+  "value": 4
+ },
+ "cost_binding": {
+  "C": 2
+ },
+ "decoder": {
+  "interface": "g: D x Y' -> Y",
+  "menus": {
+   "d": [
+    {
+     "expression": [
+      "const",
+      0
+     ],
+     "text": "zero"
+    },
+    {
+     "expression": [
+      "const",
+      1
+     ],
+     "text": "one"
+    }
+   ]
+  },
+  "skeleton": [
+   "record",
+   {
+    "class": [
+     "get",
+     [
+      "var",
+      "z"
+     ],
+     [
+      "const",
+      "class"
+     ]
+    ],
+    "reason": [
+     "get",
+     [
+      "var",
+      "z"
+     ],
+     [
+      "const",
+      "reason"
+     ]
+    ],
+    "state": [
+     "get",
+     [
+      "var",
+      "z"
+     ],
+     [
+      "const",
+      "state"
+     ]
+    ],
+    "variables": [
+     "record",
+     {
+      "c": [
+       "get",
+       [
+        "get",
+        [
+         "var",
+         "x"
+        ],
+        [
+         "const",
+         "variables"
+        ]
+       ],
+       [
+        "const",
+        "c"
+       ]
+      ],
+      "p": [
+       "shared",
+       "d"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "encoder_axes": [
+  {
+   "from": "p",
+   "image": [
+    0,
+    1
+   ],
+   "to": "p"
+  }
+ ],
+ "fold_allowance": {
+  "reason": "One conditioned slice per decoder with one axis: 2.",
+  "value": 2
+ },
+ "id": "joint-stay-contradiction",
+ "machine_row_allowance": {
+  "reason": "The larger declared row count of the two endpoints at {\"C\": 3}: max(8, 6).",
+  "value": 8
+ },
+ "replay_allowance": {
+  "reason": "Every design of the flat space at most: 2^2 tables x 2 decoders.",
+  "value": 8
+ },
+ "replay_budget_work": {
+  "reason": "At the largest listed binding {\"C\": 3}: source endpoint 1+4D+(I+2)K = 1+4*8+2*8 = 49; target endpoint 1+4*6+2*6 = 37; loop-free rows D_source(1+encoder+largest decoder) = 8*(1+44+48) = 744; verification total 830; reporting meter D_source(L+3) = 8*(5+3) = 64; the larger is taken. The search also checks the product bound from measured cell work. The same bound covers every replay binding.",
+  "value": 830
+ },
+ "replay_selection": "all-survivors",
+ "schema": "zal/shift-joint-search-request/1",
+ "values": {
+  "development": "development.json",
+  "held_out": "held-out.json",
+  "replay_held_out": "replay-held-out.json"
+ }
+}

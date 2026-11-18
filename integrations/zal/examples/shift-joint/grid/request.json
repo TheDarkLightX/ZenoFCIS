@@ -1,0 +1,324 @@
+{
+ "base": {
+  "path": "base.json",
+  "sha256": "a56fe008441bd55b0ae5fb29493fe516614f2b5390433d220e821114dae1cc26"
+ },
+ "budget_work": {
+  "reason": "At the largest listed binding {\"A\": 1, \"B\": 2}: source endpoint 1+4D+(I+2)K = 1+4*12+2*6 = 61; target endpoint 1+4*12+2*6 = 61; loop-free rows D_source(1+encoder+largest decoder) = 12*(1+58+60) = 1428; verification total 1550; reporting meter D_source(L+3) = 12*(13+3) = 192; the larger is taken. The search also checks the product bound from measured cell work.",
+  "value": 1550
+ },
+ "card_allowance": {
+  "reason": "2 decoders x 2 x 3 uniform image pairs = 12 probe cards.",
+  "value": 12
+ },
+ "cost_binding": {
+  "A": 1,
+  "B": 2
+ },
+ "decoder": {
+  "interface": "g: D x Y' -> Y",
+  "menus": {
+   "DA": [
+    {
+     "expression": [
+      "if",
+      [
+       "gt",
+       [
+        "get",
+        [
+         "get",
+         [
+          "var",
+          "x"
+         ],
+         [
+          "const",
+          "variables"
+         ]
+        ],
+        [
+         "const",
+         "a"
+        ]
+       ],
+       [
+        "const",
+        0
+       ]
+      ],
+      [
+       "sub",
+       [
+        "get",
+        [
+         "get",
+         [
+          "var",
+          "x"
+         ],
+         [
+          "const",
+          "variables"
+         ]
+        ],
+        [
+         "const",
+         "a"
+        ]
+       ],
+       [
+        "const",
+        1
+       ]
+      ],
+      [
+       "const",
+       0
+      ]
+     ],
+     "text": "decrement source a if positive"
+    }
+   ],
+   "DB": [
+    {
+     "expression": [
+      "get",
+      [
+       "get",
+       [
+        "var",
+        "z"
+       ],
+       [
+        "const",
+        "variables"
+       ]
+      ],
+      [
+       "const",
+       "b"
+      ]
+     ],
+     "text": "copy target b"
+    },
+    {
+     "expression": [
+      "if",
+      [
+       "gt",
+       [
+        "get",
+        [
+         "get",
+         [
+          "var",
+          "x"
+         ],
+         [
+          "const",
+          "variables"
+         ]
+        ],
+        [
+         "const",
+         "b"
+        ]
+       ],
+       [
+        "const",
+        0
+       ]
+      ],
+      [
+       "sub",
+       [
+        "get",
+        [
+         "get",
+         [
+          "var",
+          "x"
+         ],
+         [
+          "const",
+          "variables"
+         ]
+        ],
+        [
+         "const",
+         "b"
+        ]
+       ],
+       [
+        "const",
+        1
+       ]
+      ],
+      [
+       "const",
+       0
+      ]
+     ],
+     "text": "decrement source b if positive"
+    }
+   ]
+  },
+  "skeleton": [
+   "record",
+   {
+    "class": [
+     "get",
+     [
+      "var",
+      "z"
+     ],
+     [
+      "const",
+      "class"
+     ]
+    ],
+    "reason": [
+     "get",
+     [
+      "var",
+      "z"
+     ],
+     [
+      "const",
+      "reason"
+     ]
+    ],
+    "state": [
+     "get",
+     [
+      "var",
+      "z"
+     ],
+     [
+      "const",
+      "state"
+     ]
+    ],
+    "variables": [
+     "if",
+     [
+      "eq",
+      [
+       "get",
+       [
+        "var",
+        "x"
+       ],
+       [
+        "const",
+        "event"
+       ]
+      ],
+      [
+       "const",
+       "drop"
+      ]
+     ],
+     [
+      "record",
+      {
+       "a": [
+        "shared",
+        "DA"
+       ],
+       "b": [
+        "shared",
+        "DB"
+       ]
+      }
+     ],
+     [
+      "record",
+      {
+       "a": [
+        "get",
+        [
+         "get",
+         [
+          "var",
+          "x"
+         ],
+         [
+          "const",
+          "variables"
+         ]
+        ],
+        [
+         "const",
+         "a"
+        ]
+       ],
+       "b": [
+        "get",
+        [
+         "get",
+         [
+          "var",
+          "x"
+         ],
+         [
+          "const",
+          "variables"
+         ]
+        ],
+        [
+         "const",
+         "b"
+        ]
+       ]
+      }
+     ]
+    ]
+   }
+  ]
+ },
+ "encoder_axes": [
+  {
+   "from": "a",
+   "image": [
+    0,
+    1
+   ],
+   "to": "a"
+  },
+  {
+   "from": "b",
+   "image": [
+    0,
+    1,
+    2
+   ],
+   "to": "b"
+  }
+ ],
+ "fold_allowance": {
+  "reason": "2 decoders x 2^2 delay maps u = 8 conditioned slices.",
+  "value": 8
+ },
+ "id": "joint-grid",
+ "machine_row_allowance": {
+  "reason": "The larger declared row count of the two endpoints at {\"A\": 1, \"B\": 2}: max(12, 12).",
+  "value": 12
+ },
+ "replay_allowance": {
+  "reason": "Every design of the flat space at most: 2^2 x 3^3 tables x 2 decoders.",
+  "value": 216
+ },
+ "replay_budget_work": {
+  "reason": "At the largest listed binding {\"A\": 1, \"B\": 2}: source endpoint 1+4D+(I+2)K = 1+4*12+2*6 = 61; target endpoint 1+4*12+2*6 = 61; loop-free rows D_source(1+encoder+largest decoder) = 12*(1+58+60) = 1428; verification total 1550; reporting meter D_source(L+3) = 12*(13+3) = 192; the larger is taken. The search also checks the product bound from measured cell work. The same bound covers every replay binding.",
+  "value": 1550
+ },
+ "replay_selection": "all-survivors",
+ "schema": "zal/shift-joint-search-request/1",
+ "values": {
+  "development": "development.json",
+  "held_out": "held-out.json",
+  "replay_held_out": "replay-held-out.json"
+ }
+}

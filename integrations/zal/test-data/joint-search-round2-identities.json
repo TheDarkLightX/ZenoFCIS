@@ -1,0 +1,18 @@
+{
+ "reason": "Round-2 search requests and their plan output at the round-2 head, before joint search was added: requests keep their bytes and plans keep their identity.",
+ "recorded_at": "ab633fb301f6310af1550cd85cee65fec45c7bad",
+ "requests": {
+  "counter": {
+   "plan_sha256": "5810b85b579284ef9bd65142f3730adcf9211247d567332b71893c5dc0bac285",
+   "request_sha256": "c49432228be756aea07cf9d4b2a422e8ff5aaf7b53f80ea39f8039dfb14540ce"
+  },
+  "pair": {
+   "plan_sha256": "a58349764bfff713649f8158a0e1fa0556b193b34dd0ec5c457a0af336e6afbf",
+   "request_sha256": "989cc27a231bb656e294bbd0ec05ae560d01fedd87f258a45f9acf6b96676220"
+  },
+  "withdrawal-pause": {
+   "plan_sha256": "959ad1944188b6020bfa7cd1d8ad9e5bf85b8649c2c0e445496a13e0d9072bf1",
+   "request_sha256": "0bc9cf2aff98f6957e2f33967fb657ef950496c45d6a13d46d1b92a202ad7131"
+  }
+ }
+}

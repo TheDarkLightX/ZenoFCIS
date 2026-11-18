@@ -1,0 +1,10 @@
+{
+ "id": "joint-padded-held-out",
+ "reason": "QA fixture: the target binding.",
+ "schema": "zal/shift-family-values/1",
+ "values": [
+  {
+   "C": 2
+  }
+ ]
+}

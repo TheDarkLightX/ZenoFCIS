@@ -1,0 +1,12 @@
+zal 2;
+finite state machine stay_padded;
+states s;
+events stay;
+context none;
+var c in 0..=2 initially 0;
+var p in 0..=2 initially 0;
+initial s;
+step atomic; frame control_and_variables;
+default reject closed unchanged;
+rule keep: s + stay [true] -> accept s;
+invariant p_is_a_bit: p <= 1;

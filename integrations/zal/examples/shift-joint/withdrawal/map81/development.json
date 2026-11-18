@@ -1,0 +1,10 @@
+{
+ "id": "joint-map81-development",
+ "reason": "DESIGN.md registered predictions: development part of J.",
+ "schema": "zal/shift-family-values/1",
+ "values": [
+  {
+   "C": 2
+  }
+ ]
+}

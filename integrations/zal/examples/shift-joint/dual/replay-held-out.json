@@ -1,0 +1,15 @@
+{
+ "id": "joint-dual-replay-held-out",
+ "reason": "DESIGN.md: the held-out binding plus R = {(2, 2)}, replay only.",
+ "schema": "zal/shift-family-values/1",
+ "values": [
+  {
+   "A": 3,
+   "B": 3
+  },
+  {
+   "A": 2,
+   "B": 2
+  }
+ ]
+}

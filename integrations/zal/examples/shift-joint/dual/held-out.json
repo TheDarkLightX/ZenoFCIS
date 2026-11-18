@@ -1,0 +1,11 @@
+{
+ "id": "joint-dual-held-out",
+ "reason": "DESIGN.md: held-out (3, 3), also the cost binding.",
+ "schema": "zal/shift-family-values/1",
+ "values": [
+  {
+   "A": 3,
+   "B": 3
+  }
+ ]
+}
