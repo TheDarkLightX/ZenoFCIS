@@ -34,6 +34,7 @@ The case expression is evaluated after verification, on a reporting meter whose 
 --budget-work figure; the verification meter is never charged. A case expression that faults, or returns a value
 outside the declared case set, withholds the report by name; the verdict is unchanged.
 """
+import hashlib
 import json
 
 import finite_program as program
@@ -113,6 +114,21 @@ def differing_paths(source, decoded, meter, path=()):
 def owner(path, fields):
     """The declared field at or above `path`, or None: the difference lies outside every declared field."""
     return next((i for i, field in enumerate(fields) if tuple(field) == tuple(path[:len(field)])), None)
+
+
+def streamed_digest(items):
+    """SHA-256 of canonical(items), hashed one element at a time.
+
+    canonical(list) is '[' + ','.join(canonical(element)) + ']' (sorted keys, compact separators), so this is the
+    same digest wherever canonical(items) exists. The exchange bound applies to the exchanged result (bounded()),
+    never to this private digest input, whose size grows with the number of inputs."""
+    state = hashlib.sha256(b'[')
+    for index, item in enumerate(items):
+        if index:
+            state.update(b',')
+        state.update(canonical(item).encode('utf-8'))
+    state.update(b']')
+    return state.hexdigest()
 
 
 def unavailable(reason):
@@ -211,7 +227,7 @@ class Cases:
             shared = (self.marks[0] - 1) if self.marks else total_work
             need(shared + sum(work) == total_work, 'case work does not add up to the verification work')
             cases = [{'case': self.split['cases'][k], 'inputs': inputs[k], 'failing_inputs': len(failing[k]),
-                      'work': work[k], 'decoded_sha256': digest(decoded[k]) if decoder_declared else None,
+                      'work': work[k], 'decoded_sha256': streamed_digest(decoded[k]) if decoder_declared else None,
                       'failures': entries[k]} for k in range(len(labels))]
             if 'fields' in self.split:
                 for k, entry in enumerate(self.fields(rows, case_of, meter, applicable)):
@@ -285,7 +301,7 @@ def _fields(self, rows, case_of, meter, applicable):
                 judged[case_of(position)].add(position)
         need(judged == located, "field report disagrees with the judge's C1 and decoder failures")
     for k in range(len(entries)):
-        entries[k]['decoded_sha256'] = {t: digest(values[k][t]) for t in texts}
+        entries[k]['decoded_sha256'] = {t: streamed_digest(values[k][t]) for t in texts}
     return entries
 
 
