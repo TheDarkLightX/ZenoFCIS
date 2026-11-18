@@ -4,7 +4,8 @@
 Offline quality assurance of our own open-source tool. DESIGN.md's table of planted defects, one row per defect
 part, plus replay-work-prediction-ignored (the brief). Each defect names the obligation it breaks; a defect is caught
 only when its named test fails by assertion (no errors); every production source is restored byte for byte.
-The packed route's "evaluate both branches eagerly" has no production code to plant (packing is not built).
+The packed route's premises (each hole exclusive to its branch, a dispatch read from x alone) and its
+reconstruction (each branch cell read from the probe of its own choice) have one defect each.
 
 Run from the repository root, serially, under the caller's machine policy (tools/shift_witness_qa.py):
   ZAL_QA_CPU=17 prlimit --as=12884901888 taskset -c 17 nice -n 19 python3 -B tools/check_joint_search_defects.py --out DIR
@@ -89,6 +90,23 @@ DEFECTS = (
      'before': "        design['scope'] = 'survives the folds at ' + values_text + ' only; not replayed'",
      'after': "        design['scope'] = agreeing[0]['scope'] if agreeing else 'not replayed'",
      'test': T + 'BlockingTests.test_an_unreplayed_alias_gets_no_expanded_scope'},
+    {'id': 'packing-shared-hole-admitted', 'file': 'shift_joint.py',
+     'obligation': 'packing is refused unless each shared hole occurs exclusively in one branch (a hole shared by '
+                   'tick and reset would be read with two different probe indices)',
+     'before': "        refuse(sum(1 for b in branch_ids if i in b) == 1,",
+     'after': "        refuse(sum(1 for b in branch_ids if i in b) >= 1,",
+     'test': T + 'PackingTests.test_packing_is_refused_when_a_hole_is_shared_by_two_branches_or_a_guard_reads_z'},
+    {'id': 'packing-dispatch-guard-not-x-only', 'file': 'shift_joint.py',
+     'obligation': 'a packing dispatch guard reads only x, so the branch is fixed by the input before any decoding',
+     'before': "                and S.free_variables(t[1]) <= {'x'})",
+     'after': "                and True)",
+     'test': T + 'PackingTests.test_packing_is_refused_when_a_hole_is_shared_by_two_branches_or_a_guard_reads_z'},
+    {'id': 'packed-branch-cell-read-from-probe-zero', 'file': 'shift_joint.py',
+     'obligation': "a whole decoder's branch cell is read from the probe that judged that branch's own choice",
+     'before': "                        parts = [record[(theta, packing['probe_of'][(branch, packing['choice_of'][g['id']]"
+               "[branch])],",
+     'after': "                        parts = [record[(theta, packing['probes'][0]['id'],",
+     'test': T + 'PackingTests.test_packed_probes_recover_every_whole_decoder_cell_and_its_work'},
     {'id': 'replay-work-prediction-ignored', 'file': 'shift_joint.py',
      'obligation': 'a replay agrees only when its measured work equals the predicted sum at every judged binding',
      'before': "                    at_j = at_j and found and predicted == instance['work']",
