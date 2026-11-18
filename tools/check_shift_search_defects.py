@@ -4,7 +4,7 @@
 Offline quality assurance of our own open-source tool. Each defect names the obligation it breaks; a defect is
 caught only when its named test fails by assertion (no errors). Every production source is restored byte for byte.
 Round 1 (2.8) planted the first seven; round 2 adds nine for slot holes, case constants, plan mode, dead cases and
-per-function replays, each named here before it is planted.
+per-function replays, each named here before it is planted, and the review and verification add eleven.
 """
 import argparse
 import hashlib
@@ -166,6 +166,12 @@ DEFECTS = (
      'before': "{'fault': decoding['fault']} if 'fault' in decoding else decoding['decoded']])",
      'after': "{'fault': decoding['fault']} if 'fault' in decoding else None])",
      'test': 'test_shift_search_soundness.CensusTests.test_search_agrees_with_every_whole_card'},
+    # The lead's verification of ab633fb3: a planted defect that survived the 26 above.
+    {'id': 'replay-work-prediction-ignored', 'file': 'shift_search.py',
+     'obligation': 'a replay whose work differs from the factorised prediction at a judged binding blocks',
+     'before': "v['verdict'] == 'Found' and (attributed or not v['judged_in_search'] or v['predicted'] == v['work'])",
+     'after': "v['verdict'] == 'Found' and True",
+     'test': 'test_shift_search_soundness.ReplayWorkTests.test_a_replay_with_other_work_at_a_judged_binding_blocks'},
 )
 
 

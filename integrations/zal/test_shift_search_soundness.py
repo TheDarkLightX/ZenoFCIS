@@ -169,6 +169,29 @@ class VacuityTests(unittest.TestCase):
             self.assertIsNone(result['evaluation'])
 
 
+class ReplayWorkTests(unittest.TestCase):
+    """A replay whose measured work differs from the factorised prediction at a judged binding blocks (the lead's
+    planted defect that survived the 26: replay-work-prediction-ignored)."""
+
+    def test_a_replay_with_other_work_at_a_judged_binding_blocks(self):
+        real = shift_family.check_path
+
+        def one_more_unit(path, **options):
+            result = real(path, **options)
+            if options.get('witness_mode') == 'first-k':          # the replays: one unit more at the first binding
+                result = deepcopy(result)
+                result['development'][0]['work'] += 1
+            return result
+        with tempfile.TemporaryDirectory() as tmp:
+            request = fixture(Path(tmp) / 'r', [('m', M), ('one', K(1))], [2], [4], [4])
+            result = shift_search.search_path(request, out=Path(tmp) / 'out', _judge=one_more_unit)
+            self.assertEqual(result['status'], 'Unknown')
+            self.assertIn('replay-disagrees', result['blocked'])
+            self.assertIsNone(result['evaluation'])
+            replay = result['replays'][0]['bindings'][canonical({'C': 2})]
+            self.assertEqual(replay['work'], replay['predicted'] + 1)
+
+
 class ValueSnapshotTests(unittest.TestCase):
     """Finding 2: an edit of a value file between cards changed the count but not the reported scope."""
     LEAVES = [('m', M), ('sensitive', ['if', ['eq', ['param', 'C'], K(3)], K(-1), M])]
