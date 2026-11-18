@@ -258,7 +258,7 @@ class BudgetMeasurementTests(unittest.TestCase):
             stopped = read_json(Path(tmp) / 'tight/runs' / index['bad'] / 'result.json')['held_out'][0]
             self.assertFalse(stopped['coverage']['completed'])
             self.assertNotEqual(result['status'], 'Found', result)
-            self.assertTrue(any('budget' in b for b in result['blocked']), result['blocked'])
+            self.assertIn('budget-not-measured-for-every-piece: ' + canonical({'C': 4}), result['blocked'])
             self.assertIsNone(result['budget']['judged']['could_bind'], 'an uncertified budget is not reported unable to bind')
 
 
