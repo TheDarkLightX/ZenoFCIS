@@ -742,5 +742,104 @@ class LoweringGateTests(unittest.TestCase):
                                      (expected["cli"]["exit"], expected["cli"]["stdout_sha256"]))
 
 
+# --------------------------------------------------------------------------------------------- per-site policies
+TWO_SITES = """zal 3 choice;
+finite state machine auction;
+states cleared, open;
+events settle;
+context none;
+input bid in 0..=2;
+var paid in 0..=2 initially 0;
+initial open;
+step atomic; frame control_and_variables;
+default reject no_rule unchanged;
+catalog quotes: quote;
+decision q0 in quotes: accept cleared, paid = 0;
+decision q1 in quotes: accept cleared, paid = 1;
+decision q2 in quotes: accept cleared, paid = 2;
+rule clear: open + settle [0 == bid] -> any[system] d in quotes where 0 <= paid' & paid' <= bid;
+rule trade: open + settle [0 < bid] -> any[system] d in quotes where 0 <= paid' & paid' <= bid;
+rule no_cross: open + settle [bid < 0] -> reject no_crossing unchanged;
+policy low_equal for clear: first;
+policy low_trade for trade: first;
+"""
+TWO_SITES_ALT = TWO_SITES + "policy high_trade for trade: last;\n"
+
+
+class PerSitePolicyTests(unittest.TestCase):
+    """Lowering chooses a policy per system site: {site: name} in the API, --policy SITE=NAME in the CLI; a site with
+    one declared policy keeps it; a site with several needs an explicit choice (the paper lane's round-7 controls,
+    opus-28-paper-any-1 logs/r7checks/two.zal and two-alt.zal)."""
+
+    def refusal(self, model, **options):
+        with self.assertRaises(choice.Refusal) as caught:
+            choice.lower(model, **options)
+        return getattr(caught.exception, "code", None)
+
+    def lowered(self, model, **options):
+        try:
+            return choice.lower(model, **options)
+        except choice.Refusal as error:
+            self.fail(f"lowering refused: {error}")
+
+    def pins(self, lowered):
+        return {site: pin["name"] for site, pin in json.loads(lowered["files"]["zal-choice-policy.json"])["policies"].items()}
+
+    def cli(self, source, *policies):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "two.zal"
+            path.write_text(source)
+            args = [arg for name in policies for arg in ("--policy", name)]
+            run = subprocess.run([sys.executable, "-B", str(HERE / "choice.py"), "lower", str(path), *args],
+                                 capture_output=True, text=True, cwd=HERE)
+        return run.returncode, json.loads(run.stdout)
+
+    def test_each_site_keeps_its_one_declared_policy_or_takes_the_named_one(self):
+        two = choice.parse(TWO_SITES)
+        self.assertEqual(self.pins(self.lowered(two)), {"clear": "low_equal", "trade": "low_trade"})
+        named = self.lowered(two, policy="low_equal")  # one name selects at its own site; the other site keeps its one
+        self.assertEqual(self.pins(named), {"clear": "low_equal", "trade": "low_trade"})
+        self.assertEqual(self.lowered(two, policy={"trade": "low_trade"})["files"], self.lowered(two)["files"])
+        alt = choice.parse(TWO_SITES_ALT)
+        high = self.lowered(alt, policy={"trade": "high_trade"})
+        self.assertEqual(self.pins(high), {"clear": "low_equal", "trade": "high_trade"})
+        self.assertEqual(choice.select(high, "trade", "open", {"paid": 0}, "settle", {"bid": 2})["label"], "q2")
+        self.assertEqual(self.pins(self.lowered(alt, policy="high_trade")), {"clear": "low_equal", "trade": "high_trade"})
+        both = self.lowered(alt, policy={"clear": "low_equal", "trade": "low_trade"})
+        self.assertEqual(choice.select(both, "trade", "open", {"paid": 0}, "settle", {"bid": 2})["label"], "q0")
+
+    def test_a_site_with_several_policies_needs_an_explicit_choice(self):
+        alt = choice.parse(TWO_SITES_ALT)
+        self.assertEqual(self.refusal(alt), "choice-policy-ambiguous")
+        self.assertEqual(self.refusal(alt, policy={"clear": "low_equal"}), "choice-policy-ambiguous")
+        self.assertEqual(self.refusal(alt, policy={"trade": "low_equal"}), "choice-policy-mismatch")
+        self.assertEqual(self.refusal(alt, policy={"nowhere": "low_equal"}), "choice-policy-unknown-site")
+        self.assertEqual(self.refusal(alt, policy={"trade": "no_such_policy"}), "choice-policy-mismatch")
+
+    def test_the_cli_takes_site_equals_name(self):
+        code, out = self.cli(TWO_SITES_ALT, "trade=high_trade")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["obligations"]["lowering"]["sites"]["trade"]["policy"], "high_trade")
+        self.assertEqual(self.cli(TWO_SITES_ALT, "clear=low_equal", "trade=high_trade"), (code, out))
+        self.assertEqual(self.cli(TWO_SITES, "low_equal")[0], 0)
+        for policies, refusal in ((("trade=low_equal",), "choice-policy-mismatch"), ((), "choice-policy-ambiguous"),
+                                  (("low_equal", "low_trade"), "choice-policy-form"),
+                                  (("trade=high_trade", "trade=low_trade"), "choice-policy-form"),
+                                  (("trade=high_trade", "low_equal"), "choice-policy-form")):
+            with self.subTest(policies=policies):
+                code, out = self.cli(TWO_SITES_ALT, *policies)
+                self.assertEqual((code, out.get("code")), (2, refusal), out)
+
+    def test_the_single_name_form_keeps_its_meaning_for_one_site_statements(self):
+        baseline = json.loads((HERE / "test-data" / "choice-policy-single-name-baseline.json").read_text())
+        for name, cases in baseline["cases"].items():
+            for policy, expected in cases.items():
+                with self.subTest(example=name, policy=policy):
+                    run = subprocess.run([sys.executable, "-B", str(HERE / "choice.py"), "lower", str(EXAMPLES / name),
+                                          "--policy", policy], capture_output=True, cwd=HERE)
+                    self.assertEqual((run.returncode, hashlib.sha256(run.stdout).hexdigest()),
+                                     (expected["exit"], expected["stdout_sha256"]))
+
+
 if __name__ == "__main__":
     unittest.main()
