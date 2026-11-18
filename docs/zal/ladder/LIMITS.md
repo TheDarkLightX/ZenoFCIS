@@ -65,7 +65,10 @@ Boundary fixtures at the defaults:
 The question for `exists1` nested d deep now has 17, 35, 51, 67, 83, 99 and 115 tokens for d = 0 to 6, a constant
 16 tokens per level. Before 2.8 it had 17, 49, 109, 221, 437 and 861 tokens. Its normal form, which parse-back
 compares, still expands `exists1`: 281 nodes at depth 5, 569 at depth 6, and above `MAX_NODES` from depth 7, where
-parse-back is `UNKNOWN` and names `MAX_NODES`. `within k` on the temporal test signature at horizon 256 computes
+parse-back is `UNKNOWN` and names `MAX_NODES`. `normal()` on `exists1` nested 16 deep (an 18-node formula) stops in 0.02 s with
+`UNKNOWN:tree-budget MAX_NODES=1024`; at `7e16921e` it returned a 655,353-node normal form after 32.1 s
+(`work/probe/budget_base.py` of lane `opus-28-cnl-integrate-1`, CPU 21, 2026-11-18; the limits search measured
+65.3 s on CPU 20). The test is `test_ladder_choice_lexicon.NormalFormBudgetTests`. `within k` on the temporal test signature at horizon 256 computes
 its normal form for k up to 39 and stops at k = 255 with `MAX_DEPTH`.
 
 Every number here is finite checked on the stated fixtures and machine only.

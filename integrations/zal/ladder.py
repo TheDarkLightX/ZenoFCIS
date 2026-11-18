@@ -47,6 +47,13 @@ EARLEY_MAX_ITEMS = 250000
 # depths), CPython 3.12.3, one CPU, 2026-11-18 (docs/zal/ladder/LIMITS.md). CPython's recursion limit (1000 by
 # default) is an outside definition.
 FRAMES_PER_LEVEL, FRAMES_BASE = 5, 13
+# Free choice (2.8; the H5 lane's parse rules E1 to E4, candidate C2, ported). OWNER (2026-11-18T08:31Z): ⋔ is finite
+# any, a choice from a finite declared set; ⊛ is unbounded any, refused by name. The spellings and lifetimes equal
+# choice.py's constants (test_ladder_choice_lexicon checks); this file keeps its own copy because the standalone
+# relational route copies it without its sibling modules.
+CHOICE_GLYPH, UNBOUNDED_GLYPH, UNBOUNDED_KEYWORD, CHOICE_WORD = '⋔', '⊛', 'any_unbounded', 'any'
+CHOICE_LIFETIMES = ('fresh', 'run')
+CHOICE_KEYS = frozenset({'symbol', 'chooser', 'lifetime', 'finite'})
 
 # Exact identifier aliases, using the usual mathematical epsilon/phi variants.
 # The canonical trees and declarations retain the ASCII keys.
@@ -360,8 +367,117 @@ def builtin_skeletons(temporal):
     return found
 
 
+def glued_slot(template):
+    """(slot, neighbour) for the first slot that touches a word character or another slot; None when none does.
+
+    A filled slot must stay its own token: "{0}s" filled with the variable t prints "ts", one name to the tokenizer."""
+    parts = list(Formatter().parse(template))
+    for i, (literal, field, _, _) in enumerate(parts):
+        if field is None:
+            continue
+        before = literal[-1:] if literal or not i else '{' + parts[i - 1][1] + '}'
+        following = parts[i + 1] if i + 1 < len(parts) else ('', None, None, None)
+        after = following[0][:1] if following[0] or following[1] is None else '{' + following[1] + '}'
+        for side in (before, after):
+            if side.startswith('{') or re.fullmatch(r'\w', side):
+                return '{' + field + '}', side
+    return None
+
+
+def phrase_tokens(text):
+    """The tokens the parser compares for one slot-free lexicon phrase (Greek glyphs read as their names)."""
+    return tuple(ASCII_GREEK_IDENTIFIERS.get(token, token) for token in template_skeleton(text) or ())
+
+
+def first_word(text):
+    """The first token of a template or phrase when it is a word; None when it begins with a slot or a sign."""
+    tokens = phrase_tokens(text)
+    return tokens[0] if tokens and re.fullmatch(r'[^\W\d]\w*', tokens[0]) else None
+
+
+def lexicon_words(text):
+    """Lower-cased Latin words of one lexicon text, for the reserved word of free choice."""
+    return set(re.findall(r'[a-z]+', str(text).lower()))
+
+
+@lru_cache(maxsize=2)
+def registry_first_words(temporal):
+    """First words of the registry templates that begin with a word, on the rungs parsed with sentence case."""
+    texts = []
+    for mode in ('formal', 'precise'):
+        texts += REGISTRY['templates'][mode].values()
+        for aliases in REGISTRY.get('input_aliases', {}).get(mode, {}).values():
+            texts += aliases
+    texts += [rule['template'] for rule in REGISTRY['idioms']]
+    if temporal:
+        for mode in ('formal', 'precise', 'intuitive'):
+            texts += REGISTRY['temporal_templates'][mode].values()
+        texts.append('provided {a}, {b}')
+    return tuple(dict.fromkeys(word for text in texts if (word := first_word(text))))
+
+
+def sentence_first_words(data):
+    """(word, source) for every word that can begin a sentence on a rung parsed with sentence case: the registry's
+    first words, every symbol and definition name (the formal rung begins "NAME of ..."), the first word of every
+    term noun, of every clause that begins with a word and of every registered reading. Domain words and predicate
+    nouns follow a template word and never begin a sentence."""
+    out = [(word, 'a built-in template') for word in registry_first_words(data['theory'] == TEMPORAL_THEORY)]
+    entries = [*data['symbols'].items(), *((d['name'], d) for d in data['definitions'])]
+    for name, entry in entries:
+        out.append((ASCII_GREEK_IDENTIFIERS.get(name, name), 'the name ' + name))
+        key = 'clause' if entry.get('kind') == 'predicate' or entry.get('clause') else 'noun'
+        if isinstance(entry.get(key), str) and (word := first_word(entry[key])):
+            out.append((word, f'the {key} of {name}'))
+    for reading in data.get('readings', ()):
+        for key in ('intuitive', 'plain'):
+            if isinstance(reading.get(key), str) and (word := first_word(reading[key])):
+                out.append((word, 'a registered reading'))
+    return out
+
+
+def admit_choice(data):
+    """E3 and E4 at load: finite choice is declared on a definition only, and "any" belongs to its clause alone."""
+    for name, s in data['symbols'].items():
+        if 'choice' in s:
+            raise Refusal(f'context:choice-needs-definition:{name} declares choice on a symbol; declare it on a '
+                          'definition, whose body states what the choice means')
+    choices = set()
+    for d in data['definitions']:
+        if 'choice' not in d:
+            continue
+        name, choice, clause = d['name'], d['choice'], d.get('clause')
+        if isinstance(choice, Mapping) and (choice.get('symbol') == UNBOUNDED_GLYPH or choice.get('finite') is not True):
+            raise Refusal(f'context:unbounded-choice:{name} declares unbounded choice ({UNBOUNDED_GLYPH} or not '
+                          f'finite); this profile admits only finite choice ({CHOICE_GLYPH}, finite: true)')
+        if (not isinstance(choice, Mapping) or set(choice) - CHOICE_KEYS or choice.get('symbol') != CHOICE_GLYPH
+                or not isinstance(choice.get('chooser'), str) or not re.fullmatch(NAME, choice['chooser'])
+                or choice.get('lifetime') not in CHOICE_LIFETIMES):
+            raise Refusal(f'context:choice-shape:{name} needs {{"symbol": "{CHOICE_GLYPH}", "chooser": NAME, '
+                          f'"lifetime": one of {", ".join(CHOICE_LIFETIMES)}, "finite": true}}')
+        words = lexicon_words(clause or '')
+        if (not isinstance(clause, str) or not clause.startswith('{0} ') or CHOICE_WORD not in words
+                or words & {'not', 'no'}):
+            raise Refusal(f'context:choice-clause:{name} needs a clause that starts with its subject slot and holds '
+                          f'"{CHOICE_WORD}" but neither "not" nor "no"')
+        choices.add(name)
+    texts = [(name, key, s.get(key), False) for name, s in data['symbols'].items() for key in ('clause', 'noun', 'article')]
+    texts += [(d['name'], key, d.get(key), key == 'clause' and d['name'] in choices)
+              for d in data['definitions'] for key in ('clause', 'noun', 'article')]
+    texts += [(name, key, d.get(key), False) for name, d in data['domains'].items()
+              for key in ('member', 'plural', 'noun', 'article')]
+    for name, key, text, choice_clause in texts:
+        if text is None:
+            continue
+        if UNBOUNDED_GLYPH in str(text):
+            raise Refusal(f'context:unbounded-choice:{name} has {UNBOUNDED_GLYPH} in its {key}')
+        if CHOICE_WORD in lexicon_words(text) and not choice_clause:
+            raise Refusal(f'context:any-needs-choice:{name} has "{CHOICE_WORD}" in its {key}; the word belongs only '
+                          'to the clause of a definition that declares finite choice')
+
+
 def admit_lexicon(data):
     """Admit clause and noun templates before use: well-formed slots, no stray braces, no built-in reading."""
+    admit_choice(data)
     builtins = builtin_skeletons(data['theory'] == TEMPORAL_THEORY)
     entries = [(name, s.get('clause'), s['arity']) for name, s in data['symbols'].items() if s['kind'] == 'predicate']
     entries += [(d['name'], d.get('clause'), len(d['params'])) for d in data['definitions'] if d.get('clause')]
@@ -376,12 +492,34 @@ def admit_lexicon(data):
         if skeleton in builtins:
             raise Refusal(f'context:clause-collides-with-builtin: {name} "{clause}" reads as the built-in '
                           f'{builtins[skeleton]} template; choose other words')
+        if glued := glued_slot(clause):
+            raise Refusal(f'context:clause-slot-glued: {name} "{clause}" has slot {glued[0]} next to "{glued[1]}"; a '
+                          'filled slot must stay its own token, so put a space or punctuation between them')
     words = [s['noun'] for s in data['symbols'].values() if s.get('noun')]
     words += [d['noun'] for d in data['definitions'] if d.get('noun')]
     words += [d.get(key) for d in data['domains'].values() for key in ('member', 'plural', 'noun') if d.get(key)]
     for word in words:
         if not isinstance(word, str) or '{' in word or '}' in word:
             raise Refusal('context:lexicon-braces: ' + repr(word))
+    # LX1: "for every NOUN v" and "there exists a NOUN v" are the binder's own texts when NOUN is a member word.
+    members = {phrase_tokens(d['member']): name for name, d in data['domains'].items()}
+    nouns = [(name, s) for name, s in data['symbols'].items() if s['kind'] == 'predicate' and s['arity'] == 1]
+    nouns += [(d['name'], d) for d in data['definitions'] if d.get('clause') and len(d['params']) == 1]
+    for name, s in nouns:
+        if s.get('noun') and (domain := members.get(phrase_tokens(s['noun']))):
+            raise Refusal(f'context:noun-equals-member: {name} "{s["noun"]}" is the member word of domain {domain}; '
+                          f'"for every {s["noun"]} v" would read as the idiom and as the binder; choose other words')
+    # LX3: the parser reads the first token of a sentence as itself or as a lower-case word with its first letter
+    # capitalised (sentence_initial), so no capitalised form may be another word that can begin a sentence.
+    first = {}
+    for word, source in sentence_first_words(data):
+        first.setdefault(word, source)
+    for word, source in first.items():
+        upper = sentence_initial(word)
+        if upper != word and upper in first:
+            raise Refusal(f'context:sentence-case-collision: "{word}" ({source}) begins a sentence as "{upper}", '
+                          f'which is also the first word of {first[upper]}; one text would have two readings; '
+                          'choose other words')
 
 
 def _number_hooks():
@@ -450,7 +588,31 @@ def expand(n, ctx, stack=(), derived=True):
     return bounded(n)
 
 
+def choice_refusal(tag, index):
+    """The keyword that refuses a declared-choice clause as child `index` of a `tag` node; None where it is asserted.
+
+    "p may choose any vault" reads as free choice only where it is asserted. Under "not" readers take "not ... any"
+    as "no ... at all" (H5, 2026-11-18). In the "if" part of a conditional many readers take "any" as "some" (the
+    lead's default, pending the owner); each operand of "if and only if" is the "if" part of one of its two
+    conditionals."""
+    if tag == 'not':
+        return 'not-any'
+    if tag == '=>' and index == 0 or tag == '<=>':
+        return 'if-any'
+    return None
+
+
+def check_choice_positions(n, ctx, keyword=None):
+    """E1: refuse, by name, a clause of a definition that declares choice where choice_refusal names a keyword."""
+    if n[0] == 'call' and keyword and (d := ctx.definition(n[1])) and d[0].get('choice') is not None:
+        raise Refusal(f'keyword:{keyword}:{n[1]}')
+    for i, c in enumerate(children(n)):
+        check_choice_positions(c, ctx, keyword or choice_refusal(n[0], i))
+
+
 def validate(n, ctx, env=None):
+    if env is None:
+        check_choice_positions(n, ctx)
     if env is None and ctx.data['theory'] == TEMPORAL_THEORY:
         check_temporal_formula(n, ctx)
     env = {} if env is None else env
@@ -566,8 +728,9 @@ def fold(n, ctx):
     return _fold(expand(n,ctx,derived=False),ctx)
 
 
-def _fold(n, ctx):
-    """Leftmost-outermost, definition registry order, modulo binder alpha only."""
+def _fold(n, ctx, keyword=None):
+    """Leftmost-outermost, definition registry order, modulo binder alpha only. E2: where choice_refusal names a
+    keyword, a definition that declares choice is not folded back, so the ladder never prints a text it refuses."""
     def match(pattern, target, params, bindings, bound=None):
         bound = {} if bound is None else bound
         if pattern[0] == 'var' and pattern[1] in params and pattern[1] not in bound:
@@ -584,6 +747,8 @@ def _fold(n, ctx):
         pc, tc = children(pattern), children(target)
         return (pattern == target if not pc else len(pc) == len(tc) and all(match(a,b,params,bindings,bound) for a,b in zip(pc,tc)))
     for name, d, body in ctx.definitions:
+        if keyword and d.get('choice') is not None:
+            continue
         params = [p['name'] for p in d['params']]
         body = expand(body, ctx, derived=False)
         for primed in (False, True):
@@ -598,7 +763,7 @@ def _fold(n, ctx):
                 # A parameter cannot escape a binder in the matched body.
                 if alpha(expand(result, ctx)) == alpha(expand(n, ctx)):
                     return result
-    return rebuild(n, [_fold(c, ctx) for c in children(n)])
+    return rebuild(n, [_fold(c, ctx, keyword or choice_refusal(n[0], i)) for i, c in enumerate(children(n))])
 
 
 def alpha(n):
@@ -861,6 +1026,10 @@ def tokenize(text):
                       f'expected at most {max_text} characters')
     pattern = r"<=>|=>|!=|<=|>=|∃!|[^\W\d]\w*|[0-9]+|[^\s]"
     tokens = tuple(ASCII_GREEK_IDENTIFIERS.get(token, token) for token in re.findall(pattern, text))
+    for i, token in enumerate(tokens):
+        if token in (UNBOUNDED_GLYPH, UNBOUNDED_KEYWORD):
+            raise Refusal(f'unbounded-choice at token {i}; expected finite choice; {UNBOUNDED_GLYPH} and '
+                          f'{UNBOUNDED_KEYWORD} are reserved for unbounded choice, which this profile refuses')
     if len(tokens) > max_tokens:
         raise Refusal(f'UNKNOWN:input-bound MAX_TOKENS={max_tokens} tokens at token {max_tokens}; '
                       f'expected at most {max_tokens} tokens')

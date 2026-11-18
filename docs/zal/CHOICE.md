@@ -45,7 +45,9 @@ the choice header, so old tools fail closed.
 - **Refused by name** (`ChoiceRefusal.code`): `choice-bare-any`, `choice-missing-chooser`,
   `choice-per-input-fixed` (same request, same answer has no check yet), `choice-without-site` (a choice in a
   law, guard or formula), `choice-unbounded` (⊛ / `any_unbounded`: unbounded choice needs a proof route),
-  `choice-unknown-chooser`, `choice-policy-unknown-site`.
+  `choice-unknown-chooser`, `choice-policy-unknown-site`. The controlled-English ladder refuses the same two
+  spellings by name (`unbounded-choice`), reads them from equal constants, and admits a declared choice clause
+  ("{0} may choose any vault") only where it is asserted ([ladder guide](ladder/README.md#free-choice-and-lexicon-admission-28)).
 
 ## The checks
 

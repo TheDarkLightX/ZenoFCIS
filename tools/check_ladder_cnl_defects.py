@@ -2,7 +2,8 @@
 """Compile, catch and byte-for-byte restore production defects of the controlled-English ladder repairs offline.
 
 Quality assurance on our own open-source tool, in the shape of check_shift_default_defects.py. Each defect undoes
-one repair of S5 Problem 2 (ANY-CONSTRUCT section 5) in integrations/zal/ladder.py; each serial child runs the one
+one repair of S5 Problem 2 (ANY-CONSTRUCT section 5), one free-choice rule (H5 E1 to E4) or one lexicon admission
+rule (LX1, LX3, LX4) in integrations/zal/ladder.py; each serial child runs the one
 named unittest against the mutated production file, then again after the file is restored. A defect counts as
 caught only when that test fails by assertion (no error). This is a test driver, never a source of ladder verdicts.
 Run on one pinned CPU at nice 19: taskset -c CPU nice -n 19 python3 -B tools/check_ladder_cnl_defects.py --out DIR
@@ -19,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ZAL = ROOT / 'integrations/zal'
 LADDER = 'integrations/zal/ladder.py'
 T = 'test_ladder_cnl_repairs.'
+C = 'test_ladder_choice_lexicon.'
 # Owner's disk stop line for builder lanes: stop below 6 GiB free.
 MIN_FREE_BYTES = 6 * 2 ** 30
 # The scheduling priority the lane brief requires for every heavy run.
@@ -148,6 +150,83 @@ DEFECTS = (
      'before': '        if ceiling is not None and value > ceiling:',
      'after': '        if False:',
      'test': T + 'LimitTests.test_limits_are_caller_adjustable_and_fail_closed'},
+    {'id': 'negated-choice-clause-admitted', 'fix': 'H5-E1',
+     'obligation': 'a declared-choice clause under "not" is refused by name (keyword:not-any)',
+     'before': "    if tag == 'not':\n        return 'not-any'\n",
+     'after': "    if tag == 'not':\n        return None\n",
+     'test': C + 'ChoiceKeywordTests.test_negated_choice_clause_is_refused_by_name'},
+    {'id': 'choice-clause-in-the-if-part-admitted', 'fix': 'H5-E1',
+     'obligation': 'a declared-choice clause in the "if" part of a conditional is refused by name (keyword:if-any)',
+     'before': "    if tag == '=>' and index == 0 or tag == '<=>':\n        return 'if-any'",
+     'after': "    if False:\n        return 'if-any'",
+     'test': C + 'ChoiceKeywordTests.test_choice_clause_in_the_if_part_is_refused_by_name'},
+    {'id': 'choice-positions-not-checked', 'fix': 'H5-E1',
+     'obligation': 'validate checks the positions of declared-choice clauses in every closed formula',
+     'before': "    if env is None:\n        check_choice_positions(n, ctx)\n",
+     'after': '',
+     'test': C + 'ChoiceKeywordTests.test_negated_choice_clause_is_refused_by_name'},
+    {'id': 'fold-into-a-refused-choice-position', 'fix': 'H5-E2',
+     'obligation': 'the plain rung never folds a body back into a choice clause where the clause is refused',
+     'before': "        if keyword and d.get('choice') is not None:\n            continue\n",
+     'after': '',
+     'test': C + 'FoldGuardTests.test_expanded_body_at_a_refused_position_is_printed_in_full'},
+    {'id': 'unbounded-sign-in-a-text-admitted', 'fix': 'H5-E3',
+     'obligation': 'the sign and keyword of unbounded choice in any text are refused by name (unbounded-choice)',
+     'before': '        if token in (UNBOUNDED_GLYPH, UNBOUNDED_KEYWORD):',
+     'after': '        if False:',
+     'test': C + 'UnboundedChoiceTests.test_unbounded_choice_in_a_text_is_refused_by_name'},
+    {'id': 'unbounded-choice-declaration-admitted', 'fix': 'H5-E3',
+     'obligation': 'a context whose choice declares the unbounded sign or is not finite is refused by name',
+     'before': "        if isinstance(choice, Mapping) and (choice.get('symbol') == UNBOUNDED_GLYPH or choice.get('finite') is not True):",
+     'after': '        if False:',
+     'test': C + 'UnboundedChoiceTests.test_context_declaring_unbounded_choice_is_refused_by_name'},
+    {'id': 'unbounded-spelling-drifts-from-choice-py', 'fix': 'H5-E3',
+     'obligation': 'the ladder spells finite and unbounded choice with choice.py\'s constants',
+     'before': "CHOICE_GLYPH, UNBOUNDED_GLYPH, UNBOUNDED_KEYWORD, CHOICE_WORD = '⋔', '⊛', 'any_unbounded', 'any'",
+     'after': "CHOICE_GLYPH, UNBOUNDED_GLYPH, UNBOUNDED_KEYWORD, CHOICE_WORD = '⋔', '⊛', 'unbounded_any', 'any'",
+     'test': C + 'UnboundedChoiceTests.test_the_spellings_are_choice_py_constants'},
+    {'id': 'any-outside-a-choice-clause-admitted', 'fix': 'H5-E4',
+     'obligation': 'the word "any" outside the clause of a definition that declares choice is refused at load',
+     'before': '        if CHOICE_WORD in lexicon_words(text) and not choice_clause:',
+     'after': '        if False:',
+     'test': C + 'AnyWordTests.test_any_outside_a_choice_clause_is_refused_at_load'},
+    {'id': 'choice-clause-shape-not-checked', 'fix': 'H5-E4',
+     'obligation': 'a choice clause starts with its subject slot and holds "any" but neither "not" nor "no"',
+     'before': "        if (not isinstance(clause, str) or not clause.startswith('{0} ') or CHOICE_WORD not in words\n"
+               "                or words & {'not', 'no'}):",
+     'after': '        if not isinstance(clause, str):',
+     'test': C + 'AnyWordTests.test_choice_clause_shape_is_refused_at_load'},
+    {'id': 'choice-on-a-symbol-admitted', 'fix': 'H5-E4',
+     'obligation': 'choice is declared on a definition only',
+     'before': "        if 'choice' in s:\n            raise Refusal(f'context:choice-needs-definition:",
+     'after': "        if False:\n            raise Refusal(f'context:choice-needs-definition:",
+     'test': C + 'AnyWordTests.test_choice_clause_shape_is_refused_at_load'},
+    {'id': 'choice-lifetime-not-checked', 'fix': 'H5-E4',
+     'obligation': 'a choice declaration names a lifetime of the choice profile',
+     'before': '                or choice.get(\'lifetime\') not in CHOICE_LIFETIMES):',
+     'after': '                or False):',
+     'test': C + 'AnyWordTests.test_choice_clause_shape_is_refused_at_load'},
+    {'id': 'idiom-noun-equal-to-a-member-word-admitted', 'fix': 'LX1',
+     'obligation': 'a unary predicate noun equal to a domain member word is refused at load',
+     'before': "        if s.get('noun') and (domain := members.get(phrase_tokens(s['noun']))):",
+     'after': "        if s.get('noun') and (domain := members.get(phrase_tokens(s['noun']))) and False:",
+     'test': C + 'LexiconAdmissionTests.test_lx1_idiom_noun_equal_to_a_domain_member_is_refused'},
+    {'id': 'sentence-case-collision-admitted', 'fix': 'LX3',
+     'obligation': 'no capitalised first word of a sentence is another word that can begin a sentence',
+     'before': '        if upper != word and upper in first:',
+     'after': '        if False:',
+     'test': C + 'LexiconAdmissionTests.test_lx3_sentence_case_that_does_not_round_trip_is_refused'},
+    {'id': 'slot-glued-to-a-word-admitted', 'fix': 'LX4',
+     'obligation': 'a clause slot never touches a word character or another slot',
+     'before': '        if glued := glued_slot(clause):',
+     'after': '        if glued := None:',
+     'test': C + 'LexiconAdmissionTests.test_lx4_slot_glued_to_a_word_is_refused'},
+    {'id': 'exactly-one-normal-form-unbounded', 'fix': 'budget',
+     'obligation': 'the exists1 normal form stops at MAX_NODES as UNKNOWN (the defect of row exactly-one-expansion-unbounded, '
+                   'caught by the normal-form test)',
+     'before': "        return bounded(('exists', v, dom, ('and', body, ('forall', w, dom, ('=>', other, ('=', ('var', w), ('var', v)))))))",
+     'after': "        return ('exists', v, dom, ('and', body, ('forall', w, dom, ('=>', other, ('=', ('var', w), ('var', v))))))",
+     'test': C + 'NormalFormBudgetTests.test_nested_exactly_one_stops_at_the_node_budget'},
 )
 
 
@@ -180,7 +259,7 @@ def main():
     args.out.mkdir(parents=True, exist_ok=False)
     path = ROOT / LADDER
     original = path.read_bytes()
-    qa_sources = (Path(__file__), ZAL / 'test_ladder_cnl_repairs.py')
+    qa_sources = (Path(__file__), ZAL / 'test_ladder_cnl_repairs.py', ZAL / 'test_ladder_choice_lexicon.py')
     (args.out / 'manifest.json').write_text(json.dumps({
         'qa_source_sha256': {p.name: sha(p.read_bytes()) for p in qa_sources},
         'production_source_sha256': {LADDER: sha(original)}, 'command': sys.argv}, indent=2) + '\n')

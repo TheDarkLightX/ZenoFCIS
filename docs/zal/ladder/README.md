@@ -150,3 +150,55 @@ plain and question rungs (309,704 round trips), which covers the minimal driftin
 idioms are pinned by tests. Every shipped statement keeps its rendering on every rung. In the existing exhaustive and random
 enumerations, only question texts that contain `exists1` change (3,320 texts, repair 5).
 
+## Free choice and lexicon admission (2.8)
+
+A definition may declare finite choice: `"choice": {"symbol": "⋔", "chooser": "caller", "lifetime": "fresh",
+"finite": true}` beside its clause, for example `MayAny(p) := (exists v in Vaults: May(p, v)) and (forall v in
+Vaults: May(p, v))` with the clause "{0} may choose any vault". The clause means free choice: every vault is
+permitted, and there is one. `same` compares the declaration (the chooser is part of the scope). The rules below are
+the parse rules the H5 lane proposed (candidate C2, Fable 5.2, 2026-11-18), ported to this ladder; each has a test in
+`integrations/zal/test_ladder_choice_lexicon.py` and a planted defect in `tools/check_ladder_cnl_defects.py`.
+
+1. **"any" only where it is asserted.** A declared-choice clause under "not" is refused by name,
+   `keyword:not-any:NAME`: readers take "not ... any" as "no ... at all". The parser refuses "No caller may choose any vault." and
+   "For every party p, if p is a caller, then not p may choose any vault.", and the formula under them is refused on
+   every rung. In the "if" part of
+   a conditional many readers take "any" as "some", so the clause is refused there too, `keyword:if-any:NAME` (the
+   lead's default, pending the owner's answer to H5 question 1); each operand of "if and only if" is the "if" part
+   of one of its two conditionals. The accepted negative is the "no" clause ("Every caller may choose no vault.") or
+   the definition's body stated in full; the plain rung of the body in full is "For every caller p, not ((there
+   exists a vault v such that p may choose v) and (for every vault v, p may choose v))." Inside a count or an
+   "exactly one" the clause is admitted; whether readers take "any" there as free choice is open.
+2. **The plain rung does not fold into a refused position.** Where the clause would be refused, the plain rung
+   prints the definition's body in full, so the ladder never prints a text it then refuses.
+3. **Unbounded choice is refused by name.** The sign ⊛ and the keyword `any_unbounded` in any text are refused as
+   `unbounded-choice at token N`; a context whose choice declares ⊛, or is not `finite: true`, is refused as
+   `context:unbounded-choice:NAME`. The spellings are choice.py's constants (`CHOICE_GLYPH`, `UNBOUNDED_GLYPH`,
+   `UNBOUNDED_KEYWORD`), and choice.py refuses the same spellings as `choice-unbounded`.
+4. **The word "any" belongs to a declared choice clause.** At context load, "any" in any other clause, noun,
+   article or domain word is refused (`context:any-needs-choice:NAME`). A choice is declared on a definition only
+   (`context:choice-needs-definition:NAME`), with the keys symbol, chooser, lifetime and finite, a chooser name and
+   the lifetime `fresh` or `run` (`context:choice-shape:NAME`), and its clause starts with its subject slot and holds
+   "any" but neither "not" nor "no" (`context:choice-clause:NAME`).
+
+Lexicon admission. The limits search (opus-28-cnl-limits-search-1) built one-change lexicon classes of `dex_k`. At
+context load the ladder now refuses, by name:
+
+| Class | Lexicon | Refusal |
+|---|---|---|
+| LX1 | a unary predicate's noun equal to a domain's member word ("for every accepted swap t" reads as the binder and as the idiom) | `context:noun-equals-member` |
+| LX2 | a clause with the words of a built-in operator ("{0} is at most {1}") | `context:clause-collides-with-builtin` (repair 3) |
+| LX3 | a word that can begin a sentence whose sentence-initial form is another such word ("alice"/"Alice", "every"/"Every", symbol names f/F on the formal rung) | `context:sentence-case-collision` |
+| LX4 | a slot that touches a word character or another slot ("{0}s balance", "x{1}", "{0}{1}"): the filled slot would merge with its neighbour into one token | `context:clause-slot-glued` |
+| LX5 | literal braces in a clause or noun | `context:clause-template`, `context:lexicon-braces` (repair 3) |
+
+"zUSD" keeps its case at the start of a sentence (repair 3) and round-trips, and the possessive "{0}'s balance is
+positive" keeps a separate token after its slot and round-trips; both load. Two entries that print one text (LX7)
+stay a parse-time refusal (`ambiguous at token N`): the ladder's pinned tests `test02_complete_uniqueness` and
+`test04_refusals` load such a lexicon on purpose and require that refusal at parse time. A clause composed of
+another clause and "and" (LX8) also stays a parse-time refusal; refusing it at load needs a grammar-level
+injectivity check, which is open.
+
+Finite checked on the stated fixtures only: the H5 fixtures (free choice, Ross, scope, the "no" form) keep their
+fixture truths and parse back on every rung; every shipped ladder context still loads. The exists1 normal form
+stops at `MAX_NODES` as `UNKNOWN` (see [LIMITS.md](LIMITS.md)).
