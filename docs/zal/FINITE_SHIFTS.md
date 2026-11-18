@@ -41,6 +41,10 @@ No table result claims optimality, cost, or a total representation transfer.
 
 ## Shift judge
 
+The supported interface is the `run.py shift-check` command line. Python
+helpers are internal. See [shift synthesis](SHIFT_SYNTHESIS.md) for family
+search and replay.
+
 ```
 python3 -B integrations/zal/run.py shift-check integrations/zal/examples/shifts/T1.json --budget-work 1000 --out /tmp/shift-T1
 python3 -B integrations/zal/run.py shift-check --candidates integrations/zal/examples/shifts/T4.json --budget-work 1000 --out /tmp/shift-T4

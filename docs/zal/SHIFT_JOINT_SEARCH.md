@@ -1,7 +1,8 @@
 # Joint encoder–decoder search
 
-This is offline quality assurance of our own open-source tool. `shift_family.py search` also accepts
-`zal/shift-joint-search-request/1`: it searches encoder lookup tables and a decoder grammar together, for a
+The supported interface is `python3 -B integrations/zal/shift_joint.py search REQUEST` with
+`--plan` or `--out NEW_DIRECTORY`. Python helpers are internal.
+`zal/shift-joint-search-request/1` searches encoder lookup tables and a decoder grammar together, for a
 [family of finite state machine shifts](SHIFT_FAMILIES.md), while the unchanged [shift judge](FINITE_SHIFTS.md)
 (`shift_family.check_path`, witness mode `cases`) decides every input. It builds on the
 [per-case decoder search](SHIFT_SEARCH.md) and keeps its rules: no fold is published while any judged cell is
@@ -119,9 +120,9 @@ inputs on every probe, and that the shared work is the same on every probe. Each
 - `replay-allowance-below-selected-designs`, `replay-disagrees`: a replay that is not Found, or whose measured work
   differs from the predicted sum, at a binding of J.
 
-A replay refuted only at a replay-only binding is listed with its own counterexample and gets no expanded scope; the
-folds at J stand. Only a replayed design that is Found at every binding of J ∪ R gets the scope "finite checked at …
-J ∪ R"; survivors that were not replayed keep the folds' scope.
+A replay with an Unknown or Refuted at a replay-only binding records the exact binding and verdict and gets no
+expanded scope. The folds at J stand. Only a replayed design that is Found at every binding of J ∪ R gets the
+scope "finite checked at … J ∪ R". See [the walkthrough and replay commands](SHIFT_SYNTHESIS.md).
 
 ## Outputs
 

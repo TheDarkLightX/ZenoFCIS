@@ -1,5 +1,8 @@
 # Shift witness feedback
 
+The supported interfaces are the `run.py shift-check` and
+`shift_family.py check` command lines. Python helpers are internal.
+
 ## Default mode (behaviour change of the 2.8 line, 2026-11-17)
 
 `run.py shift-check CARD --budget-work B --out DIR` with no `--witness-mode` runs **repair mode with K = 4**

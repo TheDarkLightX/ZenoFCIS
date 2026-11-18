@@ -1,12 +1,15 @@
 # Parameterised finite-state-machine shift cards
 
-`integrations/zal/shift_family.py` prepares finite-state-finite-state-machine template shifts and checks
+`integrations/zal/shift_family.py` prepares finite-state-machine template shifts and checks
 explicit finite families with the existing [shift judge](FINITE_SHIFTS.md).
 This is offline quality assurance of our own open-source tool. Checks confirm
 correct behaviour on stated cases and refuse incorrect ones. The tool reports
 **finite checked at C in {…}** only when every listed instance is Found. It
 makes no claim for other parameter values, useful compression, optimality,
 owner acceptance, deployment or production authority.
+
+The command line is the supported interface. Python helpers are internal.
+See [shift synthesis](SHIFT_SYNTHESIS.md) for the plan, search and replay workflow.
 
 ## Propose a family
 
