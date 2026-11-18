@@ -917,6 +917,12 @@ def _choice_game_graph(graph, model, player):
 
 def _game_verdict(graph, model, name, player, objective, payload):
     base_game = _choice_game_graph(graph, model, player)
+    if objective == "within" and any(node[0] == "choice" for node in base_game.configurations):
+        # behavior2's two deadline solvers count one configuration step through at most one context layer; a
+        # choice owned by the forcing player adds a second layer they do not count. The other objectives use
+        # shape-general solvers (attractors and Zielonka) and are unaffected.
+        _refuse("choice-deadline-game", f"game {name}: a deadline game in which the forcing player owns a choice "
+                "has no solver for the extra move layer yet")
     if objective == "within":
         bound, formula = payload.args
         goal = tuple(behavior2._configuration_holds(formula, node) for node in base_game.configurations)

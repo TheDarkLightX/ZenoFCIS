@@ -119,5 +119,8 @@ so the application's lineage cannot see it; the selector is pinned only in `zal-
 - Qualification of a lowered choice contract by the real generated application (`factory.qualify` needs a built
   `zeno-fcis` CLI and a cargo test of the generated application).
 - Per-input fixed choice, unbounded any, mixed choosers across `initially any`, lowering of `initially any`.
+- Deadline (`within`) games in which the forcing player owns a choice: refused by name (`choice-deadline-game`),
+  because behavior2's two deadline solvers count a step through at most one context layer. Other game objectives
+  use shape-general solvers and are checked.
 - Multi-step two-run laws (M9 is one step).
 - The controlled-English repairs of the ladder (they change `ladder.py`, which is in the hashed closure).

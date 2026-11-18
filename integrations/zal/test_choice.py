@@ -257,6 +257,24 @@ class RobustnessTests(unittest.TestCase):
         self.assertEqual(report["status"], "counterexample")
         self.assertEqual(report["obligations"]["robustness"]["law"], "visit_both")
 
+    DEADLINE = "property reach_right: router can force within 2 (state == right);"
+
+    def test_deadline_game_with_a_forcing_player_choice_is_refused_by_name(self):
+        source = text("game_fresh.zal").replace(text("game_fresh.zal").splitlines()[-1], self.DEADLINE)
+        with self.assertRaises(choice.ChoiceRefusal) as caught:
+            choice.check(choice.parse(source))
+        self.assertEqual(caught.exception.code, "choice-deadline-game")
+
+    def test_deadline_games_the_solvers_support_are_solved(self):
+        opponent = text("game_fresh.zal").replace(text("game_fresh.zal").splitlines()[-1], self.DEADLINE)
+        report = choice.check(choice.parse(opponent.replace("any[router]", "any[system]")))
+        self.assertEqual(report["status"], "counterexample")
+        self.assertEqual(report["obligations"]["robustness"]["law"], "reach_right")
+        fixed = text("game_initially.zal").replace(text("game_initially.zal").splitlines()[-1], self.DEADLINE)
+        report = choice.check(choice.parse(fixed))
+        self.assertEqual(report["status"], "pass-with-scope")
+        self.assertEqual(report["properties"]["reach_right"]["quantifier"], "exists")
+
     def test_pay_the_ask_fails_on_the_free_auction_and_passes_the_forced_twin(self):
         law = "require pays_the_ask: (state == open & state' == cleared) => paid' == ask;\n"
         free = choice.check(choice.parse(text("auction.zal") + law))
