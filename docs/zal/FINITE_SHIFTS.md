@@ -323,6 +323,20 @@ regenerated (header unchanged). The 7 digests of `test-data/choice-legacy-baseli
 one, with the new identity mapped back, matched its recorded digest, and the three `"checker"` lines of the
 [ZAL guide](README.md) were moved. Evidence recorded before this revision must be regenerated.
 
+### Free choice by computed polarity (2.8)
+
+The polarity rule, the reading rule and the choice legend line change `ladder.py` again (choice.py and
+choice_surfaces.py are not in the closure). Measured in-process on 2026-11-18; the same checks preceded the same
+regeneration (57 first-mode digests, 7 choice legacy digests, 3 guide lines):
+
+| Checker | Before (`43591448`) | After |
+|---|---|---|
+| interpreter (`workflow.checker_identity`) | `9021b63c47e4743d00c239ac7ef87d1ad648ae52046b5ed17021f180591308c2` | `6df2b8e6a47ca9cd22ab23786efb156f29ff56402d2d33b81f782983d82aad1a` |
+| shift_first | `4b26db2cf981c4705788a4109cd50e81b015f7465387e1df07c9c79001cb384d` | `ce0c40c6ed33166debc89baf09af392d84cf2cef313e52b5d5cae767bfb464ab` |
+| shift_repair (every non-first mode, cases included) | `f60293ee9b2b35e9ec9ee2b2854229d388ade779c5bf6e1a4317b2786a386b05` | `54c53d8d4b8c14f7145bd16b5297efc192cfb2e4c095912c3565cf4d5b64c2f5` |
+| value_checker | `9a20823fbc4a3d0811fa8d7118293329e80c36759d6411a919fd8ac519bc8237` | `72f9ea10ea98425e0557a1e1db0f1b50fdc124b790919ea2c7f9b89a52249d1f` |
+| review_checker | `73a5fb35c7eb217fd19b2e0fb799a1d44eda9a0ad6073cec8cc3a64446284bb6` | `fe48b871f1b65ab778000152edc386597e973874a4390d94fd80a34978caa054` |
+
 ## Finite expressions and problem statements
 
 This Python lane uses the separately versioned `zal/finite-expression/1` profile.
