@@ -1,0 +1,13 @@
+zal 3;
+finite state machine decoder;
+states answered, decoded;
+events decode;
+context none;
+var out in -1..=1 initially 0;
+var z in -1..=1 initially 0;
+initial answered;
+step atomic; frame control_and_variables;
+default reject no_rule unchanged;
+rule decode_negative: answered + decode [z < 0] -> accept decoded, out = 0 - z - 1;
+rule decode_rest: answered + decode [z >= 0] -> accept decoded, out = z - 1;
+require source_answer: (state' == decoded) => out' == 0;

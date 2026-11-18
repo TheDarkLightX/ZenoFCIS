@@ -1,0 +1,16 @@
+zal 3 choice;
+finite state machine fork;
+states hub, left, right;
+events tick;
+context none;
+initially any[router] side in 0..=1 where true;
+initial hub;
+step atomic; frame control_and_variables;
+default reject closed unchanged;
+rule go_left: hub + tick [side == 0] -> accept left;
+rule go_right: hub + tick [side == 1] -> accept right;
+rule back_left: left + tick [true] -> accept hub;
+rule back_right: right + tick [true] -> accept hub;
+player client moves in left, right;
+player router moves in hub;
+property visit_both: router can force infinitely often (state == left) and infinitely often (state == right);

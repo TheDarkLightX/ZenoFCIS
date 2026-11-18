@@ -1,0 +1,41 @@
+{
+  "base_commit": "0bda50ba",
+  "checker_identity": "6433b4ef7c8e634d94a35f6c4e0a31f9d9ddc97286df99d9094cf1c6f682987a",
+  "fixtures": {
+    "order.zal": {
+      "exit": 0,
+      "stdout_sha256": "7183d9c76e0a2dd163d517acb6b87b81ccad45e40feebc4f0903d7835cb1312c",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "order2.zal": {
+      "exit": 0,
+      "stdout_sha256": "daa63343d482b6e3eb849093fc0c631d9f1dec8df4845ff8f820781a0b0dab65",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "keeper2.zal": {
+      "exit": 0,
+      "stdout_sha256": "5fbec417d7290e59295d166447b38eea2a607c7be5024be4c3a101928081fb60",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "deadline_game2.zal": {
+      "exit": 0,
+      "stdout_sha256": "fcaa4ed3c8cbbebaf312f226a66f7abf43cd3825bef4324c620d4e651fa0f0cc",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "recurring_goals_game2.zal": {
+      "exit": 0,
+      "stdout_sha256": "d7dbe50eb5a9c09e7d515cc64120a7e6525a0828e087ca72f2e2b6033256d904",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "withdrawal2.zal": {
+      "exit": 0,
+      "stdout_sha256": "b0cd2c645cf17c7898967fa005447b8a4af28cecbc89842ba6cf6854ec420e30",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "revoked_mail2.zal": {
+      "exit": 0,
+      "stdout_sha256": "e8b67206f9db9af76278d34936e1944958415fe027d43c527a12329b6bcf1cd4",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

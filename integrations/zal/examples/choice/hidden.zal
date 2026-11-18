@@ -1,0 +1,14 @@
+zal 3 choice;
+finite state machine hidden;
+states done, open;
+events ask;
+context none;
+input h in 0..=1;
+var out in 0..=1 initially 0;
+initial open;
+step atomic; frame control_and_variables;
+default reject no_rule unchanged;
+rule answer: open + ask [true] -> any[system] v in 0..=1 where true: accept done, out = v;
+secret leak_free: hides h;
+policy constant for answer: least;
+policy echo for answer: value h;

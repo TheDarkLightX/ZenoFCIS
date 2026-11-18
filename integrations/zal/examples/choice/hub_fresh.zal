@@ -1,0 +1,17 @@
+zal 3 choice;
+finite state machine fork;
+states hub, left, right;
+events tick;
+context none;
+initial hub;
+step atomic; frame control_and_variables;
+default reject closed unchanged;
+catalog sides: side;
+decision to_left in sides: accept left;
+decision to_right in sides: accept right;
+rule go: hub + tick [true] -> any[system] d in sides where true;
+rule back_left: left + tick [true] -> accept hub;
+rule back_right: right + tick [true] -> accept hub;
+property return_left: always ((state == left) => within(1, state' == left));
+policy go_left for go: first;
+policy go_right for go: last;

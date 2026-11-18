@@ -1,0 +1,12 @@
+zal 3 choice;
+finite state machine limits;
+states open;
+events withdraw;
+context none;
+input amount in 0..=2;
+initial open;
+step atomic; frame control_and_variables;
+default reject no_rule unchanged;
+rule refuse: open + withdraw [amount > 1] -> any[system] wording in 1..=2 where true, returned: reject over_limit unchanged;
+rule pay: open + withdraw [amount <= 1] -> accept open;
+policy terse for refuse: least;

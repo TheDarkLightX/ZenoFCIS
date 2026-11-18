@@ -1,0 +1,11 @@
+zal 3 choice;
+finite state machine target;
+states answered, start;
+events solve;
+context none;
+var z in -1..=1 initially 0;
+initial start;
+step atomic; frame control_and_variables;
+default reject no_rule unchanged;
+rule respond: start + solve [true] -> any[system] answer in -1..=1 where answer == -1 | answer == 1: accept answered, z = answer;
+policy positive for respond: greatest;

@@ -1,0 +1,18 @@
+zal 3 choice;
+finite state machine auction;
+states cleared, open;
+events settle;
+context none;
+input ask in 0..=2;
+input bid in 0..=2;
+var paid in 0..=2 initially 0;
+initial open;
+step atomic; frame control_and_variables;
+default reject no_rule unchanged;
+catalog quotes: quote;
+decision q0 in quotes: accept cleared, paid = 0;
+decision q1 in quotes: accept cleared, paid = 1;
+decision q2 in quotes: accept cleared, paid = 2;
+rule clear: open + settle [ask <= bid] -> any[system] d in quotes where ask <= paid' & paid' <= bid;
+rule no_cross: open + settle [bid < ask] -> reject no_crossing unchanged;
+policy lowest for clear: first;

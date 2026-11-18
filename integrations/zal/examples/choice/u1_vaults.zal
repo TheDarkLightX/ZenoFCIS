@@ -1,0 +1,15 @@
+zal 3 choice;
+finite state machine vaults;
+states open;
+events deposit;
+context none;
+var used_l in 0..=1 initially 0;
+var used_r in 0..=1 initially 0;
+initial open;
+step atomic; frame control_and_variables;
+default reject no_room unchanged;
+catalog vaults: vault;
+decision credit_l in vaults: accept open, used_l = 1;
+decision credit_r in vaults: accept open, used_r = 1;
+rule place: open + deposit [used_l == 0 | used_r == 0] -> any[system] d in vaults where (used_l == 0 & used_l' == 1) | (used_r == 0 & used_r' == 1);
+policy left_first for place: first;

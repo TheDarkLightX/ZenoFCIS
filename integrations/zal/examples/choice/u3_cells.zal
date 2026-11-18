@@ -1,0 +1,17 @@
+zal 3 choice;
+finite state machine puzzle;
+states solved, unsolved;
+events solve;
+context none;
+var a in 0..=1 initially 0;
+var b in 0..=1 initially 0;
+initial unsolved;
+step atomic; frame control_and_variables;
+default reject no_rule unchanged;
+catalog fills: fill;
+decision c00 in fills: accept solved, a = 0, b = 0;
+decision c01 in fills: accept solved, a = 0, b = 1;
+decision c10 in fills: accept solved, a = 1, b = 0;
+decision c11 in fills: accept solved, a = 1, b = 1;
+rule complete: unsolved + solve [true] -> any[system] d in fills where a' != b';
+policy least_fill for complete: first;
