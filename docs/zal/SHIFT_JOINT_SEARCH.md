@@ -108,7 +108,11 @@ inputs on every probe, and that the shared work is the same on every probe. Each
 - `unresolved-cells`: a withheld, partial or budget-stopped report leaves a cell undecided.
 - `vacuous-at-binding`: no probe at that binding was judged without a vacuous claim. A probe whose every input fails
   the encoder is vacuous, but its cells are still decided; an assembly of passing cells is non-vacuous for C1 and
-  nonvacuity, and one clean probe shows that some input has a source answer (C2).
+  nonvacuity, and one clean probe shows that some input has a source answer (C2). This block is conservative, not
+  load-bearing for a positive answer: with C1 and nonvacuity required, a passing input has a target answer and
+  decodes into a nonempty source answer set, so its probe has no vacuous claim. The block therefore fires only at a
+  binding where no input passes on any probe; there every design is natively Refuted, and the block reports Unknown
+  where the folds alone would report Refuted with count zero (fixture `stay/vacuous`).
 - `budget-could-bind`: at some binding, the shared work plus, per cell, the largest work under any local choice
   exceeds `budget_work` (this conservative bound covers untested combinations).
 - `cell-work-not-measured`, `shared-work-differs-between-probes`, `native-report-check-failed`.
