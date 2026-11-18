@@ -4,10 +4,13 @@ Rules E1 to E4 are the parse rules of the H5 lane's candidate C2 (proposed by Fa
 the ladder that carries the controlled-English repairs. A clause of a definition that declares `choice` (here
 "{0} may choose any vault": every vault is permitted, and there is one) reads as free choice only where it is
 asserted:
-- E1: under "not" readers take "not ... any" as "no ... at all", so the clause is refused there by name
-  (`keyword:not-any`). In the "if" part of a conditional many readers take "any" as "some" (the lead's default,
-  pending the owner), so it is refused there too (`keyword:if-any`); each operand of "if and only if" is the "if"
-  part of one of its two conditionals.
+- E1: the clause is admitted only at a position where every operator above it is upward monotone in that argument
+  (positions by the monotonicity calculus: van Benthem 1986; Sanchez Valencia 1991). An "any" inside a
+  downward-entailing context reads as existential (Ladusaw 1979, negative polarity licensing), so the clause is
+  refused by name: under "not" (`keyword:not-any`), in the "if" part of a conditional and so in a universal's
+  restrictor (`keyword:if-any`), in the body of "at most k" (`keyword:any-downward`), and at non-monotone
+  positions: the operands of "if and only if", the body of "exactly one" and of "exactly k"
+  (`keyword:any-nonmonotone`). How readers take these texts is unchecked until a reading study reads them.
 - E2: the plain rung never folds an expanded body back into a choice clause at such a position.
 - E3: the sign of unbounded choice is refused by name (`unbounded-choice`), with choice.py's spellings.
 - E4: the word "any" belongs only to the clause of a definition that declares finite choice.
@@ -161,14 +164,13 @@ class ChoiceKeywordTests(unittest.TestCase):
         texts = [*((rung, 'For every party p, if p may choose any vault, then p is a caller.')
                    for rung in ('precise', 'intuitive', 'plain')),
                  ('typed', 'forall p in Parties: (MayAny(p) => Caller(p))'),
-                 ('typed', 'forall p in Parties: (MayAny(p) <=> Caller(p))'),
-                 ('typed', 'forall p in Parties: (Caller(p) <=> MayAny(p))'),
-                 ('typed', 'forall p in Parties: ((Caller(p) and MayAny(p)) => Caller(p))')]
+                 ('typed', 'forall p in Parties: ((Caller(p) and MayAny(p)) => Caller(p))'),
+                 # The nearest operator that licenses the existential reading names the refusal.
+                 ('typed', 'forall p in Parties: not (MayAny(p) => Caller(p))')]
         for rung, text in texts:
             with self.subTest(rung=rung, text=text):
                 self.assertRegex(str_verdict(lambda: L.parse(text, rung, self.ctx)), r'^refused: keyword:if-any:MayAny\b')
-        for tree in (('forall', 'p', 'Parties', ('=>', call('MayAny', 'p'), call('Caller', 'p'))),
-                     ('forall', 'p', 'Parties', ('<=>', call('Caller', 'p'), call('MayAny', 'p')))):
+        for tree in (('forall', 'p', 'Parties', ('=>', call('MayAny', 'p'), call('Caller', 'p'))),):
             for rung in L.RUNGS:
                 with self.subTest(tree=tree, render=rung):
                     self.assertRegex(str_verdict(lambda: L.render(tree, rung, self.ctx)), r'^refused: keyword:if-any:MayAny\b')
@@ -184,13 +186,78 @@ class ChoiceKeywordTests(unittest.TestCase):
                     self.assertEqual(back, 'same', text)
 
 
+class PolarityTests(unittest.TestCase):
+    """E1 by the monotonicity calculus: refused at downward and non-monotone positions, admitted at upward ones."""
+
+    def setUp(self):
+        self.ctx = context()
+
+    def test_downward_and_nonmonotone_positions_are_refused_by_name(self):
+        cases = {
+            'any-downward': [('intuitive', 'There is at most one party p such that p may choose any vault.'),
+                             ('plain', 'There is at most one party p such that p may choose any vault.'),
+                             ('typed', '#{p in Parties: MayAny(p)} <= 1'), ('typed', '1 >= #{p in Parties: MayAny(p)}'),
+                             ('typed', '#{p in Parties: MayAny(p)} < 2'), ('typed', '2 - #{p in Parties: MayAny(p)} >= 1')],
+            'any-nonmonotone': [('intuitive', 'There is exactly one party p such that p may choose any vault.'),
+                                ('precise', 'There exists exactly one party p such that p may choose any vault.'),
+                                ('typed', 'exists1 p in Parties: MayAny(p)'), ('typed', '#{p in Parties: MayAny(p)} = 1'),
+                                ('typed', '#{p in Parties: MayAny(p)} != 2'), ('typed', '#{p in Parties: MayAny(p)} * 2 >= 2'),
+                                ('typed', 'forall p in Parties: (MayAny(p) <=> Caller(p))'),
+                                ('typed', 'forall p in Parties: (Caller(p) <=> MayAny(p))')],
+        }
+        for keyword, texts in cases.items():
+            for rung, text in texts:
+                with self.subTest(rung=rung, text=text):
+                    self.assertRegex(str_verdict(lambda: L.parse(text, rung, self.ctx)), r'^refused: keyword:%s:MayAny\b' % keyword)
+        at_most_one = ('<=', ('count', 'p', 'Parties', call('MayAny', 'p')), ('int', 1))
+        for rung in L.RUNGS:
+            with self.subTest(render=rung):
+                self.assertRegex(str_verdict(lambda: L.render(at_most_one, rung, self.ctx)), r'^refused: keyword:any-downward:MayAny\b')
+
+    def test_a_choice_clause_in_a_universal_restrictor_is_refused(self):
+        # With a noun the restricted universal reads "For every free chooser p, ..."; its restrictor is the "if" part.
+        ctx = context(lambda d: definition(d, 'MayAny').update(noun='free chooser'))
+        for rung, text in (('intuitive', 'For every free chooser p, p is a caller.'), ('plain', 'For every free chooser p, p is a caller.'),
+                           ('typed', 'forall p in Parties: (MayAny(p) => Caller(p))')):
+            with self.subTest(rung=rung):
+                self.assertRegex(str_verdict(lambda: L.parse(text, rung, ctx)), r'^refused: keyword:if-any:MayAny\b')
+
+    def test_upward_positions_are_admitted_and_round_trip(self):
+        for source in ('#{p in Parties: MayAny(p)} >= 2', '2 <= #{p in Parties: MayAny(p)}', '#{p in Parties: MayAny(p)} > 1',
+                       '#{p in Parties: (Caller(p) and MayAny(p))} - 1 >= 1', 'exists p in Parties: (MayAny(p) and Caller(p))'):
+            tree = L.parse(source, 'typed', self.ctx)
+            for rung in L.RUNGS:
+                with self.subTest(source=source, rung=rung):
+                    text, back = round_trip(self.ctx, tree, rung)
+                    self.assertEqual(back, 'same', text)
+        self.assertEqual(L.render(L.parse('#{p in Parties: MayAny(p)} >= 2', 'typed', self.ctx), 'plain', self.ctx),
+                         'The number of parties p such that p may choose any vault is at least 2.')
+
+    def test_the_computed_polarity_and_the_licensing_rule(self):
+        polarities = getattr(L, 'choice_polarities', None)
+        self.assertIsNotNone(polarities, 'ladder.choice_polarities computes each choice clause\'s position polarity')
+
+        def signs(source):
+            return list(polarities(L.parse(source, 'typed', self.ctx) if isinstance(source, str) else source, self.ctx))
+        self.assertEqual(signs('#{p in Parties: MayAny(p)} >= 2'), [('MayAny', ('+', '+'), '+')])
+        self.assertEqual(signs('#{p in Parties: MayAny(p)} <= 1'), [('MayAny', ('-', '+'), '-')])
+        self.assertEqual(signs('exists1 p in Parties: MayAny(p)'), [('MayAny', ('0',), '0')])
+        # Two negations compose to an upward position, yet the inner one licenses the existential reading (Ladusaw
+        # 1979): the clause stays refused.
+        double = ('forall', 'p', 'Parties', ('not', ('not', call('MayAny', 'p'))))
+        self.assertEqual(signs(double), [('MayAny', ('+', '-', '-'), '+')])
+        self.assertRegex(str_verdict(lambda: L.render(double, 'plain', self.ctx)), r'^refused: keyword:not-any:MayAny\b')
+
+
 class FoldGuardTests(unittest.TestCase):
     """E2: the plain rung prints the body in full where the choice clause would be refused, and parses it back."""
 
     def test_expanded_body_at_a_refused_position_is_printed_in_full(self):
         ctx = context()
         for source in (NOT_ALL, 'forall p in Parties: (%s => Caller(p))' % ANY_BODY,
-                       'forall p in Parties: (Caller(p) <=> %s)' % ANY_BODY, 'forall p in Parties: not %s' % ANY_BODY):
+                       'forall p in Parties: (Caller(p) <=> %s)' % ANY_BODY, 'forall p in Parties: not %s' % ANY_BODY,
+                       '#{p in Parties: %s} <= 1' % ANY_BODY, '#{p in Parties: %s} = 1' % ANY_BODY,
+                       'exists1 p in Parties: %s' % ANY_BODY):
             tree = L.parse(source, 'typed', ctx)
             for rung in TEXT_RUNGS:
                 with self.subTest(source=source, rung=rung):
@@ -198,6 +265,7 @@ class FoldGuardTests(unittest.TestCase):
                     self.assertEqual(back, 'same', text)
                     self.assertNotRegex(text.split('\n')[0], NEGATED_ANY)
                     self.assertNotRegex(text.split('\n')[0], r'\bif\b[^,]*\bany\b')
+                    self.assertNotRegex(text.split('\n')[0], r'\b(at most|exactly) one\b.*\bany\b')
 
     def test_asserted_expanded_body_still_folds(self):
         ctx = context()
@@ -435,6 +503,57 @@ class LexiconAdmissionTests(unittest.TestCase):
         self.assertIsInstance(ctx, L.Context)
         text = L.render(L.parse('forall t in T: S(t) => S(t)', 'typed', ctx), 'precise', ctx)
         self.assertRegex(str_verdict(lambda: L.parse(text, 'precise', ctx)), r'^refused: ambiguous at token \d+; expected')
+
+
+TEMPORAL = L.Path(L.__file__).with_name('examples') / 'temporal'
+
+
+class RegisteredReadingTests(unittest.TestCase):
+    """E4 for registered readings, and the shipped reading that said "any" for a universal (keyword rule: a
+    universal is never printed "any")."""
+
+    def test_no_shipped_reading_or_registry_text_says_any(self):
+        def texts(value):
+            if isinstance(value, str):
+                yield value
+            elif isinstance(value, dict) or hasattr(value, 'items'):
+                for item in value.values():
+                    yield from texts(item)
+            elif isinstance(value, (list, tuple)):
+                for item in value:
+                    yield from texts(item)
+        self.assertEqual([s for s in texts(L.REGISTRY) if re.search(r'\bany\b', s, re.I)], [])
+        for path in sorted(TEMPORAL.glob('*.json')):
+            for reading in json.loads(path.read_text()).get('readings', ()):
+                with self.subTest(path=path.name, version=reading['version']):
+                    self.assertEqual([k for k in ('intuitive', 'plain', 'question') if re.search(r'\bany\b', reading.get(k, ''), re.I)], [])
+
+    def test_the_vault_reading_says_every_and_round_trips(self):
+        ctx = L.load(TEMPORAL / 'vault_drain.json')
+        tree = L.parse(ctx.data['formula'], 'typed', ctx)
+        text = L.render(tree, 'intuitive', ctx)
+        self.assertEqual(text, 'For every asset, no admitted operation sequence reaches uncompensated vault loss in that asset.')
+        self.assertEqual(L.normal(L.parse(text, 'intuitive', ctx), ctx), L.normal(tree, ctx))
+
+    def test_a_reading_that_says_any_outside_a_declared_choice_is_refused_at_load(self):
+        data = json.loads((TEMPORAL / 'vault_drain.json').read_text())
+        data['readings'][0]['intuitive'] = 'no admitted operation sequence reaches uncompensated vault loss in any asset'
+        self.assertRegex(str_verdict(lambda: L.Context.from_data(data)), r'^refused: context:any-needs-choice:reading\b')
+
+
+class LegendTests(unittest.TestCase):
+    """The legend of a context that declares a choice says what "any" means and what it does not say."""
+
+    def test_choice_legend_line(self):
+        self.assertEqual(getattr(L, 'CHOICE_LEGEND', None), "Here 'any' means free choice among all the listed options. "
+                         'It does not say that the options give the same result.')
+        ctx = context()
+        tree = L.parse(P1['formula'], 'typed', ctx)
+        self.assertEqual(L.legend_text(tree, ctx).splitlines()[-1], L.CHOICE_LEGEND)
+        self.assertEqual(L.ladder_text(tree, ctx).count(L.CHOICE_LEGEND), 1)
+        plain = dex(None)
+        text = L.ladder_text(L.parse(plain.data['formula'], 'typed', plain), plain)
+        self.assertNotIn("Here 'any' means", text)
 
 
 class NormalFormBudgetTests(unittest.TestCase):

@@ -614,5 +614,52 @@ class ObligationRecordTests(unittest.TestCase):
         self.assertEqual(bad.returncode, 1, bad.stderr)
 
 
+# --------------------------------------------------------------------------------------------- the verb follows the chooser
+class ChooserVerbTests(unittest.TestCase):
+    """Accepted default (lead, 2026-11-18): the caller is given a permission, "may choose any one"; the system and
+    players take a value, "chooses any one". Each sentence parses back; the other verb is refused by name."""
+
+    CALLER = text("auction.zal").replace("any[system]", "any[caller]")
+
+    def test_the_verb_follows_the_chooser_and_parses_back(self):
+        cases = ((self.CALLER, "the caller may choose any one quote d"), (text("auction.zal"), "the system chooses any one quote d"),
+                 (text("game_fresh.zal"), "the router chooses any one"), (text("hub_initially.zal"), "the system chooses any one side"))
+        for source, words in cases:
+            model = choice.parse(source)
+            english = model.render(True)
+            with self.subTest(words=words):
+                self.assertIn(words, english)
+                self.assertEqual(choice.parse(english, "english").data(), model.data())
+        self.assertEqual(getattr(choice, "CALLER_PHRASE", None), "may choose any one")
+        self.assertEqual(choice.CHOICE_PHRASE, "chooses any one")
+
+    def test_the_other_verb_is_refused_by_name(self):
+        caller = choice.parse(self.CALLER).render(True)
+        system = load("auction.zal").render(True)
+        for english in (caller.replace("the caller may choose any one", "the caller chooses any one"),
+                        system.replace("the system chooses any one", "the system may choose any one")):
+            with self.subTest(english=english.splitlines()[-1][:80]):
+                with self.assertRaises(choice.Refusal) as caught:
+                    choice.parse(english, "english")
+                self.assertEqual(getattr(caught.exception, "code", None), "choice-verb", caught.exception)
+
+    def test_surfaces_follow_the_chooser(self):
+        model = choice.parse(self.CALLER)
+        surfaces = choice_surfaces.render_surfaces(model, "clear", **B12)
+        self.assertIn("the caller may choose any one quote d", surfaces["english"])
+        expected = choice_surfaces.tagged_relation(model, "clear", **B12)
+        self.assertEqual(choice_surfaces.parse_surface(model, "english", surfaces["english"], **B12), expected)
+        system = choice_surfaces.render_surfaces(load("auction.zal"), "clear", **B12)["english"]
+        for model, english in ((model, surfaces["english"].replace("may choose any one", "chooses any one")),
+                               (load("auction.zal"), system.replace("chooses any one", "may choose any one"))):
+            with self.subTest(english=english[:60]):
+                with self.assertRaises(choice.Refusal) as caught:
+                    choice_surfaces.parse_surface(model, "english", english, **B12)
+                self.assertEqual(getattr(caught.exception, "code", None), "choice-verb", caught.exception)
+        words = choice_surfaces.legend()["words"]
+        self.assertIn("may choose any one", words)
+        self.assertIn("chooses any one", words)
+
+
 if __name__ == "__main__":
     unittest.main()
