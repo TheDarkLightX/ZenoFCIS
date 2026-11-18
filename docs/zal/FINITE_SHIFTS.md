@@ -242,6 +242,27 @@ outputs of every shipped card and the first-mode family files of the pause-class
 new non-first identity back to the old one and matches every output digest. Non-first evidence recorded before this
 revision must be regenerated; first-mode evidence still replays.
 
+### Controlled-English ladder repairs (2.8)
+
+The ladder repairs of [the ladder guide](ladder/README.md#controlled-english-repairs-28) change `ladder.py` and
+`ladder_en.json`, both in the interpreter closure (`workflow._disk_checker_identity`). Every identity that binds the
+interpreter moves; no shift decision changes. Measured in-process on 2026-11-18 at `7e16921e` and at this revision
+(this lane is a sibling of RW2 on `7e16921e`, so its identities are not RW2's):
+
+| Checker | Before (`7e16921e`) | After |
+|---|---|---|
+| interpreter (`workflow.checker_identity`) | `13b6bd03aa21069fabe3e42a075f57222c466a722a06f5562afc90bcca9c452d` | `6ce47edf1ea31c973c81afef91228ca9662aa00d42b89be22b3a94bb51061a31` |
+| shift_first | `45a15deee727f0a906ad5ddbf923af3b301102bc07dbf9d326f2a4d10895d4df` | `771f7ae6e6bbd616cff69fbe66abaa49da6e61c2eda6c2fb1c3676ae531f20ed` |
+| shift_repair (every non-first mode, cases included) | `5a44475199904e2d1d95609a426309e75e90593157e8bbb01f3afa0f857cb0e6` | `a864e4ee46202aa1b517e3366fc8df13899125b7c03c83aac8cb65a70e3eea3e` |
+| value_checker | `04d23147b04924c92ebff679685f19b016d4de1b5cfcdbaa708346a9392afeee` | `4a1751a4cb123b402689d327790c7eb9629153857f173abd4fa948c4925ada71` |
+| review_checker | `6bf50374285a6dfabb45f1c37d83d306d7b89134373ae834efef1de581a6f702` | `30d6ccd6e6fcc6b6a45bad7e86bf9acad09a528aa1ebe3e8eeaf4e8fa8cf2805` |
+
+`test_shift_cases.VersionedChangeTests` maps the new first identity back and matches the admissible-domain golden,
+so the identity strings are the only bytes that change. The 57 digests of `test-data/shift-cases-first-bytes.json`
+that contain the first identity were regenerated, header unchanged; `test_shift_search_round2.IdentityMappingTests`
+also projects the first identity (the same change RW2 made). Evidence recorded before this revision must be
+regenerated. Merging this lane with RW2 moves the identities again; both goldens are then regenerated once.
+
 ## Finite expressions and problem statements
 
 This Python lane uses the separately versioned `zal/finite-expression/1` profile.
