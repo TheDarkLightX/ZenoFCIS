@@ -40,14 +40,18 @@ CHOICE_GLYPH = "⋔"
 UNBOUNDED_GLYPH = "⊛"
 TYPED_KEYWORD = "any"
 UNBOUNDED_KEYWORD = "any_unbounded"
-# OWNER: "chooses any one" (Fable: says a value is taken) or "may choose any one" (Astra: the free-choice form).
+# The verb follows the chooser (lead default accepted by the owner, 2026-11-18): the caller is given a permission,
+# "may choose any one" (the free-choice form); the system and players take a value, "chooses any one". One constant
+# each; choice_phrase picks one, and a sentence with the other verb is refused (choice-verb).
 CHOICE_PHRASE = "chooses any one"
+CALLER_PHRASE = "may choose any one"
 NOT_ALLOWED = "choice_not_allowed"
 OBLIGATIONS_SCHEMA = "zal/choice-obligations/1"
 OBLIGATIONS_SCOPE = "finite checked on the declared domain"
 FRESH, RUN = "fresh", "run"
 LIFETIME_WORDS = {FRESH: "each activation", RUN: "once per run"}
-CHOOSERS = ("system", "caller")
+CALLER = "caller"
+CHOOSERS = ("system", CALLER)
 # Each choice domain is admitted exactly as one integer input's range is (behavior2.MAX_RANGE values), so a
 # choice adds at most one input's worth of enumeration to the profile's existing caps; no new limit.
 MAX_CANDIDATES = behavior2.MAX_RANGE
@@ -243,10 +247,21 @@ def _chooser_text(chooser):
     return chooser
 
 
+def choice_phrase(chooser):
+    """The controlled-English verb phrase of a choice made by `chooser`."""
+    return CALLER_PHRASE if chooser == CALLER else CHOICE_PHRASE
+
+
+def _check_verb(chooser, phrase, where):
+    if phrase != choice_phrase(chooser):
+        _refuse("choice-verb", f"{where}: the {chooser} {choice_phrase(chooser)}; \"{phrase}\" is the verb of "
+                f"{'the caller' if phrase == CALLER_PHRASE else 'the system and players'}")
+
+
 def _site_line(site, english):
     if english:
         head = (f"Rule {site.id}: when the state is {site.source} and the event is {site.event}, "
-                f"if {site.guard.render(True)}, the {_chooser_text(site.chooser)} {CHOICE_PHRASE} ")
+                f"if {site.guard.render(True)}, the {_chooser_text(site.chooser)} {choice_phrase(site.chooser)} ")
         flags = (MIXED_EN if site.mixed else "") + (RETURNED_EN if site.returned else "")
         if site.form == "catalog":
             return head + f"{site.member} {site.binder} such that {site.where.render(True)}{flags}."
@@ -272,7 +287,7 @@ def _policy_line(policy, english):
 
 def _initial_line(item, english):
     if english:
-        return (f"Initially, the {_chooser_text(item.chooser)} {CHOICE_PHRASE} {item.name} from {item.low} to "
+        return (f"Initially, the {_chooser_text(item.chooser)} {choice_phrase(item.chooser)} {item.name} from {item.low} to "
                 f"{item.high} such that {item.where.render(True)}, to keep for this run.")
     return f"initially {TYPED_KEYWORD}[{item.chooser}] {item.name} in {item.low}..={item.high} where {item.where.render()};"
 
@@ -310,8 +325,12 @@ def render(model, english=False):
 
 # --------------------------------------------------------------------------------------------------- parsing
 
+# The group of the verb phrase in the English patterns that name a chooser (the chooser is the group before it).
+VERB_GROUP = {"initially": 1, "site": 5}
+
+
 def _patterns(english):
-    phrase = re.escape(CHOICE_PHRASE)
+    phrase = "(" + "|".join(map(re.escape, (CHOICE_PHRASE, CALLER_PHRASE))) + ")"
     if english:
         return {
             "catalog": rf"Catalog ({NAME}): each decision is one ({NAME})\.",
@@ -374,13 +393,18 @@ def parse(text, syntax="symbolic"):
         for key, pattern in patterns.items():
             match = re.fullmatch(pattern, line)
             if match:
-                found[key].append((match.groups(), (physical, column)))
+                groups = match.groups()
+                if english and key in VERB_GROUP:  # the chooser and its verb phrase; the verb must follow the chooser
+                    chooser, phrase = groups[VERB_GROUP[key] - 1], groups[VERB_GROUP[key]]
+                    _check_verb(chooser, phrase, f"statement {number}")
+                    groups = groups[:VERB_GROUP[key]] + groups[VERB_GROUP[key] + 1:]
+                found[key].append((groups, (physical, column)))
                 if key == "initially":
-                    groups = match.groups()
                     carrier.append(_binder_input_line(groups[1], groups[2], groups[3], english))
                 break
         else:
-            if (re.search(rf"\b{TYPED_KEYWORD}\b", line) and not english) or (english and CHOICE_PHRASE in line):
+            if ((re.search(rf"\b{TYPED_KEYWORD}\b", line) and not english)
+                    or (english and any(p in line for p in (CHOICE_PHRASE, CALLER_PHRASE)))):
                 _refuse("choice-without-site", f"statement {number}: a choice is a move at a rule outcome or "
                         "an initially declaration; it cannot stand in a law, guard or formula")
             carrier.append(line)

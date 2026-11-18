@@ -159,16 +159,23 @@ permitted, and there is one. `same` compares the declaration (the chooser is par
 the parse rules the H5 lane proposed (candidate C2, Fable 5.2, 2026-11-18), ported to this ladder; each has a test in
 `integrations/zal/test_ladder_choice_lexicon.py` and a planted defect in `tools/check_ladder_cnl_defects.py`.
 
-1. **"any" only where it is asserted.** A declared-choice clause under "not" is refused by name,
-   `keyword:not-any:NAME`: readers take "not ... any" as "no ... at all". The parser refuses "No caller may choose any vault." and
-   "For every party p, if p is a caller, then not p may choose any vault.", and the formula under them is refused on
-   every rung. In the "if" part of
-   a conditional many readers take "any" as "some", so the clause is refused there too, `keyword:if-any:NAME` (the
-   lead's default, pending the owner's answer to H5 question 1); each operand of "if and only if" is the "if" part
-   of one of its two conditionals. The accepted negative is the "no" clause ("Every caller may choose no vault.") or
-   the definition's body stated in full; the plain rung of the body in full is "For every caller p, not ((there
-   exists a vault v such that p may choose v) and (for every vault v, p may choose v))." Inside a count or an
-   "exactly one" the clause is admitted; whether readers take "any" there as free choice is open.
+1. **"any" only at upward positions.** `ladder.argument_monotonicity` gives each argument of each operator its sign
+   by the monotonicity calculus (van Benthem 1986; Sánchez Valencia 1991): upward, downward or neither. A count grows
+   with its body; a comparison is downward in the side that must stay small; "if and only if", "exactly one",
+   equality and products of unknown sign are neither. An "any" in the scope of a downward-entailing operator reads
+   as existential, "some" (Ladusaw 1979, negative polarity licensing), so a declared-choice clause is admitted only
+   where every sign on its path from the root is upward, and refused by name otherwise, named by the nearest
+   operator: under "not" `keyword:not-any:NAME` ("No caller may choose any vault.", "For every party p, if p is a
+   caller, then not p may choose any vault."); in the "if" part of a conditional, and so in a universal's restrictor
+   ("For every free chooser p, ..."), `keyword:if-any:NAME`; elsewhere downward `keyword:any-downward:NAME` ("There
+   is at most one party p such that p may choose any vault."); non-monotone `keyword:any-nonmonotone:NAME`
+   ("exactly one", "exactly k", either operand of "if and only if"). Every sign counts, not only the composed
+   polarity (`ladder.choice_polarities` reports both): in "not not ... any" the inner "not" licenses the existential
+   reading. Upward positions are admitted: "The number of parties p such that p may choose any vault is at least 2."
+   round-trips on every rung. How readers take these texts is unchecked until a reading study reads them. The
+   accepted negative is the "no" clause ("Every caller may choose no vault.") or the definition's body stated in
+   full; the plain rung of the body in full is "For every caller p, not ((there exists a vault v such that p may
+   choose v) and (for every vault v, p may choose v))."
 2. **The plain rung does not fold into a refused position.** Where the clause would be refused, the plain rung
    prints the definition's body in full, so the ladder never prints a text it then refuses.
 3. **Unbounded choice is refused by name.** The sign ⊛ and the keyword `any_unbounded` in any text are refused as
@@ -179,7 +186,19 @@ the parse rules the H5 lane proposed (candidate C2, Fable 5.2, 2026-11-18), port
    article or domain word is refused (`context:any-needs-choice:NAME`). A choice is declared on a definition only
    (`context:choice-needs-definition:NAME`), with the keys symbol, chooser, lifetime and finite, a chooser name and
    the lifetime `fresh` or `run` (`context:choice-shape:NAME`), and its clause starts with its subject slot and holds
-   "any" but neither "not" nor "no" (`context:choice-clause:NAME`).
+   "any" but neither "not" nor "no" (`context:choice-clause:NAME`). A registered reading may say "any" only when its
+   body uses a declared choice clause (`context:any-needs-choice:reading VERSION`), so a universal is never printed
+   "any" through a reading either.
+5. **The legend says what "any" means.** The legend of a context that declares a choice ends with the line
+   "Here 'any' means free choice among all the listed options. It does not say that the options give the same
+   result." (`ladder.CHOICE_LEGEND`; the H5 fixture note shows that a reader of DMN's "Any" hit policy takes "any"
+   as "the options agree").
+
+One shipped rendering changed with rule 4. The registered intuitive reading of `examples/temporal/vault_drain.json`
+said "no admitted operation sequence reaches uncompensated vault loss in any asset", an "any" for the universal
+over assets. It now reads "For every asset, no admitted operation sequence reaches uncompensated vault loss in that
+asset.", the same meaning (for every asset a, no sequence reaches loss of a). "... in every asset" at the end would
+change it: under "no" it would deny only a loss in all assets at once.
 
 Lexicon admission. The limits search (opus-28-cnl-limits-search-1) built one-change lexicon classes of `dex_k`. At
 context load the ladder now refuses, by name:

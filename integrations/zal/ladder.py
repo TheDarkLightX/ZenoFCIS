@@ -53,6 +53,10 @@ FRAMES_PER_LEVEL, FRAMES_BASE = 5, 13
 # relational route copies it without its sibling modules.
 CHOICE_GLYPH, UNBOUNDED_GLYPH, UNBOUNDED_KEYWORD, CHOICE_WORD = '⋔', '⊛', 'any_unbounded', 'any'
 CHOICE_LIFETIMES = ('fresh', 'run')
+# The legend line of a context that declares a choice (lead default accepted by the owner, 2026-11-18; the DMN "Any"
+# hit policy reads "any" as "the options agree", the H5 fixture note).
+CHOICE_LEGEND = ("Here 'any' means free choice among all the listed options. It does not say that the options give the "
+                 'same result.')
 CHOICE_KEYS = frozenset({'symbol', 'chooser', 'lifetime', 'finite'})
 
 # Exact identifier aliases, using the usual mathematical epsilon/phi variants.
@@ -473,6 +477,16 @@ def admit_choice(data):
         if CHOICE_WORD in lexicon_words(text) and not choice_clause:
             raise Refusal(f'context:any-needs-choice:{name} has "{CHOICE_WORD}" in its {key}; the word belongs only '
                           'to the clause of a definition that declares finite choice')
+    # A registered reading is a whole sentence for its body: it may say "any" only where that body uses a declared
+    # choice clause, so a universal is never printed "any" through a reading either.
+    for reading in data.get('readings', ()):
+        for key in ('intuitive', 'plain', 'question'):
+            text = reading.get(key)
+            if (isinstance(text, str) and CHOICE_WORD in lexicon_words(text)
+                    and not choices & names_in(syntax(reading['body'], data['theory'] == TEMPORAL_THEORY))):
+                raise Refusal(f'context:any-needs-choice:reading {reading.get("version")} has "{CHOICE_WORD}" in its '
+                              f'{key} but its body uses no clause that declares finite choice; say "every" for a '
+                              'universal')
 
 
 def admit_lexicon(data):
@@ -588,26 +602,76 @@ def expand(n, ctx, stack=(), derived=True):
     return bounded(n)
 
 
-def choice_refusal(tag, index):
-    """The keyword that refuses a declared-choice clause as child `index` of a `tag` node; None where it is asserted.
+UPWARD, DOWNWARD, NONMONOTONE = '+', '-', '0'
 
-    "p may choose any vault" reads as free choice only where it is asserted. Under "not" readers take "not ... any"
-    as "no ... at all" (H5, 2026-11-18). In the "if" part of a conditional many readers take "any" as "some" (the
-    lead's default, pending the owner); each operand of "if and only if" is the "if" part of one of its two
-    conditionals."""
+
+def argument_monotonicity(tag, index):
+    """How a `tag` node's truth or value moves when its child `index` grows (the monotonicity calculus: van Benthem
+    1986; Sanchez Valencia 1991): UPWARD, DOWNWARD, or NONMONOTONE where neither holds for every argument.
+
+    A count grows with its body; a comparison is downward in the side that must stay small and upward in the other;
+    equality, "exactly one", "if and only if" and products of unknown sign are neither. floor and ceil are upward in
+    their dividend because every divisor is positive (evaluate refuses a divisor at most 0). A declared function or
+    predicate declares no monotonicity in its arguments."""
+    if tag == 'not':
+        return DOWNWARD
+    if tag in ('=>', '<', '<='):
+        return (DOWNWARD, UPWARD)[index]
+    if tag in ('-', '>', '>='):
+        return (UPWARD, DOWNWARD)[index]
+    if tag in ('floor', 'ceil'):
+        return (UPWARD, NONMONOTONE)[index]
+    if tag in ('<=>', 'exists1', '=', '!=', '*', 'call'):
+        return NONMONOTONE
+    return UPWARD  # and, or, +, forall, exists, count, and the temporal operators
+
+
+def compose_polarity(signs):
+    """The polarity of a position from the signs on its path: NONMONOTONE if any sign is, else DOWNWARD for an odd
+    number of DOWNWARD signs, else UPWARD."""
+    if NONMONOTONE in signs:
+        return NONMONOTONE
+    return DOWNWARD if signs.count(DOWNWARD) % 2 else UPWARD
+
+
+def choice_refusal(tag, index):
+    """The keyword that refuses a declared-choice clause below child `index` of a `tag` node; None when that argument
+    is upward.
+
+    "p may choose any vault" reads as free choice where it is asserted. An "any" in the scope of a
+    downward-entailing operator reads as existential, "some" (Ladusaw 1979, negative polarity licensing); readers
+    take "not ... any" as "no ... at all" (H5, 2026-11-18). A non-monotone operator ("exactly one", "if and only if")
+    has a downward reading of its argument too. So the clause is refused below any argument that is not upward:
+    under "not" (not-any), in the "if" part of a conditional, and so in a universal's restrictor (if-any),
+    elsewhere downward (any-downward: "at most k") and non-monotone (any-nonmonotone). Unchecked with readers until a
+    reading study reads these texts."""
+    sign = argument_monotonicity(tag, index)
+    if sign == UPWARD:
+        return None
     if tag == 'not':
         return 'not-any'
-    if tag == '=>' and index == 0 or tag == '<=>':
+    if tag == '=>':
         return 'if-any'
-    return None
+    return 'any-downward' if sign == DOWNWARD else 'any-nonmonotone'
+
+
+def choice_polarities(n, ctx, signs=()):
+    """(name, signs, polarity) for each clause of a definition that declares choice: the signs of the arguments on
+    its path from the root and their composed polarity."""
+    if n[0] == 'call' and (d := ctx.definition(n[1])) and d[0].get('choice') is not None:
+        yield n[1], signs, compose_polarity(signs)
+    for i, c in enumerate(children(n)):
+        yield from choice_polarities(c, ctx, (*signs, argument_monotonicity(n[0], i)))
 
 
 def check_choice_positions(n, ctx, keyword=None):
-    """E1: refuse, by name, a clause of a definition that declares choice where choice_refusal names a keyword."""
+    """E1: refuse, by name, a declared-choice clause below an argument that is not upward. Every sign on the path
+    counts, not only the composed polarity: in "not not ... any" the inner "not" licenses the existential reading.
+    The nearest such argument names the refusal."""
     if n[0] == 'call' and keyword and (d := ctx.definition(n[1])) and d[0].get('choice') is not None:
         raise Refusal(f'keyword:{keyword}:{n[1]}')
     for i, c in enumerate(children(n)):
-        check_choice_positions(c, ctx, keyword or choice_refusal(n[0], i))
+        check_choice_positions(c, ctx, choice_refusal(n[0], i) or keyword)
 
 
 def validate(n, ctx, env=None):
@@ -763,7 +827,7 @@ def _fold(n, ctx, keyword=None):
                 # A parameter cannot escape a binder in the matched body.
                 if alpha(expand(result, ctx)) == alpha(expand(n, ctx)):
                     return result
-    return rebuild(n, [_fold(c, ctx, keyword or choice_refusal(n[0], i)) for i, c in enumerate(children(n))])
+    return rebuild(n, [_fold(c, ctx, choice_refusal(n[0], i) or keyword) for i, c in enumerate(children(n))])
 
 
 def alpha(n):
@@ -1629,7 +1693,8 @@ def legend(n,ctx):
 
 
 def legend_text(n,ctx):
-    return theory_info(ctx.data)['legend_header']+'\n'+'\n'.join(f'{symbol:<10}| {read:<23}| {meaning}' for symbol,read,meaning in legend(n,ctx))
+    choice=[CHOICE_LEGEND] if any(d.get('choice') is not None for _,d,_ in ctx.definitions) else []
+    return theory_info(ctx.data)['legend_header']+'\n'+'\n'.join([*(f'{symbol:<10}| {read:<23}| {meaning}' for symbol,read,meaning in legend(n,ctx)),*choice])
 
 
 def ladder_text(n,ctx,only=None):

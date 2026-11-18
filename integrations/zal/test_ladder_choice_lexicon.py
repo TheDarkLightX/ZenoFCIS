@@ -239,9 +239,12 @@ class PolarityTests(unittest.TestCase):
 
         def signs(source):
             return list(polarities(L.parse(source, 'typed', self.ctx) if isinstance(source, str) else source, self.ctx))
+        count = ('count', 'p', 'Parties', call('MayAny', 'p'))
         self.assertEqual(signs('#{p in Parties: MayAny(p)} >= 2'), [('MayAny', ('+', '+'), '+')])
-        self.assertEqual(signs('#{p in Parties: MayAny(p)} <= 1'), [('MayAny', ('-', '+'), '-')])
-        self.assertEqual(signs('exists1 p in Parties: MayAny(p)'), [('MayAny', ('0',), '0')])
+        self.assertEqual(signs(('<=', count, ('int', 1))), [('MayAny', ('-', '+'), '-')])
+        # 1 >= 2 - count composes to upward (it says count >= 1), yet two downward arguments lie on the path.
+        self.assertEqual(signs(('>=', ('int', 1), ('-', ('int', 2), count))), [('MayAny', ('-', '-', '+'), '+')])
+        self.assertEqual(signs(('exists1', 'p', 'Parties', call('MayAny', 'p'))), [('MayAny', ('0',), '0')])
         # Two negations compose to an upward position, yet the inner one licenses the existential reading (Ladusaw
         # 1979): the clause stays refused.
         double = ('forall', 'p', 'Parties', ('not', ('not', call('MayAny', 'p'))))

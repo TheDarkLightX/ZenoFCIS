@@ -204,7 +204,7 @@
     {
       "version": "proposed/1",
       "body": "forall sigma in Traces: forall a in Assets: always(not Loss(a))",
-      "intuitive": "no admitted operation sequence reaches uncompensated vault loss in any asset",
+      "intuitive": "for every asset, no admitted operation sequence reaches uncompensated vault loss in that asset",
       "plain": "no admitted operation sequence drains the vault",
       "mode": "finite"
     }

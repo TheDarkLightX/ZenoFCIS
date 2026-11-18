@@ -172,7 +172,7 @@ Loss(a)   | Loss of a              | a suffers uncompensated vault loss before o
 Typed: forall sigma in Traces: forall a in Assets: always(not Loss(a))
 Formal reading: For every sigma in Traces, for every a in Assets, always open not Loss of a is true close.
 Precise English: For every trace sigma, for every asset a, at every remaining event, (not a suffers uncompensated vault loss before or after the event).
-Intuitive: No admitted operation sequence reaches uncompensated vault loss in any asset.
+Intuitive: For every asset, no admitted operation sequence reaches uncompensated vault loss in that asset.
 Plain: No admitted operation sequence drains the vault.
 Question: Is it true that no admitted operation sequence drains the vault?
 Counterexample search: find a trace sigma such that there exists an asset a such that not never (a suffers uncompensated vault loss before or after the event).

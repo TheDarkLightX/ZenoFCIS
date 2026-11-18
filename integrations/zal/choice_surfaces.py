@@ -124,7 +124,7 @@ def render_surfaces(model, site_id, state, variables, event, context):
     typed = f"{site.id} -> {choice.TYPED_KEYWORD}[{site.chooser}] {site.binder} in {_range_text(site, 'typed')}"
     what = (f"{member} {site.binder}" if site.form == "catalog"
             else f"{site.binder} from {site.low} to {site.high}")
-    english = f"At {site.id}, the {site.chooser} {choice.CHOICE_PHRASE} {what}"
+    english = f"At {site.id}, the {site.chooser} {choice.choice_phrase(site.chooser)} {what}"
     if body is not None:
         formula += " | " + ladder.body_text(body, "formula", ctx)
         typed += " where " + ladder.body_text(body, "typed", ctx)
@@ -145,7 +145,7 @@ def render_surfaces(model, site_id, state, variables, event, context):
 
 def legend():
     return {"symbol": f"{choice.CHOICE_GLYPH}[chooser]", "typed": f"{choice.TYPED_KEYWORD}[chooser]",
-            "words": choice.CHOICE_PHRASE,
+            "words": f"the caller {choice.CALLER_PHRASE}; the system or a player {choice.CHOICE_PHRASE}",
             "reading": "one allowed decision is taken each time the site is reached; at least one must be allowed; "
                        "every law must hold for each",
             "finite": f"{choice.CHOICE_GLYPH} is finite any: a choice from a finite declared set, finite checked; "
@@ -167,15 +167,14 @@ def _int_rules():
 
 def _header_rules(kind):
     """Productions for the header of each surface; the predicate is the ladder's own @F."""
-    phrase = tuple(choice.CHOICE_PHRASE.split())
     rules = _int_rules()
 
-    def header(*shape, body):
-        def action(values, shape=shape, body=body):
+    def header(*shape, body, phrase=None):
+        def action(values, shape=shape, body=body, phrase=phrase):
             slots = dict(zip(shape, values))
             return ("header", slots.get("$SITE"), slots.get("$CHOOSER"), slots.get("$VAR"),
                     slots.get("$DOM", slots.get("$MEMBER")),
-                    slots.get("@LOW"), slots.get("@HIGH"), values[-1] if body else None)
+                    slots.get("@LOW"), slots.get("@HIGH"), values[-1] if body else None, phrase)
         names = tuple("$NAME" if s in ("$SITE", "$CHOOSER", "$VAR", "$DOM", "$MEMBER") else
                       "@CINT" if s in ("@LOW", "@HIGH") else s for s in shape)
         rules.append(ladder.Rule("@CHOICE", names + (("@F",) if body else ()), action))
@@ -193,9 +192,11 @@ def _header_rules(kind):
                    "=", "@HIGH", *tail, body=body)
     else:
         for body, tail in ((True, ("such", "that")), (False, ())):
-            header("At", "$SITE", ",", "the", "$CHOOSER", *phrase, "$MEMBER", "$VAR", *tail, body=body)
-            header("At", "$SITE", ",", "the", "$CHOOSER", *phrase, "$VAR", "from", "@LOW", "to", "@HIGH", *tail,
-                   body=body)
+            for phrase in (choice.CHOICE_PHRASE, choice.CALLER_PHRASE):  # both verbs parse; parse_surface checks it
+                words = tuple(phrase.split())
+                header("At", "$SITE", ",", "the", "$CHOOSER", *words, "$MEMBER", "$VAR", *tail, body=body, phrase=phrase)
+                header("At", "$SITE", ",", "the", "$CHOOSER", *words, "$VAR", "from", "@LOW", "to", "@HIGH", *tail,
+                       body=body, phrase=phrase)
     return rules
 
 
@@ -218,9 +219,11 @@ def parse_surface(model, kind, text, state, variables, event, context, rows=None
         except ladder.Refusal:
             continue
         for tree in trees:
-            _, site_id, chooser, var, dom, low, high, body = tree
+            _, site_id, chooser, var, dom, low, high, body, phrase = tree
             if site_id != site.id:
                 continue
+            if phrase is not None:
+                choice._check_verb(chooser, phrase, f"the {kind} surface of {site.id}")
             if kind == "english" and site.form == "catalog":
                 if dom != _member(site):
                     continue

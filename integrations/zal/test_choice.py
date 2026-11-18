@@ -184,7 +184,9 @@ class AuctionFanTests(unittest.TestCase):
         model = load("auction.zal")
         expected = choice_surfaces.tagged_relation(model, "clear", **B12)
         surfaces = choice_surfaces.render_surfaces(model, "clear", **B12)
-        caller = choice_surfaces.parse_surface(model, "english", surfaces["english"].replace("the system", "the caller"), **B12)
+        # The caller's verb follows the chooser (ChooserVerbTests): the changed sentence says "may choose".
+        caller = choice_surfaces.parse_surface(
+            model, "english", surfaces["english"].replace("the system chooses any one", "the caller may choose any one"), **B12)
         self.assertEqual(caller["chooser"], "caller")
         self.assertNotEqual(caller, expected)
         lines = surfaces["diagram"].splitlines()

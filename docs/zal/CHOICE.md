@@ -91,8 +91,10 @@ x → [clear | system | each activation]
 ```
 
 The fan is read with its machine-readable rows; a visible edge without a row, or a row without an edge, is refused
-(`diagram-row-mismatch`). ⋔ (`CHOICE_GLYPH`) and "chooses any one" (`CHOICE_PHRASE`) are one constant each. ⋔ is
-finite any (owner, 2026-11-18); "chooses any one" against "may choose any one" is open for the reading study.
+(`diagram-row-mismatch`). ⋔ (`CHOICE_GLYPH`) is one constant; ⋔ is finite any (owner, 2026-11-18). The verb follows
+the chooser (lead default accepted by the owner, 2026-11-18): the caller "may choose any one" (`CALLER_PHRASE`, a
+permission), the system and players "chooses any one" (`CHOICE_PHRASE`, a value is taken), in the source sentence and
+in the choice surfaces; each parses back, and a sentence with the other verb is refused as `choice-verb`.
 Legend: one allowed decision is taken each time the site is reached; at least one must be allowed; every law must
 hold for each.
 

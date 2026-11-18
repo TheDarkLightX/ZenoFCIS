@@ -141,6 +141,22 @@ DEFECTS = (
      'before': '    if sorted(edge["label"] for edge in rows["edges"]) != visible:\n',
      'after': '    if False:\n',
      'test': T + 'AuctionFanTests.test_a_changed_surface_gives_a_distinguishing_relation'},
+    # The verb follows the chooser (lead default accepted by the owner, 2026-11-18)
+    {'id': 'caller-takes-the-system-verb', 'file': CHOICE, 'check': 'verb',
+     'obligation': 'the caller "may choose any one"; the system and players "chooses any one"',
+     'before': '    return CALLER_PHRASE if chooser == CALLER else CHOICE_PHRASE\n',
+     'after': '    return CHOICE_PHRASE\n',
+     'test': T + 'ChooserVerbTests.test_the_verb_follows_the_chooser_and_parses_back'},
+    {'id': 'source-verb-not-checked', 'file': CHOICE, 'check': 'verb',
+     'obligation': 'a source sentence whose verb does not follow its chooser is refused as choice-verb',
+     'before': '                    _check_verb(chooser, phrase, f"statement {number}")\n',
+     'after': '',
+     'test': T + 'ChooserVerbTests.test_the_other_verb_is_refused_by_name'},
+    {'id': 'surface-verb-not-checked', 'file': SURFACES, 'check': 'verb',
+     'obligation': 'an English surface whose verb does not follow its chooser is refused as choice-verb',
+     'before': '                choice._check_verb(chooser, phrase, f"the {kind} surface of {site.id}")\n',
+     'after': '                pass\n',
+     'test': T + 'ChooserVerbTests.test_surfaces_follow_the_chooser'},
 )
 
 
