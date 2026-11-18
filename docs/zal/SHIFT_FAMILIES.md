@@ -138,7 +138,9 @@ The judge's witnesses retain their original form. Family `refutations` pair each
 one with `bindings`; `refuted_values` lists every Refuted binding even if the
 selected witness mode withholds witnesses on incomplete verification.
 
-All Found gives Found and the explicit finite scope. Any Refuted gives Refuted,
+All Found gives Found and the explicit finite scope. A candidate-list Found
+names its first successful member as `selected_candidate` and displays that
+member's listed binding scope at the top level. Any Refuted gives Refuted,
 even with other Unknown values. Otherwise any Unknown gives Unknown, with its
 bindings listed. An endpoint refused by the judge is an unresolved instance,
 recorded as Unknown with its named refusal and unresolved obligations. Its

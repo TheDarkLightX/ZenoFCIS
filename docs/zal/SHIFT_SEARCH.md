@@ -163,11 +163,12 @@ The command, in order:
    **budget that could bind**: for each judged value, the shared work plus the largest work of any piece on each case
    must not exceed `budget_work`. This is measured from the judge's per-case work, so it covers every card of the
    whole product at the judged values. With slots the judge reports work per case, not per slot, so the check uses an
-   upper bound (below). A dead case decides the folds, so unresolved pieces elsewhere and the budget check no longer
-   block; they are listed under `not_blocking`.
+   upper bound (below). A probe that stops during verification yields Unknown with the interrupted card and binding pairs under
+   `frontier.budget_stops`. A completed probe may expose a dead case, which makes the product cost check unnecessary.
 6. **Folds**, when nothing blocks:
-   - exists (Boolean): every case (and slot) has a correct piece and no case is dead; otherwise status Refuted,
-     "none in this grammar", naming the empty factors or the dead cases with the obligation that killed them;
+   - exists (Boolean): every case (and slot) has a correct piece and no case is dead; otherwise replay a decisive native receipt for a dead case, or one receipt per piece of an empty factor. A
+     matching Refuted receipt must reproduce its scoped witness. `refutation` names the first confirmed binding,
+     obligation and witness, and `refutations.jsonl` marks the confirmed rows. A disagreement yields Unknown;
    - syntactic count (counting): the product of the per-factor correct counts. Its unit is **labelled grammar
      choices** (`syntactic_count_unit`): two leaf texts with the same expression count twice.
      `decoder_expression_count` counts distinct expanded decoder expressions instead;
@@ -289,14 +290,14 @@ correct decoder computes the source answer at the judged values, so exactly 1), 
 ## Dead cases that no piece can repair
 
 A failing input of a case on an obligation that does not depend on the decoder fails in every card of the product:
-the encoder, C2 or nonvacuity with an empty target answer set, or (with declared fields and one source answer per
+the encoder, C2 or nonvacuity with an empty target answer set, or (with C1 required, declared fields and one source answer per
 input) a decoded answer that differs from the source answer at a field outside every slot, such as a field the
 skeleton copies from the target answer. The search names such a case dead in every run, with the obligation, field,
 binding, witness and card that decided it.
 
 With `dead_case_stop: {"enabled": true, "reason": ...}` the search also stops after the first card that shows a dead
-case. A dead case makes every fold decided (exists false, count 0, no smallest decoder, no Pareto point, no replay),
-so the folds stay exact. The pieces of the dead case that were not judged are listed as "wrong by a
+case. A replay-confirmed dead case makes every fold decided (exists false, count 0, no smallest decoder,
+no Pareto point and no positive replay). The pieces of the dead case that were not judged are listed as "wrong by a
 decoder-independent obligation" (`inferred_wrong`), citing that card and witness; the pieces of the other cases that
 were not judged are counted as `not_judged`, and their counts cover the judged cards only. Without the option every
 card is judged and only the label is added. On the case-split pilot's four dead splits the stop takes one card each,

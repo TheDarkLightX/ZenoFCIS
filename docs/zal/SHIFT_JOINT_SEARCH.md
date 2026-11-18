@@ -32,7 +32,7 @@ refuted local choice (a table entry with a decoder) as a checker-decided negativ
 | `encoder_axes` | One or two `{from, to, image}`: the source variable, the encoder field `variables.to` it replaces, and the distinct integer images. |
 | `decoder` | `{interface, skeleton, menus}`: the skeleton holds `["shared", ID]`; `menus[ID]` is a list of `{text, expression}`. Every occurrence of an ID takes the same entry. |
 | `values` | `development`, `held_out`, `replay_held_out` value files. J is development plus held-out; R is the replay-only bindings. Replays cover every held-out binding. |
-| `cost_binding` | One binding of J, at which Pareto work is measured. |
+| `cost_binding` | One typed binding of J, at which Pareto work is measured. Each parameter must pass the family integer binding validator. The search matches the canonical binding to J. |
 | `budget_work`, `replay_budget_work` | Per-instance verification allowances for the probes and the replays. |
 | `machine_row_allowance` | The judge's row allowance. |
 | `card_allowance` | Probe cards: decoders × image tuples. |
@@ -123,6 +123,9 @@ inputs on every probe, and that the shared work is the same on every probe. Each
 A replay with an Unknown or Refuted at a replay-only binding records the exact binding and verdict and gets no
 expanded scope. The folds at J stand. Only a replayed design that is Found at every binding of J ∪ R gets the
 scope "finite checked at … J ∪ R". See [the walkthrough and replay commands](SHIFT_SYNTHESIS.md).
+
+If a native report fails a consistency check, `blocked` names the count and
+`native-report-checks.jsonl` lists every distinct reason.
 
 ## Outputs
 

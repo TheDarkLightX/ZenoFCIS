@@ -117,6 +117,19 @@ and accounts for work independently. The allowance is recorded under
 key, and enforced on replay. A replay without the option uses the recorded
 allowance; an explicit mismatch refuses.
 
+### Round-2 receipt replay
+
+New receipts record the endpoint paths as declared in the card and verify
+each endpoint's exact bytes. A packet with relative references can move as
+a directory and replay byte for byte. A candidate-list receipt also records
+`candidate_scope.members`, the ordered ID and exact file SHA-256 of every
+admitted candidate, including candidates skipped after budget exhaustion.
+Replay regenerates that field before comparing the receipt. An Unknown
+receipt states the declared domain and its actual coverage. All witness
+modes have a new checker identity. Recheck older proposals to generate
+receipts for this build. The [walkthrough](SHIFT_SYNTHESIS.md) lists the
+files and command needed for replay.
+
 Omitting this option retains the historical declared-row capacity cap. Both capacity paths use the same admissible-state semantics. Problem cards still use
 `reasoning.MAX_CASES` for their complete D x Y relation; its allowance is not
 raised here. Exchange tables, relation tools and ZAL export endpoints retain

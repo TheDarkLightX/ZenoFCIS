@@ -74,7 +74,10 @@ factorisation and reports the estimated size without judging or writing
 results. Read the number of pieces or menus, the number of probe cards and
 the required row allowance at each binding. In joint search also read
 `fold_slices`. Give each allowance a reason. The plan derives expression size
-and declared row requirements. The judge measures verification work and the
+and declared row requirements for template and concrete machine endpoints,
+using each endpoint's declared syntax. Supply the registered allowances when
+reproducing an example. A plan can refuse at admission if the grammar or
+probe allowance is too small. The judge measures verification work and the
 number of surviving replays becomes known during search.
 
 With a fixed target and encoder, use a decoder skeleton with case holes.
@@ -108,15 +111,19 @@ second-axis choices. It skips slices with an empty column. Selecting replays
 uses disjoint products, so an insufficient allowance can be reported before
 enumerating any of the selected designs. Counts describe the declared
 grammar at the judged bindings, and smallest and Pareto use expression size
-and measured **verification** work.
+and measured **verification** work. Compare `flat_designs` times the number
+of bindings with `probe_instances` plus the expected selected designs times
+the number of replay bindings. Each product counts card–binding pairs. On Stay the review counted 12
+probe instances and 24 replay instances against 36 whole-census instances
+across all three bindings. On Grid it counted 24 plus 16 against 432.
 
 ## Read the verdict
 
 | Verdict | What it establishes |
 |---|---|
 | `Found` (0) | Read `replays` and the scope of each successful replay. Each listed success is finite checked at its listed values. In per-case search an unreplayed alias agrees on observed outputs at the judged values. In joint search an unreplayed survivor has the fold's scope at the judged bindings only. |
-| `Refuted` (1) | For one card, inspect the binding, input and obligation. For a completed search, the declared space has no solution at the judged bindings. Local negatives apply to their identified piece or table cell, decoder and binding. |
-| `Unknown` (2) | Read `blocked`, the obligation or the budget stop. A blocked search withholds the folds. Joint search can complete the folds at the judged bindings while no selected design passes replay-only bindings. Read the `replays` for each specific Unknown or Refuted. |
+| `Refuted` (1) | For one card, inspect the binding, input and obligation. A fixed-encoder search includes a replay-confirmed binding and witness under `refutation`. One independent failure can rule out a dead case. Otherwise every piece of an empty factor has a replay-confirmed row in `refutations.jsonl`. A joint refutation follows from the completed cell fold, with witnesses in `negatives.jsonl`. Each claim covers the declared grammar and judged bindings. |
+| `Unknown` (2) | Read `blocked` and `result.json`. For a fixed-encoder probe budget stop, `frontier.budget_stops` lists the interrupted card and binding pairs. Blocked searches withhold their folds. Joint search can complete the folds at the judged bindings while every selected design remains unresolved or fails at a replay-only binding. Read `replays` for those verdicts. |
 | `refused` (2, stderr) | Admission or exchange failed. Read the named reason before changing the request. |
 
 A family result is a one-step check over every invariant-admissible state
@@ -145,7 +152,19 @@ python3 -B "$zal/shift_family.py" check "$suite/pause-class.json" \
   --budget-work 1649162 --machine-row-allowance 15840 \
   --witness-mode first-k --witnesses 1 --out "$out/pause-class"
 
-instance=$out/pause-class/held-out/2
+family=$out/pause-class/result.json
+instance=$(python3 -B - "$family" 21 <<'PYB'
+import json
+import sys
+from pathlib import Path
+
+family = Path(sys.argv[1])
+result = json.loads(family.read_bytes())
+rows = result["development"] + result["held_out"]
+entry, = [row for row in rows if row["bindings"] == {"C": int(sys.argv[2])}]
+print(family.parent / entry["artifacts"])
+PYB
+)
 python3 -B "$zal/run.py" shift-check "$instance/card.json" \
   --replay "$instance/evidence.json" --budget-work 1649162 \
   --out "$out/pause-class-replay-C21"
@@ -158,13 +177,36 @@ registration derives per-card work allowances from declared rows, the
 endpoint work and the largest expression. The admissible rows actually
 judged can be fewer than the declared rows allowed.
 
-For search results, point `shift-check --replay` at each concrete
-`card.json` and `evidence.json` in `replays/<number>/development/<index>/` and
-`replays/<number>/held-out/<index>/`. Take the allowance from the request's
-`replay_budget_work.value`. Open each instance's record to verify the binding.
-The recorded mode and row allowance are replayed by default. Keep each
-concrete card and its endpoint files together. Older evidence bound to another
-checker build must be regenerated from the original proposal and value files.
+For a search result, use `replays/<number>/result.json` as the family packet.
+It maps each `bindings` object to an `artifacts` directory and records
+`budget_work_per_instance`. Fixed-encoder negative witnesses point directly
+to the probe's `evidence.json`; the corresponding family packet lives in
+`runs/<card>/result.json` and gives the probe allowance.
+
+A concrete family instance replay needs these files:
+
+- The parent family `result.json` to identify the binding and work allowance.
+- `card.json` and `evidence.json` from the instance's `artifacts` directory.
+- The endpoint files named by `card.json`. A family instance has `source.zal`
+  and either `target.zal` or `target.json`. Preserve their relative paths and
+  exact bytes. For other concrete cards, follow both endpoint references and
+  include every file they name. Export endpoints need the declared
+  `model_source` file and these files inside the export directory:
+  `project.zeno`, `v2/policy.json`, `tests/decision-examples.txt`,
+  `tests/zal-authority-examples.txt`, `tests/zal_correspondence.rs` and
+  `zal-source-map.json`.
+- For `shift-check --candidates --replay`, the original candidate manifest,
+  every candidate file in manifest order, each candidate's endpoints and the
+  list evidence. The list receipt binds the bytes of every member.
+
+The recorded witness policy, including a case split if present, and the row
+allowance are replayed by default. Relative endpoint references travel with
+the card. Absolute references still require the named locations. Compare the
+original and regenerated bytes with
+`cmp "$instance/evidence.json" "$out/pause-class-replay-C21/evidence.json"`.
+Regenerate historical evidence with the checker build used for the new run.
+A concrete receipt identifies its model bytes. The parent packet identifies
+their family binding.
 
 ## Reproduce the scoped examples
 
@@ -181,24 +223,29 @@ and `admissible-unreachable`. At C in {1, 2, 3, 4, 21}, the last two are
 respectively Found and Refuted because count=2 is inadmissible and count=1
 is admissible but unreachable.
 
-With the frozen eight-family archive available, set `archive` to its
-`work` directory. Verify the manifest SHA-256
-`caf661fc819e0bc1988c5989420174c21a03854c8aee1ad9f54185f75e28d27f`
-and its file hashes. Keep the relative layout of `families/` and
-`answer-key/`. The former contains the specifications and values. The
-latter supplies the frozen proposed targets and requests needed to reproduce
-the original search space.
+The round-2 held-out replay packet contains `MANIFEST.json`,
+`CONTROL-SHA256.json`, `families/`, `answer-key/` and `controls/`. The
+frozen manifest pins all 181 original members, including the specifications,
+targets, requests, registered values and archived search packets. The
+supplemental manifest pins the original control cards and endpoints. Run the
+walkthrough from this checkout with Python 3 and GNU time. It uses the
+unpacked packet and a fresh output directory.
 
 ```sh
-for request in "$archive"/answer-key/*/request.json; do
-  family=$(basename "$(dirname "$request")")
-  python3 -B "$zal/shift_joint.py" search "$request" --plan > "$out/$family.plan.json" || break
-  /usr/bin/time -f '%e s, %M KiB peak RSS' -o "$out/$family.time" \
-    python3 -B "$zal/shift_joint.py" search "$request" --out "$out/$family" \
-    > "$out/$family.stdout.json"
-  # Read the packet after exit 0, 1 or 2 before interpreting the verdict.
-done
+packet=/path/to/heldout-packet
+python3 -B tools/replay_shift_walkthrough.py preflight --packet "$packet"
+python3 -B tools/replay_shift_walkthrough.py heldout --packet "$packet" --out "$out/heldout"
+python3 -B tools/replay_shift_walkthrough.py shipped --out "$out/withdrawal-admissible"
 ```
+
+The preflight verifies both manifest digests, every member and the eight
+top-level requests before running a judge. Missing or changed files cause a
+nonzero exit. The walkthrough plans each request, checks its exit and packet
+together, compares the archived folds, chosen designs and binding records,
+then relocates and replays every successful concrete instance. The emitted
+receipts are compared byte for byte with their immediate replays. The
+archived packets supply historical verdicts and scopes. The current checker
+identity and evidence bytes are recorded in the fresh results.
 
 | Family | Frozen joint verdict and bindings |
 |---|---|
@@ -211,24 +258,14 @@ done
 | h7-merge | Four replayed designs Found at C in {2, 3, 5, 8, 21} |
 | h8-buffer | Found at C in {2, 3, 6, 9, 12} |
 
-Reuse the concrete evidence replay command for every Found design and binding.
-For each planted encoder entry, check the corresponding
-`controls/<family>/cards/*-flip-*.json` with `shift_family.py check`, the
-family's original development and held-out files, and the probe allowances
-from its request. If the archive moved, update the control card's absolute
-endpoint paths to the corresponding archived files, retaining their hashes.
-Compare `refuted_values` to `answer-key/<family>/control-flip.json`. Compare
-the decoder-break witnesses from `control-decoder-break.json` with the new
-`negatives.jsonl` and check that the broken decoder has no surviving slice.
-Packed probes name a branch's choices. Match those choices against the
-whole decoder in `decoders.jsonl`, including the changed hole and the
-intended table entries. Equivalent menu choices can survive this control.
-The decoy controls under `controls/<family>/single-C*/instance/` can be
-rejudged with `run.py shift-check`, the corresponding request's work budget
-and its row allowance. For the h6 81-table control, check each card in
-`controls/h6-laps/native81/cards/` with the two value files in
-`answer-key/h6-laps/native81/`. Plan and run the joint request in that same
-answer-key directory and compare the counts with the whole-card checks.
+The held-out command also rechecks the six encoder-entry controls, the
+decoder-break witnesses, and the four single-binding controls for the
+decoys. The h6-laps census judges all 81 whole cards at C in {2, 3} and
+compares the counts with the joint fold.
+
+```sh
+python3 -B tools/replay_shift_walkthrough.py census --packet "$packet" --out "$out/h6-census"
+```
 
 ## Limits in 2.8
 
