@@ -1430,8 +1430,29 @@ def lowering_check(model, table):
             "rows": rows, "scope": OBLIGATIONS_SCOPE}
 
 
+def _require_checked(model):
+    """The source checks (check: M1 to M4 and M9 on the statement) must pass before lowering. A policy is not meaning:
+    a statement whose laws fail for some allowed decision has no contract, whichever selector would be pinned."""
+    report = check(model)
+    if report["status"] == "pass-with-scope":
+        return
+    failed = report.get("obligation")
+    record = report["obligations"].get(failed, {}) if failed else {}
+    details = {"status": report["status"], "obligation": failed, "kind": record.get("kind"),
+               "witness": record.get("witness"), "statement_revision": model.revision}
+    details.update({key: record[key] for key in ("site", "law", "rules", "sites") if key in record})
+    if report["status"] == "unsupported":
+        details.update(kind="unresolved-obligations", unresolved=[list(o) for o in model.base.obligations])
+    raise ChoiceRefusal("choice-lowering-unchecked",
+                        f"lowering needs a source whose checks pass; check reports {report['status']}"
+                        + (f" ({failed} {record.get('status')}, {details['kind']})" if failed else ""),
+                        details=details)
+
+
 def lower(model, policy=None, table=None):
-    """Lower to a deterministic statement and a contract: a named selector per system site, refusals by name."""
+    """Lower to a deterministic statement and a contract: a named selector per system site, refusals by name.
+    The source checks run first (choice-lowering-unchecked)."""
+    _require_checked(model)
     tables = {}
     for site in model.sites:
         if site.chooser != "system":

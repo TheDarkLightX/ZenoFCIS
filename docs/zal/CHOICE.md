@@ -107,7 +107,12 @@ profile 3 statement that passes RW2, and `factory.lower_machine` lowers it with 
 command root (`zal/factory-source-map/3`): `field 166 101 input_choice_clear`, `reason 200
 refused_choice_not_allowed`. `zal-choice-policy.json` pins the statement revision, the lowered revision, each
 selector's revision, its table and digest. A system site needs one named policy (`choice-policy-missing`); a caller
-site needs none; a player-owned site or `initially any` is refused for lowering.
+site needs none; a player-owned site or `initially any` is refused for lowering. Lowering runs the source checks first (`check`,
+M1 to M4 and M9 on the statement) and refuses a source whose check does not pass as `choice-lowering-unchecked`,
+with the failed check, its kind and its witness: a policy is not meaning, so a statement whose laws fail for some
+allowed decision has no contract, whichever selector would be pinned (`hub_fresh.zal` with `--policy go_left` is
+refused although `check --policy go_left` passes). A source whose checks pass lowers byte-identically to before the
+gate (`test-data/choice-lowering-baseline.json`).
 
 How this fits the generated application (read from `crates/zeno-fcis-cli/contract-app/src/session.rs`): `submit`
 takes the command and context numbers, the Authority publishes, the store commits the raw command and context, the

@@ -157,6 +157,12 @@ DEFECTS = (
      'before': '                choice._check_verb(chooser, phrase, f"the {kind} surface of {site.id}")\n',
      'after': '                pass\n',
      'test': T + 'ChooserVerbTests.test_surfaces_follow_the_chooser'},
+    # Lowering gate (paper round-5 review): the source checks run before lowering
+    {'id': 'lowering-skips-the-source-check', 'file': CHOICE, 'check': 'lowering-gate',
+     'obligation': 'a source whose check fails is refused for lowering (choice-lowering-unchecked)',
+     'before': '    _require_checked(model)\n    tables = {}\n',
+     'after': '    tables = {}\n',
+     'test': T + 'LoweringGateTests.test_a_source_whose_check_fails_is_not_lowered'},
 )
 
 
