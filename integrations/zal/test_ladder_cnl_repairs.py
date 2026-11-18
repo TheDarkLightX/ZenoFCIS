@@ -254,10 +254,12 @@ class LimitTests(unittest.TestCase):
         }
         with patch.object(L, 'EARLEY_MAX_ITEMS', 1):
             stops['EARLEY_MAX_ITEMS'] = verdict(lambda: L.parse('Q(0)', 'typed', ctx))
-        # A stop inside a nested parse (a registered reading of the vault example's question, at 512 items) was
-        # reported as the semantic refusal "question-task"; it must stay UNKNOWN.
+        # A stop inside a nested parse (a registered reading of the vault example's question, at 512 items, with
+        # the question grammar already compiled) was reported as the semantic refusal "question-task"; it must stay
+        # UNKNOWN.
         vault = L.load(L.Path(L.__file__).with_name('examples') / 'temporal/vault_drain.json')
         question = L.render(L.parse(vault.data['formula'], 'typed', vault), 'question', vault)
+        L.parse(question, 'question', vault)  # compile and cache the grammar under the default budget
         with patch.object(L, 'EARLEY_MAX_ITEMS', 512):
             stops['EARLEY_MAX_ITEMS (nested)'] = verdict(lambda: L.parse(question, 'question', vault))
         # One reading whose expansion passes MAX_NODES beside a valid one: the parse is unknown, not the valid one.
