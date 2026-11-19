@@ -332,7 +332,7 @@ Rule keep: when the state is s and the event is stay, if true, move to s.
                 out = self.root / f'slots-{unrolled}'
                 if unrolled:
                     result = self.packet(self.cli('shift_family.py', 'search', path, '--out', out), 'Found', 0, out)
-                    self.assertEqual(result['evaluation']['smallest']['count'], 4)
+                    self.assertEqual(len(result['evaluation']['smallest']['decoders']), 4)
                 else:
                     for options in (('--plan',), ('--out', out)):
                         self.refused(self.cli('shift_family.py', 'search', path, *options), 'slot skeleton must be loop-free')
@@ -466,6 +466,37 @@ Rule keep: when the state is s and the event is stay, if true, move to s.
             self.assertEqual(result['status'], 'Unknown')
             self.assertEqual(result['blocked'], ['refutation-replay-disagrees'])
             self.assertIsNone(result['refutation'])
+
+    def test_negative_receipt_matches_the_listed_binding_and_instantiated_card(self):
+        request, base = self.stay_grammar(passing_piece=False)
+        member = next(path for _, path in self.stay_whole_cards(request, base))
+        out = self.root / 'negative-member'
+        result = self.packet(self.cli('shift_family.py', 'check', member, *self.family_args(request),
+                                      '--out', out), 'Refuted', 1, out)
+        first = result['development'][0]['bindings']
+        second = result['held_out'][0]['bindings']
+        receipt = out / result['held_out'][0]['artifacts'] / 'evidence.json'
+        listed = {'{"C":1}', '{"C":2}'}
+        options = {'budget_work': request['budget_work']['value'],
+                   'machine_row_allowance': request['machine_row_allowance']['value']}
+        self.assertIsNotNone(shift_family.replay_refuted_instance(member, sha(member), second, listed, receipt,
+                                                                **options))
+        self.assertIsNone(shift_family.replay_refuted_instance(member, sha(member), first, listed, receipt,
+                                                             **options))
+        self.assertIsNone(shift_family.replay_refuted_instance(member, sha(member), second, {'{"C":1}'}, receipt,
+                                                             **options))
+
+    def test_joint_probe_allowance_refusal_names_needed_and_declared(self):
+        request, base = self.stay_grammar()
+        base_path = self.write('probe-base.json', base)
+        request['base'] = {'path': base_path.name, 'sha256': sha(base_path)}
+        for route, needed in [('whole-decoder', 8), ('branches', 4)]:
+            with self.subTest(route=route):
+                request['probe_packing'] = route
+                request['card_allowance'] = {'value': needed - 1, 'reason': 'One below the calculated probe count.'}
+                path = self.write('probe-allowance.json', request)
+                self.refused(self.cli('shift_joint.py', 'search', path, '--plan'),
+                             f'{needed} needed, {needed - 1} declared; adjust card_allowance.value')
 
     def test_joint_report_keeps_every_distinct_native_diagnostic(self):
         def wrong_card(path, **options):
