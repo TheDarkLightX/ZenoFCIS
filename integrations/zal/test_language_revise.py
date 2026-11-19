@@ -555,12 +555,16 @@ class Production(unittest.TestCase):
         from test_shift_joint import STAY
         base = language(size=3, operators=[])
         one = ["Int", "1"]
-        task, profile = self.joint_case(STAY, "positive.json", ["p", "c"])
+        def six(request):
+            request["fold_allowance"] = {"value": 6, "reason": "Two ports plus four ordered binary calls = 6."}
+            request["card_allowance"] = {"value": 12, "reason": "Six choices times two images = 12."}
+        task, profile = self.joint_case(STAY, "positive.json", ["p", "c"], six)
         for entry in task["ports"]:
             entry["domain"] = {**INT, "max": 3}
         task["domain"] = [p["domain"] for p in task["ports"]]
         profile.update(operators=["add", "sub"], literals=[one])
         issue = self.issue([task], base, profile, adapter="joint")
+        self.limits(issue, rows=16)
         self.open(issue)
         word = definition("minus", ["sub", A, B], ("Int", "Int"))
         model = {**base, "definitions": [word]}
@@ -582,6 +586,7 @@ class Production(unittest.TestCase):
             p["domain"] = {**INT, "max": 3}
         task["domain"] = [p["domain"] for p in task["ports"]]
         issue = self.issue([task], language(size=1), profile, adapter="joint")
+        self.limits(issue, rows=16)
         original = revise.read_task
         def reordered(*args):
             request, ports, content, holes = original(*args)
