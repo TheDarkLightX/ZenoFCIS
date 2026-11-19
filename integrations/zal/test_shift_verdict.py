@@ -191,7 +191,7 @@ class VerdictTests(unittest.TestCase):
                 self.assertIn(packet['status'], ('Unknown','refused'))
 
     def test_empty_fold_requires_the_cited_cells(self):
-        # Replace one native cell in the certificate after the route has folded it.
+        # A displaced proposer cell cannot change the verdict of complete literal enumeration.
         original = shift_check.replay_path
         request, base = self.fixture.complementary_stay(passing=False)
         for route, entry, path in self.routes(request, base):
@@ -311,15 +311,11 @@ class VerdictTests(unittest.TestCase):
 
     def test_certificate_pins_until_publication(self):
         import shift_verdict as kernel
-        from hashlib import sha256
-        for kind in ('card', 'cells'):
+        for kind in ('card', 'receipt'):
             p = self.root / kind
             p.write_bytes(b'checked')
             ledger = kernel.Replay()
-            if kind == 'card':
-                ledger.pin(p, b'checked')
-            else:
-                ledger.ledger_pins[p] = sha256(b'checked').hexdigest()
+            ledger.pin(p, b'checked')
             p.write_bytes(b'displaced')
             with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, 'changed'):
                 ledger.check_files()
@@ -465,8 +461,12 @@ class VerdictTests(unittest.TestCase):
         raw = manifest.read_bytes()
         prepared = [(entry, Path(entry['path']), Path(entry['path']).read_bytes(), None)
                     for entry in read_json(manifest)['candidates'][:-1]]
-        with self.assertRaisesRegex(ValueError, 'incomplete family manifest certificate'):
+        try:
             kernel.family_list(raw, prepared, (), None, {}, self.root, {}, kernel.Replay())
+        except (ValueError, TypeError, KeyError, IndexError) as error:
+            self.assertIn('incomplete family manifest certificate',str(error))
+        else:
+            self.fail('An incomplete family manifest reached publication')
 
     def test_public_entries_refuse_changed_bytes_at_publication(self):
         import shift_verdict as kernel

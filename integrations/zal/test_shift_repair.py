@@ -755,7 +755,7 @@ class NearBound:
 
     def file_bytes(self, value):
         """Bytes of the file the CLI emits for this value: its canonical body and the measured framing."""
-        return len(canonical(value).encode()) + self.framing
+        return shift_witness.serialized_bytes(value) + self.framing
 
     def line(self, options):
         """Measure size with no padding, per assumption character, and per extra character in the member's reason.
@@ -807,16 +807,18 @@ def cli_options(options):
 
 
 class ExchangeFallbackTests(unittest.TestCase):
-    """Whenever first mode's result can be exchanged, the caller of an opt-in mode gets a result with the same status.
+    """Feedback overflow retains native witnesses and the requested policy when the marked result fits.
 
     The rule under test: return the richest result that can be exchanged (the feedback; for repair, else its named
-    notice); if none can, return first mode's own result, byte for byte.
+    notice), then first-mode witnesses with the actual rich-frame refusal.
     """
 
     def check_same_as_first(self, control, path, options):
         first = control.run(path, budget_work=BUDGET, witness_mode='first')
         self.assertTrue(shift_repair.fits(first))
         result = control.run(path, budget_work=BUDGET, **dict(options))
+        self.assertGreater(detail(result).get('witness_fallback',{}).get('framed_bytes',0), MAX_BYTES)
+        self.assertTrue(detail(result)['witness_fallback']['exchange_refusal'])
         self.assertEqual(result['status'], first['status'])
         evidence = detail(result)
         self.assertEqual(evidence.get('witness_policy',{}).get('mode'),dict(options)['witness_mode'])
@@ -849,7 +851,7 @@ class ExchangeFallbackTests(unittest.TestCase):
             path = control.materialize(control.padding_for(0))
             document = read_json(path)
             evidence = judge.check_path(path, budget_work=BUDGET, witness_mode='repair', witnesses=1)['evidence_card']
-            # First-mode evidence carries no witness policy: it replays as first mode and names the mode otherwise.
+            # The marked fallback replays only with its requested policy.
             self.assertEqual(evidence['evidence']['witness_policy']['mode'],'repair')
             self.assertEqual(judge.replay(document, evidence, base=path.parent, budget_work=BUDGET)['status'], 'Refuted')
             with self.assertRaisesRegex(ValueError, 'witness-mode mismatch'):
@@ -870,7 +872,7 @@ class ExchangeFallbackTests(unittest.TestCase):
     def test_the_last_resort_is_first_modes_result_on_every_shipped_card_and_list(self):
         # The near-bound controls reach the last resort on one generated shape. Here it is forced on every shipped
         # card and candidate list, by telling the rule that nothing richer can be exchanged (the predicate is
-        # replaced for the test; no limit is changed). What comes back must be first mode's result in every byte.
+        # replaced for the test; no limit is changed). A displaced fit predicate cannot establish genuine overflow.
         cases = 0
         for path, schema in shipped_shifts():
             run = judge.candidates if schema.endswith('candidates/1') else judge.check_path
@@ -881,7 +883,7 @@ class ExchangeFallbackTests(unittest.TestCase):
             for options in MODES:
                 with self.subTest(path=path, options=options), patch.object(shift_repair, 'fits', return_value=False):
                     result = run(path, budget_work=BUDGET, **dict(options))
-                    self.assertEqual(detail(result).get('witness_fallback',{}).get('reason'),'report-exceeds-exchange-bound')
+                    self.assertNotIn('witness_fallback',detail(result))
                     self.assertEqual(result['status'],first['status'])
             cases += 1
         self.assertGreater(cases, 0)
@@ -992,8 +994,12 @@ class ArtifactFramingTests(unittest.TestCase):
                     for extra in ALL_MODES:
                         with self.subTest(listed=listed, room=room, mode=extra):
                             code, documents = self.read_back(control, path, extra)
-                            if room == 0 and (extra == FIRST_CLI or extra in FALLBACK_MODES):
+                            if room == 0 and extra == FIRST_CLI:
                                 self.assertEqual(code, 1)
+                            if extra in FALLBACK_MODES:
+                                options=next(options for options in MODES if cli_options(options)==extra)
+                                rich=control.run(path,budget_work=BUDGET,**dict(options))
+                                self.assertEqual(code,1 if control.file_bytes(rich)<=MAX_BYTES else 2)
                             if room == -1 and extra == FIRST_CLI:
                                 self.assertEqual(code, 2)          # first mode refuses the file it cannot emit
                             if documents is not None:
@@ -1020,7 +1026,10 @@ class ArtifactFramingTests(unittest.TestCase):
                             if room == 0:
                                 self.assertEqual(control.file_bytes(result), MAX_BYTES)
                             code, documents = self.read_back(control, path, cli_options(options))
-                            self.assertEqual(code, 1)
+                            self.assertEqual(code, 1 if control.file_bytes(result)<=MAX_BYTES else 2)
+                            if code==2:
+                                self.assertIsNone(documents)
+                                continue
                             self.assertEqual(documents['result.json']['status'], first['status'])
                             self.assertEqual(documents['result.json'], json.loads(canonical(result)))
 

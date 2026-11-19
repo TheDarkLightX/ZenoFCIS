@@ -188,8 +188,10 @@ class ReplayWorkTests(unittest.TestCase):
             self.assertEqual(result['status'], 'Unknown')
             self.assertIn('replay-disagrees', result['blocked'])
             self.assertIsNone(result['evaluation'])
-            replay = result['replays'][0]['bindings'][canonical({'C': 2})]
-            self.assertEqual(replay['work'], replay['predicted'] + 1)
+            self.assertEqual(result['replays'], [])
+            self.assertEqual(result['kernel_replay']['instances'], 0)
+            child = json.loads((Path(tmp) / 'out/replays/0/result.json').read_bytes())
+            self.assertEqual(child['status'], 'Found')
 
 
 class ValueSnapshotTests(unittest.TestCase):

@@ -424,13 +424,15 @@ class DeadCaseTests(unittest.TestCase):
             request = PILOT / 'retry-guard'
             code, result = search(variant(Path(tmp) / 'r', request, full), Path(tmp) / 'out')
             frozen = read_json(PILOT / 'full-runs.json')['runs']['retry-guard']
-            self.assertEqual(code, 1, result)
+            self.assertEqual((code,result['status']), (2,'Unknown'))
+            self.assertIn('kernel-enumeration-allowance-exceeded',result['blocked'])
+            self.assertEqual(result['kernel_replay']['instances'],0)
             self.assertEqual(result['judge_calls']['combined_cards'], frozen['cards'])
             self.assertEqual({k: sorted(p['id'] for p in v['correct']) for k, v in result['per_case'].items()},
                              {k: sorted(v) for k, v in frozen['correct'].items()})
             self.assertEqual(result['per_case']['0']['dead']['obligation'], 'encoder')
             self.assertEqual(result['per_case']['0']['inferred_wrong'], 0)
-            self.assertIn('encoder', result['answer'])
+            self.assertIn('kernel-enumeration-allowance-exceeded', result['answer'])
 
 
 class ReplayTests(unittest.TestCase):
@@ -446,7 +448,8 @@ class ReplayTests(unittest.TestCase):
             other = result['not_replayed'][0]
             self.assertEqual(other['status'], 'same function at the judged values; not replayed')
             self.assertNotIn(other['decoder'], [r['decoder'] for r in result['replays']])
-            self.assertIn('not replayed compute the same function at C in {1, 2, 3, 4} only', result['scope'])
+            self.assertEqual(result['scope'], result['replays'][0]['scope'])
+            self.assertIn('finite checked at C in {1, 2, 3, 4, 6}', result['scope'])
 
     def test_replays_run_under_the_replay_budget(self):
         def tight(r):

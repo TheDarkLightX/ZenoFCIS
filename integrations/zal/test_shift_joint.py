@@ -517,7 +517,8 @@ class BlockingTests(unittest.TestCase):
             code, result = search(STAY / 'positive.json', Path(scratch) / 'out', judge=inflating)
             self.assertEqual(result['status'], 'Unknown')
             self.assertIn('replay-disagrees', result['blocked'])
-            self.assertFalse(any(r['agrees'] for r in result['replays']))
+            self.assertEqual(result['replays'], [])
+            self.assertEqual(result['kernel_replay']['instances'], 0)
 
     def test_replay_allowance_blocks_before_constructing_any_design(self):
         import shift_joint
@@ -543,17 +544,17 @@ class BlockingTests(unittest.TestCase):
                 self.assertEqual(listed.call_count, 0)
 
     def test_replay_only_unknown_is_reported_as_unknown(self):
-        def interrupt_replay(*args, **kwargs):
-            result = shift_family.check_path(*args, **kwargs)
-            if kwargs.get('witness_mode') == 'first-k':
-                result['status'] = 'Unknown'
-                for instance in result['held_out']:
-                    if instance['bindings'] == {'C': 3}:
-                        instance['verdict'] = 'Unknown'
-            return result
-
+        # Measure the largest judged replay, then use that exact allowance at C=3.
+        # This exercises an actual native Unknown at the replay-only value.
         with tempfile.TemporaryDirectory() as scratch:
-            _, result = search(STAY / 'positive.json', Path(scratch) / 'out', judge=interrupt_replay)
+            root = Path(scratch)
+            _, reference = search(STAY/'positive.json', root/'reference')
+            limit = max(binding['work'] for row in reference['replays'] for binding in row['bindings'].values()
+                        if binding['judged_in_search'])
+            def cap(request):
+                request['replay_budget_work'] = dict(value=limit, reason='Largest measured work over J.')
+            request = variant(root/'input', STAY, 'positive.json', cap)
+            _, result = search(request, root/'out')
             self.assertEqual(result['status'], 'Unknown')
             self.assertTrue(result['evaluation']['exists'])
             self.assertTrue(result['notices'])

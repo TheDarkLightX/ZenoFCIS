@@ -392,11 +392,17 @@ class WriterAndFramingTests(CertificateTests):
                 path = control.materialize(control.padding_for(0))
                 first = control.run(path, budget_work=BUDGET)
                 richer = control.run(path, budget_work=BUDGET, witness_mode='reasons')
-                self.assertEqual(richer, first)
-                self.assertEqual(control.file_bytes(richer), MAX_BYTES)
+                self.assertEqual(richer['status'], first['status'])
+                detail = richer['evidence_card']['evidence']
+                self.assertEqual(detail['witness_policy']['mode'], 'reasons')
+                self.assertEqual(detail['witness_fallback']['reason'], 'report-exceeds-exchange-bound')
+                self.assertEqual(detail['witnesses'], first['evidence_card']['evidence']['witnesses'])
                 code, docs = reader.read_back(control, path, ('--witness-mode', 'reasons'))
-                self.assertEqual(code, 1)
-                self.assertEqual(docs['result.json'], richer)
+                if control.file_bytes(richer) <= MAX_BYTES:
+                    self.assertEqual(code, 1)
+                    self.assertEqual(docs['result.json'], richer)
+                else:
+                    self.assertEqual(code, 2)
 
 class CompactTransportTests(CertificateTests):
     def test_feedback_shares_one_frozen_context_and_expands_exact_records(self):

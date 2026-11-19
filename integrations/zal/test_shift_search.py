@@ -210,10 +210,9 @@ class CounterSearchTests(unittest.TestCase):
             self.assertEqual({o: v for o, v in entry['failures'].items() if v['first'] is not None}, row['failures'])
 
     def test_scope_names_only_the_checked_values(self):
-        self.assertEqual(self.result['scope'],
-                         'replayed decoders finite checked at C in {1, 2, 3, 4, 6}; decoders listed as not '
-                         'replayed compute the same function at C in {1, 2, 3, 4} only; folds over this grammar at '
-                         'C in {1, 2, 3, 4}')
+        self.assertEqual(self.result['scope'], 'finite checked at C in {1, 2, 3, 4, 6}')
+        self.assertIn('evaluation', self.result['proposal_statistics'])
+
 
 
 class BlockingTests(unittest.TestCase):
@@ -282,7 +281,8 @@ class BlockingTests(unittest.TestCase):
             result = shift_search.search_path(COUNTER / 'request.json', out=Path(tmp) / 'out', _judge=lying)
             self.assertEqual(result['status'], 'Unknown')
             self.assertIn('replay-disagrees', result['blocked'])
-            self.assertTrue(result['replays'])
+            self.assertEqual(result['replays'], [])
+            self.assertEqual(read_json(Path(tmp)/'out/replays/0/result.json')['status'], 'Found')
 
 
 class AlgebraTests(unittest.TestCase):

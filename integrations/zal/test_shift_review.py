@@ -453,9 +453,10 @@ class FrictionReview(unittest.TestCase):
             with patch.object(problem_card,'interpret',wraps=problem_card.interpret) as counted:
                 result=judge.candidates(path,budget_work=BUDGET,witness_mode='first')
                 self.assertEqual(result['status'],'Found')
-                self.assertEqual(counted.call_count,2)
-                judge.candidates(path,budget_work=BUDGET,witness_mode='first')
+                # Two endpoint tables for each of the native delivery and independent kernel replay.
                 self.assertEqual(counted.call_count,4)
+                judge.candidates(path,budget_work=BUDGET,witness_mode='first')
+                self.assertEqual(counted.call_count,8)
 
 
 class GeminiExampleReview(unittest.TestCase):
