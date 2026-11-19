@@ -334,6 +334,10 @@ class VerdictTests(unittest.TestCase):
         status, cost, _ = kernel.search(fixed.admit(path), out, [], negative=confirmed[:-1], headline=proof)
         self.assertEqual(status, 'Unknown')
         self.assertEqual(cost['instances'], len(confirmed)-1)
+        wrong = deepcopy(confirmed)
+        wrong[-1]['card']['sha256'] = '0' * 64
+        verdict, _, _ = kernel.search(fixed.admit(path), out, [], negative=wrong, headline=packet['refutation'])
+        self.assertEqual(verdict, 'Unknown')
 
     def test_concrete_manifest_requires_the_native_member(self):
         import shift_verdict as kernel
