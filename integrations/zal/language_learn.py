@@ -1,5 +1,7 @@
 """Lower indexed definitions and replay native learn against the immutable original."""
+from pathlib import Path
 import subprocess
+from tempfile import TemporaryDirectory
 
 from language_credit import audit, credit_receipt, margin, stripped
 from language_io import atomic_bytes, decode, publish
@@ -81,6 +83,30 @@ class Native:
         value = integer(detail["values"][0])
         require(kind != "Bool" or value in (0, 1), "invalid native Bool label", "trusted-disagreement")
         return bool(value) if kind == "Bool" else value
+
+
+def check_declaration(task, language, executable, limits):
+    """Exercise the native vocabulary constructor and parse the actual printed bodies.
+
+    The v2 reader constructs the vocabulary and primitives before the first
+    positive enumeration debit. A zero-work probe reaches exactly that boundary.
+    """
+    with TemporaryDirectory() as scratch:
+        path = Path(scratch) / "declaration.json"
+        publish(path, declaration(task, language, []))
+        native = Native(executable, path.parent / "native", limits["deadline"])
+        code, report = native.run("loop", "learn", "--spec", path, "--max-work", 0, "--max-cells", 0)
+    detail = report.get("detail", {})
+    reason = detail.get("reason")
+    status = report.get("status")
+    if code == 1 and status == "refused":
+        raise Refusal(f"native declaration refused: {reason}", "outside-profile")
+    if code == 2 and status == "inconclusive" and reason != "learn-work-budget":
+        raise Stopped(f"native declaration check: {reason}")
+    usage = detail.get("usage", {})
+    require((code, status, reason, usage.get("work"), usage.get("cells")) ==
+            (2, "inconclusive", "learn-work-budget", 0, 0),
+            "unexpected native declaration check", "trusted-disagreement")
 
 
 def learns(task, language, task_dir, executable, limits, *, credit_literals=None):

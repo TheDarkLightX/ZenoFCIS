@@ -2,13 +2,14 @@
 from pathlib import Path
 from copy import deepcopy
 
+import behavior2
 import shift_family_card as cards
 import shift_joint
 import shift_search
 
 from language_io import atomic_bytes, decode, path_parts, publish
 from language_selection import canonical, digest
-from problem_language import Refusal, Stopped, expand, fields, native_expr, require, terms
+from problem_language import Refusal, Stopped, domain_values, expand, fields, native_expr, require, terms
 
 
 def binding_sites(tree):
@@ -31,36 +32,55 @@ def binding_sites(tree):
     return sites
 
 
-def projection(entry, scopes, interface, variables):
-    path = entry["path"]
-    kind = entry["kind"]
+def projection(entry, scopes, interface, variables, domain):
+    path, kind = entry["path"], entry["kind"]
     require(type(path) is list and path and all(type(x) is str for x in path),
             "invalid joint projection", "policy-refused")
-
-    def direct(term):
-        for root in shift_joint.INTERFACES[interface]:
-            for name in variables[root]:
-                if term == ["get", ["get", ["var", root], ["const", "variables"]], ["const", name]]:
-                    return "Int"
-        if term[:1] == ["const"] and type(term[1]) in (int, bool):
-            return "Bool" if type(term[1]) is bool else "Int"
-        return None
-
     if path[0] == "local":
         require(len(path) == 2 and all(path[1] in s for s in scopes),
                 "local projection must resolve at every shared occurrence", "policy-refused")
         binders = [s[path[1]] for s in scopes]
         require(all(b[0] == binders[0][0] for b in binders),
                 "shared local resolves to different binders", "policy-refused")
-        require(direct(binders[0][1]) == kind, "unissued local initializer or wrong sort", "policy-refused")
-        return ["var", path[1]]
-    require(len(path) == 3 and path[1] == "variables", "nonpublic machine projection", "policy-refused")
-    expr = ["get", ["get", ["var", path[0]], ["const", "variables"]], ["const", path[2]]]
-    require(direct(expr) == kind, "unissued projection or wrong sort", "policy-refused")
+        term = binders[0][1]
+        expr = ["var", path[1]]
+    else:
+        require(len(path) == 3 and path[1] == "variables", "nonpublic machine projection", "policy-refused")
+        term = expr = ["get", ["get", ["var", path[0]], ["const", "variables"]], ["const", path[2]]]
+
+    if term[:1] == ["const"] and type(term[1]) in (bool, int):
+        actual = "Bool" if type(term[1]) is bool else "Int"
+        low = high = term[1]
+    else:
+        bounds = next((bounds for root in shift_joint.INTERFACES[interface]
+                       for name, bounds in variables[root].items()
+                       if term == ["get", ["get", ["var", root], ["const", "variables"]], ["const", name]]), None)
+        require(bounds is not None, "unissued projection or local initializer", "policy-refused")
+        actual, (low, high) = "Int", bounds
+    require(actual == kind, "wrong joint projection sort", "policy-refused")
+    allowed = domain_values(domain)
+    require(low in allowed and high in allowed,
+            f"joint projection {path} supplies {low}..{high} outside declared {domain}", "outside-profile")
     return expr
 
 
-def read_task(reader, owner, adapter):
+def variable_ranges(endpoint, raw, bindings):
+    if endpoint["kind"] == cards.TEMPLATE_KIND:
+        template = behavior2.parse_template(raw.decode("ascii"), endpoint.get("syntax", "symbolic"))
+        models = (cards.bound_bindings(template, binding) for binding in bindings)
+    elif endpoint["kind"] == "zal-model":
+        models = [behavior2.parse_any(raw.decode("ascii"), endpoint.get("syntax", "symbolic"))]
+    else:
+        return {}
+    ranges = {}
+    for model in models:
+        for v in getattr(model, "variables", ()):
+            low, high = ranges.get(v.name, (v.low, v.high))
+            ranges[v.name] = min(low, v.low), max(high, v.high)
+    return ranges
+
+
+def read_task(reader, owner, adapter, ports):
     fields(adapter, "kind request_template hole_ports dependencies", "joint adapter")
     request_path, request = reader.get(owner, adapter["request_template"])
     _, hole_ports = reader.get(owner, adapter["hole_ports"])
@@ -82,50 +102,47 @@ def read_task(reader, owner, adapter):
         require(relative.as_posix() in content and digest(content[relative.as_posix()]) == endpoint["sha256"],
                 f"missing pinned joint {role}", "different-problem")
         resolved[role] = relative.as_posix()
+    bindings = {}
     for value in request["values"].values():
         path_parts(value)
         require(value in content, "missing pinned joint values", "different-problem")
-    return request, hole_ports["holes"], content, resolved
+        for binding in decode(content[value])["values"]:
+            bindings[canonical(binding)] = binding
+    variables = {root: variable_ranges(base[role], content[resolved[role]], bindings.values())
+                 for root, role in (("x", "source"), ("z", "target"))}
+    decoder = request["decoder"]
+    sites = binding_sites(decoder["skeleton"])
+    holes = hole_ports["holes"]
+    require(set(holes) == set(sites) == set(decoder["menus"]), "incomplete shared-hole projections")
+    require(decoder["interface"] in shift_joint.INTERFACES, "unknown joint decoder interface")
+    projections = {}
+    for hole, entries in holes.items():
+        require(type(entries) is list and len(entries) == len(ports), "incomplete joint port list")
+        projections[hole] = []
+        for entry, port in zip(entries, ports):
+            fields(entry, "kind path", "joint projection")
+            require(entry["kind"] == port["domain"]["kind"],
+                    "joint hole port sorts differ from public interface", "policy-refused")
+            projections[hole].append(projection(entry, sites[hole], decoder["interface"], variables, port["domain"]))
+    return request, projections, content
 
 
 def joint(task, language, directory, limits):
     directory.mkdir()
-    template, projections, content, _ = task["_joint"]
+    template, projections, content = task["_joint"]
     request = deepcopy(template)
     decoder = request["decoder"]
-    sites = binding_sites(decoder["skeleton"])
-    require(set(projections) == set(sites) == set(decoder["menus"]), "incomplete shared-hole projections")
-    require(decoder["interface"] in shift_joint.INTERFACES, "unknown joint decoder interface")
     for name, data in content.items():
         path = directory / name
         path.parent.mkdir(parents=True, exist_ok=True)
         atomic_bytes(path, data)
-    base_path = directory / request["base"]["path"]
-    base, source = cards.admit(decode(base_path.read_bytes()), base_path.parent)
-    binding = request["cost_binding"]
-    model = cards.bound_bindings(source, binding)
-    target = base["target"]
-    if target["kind"] == cards.TEMPLATE_KIND:
-        target_model = cards.bound_bindings(cards.template(target, base_path.parent), binding)
-    elif target["kind"] == "zal-model":
-        target_model = cards.judge.table_export.behavior2.parse_any(
-            (base_path.parent / target["path"]).read_text("ascii"), target.get("syntax", "symbolic"))
-    else:
-        target_model = None
-    variables = {"x": {v.name for v in model.variables},
-                 "z": {v.name for v in target_model.variables} if target_model else set()}
+    kinds = [port["domain"]["kind"] for port in task["ports"]]
     count, lowerings = 1, {}
-    for hole, entries in sorted(projections.items()):
-        require(type(entries) is list and [e["kind"] for e in entries] ==
-                [p["domain"]["kind"] for p in task["ports"]],
-                "joint hole port sorts differ from public interface", "policy-refused")
-        for entry in entries:
-            fields(entry, "kind path", "joint projection")
-        ports = [projection(e, sites[hole], decoder["interface"], variables) for e in entries]
+    for hole, ports in sorted(projections.items()):
         sizes = {i: (cards.expression_nodes({"expression": p}), 1 if p[0] == "var" else 3)
                  for i, p in enumerate(ports)}
         emitted, mapping = [], []
-        for rank, node in enumerate(terms(language, [e["kind"] for e in entries], limits["roots"]), 1):
+        for rank, node in enumerate(terms(language, kinds, limits["roots"]), 1):
             core = expand(node, language, limits["expanded_nodes"], limits["expanded_depth"], sizes)
             expression = native_expr(core, ports)
             emitted.append({"text": f"term-{rank}-{digest(canonical(expression))}", "expression": expression})

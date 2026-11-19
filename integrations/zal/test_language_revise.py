@@ -374,7 +374,7 @@ class Production(unittest.TestCase):
         self.assertEqual(view.get("reading_status"), "finite-checked")
         outcome, = view["adapter_outcomes"]
         self.assertEqual(outcome["status"], "unknown")
-        self.assertEqual(outcome["tasks"][0]["scope"], row["scope"])
+        self.assertEqual(outcome["tasks"][0].get("scope"), row["scope"])
 
     def test_render_includes_joint_adapter_refusal(self):
         from test_shift_joint import STAY
@@ -491,7 +491,7 @@ class Production(unittest.TestCase):
         self.assertEqual((view.get("typed_admission"), view.get("reading_status")), ("admitted", "finite-checked"))
         outcome, = view["adapter_outcomes"]
         self.assertEqual(outcome["status"], "refuted")
-        self.assertEqual(outcome["tasks"][0]["counterexample"], row["counterexample"])
+        self.assertEqual(outcome["tasks"][0].get("counterexample"), row["counterexample"])
 
     @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
     def test_base_obstruction_then_native_label_capture_and_replay(self):
@@ -850,7 +850,8 @@ class Production(unittest.TestCase):
         def delayed(command, *, timeout, **kwargs):
             self.assertEqual(timeout, deadline)
             done = run(command, timeout=real_deadline, **kwargs)
-            if command[1:3] == ["loop", "learn"] and "--max-work" in command and command[command.index("--max-work") + 1] != "0":
+            if (command[1:3] == ["loop", "learn"]
+                    and command[command.index("--max-work") + 1] != "0"):
                 self.assertEqual(done.returncode, 1, (done.stdout, done.stderr))
                 withheld.write_bytes(done.stdout)
                 raise subprocess.TimeoutExpired(command, timeout)
@@ -1080,12 +1081,12 @@ class FiniteControls(unittest.TestCase):
         from language_joint import binding_sites, projection
         scopes = binding_sites(["list", ["let", "v", ["const", 0], ["shared", "h"]],
                                 ["let", "v", ["const", 1], ["shared", "h"]]])["h"]
-        args = {"x": {"p"}, "z": set()}
+        args = {"x": {"p": (0, 1)}, "z": {}}
         with self.assertRaisesRegex(self.pl.Refusal, "different binders"):
-            projection({"kind": "Int", "path": ["local", "v"]}, scopes, "g: D x Y' -> Y", args)
+            projection({"kind": "Int", "path": ["local", "v"]}, scopes, "g: D x Y' -> Y", args, INT)
         with self.assertRaisesRegex(self.pl.Refusal, "unissued projection"):
             projection({"kind": "Int", "path": ["x", "variables", "private"]}, scopes,
-                       "g: D x Y' -> Y", args)
+                       "g: D x Y' -> Y", args, INT)
         with self.assertRaisesRegex(self.pl.Refusal, "shadowed decoder local"):
             binding_sites(["let", "x", ["const", 0], ["shared", "h"]])
 

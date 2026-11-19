@@ -3,6 +3,7 @@ from functools import cache
 from itertools import product
 import math
 import re
+import sys
 
 import finite_program as finite
 import ladder
@@ -32,13 +33,15 @@ DECIMAL = re.compile(r"(?:0|-?[1-9][0-9]*)\Z")
 # Native learn::Spec::validate reserves these input names.
 NATIVE_INPUT_RESERVED = frozenset({"min", "max", "abs"})
 # Native expr::RESERVED and learn::primitive_name. A parity regression checks both lists.
-NATIVE_RESERVED = {
+NATIVE_EXPRESSION_WORDS = {
     "true", "false", "keep", "not", "and", "or", "is", "if", "then", "otherwise", "implies",
     "plus", "minus", "times", "less", "greater", "than", "at", "most", "least", "some",
     "constant", "expression", "one", "of", "from", "to", "parameter", "before", "after", "the",
-    "original", "output", "where", "div_floor", "div_ceil",
-    "mul_div_floor", "mul_div_ceil", "products_ge",
-} | NATIVE_INPUT_RESERVED
+    "original", "output", "where",
+}
+NATIVE_RESERVED = NATIVE_EXPRESSION_WORDS | NATIVE_INPUT_RESERVED | {
+    "div_floor", "div_ceil", "mul_div_floor", "mul_div_ceil", "products_ge",
+}
 RESERVED = set(SIGNATURES) | NATIVE_RESERVED | {"else", "param"}
 
 
@@ -64,6 +67,15 @@ def fields(value, names, location):
 
 def identifier(value):
     return type(value) is str and len(value) <= MAX_NAME_BYTES and NAME.fullmatch(value)
+
+
+def native_vocabulary_name(name):
+    """Mirror expr::Vocabulary::new when a taskless issue has no native declaration."""
+    digits = name.removeprefix("out")
+    # Rust output_name recognizes a canonical decimal that fits host usize.
+    output = (digits != name and digits.isdecimal() and str(int(digits)) == digits
+              and int(digits) <= 2 * sys.maxsize + 1)
+    return name not in NATIVE_EXPRESSION_WORDS and not output
 
 
 def integer(text):
@@ -369,22 +381,38 @@ def definition_review(definition, carriers):
         symbol(f"arg{i}", kind, f"input {i}")
     symbol("out", definition["result"], "result")
 
+    # Each argument varies over a finite carrier. Enclose it by its
+    # endpoints; interval add/sub then bounds the mathematical value of every
+    # subexpression. Keep each i128 inequality the interval cannot discharge.
+    carriers = tuple(carriers)
+    if not carriers:
+        return {"status": "open", "reason": "unbound reading scope", "definition": definition, "round_trips": {}}
+    bounds = [(min(col), max(col)) for col in zip(*carriers)]
+
     def formula(node, path=()):
         tag = node[0]
         if tag == "arg":
-            return f"arg{node[1]}(t)"
+            return f"arg{node[1]}(t)", bounds[node[1]]
         if tag == "Int":
-            return node[1]
-        parts = [formula(c, (*path, i)) for i, c in enumerate(children(node))]
+            n = integer(node[1])
+            return node[1], (n, n)
+        left, a = formula(node[1], (*path, 0))
         if tag == "not":
-            return f"(not {parts[0]})"
+            return f"(not {left})", None
+        right, b = formula(node[2], (*path, 1))
         op = {"add": "+", "sub": "-", "lt": "<", "eq": "="}.get(tag, tag)
-        expression = f"({parts[0]} {op} {parts[1]})"
-        if tag in ("add", "sub"):
-            guards.append([list(path), f"({INTEGER_MIN} <= {expression} and {expression} <= {INTEGER_MAX})"])
-        return expression
+        expression = f"({left} {op} {right})"
+        if tag not in ("add", "sub"):
+            return expression, None
+        low, high = ((a[0] + b[0], a[1] + b[1]) if tag == "add"
+                     else (a[0] - b[1], a[1] - b[0]))
+        if low < INTEGER_MIN:
+            guards.append([list(path), f"({INTEGER_MIN} <= {expression})"])
+        if high > INTEGER_MAX:
+            guards.append([list(path), f"({expression} <= {INTEGER_MAX})"])
+        return expression, (low, high)
 
-    expr = formula(definition["body"])
+    expr, _ = formula(definition["body"])
     graph = (f"out(t) = {expr}" if definition["result"] == "Int"
              else f"((out(t) => {expr}) and ({expr} => out(t)))")
     if guards:
@@ -398,26 +426,34 @@ def definition_review(definition, carriers):
                "scope": "Finite argument tuples listed in observations.", "domains": {"T": {"member": "call", "plural": "calls",
                                                                       "noun": "calls"}},
                "symbols": symbols, "definitions": [], "formula": statement, "fixtures": []}
-    read, fixtures, observations = {}, [], []
-    for row in carriers:
-        tag, value = observe(definition["body"], row)
-        observations.append({"arguments": list(row), "status": tag, "value": value})
-        ok = tag == "value"
-        result = value if ok else (0 if definition["result"] == "Int" else False)
-        values = {"D": ok, "out": result, **{f"arg{i}": v for i, v in enumerate(row)}}
-        fixtures.append({"domains": {"T": ["call"]},
-                         "symbols": {key: {"rows": [[["call"], v]]} for key, v in values.items()}})
+    read, parsed_rungs, observations = {}, {}, []
     try:
         ctx = ladder.Context.from_data(context)
         parsed = ladder.parse(statement, "typed", ctx)
         normal = ladder.normal(parsed, ctx)
         for rung in ladder.RUNGS:
             text = ladder.render(parsed, rung, ctx)
-            reconstructed = ladder.parse(text, rung, ctx)
-            require(ladder.normal(reconstructed, ctx) == normal and
-                    all(ladder.evaluate(reconstructed, ctx, row) for row in fixtures),
-                    f"reading disagreement: {rung}", "trusted-disagreement")
+            parsed_rungs[rung] = ladder.parse(text, rung, ctx)
+            require(ladder.normal(parsed_rungs[rung], ctx) == normal,
+                    f"reading disagreement: {rung} normal form", "trusted-disagreement")
             read[rung] = text
+        for row in carriers:
+            tag, value = observe(definition["body"], row)
+            observations.append({"arguments": list(row), "status": tag, "value": value})
+            ok = tag == "value"
+            result = value if ok else (0 if definition["result"] == "Int" else False)
+            # Both Boolean results, or the reference integer and a distinct
+            # representable integer. On a fault the graph must leave out free.
+            other = not result if definition["result"] == "Bool" else int(result == 0)
+            for defined, supplied in product((False, True), (result, other)):
+                expected = defined == ok and (not ok or supplied == value)
+                values = {"D": defined, "out": supplied, **{f"arg{i}": v for i, v in enumerate(row)}}
+                fixture = {"domains": {"T": ["call"]},
+                           "symbols": {k: {"rows": [[["call"], v]]} for k, v in values.items()}}
+                for rung, graph_ast in parsed_rungs.items():
+                    require(ladder.evaluate(graph_ast, ctx, fixture) == expected,
+                            f"reading disagreement: {rung}, arguments {row}, D={defined}, out={supplied}",
+                            "trusted-disagreement")
     except (ladder.Refusal, RecursionError) as error:
         return {"status": "open", "reason": str(error), "statement": statement, "round_trips": read,
                 "definition": definition}
