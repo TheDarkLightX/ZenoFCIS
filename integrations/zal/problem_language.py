@@ -6,7 +6,6 @@ import re
 import sys
 
 import finite_program as finite
-import ladder
 
 INTEGER_MIN, INTEGER_MAX = finite.INTEGER_MIN, finite.INTEGER_MAX
 KINDS = ("Int", "Bool")
@@ -331,7 +330,7 @@ def syntax_rank(language, port_kinds, root):
 
     def ordinal(node, kind, size):
         if size == 1:
-            require(node in leaves[kind], error, "trusted-disagreement")
+            require(node in leaves[kind] and (node[0] != "port" or type(node[1]) is int), error, "trusted-disagreement")
             return leaves[kind].index(node)
         actuals = children(node)
         sizes = tuple(term_size(a) for a in actuals)
@@ -371,21 +370,7 @@ def definition_review(definition, carriers):
 
 
 def reading_candidate(definition, carriers):
-    symbols = {"D": {"kind": "predicate", "arity": 1, "args": ["T"], "clause": "{0} is defined"}}
     guards = []
-
-    def symbol(name, kind, noun):
-        data = {"arity": 1, "args": ["T"]}
-        if kind == "Int":
-            data.update(kind="function", noun=noun)
-        else:
-            data.update(kind="predicate", clause="{0} has " + noun)
-        symbols[name] = data
-
-    for i, kind in enumerate(definition["args"]):
-        symbol(f"arg{i}", kind, f"input {i}")
-    symbol("out", definition["result"], "result")
-
     # Each argument varies over a finite carrier. Enclose it by its
     # endpoints; interval add/sub then bounds the mathematical value of every
     # subexpression. Keep each i128 inequality the interval cannot discharge.
@@ -423,9 +408,33 @@ def reading_candidate(definition, carriers):
     else:
         graph = f"D(t) and ({graph})"
     statement = f"forall t in T: {graph}"
-    context = {"id": "generated-word", "theory": THEORY, "kind": "law",
-               "authority": {"status": "OPEN", "source": "generated definition"},
-               "scope": "Finite argument tuples listed in observations.", "domains": {"T": {"member": "call", "plural": "calls",
-                                                                      "noun": "calls"}},
-               "symbols": symbols, "definitions": [], "formula": statement, "fixtures": []}
-    return context, guards
+    return statement, guards
+
+
+SPELLING = {"add": "+", "sub": "-", "lt": "<", "eq": "==", "and": "&&", "or": "||", "not": "!"}
+
+
+def native_body(node):
+    tag = node[0]
+    if tag == "arg":
+        return f"p{node[1]}"
+    if tag == "Int":
+        return node[1]
+    kids = [native_body(c) for c in children(node)]
+    if tag == "not":
+        return f"(!{kids[0]})"
+    return f"({kids[0]} {SPELLING[tag]} {kids[1]})"
+
+
+def declaration(task, language, labels):
+    ops = language["operators"]
+    return {"schema": "zeno-fcis/loop-learn/2", "inputs": task["ports"], "outputs": [task["output"]],
+            "max_size": language["grammar"]["surface_nodes"], "examples": labels,
+            "vocabulary": {"constants": [integer(v) for _, v in language["literals"]],
+                           "arithmetic": [SPELLING[op] for op in ("add", "sub") if op in ops],
+                           "compare": [SPELLING[op] for op in ("lt", "eq") if op in ops],
+                           "boolean": [SPELLING[op] for op in ("and", "or", "not") if op in ops]},
+            "primitives": [{"name": d["id"], "parameters": [
+                {"name": f"p{i}", "kind": kind} for i, kind in enumerate(d["args"])],
+                "output": d["result"], "body": native_body(d["body"])}
+                for d in language["definitions"]]}

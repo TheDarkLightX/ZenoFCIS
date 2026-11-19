@@ -4,9 +4,9 @@ from pathlib import Path
 from language_credit import score_comparison
 from language_io import Reader, decode, publish
 from hashlib import file_digest
-from language_revise import commit_state, key, load_issue, load_tasks, read, evaluate_run, run_rows, state_at, store_outcome
+from language_revise import commit_state, key, load_issue, load_tasks, read, evaluate_run, run_rows
 from language_selection import canonical
-from problem_language import Refusal, Stopped, admit, fields, require
+from problem_language import Refusal, admit, fields, require
 
 ARMS = ("base", "generated", "random", "first_random", "greedy")
 
@@ -40,16 +40,17 @@ def private_inputs(context, path):
     return document, tasks, ids, families, eligible, reader.opened
 
 
-def mathematical(value, directory):
+def mathematical(value, directory, issued=None):
     """Compare complete checked runs. Task names belong to the issued manifest."""
     attempts = {}
-    manifest = [{"id": task} for task in value["tasks"]]
+    manifest = [{"id": task} for task in value["tasks"]] if issued is None else issued[1]
     for arm, tasks in value["attempts"].items():
         arm_dir = directory / arm
         rel = f"{arm}/results.json"
         reported = [tasks[t] for t in value["tasks"]]
         event = {"results_key": value["files"][rel]} if rel in value["files"] else reported
-        rows = run_rows(arm_dir, event, manifest, reported=reported, portable=True)
+        rows = run_rows(arm_dir, event, manifest, reported=reported, portable=True,
+                        authority=None if issued is None else (issued[0], issued[2][arm]))
         attempts[arm] = {row["task"]: row for row in rows}
     return {**{k: v for k, v in value.items() if k not in ("files", "issue")}, "attempts": attempts}
 
@@ -78,10 +79,14 @@ def file_digest_bytes(path):
 
 
 def score_frozen(context, private, libraries, out):
+    context = {**context, "comparison": True}
     document, tasks, ids, families, eligible, opened = private_inputs(context, private)
     require(set(libraries) == set(ARMS), "frozen arm set")
     out.mkdir()
-    manifest = {a: admit(libraries[a], context["profile"], context["limits"], base=context["base"]) for a in ARMS}
+    submitted = canonical(libraries)
+    proposals = decode(submitted)
+    manifest = {a: admit(proposals[a], context["profile"], context["limits"], base=context["base"]) for a in ARMS}
+    require(canonical(manifest) == submitted, "admission changed the frozen libraries", "trusted-disagreement")
     require(manifest["base"] == context["base"], "changed base arm", "different-problem")
     arm_keys = {a: key(d) for a, d in manifest.items()}
     arm_rows = {}
@@ -151,6 +156,10 @@ def replay(receipt, private, out=None, *, issue=None):
     require(original["tasks"] == fresh["tasks"] and set(original["attempts"]) == set(fresh["attempts"]) and
             all(rows.keys() == fresh["attempts"][arm].keys() for arm, rows in original["attempts"].items()),
             "receipt arm or task ids differ", "trusted-disagreement")
-    require(canonical(mathematical(fresh, fresh_dir)) == canonical(mathematical(original, receipt.parent)),
+    require(canonical(original["libraries"]) == canonical(fresh["libraries"]) and original["arm_keys"] == fresh["arm_keys"],
+            "receipt libraries differ from admitted arms", "trusted-disagreement")
+    _, tasks, *_ = private_inputs(context, private)
+    authority = context, tasks, fresh["libraries"]
+    require(canonical(mathematical(fresh, fresh_dir)) == canonical(mathematical(original, receipt.parent, authority)),
             "fresh replay disagrees", "trusted-disagreement")
     return {"status": "replayed", "receipt_sha256": key(original), "comparison": original["comparison"]}

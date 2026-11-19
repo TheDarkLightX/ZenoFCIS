@@ -1,89 +1,17 @@
 """Lower indexed definitions and replay native learn against the immutable original."""
 from pathlib import Path
-import subprocess
 from tempfile import TemporaryDirectory
 
 from language_credit import audit, credit_receipt, margin, stripped
-from language_io import atomic_bytes, decode, publish
+from language_io import Native, atomic_bytes, publish
 from language_selection import digest
-from problem_language import (Refusal, Stopped, children, expand, integer, observe,
+from problem_language import (Refusal, Stopped, declaration, expand, integer, observe,
                               require, rows_for, syntax_rank, terms, term_size)
 
 # Inherited native learn::Limits defaults. The coordinator can only reduce them.
 NATIVE_MAX_WORK = 2_000_000
 NATIVE_MAX_CELLS = 1_000_000
 NATIVE_MAX_ROWS = 4_096
-
-SPELLING = {"add": "+", "sub": "-", "lt": "<", "eq": "==", "and": "&&", "or": "||", "not": "!"}
-
-
-def native_body(node):
-    tag = node[0]
-    if tag == "arg":
-        return f"p{node[1]}"
-    if tag == "Int":
-        return node[1]
-    kids = [native_body(c) for c in children(node)]
-    if tag == "not":
-        return f"(!{kids[0]})"
-    return f"({kids[0]} {SPELLING[tag]} {kids[1]})"
-
-
-def declaration(task, language, labels):
-    ops = language["operators"]
-    return {"schema": "zeno-fcis/loop-learn/2", "inputs": task["ports"], "outputs": [task["output"]],
-            "max_size": language["grammar"]["surface_nodes"], "examples": labels,
-            "vocabulary": {"constants": [integer(v) for _, v in language["literals"]],
-                           "arithmetic": [SPELLING[op] for op in ("add", "sub") if op in ops],
-                           "compare": [SPELLING[op] for op in ("lt", "eq") if op in ops],
-                           "boolean": [SPELLING[op] for op in ("and", "or", "not") if op in ops]},
-            "primitives": [{"name": d["id"], "parameters": [
-                {"name": f"p{i}", "kind": kind} for i, kind in enumerate(d["args"])],
-                "output": d["result"], "body": native_body(d["body"])}
-                for d in language["definitions"]]}
-
-
-class Native:
-    def __init__(self, executable, directory, deadline):
-        self.executable = executable
-        self.directory = directory
-        self.directory.mkdir()
-        self.deadline = deadline
-        self.commands = []
-
-    def run(self, *args):
-        index = len(self.commands)
-        self.commands.append(list(map(str, args)))
-        publish(self.directory / "commands.json", self.commands)
-        try:
-            report = subprocess.run([str(self.executable), *map(str, args)], check=False,
-                                    capture_output=True, timeout=self.deadline)
-        except subprocess.TimeoutExpired as error:
-            atomic_bytes(self.directory / f"{index}.stdout", error.stdout or b"")
-            atomic_bytes(self.directory / f"{index}.stderr", error.stderr or b"")
-            raise Stopped("native invocation deadline") from error
-        atomic_bytes(self.directory / f"{index}.stdout", report.stdout)
-        atomic_bytes(self.directory / f"{index}.stderr", report.stderr)
-        publish(self.directory / f"{index}.exit.json", report.returncode)
-        require(report.returncode in (0, 1, 2, 3), "unexpected native exit", "trusted-disagreement")
-        try:
-            return report.returncode, decode(report.stdout)
-        except Refusal as error:
-            raise Refusal(f"unreadable native receipt: {index}", "trusted-disagreement") from error
-
-    def label(self, original, key, row, kind, historical=False):
-        flags = ["--historical"] if historical else []
-        code, report = self.run("loop", "evaluate", "--original", original, "--original-values",
-                                "--input=" + ",".join(str(int(v)) for v in row), *flags)
-        if report["status"] == "inconclusive":
-            raise Stopped(report.get("reason") or report.get("detail", {}).get("reason") or "native label stopped")
-        detail = report.get("detail", {})
-        require(code == 0 and report["status"] == "evaluated" and detail.get("original_sha256") == key
-                and len(detail.get("values", [])) == 1, "native original label refused", "trusted-disagreement")
-        value = integer(detail["values"][0])
-        require(kind != "Bool" or value in (0, 1), "invalid native Bool label", "trusted-disagreement")
-        return bool(value) if kind == "Bool" else value
-
 
 def check_declaration(task, language, executable, limits):
     """Exercise the native vocabulary constructor and parse the actual printed bodies.

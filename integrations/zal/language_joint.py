@@ -7,9 +7,10 @@ import shift_family_card as cards
 import shift_joint
 import shift_search
 
-from language_io import atomic_bytes, decode, path_parts, publish
+from language_io import pinned_artifact, replay_card, atomic_bytes, decode, path_parts, publish
 from language_selection import canonical, digest
-from problem_language import Refusal, Stopped, domain_values, expand, fields, native_expr, require, syntax_rank, terms
+from language_verdict.joint import matches_surface as matches_surface
+from problem_language import Refusal, Stopped, domain_values, expand, fields, native_expr, require, terms
 
 
 def binding_sites(tree):
@@ -132,76 +133,6 @@ def read_task(reader, owner, adapter, ports):
                     "joint hole port sorts differ from public interface", "policy-refused")
             projections[hole].append(projection(entry, sites[hole], decoder["interface"], variables, port["domain"]))
     return request, projections, content, holes
-
-
-def matches_binding(core, emitted, issued):
-    """Match the native tree against the independently checked, indexed expansion."""
-    tag = core[0]
-    if tag == "port":
-        path = issued[core[1]]["path"]
-        if path[0] == "local":
-            return emitted == ["var", path[1]]
-        # Peel the selectors off the native tree in reverse. The authority is
-        # the path in the pinned hole-ports document, independent of emission.
-        for selector in reversed(path[1:]):
-            if not (type(emitted) is list and len(emitted) == 3 and emitted[0] == "get"
-                    and emitted[2] == ["const", selector]):
-                return False
-            emitted = emitted[1]
-        return emitted == ["var", path[0]]
-    if tag == "Int":
-        return (type(emitted) is list and len(emitted) == 2 and emitted[0] == "const"
-                and type(emitted[1]) is int and emitted[1] == int(core[1]))
-    return (type(emitted) is list and len(emitted) == len(core) and emitted[0] == tag
-            and all(matches_binding(child, actual, issued) for child, actual in zip(core[1:], emitted[1:])))
-
-
-def matches_surface(term, core, bodies, actuals=()):
-    """Read a reported call against a bounded core without emitting another tree."""
-    tag = term[0]
-    if tag == "call":
-        return matches_surface(bodies[term[1]], core, bodies, term[2:])
-    if tag == "arg":
-        # A definition has indexed formals and no calls to other words.
-        return matches_surface(actuals[term[1]], core, bodies)
-    if tag == "port":
-        return (len(term) == len(core) == 2 and core[0] == "port" and
-                type(term[1]) is int and type(core[1]) is int and term[1] == core[1])
-    if tag == "Int":
-        return term == core
-    return (tag == core[0] and len(term) == len(core)
-            and all(matches_surface(child, other, bodies, actuals)
-                    for child, other in zip(term[1:], core[1:])))
-
-
-def matches_card(skeleton, actual, choices):
-    """Check the judged decoder against the issued skeleton at every hole."""
-    if isinstance(skeleton, list) and skeleton[:1] == ["shared"]:
-        return canonical(choices[skeleton[1]]) == canonical(actual)
-    if type(actual) is not type(skeleton):
-        return False
-    if isinstance(skeleton, list):
-        return len(skeleton) == len(actual) and all(
-            matches_card(a, b, choices) for a, b in zip(skeleton, actual))
-    if isinstance(skeleton, dict):
-        return actual.keys() == skeleton.keys() and all(
-            matches_card(v, actual[k], choices) for k, v in skeleton.items())
-    return skeleton == actual
-
-
-def pinned_artifact(directory, relative, expected):
-    path = directory / relative
-    require(path.is_file(), f"missing joint artifact: {relative}", "open")
-    data = path.read_bytes()
-    require(digest(data) == expected, f"joint artifact digest differs: {relative}", "trusted-disagreement")
-    return data
-
-
-def replay_card(replay, recorded, directory):
-    card_path = Path(replay["card"])
-    relative = Path("judge/replay-cards") / card_path.name
-    require(card_path == recorded / relative, "joint card outside its run", "trusted-disagreement")
-    return relative, decode(pinned_artifact(directory, relative, replay["card_sha256"]))
 
 
 def joint_view(row, directory, portable):

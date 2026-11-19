@@ -2,23 +2,20 @@
 import argparse
 from copy import deepcopy
 import language_verdict as verdict
-from collections import defaultdict
 from contextlib import contextmanager
 import fcntl
-from itertools import product
-import math
 from pathlib import Path
 import sys
 
 from language_credit import POLICY
-from language_io import JSON_DEPTH, Reader, atomic_bytes, decode, file_bytes, hash_string, publish, sync_directory
+from language_io import JSON_DEPTH, Reader, atomic_bytes, decode, file_bytes, hash_string, publish
 from language_joint import joint, joint_view, read_task
 from language_learn import NATIVE_MAX_CELLS, NATIVE_MAX_ROWS, NATIVE_MAX_WORK, check_declaration, checked_learn
 from language_selection import (BOOLEAN_BANK_NODES, BOOLEAN_BODY_NODES, BOOLEAN_SLOTS,
                                 boolean_pairs, canonical, choose, development_bank, digest)
 from problem_language import (MAX_ARITY, MAX_EXPANDED_DEPTH, MAX_EXPANDED_NODES, MAX_SURFACE,
-    NATIVE_INPUT_RESERVED, PROFILE, SIGNATURES, THEORY, Refusal, Stopped, admit, call_sites, chart,
-    definition_review, domain_values, expand, fields, identifier, integer, native_vocabulary_name, observe, require, rows_for)
+    NATIVE_INPUT_RESERVED, PROFILE, SIGNATURES, THEORY, Refusal, Stopped, admit, chart,
+    domain_values, fields, identifier, integer, native_vocabulary_name, require, rows_for)
 
 ISSUE = "zal/language-issue/1"
 CAPS = ("surface_nodes", "body_nodes", "definitions", "expanded_nodes", "expanded_depth",
@@ -164,7 +161,7 @@ def load_issue(path, *, check_native=True):
             "unissued")
     if check_native and issue["adapter"] == "learn" and context["tasks"]:
         # The issue fixes every task's port list and the output sort.
-        check_declaration(context["tasks"][0], base, tool, limits)
+        check_declaration(deepcopy(context["tasks"][0]), deepcopy(base), tool, limits.copy())
     if issue["adapter"] == "learn" and not context["tasks"]:
         for port in profile["ports"]:
             name = port["name"]
@@ -468,7 +465,7 @@ def submit(session, state, context, revision, attempt, raw, proposer="external")
     return submission_reply(session, event, mode, context, checked=answers)
 
 
-def run_rows(directory, event, tasks=None, *, reported=None, portable=False):
+def run_rows(directory, event, tasks=None, *, reported=None, portable=False, authority=None):
     """Resolve current or legacy evidence at one run directory before projecting it."""
     if isinstance(event, list):
         rows = event  # historical inline base or comparison
@@ -488,14 +485,21 @@ def run_rows(directory, event, tasks=None, *, reported=None, portable=False):
     if tasks is not None:
         require([r["task"] for r in rows] == [t["id"] for t in tasks],
                 "run differs from issued task order", "trusted-disagreement")
+    if authority is not None:
+        context, model = authority
+        for task, row in zip(tasks, rows):
+            verdict.agree(row["status"] == "found" or "credit" not in row, "credit requires a qualifying witness")
+            if row["status"] in ("found", "refuted", "certified-empty") or "plan" in row:
+                require(model is not None, "missing submitted language", "open")
+                owner, issued = task["_issued"]
+                verdict.check_task(owner, issued, canonical(model), context, directory / task["id"], row)
     return [joint_view(row, directory / row["task"], portable) for row in rows]
 
 
 def checked_rows(session, event, context, *, base_run=False):
     tasks = context["tasks"]
     directory = session / "runs" / (BASE_RUN_ID if base_run else event["id"])
-    rows = run_rows(directory, event, tasks)
-    model = context["base"]
+    model = context["base"] if base_run else None
     if not base_run and "language_key" in event:
         blob = session / "blobs" / event["language_key"]
         raw = verdict.artifact(blob)
@@ -504,12 +508,7 @@ def checked_rows(session, event, context, *, base_run=False):
         verdict.agree(digest(submitted) == event["raw_payload_hash"] and canonical(decode(submitted)) == raw,
                       "saved language differs from submitted bytes")
         model = admit(decode(raw), context["profile"], context["limits"], base=context["base"])
-    for task, row in zip(tasks, rows):
-        owner, issued = task["_issued"]
-        if row["status"] in ("found", "refuted", "certified-empty") or "plan" in row:
-            require(base_run or "language_key" in event, "missing submitted language", "open")
-            verdict.check_task(owner, issued, canonical(model), context, directory / task["id"], row)
-    return rows
+    return run_rows(directory, event, tasks, authority=(context, model))
 
 
 def submission_reply(session, event, mode, context, *, checked=None):
@@ -524,37 +523,6 @@ def submission_reply(session, event, mode, context, *, checked=None):
     if "feedback" not in result:  # base run
         return {**result, "feedback": project_feedback(mode, task_feedback(rows))}
     return result
-
-
-def qualified_calls(context, attempts, language):
-    calls = defaultdict(list)
-    if context["issue"]["adapter"] != "learn" or not language["definitions"]:
-        return calls
-    limits = context["limits"]
-    tasks = {task["id"]: task for task in context["tasks"]}
-    for attempt, answers in attempts:
-        for answer in answers:
-            if answer["status"] != "found":
-                continue
-            require("surface" in answer, "session has no bound qualified call evidence", "open")
-            inputs = rows_for(tasks[answer["task"]]["domain"], limits["rows"])
-            for site in call_sites(answer["surface"]):
-                terms = [expand(term, language, limits["expanded_nodes"], limits["expanded_depth"])
-                         for term in site["actuals"]]
-                arguments, faults = {}, []
-                for ordinal, row in enumerate(inputs):
-                    observations = [observe(term, row) for term in terms]
-                    if all(tag == "value" for tag, _ in observations):
-                        arguments[tuple(value for _, value in observations)] = None
-                    else:
-                        faults.append(ordinal)
-                calls[site["word"]].append({
-                    "attempt": attempt, "task": answer["task"], "path": site["path"],
-                    "original_sha256": answer["original_sha256"],
-                    "candidate_sha256": answer["candidate_sha256"],
-                    "arguments": list(arguments), "argument_fault_ordinals": faults,
-                })
-    return calls
 
 
 def render(context, session, state, language_key, rung):
@@ -587,40 +555,7 @@ def render(context, session, state, language_key, rung):
                 "reading_status": "not-run"}
     value = decode(blob)
     view["typed_admission"] = "admitted"
-    uses = qualified_calls(context, attempts, value)
-    limit = context["limits"]["rows"]
-    choices = {kind: {} for definition in value["definitions"] for kind in definition["args"]}
-    for port in context["profile"]["ports"]:
-        domain = port["domain"]
-        values = choices.get(domain["kind"])
-        if values is not None and len(values) <= limit:
-            for item in domain_values(domain):
-                values[item] = None
-                if len(values) > limit:
-                    break
-    definitions = []
-    for definition in value["definitions"]:
-        carriers = [choices[kind] for kind in definition["args"]]
-        if math.prod(map(len, carriers)) > limit:
-            definitions.append({"definition": definition, "status": "open", "reason": "reading carrier allocation"})
-            continue
-        port_rows = dict.fromkeys(product(*carriers))
-        rows = port_rows.copy()
-        qualified = uses[definition["id"]]
-        for call in qualified:
-            call["outside_port_carrier"] = [row for row in call["arguments"] if row not in port_rows]
-            rows.update(dict.fromkeys(call["outside_port_carrier"]))
-        if not rows or len(rows) > limit:
-            reason = "reading carrier allocation" if rows else "unbound reading scope"
-            definitions.append({"definition": definition, "status": "open", "reason": reason})
-            continue
-        review = definition_review(definition, rows)
-        source = ("issued-joint-port-product" if view["adapter"] == "joint"
-                  else "issued-port-product-plus-qualified-learn-calls")
-        review["carrier"] = {"source": source,
-                             "port_rows": len(port_rows), "qualified_calls": qualified}
-        review["reading"] = review["round_trips"].get(rung)
-        definitions.append(review)
+    definitions = verdict.check_definitions(context, attempts, value, rung)
     reading = "open" if any(x["status"] != "finite-checked" for x in definitions) else "finite-checked"
     return {**view, "status": refusal or reading, "reading_status": reading, "definitions": definitions}
 

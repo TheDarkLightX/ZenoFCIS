@@ -1765,7 +1765,7 @@ class Production(unittest.TestCase):
                 raise subprocess.TimeoutExpired(command, timeout)
             return done
 
-        with patch("language_learn.subprocess.run", side_effect=delayed):
+        with patch("subprocess.run", side_effect=delayed):
             dispatch(args)
         base, = json.loads((self.session / "runs/base/results.json").read_bytes())
         self.assertTrue(withheld.is_file(), "native result must be saved before withholding delivery")
@@ -1810,7 +1810,7 @@ class Production(unittest.TestCase):
                 raise subprocess.TimeoutExpired(command, timeout)
             return done
 
-        with patch("language_learn.subprocess.run", side_effect=delayed):
+        with patch("subprocess.run", side_effect=delayed):
             result = dispatch(args)
         self.assertEqual(json.loads(withheld.read_bytes())["status"], "evaluated")
         replay = run([NATIVE, "transform", "replay", "--original", self.root / "original.zcve",
