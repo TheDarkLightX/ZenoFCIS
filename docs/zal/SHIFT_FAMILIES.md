@@ -138,10 +138,9 @@ The judge's witnesses retain their original form. Family `refutations` pair each
 one with `bindings`; `refuted_values` lists every Refuted binding even if the
 selected witness mode withholds witnesses on incomplete verification.
 
-All Found gives Found and the explicit finite scope. A candidate-list Found
-names its first successful member as `selected_candidate` and displays that
-member's listed binding scope at the top level. Any Refuted gives Refuted,
-even with other Unknown values. Otherwise any Unknown gives Unknown, with its
+All Found gives Found and the explicit finite scope. A concrete counterexample
+at one binding refutes the card's family claim, even when other bindings are
+Unknown. Otherwise any Unknown gives Unknown, with its
 bindings listed. An endpoint refused by the judge is an unresolved instance,
 recorded as Unknown with its named refusal and unresolved obligations. Its
 verification work is `null`: the existing exception interface supplies no
@@ -180,8 +179,13 @@ Each candidate retains its family result and adds target-kind growth and encoder
 and decoder expression-node counts. A parameter counts as one term, like its
 substituted constant; constant payload data are not expression nodes. An absent
 decoder has size `null`. List Found means at least one listed family is Found at
-every declared binding. Otherwise an unresolved family gives Unknown; all
-Refuted gives Refuted. No candidate is selected or ranked by cost, origin or size.
+every declared binding. The packet names the first such member as
+`selected_candidate` and displays its listed binding scope. List Refuted
+requires an independent replay of a whole concrete card for every member,
+confirming a counterexample at a listed binding. Each excluded member's
+`refutation` names the binding, obligation, witness and receipt. The top
+level repeats the first confirmed refutation. In the remaining cases the
+list is Unknown, including if a required replay fails to confirm a witness.
 
 The shipped counter controls use development C in {1, 2}, held-out C in {5, 6}.
 The identity is a degenerate plumbing control. The two proposed decoder controls

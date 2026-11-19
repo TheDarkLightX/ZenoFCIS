@@ -35,7 +35,7 @@ refuted local choice (a table entry with a decoder) as a checker-decided negativ
 | `cost_binding` | One typed binding of J, at which Pareto work is measured. Each parameter must pass the family integer binding validator. The search matches the canonical binding to J. |
 | `budget_work`, `replay_budget_work` | Per-instance verification allowances for the probes and the replays. |
 | `machine_row_allowance` | The judge's row allowance. |
-| `card_allowance` | Probe cards: decoders × image tuples. |
+| `card_allowance` | Probe cards: decoders × image tuples in whole-decoder mode, or largest branch menu product × image tuples in packed mode. A refusal names the required count and declared allowance. |
 | `fold_allowance` | Conditioned slices: decoders (one axis), or decoders × whole first-axis maps (two axes). |
 | `replay_allowance` | Selected designs to replay; more is a named block. |
 | `replay_selection` | `smallest-and-pareto` or `all-survivors`. |
@@ -75,9 +75,13 @@ image for the same key can still pass, so no key is ever marked dead across imag
 ### The packed route
 
 With `probe_packing: branches`, one probe per branch-local menu index replaces one probe per decoder. It is
-admitted only when the smallest subterm holding every shared hole is a dispatch (lazy conditionals whose guards hold
-no hole and read only x), each shared hole occurs in exactly one branch, and the menus form the admitted decoder
-product. The case split is then by (cell, branch). Probe i fills every branch with its i-th local choice (a shorter
+admitted only when the smallest subterm holding every shared hole is a dispatch of lazy conditionals whose guards
+hold no hole. The branch must be determined by the source input. The split
+retains any enclosing source-derived `let` bindings used by those guards.
+A guard that depends on the target answer needs whole-decoder mode. Each
+shared hole must occur in exactly one branch, and the menus must form the
+admitted decoder product. The case split is then by (cell, branch). Probe i
+fills every branch with its i-th local choice (a shorter
 branch repeats its first). Only the selected branch can affect an input's result and cost, so a whole decoder's cell
 passes when each of its branch cells passes on the probe of that branch's own choice, and its work is their sum. A
 branch choice judged on several probes (a fixed branch is judged on every probe) must give identical records, or the
@@ -119,6 +123,8 @@ inputs on every probe, and that the shared work is the same on every probe. Each
 - `cell-work-not-measured`, `shared-work-differs-between-probes`, `native-report-check-failed`.
 - `replay-allowance-below-selected-designs`, `replay-disagrees`: a replay that is not Found, or whose measured work
   differs from the predicted sum, at a binding of J.
+- `refutation-replay-disagrees`: the empty fold lacks a concrete witness
+  confirmed by an independent whole-card replay at a listed binding.
 
 A replay with an Unknown or Refuted at a replay-only binding records the exact binding and verdict and gets no
 expanded scope. The folds at J stand. Only a replayed design that is Found at every binding of J ∪ R gets the
@@ -132,6 +138,10 @@ If a native report fails a consistency check, `blocked` names the count and
 `result.json` (`zal/shift-joint-search-result/1`), `decoders.jsonl`, `case-split.json`, `cells.jsonl` (every probe's
 native cell records), `negatives.jsonl` (`zal/shift-joint-negative/1`: one counterexample per refuted local choice,
 cell and binding, with the first witness and the native evidence file), and the judge's own `runs/` and `replays/`.
+`Refuted` requires both an empty fold and a `refutation` containing a
+binding in J, a case, a witness and its matching whole-card receipt. The fold
+accounts for the declared grammar. The receipt establishes the concrete
+counterexample for one of its probes.
 `search --plan` admits the request and reports the counts and allowances without judging.
 
 ## First use (2026-11-18)

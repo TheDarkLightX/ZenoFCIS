@@ -117,11 +117,12 @@ and accounts for work independently. The allowance is recorded under
 key, and enforced on replay. A replay without the option uses the recorded
 allowance; an explicit mismatch refuses.
 
-### Round-2 receipt replay
+### Portable receipt replay
 
-New receipts record the endpoint paths as declared in the card and verify
-each endpoint's exact bytes. A packet with relative references can move as
-a directory and replay byte for byte. A candidate-list receipt also records
+Receipts record the endpoint paths as declared in the card and verify
+each endpoint's exact bytes. Export receipts retain both the export path
+and the `model_source` locator. A complete packet with relative references
+can move as a directory and replay byte for byte. A candidate-list receipt also records
 `candidate_scope.members`, the ordered ID and exact file SHA-256 of every
 admitted candidate, including candidates skipped after budget exhaustion.
 Replay regenerates that field before comparing the receipt. An Unknown

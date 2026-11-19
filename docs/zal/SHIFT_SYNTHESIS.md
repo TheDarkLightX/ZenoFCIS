@@ -77,7 +77,9 @@ the required row allowance at each binding. In joint search also read
 and declared row requirements for template and concrete machine endpoints,
 using each endpoint's declared syntax. Supply the registered allowances when
 reproducing an example. A plan can refuse at admission if the grammar or
-probe allowance is too small. The judge measures verification work and the
+probe allowance is too small. A joint probe allowance refusal gives the
+calculated count, the declared count and the request field `card_allowance.value`.
+The judge measures verification work and the
 number of surviving replays becomes known during search.
 
 With a fixed target and encoder, use a decoder skeleton with case holes.
@@ -122,9 +124,16 @@ across all three bindings. On Grid it counted 24 plus 16 against 432.
 | Verdict | What it establishes |
 |---|---|
 | `Found` (0) | Read `replays` and the scope of each successful replay. Each listed success is finite checked at its listed values. In per-case search an unreplayed alias agrees on observed outputs at the judged values. In joint search an unreplayed survivor has the fold's scope at the judged bindings only. |
-| `Refuted` (1) | For one card, inspect the binding, input and obligation. A fixed-encoder search includes a replay-confirmed binding and witness under `refutation`. One independent failure can rule out a dead case. Otherwise every piece of an empty factor has a replay-confirmed row in `refutations.jsonl`. A joint refutation follows from the completed cell fold, with witnesses in `negatives.jsonl`. Each claim covers the declared grammar and judged bindings. |
+| `Refuted` (1) | Fixed-encoder, joint, branch-packed and family candidate-list searches name a listed binding, obligation, witness and receipt under `refutation`. An independent replay of that whole concrete card confirms the witness. The fixed search also confirms every piece of a decisive empty factor, or one decoder-independent witness for a dead case. The joint fold excludes the grammar at its judged bindings. The replay confirms a concrete witness from that fold. A family candidate list confirms a witness for each excluded member. |
 | `Unknown` (2) | Read `blocked` and `result.json`. For a fixed-encoder probe budget stop, `frontier.budget_stops` lists the interrupted card and binding pairs. Blocked searches withhold their folds. Joint search can complete the folds at the judged bindings while every selected design remains unresolved or fails at a replay-only binding. Read `replays` for those verdicts. |
 | `refused` (2, stderr) | Admission or exchange failed. Read the named reason before changing the request. |
+
+A fixed-encoder probe that exhausts its verification work allowance stops
+the search. A row allowance can leave one binding unresolved while a replayed
+failure at another listed binding already excludes the grammar. A concrete
+check can also establish a counterexample before the verification budget is
+exhausted. Inspect `unknown_values` on the family packet and
+`coverage.completed` on the concrete receipt to see how far checking reached.
 
 A family result is a one-step check over every invariant-admissible state
 and every declared input at those states. This includes admissible states
@@ -177,11 +186,13 @@ registration derives per-card work allowances from declared rows, the
 endpoint work and the largest expression. The admissible rows actually
 judged can be fewer than the declared rows allowed.
 
-For a search result, use `replays/<number>/result.json` as the family packet.
-It maps each `bindings` object to an `artifacts` directory and records
-`budget_work_per_instance`. Fixed-encoder negative witnesses point directly
-to the probe's `evidence.json`; the corresponding family packet lives in
-`runs/<card>/result.json` and gives the probe allowance.
+For a successful search replay, use `replays/<number>/result.json` as the
+family packet. It maps each `bindings` object to an `artifacts` directory
+and records `budget_work_per_instance`. For a search refutation, start at
+`refutation.evidence`. The corresponding family packet is at
+`../../result.json` relative to the instance directory and gives the binding
+and work allowance. For a family candidate list, that packet belongs to the
+member named by `refutation.candidate`.
 
 A concrete family instance replay needs these files:
 
@@ -241,9 +252,10 @@ python3 -B tools/replay_shift_walkthrough.py shipped --out "$out/withdrawal-admi
 The preflight verifies both manifest digests, every member and the eight
 top-level requests before running a judge. Missing or changed files cause a
 nonzero exit. The walkthrough plans each request, checks its exit and packet
-together, compares the archived folds, chosen designs and binding records,
-then relocates and replays every successful concrete instance. The emitted
-receipts are compared byte for byte with their immediate replays. The
+together, and compares the archived folds, chosen designs and binding
+records with the new run. It relocates every successful concrete instance
+and the named witness from each Refuted search. It compares the newly
+emitted receipts byte for byte with their immediate replays. The
 archived packets supply historical verdicts and scopes. The current checker
 identity and evidence bytes are recorded in the fresh results.
 
@@ -287,8 +299,9 @@ python3 -B tools/replay_shift_walkthrough.py census --packet "$packet" --out "$o
   An unseen
   encoder key at a replay binding has no table entry and fails the encoder.
   Add a judged binding that declares the key to search for an entry.
-- Slot search requires exactly one source answer per input and checks a
-  conservative product budget. Its minimum is by size. Per-slot Pareto work
+- Slot search requires exactly one source answer per input, a loop-free
+  skeleton and loop-free pieces. It checks a conservative product budget.
+  Its minimum is by size. Per-slot Pareto work
   and exact work prediction are available only for the single-hole-per-case
   form, where the work factors are independently measured. Listing every
   smallest tie and every selected Pareto tie can still be large even when

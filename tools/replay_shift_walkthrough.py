@@ -77,21 +77,24 @@ def replay_family(out, label, family, *, verdicts):
         binding = instance['bindings']
         key = '-'.join(f'{k}{v}' for k, v in binding.items())
         name = label + '-' + key
-        path = family / instance['artifacts']
-        # Move just the concrete card, the endpoint files it names, and the receipt.
-        # The parent family packet above supplies the original binding and allowance.
-        packet = out / (name + '-packet')
-        packet.mkdir()
-        card = read(path / 'card.json')
-        files = {'card.json', 'evidence.json', card['source']['path'], card['target']['path']}
-        for file in files:
-            shutil.copyfile(path / file, packet / file)
-        replay = out / (name + '-replay')
-        invoke(out, name, 'run.py', ['shift-check', packet / 'card.json', '--replay', packet / 'evidence.json',
-                                    '--budget-work', result['budget_work_per_instance'], '--out', replay],
-               verdict, replay, binding)
-        require((path / 'evidence.json').read_bytes() == (replay / 'evidence.json').read_bytes(),
-                f'{name}: current evidence bytes differ after relocation and replay')
+        replay_instance(out, name, family / instance['artifacts'], verdict, result['budget_work_per_instance'], binding)
+
+
+def replay_instance(out, name, path, verdict, budget, binding):
+    # The parent family packet supplies the binding and allowance. The concrete
+    # packet supplies the files the judge opens.
+    packet = out / (name + '-packet')
+    packet.mkdir()
+    card = read(path / 'card.json')
+    files = {'card.json', 'evidence.json', card['source']['path'], card['target']['path']}
+    for file in files:
+        shutil.copyfile(path / file, packet / file)
+    replay = out / (name + '-replay')
+    result = invoke(out, name, 'run.py', ['shift-check', packet / 'card.json', '--replay', packet / 'evidence.json',
+                                        '--budget-work', budget, '--out', replay], verdict, replay, binding)
+    require((path / 'evidence.json').read_bytes() == (replay / 'evidence.json').read_bytes(),
+            f'{name}: current evidence bytes differ after relocation and replay')
+    return result
 
 
 def joint(out, label, request, archived):
@@ -109,6 +112,21 @@ def joint(out, label, request, archived):
         require(all(old[field] == new[field] for field in replay_fields), f'{label}: replay {index} differs')
         if new['status'] == 'Found':
             replay_family(out, f'{label}-design{index}', destination / 'replays' / str(index), verdicts={'Found'})
+    if fresh['status'] == 'Refuted':
+        refutation = fresh['refutation']
+        receipt = Path(refutation['evidence'])
+        family = receipt.parents[2]
+        probe = read(family / 'result.json')
+        binding = refutation['bindings']
+        require(binding in fresh['J'] and any(family / r['artifacts'] == receipt.parent
+                and r['bindings'] == binding for r in probe['development'] + probe['held_out']),
+                f'{label}: witness receipt does not match the reported binding')
+        replayed = replay_instance(out, label + '-negative', receipt.parent, 'Refuted',
+                                   probe['budget_work_per_instance'], binding)
+        cases = replayed['evidence_card']['evidence']['case_report']['cases']
+        cell = next(e for e in cases if e['case'] == refutation['case'])
+        require(cell['failures'][refutation['obligation']]['first'] == refutation['witness'],
+                f'{label}: refutation witness differs after replay')
     return fresh
 
 

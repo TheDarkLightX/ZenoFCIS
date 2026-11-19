@@ -167,7 +167,8 @@ The command, in order:
    `frontier.budget_stops`. A completed probe may expose a dead case, which makes the product cost check unnecessary.
 6. **Folds**, when nothing blocks:
    - exists (Boolean): every case (and slot) has a correct piece and no case is dead; otherwise replay a decisive native receipt for a dead case, or one receipt per piece of an empty factor. A
-     matching Refuted receipt must reproduce its scoped witness. `refutation` names the first confirmed binding,
+     matching Refuted receipt must reproduce its scoped witness by independently replaying the entire concrete
+     card instantiated at that listed binding. `refutation` names the first confirmed binding,
      obligation and witness, and `refutations.jsonl` marks the confirmed rows. A disagreement yields Unknown;
    - syntactic count (counting): the product of the per-factor correct counts. Its unit is **labelled grammar
      choices** (`syntactic_count_unit`): two leaf texts with the same expression count twice.
@@ -217,12 +218,13 @@ number of inputs with no or several source answers, and a digest of the decoded 
 required, the inputs with a difference or an unattributed fault are exactly the judge's C1 and decoder failures of the
 case; the report checks this before it is returned.
 
-Admission requires C1 (strength exact or sound-for-yes) and a base semantic bound at least the node count of the
-largest decoder of the grammars; the search refuses by name, after the first card, a source whose judge report shows
+Admission requires C1 (strength exact or sound-for-yes), a loop-free skeleton
+and loop-free pieces. The base semantic bound must cover the largest
+expanded decoder's node count. The search refuses by name, after the first card, a source whose judge report shows
 an input with no or several source answers (`source-not-one-answer-per-input`).
 
-**Why slot attribution is exact** (a paper proof of the attribution rule, not machine-checked; the verdicts it
-folds are the judge's). Hypotheses, each checked by the tool:
+**Why slot attribution works.** The following argument uses the judge's
+finite verdicts and these checked hypotheses:
 
 - (H1) every required obligation is decided per input (step 1), and C1 is required;
 - (H2) the source relation has exactly one answer y(x) per input x (the judge's `source_answers_not_one` is 0 at
