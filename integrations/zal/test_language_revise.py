@@ -307,6 +307,87 @@ class Production(unittest.TestCase):
         self.assertEqual((status["status"], status["pending"]), ("development", None))
         self.assertEqual(self.candidate(proposal(body), rev=status["revision"], ident="fresh")["status"], "found")
 
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_full_feedback_deep_witness_survives_retry_and_render(self):
+        from problem_language import term_depth, term_size
+        one, zero = ["Int", "1"], ["Int", "0"]
+        task = self.one_port_task("plus_two", INT, {"kind": "Int", "min": "0", "max": "1"},
+                                  {**INT, "max": 3}, {"kind": "Int", "min": "0", "max": "3"},
+                                  [["Input", 0], ["Int", "2"], ["Add", 0, 1]])
+        base = language(size=3, operators=[])
+        issue = self.issue([task], base, {"schema": base["profile"], "ports": task["ports"],
+                           "operators": ["add"], "literals": [zero, one], "theory": "steps-over-integers"})
+        body = ["add", A, one]
+        for _ in range(60):  # The review's 245-node expansion with two calls.
+            body = ["add", body, zero]
+        self.limits(issue, body_nodes=term_size(body), expanded_nodes=245, expanded_depth=123)
+        self.open(issue)
+        proposal = {**base, "definitions": [definition("inc", body)]}
+        first = self.candidate(proposal)
+        witness, = first["tasks"]
+        self.assertEqual((first["status"], witness["surface"], term_size(witness["expanded"]),
+                          term_depth(witness["expanded"])), ("found", ["call", "inc", ["call", "inc", X]], 245, 123))
+        status = self.shell("status", "--session", self.session)
+        self.assertEqual((status["status"], status["pending"]), ("development", None))
+        packet = self.shell("packet", "--session", self.session, "--revision", 1)
+        self.assertEqual((packet["remaining"], packet["feedback"]), (1, first["feedback"]))
+        saved = (self.session / "state.json").read_bytes()
+        self.assertNotIn(b'"expanded":', saved)
+        self.assertEqual(self.candidate(proposal), first)
+        render_args = ("render", "--session", self.session, "--language", first["language_key"], "--rung", "plain")
+        view = self.shell(*render_args)
+        self.assertEqual(view["adapter_outcomes"][0]["tasks"][0]["candidate_sha256"], witness["candidate_sha256"])
+        self.assertEqual(view["definitions"][0]["carrier"]["qualified_calls"][0]["outside_port_carrier"], [[2]])
+
+        evidence = self.session / "runs/first/results.json"
+        original = evidence.read_bytes()
+        evidence.write_bytes(raw([{**witness, "rank": 0}]))
+        self.assertEqual(self.candidate(proposal, code=2)["status"], "different-problem")
+        self.assertEqual(self.shell(*render_args, code=2)["status"], "different-problem")
+        self.assertEqual((self.session / "state.json").read_bytes(), saved)
+        evidence.write_bytes(original)
+        # Pre-fix sessions bound both the rows and the full public reply in the event chain.
+        legacy = json.loads(saved)
+        event, = legacy["events"]
+        event["result"] = first
+        legacy["head"] = hashlib.sha256(raw(event)).hexdigest()
+        (self.session / "state.json").write_bytes(raw(legacy))
+        self.assertEqual(self.candidate(proposal), first)
+        fresh = self.candidate({**base, "definitions": [definition("inc", ["add", A, one])]}, rev=1, ident="fresh")
+        self.assertEqual((fresh["status"], fresh["revision"]), ("found", 2))
+
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_native_transport_stop_at_max_depth_leaves_session_open(self):
+        from problem_language import MAX_EXPANDED_DEPTH, term_depth, term_size
+        bit = {"kind": "Bool"}
+        task = self.one_port_task("is_zero", INT, {"kind": "Int", "min": "0", "max": "1"},
+                                  bit, bit, [["Input", 0], ["Int", "0"], ["Eq", 0, 1]])
+        zero, one, two = (["Int", str(i)] for i in range(3))
+        base = language(size=4, operators=[], start="Bool")
+        issue = self.issue([task], base, {"schema": base["profile"], "ports": task["ports"],
+                           "operators": ["add", "eq"], "literals": [zero, one, two], "theory": "steps-over-integers"})
+        # Split the path of depth 128 between three calls to separately printable words.
+        step, remainder = divmod(MAX_EXPANDED_DEPTH - 1, 3)
+        def additions(body, count):
+            for _ in range(count):
+                body = ["add", body, zero]
+            return body
+        inc = definition("inc", additions(["add", A, one], step - 1))
+        predicate = definition("is_two", ["eq", additions(A, step + remainder - 1), two], result="Bool")
+        self.limits(issue, body_nodes=term_size(predicate["body"]), expanded_depth=MAX_EXPANDED_DEPTH)
+        self.open(issue)
+        proposal = {**base, "definitions": [inc, predicate]}
+        from problem_language import expand
+        surface = ["call", "is_two", ["call", "inc", ["call", "inc", X]]]
+        core = expand(surface, proposal, 2 * MAX_EXPANDED_DEPTH - 1, MAX_EXPANDED_DEPTH)
+        self.assertEqual((term_depth(core), term_size(core)), (MAX_EXPANDED_DEPTH, 2 * MAX_EXPANDED_DEPTH - 1))
+        reply = self.candidate(proposal, code=2)
+        row, = reply["tasks"]
+        self.assertEqual((reply["status"], row["reason"]), ("stopped", "contained-result-json"))
+        self.assertEqual(self.candidate(proposal, code=2), reply)
+        small = {**base, "definitions": [definition("is_zero", ["eq", A, zero], result="Bool")]}
+        self.assertEqual(self.candidate(small, rev=1, ident="fresh")["status"], "found")
+
     def joint_case(self, source, request_name, port_names, tweak=None):
         for path in source.iterdir():
             if path.is_file():
@@ -394,10 +475,101 @@ class Production(unittest.TestCase):
         self.assertEqual((view["status"], view.get("typed_admission"), view.get("reading_status")),
                          ("outside-profile", "admitted", "finite-checked"))
         self.assertEqual(view.get("adapter_outcomes"), [
-            {"attempt": "first", "status": "outside-profile", "reason": result["reason"]}])
+            {"attempt": "first", "status": "outside-profile", "reason": result["reason"],
+             "tasks": [{"task": "joint_case", "status": "outside-profile", "reason": result["reason"]}]}])
         meaning, = view["definitions"]
         self.assertEqual(meaning["carrier"]["source"], "issued-joint-port-product")
         self.assertEqual([r["arguments"] for r in meaning["observations"]], [[0], [1]])
+
+    def check_later_joint_refusal(self, fail_at_replay):
+        from test_shift_joint import STAY
+        def decoder(request):
+            fields = request["decoder"]["skeleton"][1]["variables"][1]
+            if fail_at_replay:
+                source_p = ["get", ["get", ["var", "x"], ["const", "variables"]], ["const", "p"]]
+                fields["p"] = ["if", ["eq", fields["c"], ["const", 3]], ["sub", ["const", 1], source_p], fields["p"]]
+            else:
+                fields["p"] = ["sub", ["const", 1], fields["p"]]
+        first, profile = self.joint_case(STAY, "positive.json", ["p"], decoder)
+        second_request = json.loads((self.root / "positive.json").read_bytes())
+        second_request["card_allowance"] = {"value": 2, "reason": "Only the two base probe cards fit"}
+        second = {**first, "id": "second", "adapter": {**first["adapter"],
+                  "request_template": pin(self.write("second.json", second_request))}}
+        one = ["Int", "1"]
+        profile.update(operators=["add", "sub"], literals=[one])
+        self.open(self.issue([first, second], language(size=2), profile, adapter="joint"))
+        proposal = language([definition("flip", ["sub", one, A])], size=2)
+        reply = self.candidate(proposal, code=2)
+        view = self.shell("render", "--session", self.session, "--language", reply["language_key"],
+                          "--rung", "plain", code=2)
+        self.assertEqual((reply["status"], view["status"], view["reading_status"]),
+                         ("outside-profile", "outside-profile", "finite-checked"))
+        outcome, = view["adapter_outcomes"]
+        expected = [(first["id"], "unknown" if fail_at_replay else "found"), ("second", "outside-profile")]
+        for response in (outcome, reply):
+            self.assertEqual([(row["task"], row["status"]) for row in response.get("tasks", [])], expected)
+            self.assertIn("card allowance", response["tasks"][1]["reason"])
+        replays = reply["tasks"][0]["replays"]
+        self.assertEqual([(r["status"], r["agrees"]) for r in replays],
+                         [("Refuted", False) if fail_at_replay else ("Found", True)] * 4)
+        self.assertEqual(self.candidate(proposal, code=2), reply)
+
+    def test_later_joint_refusal_retains_four_wins(self):
+        self.check_later_joint_refusal(False)
+
+    def test_later_joint_refusal_retains_four_refutations(self):
+        self.check_later_joint_refusal(True)
+
+    def test_emitted_joint_ports_match_surface_and_winning_cards(self):
+        from test_shift_joint import STAY, flat
+        def decoder(request):
+            fields = request["decoder"]["skeleton"][1]["variables"][1]
+            fields["p"] = ["sub", ["const", 1], fields["p"]]
+            request["card_allowance"] = {"value": 8, "reason": "Four menu entries times two probe images"}
+            request["fold_allowance"] = {"value": 4, "reason": "One slice per menu entry"}
+            request["replay_allowance"] = {"value": 16, "reason": "Four menu entries times four encoder tables"}
+        task, profile = self.joint_case(STAY, "positive.json", ["p", "c"], decoder)
+        task["domain"][1] = task["ports"][1]["domain"] = {**INT, "max": 3}
+        one = ["Int", "1"]
+        profile.update(operators=["add", "sub"], literals=[one])
+        self.open(self.issue([task], language(size=2), profile, adapter="joint"))
+        result = self.candidate(language([definition("flip", ["sub", one, A])], size=2))
+        run = self.session / "runs/first/joint_case"
+        path = run / "language-request.json"
+        entries = json.loads(path.read_bytes())["decoder"]["menus"]["d"]
+        mapping = json.loads((run / "lowering.json").read_bytes())["menus"]["d"]
+        p, c = [["get", ["get", ["var", "x"], ["const", "variables"]], ["const", name]] for name in ("p", "c")]
+        expected = [(X, p), (Y, c), (["call", "flip", X], ["sub", ["const", 1], p]),
+                    (["call", "flip", Y], ["sub", ["const", 1], c])]
+        self.assertEqual([(r["rank"], r["surface"], e["expression"]) for r, e in zip(mapping, entries, strict=True)],
+                         [(rank, surface, expr) for rank, (surface, expr) in enumerate(expected, 1)])
+        rows, _ = flat(path, self.root / "flat")
+        for rank, entry in enumerate(entries, 1):
+            verdict = "Found" if rank == 3 else "Refuted"
+            self.assertEqual([list(row["verdicts"].values()) for (labels, _), row in rows.items()
+                              if labels == (entry["text"],)], [[verdict, verdict]] * 4)
+        replays = result["tasks"][0]["replays"]
+        self.assertEqual([(r["design"]["choices"]["d"], r["status"], r["agrees"]) for r in replays],
+                         [(entries[2]["text"], "Found", True)] * 4)
+
+    def test_joint_checker_refuses_reordered_port_emission(self):
+        import language_joint
+        from language_revise import dispatch, parser
+        from test_shift_joint import STAY
+        task, profile = self.joint_case(STAY, "positive.json", ["p", "c"])
+        task["domain"][1] = task["ports"][1]["domain"] = {**INT, "max": 3}
+        base = language(size=1)
+        self.open(self.issue([task], base, profile, adapter="joint"))
+        emit = language_joint.native_expr
+        def reordered(core, ports):
+            return emit(core, list(reversed(ports)))
+        args = parser().parse_args(["candidate", "--session", str(self.session), "--revision", "0",
+                                    "--id", "swapped", "--file", str(self.write("base-again.json", base))])
+        with patch.object(language_joint, "native_expr", side_effect=reordered):
+            refused = dispatch(args)
+        self.assertEqual(refused["status"], "trusted-disagreement")
+        self.assertIn("port binding", refused["reason"])
+        self.assertFalse((self.session / "runs/swapped/joint_case/judge").exists())
 
     def test_joint_projection_range_covers_all_card_bindings(self):
         from test_shift_joint import STAY
@@ -450,6 +622,34 @@ class Production(unittest.TestCase):
             self.assertTrue(card["agrees"])
             self.assertEqual({json.loads(k)["C"]: v["verdict"] for k, v in card["bindings"].items()},
                              {1: "Found", 2: "Found", 3: "Found"})
+
+    def test_grid_drop_requires_predecessor_in_joint_menu(self):
+        from test_shift_joint import GRID
+        # A separate two-counter issue. Keep the grid's saturating guards and the b update.
+        # The only generated expression supplies the positive a branch on a drop.
+        def drop_request(request):
+            menus = request["decoder"]["menus"]
+            drop = request["decoder"]["skeleton"][1]["variables"][2][1]
+            drop["a"] = menus["DA"][0]["expression"]
+            drop["a"][2] = ["shared", "DA"]
+            drop["b"] = menus.pop("DB")[1]["expression"]
+        task, profile = self.joint_case(GRID, "request.json", ["a"], drop_request)
+        one = ["Int", "1"]
+        profile.update(operators=["sub"], literals=[one])
+        base = language(size=2, operators=[])
+        self.open(self.issue([task], base, profile, adapter="joint"))
+        before, = self.shell("status", "--session", self.session)["base"]
+        self.assertEqual(before["status"], "certified-empty")
+        reply = self.candidate({**base, "definitions": [definition("pred", ["sub", A, one])]})
+        row, = reply["tasks"]
+        self.assertEqual(row["status"], "found")
+        self.assertTrue(row["replays"])
+        directory = self.session / "runs/first/joint_case"
+        menus = json.loads((directory / "language-request.json").read_bytes())["decoder"]["menus"]["DA"]
+        self.assertEqual(len(menus), 2)
+        for card in row["replays"]:
+            self.assertEqual((card["design"]["choices"]["DA"], card["status"], card["agrees"]),
+                             (menus[1]["text"], "Found", True))
 
     def test_joint_stopped_scope_does_not_claim_empty(self):
         from test_shift_joint import STAY
@@ -1037,6 +1237,46 @@ class FiniteControls(unittest.TestCase):
         with patch.object(ladder, "evaluate", side_effect=allow_undefined):
             with self.assertRaisesRegex(self.pl.Refusal, "reading disagreement"):
                 self.pl.definition_review(double, [(1,)])
+
+    def test_undefined_integer_output_is_free_on_every_rung(self):
+        import ladder
+        one = ["Int", "1"]
+        word = definition("increment_back", ["sub", ["add", A, one], one])
+        row = (self.pl.INTEGER_MAX,)
+        try:
+            review = self.pl.definition_review(word, [row])
+        except self.pl.Refusal as error:
+            self.fail(str(error))
+        self.assertEqual(review["observations"], [{"arguments": list(row), "status": "arithmetic", "value": None}])
+        ctx = ladder.Context.from_data(review["context"])
+        fixture = {"domains": {"T": ["call"]}, "symbols": {k: {"rows": [[["call"], v]]}
+                   for k, v in {"arg0": row[0], "D": False, "out": -1}.items()}}
+        self.assertEqual(set(review["round_trips"]), set(ladder.RUNGS))
+        for rung, reading in review["round_trips"].items():
+            self.assertTrue(ladder.evaluate(ladder.parse(reading, rung, ctx), ctx, fixture), rung)
+
+        evaluate = ladder.evaluate
+        def disallow_negative(node, ctx, fixture):
+            symbols = fixture["symbols"]
+            if not symbols["D"]["rows"][0][1] and symbols["out"]["rows"][0][1] < 0:
+                return False
+            return evaluate(node, ctx, fixture)
+        with patch.object(ladder, "evaluate", side_effect=disallow_negative):
+            with self.assertRaisesRegex(self.pl.Refusal, "reading disagreement"):
+                self.pl.definition_review(word, [row])
+
+    def test_fault_reading_rejects_an_unguarded_output_occurrence(self):
+        import ladder
+        word = definition("inc", ["add", A, ["Int", "1"]])
+        parse = ladder.parse
+        def restrict_output(text, rung, ctx):
+            # Change the source graph once, before rendering its seven equivalent readings.
+            if text == ctx.data["formula"]:
+                text += " and (D(t) or (out(t) != 17))"
+            return parse(text, rung, ctx)
+        with patch.object(ladder, "parse", side_effect=restrict_output):
+            with self.assertRaisesRegex(self.pl.Refusal, "undefined integer output"):
+                self.pl.definition_review(word, [(self.pl.INTEGER_MAX,)])
 
     def test_empty_reading_carrier_is_open(self):
         reading = self.pl.definition_review(TRIPLE, [])
