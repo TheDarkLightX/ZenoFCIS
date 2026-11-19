@@ -164,5 +164,6 @@ class Grammar:
         else:
             label = 'replay'+str(index) if 'slots' in self.decoder else None
             doc, description = self.compile(row['decoder'],label)
-            need(row['pieces']==description, 'selected piece names differ from literal grammar')
+            need(row['pieces']==description and row['nodes']==size(doc['decoder']['program']['expression']),
+                 'selected piece names or size differ from literal grammar')
         return doc

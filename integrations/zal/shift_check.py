@@ -30,7 +30,7 @@ _FILES = [Path(__file__), Path(program.__file__), Path(problem_card.__file__), P
           Path(shift_witness.__file__), Path(shift_repair.__file__), Path(shift_fibres.__file__),
           Path(shift_reasons.__file__), Path(__file__).with_name('shift_reason_spec.py'),
           Path(__file__).with_name('shift_reason_check.py'), Path(__file__).with_name('shift_reason_store.py'),
-          Path(shift_cases.__file__), Path(verdict.__file__)]
+          Path(shift_cases.__file__), Path(verdict.__file__), Path(__file__).with_name('shift_literal.py')]
 _LOADED = {p.name: sha(read_bytes(p)) for p in _FILES}
 # Historical first-mode identity component, retained for archived baseline QA.
 # The machine-row-allowance revision now binds the actual checker source in
@@ -600,6 +600,8 @@ def interpret_card(document, *, base='.', budget_work, witness_mode=None, witnes
 def record_overflow(result, configuration):
     detail = result['evidence_card']['evidence']
     detail['witness_policy'] = {**configuration, 'implementation_sha256': identity(witness_mode=configuration['mode'])}
+    if 'rows' in result:
+        result['rows'] = []
     detail['witness_fallback'] = {'mode':'first', 'reason':'report-exceeds-exchange-bound',
                                   'exchange_byte_bound':MAX_BYTES}
 
@@ -614,7 +616,10 @@ def check_path(path, *, budget_work, witness_mode=None, witness_seed=None, witne
     document = loads(raw.decode())
     if _proposal:
         result = check(document, base=path.parent, **options)
-        verdict.bind(result, digest(document), **options)
+        try:
+            verdict.bind(result, digest(document), **options)
+        except (ValueError, TypeError, KeyError) as error:
+            raise verdict.DeliveryMismatch(str(error)) from error
     else:
         result = verdict.execute(document, digest(document), path.parent, options)
     need(read_bytes(path) == raw, 'shift card changed during checking')
@@ -770,6 +775,7 @@ def candidates(path, *, budget_work, witness_mode=None, witness_seed=None, witne
                 reply = {'status': 'Unknown', 'refusal': refusal, 'candidate_sha256': digest(document),
                          'evidence_card': evidence, 'authority': 'none'}
         need(read_bytes(candidate_path) == raw, 'candidate changed during checking: ' + str(candidate_path))
+        reply = scope.member(entry['id'], reply)
         if twins is not None:
             # A candidate that was not evaluated or was refused has the same reply in first mode.
             twins.append({'id': entry['id'], 'result': twin[0] if twin else deepcopy(reply)})

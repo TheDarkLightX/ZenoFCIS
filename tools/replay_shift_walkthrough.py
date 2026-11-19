@@ -98,19 +98,29 @@ def replay_instance(out, name, path, verdict, budget, binding):
 
 
 def joint(out, label, request, archived):
-    invoke(out, label + '-plan', 'shift_joint.py', ['search', request, '--plan'], 'planned')
+    plan = invoke(out, label + '-plan', 'shift_joint.py', ['search', request, '--plan'], 'planned')
     destination = out / label
+    # These two frozen scopes and the separate 81-table control exceed the registered
+    # default literal census. Preserve the archived fold for comparison with the proposal.
+    large_negative = label in {'h2-race','h6-laps','h6-census-fold'}
+    expected = 'Unknown' if large_negative else archived['status']
     fresh = invoke(out, label, 'shift_joint.py', ['search', request, '--out', destination],
-                   archived['status'], destination, sorted(archived['J'] + archived['R'], key=lambda b: b['C']))
+                   expected, destination, sorted(archived['J'] + archived['R'], key=lambda b: b['C']))
     # Search receipts and timings have new source/path identities. Compare the
     # frozen semantic results, bounded counts, choices and binding work.
+    if large_negative:
+        enum = fresh['enumeration']
+        require(archived['status']=='Refuted' and enum['allowance'] < enum['designs'] == plan['flat_designs']
+                and enum['designs_checked']==0 and fresh['refutation'] is None
+                and fresh['blocked']==['kernel-enumeration-allowance-exceeded'], 'unexpected negative scope')
     for field in ('J', 'R', 'evaluation', 'designs'):
-        require(fresh[field] == archived[field], f'{label}: archived {field} differs')
+        observed = fresh['proposed_evaluation'] if large_negative and field=='evaluation' else fresh[field]
+        require(observed == archived[field], f'{label}: archived {field} differs')
     calls = fresh['judge_calls']
     require(all(calls[key] == count for key, count in archived['judge_calls'].items()),
             f'{label}: archived probe and design-replay counts differ')
-    confirmed = int(fresh['status'] == 'Refuted')
-    require(calls['confirmation_attempts'] == calls['confirmation_instances'] == calls['confirmed_witnesses']
+    confirmed = int(archived['status'] == 'Refuted')
+    require(calls['confirmation_attempts'] == calls['confirmation_instances'] == confirmed and calls['confirmed_witnesses']
             == confirmed and calls['unmeasured_confirmation_instances'] == 0,
             f'{label}: confirmation counts differ')
     allowance = fresh['budget']['confirmation']['budget_work_per_instance']
@@ -235,7 +245,7 @@ def census(packet, out):
     require(len(controls) == expected['tables'], 'native census card count differs')
     definitions = read(request)
     axis = fresh['axes'][0]['from']
-    fold_counts = fresh['evaluation']['syntactic_count_by_binding']
+    fold_counts = fresh['proposed_evaluation']['syntactic_count_by_binding']
     active_positions = {row['bindings']['C']: [expected['keys'].index(key) for key in row['active_keys'][axis]]
                         for row in fold_counts}
     flat_passed = {str(b['C']): 0 for b in expected['J']}

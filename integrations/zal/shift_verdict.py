@@ -37,6 +37,7 @@ class ConcreteList:
         self.remaining = self.options.pop('budget_work')
         self.decisions = {}
         self.cache = {}
+        self.packets = {}
 
     def run(self, member, document, base, options, **scratch):
         expected = self.members[member]
@@ -56,7 +57,17 @@ class ConcreteList:
         if meter is None:
             self.remaining -= result['evidence_card']['evidence']['coverage']['work']
         self.decisions[member] = result['status']
+        self.packets[member] = deepcopy(result)
         return result
+
+    def member(self, key, delivered):
+        checked = self.packets.get(key)
+        if checked is None:
+            need(delivered['status'] in ('Unknown','NotEvaluated'), 'missing native manifest member')
+            return delivered
+        need(json.dumps(checked,sort_keys=True)==json.dumps(delivered,sort_keys=True),
+             'concrete manifest member differs from the kernel execution')
+        return checked
 
     def verdict(self, replies):
         need([r['id'] for r in replies] == list(self.members), 'incomplete concrete manifest certificate')
@@ -131,10 +142,11 @@ def execute(document, expected, base, options, **scratch):
     # Each native execution starts at the same cache and meter position. Only the
     # kernel's execution can advance the manifest's shared cache and meters.
     raw = canonical(document)
-    proposed = shift_check.check(loads(raw), base=base, **options, **deepcopy(scratch))
+    initial = deepcopy(scratch)
+    checked = shift_check.interpret_card(loads(raw), base=base, **options, **scratch)
     try:
+        proposed = shift_check.check(loads(raw), base=base, **options, **initial)
         bind(proposed, expected, **options)
-        checked = shift_check.interpret_card(loads(raw), base=base, **options, **scratch)
         bind(checked, expected, **options)
         # First-mode diagnostics may exceed the transport profile before a writer
         # frames them. Compare type-preserving JSON without imposing a second limit.
@@ -155,8 +167,9 @@ class Replay:
     def __init__(self):
         self.pins = {}
         self.instances = self.work = 0
+        self.unmeasured = 0
         self.ledger_pins = {}
-        self.bindings = {}
+
 
     def pin(self, path, data):
         value = sha(data)
@@ -170,8 +183,19 @@ class Replay:
             with path.open('rb') as stream:
                 need(file_digest(stream, 'sha256').hexdigest() == expected, 'cell certificate changed')
 
+    def run(self, raw, directory, options):
+        self.instances += 1
+        try:
+            result = whole(raw, directory, options)
+        except (ValueError, OSError):
+            self.unmeasured += 1
+            raise
+        self.work += result['evidence_card']['evidence']['coverage']['work']
+        return result['evidence_card']
+
     def costs(self):
-        return {'instances': self.instances, 'verification_work': self.work}
+        return {'instances': self.instances, 'verification_work': self.work,
+                **({'unmeasured_instances':self.unmeasured} if self.unmeasured else {})}
 
     def instance(self, family, base, binding, directory, options, cap=None):
         import shift_family_card as cards
@@ -199,16 +223,13 @@ class Replay:
             options['budget_work'] = min(options['budget_work'], cap)
             if recorded['work'] > options['budget_work']:
                 raise Unavailable('refutation-replay-budget-exhausted')
-        reply = whole(files['card.json'].encode(), directory, options)
-        self.instances += 1
-        evidence = reply['evidence_card']
-        self.work += evidence['evidence']['coverage']['work']
+        evidence = self.run(files['card.json'].encode(), directory, options)
         if options['budget_work'] != recorded['budget_work']:
             if evidence['evidence'].get('case_report', {}).get('reason') == 'reporting-allowance-exhausted':
                 raise Unavailable('reporting-allowance-exhausted')
             recorded['budget_work'] = options['budget_work']
         need(canonical(evidence) == canonical(expected), 'whole-card certificate replay mismatch')
-        self.bindings[path] = canonical(binding)
+        need(receipt == (canonical(loads(receipt.decode()))+'\n').encode(), 'noncanonical replay receipt')
         return evidence
 
     def family(self, raw, base, snapshots, directory, options, phases=None, rows=None):
@@ -266,6 +287,10 @@ def family_list(raw_manifest, prepared, snapshots, selected, exclusions, out, op
         need(sha(raw) == entry['sha256'], 'family list member differs from its pin')
         ledger.pin(member, raw)
         result = replies[i]['result']
+        child = out/str(i)/'result.json'
+        staged = read_bytes(child)
+        need(staged==(canonical(result)+'\n').encode(), 'delivered family member differs from its staged packet')
+        ledger.pin(child,staged)
         status = ledger.family(raw, member.parent, snapshots, out/str(i), options, result)
         need(status == result['status'], 'family list member status differs from replay')
         checked.append(status)
@@ -308,10 +333,7 @@ def enumerate_grammar(admitted, out, ledger):
             write_new(files,dest,exact_utf8=True)
             for file,content in files.items():
                 ledger.pin(dest/file,content.encode())
-            reply = whole(files['card.json'].encode(),dest,options)
-            ledger.instances += 1
-            receipt = reply['evidence_card']
-            ledger.work += receipt['evidence']['coverage']['work']
+            receipt = ledger.run(files['card.json'].encode(),dest,options)
             status = receipt['result']['answer']
             statuses.append(status)
             if status=='Refuted':
@@ -334,6 +356,8 @@ def enumerate_grammar(admitted, out, ledger):
 class SearchVerifier:
     def __init__(self, admitted):
         self.admitted = admitted
+        self.selection = []
+        self.status = 'Unknown'
         self.ledger = Replay()
         self.enumeration = None
 
@@ -341,15 +365,50 @@ class SearchVerifier:
         try:
             if enumerate_all:
                 self.enumeration = enumerate_grammar(self.admitted,out,self.ledger)
-                return self.enumeration['status'],self.ledger.costs(),self.enumeration.get('reason')
-            return selected(self.admitted,out,rows,self.ledger)
+                self.status = self.enumeration['status']
+                return self.status,self.ledger.costs(),self.enumeration.get('reason')
+            replayed = deepcopy(rows)
+            status,cost,reason = selected(self.admitted,out,replayed,self.ledger)
+            self.status, self.selection = status,replayed
+            return status,cost,reason
         except (Unavailable,OSError) as error:
             return 'Unknown',self.ledger.costs(),str(error)
 
 
+    def publish(self, out, packet):
+        from shift_family_card import exchange_text
+        # The writer installs the verifier-owned decisions after proposer diagnostics are assembled.
+        # A blocked search may still show individually replayed designs.
+        packet['status'] = self.status if not packet['blocked'] else 'Unknown'
+        packet['kernel_replay'] = self.ledger.costs()
+        packet['enumeration'] = self.enumeration
+        packet['refutation'] = (self.enumeration['witnesses'][0] if packet['status']=='Refuted' else None)
+        packet['replays'] = self.selection
+        if 'designs' in packet:
+            packet['designs']['selected'] = [row['design'] for row in self.selection]
+        self.ledger.check_files()
+        (out/'result.json').write_text(exchange_text(packet), encoding='utf-8')
+        return packet
+
+
 def prepare_search(admit, path):
+    from shift_family import VALUE_ROLES
+    raw = read_bytes(path)
     a = admit(path)
-    return deepcopy(a), SearchVerifier(a)
+    request = loads(raw.decode())
+    need(a['raw']==raw and a['path']==Path(path), 'search admission changed the request')
+    verifier = SearchVerifier(a)
+    verifier.ledger.pin(path,raw)
+    base = Path(path).parent/request['base']['path']
+    need(base==a['base_path'] and sha(a['base_raw'])==request['base']['sha256'], 'search base pin mismatch')
+    verifier.ledger.pin(base,a['base_raw'])
+    for role in (*VALUE_ROLES, 'replay_held_out'):
+        snapshot = a['snapshots'][role]
+        value_path = Path(path).parent/request['values'][role]
+        need(canonical(loads(snapshot.raw.decode())['values'])==canonical(snapshot.values()), 'value snapshot mismatch')
+        verifier.ledger.pin(value_path,snapshot.raw)
+    verifier.ledger.check_files()
+    return deepcopy(a), verifier
 
 
 def selected(admitted, out, replays, ledger):
@@ -374,6 +433,9 @@ def selected(admitted, out, replays, ledger):
             expected = dict(verdict=record['verdict'],work=record['work'],judged_in_search=b in judged,
                             predicted=entry['predicted'])
             need(canonical(entry)==canonical(expected), 'selected binding details differ from replay')
+            if status=='Found' and b in judged and 'slots' not in grammar.decoder:
+                need(type(entry['predicted']) is int and entry['predicted']==record['work'],
+                     'selected design work prediction differs from native replay')
             row['bindings'][b] = expected
         if status == 'Found':
             scope = finite_scope(admitted['source'].parameters,snapshots)
@@ -385,7 +447,7 @@ def selected(admitted, out, replays, ledger):
             need(row['agrees'] is False, 'unsuccessful design marked as agreeing')
         row['status'] = status
     ledger.check_files()
-    return ('Found' if found else 'Unknown',ledger.costs(),None if found else 'kernel-certificate-incomplete')
+    return ('Found' if found else 'Unknown', ledger.costs(), None if replays else 'kernel-certificate-incomplete')
 
 
 def search(admitted,out,replays,*,negative=None,headline=None):

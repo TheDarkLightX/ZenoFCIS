@@ -36,8 +36,8 @@ PILOT_DEAD = ('retry-guard', 'wallet-guard', 'seats-single-held', 'seats-single-
 PILOT_KILLS = {'retry-guard': {'0': ('encoder', 4)}, 'wallet-guard': {'1': ('C1', 4)},
                'seats-single-held': {k: ('encoder', 5) for k in '012'},
                'seats-single-sold': {k: ('encoder', 5) for k in '012'}}
-GOLDEN = HERE / 'test-data/shift-adoption-r5-feedback-bytes.json'
-PREVIOUS_GOLDEN = HERE / 'test-data/shift-adoption-r3-feedback-bytes.json'
+GOLDEN = HERE / 'test-data/shift-adoption-r6-feedback-bytes.json'
+PREVIOUS_GOLDEN = HERE / 'test-data/shift-adoption-r5-feedback-bytes.json'
 # One case holding every input: the split every card admits (test_shift_cases.ONE).
 ONE = {'schema': 'zal/shift-case-split/1', 'cases': ['all'],
        'program': {'schema': 'zal/finite-expression/1', 'expression': ['const', 'all']},
@@ -332,8 +332,8 @@ class OutsideFieldTests(unittest.TestCase):
             r['decoder']['skeleton'][3][3][3][3][1]['class'] = ['const', 'Accept']
         with tempfile.TemporaryDirectory() as tmp:
             code, result = search(variant(Path(tmp) / 'r', PAIR, accept_class), Path(tmp) / 'out')
-            self.assertEqual(code, 1, result)
-            self.assertEqual(result['status'], 'Refuted')
+            self.assertEqual((code,result['status']), (2,'Unknown'))
+            self.assertIn('kernel-enumeration-allowance-exceeded',result['blocked'])
             for case in ('left', 'right'):
                 entry = result['per_case'][case]
                 self.assertEqual(entry['dead']['obligation'], 'C1')
@@ -394,8 +394,9 @@ class DeadCaseTests(unittest.TestCase):
                 with self.subTest(split=name):
                     code, result = search(PILOT / name / 'request.json', Path(tmp) / name)
                     full = frozen[name]
-                    self.assertEqual(code, 1, result)
-                    self.assertEqual(result['status'], full['status'])
+                    self.assertEqual((code,result['status']), (2,'Unknown'))
+                    self.assertEqual(result['enumeration']['designs_checked'],0)
+                    self.assertIn('kernel-enumeration-allowance-exceeded',result['blocked'])
                     self.assertEqual(result['judge_calls']['combined_cards'], 1)
                     dead = {k for k, v in result['per_case'].items() if v['dead']}
                     self.assertEqual(dead, {k for k, ids in full['correct'].items() if not ids})

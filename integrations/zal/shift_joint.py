@@ -1019,10 +1019,12 @@ def search_path(path, *, out, _judge=None):
             blocked.append(confirmation.blocked)
 
     status, kernel_cost, problem = ('Unknown', kernel.Replay().costs(), None)
-    if not blocked and (refutation is not None or agreeing):
+    confirmed_probe = refutation is not None
+    if replays or (not blocked and confirmed_probe):
         status, kernel_cost, problem = verifier.decide(out, replays, enumerate_all=refutation is not None)
     if verifier.enumeration is not None:
         refutation = verifier.enumeration['witnesses'][0] if status == 'Refuted' else None
+    proposed_evaluation = evaluation if problem == 'kernel-enumeration-allowance-exceeded' else None
     if problem:
         blocked.append(problem)
         refutation = None
@@ -1030,7 +1032,7 @@ def search_path(path, *, out, _judge=None):
         status, answer = 'Unknown', 'blocked: ' + ', '.join(blocked)
         evaluation = None
     elif refutation is not None:
-        answer = 'none in this grammar at J: every decoder slice has a key (or column) with no passing image'
+        answer = 'none in this grammar: each of '+str(verifier.enumeration['designs_checked'])+' whole designs has a listed counterexample'
     elif agreeing:
         answer = 'found and replayed'
     else:
@@ -1065,7 +1067,7 @@ def search_path(path, *, out, _judge=None):
         'probe_packing': 'whole-decoder' if packing is None else 'branches',
         'judge_calls': {'probe_cards': calls, 'probe_instances': calls * len(J), 'replay_cards': len(replays),
                         'replay_instances': sum(len(r['bindings']) for r in replays), **confirmation.calls(),
-                        'confirmed_witnesses': int(refutation is not None)},
+                        'confirmed_witnesses': int(confirmed_probe)},
         'kernel_replay': kernel_cost,
         'enumeration': verifier.enumeration,
         'seconds': {'probes': round(judge_seconds, 3), 'replays': round(replay_seconds, 3),
@@ -1081,6 +1083,7 @@ def search_path(path, *, out, _judge=None):
                               'check': 'each replay is its own judge run under replay_budget_work: a replay the '
                                        'budget stops is Unknown, never Found'}},
         'evaluation': evaluation,
+        'proposed_evaluation': proposed_evaluation,
         'designs': {'selection': request['replay_selection'],
                     'selected': [design_entry(admitted, g, t, admitted['encoder_nodes'] + g['nodes'])
                                  for g, t in selected],
@@ -1097,9 +1100,7 @@ def search_path(path, *, out, _judge=None):
     shift_family.check_value_sources(files, snapshots)
     confirmation.check_files()
     shift_family.check_family_sources(published)
-    verifier.ledger.check_files()
-    (out / 'result.json').write_text(cards.exchange_text(result), encoding='utf-8')
-    return result
+    return verifier.publish(out, result)
 
 
 # --- the plan (no judge calls) ---------------------------------------------------------------------------------------

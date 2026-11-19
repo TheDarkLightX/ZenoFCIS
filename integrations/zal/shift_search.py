@@ -1161,10 +1161,11 @@ def search_path(path, *, out, _judge=None):
             line = canonical(row)
             need(len(line.encode('utf-8')) + 1 <= MAX_BYTES, 'refutation exceeds the exchange bound')
             stream.write(line + '\n')
-    status, kernel_cost, problem = ('Unknown', kernel.Replay().costs(), None) if blocked else verifier.decide(
+    status, kernel_cost, problem = ('Unknown', kernel.Replay().costs(), None) if blocked and not replays else verifier.decide(
         out, replays, enumerate_all=refutation is not None)
     if verifier.enumeration is not None:
         refutation = verifier.enumeration['witnesses'][0] if status == 'Refuted' else None
+    proposed_evaluation = evaluation if problem == 'kernel-enumeration-allowance-exceeded' else None
     if problem:
         blocked.append(problem)
         refutation = None
@@ -1175,13 +1176,7 @@ def search_path(path, *, out, _judge=None):
         if refused:
             answer = 'refused: ' + refused['reason']
     elif refutation is not None:
-        if dead:
-            answer = 'none in this grammar: case(s) ' + ', '.join(k for k in cases if k in dead) + \
-                     ' dead by an obligation that does not depend on the decoder (' + '; '.join(
-                         k + ': ' + describe(dead[k], parameter) for k in cases if k in dead) + ')'
-        else:
-            answer = 'none in this grammar: no correct piece for ' + ', '.join(
-                factor_text(k, s) for k, s in order if not correct[(k, s)])
+        answer = 'none in this grammar: each of '+str(verifier.enumeration['designs_checked'])+' whole designs has a listed counterexample'
     else:
         answer = 'found and replayed'
     values = sorted({loads(b)[parameter] for b in bindings})
@@ -1262,6 +1257,7 @@ def search_path(path, *, out, _judge=None):
                                 'stops is Unknown, never Found; no product-wide bound is claimed at values the '
                                 'search did not judge'}},
         'evaluation': evaluation,
+        'proposed_evaluation': proposed_evaluation,
         'replays': replays,
         'not_replayed': not_replayed,
         'replay_counts': {'chosen': len(chosen_set), 'replayed': len(replays), 'not_replayed': len(not_replayed)},
@@ -1281,9 +1277,7 @@ def search_path(path, *, out, _judge=None):
     shift_family.check_value_sources(files, snapshots)
     confirmation.check_files()
     shift_family.check_family_sources(published)
-    verifier.ledger.check_files()
-    (out / 'result.json').write_text(cards.exchange_text(result), encoding='utf-8')
-    return result
+    return verifier.publish(out, result)
 
 
 def confirm_refutation(rows, *, confirmation, split, attributed, field_of):

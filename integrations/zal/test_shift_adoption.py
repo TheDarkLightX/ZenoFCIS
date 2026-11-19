@@ -125,9 +125,8 @@ class AdoptionTests(unittest.TestCase):
                                        '--replay', receipt, '--budget-work', 391, '--out', replay),
                               'Refuted', 1, replay)
         self.assertEqual(receipt.read_bytes(), (replay / 'evidence.json').read_bytes())
-        entries = checked['evidence_card']['evidence']['case_report']['cases']
-        case = next(e for e in entries if e['case'] == proof['case'])
-        self.assertEqual(case['fields']['outside']['first'], proof['witness'])
+        self.assertIn(proof['witness'], checked['evidence_card']['evidence']['witnesses'])
+        self.assertEqual(result['enumeration']['designs_checked'],1)
 
     def test_missing_refutation_confirmation_is_unknown(self):
         def changed_receipt(path, **options):
@@ -469,7 +468,7 @@ Rule keep: when the state is s and the event is stay, if true, move to s.
                                 Path(result['refutations']['path']).read_text().splitlines()]
                         confirmed = [row for row in rows if row.get('replay_confirmed')]
                         pieces = shift_search.admit(path)['pieces'][None]
-                        if result['per_case'][result['refutation']['case']]['dead'] is None:
+                        if not any(case['dead'] for case in result['per_case'].values()):
                             self.assertEqual({row['piece']['id'] for row in confirmed}, {p['id'] for p in pieces})
                         self.assertEqual(result['judge_calls']['confirmation_instances'], len(confirmed))
                         self.assertEqual(result['judge_calls']['confirmation_work'], sum(

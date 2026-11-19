@@ -209,8 +209,9 @@ class VerdictTests(unittest.TestCase):
                 return result
             with self.subTest(route=route, entry=entry.__module__), patch.object(shift_check,'replay_path',changed):
                 code, packet = self.call(entry, ['search',path,'--out',out])
-                self.assertEqual((code,packet['status']), (2,'Unknown'))
-                self.assertIsNone(packet['evaluation'])
+                self.assertEqual((code,packet['status']), (1,'Refuted'))
+                self.assertEqual(packet['enumeration']['designs_checked'],16)
+                self.assertEqual(len(packet['enumeration']['witnesses']),16)
 
     def test_native_receipt_fields_are_independently_bound(self):
         import shift_verdict as kernel
@@ -344,7 +345,7 @@ class VerdictTests(unittest.TestCase):
                         'evidence_sha256':fixtures.sha(receipt), 'concrete_sha256':fixtures.sha(receipt.with_name('card.json'))}
             status, cost, _ = kernel.search(joint.admit(path), out, [], negative=[], headline=headline)
             self.assertEqual(status, 'Unknown', route)
-            self.assertEqual(cost['instances'], packet['judge_calls']['probe_instances'])
+            self.assertEqual(cost['instances'],0)
         req, base = self.fixture.complementary_stay(passing=False)
         request = self.fixture.fixed_stay(req, base, 'missing-piece')
         path = self.fixture.write('fixed-negative.json', request)
@@ -357,7 +358,7 @@ class VerdictTests(unittest.TestCase):
         proof = dict(packet['refutation'], confirmed_witnesses=len(confirmed)-1)
         status, cost, _ = kernel.search(fixed.admit(path), out, [], negative=confirmed[:-1], headline=proof)
         self.assertEqual(status, 'Unknown')
-        self.assertEqual(cost['instances'], len(confirmed)-1)
+        self.assertEqual(cost['instances'],0)
         wrong = deepcopy(confirmed)
         wrong[-1]['card']['sha256'] = '0' * 64
         verdict, _, _ = kernel.search(fixed.admit(path), out, [], negative=wrong, headline=packet['refutation'])

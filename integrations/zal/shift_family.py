@@ -325,7 +325,7 @@ def _check_path(path, *, development, held_out, budget_work, machine_row_allowan
     unknown = [r['bindings'] for r in records if r['verdict'] == 'Unknown']
     status = kernel.design([r['verdict'] for r in records])
     ledger = kernel.Replay()
-    if _values is None and status != 'Unknown':
+    if _values is None:
         options = dict(budget_work=budget_work, machine_row_allowance=machine_row_allowance, witness_mode=witness_mode,
                        witness_seed=witness_seed, witnesses=witnesses, case_split=case_split)
         checked = ledger.family(raw, Path(path).parent, snapshots, out, options, phases)
@@ -427,6 +427,8 @@ def candidates(path, *, development, held_out, budget_work, machine_row_allowanc
                    witness_seed=witness_seed, witnesses=witnesses, case_split=case_split)
     exclusions = {item['candidate']: item for item in confirmed} if refutation else {}
     status = kernel.family_list(raw, prepared, snapshots, found['id'] if found else None, exclusions, out, options, ledger, replies)
+    if blocked:
+        status = 'Unknown'
     if status == 'Unknown':
         found = refutation = None
     replay.check_files()
