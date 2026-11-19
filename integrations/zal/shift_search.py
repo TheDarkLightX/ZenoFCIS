@@ -35,6 +35,7 @@ import finite_program as program
 import shift_cases
 import shift_check as judge
 import shift_family
+import shift_verdict as kernel
 import shift_family_card as cards
 from finite_evidence import read_bytes, sha
 from zal_notation.core import MAX_BYTES, canonical, digest, keys, loads, name, need
@@ -309,6 +310,7 @@ def check_obligations(card):
     """Every required obligation must be decided for one input at a time (PER_INPUT_OBLIGATIONS)."""
     required = card.get('required')
     refuse(type(required) is list and all(type(o) is str for o in required), 'base card needs a required list')
+    refuse(len(set(required)) == len(required), 'duplicate shift obligation')
     strength = card.get('strength')
     refuse(type(strength) is str and strength in judge.STRENGTH, 'unknown shift strength')
     for obligation in sorted(set(required) | judge.STRENGTH[strength]):
@@ -319,13 +321,19 @@ def check_obligations(card):
 
 # --- the piece grammar -------------------------------------------------------------------------------------------
 
-def admit_base_programs(document, parameters):
+def admit_base_programs(document, parameters, base):
     program.compile_program(cards.bind_program(document['encoder'], parameters), {'x'})
     program.bound(document['semantic_bound'])
     for side in ('source', 'target'):
         endpoint = document[side]
         if 'accepting_output' in endpoint:
             cards.accepting(endpoint, parameters if endpoint['kind'] == cards.TEMPLATE_KIND else {})
+        elif endpoint['kind'] == 'zal-model':
+            need(not (check_obligations(document) & {'C2', 'nonvacuity'}),
+                 side + ': functional existence claim requires an accepting-output predicate')
+        if endpoint['kind'] == 'problem-card':
+            _, snapshots = judge.verify_statement(endpoint, base)
+            judge.problem_card.admit(loads(snapshots[0][1].decode()))
 
 
 def compile_term(term, parameters, variables):
@@ -484,7 +492,7 @@ def admit(path):
     required = check_obligations(base)                 # before any admission that could accept other obligations
     document, source = cards.admit(base, base_path.parent)
     parameters = dict(source.parameters)
-    admit_base_programs(document, parameters)
+    admit_base_programs(document, parameters, base_path.parent)
     refuse(len(source.parameters) == 1, 'search needs a family with exactly one parameter (the cost binding is its '
                                         'largest judged value)')
     decoder = request['decoder']
@@ -578,7 +586,7 @@ def factors(admitted):
     return [(k, s) for k in admitted['split']['cases'] for s in admitted['slots']]
 
 
-def card(admitted, chosen, card_dir, label=None):
+def card_document(admitted, chosen, label):
     """The whole family card of one decoder: the base card with the skeleton filled by the chosen pieces, each with
     its case's constants substituted."""
     document = loads(admitted['base_raw'].decode('utf-8'))
@@ -589,6 +597,11 @@ def card(admitted, chosen, card_dir, label=None):
     document['id'] = admitted['request']['id'] + '-' + (label or '-'.join(chosen[f]['id'] for f in factors(admitted)))
     document['decoder'] = {'interface': admitted['request']['decoder']['interface'],
                            'program': {'schema': program.PROFILE, 'expression': expression}}
+    return document
+
+
+def card(admitted, chosen, card_dir, label=None):
+    document = card_document(admitted, chosen, label)
     data = (canonical(document) + '\n').encode('utf-8')
     card_dir.mkdir(parents=True, exist_ok=True)
     target = card_dir / (document['id'] + '.json')
@@ -625,7 +638,8 @@ def factor_verdict(case, field, instances, *, attributed=False):
         if report is None or not report.get('cases'):
             resolved = False
             continue
-        entry = next(e for e in report['cases'] if e['case'] == case)
+        entry = next((e for e in report['cases'] if e['case'] == case), None)
+        need(entry is not None, 'native case labels omit ' + str(case))
         bindings = instance.get('bindings')
         for obligation in DECODER_INDEPENDENT:
             failure = entry['failures'].get(obligation)
@@ -824,7 +838,7 @@ def search_path(path, *, out, _judge=None):
         import shift_joint
         return shift_joint.search_path(path, out=out, _judge=_judge)
     started = time.monotonic()
-    admitted = admit(path)
+    admitted, decide = kernel.prepare_search(admit, path)
     out = shift_family.new_destination(out)
     request, split, pieces, slots = admitted['request'], admitted['split'], admitted['pieces'], admitted['slots']
     cases = split['cases']
@@ -1127,12 +1141,17 @@ def search_path(path, *, out, _judge=None):
             refutation = {'case': first['scope']['case'], 'slot': first['scope']['slot'],
                           'bindings': first['scope']['bindings'], 'obligation': first['cause']['obligation'],
                           'witness': first['cause']['witness'], 'evidence': first['evidence'],
-                          'confirmed_witnesses': len(decisive)}
+                          'confirmed_witnesses': len(decisive), **confirmation.receipt_pins(first['evidence'])}
     with (out / 'refutations.jsonl').open('w', encoding='utf-8') as stream:
         for row in refutations:
             line = canonical(row)
             need(len(line.encode('utf-8')) + 1 <= MAX_BYTES, 'refutation exceeds the exchange bound')
             stream.write(line + '\n')
+    status, kernel_cost, problem = ('Unknown', kernel.Replay().costs(), None) if blocked else decide(
+        out, replays, negative=decisive if refutation is not None else None, headline=refutation)
+    if problem:
+        blocked.append(problem)
+        refutation = None
     if blocked:
         status, answer = 'Unknown', 'blocked: ' + ', '.join(blocked)
         # No fold is a claim unless every check passed: a blocked packet publishes none.
@@ -1147,9 +1166,8 @@ def search_path(path, *, out, _judge=None):
         else:
             answer = 'none in this grammar: no correct piece for ' + ', '.join(
                 factor_text(k, s) for k, s in order if not correct[(k, s)])
-        status = 'Refuted'
     else:
-        status, answer = 'Found', 'found and replayed'
+        answer = 'found and replayed'
     values = sorted({loads(b)[parameter] for b in bindings})
     replay_values = sorted({loads(b)[parameter] for r in replays for b in r['bindings']})
     replay_only = sorted({loads(b)[parameter] for r in replays for b, v in r['bindings'].items()
@@ -1209,6 +1227,7 @@ def search_path(path, *, out, _judge=None):
                         'confirmed_witnesses': sum(row.get('replay_confirmed', False) for row in refutations)},
         'dead_case_stop': {'enabled': admitted['dead_case_stop'], 'stopped_after_card': stopped,
                            'reason': request['dead_case_stop']['reason'] if 'dead_case_stop' in request else None},
+        'kernel_replay': kernel_cost,
         'seconds': {'judging': round(judged_seconds, 3), 'replays': round(replay_seconds, 3),
                     'total': round(time.monotonic() - started, 3)},
         'per_case': per_case,
@@ -1243,6 +1262,7 @@ def search_path(path, *, out, _judge=None):
     need(read_bytes(admitted['base_path']) == admitted['base_raw'], 'base card changed during the search')
     shift_family.check_value_sources(admitted['files'], snapshots)
     shift_family.check_value_sources(files, snapshots)
+    confirmation.check_files()
     shift_family.check_family_sources(published)
     (out / 'result.json').write_text(cards.exchange_text(result), encoding='utf-8')
     return result

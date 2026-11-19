@@ -39,6 +39,7 @@ import time
 import finite_program as program
 import shift_cases
 import shift_family
+import shift_verdict as kernel
 import shift_family_card as cards
 import shift_search as S
 from finite_evidence import read_bytes, sha
@@ -435,7 +436,7 @@ def admit(path):
     document, source = cards.admit(base, base_path.parent)
     parameter_bounds = dict(source.parameters)
     parameters = list(parameter_bounds)
-    S.admit_base_programs(document, parameter_bounds)
+    S.admit_base_programs(document, parameter_bounds, base_path.parent)
     refuse(request['replay_selection'] in SELECTIONS, 'replay_selection must be one of ' + ', '.join(SELECTIONS))
     files, snapshots = S.snapshot_values(path, request['values'], source)
     development, held = (snapshots[role].values() for role in shift_family.VALUE_ROLES)
@@ -499,7 +500,7 @@ def encoder_with(admitted, tables):
     return encoder
 
 
-def write_card(admitted, decoder, tables, directory, label):
+def card_document(admitted, decoder, tables, label):
     document = loads(admitted['base_raw'].decode('utf-8'))
     for side in ('source', 'target'):
         document[side]['path'] = str((admitted['base_path'].parent / document[side]['path']).absolute())
@@ -507,6 +508,11 @@ def write_card(admitted, decoder, tables, directory, label):
     document['encoder'] = encoder_with(admitted, tables)
     document['decoder'] = {'interface': admitted['request']['decoder']['interface'],
                            'program': {'schema': program.PROFILE, 'expression': decoder['expression']}}
+    return document
+
+
+def write_card(admitted, decoder, tables, directory, label):
+    document = card_document(admitted, decoder, tables, label)
     data = (canonical(document) + '\n').encode('utf-8')
     directory.mkdir(parents=True, exist_ok=True)
     target = directory / (document['id'] + '.json')
@@ -575,7 +581,7 @@ def design_entry(admitted, g, tables, size):
 
 def search_path(path, *, out, _judge=None):
     started = time.monotonic()
-    admitted = admit(path)
+    admitted, decide = kernel.prepare_search(admit, path)
     out = shift_family.new_destination(out)
     request, axes, decoders, images = admitted['request'], admitted['axes'], admitted['decoders'], admitted['images']
     parameters, split = admitted['parameters'], admitted['split']
@@ -995,18 +1001,23 @@ def search_path(path, *, out, _judge=None):
                 cell = next((e for e in report.get('cases') or [] if e['case'] == case), None)
                 if cell is not None and cell['failures'].get(obligation, {}).get('first') == witness:
                     refutation = {'bindings': bindings, 'case': case, 'obligation': obligation, 'witness': witness,
-                                  'evidence': negative['evidence']}
+                                  'evidence': negative['evidence'], **confirmation.receipt_pins(negative['evidence'])}
         if refutation is None:
             blocked.append(confirmation.blocked)
 
+    status, kernel_cost, problem = ('Unknown', kernel.Replay().costs(), None)
+    if not blocked and (refutation is not None or agreeing):
+        status, kernel_cost, problem = decide(out, replays, negative=negatives if refutation else None, headline=refutation)
+    if problem:
+        blocked.append(problem)
+        refutation = None
     if blocked:
         status, answer = 'Unknown', 'blocked: ' + ', '.join(blocked)
         evaluation = None
     elif refutation is not None:
-        status = 'Refuted'
         answer = 'none in this grammar at J: every decoder slice has a key (or column) with no passing image'
     elif agreeing:
-        status, answer = 'Found', 'found and replayed'
+        answer = 'found and replayed'
     else:
         status, answer = 'Unknown', 'no selected design is Found at every replay binding'
     values_text = shift_family.checked_scope(admitted['source'].parameters, [{'bindings': b} for b in
@@ -1040,6 +1051,7 @@ def search_path(path, *, out, _judge=None):
         'judge_calls': {'probe_cards': calls, 'probe_instances': calls * len(J), 'replay_cards': len(replays),
                         'replay_instances': sum(len(r['bindings']) for r in replays), **confirmation.calls(),
                         'confirmed_witnesses': int(refutation is not None)},
+        'kernel_replay': kernel_cost,
         'seconds': {'probes': round(judge_seconds, 3), 'replays': round(replay_seconds, 3),
                     'total': round(time.monotonic() - started, 3)},
         'budget': {'confirmation': confirmation.allowance(),
@@ -1067,6 +1079,7 @@ def search_path(path, *, out, _judge=None):
     need(read_bytes(admitted['base_path']) == admitted['base_raw'], 'base card changed during the search')
     shift_family.check_value_sources(admitted['files'], snapshots)
     shift_family.check_value_sources(files, snapshots)
+    confirmation.check_files()
     shift_family.check_family_sources(published)
     (out / 'result.json').write_text(cards.exchange_text(result), encoding='utf-8')
     return result

@@ -217,11 +217,13 @@ class AgreementTests(unittest.TestCase):
 
 class VersionedChangeTests(unittest.TestCase):
     def test_previous_first_mode_golden_bytes_are_preserved(self):
-        self.assertEqual(sha(PREVIOUS_GOLDEN.read_bytes()), ROUND_TWO_FIRST_GOLDEN_SHA256)
+        self.assertEqual(sha((PREVIOUS_GOLDEN.parent / 'shift-adoption-first-bytes.json').read_bytes()),
+                         ROUND_TWO_FIRST_GOLDEN_SHA256)
+        self.assertEqual(sha(PREVIOUS_GOLDEN.read_bytes()), '084f32dc2dbd0f1f6610336ac63be34dbf42ddff845e38539bd0ec83a43b53f4')
 
     def test_this_revision_has_its_own_golden_and_keeps_the_previous_one(self):
         golden = read_json(GOLDEN)
-        self.assertEqual(golden['revision'], '2.8-shift-adoption-round-3')
+        self.assertEqual(golden['revision'], '2.8-shift-adoption-round-5')
         self.assertEqual(golden['previous_golden_sha256'], sha(PREVIOUS_GOLDEN.read_bytes()))
         self.assertEqual(set(golden['cases']), set(read_json(PREVIOUS_GOLDEN)['cases']))
 

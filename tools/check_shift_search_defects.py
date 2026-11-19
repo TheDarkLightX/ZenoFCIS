@@ -413,12 +413,12 @@ DEFECTS = (
      'test': 'test_shift_adoption.AdoptionTests.test_negative_receipt_matches_the_listed_binding_and_instantiated_card'},
     {'id': 'fixed-base-skips-expression-admission', 'file': 'shift_search.py',
      'obligation': 'Fixed planning and execution must compile a base encoder before sizing or output.',
-     'before': "    admit_base_programs(document, parameters)\n",
+     'before': "    admit_base_programs(document, parameters, base_path.parent)\n",
      'after': '',
      'test': 'test_shift_adoption.AdoptionTests.test_malformed_base_skeleton_and_menu_refuse_before_plan_or_search'},
     {'id': 'joint-base-skips-expression-admission', 'file': 'shift_joint.py',
      'obligation': 'Joint planning and execution must compile a base encoder before sizing or output.',
-     'before': "    S.admit_base_programs(document, parameter_bounds)\n",
+     'before': "    S.admit_base_programs(document, parameter_bounds, base_path.parent)\n",
      'after': '',
      'test': 'test_shift_adoption.AdoptionTests.test_malformed_base_skeleton_and_menu_refuse_before_plan_or_search'},
     {'id': 'fixed-skeleton-skips-expression-admission', 'file': 'shift_search.py',
@@ -448,7 +448,7 @@ DEFECTS = (
      'test': 'test_shift_adoption.AdoptionTests.test_parameter_bound_source_dispatch_retains_probe_savings'},
     {
         'id': 'concrete-child-digest-ignored',
-        'file': 'shift_family.py',
+        'file': 'shift_verdict.py',
         'obligation': 'The native verdict identifies the instantiated card.',
         'before': "result['candidate_sha256'] == expected and evidence",
         'after': 'evidence',
@@ -456,7 +456,7 @@ DEFECTS = (
     },
     {
         'id': 'concrete-receipt-digest-ignored',
-        'file': 'shift_family.py',
+        'file': 'shift_verdict.py',
         'obligation': 'The evidence identifies the same concrete card as the verdict.',
         'before': "and evidence['evidence']['membership']['candidate_sha256'] == expected,",
         'after': 'and True,',
@@ -528,7 +528,7 @@ DEFECTS = (
     },
     {'id': 'confirmation-ignores-native-card', 'file': 'shift_family.py',
      'obligation': 'The confirmation verifies the native result and receipt against the same instance.',
-     'before': '        evidence = concrete_evidence(replay, card_digest, bindings)',
+     'before': '        evidence = kernel.concrete_evidence(replay, card_digest)',
      'after': "        evidence = replay['evidence_card']",
      'test': 'test_shift_adoption.AdoptionTests.test_confirmation_identity_precedes_the_work_stop'},
     {'id': 'fixed-publishes-displaced-card', 'file': 'shift_search.py',
@@ -579,7 +579,8 @@ def main():
     originals = {row['file']: (ZAL / row['file']).read_bytes() for row in DEFECTS}
     sources = [ZAL / 'test_shift_cases.py', ZAL / 'test_shift_search.py', ZAL / 'test_shift_search_round2.py',
                ZAL / 'test_shift_search_soundness.py', ZAL / 'test_shift_joint.py',
-               ZAL / 'test_shift_reason_drivers.py', ZAL / 'test_json_numbers.py', ZAL / 'test_shift_adoption.py', Path(__file__)]
+               ZAL / 'test_shift_reason_drivers.py', ZAL / 'test_json_numbers.py', ZAL / 'test_shift_adoption.py', ZAL / 'test_shift_verdict.py',
+               Path(__file__), Path(sys.argv[0]).resolve()]
     (args.out / 'manifest.json').write_text(json.dumps({
         'command': sys.argv, 'qa_source_sha256': {p.name: sha(p.read_bytes()) for p in sources},
         'production_source_sha256': {name: sha(raw) for name, raw in originals.items()}}, indent=2) + '\n')

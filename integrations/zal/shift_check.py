@@ -17,6 +17,7 @@ import shift_witness
 import shift_fibres
 import shift_reasons
 import shift_cases
+import shift_verdict as verdict
 from finite_evidence import card, read_bytes, read_json, sha
 from workflow import checker_identity
 from zal_notation.core import MAX_BYTES, canonical, digest, keys, loads, name, need
@@ -29,7 +30,7 @@ _FILES = [Path(__file__), Path(program.__file__), Path(problem_card.__file__), P
           Path(shift_witness.__file__), Path(shift_repair.__file__), Path(shift_fibres.__file__),
           Path(shift_reasons.__file__), Path(__file__).with_name('shift_reason_spec.py'),
           Path(__file__).with_name('shift_reason_check.py'), Path(__file__).with_name('shift_reason_store.py'),
-          Path(shift_cases.__file__)]
+          Path(shift_cases.__file__), Path(verdict.__file__)]
 _LOADED = {p.name: sha(read_bytes(p)) for p in _FILES}
 # Historical first-mode identity component, retained for archived baseline QA.
 # The machine-row-allowance revision now binds the actual checker source in
@@ -207,9 +208,10 @@ def verify_statement(reference, base):
             data = read_bytes(artifact)
             snapshots.append((artifact, data))
             sources[filename] = sha(data)
-        need(read_json(path / 'v2/policy.json').get('schema') == 'zeno-fcis/template-declarative-policy/2',
+        captured = dict(snapshots)
+        need(loads(captured[path / 'v2/policy.json'].decode()).get('schema') == 'zeno-fcis/template-declarative-policy/2',
              'export policy schema header mismatch')
-        need(read_bytes(path / 'project.zeno').startswith(b'zeno 1;'), 'export project schema header mismatch')
+        need(captured[path / 'project.zeno'].startswith(b'zeno 1;'), 'export project schema header mismatch')
         actual = digest(sources)
     else:
         raw = read_bytes(path)
@@ -464,7 +466,7 @@ def check(document, *, base='.', budget_work, witness_mode=None, witness_seed=No
     if decoder is not None:
         checked['decoder']['status'] = ('failed' if 'decoder' in failures else 'incomplete' if unresolved
                                          else 'checked' if checked['decoder']['attempted_answers'] else 'vacuous')
-    status = 'Refuted' if failures else 'Unknown' if unresolved else 'Found'
+    status = verdict.concrete(failures, unresolved)
     # The repair report keeps the first-mode witnesses. Its own work goes to a separate reporting meter of the
     # caller's allowance (a listed candidate's share of the list's one reporting allowance), before the evidence
     # is assembled, so the verification figures below cannot include it.
@@ -511,6 +513,9 @@ def check(document, *, base='.', budget_work, witness_mode=None, witness_seed=No
                                            'completed': completed, 'visited_inputs': len(rows),
                                            'work': work.used, 'budget_work': budget_work},
                               'witnesses': reported_failures})
+    if status == 'Refuted' and not reported_failures:
+        # An incomplete random sample is withheld. Retain the first actual counterexample separately.
+        evidence['evidence']['counterexample'] = next(iter(failures.values()))
     def packed(rows, failures, evidence):
         return {'schema': 'zal/shift-check-result/1', 'status': status, 'authority': 'none',
                 **({'id': document['id']} if 'id' in document else {}),
@@ -590,9 +595,9 @@ def check_path(path, *, budget_work, witness_mode=None, witness_seed=None, witne
                case_split=None):
     path = Path(path)
     raw = read_bytes(path)
-    result = check(read_json(path), base=path.parent, budget_work=budget_work,
-                   witness_mode=witness_mode, witness_seed=witness_seed, witnesses=witnesses, machine_row_allowance=machine_row_allowance,
-                   **cases_option(case_split))  # every other call keeps its earlier shape
+    options = dict(budget_work=budget_work, machine_row_allowance=machine_row_allowance, witness_mode=witness_mode,
+                   witness_seed=witness_seed, witnesses=witnesses, **cases_option(case_split))
+    result = verdict.whole(raw, path.parent, options)
     need(read_bytes(path) == raw, 'shift card changed during checking')
     return result
 
@@ -650,8 +655,8 @@ def _replay_machine_allowance(evidence, allowance):
 def replay(document, evidence, *, base='.', budget_work, witness_mode=None, witness_seed=None, witnesses=None, machine_row_allowance=None,
            case_split=None):
     options = _replay_options(evidence, witness_mode, witness_seed, witnesses, case_split)
-    result = check(document, base=base, budget_work=budget_work,
-                   machine_row_allowance=_replay_machine_allowance(evidence, machine_row_allowance), **options)
+    options.update(budget_work=budget_work, machine_row_allowance=_replay_machine_allowance(evidence, machine_row_allowance))
+    result = verdict.execute(document, digest(document), base, options)
     need(canonical(result['evidence_card']) == canonical(evidence), 'shift evidence replay mismatch')
     return result
 
@@ -677,7 +682,8 @@ def candidates(path, *, budget_work, witness_mode=None, witness_seed=None, witne
     witness_mode, witnesses = shift_witness.resolve(witness_mode, witnesses)
     configuration = shift_witness.policy(witness_mode, witness_seed, witnesses, **cases_option(case_split))
     path = Path(path)
-    manifest = read_json(path)
+    manifest_bytes = read_bytes(path)
+    manifest = loads(manifest_bytes.decode())
     keys(manifest, {'schema', 'candidates'}, {'id'}, where='shift candidate scope')
     if 'id' in manifest:
         name(manifest['id'], 'candidate scope identity')
@@ -707,6 +713,10 @@ def candidates(path, *, budget_work, witness_mode=None, witness_seed=None, witne
     versions = {(v['source'][0]['statement']['kind'], v['source'][0]['version_sha256'],
                  canonical(v['source'][0]['statement'].get('accepting_output'))) for _, _, _, _, v in admitted}
     need(len(versions) == 1, 'candidate comparison needs the same source problem kind and version')
+    scope = verdict.ConcreteList(manifest_bytes, {e['id']: digest(doc) for e, _, _, doc, _ in admitted},
+                                 dict(budget_work=budget_work, machine_row_allowance=machine_row_allowance,
+                                      witness_mode=witness_mode, witness_seed=witness_seed, witnesses=witnesses,
+                                      **cases_option(case_split)))
     for entry, candidate_path, raw, document, verified in admitted:
         remaining = invocation_work.limit - invocation_work.used
         allowance = min(remaining, entry['budget_work'])
@@ -723,13 +733,13 @@ def candidates(path, *, budget_work, witness_mode=None, witness_seed=None, witne
                 invocation_report, min(invocation_report.limit - invocation_report.used, entry['budget_work']),
                 invocation_report.used)
             try:
-                reply = check(document, base=candidate_path.parent, budget_work=allowance,
-                              witness_mode=witness_mode, witness_seed=witness_seed, witnesses=witnesses,
-                              _verified=verified, _work=candidate_work, _cache=cache, _report=report_meter,
-                              _twin=twin, machine_row_allowance=machine_row_allowance,
-                              **({'case_split': case_split} if witness_mode == 'cases' else {}))
+                options = dict(budget_work=allowance, machine_row_allowance=machine_row_allowance,
+                               witness_mode=witness_mode, witness_seed=witness_seed, witnesses=witnesses,
+                               **cases_option(case_split))
+                reply = scope.run(entry['id'], document, candidate_path.parent, options, _verified=verified, _work=candidate_work,
+                                      _cache=cache, _report=report_meter, _twin=twin)
             except (ValueError, OSError, KeyError, TypeError) as error:
-                if isinstance(error, shift_fibres.ReportRefusal):
+                if isinstance(error, (shift_fibres.ReportRefusal, verdict.DeliveryMismatch)):
                     raise
                 # Endpoint/scope admission already succeeded. Candidate refusal
                 # retains measured work and cannot erase another's membership.
@@ -763,7 +773,7 @@ def candidates(path, *, budget_work, witness_mode=None, witness_seed=None, witne
     def assemble(replies, mode):
         found = next((r for r in replies if r['result']['status'] == 'Found'), None)
         unknown = [r['id'] for r in replies if r['result']['status'] in {'Unknown', 'NotEvaluated'}]
-        status = 'Found' if found else 'Unknown' if unknown else 'Refuted'
+        status = scope.verdict(replies)
         witnesses, exclusions = [], []
         for reply in replies:
             result = reply['result']
@@ -827,6 +837,11 @@ def candidates(path, *, budget_work, witness_mode=None, witness_seed=None, witne
         shift_fibres.bounded(result)
     if witness_mode == 'cases':
         shift_cases.bounded(result)
+    need(read_bytes(path) == manifest_bytes, 'candidate manifest changed during checking')
+    for _, member, raw, _, verified in admitted:
+        need(read_bytes(member) == raw, 'candidate changed during checking: ' + str(member))
+        need(all(read_bytes(p) == data for _, snapshots in verified.values() for p, data in snapshots),
+             'statement changed during checking')
     return result
 
 

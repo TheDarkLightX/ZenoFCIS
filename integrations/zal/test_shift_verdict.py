@@ -313,6 +313,10 @@ class VerdictTests(unittest.TestCase):
             out = self.root/('checked-' + route)
             code, packet = self.call(entry, ['search', path, '--out', out])
             self.assertEqual(code, 0, packet.get('reason'))
+            wider = deepcopy(packet['replays'])
+            wider[0]['scope'] += ' and C=99'
+            with self.assertRaisesRegex(ValueError, 'scope different'):
+                kernel.search(joint.admit(path), out, wider)
             row = json.loads((out/'negatives.jsonl').read_text().splitlines()[0])
             receipt = Path(row['evidence'])
             headline = {'evidence':str(receipt), 'case':row['scope']['case'], 'bindings':row['scope']['bindings'],
@@ -345,7 +349,9 @@ class VerdictTests(unittest.TestCase):
         document = read_json(p)
         key = 'member'
         self.assertTrue(hasattr(kernel, 'ConcreteList'), 'the kernel must own native executions for the manifest')
-        scope = kernel.ConcreteList({key: shift_check.digest(document)})
+        manifest = json.dumps({'candidates':[{'id':key, 'budget_work':24}]}).encode()
+        scope = kernel.ConcreteList(manifest, {key: shift_check.digest(document)},
+                                    dict(budget_work=24, witness_mode='first'))
         result = scope.run(key, document, p.parent, dict(budget_work=24, witness_mode='first'))
         for budget in (23, 25):
             other = kernel.ConcreteList(manifest, {key: shift_check.digest(document)},
@@ -431,3 +437,12 @@ class VerdictTests(unittest.TestCase):
             except TypeError as error:
                 self.fail('The kernel must check the published witness: ' + str(error))
             self.assertEqual(status, 'Unknown')
+
+    def test_family_manifest_cannot_drop_an_entry(self):
+        import shift_verdict as kernel
+        manifest, _, _ = self.fixture.wrong_value_list()
+        raw = manifest.read_bytes()
+        prepared = [(entry, Path(entry['path']), Path(entry['path']).read_bytes(), None)
+                    for entry in read_json(manifest)['candidates'][:-1]]
+        with self.assertRaisesRegex(ValueError, 'incomplete family manifest certificate'):
+            kernel.family_list(raw, prepared, (), None, {}, self.root, {}, kernel.Replay())

@@ -119,8 +119,8 @@ def instance_files(document, bindings, *, base):
                           'syntax': 'symbolic', 'accepting_output': accepting(reference, bindings)}
         else:
             # Concrete targets are copied byte for byte, without expression substitution.
-            judge.verify_statement(reference, base)
-            raw = read_bytes(Path(base)/reference['path'])
+            _, snapshots = judge.verify_statement(reference, base)
+            raw = snapshots[0][1]
             path = 'target.json' if reference['kind'] == 'problem-card' else 'target.zal'
             files[path] = raw.decode('utf-8')
             card[side] = {**deepcopy(reference), 'path': path}
