@@ -534,6 +534,193 @@ class Production(unittest.TestCase):
                    "literals": [], "theory": "steps-over-integers"}
         return task, profile
 
+    def test_binary_surface_is_bound_to_the_replayed_joint_card(self):
+        import language_joint
+        import language_revise as revise
+        from test_shift_joint import STAY, flat
+
+        def configure(q):
+            variables = q["decoder"]["skeleton"][1]["variables"][1]
+            variables["p"] = ["sub", ["const", 1], variables["p"]]
+            # Six terms on two probe images and four encoder tables.
+            for field, count in (("card_allowance", 12), ("fold_allowance", 6), ("replay_allowance", 24)):
+                q[field]["value"] = count
+            for field in ("budget_work", "replay_budget_work"):
+                q[field]["value"] += 8 * 24  # projection and word operations on eight rows
+
+        task, profile = self.joint_case(STAY, "positive.json", ["p", "c"], configure)
+        task["domain"][1] = task["ports"][1]["domain"] = {**INT, "max": 3}
+        one = ["Int", "1"]
+        profile.update(operators=["add", "sub"], literals=[one])
+        base = language(size=3, operators=[])
+        issue = self.issue([task], base, profile, adapter="joint")
+        self.open(issue)
+        word = definition("flip_second", ["sub", ["add", one, ["sub", A, A]], B], ("Int", "Int"))
+        model = {**base, "definitions": [word]}
+        row, = self.candidate(model)["tasks"]
+        run = self.session / "runs/first/joint_case"
+        flat_rows, _ = flat(run / "language-request.json", self.root / "flat")
+        ranks = [int(labels[0].split("-")[1]) for (labels, _), entry in flat_rows.items()
+                 if all(v == "Found" for v in entry["verdicts"].values())]
+        self.assertCountEqual(ranks, [3, 5] * 4)
+        self.assertCountEqual([r["design"]["choices"]["d"].split("-")[1] for r in row["replays"]],
+                              ["3", "5"] * 4)
+        expand = language_joint.expand
+
+        def reversed_actuals(node, *args):
+            if node[0] == "call":
+                node = [*node[:2], *reversed(node[2:])]
+            return expand(node, *args)
+
+        with patch.object(language_joint, "expand", reversed_actuals):
+            reply = revise.submit(self.session, revise.state_at(self.session), revise.load_issue(issue),
+                                  1, "swapped", raw(model))
+        self.assertEqual(reply["status"], "trusted-disagreement")
+        self.assertIn("hole d, rank 4", reply["reason"])
+        self.assertFalse((self.session / "runs/swapped/joint_case/judge").exists())
+
+    def test_joint_winner_names_the_syntax_inside_the_checked_card(self):
+        import language_joint
+        import language_revise as revise
+        from test_shift_joint import STAY
+        task, profile = self.joint_case(STAY, "positive.json", ["p"])
+        one = ["Int", "1"]
+        base = language(size=2)
+        profile.update(operators=["add", "sub"], literals=[one])
+        issue = self.issue([task], base, profile, adapter="joint")
+        self.open(issue)
+        search = language_joint.shift_joint.search_path
+        def mislabel(path, **kwargs):
+            result = search(path, **kwargs)
+            menus = json.loads(path.read_bytes())["decoder"]["menus"]
+            result["replays"][0]["design"]["choices"]["d"] = menus["d"][1]["text"]
+            return result
+        model = {**base, "definitions": [definition("flip", ["sub", one, A])]}
+        with patch.object(language_joint.shift_joint, "search_path", mislabel):
+            result = revise.submit(self.session, revise.state_at(self.session), revise.load_issue(issue), 0,
+                                   "wrong", raw(model))
+        self.assertEqual(result["status"], "trusted-disagreement")
+        self.assertIn("card decoder", result["reason"])
+
+    def test_plan_refuses_second_joint_task_missing_fold_value(self):
+        from test_shift_joint import STAY
+        first, profile = self.joint_case(STAY, "positive.json", ["p"])
+        request = json.loads((self.root / "positive.json").read_bytes())
+        del request["fold_allowance"]["value"]
+        second = {**first, "id": "second", "adapter": {**first["adapter"],
+                  "request_template": pin(self.write("second.json", request))}}
+        issue = self.issue([first, second], language(size=2), profile, adapter="joint")
+        reply = self.shell("plan", "--issue", issue, code=2)
+        self.assertIn("fold allowance", reply["reason"])
+        self.assertFalse(self.session.exists())
+
+    def test_joint_pinned_names_do_not_collide_with_generated_files(self):
+        from test_shift_joint import STAY
+        root = self.root
+        for name in ("base.json", "plan.json", "lowering.json", "language-request.json", "judge", "inputs"):
+            with self.subTest(name=name):
+                self.root = root / name
+                self.root.mkdir()
+                self.session = self.root / "session"
+                task, profile = self.joint_case(STAY, "positive.json", ["p"])
+                req = json.loads((self.root / "positive.json").read_bytes())
+                adapter = task["adapter"]
+                old = req["base"]["path"]
+                new = self.root / name
+                new.write_bytes((self.root / old).read_bytes())
+                req["base"] = pin(new)
+                adapter["dependencies"] = [pin(new) if p["path"] == old else p for p in adapter["dependencies"]]
+                adapter["request_template"] = pin(self.write("positive.json", req))
+                self.open(self.issue([task], language(size=2), profile, adapter="joint"))
+                row, = json.loads((self.session / "runs/base/results.json").read_bytes())
+                self.assertEqual((row["status"], len(row["replays"])), ("found", 4))
+
+    def joint_comparison(self, all_win):
+        import language_revise as revise
+        from test_shift_joint import STAY
+        def configure(request):
+            fields = request["decoder"]["skeleton"][1]["variables"][1]
+            fields["p"] = ["sub", ["const", 1], fields["p"]]
+        task, profile = self.joint_case(STAY, "positive.json", ["p"], None if all_win else configure)
+        one = ["Int", "1"]
+        profile.update(operators=["add", "sub"], literals=[one])
+        opening, commitment = self.private_opening(task)
+        base = language(size=2)
+        issue = self.issue([], base, profile, sealed_commitment=commitment, adapter="joint")
+        self.open(issue)
+        model = {**base, "definitions": [definition("flip", ["sub", one, A])]}
+        arms = dict(base=base, generated=model, random=base, first_random=base, greedy=base)
+        state = revise.state_at(self.session)
+        revise.publish(self.session / "libraries.json", arms)
+        state.update(phase="sealed", arms_key=revise.key(arms))
+        revise.commit_state(self.session, state, {"status": "sealed", "arms": state["arms_key"]})
+        out = self.root / "comparison"
+        result = self.shell("confirm", "--session", self.session, "--private", opening, "--out", out, code=1)
+        self.assertEqual(result["status"], "transfer-not-demonstrated")
+        return issue, opening, out
+
+    def test_joint_receipt_replays_with_relocated_cards(self):
+        issue, opening, out = self.joint_comparison(False)
+        # Move the entire evidence archive. Old absolute paths no longer exist.
+        archive = out.rename(self.root / "moved")
+        receipt = archive / "receipt.json"
+        data = json.loads(receipt.read_bytes())
+        replay = ("replay", "--receipt", receipt, "--private", opening, "--issue", issue)
+        self.assertEqual(self.shell(*replay, "--out", self.root / "fresh")["status"], "replayed")
+        entry = data["attempts"]["generated"]["second"]["replays"][0]
+        original = dict(entry)
+        for field, value in (("card_sha256", "0"*64), ("card", str(Path(entry["card"]).with_name("absent") / Path(entry["card"]).name))):
+            with self.subTest(field=field):
+                entry.update(original)
+                entry[field] = value
+                receipt.write_bytes(raw(data))
+                self.assertEqual(self.shell(*replay, "--out", self.root / field, code=3)["status"],
+                                 "trusted-disagreement")
+
+    def test_joint_winners_compare_judge_instances(self):
+        _, _, out = self.joint_comparison(True)
+        receipt = json.loads((out / "receipt.json").read_bytes())
+        comparison = receipt["comparison"]
+        self.assertEqual(comparison["qualified_raw"], {arm: 2 for arm in receipt["attempts"]})
+        for name, rival in comparison["rivals"].items():
+            def instances(arm):
+                return sum(row["cost"]["probe_instances"] + row["cost"]["replay_instances"]
+                           for row in receipt["attempts"][arm].values())
+            self.assertEqual(rival["net_joint_instances_saved"], instances(name) - instances("generated"))
+            self.assertEqual(rival["credited_gains"], [])
+
+    def test_incomplete_phase_is_shared_across_development_commands(self):
+        from test_shift_joint import STAY
+        def short(request):
+            request["card_allowance"]["value"] = 1
+        task, profile = self.joint_case(STAY, "positive.json", ["p"], short)
+        issue = self.issue([task], language(size=2), profile, adapter="joint")
+        plan = self.shell("plan", "--issue", issue)
+        self.shell("open", "--issue", issue, "--plan-sha256", plan["plan_sha256"], "--session", self.session, code=2)
+        status = self.shell("status", "--session", self.session, code=2)
+        for cmd, args in (("render", ("--language", "0"*64, "--rung", "plain")), ("packet", ("--revision", 0)),
+                          ("candidate", ("--revision", 0, "--id", "fresh", "--file", issue)),
+                          ("search", ("--revision", 0, "--experimental", "--proposer", "symbolic")),
+                          ("seal", ("--revision", 0))):
+            with self.subTest(cmd=cmd):
+                result = self.shell(cmd, "--session", self.session, *args, code=2)
+                self.assertEqual(result, status)
+                self.assertEqual((result["status"], result["revision"]), ("incomplete", 0))
+
+    def test_packet_requires_current_attempt_rows(self):
+        from test_shift_joint import STAY
+        task, profile = self.joint_case(STAY, "positive.json", ["p"])
+        self.open(self.issue([task], language(size=2), profile, adapter="joint"))
+        reply = self.candidate(language([definition("identity", A)], size=2))
+        args = ("packet", "--session", self.session, "--revision", 1)
+        path = self.session / "runs/first/results.json"
+        held = path.rename(path.with_suffix(".held"))
+        self.assertEqual(self.shell(*args, code=2)["status"], "open")
+        path.write_bytes(b"[]")
+        self.assertEqual(self.shell(*args, code=2)["status"], "different-problem")
+        held.replace(path)
+        self.assertEqual(self.shell(*args)["feedback"], reply["feedback"])
+
     def test_joint_generated_menu_plan_and_whole_card_replay(self):
         from test_shift_joint import STAY, flat
         task, profile = self.joint_case(STAY, "positive.json", ["p"])
@@ -1522,6 +1709,26 @@ class FiniteControls(unittest.TestCase):
         with patch.object(ladder, "parse", side_effect=restrict_output):
             with self.assertRaisesRegex(self.pl.Refusal, "undefined integer output"):
                 self.pl.definition_review(word, [(self.pl.INTEGER_MAX,)])
+
+    def test_fault_row_rejects_defined_at_any_integer_result(self):
+        import ladder
+        one = ["Int", "1"]
+        word = definition("back", ["sub", ["add", A, one], one])
+        # The mathematical RHS equals MAX on this fault. Also exercise a
+        # fault-only carrier, where no successful row can trigger a shape check.
+        fault = (self.pl.INTEGER_MAX,)
+        parse = ladder.parse
+        def omit_forward(text, rung, ctx):
+            if text == ctx.data["formula"]:
+                guard = f"(((arg0(t) + 1) <= {self.pl.INTEGER_MAX}))"
+                text = text.replace(f"(D(t) => {guard})", "(D(t) => D(t))")
+            return parse(text, rung, ctx)
+        for rows in ([fault], [(self.pl.INTEGER_MAX - 1,), fault]):
+            with self.subTest(rows=rows):
+                self.assertEqual(self.pl.definition_review(word, rows)["status"], "finite-checked")
+                with patch.object(ladder, "parse", side_effect=omit_forward):
+                    with self.assertRaisesRegex(self.pl.Refusal, "reading disagreement"):
+                        self.pl.definition_review(word, rows)
 
     def test_defined_integer_rung_excludes_a_second_result(self):
         import ladder
