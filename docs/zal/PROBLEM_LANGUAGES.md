@@ -1,11 +1,11 @@
 # Generate and revise a problem language
 
-You have a finite question and an original executable test. The current search
-can use integer addition, but its four-node cut leaves it without an expression
-for `3x + y` on the issued inputs. You propose a word, `triple`, whose definition
-uses addition. The learner can now search for `triple(x) + y`. ZAL shows the
-word's meaning on the issued call rows. The native learner expands the word
-and checks the resulting program against the original executable test.
+How can an addition-only learner express `3x + y` on four input pairs? Neither
+one-node term nor any of the four three-node terms fits the confirmed labels.
+That exhausts the issued four-node cut. With the supplied word `triple`, the
+learner finds `y + triple(x)` at rank 13, with four surface nodes and seven
+expanded nodes. The expanded program replays against the executable original
+on all four pairs. ZAL renders the word on the two issued argument values.
 
 Problem-language generation is one use of ZAL. An issue fixes the question and
 test before the first attempt. A language adds typed definitions to the search.
@@ -15,14 +15,15 @@ the vocabulary captures the intended concepts.
 
 **2.8 scope.** Issuer-operated typed definitions, scalar original-test replay, and native
 joint-menu replay are supported as opt-in ZAL tooling. General scalar credit
-and automated completion are experimental and disabled by default. Running a
-session grants no adoption or deployment authority.
+and automated completion are experimental and disabled by default. The issuer decides whether the word captures the intended meaning and retains
+adoption and deployment authority.
 
 ## Open a development session
 
-Run the commands from the repository root with Python 3. Use an optimized
-`zeno-fcis` build for the learn adapter. The contained native worker's address
-space is smaller than the text segment of some debug builds.
+Run the commands from the repository root with Python 3. The contained learn
+worker has a 64 MiB address-space cap. One measured debug binary had
+81,579,461 text bytes and stopped before reading the declaration. The fixture
+executable with 41,216,969 text bytes ran the same input.
 
 ```sh
 python3 -B integrations/zal/language_revise.py plan --issue issue.json
@@ -36,13 +37,14 @@ the base search on the development tasks. Keep the issuer's inputs and native
 evidence in its workspace. Give an external proposer the exported packet in a
 workspace with access to that packet alone. The workflow takes an
 issuer-supplied `issue.json`. To run the four-row scalar example and the
-nested-call reading check from a checkout, give these fixtures an optimized
-native CLI on the same filesystem mount as `TMPDIR`. The fixtures prepare
+nested-call reading check from a checkout, give these fixtures a
+native CLI that fits the worker's address space and is on the same filesystem
+mount as `TMPDIR`. The fixtures prepare
 the pinned issue in scratch and leave credit at its default.
 [Executable fixtures](../../integrations/zal/test_language_revise.py)
 
 ```sh
-export PLG_NATIVE=/absolute/path/to/optimized/zeno-fcis
+export PLG_NATIVE=/absolute/path/to/zeno-fcis
 export TMPDIR=/absolute/path/to/writable/scratch
 (
   cd integrations/zal
@@ -55,8 +57,14 @@ export TMPDIR=/absolute/path/to/writable/scratch
 The `zal/language-issue/1` file includes `class_id`, `question`, `adapter`,
 `sealed_commitment` and `tools`. It pins `test`, `dev`, `base`, `profile`,
 `credit`, `limits` and `arms`. Each pin is an owner-relative `path` and the
-`sha256` of the file bytes. Each limit records the value, unit, basis, reason
-and evidence. The learn adapter uses a pinned native executable and a pinned
+`sha256` of the file bytes. Plan requires a positive integer value and nonempty unit, basis,
+reason and evidence fields for every allocation. The issuer supplies the
+justification. For example, four surface nodes admit the displayed unary
+call, the other input and their sum, while addition alone cannot fit the four
+labels at that cut. The pinned limits document records the
+setting, reason and evidence under `surface_nodes`. Plan returns that entry
+in `allocations.surface_nodes`.
+[Issue planner](../../integrations/zal/language_revise.py) The learn adapter uses a pinned native executable and a pinned
 scalar original with its finite ABI. A learn task declares input domains,
 output domain, the original test pin, and the first and last label ordinals.
 The joint adapter uses a pinned native request template, each referenced
@@ -95,12 +103,17 @@ python3 -B integrations/zal/language_revise.py render \
   --session session --language LANGUAGE_SHA --rung precise
 ```
 
-The next packet has the next revision number, the frozen test digest and the
-issued development feedback. Repeating the same attempt ID, revision and bytes
-returns its saved result. In full feedback, retry and issuer render both
-read the task rows from `runs/ATTEMPT/results.json` and verify the digest
-in the session event. That file holds the full witness for each new attempt.
-A missing file gives `open`, and changed bytes give `different-problem`.
+Committing an attempt advances the packet one revision. Its test key identifies
+the issued test descriptor. A qualified scalar task row identifies its
+executable original by digest. Read qualification from the row for that attempt.
+New base runs and committed submissions bind `runs/ATTEMPT/results.json`,
+including after admission and preflight refusals. There is one row per issued
+task in order. A skipped task has status `not-run`. Full-feedback retry and
+issuer render verify the bound rows. A missing file returns `open / 2` and
+changed bytes return `different-problem / 2`. An identical attempt ID,
+revision and payload reproduces the saved reply. Older sessions can have
+inline rows, a masked task summary or a preflight refusal without a row file.
+
 A different submission uses a fresh ID and the
 current revision. Native expression keywords such as `plus` are reserved
 in definition names and refused during admission. The attempt ID `base`
@@ -111,154 +124,161 @@ adapter checks input names at plan time. The native learner reserves
 expression keywords, including `plus` and `if`, and output names such as
 `out0`. The names `out00` and `outlet` are valid.
 
-With development tasks, the planner passes the base declaration to the
-pinned native learner. Before submitting definitions for original-test
-evaluation, the adapter also sends the exact printed bodies through the
-same reader. Both probes run with zero work and zero cells. The expected
-reply is the first enumeration debit reaching the zero-work budget after
-declaration parsing. A parser refusal returns `outside-profile`, spends
-the submitted attempt and leaves development open for the next revision.
+For a learn issue with development tasks, plan probes the printed base declaration
+using the first task. Submitted definitions go through the same native reader
+before task evaluation. Both probes use zero work and zero cells. Reaching
+the first enumeration debit confirms parsing. A base parser refusal prevents
+opening. A refused submitted declaration spends one attempt. A fresh ID can
+run if allowance remains.
 
-The native parser caps simultaneous recursive descents at 192 to bound
-stack use before it has a tree whose depth it can inspect. Its entry to an
-atom uses three descents. Each printed `(!child)` adds four on the path to
-the atom. On the identity fixture, 47 negations use 191 descents and pass.
-48 need 195 and receive a named refusal. The probe inherits 192 from the
-pinned parser. Its stack cost per descent and the safety margin at 192 remain
-unmeasured. [Native expression parser](../../crates/zeno-fcis-loop-doors/src/expr.rs)
+The probe inherits the pinned parser's limit of 192 active descents. The
+guard runs before the parser builds its tree. The identity fixture passed
+with 47 printed negations and refused 48. The counts 191 and 195 are derived
+from three descents to the atom and four for each printed `(!child)`. On
+x86-64 Linux with unoptimized rustc 1.97.1, the native test returned named
+refusals for six deep forms on both a 2 MiB thread and a 1 MiB thread.
+This measures 1 MiB of stack margin against the reference stack on those forms.
+[Native depth test](../../crates/zeno-fcis-loop-doors/src/tests.rs) · [Parser guard](../../crates/zeno-fcis-loop-doors/src/expr.rs)
 
-The `x + 2` fixture qualifies `inc(inc(x))` at its issued cut of 245
-expanded nodes and depth 123. Status, packet, retry, render and a fresh
-submission work with full feedback. The writer checks the event chain on
-the bytes it will publish. Earlier events with an inline witness or
-numeric shell counts retain their original hashes on resume. A native transport stop can occur inside the expression
-limits. The depth-128 fixture returns `stopped` with reason
-`contained-result-json` and permits a fresh submission.
+The expansion-depth ceiling of 128 comes from the native learn and expression
+profiles. An issuer can set a smaller positive depth. On `x` in `{0,1}`,
+`inc(inc(x))` replayed the `x + 2` original at rank 3, 245 expanded nodes
+and depth 123. Full-feedback retry reproduced the reply. Status, packet,
+render and a fresh ID worked. The writer rereads the serialized event chain
+before publication. The legacy state reader allows 132 JSON levels, the
+128-level row envelope plus the four levels to `events[i].result.tasks`.
+Inline witnesses and numeric shell keys resumed with their original hashes.
+In a separate native delivery sweep, depth 123 arrived and depths 124–128
+stopped with `contained-result-json`. At 128 a fresh smaller submission
+qualified. [Scalar profile](../../integrations/zal/problem_language.py)
 
-Full feedback includes the checked development labels and their verdicts.
-Verdict feedback returns ordered task statuses. Blind feedback supplies an
-empty feedback list. In the masked modes the submission response reports
-`recorded` as a transport acknowledgment, and its feedback matches the next
-packet. Admission errors still report refusal details. Keep the session
-directory and native evidence with the issuer.
+After evaluation, full feedback includes the ordered task statuses and
+confirmed labels. Verdict mode gives the ordered statuses and blind mode
+gives an empty list. Both masked modes acknowledge completed evaluation with
+`recorded`. Admission and adapter refusals retain their status and reason.
+After refusal before task evaluation, the packet marks every task `not-run`
+and full mode preserves its confirmed labels. Keep the issuer's session and
+native artifacts in the issuer workspace.
 
-The issuer's `render` command takes the returned `language_key`. If typed
-admission itself refused a submission, use the digest of its submitted
-bytes. The response gives `typed_admission`, `adapter_outcomes` in attempt
-order, and `reading_status`. Each completed adapter evaluation lists its
-task verdicts with the available counterexample, scope and witness digests.
-A task refusal retains the preceding task verdicts in issue order and
-identifies the refusing task and reason. In full feedback the candidate
-reply includes those rows, and the next packet marks skipped tasks `not-run`
-with their previously confirmed labels. For a typed refusal, the outcome
-list is empty and the reading is `not-run`. This issuer view also works in
-masked sessions. The packet remains the proposer's interface.
+During development, issuer `render` shows `typed_admission`,
+`adapter_outcomes` in attempt order, and `reading_status`, including in
+masked sessions. Supply the `language_key`, or the submitted byte digest
+for a typed refusal. If a task refuses, the saved run retains its completed
+prefix, identifies the refusing task and marks the remainder `not-run`.
+Base opening uses the same rows. A refused base leaves an `incomplete`
+session whose status identifies the base outcome. Full mode returns the rows
+on open and status. Masked base replies follow the issue’s feedback setting. A typed refusal has
+`reading_status: not-run`. A taskless admitted language can render an
+empty, finite-checked list of definitions.
 
-The seven readings of an admitted definition parse back in the same theory. The observation table lists each
-argument tuple with its result or arithmetic fault. The carrier starts with
-the typed product of issued port values. For a qualified scalar witness it also
-includes the argument tuples observed at each call site across the original
-input domain. The response identifies the witness by its original and
-candidate digests and marks tuples outside the port product. For example,
-`double(double(x))` with `x` in `{0,1}` uses `2` at the outer call.
-The issuer can inspect `observations` and `carrier.qualified_calls` together.
-An argument that fails before the definition can run is recorded by its
-input ordinal.
-Joint rendering covers the issued port product. Planning checks that the
-declared ports cover the projected source and target variable ranges at all
-search and replay bindings. A local contributes the range of its bound
-initializer. The joint outcome supplies the card replay scope.
+For a completed reading, all seven rungs parse to the same normal form.
+The table reports the value or fault on each checked argument tuple.
+The starting carrier is the product of the issued values for each argument
+sort. Scalar render adds the actual tuples from qualified calls, identifying
+the original, candidate and call site in `carrier.qualified_calls`. A fault
+before the call is recorded by input ordinal. Joint render uses the issued
+port product. Plan checks projected ranges across search and replay bindings.
+A projected let local must resolve to the same binder at each occurrence.
+Its initializer may be a scalar constant or a direct permitted variable
+projection. Plan accepted a direct `c` over 0..3 and refused `c+0`.
 
-For completed evaluations, the render exit follows the definition reading.
-A refuted scalar original can accompany a checked reading, and a replayed
-original can accompany an open reading. If the latest attempt ended with
-an adapter refusal, render returns that
-refusal and exit while still showing the independent reading. For example,
-a two-card allowance that fits the base but refuses a four-card proposal
-returns `outside-profile / 2` together with `reading_status: finite-checked`.
+During development, render follows the combined reading unless the latest
+attempt for that language had an adapter refusal. Identity returned 1 at
+input 1 where the original required 0, while its definition was checked on
+0, 1 and 2. Nested double replayed both original inputs. Its three argument
+tuples, including 2 at the outer call, exceeded the two-row reading
+allowance. One open definition makes a mixed reading `open / 2`.
+A two-card allowance that fits the base and refuses a four-card proposal
+gives `outside-profile / 2` alongside `reading_status: finite-checked`.
+A trusted reading disagreement exits 3. A trusted adapter disagreement also
+exits 3 and leaves the session `incomplete`. Subsequent issuer render
+reports `incomplete / 2` with the responsible run and its recorded reason.
 
-The reading keeps each signed-i128 inequality whose intermediate interval
-can cross that bound on the listed arguments. At the top of the range,
-`(x + 1) - 1` can fail on the first addition. Each rung tries both
-definedness assignments. It checks both Boolean outputs, or a successful
-integer result and a different integer. On an integer fault it tries
-−1, 0 and 1. On the singleton call it also checks that every occurrence of the output
-in the parsed formula lies in the consequent of an implication guarded by
-definedness. When the call is undefined, the implication holds
-for every integer output. A reading is `finite-checked` over the tuples it lists.
-An unavailable or oversized carrier leaves the reading `open`.
-[ZAL ladder](ladder/README.md)
+The reading retains a signed-i128 guard wherever an intermediate interval
+can cross that bound. For example, `(x + 1) - 1` can fault on its first
+addition. On each listed tuple every parsed rung checks both definedness
+values. Boolean results cover both outputs. For integer success, the checker
+accepts the evaluated result and checks a different integer. It also requires
+the sole output occurrence to be the left side of a required equality when
+definedness is true. At fixed arguments the right side is independent of
+the output, so accepting the evaluated value fixes the only possible result.
+On an integer fault, −1, 0 and 1 exercise all three signs. The checker also
+requires definedness to guard every output use on the singleton call. With
+definedness false, those guards leave every integer output free. These
+claims cover the argument tuples listed. An unavailable or oversized
+carrier leaves the reading `open`. [ZAL ladder](ladder/README.md)
 
 ## Read the checked results
 
-- `admitted` records a valid typed proposal. `found` records a concrete
-  witness replayed against the pinned original. The learn receipt reports its
-  native representative, indexed expansion, one-based grammar rank, charged
-  learner work and capture evidence. A witness at the issued root allowance
-  fits. Rank counts ordered typed syntax. The native learner tracks its
-  own meaning search and work separately.
-- `refuted` includes the checked original-test counterexample.
-  `certified-empty` covers the reconstructed scoped exclusion. In full mode
-  both exit 1. `unknown` and `stopped` leave the search open and exit 2.
-  `mixed` retains each row and exits 2 when any row remains open, otherwise
-  1 when any row is a checked negative. A trusted disagreement exits 3.
-  A deadline that interrupts learner delivery leaves an attempt with unknown
-  actual usage and charges the remaining work and cell reservation.
-- Joint search uses expanded terms as menu choices. The adapter checks each
-  emitted tree against the indexed expansion of its surface term, including
-  each port's position in the issued projection list. A mismatch returns
-  `trusted-disagreement` before the native judge runs. Compare the printed
-  plan with the issued card allowance and read the whole-card replay bindings
-  in the result. The menu and scoped absence enumerators can stop before
-  materializing a shell when the whole shell exceeds their allocation.
-  A distinct word can be necessary. In the fixture whose decoder returns
-  `1 − menu(p)`, flat checking refutes all four encoder tables with the bare
-  port at both search bindings. All four pass with the proposed
-  `flip(p) = 1 − p`, and all four whole cards replay at the third binding.
-  With ports issued as `p, c`, the winning menu entry is third, `flip(p)`.
-  A separate two-counter grid fixture requires a predecessor word on the
-  positive branch of a counter decrement. Its bare-port menu gives
-  `certified-empty`. Adding `pred(a) = a − 1` gives `found`.
-  Four grid cards replay at (A,B) = (1,1), (1,2). Both fixtures use
-  issuer-supplied words. Run `test_flip_is_required_in_joint_menu` and
-  `test_grid_drop_requires_predecessor_in_joint_menu` on
-  `test_language_revise.Production` from the fixtures directory.
+- `admitted` records typed admission. A scalar task marked `found` has a
+  candidate replayed against its pinned executable original. A joint task
+  marked `found` has a whole card replayed at every issued replay binding.
+  Read the attempt ID with its task row. In the four-row scalar example,
+  the witness at rank 13 qualified with 13 roots and stopped at 12.
+  Rank counts ordered typed syntax. Native search reports its own work and
+  capture evidence.
+- In full feedback, `refuted` and `certified-empty` exit 1. The former has a
+  checked counterexample and the latter a scoped exclusion. `unknown` and
+  `stopped` exit 2. A `mixed` submission retains its rows and exits 2 if any
+  row is `unknown` or `stopped`. Every other `mixed` submission exits 1.
+  When delivery of a completed 137-work, 128-cell search was withheld, the
+  receiver recorded unknown actual usage and charged the full remaining
+  reservation of 2,000,000 work and 1,000,000 cells.
+- Joint search emits expanded terms as menu choices. Before judging, the
+  adapter matches each final menu entry to its indexed expansion and to
+  that hole's paths in the pinned issue. With ordered ports `p,c`, the
+  sorting defect stopped at hole `d`, rank 1. Reusing hole `a`'s projection
+  for hole `b` stopped at `b`, rank 1. A mismatch gives
+  `trusted-disagreement`. Read the plan for the card allowance and the
+  result for the whole-card replay bindings. A shell can exceed its
+  allowance before materialization.
+- With one projected port, all four bare-port designs failed at C = 1 and 2.
+  All four with the supplied `flip(p) = 1 − p` replayed at C = 1, 2 and 3.
+  With ports issued in order `p,c`, flat checking covered 16 designs at
+  C = 1 and 2. Only the four rank-3 `flip(p)` designs won. All four
+  replayed at C = 1, 2 and 3. On the two-counter grid, the nonempty bare-port
+  menu's search returned `certified-empty`. With the supplied predecessor
+  `pred(a) = a − 1`, four cards replayed at (A,B) = (1,1) and (1,2).
   [Executable fixtures](../../integrations/zal/test_language_revise.py) · [Joint shift search](SHIFT_JOINT_SEARCH.md)
 
 ## Experimental completion and credit
 
-For the issued two-slot Boolean profile, flagged symbolic search generates a
-language and submits it for the same development checks as an external
-proposal. Run
+For the issued two-slot Boolean profile, flagged symbolic search generates
+12 typed word bodies. Of 66 unordered pairs, 60 form admissible libraries.
+The selected library goes to the development checks. Run
 `search --experimental --session session --revision REVISION --proposer symbolic`.
-The separate trial runner also requires `--experimental` to execute
-development or an end-to-end comparison. It uses the issue's proposal
-allowance as a per-arm ceiling and records actual submissions in its
-development-selection ledger.
+The trial runner also requires `--experimental`. When the issue allowed one
+submission per arm, generated, random, greedy, blind and verdict each
+submitted exactly one language.
 
-To use scalar credit, the issuer must pin a credit file with
-`"enabled": true` under the `contextual-single-call/1` policy. Every used
-word is tested on the protected output's entire finite domain with every
-ordered, type-compatible wiring of public ports and **profile-issued**
-literals. A literal available only in definition bodies still counts.
-Any matching wiring of a used word withholds credit for that task. Each
-actual call also needs equal call values on two rows with different answers.
-Neutralizing each used word must affect the witness, and the issued stripped
-comparison must show a gain. These checks cover one call at a time. Several
-individually insufficient calls can collectively encode an answer. The
-policy can also refuse useful injective words. An audit label stop preserves
-an already replayed `found` for raw and eligible qualification. It records
-`credit-unknown` and counts attempted and completed audit labels separately.
-A rule for invertible unary transformations remains an open owner decision.
-Joint menus carry replay evidence without scalar or per-hole invention credit.
+To enable scalar credit the issuer pins `"enabled": true` under
+`contextual-single-call/1`. For each used word of the protected output sort,
+the audit enumerates ordered, type-compatible wirings of public ports and
+all profile-issued literals. A profile literal remains a wiring leaf even
+when it appears only in a definition body and the surface literal list is
+empty. Agreement with the protected answer over the full finite input
+domain withholds task credit. One different row rejects that wiring.
+Exhausting the audit allowance leaves credit unknown.
+
+Each actual call also needs equal call values on two rows with different
+answers. Neutralizing each used word must affect the witness, and the
+stripped comparison must show a gain. Individually insufficient calls can
+collectively encode an answer. The policy can also refuse useful injective
+words. With and without an interrupted audit, the same rank-13 witness
+replayed against the original. The interrupted audit attempted one extra
+label, completed zero, and returned `credit-unknown`. The replay counts in
+the raw score and, on an eligible task, the eligible score. On all four binary
+input pairs, direct, negated and zero-padded calls on the full sum lost
+credit for `call-value-can-encode-answer`. The general policy for invertible
+unary transformations remains an issuer decision. Joint menus carry
+whole-card replay evidence.
 
 ## Comparison replay
 
 `seal --session session --revision REVISION` ends revision. Experimental
 comparison uses an issuer-frozen set of libraries and a private commitment
 opening. Confirmation runs the same original tests across the arms. The
-receipt binds the libraries, raw task rows, original-test evidence and
-the comparison. The score reports separate `qualified_raw` and
+receipt records the libraries, task rows, native evidence ledger and score. The score reports separate `qualified_raw` and
 `qualified_eligible` counts.
 
 ```sh
@@ -270,51 +290,61 @@ python3 -B integrations/zal/language_revise.py replay \
 `--issue` is optional. A relocated issue and its relative pins must match
 the recorded digests. `--out` names a fresh directory outside the archive.
 When omitted it defaults to a sibling ending in `-replay`. Replay checks
-the archive's file ledger before reevaluating the frozen libraries. Use the
-original registered source and native executable for the archived M5 trial.
+the archive's file ledger before reevaluating the frozen libraries and
+comparing results. Run-directory prefixes in the joint plan request path
+and replay card path may differ. The task-keyed maps retain every issued
+name, including `card`, `time`, `seconds` and `peak_memory`. Replay the
+archived M5 trial with its registered sources and pinned executable.
 
 ## Evidence and limits
 
-The first Boolean trial returned **`transfer-not-demonstrated`**. Generated,
-greedy, and matched-random winner each qualified **11 of 16 raw** and **8 of
-11 eligible** cases. The first matched draw qualified 14 raw and 9 eligible.
-Generated tied greedy and the matched winner. The first draw also qualified
-three eligible cases that generated lost. Two frozen seeded families used
-De Morgan-dual templates on the same three-port Boolean interface. The
-public development corpus has unknown prior exposure, and no model seat
-was issued. On a historical eight-input Boolean fixture, the flagged
-symbolic route generated a language, qualified a witness and replayed its
-expansion against the issued original. Earlier general ZAL guides describe
-trees predating that facility.
+Rescoring all 80 archived arm/task rows returned `transfer-not-demonstrated`.
+Generated, greedy and the matched-random winner each qualified 11/16 raw
+and 8/11 eligible. The first random draw qualified 14/16 and 9/11, including
+three eligible cases generated lost. Base qualified 2/16 and 1/11. Two
+frozen seeded families used De Morgan-dual templates on the same three-port
+Boolean interface. Prior model exposure to the public corpus is unknown.
+The recorded trial used no model seat.
 
-The replay door checks the frozen comparison. Reproducing selection also
-requires the separate frozen trial and its development ledger. The
-comparison file ledger omits the selection history, calibration and
-ladder readings. There are still two development execution paths. They
-share the feedback projection and accumulator. The experimental verdict
-selector has no verdict-adaptive revision rule. The first comparison and
-the first feedback control establish no feedback advantage. The random arm
-skips bank preparation. A repeated greedy selection can spend preparation
-work before declining to submit. One measured repeat omitted 285 roots
-and 467 observations. Changing the first verdict in that control left the
-next library unchanged. End-to-end cost and a benefit from verdict feedback
-remain unmeasured.
+With credit off, flagged symbolic search generated a language whose witness
+replayed on all eight historical Boolean inputs. In a separate public copy
+fixture, the supplied word replayed on all 16 inputs at rank 7,788 in the
+reduced grammar. The full grammar stopped at 1,999,951 work. Enumeration
+and the truth-vector fold agreed through size seven. The pair, singleton
+and greedy-gap tests remain open.
 
-The trial freeze binds the local Python import closure, known source and
-data loaded by path, and the native executable digest. This is a
-source-provenance check in a trusted checkout. The selector and private
-scorer are separate processes under the same operating-system user.
-The issuer must enforce the packet-only boundary for a separated proposer.
-The pinned-reader trace shows its own openings. It does not account for
-other file access, process timing, Python runtime files, or native build
-dependencies beyond the registered sources and executable pin.
+Comparison replay covers the frozen libraries and task evaluations.
+Selection history, calibration and ladder readings are outside the receipt
+ledger. The two development paths share the feedback projection and
+accumulator. Random skipped bank preparation. Greedy prepared twice and
+booked one submission, omitting 285 roots and 467 observations. Giving
+verdict-only selection opposite first verdicts produced the same second
+library. Feedback advantage and end-to-end cost saving remain unmeasured.
 
-On the two-row `triple` fixture, interval checking discharges every
-arithmetic guard. The Precise and Plain readings each use 103 characters.
-The historical 46-task replication is still unavailable because the archive lacks the executable originals and
-native receipts, including R2/0. The synthetic R2/0 fixture checks the
-constant-wiring mechanism. Two end-to-end checks catch an award of credit
-to bare whole-answer or issued-literal wiring. Fresh comparison replay
-also detected a changed award with the native original replay still valid.
-These checks cover the exercised paths. Broader release validation remains
-open.
+At `ba67c729` the trial source list hashed 613 paths, including the local
+static Python import closure, registered path-loaded files and selected
+Rust sources. Freeze records the executable digest when supplied. Running
+requires a matching digest. The selector and private scorer use separate
+processes under the same operating-system user. The issuer enforces a
+packet-only boundary for a separated proposer. The pinned reader records
+its own openings. Its trace excludes other process access, timing, Python
+runtime files and native dependencies beyond the registered sources and
+executable pin.
+
+On the two-row `triple` fixture, interval checking discharged every
+arithmetic guard. Precise and Plain each fell from 926 characters to 103.
+At the registered archive paths, the historical tree and the reviewed
+checkout both had 0/46 executable originals and 0/46 program documents.
+The R2/0 native comparison is missing. The synthetic R2/0 fixture checks
+constant wiring. Both award tests caught false credit. Fresh comparison
+replay changed from exit 0 to 3 while the witness still replayed against
+the original.
+
+At `ba67c729`, 63/63 problem-language tests and 49/49 native checks passed.
+The defect runs caught 75 edits and passed 48 distinct tests on restored
+sources. Those 63 tests also passed with either of two additional defects,
+a reused hole projection and an extra successful integer output. Both now
+have regressions. The release sample had four Python failures, one Python
+error and two Rust failures. Supplying the registry printer fixed its sample.
+Markdown links passed and 25 public-document paths still needed review.
+Full release validation remains open.
