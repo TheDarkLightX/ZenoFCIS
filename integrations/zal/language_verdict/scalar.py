@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 
 from language_io import Native, Reader, decode, publish
 from language_selection import canonical, digest
-from problem_language import Refusal, Stopped, chart, expand, observe, require, rows_for, syntax_rank
+from problem_language import Refusal, Stopped, chart, expand, observe, require, rows_for, syntax_rank, term_size
 from .common import agree, artifact
 
 
@@ -223,8 +223,10 @@ def scalar_check(owner, task, model, limits, executable, directory, row, credit_
         root = row["surface"]
         rank = syntax_rank(model, kinds, root)
         core = expand(root, model, limits["expanded_nodes"], limits["expanded_depth"])
-        agree(0 < rank <= limits["roots"] and rank == row["rank"] and
-              canonical(core) == canonical(row["expanded"]), "scalar witness differs from issued grammar")
+        size, expanded_size = term_size(root), term_size(core)
+        reported = [row["rank"], row.get("surface_size", size), row.get("expanded_nodes", expanded_size), row["expanded"]]
+        agree(0 < rank <= limits["roots"] and canonical(reported) == canonical([rank, size, expanded_size, core]),
+              "scalar witness differs from issued grammar")
         out = directory / "qualification"
         candidate_bytes = artifact(out / "candidate.zcve")
         agree(digest(candidate_bytes) == row["candidate_sha256"], "scalar candidate digest differs")
