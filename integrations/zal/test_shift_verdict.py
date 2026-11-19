@@ -116,8 +116,9 @@ class VerdictTests(unittest.TestCase):
         for change in ('budget_work','machine_row_allowance'):
             def deliver(card, **options):
                 if options['budget_work'] == 1:
-                    options['budget_work'] = request['budget_work']['value']
-                    if change == 'machine_row_allowance':
+                    if change == 'budget_work':
+                        options['budget_work'] = request['budget_work']['value']
+                    else:
                         options['machine_row_allowance'] += 1
                 return native(card, **options)
             for entry,argv,label in calls:
@@ -205,3 +206,156 @@ class VerdictTests(unittest.TestCase):
                 code, packet = self.call(entry, ['search',path,'--out',out])
                 self.assertEqual((code,packet['status']), (2,'Unknown'))
                 self.assertIsNone(packet['evaluation'])
+
+    def test_native_receipt_fields_are_independently_bound(self):
+        import shift_verdict as kernel
+        from test_shift_search_round2 import ONE
+        p = self.fixture.concrete_card()
+        options = dict(budget_work=24, witness_mode='cases', case_split=ONE)
+        native = shift_check.check_path(p, **options)
+        self.assertEqual(native['status'], 'Found')
+        expected = native['candidate_sha256']
+
+        def refuse(reply, requested, message):
+            with self.subTest(field=message), self.assertRaisesRegex(ValueError, message):
+                kernel.bind(reply, expected, **requested)
+
+        refuse(native, {**options, 'budget_work': 25}, 'verification work allowance')
+        refuse(native, {**options, 'machine_row_allowance': 1}, 'machine row allowance')
+        different = deepcopy(ONE)
+        different['program']['expression'] = ['if', ['const', True], ['const', 'all'], ['const', 'all']]
+        different['semantic_bound']['steps'] = 3
+        refuse(native, {**options, 'case_split': different}, 'witness policy')
+        for field, alter, reason in [
+                ('work', lambda e: e['coverage'].update(work=25), 'verification work allowance'),
+                ('completed', lambda e: e['coverage'].update(completed=False), 'incomplete coverage'),
+                ('labels', lambda e: e['case_report']['cases'][0].update(case='else'), 'case labels')]:
+            with self.subTest(field=field):
+                changed = deepcopy(native)
+                alter(changed['evidence_card']['evidence'])
+                refuse(changed, options, reason)
+        changed = deepcopy(native)
+        changed['status'] = 'Unknown'
+        refuse(changed, options, 'receipt verdict')
+        changed['evidence_card']['result']['answer'] = changed['status'] = 'Refuted'
+        refuse(changed, options, 'counterexample')
+
+    def test_public_entries_bind_native_call_options(self):
+        # Deliver an authentic receipt generated with an extra verification unit.
+        card = self.fixture.concrete_card()
+        manifest = self.fixture.candidate_list(card)
+        native = shift_check.check
+        direct = ['--budget-work', 24, '--witness-mode', 'first']
+        calls = []
+        for kind, subject in [('card', [card]), ('concrete-list', ['--candidates', manifest])]:
+            dest = self.root / ('stock-' + kind)
+            code, packet = self.call(run.main, ['shift-check', *subject, *direct, '--out', dest])
+            self.assertEqual(code, 0, packet.get('reason'))
+            calls.extend([(run.main, ['shift-check', *subject, *direct], kind),
+                          (run.main, ['shift-check', *subject, *direct, '--replay', dest/'evidence.json'],
+                           kind + '-replay')])
+        req, base = self.fixture.complementary_stay()
+        _, member = next(self.fixture.stay_whole_cards(req, base))
+        one = self.fixture.write('one.json', {'schema': family.CANDIDATES, 'candidates': [
+            {'id': 'member', 'path': str(member), 'sha256': fixtures.sha(member)}]})
+        args = self.fixture.family_args(req)
+        calls.extend([(family.main, ['check', member, *args], 'family'),
+                      (family.main, ['check', '--candidates', one, *args], 'family-list')])
+        calls.extend((entry, ['search', path], route + entry.__module__) for route,entry,path in self.routes(req,base))
+        def deliver(doc, **kwargs):
+            kwargs['budget_work'] += 1
+            # A manifest passes a scoped meter. Execute the wider call with its own meter.
+            kwargs.pop('_work', None)
+            return native(doc, **kwargs)
+        with patch.object(shift_check, 'check', deliver):
+            for entry, argv, name in calls:
+                with self.subTest(entry=name):
+                    code, packet = self.call(entry, [*argv, '--out', self.root / ('bad-' + name)])
+                    self.assertEqual(code, 2, packet.get('status'))
+                    self.assertIn(packet['status'], ('Unknown', 'refused'))
+
+    def test_card_witness_and_budget_are_replayed_before_family_publication(self):
+        req, base = self.fixture.complementary_stay()
+        _, member = next(self.fixture.stay_whole_cards(req, base))
+        original = family.run_instance
+        def changed(*args, **kwargs):
+            record = original(*args, **kwargs)
+            record['work'] += 1
+            return record
+        out = self.root/'changed-row'
+        with patch.object(family, 'run_instance', changed):
+            code, packet = self.call(family.main, ['check',member,*self.fixture.family_args(req),'--out',out])
+        self.assertEqual((code,packet['status']), (2,'refused'))
+        self.assertFalse((out/'result.json').exists())
+
+    def test_certificate_pins_until_publication(self):
+        import shift_verdict as kernel
+        from hashlib import sha256
+        for kind in ('card', 'cells'):
+            p = self.root / kind
+            p.write_bytes(b'checked')
+            ledger = kernel.Replay()
+            if kind == 'card':
+                ledger.pin(p, b'checked')
+            else:
+                ledger.ledger_pins[p] = sha256(b'checked').hexdigest()
+            p.write_bytes(b'displaced')
+            with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, 'changed'):
+                ledger.check_files()
+
+    def test_kernel_rechecks_the_assignment_and_factor_coverage(self):
+        import shift_search as fixed
+        import shift_verdict as kernel
+        req, base = self.fixture.complementary_stay()
+        for route, entry, path in self.routes(req, base):
+            if entry != joint.main:
+                continue
+            out = self.root/('checked-' + route)
+            code, packet = self.call(entry, ['search', path, '--out', out])
+            self.assertEqual(code, 0, packet.get('reason'))
+            status, cost, _ = kernel.search(joint.admit(path), out, [], negative=[])
+            self.assertEqual(status, 'Unknown', route)
+            self.assertEqual(cost['instances'], packet['judge_calls']['probe_instances'])
+        req, base = self.fixture.complementary_stay(passing=False)
+        request = self.fixture.fixed_stay(req, base, 'missing-piece')
+        path = self.fixture.write('fixed-negative.json', request)
+        out = self.root/'fixed-negative'
+        code, packet = self.call(family.main, ['search', path, '--out', out])
+        self.assertEqual(code, 1, packet)
+        rows = [json.loads(s) for s in (out/'refutations.jsonl').read_text().splitlines()]
+        confirmed = [r for r in rows if r.get('replay_confirmed')]
+        self.assertGreater(len(confirmed), 1)
+        status, cost, _ = kernel.search(fixed.admit(path), out, [], negative=confirmed[:-1])
+        self.assertEqual(status, 'Unknown')
+        self.assertEqual(cost['instances'], len(confirmed)-1)
+
+    def test_concrete_manifest_requires_the_native_member(self):
+        import shift_verdict as kernel
+        p = self.fixture.concrete_card()
+        document = read_json(p)
+        key = 'member'
+        self.assertTrue(hasattr(kernel, 'ConcreteList'), 'the kernel must own native executions for the manifest')
+        scope = kernel.ConcreteList({key: shift_check.digest(document)})
+        result = scope.run(key, document, p.parent, dict(budget_work=24, witness_mode='first'))
+        self.assertEqual(scope.verdict([{'id':key,'result':result}]), 'Found')
+        for change in ('status','member','omission'):
+            copied = deepcopy(result)
+            replies = [{'id':key,'result':copied}]
+            if change == 'status':
+                copied['status'] = 'Refuted'
+            elif change == 'member':
+                replies[0]['id'] = 'another'
+            else:
+                replies = []
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                scope.verdict(replies)
+
+    def test_published_family_instance_pins_identify_its_bytes(self):
+        req,base = self.fixture.complementary_stay()
+        _, member = next(self.fixture.stay_whole_cards(req, base))
+        out = self.root/'published-family'
+        code, packet = self.call(family.main,['check',member,*self.fixture.family_args(req),'--out',out])
+        self.assertIn(code,(0,1),packet)
+        for row in packet['development'] + packet['held_out']:
+            for field,name in [('evidence_sha256','evidence.json'),('concrete_sha256','card.json')]:
+                self.assertEqual(row.get(field), fixtures.sha(out/row['artifacts']/name))
