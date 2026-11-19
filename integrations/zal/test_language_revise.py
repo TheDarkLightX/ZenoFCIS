@@ -549,6 +549,184 @@ class Production(unittest.TestCase):
                    "literals": [], "theory": "steps-over-integers"}
         return task, profile
 
+    def test_joint_checker_uses_submitted_body_and_issued_ports(self):
+        import language_joint as producer
+        import language_revise as revise
+        from test_shift_joint import STAY
+        base = language(size=3, operators=[])
+        one = ["Int", "1"]
+        task, profile = self.joint_case(STAY, "positive.json", ["p", "c"])
+        for entry in task["ports"]:
+            entry["domain"] = {**INT, "max": 3}
+        task["domain"] = [p["domain"] for p in task["ports"]]
+        profile.update(operators=["add", "sub"], literals=[one])
+        issue = self.issue([task], base, profile, adapter="joint")
+        self.open(issue)
+        word = definition("minus", ["sub", A, B], ("Int", "Int"))
+        model = {**base, "definitions": [word]}
+        original = producer.expand
+        def changed(node, language, *args):
+            language["definitions"][0]["body"] = ["sub", B, A]
+            return original(node, language, *args)
+        with patch.object(producer, "expand", changed):
+            answer = revise.submit(self.session, revise.state_at(self.session), revise.load_issue(issue),
+                                   0, "changed", raw(model))
+        self.assertEqual(answer["status"], "trusted-disagreement")
+        self.assertIn("syntax", answer["reason"])
+
+    def test_joint_checker_rejects_reordered_equal_range_paths(self):
+        import language_revise as revise
+        from test_shift_joint import STAY
+        task, profile = self.joint_case(STAY, "positive.json", ["p", "c"])
+        for p in task["ports"]:
+            p["domain"] = {**INT, "max": 3}
+        task["domain"] = [p["domain"] for p in task["ports"]]
+        issue = self.issue([task], language(size=1), profile, adapter="joint")
+        original = revise.read_task
+        def reordered(*args):
+            request, ports, content, holes = original(*args)
+            for key in ports:
+                ports[key].reverse()
+                holes[key].reverse()
+            return request, ports, content, holes
+        with patch.object(revise, "read_task", reordered):
+            context = revise.load_issue(issue)
+            result = revise.open_session(context, self.session, context["plan"]["plan_sha256"])
+        self.assertEqual(result["status"], "trusted-disagreement")
+        self.assertIn("port binding", result["reason"])
+
+    def test_joint_issued_roles_and_lowering_on_readback(self):
+        from test_shift_joint import STAY
+        task, profile = self.joint_case(STAY, "positive.json", ["p"])
+        base = language(size=2)
+        self.open(self.issue([task], base, profile, adapter="joint"))
+        answer = self.candidate(base)
+        run = self.session / "runs/first/joint_case"
+        value = run / "inputs/replay-held-out.json"
+        saved = value.read_bytes()
+        value.write_bytes((run / "inputs/held-out.json").read_bytes())
+        for command in (("candidate", "--id", "first", "--revision", 0, "--file", self.root / "candidate.json"),
+                        ("packet", "--revision", 1),
+                        ("render", "--language", answer["language_key"], "--rung", "plain")):
+            self.assertEqual(self.shell(*command, "--session", self.session, code=3)["status"], "trusted-disagreement")
+        value.write_bytes(saved)
+        (run / "lowering.json").rename(run / "held-map")
+        self.assertEqual(self.shell("packet", "--session", self.session, "--revision", 1, code=2)["status"], "open")
+
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_scalar_current_candidate_and_receipt(self):
+        task = self.triple_task()
+        self.open(self.issue([task]))
+        proposal = language([TRIPLE])
+        answer = self.candidate(proposal)
+        run = self.session / "runs/first/triple_plus/qualification"
+        program = run / "candidate.zcve"
+        original = program.read_bytes()
+        abi = json.loads((self.root / "program.json").read_bytes())
+        source = self.write("wrong.json", {**abi, "nodes": [["Input", 0]], "roots": [0]})
+        subprocess.run([NATIVE, "loop", "encode", "--program", source, "--out", self.root / "wrong"], check=True,
+                       capture_output=True)
+        program.write_bytes((self.root / "wrong").read_bytes())
+        self.assertEqual(self.candidate(proposal, code=3)["status"], "trusted-disagreement")
+        program.rename(run / "held")
+        self.assertEqual(self.shell("render", "--language", answer["language_key"], "--rung", "plain",
+                                   "--session", self.session, code=2)["status"], "open")
+        program.write_bytes(original)
+        self.assertEqual(self.candidate(proposal), answer)
+        (run / "original.zcve.receipt.json").write_bytes(b"{}")
+        self.assertEqual(self.shell("packet", "--revision", 1, "--session", self.session, code=3)["status"],
+                         "trusted-disagreement")
+
+    def test_undefined_integer_on_all_success_carrier(self):
+        import ladder
+        import problem_language as pl
+        parse = ladder.parse
+        def changed(text, rung, ctx):
+            if text == ctx.data["formula"]:
+                text = "forall t in T: out(t) = (arg0(t) + (2 * #{s in T: not D(s)}))"
+            return parse(text, rung, ctx)
+        with patch.object(ladder, "parse", changed):
+            with self.assertRaisesRegex(pl.Refusal, "reading disagreement"):
+                pl.definition_review(definition("identity", A), [(0,), (1,)])
+
+    def test_joint_checker_requires_last_issued_shell(self):
+        import language_joint as producer
+        import language_revise as revise
+        from test_shift_joint import STAY
+        task, profile = self.joint_case(STAY, "positive.json", ["p"])
+        base = language(size=2)
+        issue = self.issue([task], base, profile, adapter="joint")
+        self.open(issue)
+        with patch.object(producer, "terms", return_value=iter([X])):
+            answer = revise.submit(self.session, revise.state_at(self.session), revise.load_issue(issue),
+                                   0, "short", raw(language([definition("identity", A)], size=2)))
+        self.assertEqual(answer["status"], "trusted-disagreement")
+        self.assertIn("menu", answer["reason"])
+
+    def test_private_refusal_saves_ordered_prefix(self):
+        import language_confirmation as confirm
+        import language_revise as revise
+        from test_shift_joint import STAY
+        task, profile = self.joint_case(STAY, "positive.json", ["p"])
+        opening, _ = self.private_opening(task)
+        manifest = json.loads((self.root / "private-tasks.json").read_bytes())
+        req = json.loads((self.root / "positive.json").read_bytes())
+        req["card_allowance"] = {"value": 1, "reason": "One card is one below the two uniform probes."}
+        manifest["tasks"][1]["adapter"]["request_template"] = pin(self.write("short.json", req))
+        doc = json.loads(opening.read_bytes())
+        doc["manifest"] = pin(self.write("private-tasks.json", manifest))
+        self.write(opening.name, doc)
+        base = language(size=1)
+        issue = self.issue([], base, profile, revise.key([doc["nonce"], doc["manifest"]["sha256"]]), "joint")
+        out = self.root / "confirmation"
+        with self.assertRaises(revise.Refusal):
+            confirm.score_frozen(revise.load_issue(issue), opening, dict.fromkeys(confirm.ARMS, base), out)
+        path = out / "base/results.json"
+        self.assertTrue(path.exists(), "completed private arm prefix missing")
+        rows = json.loads(path.read_bytes())
+        self.assertEqual([r["status"] for r in rows], ["found", "outside-profile"])
+        self.assertEqual(len(rows[0]["replays"]), 4)
+
+    def test_unavailable_issue_keeps_committed_phase(self):
+        from test_shift_joint import STAY
+        def short(request):
+            request["card_allowance"] = {"value": 1, "reason": "One below two uniform probes."}
+        task, profile = self.joint_case(STAY, "positive.json", ["p"], short)
+        issue = self.issue([task], language(size=1), profile, adapter="joint")
+        plan = self.shell("plan", "--issue", issue)
+        opening = self.shell("open", "--issue", issue, "--plan-sha256", plan["plan_sha256"],
+                             "--session", self.session, code=2)
+        issue.rename(self.root / "held")
+        for cmd in (("status",), ("packet", "--revision", 0), ("render", "--rung", "plain", "--language", "0"*64),
+                    ("candidate", "--revision", 0, "--id", "fresh", "--file", issue),
+                    ("search", "--revision", 0, "--experimental", "--proposer", "symbolic"), ("seal", "--revision", 0)):
+            r = self.shell(*cmd, "--session", self.session, code=2)
+            self.assertEqual((r["status"], r.get("revision"), r["reason"]), ("incomplete", 0, opening["reason"]))
+            self.assertIn("context", r)
+            self.assertNotIn("outcome", r)
+
+    def test_binary_allowances_explain_issued_values(self):
+        class Captured(Exception):
+            pass
+        with patch.object(self, "open", side_effect=Captured), self.assertRaises(Captured):
+            self.test_binary_surface_is_bound_to_the_replayed_joint_card()
+        req = json.loads((self.root / "positive.json").read_bytes())
+        for name in ("fold_allowance", "replay_allowance", "card_allowance", "budget_work", "replay_budget_work"):
+            self.assertIn(str(req[name]["value"]), req[name]["reason"], name)
+
+    def test_new_receipt_binds_resolved_scorer(self):
+        issue, opening, out = self.joint_comparison(True)
+        receipt = out / "receipt.json"
+        data = json.loads(receipt.read_bytes())
+        self.assertIn("scoring", data)
+        self.assertIs(data["scoring"]["credit_enabled"], False)
+        self.assertRegex(data["scoring"]["sources_sha256"], r"^[0-9a-f]{64}$")
+        data["scoring"]["sources_sha256"] = "0"*64
+        receipt.write_bytes(raw(data))
+        result = self.shell("replay", "--receipt", receipt, "--issue", issue, "--private", opening,
+                            "--out", self.root / "retry", code=3)
+        self.assertIn("scor", result["reason"])
+
     def test_binary_surface_is_bound_to_the_replayed_joint_card(self):
         import language_joint
         import language_revise as revise
