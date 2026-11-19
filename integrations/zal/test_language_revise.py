@@ -382,6 +382,20 @@ class Production(unittest.TestCase):
                           hashlib.sha256(raw(refused)).hexdigest(), "--rung", "plain", code=2)
         self.assertEqual(view["adapter_outcomes"][-1]["tasks"][0]["status"], "not-run")
         self.assertEqual(view["reading_status"], "not-run" if typed else "finite-checked")
+        if typed:
+            # An older refusal kept the previous feedback, with no attached row digest.
+            from language_revise import key
+            state_path = self.session / "state.json"
+            state = json.loads(state_path.read_bytes())
+            event = state["events"][-1]
+            event.pop("results_key")
+            event["result"].pop("feedback")
+            state["feedback"] = prior
+            state["head"] = key(event)
+            state_path.write_bytes(raw(state))
+            legacy = self.shell("packet", "--session", self.session, "--revision", 2)
+            self.assertEqual(legacy["feedback"], feedback)
+
 
     @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
     def test_scalar_preflight_packet_keeps_labels_and_resets_verdict(self):
@@ -1512,7 +1526,10 @@ class FiniteControls(unittest.TestCase):
         one = ["Int", "1"]
         word = definition("back", ["sub", ["add", A, one], one])
         rows = [(self.pl.INTEGER_MAX - 1,), (self.pl.INTEGER_MAX,)]
-        reading = self.pl.definition_review(word, rows)
+        try:
+            reading = self.pl.definition_review(word, rows)
+        except self.pl.Refusal as error:
+            self.fail(str(error))
         self.assertEqual(reading["status"], "finite-checked")
         parse = ladder.parse
         def extra_result(text, rung, ctx):
@@ -1531,6 +1548,16 @@ class FiniteControls(unittest.TestCase):
             receipt = {"attempts": {"generated": {name: row}}, "families": {name: "fixture"}}
             with self.subTest(name=name):
                 self.assertEqual(mathematical(receipt), receipt)
+
+    def test_joint_comparison_relocates_only_transport_paths(self):
+        from language_confirmation import mathematical
+        def receipt(directory, rank):
+            row = {"plan": {"request": {"path": directory + "/language-request.json", "sha256": "pin"}},
+                   "replays": [{"card": directory + "/one.json", "card_sha256": "card-pin",
+                                "design": {"choices": {"time": rank}}}]}
+            return {"attempts": {"generated": {"card": row}}}
+        self.assertEqual(mathematical(receipt("/original", 1)), mathematical(receipt("/fresh", 1)))
+        self.assertNotEqual(mathematical(receipt("/original", 1)), mathematical(receipt("/fresh", 2)))
 
     def test_empty_reading_carrier_is_open(self):
         reading = self.pl.definition_review(TRIPLE, [])
