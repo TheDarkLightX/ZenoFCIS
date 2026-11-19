@@ -138,7 +138,33 @@ class Production(unittest.TestCase):
         with self.assertRaisesRegex(Refusal, "JSON depth ceiling"):
             commit_state(self.session, state_at(self.session), {"detail": oversized})
         self.assertEqual(path.read_bytes(), before)
+        wrong_parent = state_at(self.session)
+        wrong_parent["head"] = "0" * 64
+        with self.assertRaisesRegex(Refusal, "event binding differs"):
+            commit_state(self.session, wrong_parent, {"status": "sealed"})
+        self.assertEqual(path.read_bytes(), before)
         self.assertEqual(self.shell("status", "--session", self.session)["revision"], 0)
+
+    def test_legacy_numeric_shell_counts_keep_their_event_hash(self):
+        from problem_language import MAX_SURFACE
+        self.open(self.issue())
+        path = self.session / "state.json"
+        state = json.loads(path.read_bytes())
+        # Previously the writer hashed integer keys in numeric order. JSON reads them as strings.
+        shells = {n: {"examined": 1, "fits": 0} for n in range(1, MAX_SURFACE + 1)}
+        row = {"task": "empty", "status": "certified-empty", "shells": shells}
+        event = {"parent_event_hash": state["head"], "prior_revision": 0, "frontier": [row],
+                 "result": {"status": "certified-empty", "tasks": [row], "feedback": [row]}}
+        state.update(events=[event], revision=1, head=hashlib.sha256(raw(event)).hexdigest())
+        path.write_bytes(raw(state))
+        self.assertEqual(self.shell("status", "--session", self.session)["revision"], 1)
+        self.shell("seal", "--session", self.session, "--revision", 1)
+        self.assertEqual(self.shell("status", "--session", self.session)["revision"], 2)
+        saved = json.loads(path.read_bytes())
+        self.assertEqual(saved["events"][1]["parent_event_hash"], state["head"])
+        saved["events"][0]["frontier"][0]["shells"]["1"]["fits"] = 1
+        path.write_bytes(raw(saved))
+        self.assertEqual(self.shell("status", "--session", self.session, code=2)["status"], "different-problem")
 
     def test_changed_pins_duplicate_json_and_unreasoned_bounds(self):
         issue = self.issue()
@@ -402,6 +428,26 @@ class Production(unittest.TestCase):
         self.assertEqual(self.candidate(proposal, code=2), reply)
         small = {**base, "definitions": [definition("is_zero", ["eq", A, zero], result="Bool")]}
         self.assertEqual(self.candidate(small, rev=1, ident="fresh")["status"], "found")
+
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_replayed_task_and_twelve_empty_shells_survive_state_round_trip(self):
+        from problem_language import MAX_SURFACE
+        bit = {"kind": "Bool"}
+        echo = self.one_port_task("echo", bit, bit, bit, bit, [["Input", 0]])
+        original = self.root / "echo.zcve"
+        (self.root / "original.zcve").rename(original)
+        echo["adapter"]["original"] = pin(original)
+        always = self.one_port_task("always_true", bit, bit, bit, bit, [["Input", 0], ["Eq", 0, 0]])
+        base = language(size=MAX_SURFACE, operators=["not"], start="Bool")
+        self.open(self.issue([echo, always], base, {"schema": base["profile"], "ports": echo["ports"],
+                             "operators": ["not"], "literals": [], "theory": "steps-over-integers"}))
+        result = self.candidate(base, code=1)
+        self.assertEqual([r["status"] for r in result["tasks"]], ["found", "certified-empty"])
+        self.assertEqual(set(result["tasks"][1]["shells"]), {str(i) for i in range(1, MAX_SURFACE + 1)})
+        self.assertEqual(self.candidate(base, code=1), result)
+        state = json.loads((self.session / "state.json").read_bytes())
+        self.assertEqual(hashlib.sha256(raw(state["feedback"])).hexdigest(), state["events"][0]["feedback_hash"])
+        self.assertEqual(self.shell("packet", "--session", self.session, "--revision", 1)["remaining"], 1)
 
     def joint_case(self, source, request_name, port_names, tweak=None):
         for path in source.iterdir():
