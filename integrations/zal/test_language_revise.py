@@ -392,6 +392,8 @@ class Production(unittest.TestCase):
         else:
             self.assertEqual(feedback, ["not-run"])
         self.assertEqual(reply["feedback"], feedback)
+        committed = json.loads((self.session / "state.json").read_bytes())["events"][-1]
+        self.assertEqual(committed["result"]["feedback"], feedback)
         self.assertEqual(self.candidate(refused, rev=1, ident="blocked", code=2), reply)
         view = self.shell("render", "--session", self.session, "--language",
                           hashlib.sha256(raw(refused)).hexdigest(), "--rung", "plain", code=2)
@@ -613,7 +615,9 @@ class Production(unittest.TestCase):
         for command in (("candidate", "--id", "first", "--revision", 0, "--file", self.root / "candidate.json"),
                         ("packet", "--revision", 1),
                         ("render", "--language", answer["language_key"], "--rung", "plain")):
-            self.assertEqual(self.shell(*command, "--session", self.session, code=3)["status"], "trusted-disagreement")
+            refused = self.shell(*command, "--session", self.session, code=3)
+            self.assertEqual(refused["status"], "trusted-disagreement")
+            self.assertIn("joint dependency differs from issue", refused["reason"])
         value.write_bytes(saved)
         (run / "lowering.json").rename(run / "held-map")
         self.assertEqual(self.shell("packet", "--session", self.session, "--revision", 1, code=2)["status"], "open")
@@ -967,6 +971,25 @@ class Production(unittest.TestCase):
         held[0]["evaluation"]["exists"] = False
         self.assertEqual((row["status"], row["evaluation"]["exists"]), ("found", True))
 
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_scalar_rank_and_sizes_are_exact_claims_about_the_issued_term(self):
+        import language_revise as revise
+        from language_verdict import check_task
+        from problem_language import Refusal
+        bit = {"kind": "Bool"}
+        task = self.one_port_task("echo", bit, bit, bit, bit, [["Input", 0]])
+        base = language(size=1, operators=["not"], start="Bool")
+        profile = {"schema": base["profile"], "ports": task["ports"], "operators": ["not"],
+                   "literals": [], "theory": "steps-over-integers"}
+        context = revise.load_issue(self.issue([task], base, profile))
+        run = self.root / "search"
+        row, = revise.results(context, base, context["tasks"], run)
+        self.assertEqual(row["status"], "found")
+        owner, issued = context["tasks"][0]["_issued"]
+        for field, changed in (("rank", True), ("surface_size", 2), ("expanded_nodes", 2)):
+            with self.subTest(field=field), self.assertRaisesRegex(Refusal, "scalar witness differs"):
+                check_task(owner, issued, raw(base), context, run / task["id"], {**row, field: changed})
+
     def test_new_receipt_binds_resolved_scorer(self):
         issue, opening, out = self.joint_comparison(True)
         receipt = out / "receipt.json"
@@ -1280,6 +1303,8 @@ class Production(unittest.TestCase):
         expected = [(first["id"], "unknown" if fail_at_replay else "found"), ("second", "outside-profile"),
                     ("later", "not-run")]
         self.assertEqual([(r["task"], r["status"]) for r in reply["feedback"]], expected)
+        committed = json.loads((self.session / "state.json").read_bytes())["events"][-1]
+        self.assertEqual(committed["result"]["feedback"], reply["feedback"])
         for response in (outcome, reply):
             self.assertEqual([(row["task"], row["status"]) for row in response.get("tasks", [])], expected)
             self.assertIn("card allowance", response["tasks"][1]["reason"])
@@ -1857,6 +1882,19 @@ class Production(unittest.TestCase):
         refused = self.shell("replay", "--receipt", receipt, "--private", opening, "--issue", relocated,
                              "--out", archive / "changed-rank", code=3)
         self.assertEqual(refused["status"], "trusted-disagreement")
+        # A correct current witness can still accompany different search history.
+        # The complete comparison must retain every legal task name on both sides.
+        altered = json.loads(original_receipt)
+        archived_rows = json.loads(row_bytes)
+        historical = next(r for r in archived_rows if r["task"] == "card")
+        historical["attempts"].pop(0)
+        altered["attempts"]["generated"]["card"] = historical
+        row_path.write_bytes(raw(archived_rows))
+        altered["files"]["generated/results.json"] = pin(row_path)["sha256"]
+        receipt.write_bytes(raw(altered))
+        refused = self.shell("replay", "--receipt", receipt, "--private", opening, "--issue", relocated,
+                             "--out", archive / "changed-history", code=3)
+        self.assertEqual(refused["status"], "trusted-disagreement")
         receipt.write_bytes(original_receipt)
         row_path.write_bytes(row_bytes)
         changed = json.loads(relocated.read_bytes())
@@ -2145,9 +2183,13 @@ class FiniteControls(unittest.TestCase):
             if not fixture["symbols"]["D"]["rows"][0][1]:
                 return True
             return evaluate(node, ctx, fixture)
+        invert = definition("invert", ["not", A], args=("Bool",), result="Bool")
         with patch.object(ladder, "evaluate", side_effect=allow_undefined):
-            with self.assertRaisesRegex(self.pl.Refusal, "reading disagreement"):
-                self.pl.definition_review(double, [(1,)])
+            # The integer case also has a structural residual. The finite Boolean
+            # case independently requires the checker to try wrong interpretations.
+            for word, rows in ((double, [(1,)]), (invert, [(True,), (False,)])):
+                with self.subTest(word=word["id"]), self.assertRaisesRegex(self.pl.Refusal, "reading disagreement"):
+                    self.pl.definition_review(word, rows)
 
     def test_undefined_integer_output_is_free_on_every_rung(self):
         import ladder
