@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 
 // Both version-1 contracts below pin 67,108,864 bytes: Linux address space
 // for finite-data workers, physical group memory for group-resources.
+// The optimized PLG fixture (41,216,969 text bytes) starts at the contract
+// cap on x86-64 Linux. Its text alone exceeds the next smaller power of two.
 pub(crate) const WORKER_MEMORY_BYTES: u64 = 64 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
