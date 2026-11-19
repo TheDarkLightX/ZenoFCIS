@@ -938,6 +938,35 @@ class Production(unittest.TestCase):
             with self.assertRaisesRegex(Refusal, "equivalence receipt"):
                 check_task(owner, issued, raw(model), context, run / task["id"], row)
 
+    def test_producer_cannot_change_an_issued_row_after_verification(self):
+        from language_revise import load_issue
+        from language_verdict import check_task
+        context = load_issue(self.issue([]), check_native=False)
+        task = {"id": "scalar", "adapter": {"kind": "learn"}}
+        candidate = {"task": "scalar", "status": "unknown", "cost": {"labels": 0}}
+        row = check_task(self.root / "tasks.json", raw(task), raw(language()), context, self.root, candidate)
+        candidate["status"] = "found"
+        candidate["cost"]["labels"] = 100
+        self.assertEqual((row["status"], row["cost"]["labels"]), ("unknown", 0))
+
+    def test_joint_judge_cannot_change_a_published_evaluation(self):
+        import language_revise as revise
+        import shift_joint
+        from test_shift_joint import STAY
+        task, profile = self.joint_case(STAY, "positive.json", ["p"])
+        base = language(size=1)
+        context = revise.load_issue(self.issue([task], base, profile, adapter="joint"))
+        held = []
+        search = shift_joint.search_path
+        def capture(*args, **kw):
+            result = search(*args, **kw)
+            held.append(result)
+            return result
+        with patch.object(shift_joint, "search_path", capture):
+            row, = revise.results(context, base, context["tasks"], self.root / "done")
+        held[0]["evaluation"]["exists"] = False
+        self.assertEqual((row["status"], row["evaluation"]["exists"]), ("found", True))
+
     def test_new_receipt_binds_resolved_scorer(self):
         issue, opening, out = self.joint_comparison(True)
         receipt = out / "receipt.json"
