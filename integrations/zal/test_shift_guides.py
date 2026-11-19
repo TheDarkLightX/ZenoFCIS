@@ -36,3 +36,18 @@ class ShiftGuideTests(unittest.TestCase):
         self.assertIn('at runtime', text)
         self.assertIn('negatives.jsonl', text)
         self.assertIn('cross-request negative memory', text)
+
+    def test_literal_verification_and_measurement_provenance(self):
+        expected = {
+            'SHIFT_SEARCH.md': ['Argument for slot attribution (not machine-checked)', 'e68c836e',
+                                'allowance.json', 'canonical structure', 'four planted defects'],
+            'SHIFT_FAMILIES.md': ['two Boolean context names', '36,870', 'numerical calibration'],
+            'SHIFT_JOINT_SEARCH.md': ['96 versus 24', 'd2711338', 'literal enumeration'],
+            'SHIFT_SYNTHESIS.md': ['83b89502', '54 byte-identical', 'five rows', 'one enumeration pass',
+                                   'C1 and nonvacuity', 'Python 3.11', '2,000,000'],
+        }
+        for file, phrases in expected.items():
+            source = (DOCS/file).read_text()
+            for phrase in phrases:
+                with self.subTest(guide=file, claim=phrase):
+                    self.assertIn(phrase, source)
