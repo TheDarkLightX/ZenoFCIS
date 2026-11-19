@@ -13,7 +13,7 @@ Each original test, disclosed development label, derived reading and native
 result has its own scope. The issuer can inspect the result and decide whether
 the vocabulary captures the intended concepts.
 
-**2.8 scope.** Typed definitions, scalar original-test replay, and native
+**2.8 scope.** Issuer-operated typed definitions, scalar original-test replay, and native
 joint-menu replay are supported as opt-in ZAL tooling. General scalar credit
 and automated completion are experimental and disabled by default. Running a
 session grants no adoption or deployment authority.
@@ -97,7 +97,11 @@ python3 -B integrations/zal/language_revise.py render \
 
 The next packet has the next revision number, the frozen test digest and the
 issued development feedback. Repeating the same attempt ID, revision and bytes
-returns its saved result. A different submission uses a fresh ID and the
+returns its saved result. In full feedback, retry and issuer render both
+read the task rows from `runs/ATTEMPT/results.json` and verify the digest
+in the session event. That file holds the full witness for each new attempt.
+A missing file gives `open`, and changed bytes give `different-problem`.
+A different submission uses a fresh ID and the
 current revision. Native expression keywords such as `plus` are reserved
 in definition names and refused during admission. The attempt ID `base`
 is reserved for the issuer's base run. A refusal of that ID leaves the
@@ -119,8 +123,17 @@ The native parser caps simultaneous recursive descents at 192 to bound
 stack use before it has a tree whose depth it can inspect. Its entry to an
 atom uses three descents. Each printed `(!child)` adds four on the path to
 the atom. On the identity fixture, 47 negations use 191 descents and pass.
-48 need 195 and receive a named refusal. The probe inherits the cap from
-the pinned parser. [Native expression parser](../../crates/zeno-fcis-loop-doors/src/expr.rs)
+48 need 195 and receive a named refusal. The probe inherits 192 from the
+pinned parser. Its stack cost per descent and the safety margin at 192 remain
+unmeasured. [Native expression parser](../../crates/zeno-fcis-loop-doors/src/expr.rs)
+
+The `x + 2` fixture qualifies `inc(inc(x))` at its issued cut of 245
+expanded nodes and depth 123. Status, packet, retry, render and a fresh
+submission work with full feedback. The writer checks the event chain on
+the bytes it will publish. Earlier events with an inline witness or
+numeric shell counts retain their original hashes on resume. A native transport stop can occur inside the expression
+limits. The depth-128 fixture returns `stopped` with reason
+`contained-result-json` and permits a fresh submission.
 
 Full feedback includes the checked development labels and their verdicts.
 Verdict feedback returns ordered task statuses. Blind feedback supplies an
@@ -134,7 +147,10 @@ admission itself refused a submission, use the digest of its submitted
 bytes. The response gives `typed_admission`, `adapter_outcomes` in attempt
 order, and `reading_status`. Each completed adapter evaluation lists its
 task verdicts with the available counterexample, scope and witness digests.
-A refusal carries the adapter's reason. For a typed refusal, the outcome
+A task refusal retains the preceding task verdicts in issue order and
+identifies the refusing task and reason. In full feedback the candidate
+reply includes those rows, and the next packet marks skipped tasks `not-run`
+with their previously confirmed labels. For a typed refusal, the outcome
 list is empty and the reading is `not-run`. This issuer view also works in
 masked sessions. The packet remains the proposer's interface.
 
@@ -156,17 +172,20 @@ initializer. The joint outcome supplies the card replay scope.
 For completed evaluations, the render exit follows the definition reading.
 A refuted scalar original can accompany a checked reading, and a replayed
 original can accompany an open reading. If the latest attempt ended with
-an adapter refusal before it returned task rows, render returns that
+an adapter refusal, render returns that
 refusal and exit while still showing the independent reading. For example,
 a two-card allowance that fits the base but refuses a four-card proposal
 returns `outside-profile / 2` together with `reading_status: finite-checked`.
 
 The reading keeps each signed-i128 inequality whose intermediate interval
 can cross that bound on the listed arguments. At the top of the range,
-`(x + 1) - 1` can fail on the first addition. Each rung checks the
-defined and undefined interpretations with two possible outputs per row.
-On an arithmetic fault, either supplied output must be accepted when the
-call is undefined. A reading is `finite-checked` over the tuples it lists.
+`(x + 1) - 1` can fail on the first addition. Each rung tries both
+definedness assignments. It checks both Boolean outputs, or a successful
+integer result and a different integer. On an integer fault it tries
+−1, 0 and 1. On the singleton call it also checks that every occurrence of the output
+in the parsed formula lies in the consequent of an implication guarded by
+definedness. When the call is undefined, the implication holds
+for every integer output. A reading is `finite-checked` over the tuples it lists.
 An unavailable or oversized carrier leaves the reading `open`.
 [ZAL ladder](ladder/README.md)
 
@@ -185,7 +204,10 @@ An unavailable or oversized carrier leaves the reading `open`.
   1 when any row is a checked negative. A trusted disagreement exits 3.
   A deadline that interrupts learner delivery leaves an attempt with unknown
   actual usage and charges the remaining work and cell reservation.
-- Joint search uses expanded terms as menu choices. Compare the printed
+- Joint search uses expanded terms as menu choices. The adapter checks each
+  emitted tree against the indexed expansion of its surface term, including
+  each port's position in the issued projection list. A mismatch returns
+  `trusted-disagreement` before the native judge runs. Compare the printed
   plan with the issued card allowance and read the whole-card replay bindings
   in the result. The menu and scoped absence enumerators can stop before
   materializing a shell when the whole shell exceeds their allocation.
@@ -193,8 +215,15 @@ An unavailable or oversized carrier leaves the reading `open`.
   `1 − menu(p)`, flat checking refutes all four encoder tables with the bare
   port at both search bindings. All four pass with the proposed
   `flip(p) = 1 − p`, and all four whole cards replay at the third binding.
-  Run `test_language_revise.Production.test_flip_is_required_in_joint_menu`
-  from the fixtures directory. [Joint shift search](SHIFT_JOINT_SEARCH.md)
+  With ports issued as `p, c`, the winning menu entry is third, `flip(p)`.
+  A separate two-counter grid fixture requires a predecessor word on the
+  positive branch of a counter decrement. Its bare-port menu gives
+  `certified-empty`. Adding `pred(a) = a − 1` gives `found`.
+  Four grid cards replay at (A,B) = (1,1), (1,2). Both fixtures use
+  issuer-supplied words. Run `test_flip_is_required_in_joint_menu` and
+  `test_grid_drop_requires_predecessor_in_joint_menu` on
+  `test_language_revise.Production` from the fixtures directory.
+  [Executable fixtures](../../integrations/zal/test_language_revise.py) · [Joint shift search](SHIFT_JOINT_SEARCH.md)
 
 ## Experimental completion and credit
 
