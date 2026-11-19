@@ -23,9 +23,9 @@ import shift_witness
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-# Adoption round 2 changes endpoint locators, non-Found scope, candidate-list receipts and checker identity.
-GOLDEN = HERE / 'test-data/shift-adoption-first-bytes.json'
-PREVIOUS_GOLDEN = HERE / 'test-data/shift-cases-first-bytes.json'
+# Adoption round 3 changes export endpoint locators and the source-bound checker identity.
+GOLDEN = HERE / 'test-data/shift-adoption-r3-first-bytes.json'
+PREVIOUS_GOLDEN = HERE / 'test-data/shift-adoption-first-bytes.json'
 # These are test populations, not production limits. Four unequal positions
 # expose first-only sampling; 256 deterministic seeds give 64 expected per bin.
 PLANTED_INPUTS = 12

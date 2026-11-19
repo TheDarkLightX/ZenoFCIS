@@ -85,24 +85,37 @@ def refuse(condition, message):
 
 # --- expressions -------------------------------------------------------------------------------------------------
 
+def expression_op(term):
+    refuse(type(term) is list and bool(term) and type(term[0]) is str, 'expressions are tagged arrays')
+    return term[0]
+
+
 def children(term):
     """(index, child) pairs of an expression term, in evaluation order of their positions."""
-    op, args = term[0], term[1:]
+    op, args = expression_op(term), term[1:]
+    if op in {'param', CASE_CONSTANT}:
+        refuse(len(args) == 1 and type(args[0]) is str, op + ' needs one name')
     if op in {'const', 'var', 'param', HOLE, CASE_CONSTANT}:
         return []
     if op == 'record':
+        refuse(len(args) == 1 and type(args[0]) is dict, 'record fields required')
         return [(key, value) for key, value in sorted(args[0].items())]
     if op in {'all', 'any', 'sum', 'let'}:
+        refuse(len(args) == 3 and type(args[0]) is str, op + ' needs a binder and two expressions')
         return [(2, args[1]), (3, args[2])]
+    if op == 'if':
+        refuse(len(args) == 3, 'if needs a guard and two branches')
     return [(i + 1, value) for i, value in enumerate(args)]
 
 
 def free_variables(term, bound=frozenset()):
-    op = term[0]
+    op = expression_op(term)
     if op == 'var':
+        refuse(len(term) == 2 and type(term[1]) is str, 'var needs one variable name')
         return set() if term[1] in bound else {term[1]}
     if op in {'all', 'any', 'sum', 'let'}:
-        return free_variables(term[2], bound) | free_variables(term[3], bound | {term[1]})
+        (_, value), (_, body) = children(term)
+        return free_variables(value, bound) | free_variables(body, bound | {term[1]})
     out = set()
     for _, child in children(term):
         out |= free_variables(child, bound)
@@ -110,7 +123,7 @@ def free_variables(term, bound=frozenset()):
 
 
 def operations(term):
-    out = {term[0]}
+    out = {expression_op(term)}
     for _, child in children(term):
         out |= operations(child)
     return out
@@ -133,7 +146,7 @@ def hole_key(term):
 
 
 def holes(term, path=()):
-    if term[0] == HOLE:
+    if expression_op(term) == HOLE:
         return [(*hole_key(term), path)]
     out = []
     for index, child in children(term):
@@ -153,10 +166,11 @@ def scopes(term, bound=frozenset()):
 
 
 def constants_of(term):
+    parts = children(term)
     if term[0] == CASE_CONSTANT:
         return {term[1]}
     out = set()
-    for _, child in children(term):
+    for _, child in parts:
         out |= constants_of(child)
     return out
 
@@ -467,6 +481,7 @@ def admit(path):
         # when every decoded answer must equal it (C1) and is decided per input (SHIFT_SEARCH.md, the proof).
         refuse('C1' in required, 'slot holes need C1 (strength exact or sound-for-yes): a slot is judged by '
                                  'comparing its field of the decoded answer with the source answer')
+        refuse(operations(decoder['skeleton']) <= LOOP_FREE | {HOLE}, 'the slot skeleton must be loop-free')
     else:
         slots = (None,)
     refuse(not constants_of(decoder['skeleton']), 'the skeleton may not read a per-case constant; pieces do')
@@ -1110,8 +1125,9 @@ def search_path(path, *, out, _judge=None):
                     by_piece.setdefault(r['piece']['id'], r)
             decisive = list(by_piece.values()) if by_piece.keys() == by_id[slot].keys() else []
         if not decisive or not confirm_refutation(
-                decisive, bindings=bindings, budget=budget, split=split, attributed=attributed, field_of=field_of):
-            blocked.append('refutation-replay-disagrees')
+                decisive, bindings=bindings, budget=budget, allowance=allowance, split=split,
+                attributed=attributed, field_of=field_of):
+            blocked.append(shift_family.REFUTATION_REPLAY_DISAGREES)
         else:
             first = decisive[0]
             refutation = {'case': first['scope']['case'], 'slot': first['scope']['slot'],
@@ -1131,7 +1147,7 @@ def search_path(path, *, out, _judge=None):
         evaluation = None
         if refused:
             answer = 'refused: ' + refused['reason']
-    elif not evaluation['exists']:
+    elif refutation is not None:
         if dead:
             answer = 'none in this grammar: case(s) ' + ', '.join(k for k in cases if k in dead) + \
                      ' dead by an obligation that does not depend on the decoder (' + '; '.join(
@@ -1237,24 +1253,18 @@ def search_path(path, *, out, _judge=None):
     return result
 
 
-def confirm_refutation(rows, *, bindings, budget, split, attributed, field_of):
+def confirm_refutation(rows, *, bindings, budget, allowance, split, attributed, field_of):
     """Recompute the concrete receipts and re-identify the decisive case witnesses."""
     for row in rows:
         binding = row['scope']['bindings']
-        if canonical(binding) not in bindings:
-            return False
-        evidence_path = Path(row['evidence'])
-        try:
-            replay = judge.replay_path(evidence_path.with_name('card.json'), evidence_path, budget_work=budget,
-                                       witness_mode='cases', case_split=shift_family.bind_case_split(split, binding))
-        except (ValueError, OSError, KeyError, TypeError):
-            return False
-        evidence = replay['evidence_card']
-        if replay['status'] != 'Refuted':
+        evidence = shift_family.replay_refuted_instance(
+            row['card']['path'], row['card']['sha256'], binding, bindings, row['evidence'],
+            budget_work=budget, machine_row_allowance=allowance, case_split=split)
+        if evidence is None:
             return False
         case, slot = row['scope']['case'], row['scope']['slot']
         _, cause = factor_verdict(case, field_of[slot] if attributed else None, [{
-            'bindings': binding, 'verdict': replay['status'], 'obligations': evidence['shift_obligations'],
+            'bindings': binding, 'verdict': 'Refuted', 'obligations': evidence['shift_obligations'],
             'case_report': evidence['evidence']['case_report'],
         }], attributed=attributed)
         if canonical(cause) != canonical(row['cause']):

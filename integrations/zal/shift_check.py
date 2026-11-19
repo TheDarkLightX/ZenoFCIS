@@ -288,11 +288,12 @@ def _interpret_statement(reference, base, work, verified=None, machine_row_allow
                     continue
             accepted.append(universe[index])
         answers.append(tuple(accepted))
-    problem = table_export.evidence(table)['problem']
+    interpreted = table_export.evidence(table)['problem']
+    # Table generation opens resolved paths. Shift receipts identify the
+    # endpoint by the card's verified locators, independent of its directory.
+    interpreted.update(id=problem['id'], statement=deepcopy(problem['statement']))
     need(all(read_bytes(p) == raw for p, raw in snapshots), 'statement changed during interpretation')
-    if predicate is not None:
-        problem['statement']['accepting_output'] = deepcopy(reference['accepting_output'])
-    return problem_card.Relation(inputs, universe, tuple(answers)), problem
+    return problem_card.Relation(inputs, universe, tuple(answers)), interpreted
 
 
 def statement(reference, base, work, verified=None, cache=None, machine_row_allowance=None):

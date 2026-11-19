@@ -22,6 +22,7 @@ VALUES = 'zal/shift-family-values/1'
 RESULT = 'zal/shift-family-result/1'
 CANDIDATES = 'zal/shift-family-candidates/1'
 EXIT = {'Found': 0, 'Refuted': 1, 'Unknown': 2}
+REFUTATION_REPLAY_DISAGREES = 'refutation-replay-disagrees'
 
 
 def new_destination(path):
@@ -79,6 +80,30 @@ def bind_case_split(case_split, bindings):
     """A family case split may name the family parameters; they are substituted like the encoder's."""
     need(type(case_split) is dict and type(case_split.get('program')) is dict, 'case split needs a program')
     return {**deepcopy(case_split), 'program': cards.bind_program(case_split['program'], bindings)}
+
+
+def replay_refuted_instance(family_path, family_sha, bindings, listed_bindings, evidence_path, *,
+                            budget_work, machine_row_allowance, case_split=None):
+    """Replay the whole concrete card for this pinned family and listed binding."""
+    if canonical(bindings) not in listed_bindings:
+        return None
+    family_path, evidence_path = Path(family_path), Path(evidence_path)
+    concrete_path = evidence_path.with_name('card.json')
+    try:
+        raw = read_bytes(family_path)
+        if sha(raw) != family_sha:
+            return None
+        files, _ = cards.instance_files(loads(raw.decode('utf-8')), bindings, base=family_path.parent)
+        if read_bytes(concrete_path) != files['card.json'].encode('utf-8'):
+            return None
+        options = {} if case_split is None else {'case_split': bind_case_split(case_split, bindings)}
+        replay = judge.replay_path(concrete_path, evidence_path, budget_work=budget_work, witness_mode=None,
+                                   machine_row_allowance=machine_row_allowance, **options)
+    except (ValueError, OSError, KeyError, TypeError):
+        return None
+    if replay['status'] == 'Refuted':
+        return replay['evidence_card']
+    return None
 
 
 def checked_scope(parameters, records):
@@ -210,10 +235,35 @@ def candidates(path, *, development, held_out, budget_work, machine_row_allowanc
                                              'decoder': cards.expression_nodes(document['decoder']['program'])
                                              if 'decoder' in document else None}})
     found = next((r for r in replies if r['result']['status'] == 'Found'), None)
-    status = 'Found' if found else 'Unknown' if any(r['result']['status'] == 'Unknown' for r in replies) else 'Refuted'
+    blocked, refutation = [], None
+    if not found and all(r['result']['status'] == 'Refuted' for r in replies):
+        confirmations = []
+        for reply, (_, candidate_path, candidate_raw, _) in zip(replies, prepared):
+            result = reply['result']
+            listed = {canonical(b) for values in result['value_sets'].values() for b in values['values']}
+            for record in result['development'] + result['held_out']:
+                if record['verdict'] != 'Refuted' or not record['witnesses']:
+                    continue
+                bindings, witness = record['bindings'], record['witnesses'][0]
+                receipt = out / reply['artifacts'] / record['artifacts'] / 'evidence.json'
+                evidence = replay_refuted_instance(
+                    candidate_path, sha(candidate_raw), bindings, listed, receipt, budget_work=budget_work,
+                    machine_row_allowance=machine_row_allowance, case_split=case_split)
+                if evidence is not None and witness in evidence['evidence']['witnesses']:
+                    confirmation = {'candidate': reply['id'], 'bindings': bindings,
+                                    'obligation': witness['obligation'], 'witness': witness, 'evidence': str(receipt)}
+                    reply['refutation'] = confirmation
+                    confirmations.append(confirmation)
+                    break
+            else:
+                blocked.append(REFUTATION_REPLAY_DISAGREES)
+                break
+        if not blocked:
+            refutation = confirmations[0]
+    status = 'Found' if found else 'Refuted' if refutation is not None else 'Unknown'
     result = {'schema': 'zal/shift-family-candidates-result/1', 'status': status, 'authority': 'none',
               'manifest': {'path': str(path.absolute()), 'sha256': sha(raw)}, 'candidates': replies,
-              'selected_candidate': found['id'] if found else None,
+              'selected_candidate': found['id'] if found else None, 'blocked': blocked, 'refutation': refutation,
               'scope': found['result']['scope'] if found else 'listed candidates and bindings only; no positive claim'}
     need(read_bytes(path) == raw, 'candidate manifest changed during checking')
     need(all(read_bytes(p) == data for _, p, data, _ in prepared), 'candidate changed during checking')

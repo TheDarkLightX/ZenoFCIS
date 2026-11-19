@@ -50,7 +50,7 @@ CONTROL_VALUES = (1, 2, 3, 4)
 # complete first-k listing of the all-zero card exceeds the exchange bound (measured 2026-11-17: refused).
 EXCHANGE_C = 21
 WITHDRAWAL_BUDGET = 1907282
-CASES_FIRST_GOLDEN_SHA256 = 'd1cdf1901a38a179b203a303b9a6b10756fe762ee6f158e6f084b1c34319b245'
+ROUND_TWO_FIRST_GOLDEN_SHA256 = '5ebba70100140149dbb6ec4a486023ca9b039678e47099d052793a0280256da6'
 ROW_ALLOWANCE = 15840
 
 
@@ -217,11 +217,11 @@ class AgreementTests(unittest.TestCase):
 
 class VersionedChangeTests(unittest.TestCase):
     def test_previous_first_mode_golden_bytes_are_preserved(self):
-        self.assertEqual(sha(PREVIOUS_GOLDEN.read_bytes()), CASES_FIRST_GOLDEN_SHA256)
+        self.assertEqual(sha(PREVIOUS_GOLDEN.read_bytes()), ROUND_TWO_FIRST_GOLDEN_SHA256)
 
     def test_this_revision_has_its_own_golden_and_keeps_the_previous_one(self):
         golden = read_json(GOLDEN)
-        self.assertEqual(golden['revision'], '2.8-shift-adoption-round-2')
+        self.assertEqual(golden['revision'], '2.8-shift-adoption-round-3')
         self.assertEqual(golden['previous_golden_sha256'], sha(PREVIOUS_GOLDEN.read_bytes()))
         self.assertEqual(set(golden['cases']), set(read_json(PREVIOUS_GOLDEN)['cases']))
 

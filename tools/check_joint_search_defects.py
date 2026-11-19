@@ -99,7 +99,7 @@ DEFECTS = (
      'test': T + 'PackingTests.test_packing_is_refused_when_a_hole_is_shared_by_two_branches_or_a_guard_reads_z'},
     {'id': 'packing-dispatch-guard-not-x-only', 'file': 'shift_joint.py',
      'obligation': 'a packing dispatch guard reads only x, so the branch is fixed by the input before any decoding',
-     'before': "                and S.free_variables(t[1]) <= {'x'})",
+     'before': "                and S.free_variables(t[1]) <= source_names)",
      'after': "                and True)",
      'test': T + 'PackingTests.test_packing_is_refused_when_a_hole_is_shared_by_two_branches_or_a_guard_reads_z'},
     {'id': 'packed-branch-cell-read-from-probe-zero', 'file': 'shift_joint.py',

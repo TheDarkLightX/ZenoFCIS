@@ -299,7 +299,8 @@ def admit_packing(decoder, ids, decoders, axes, labels, images, card_allowance):
     """The packed route (DESIGN.md, "How 96 probes cover #73"): one probe per branch-local menu index.
 
     Pack only when the smallest subterm holding every shared hole is a dispatch: a tree of lazy conditionals whose
-    guards hold no hole, read only x and are loop-free (checked with the skeleton), so it is total and selects one
+    guards hold no hole, read only the source input and its derived let bindings, and are loop-free (checked with
+    the skeleton). A completed case report establishes that the split selected one
     branch per decoding; each shared hole occurs exclusively in one branch; and the menus form the admitted decoder
     product (no two choices emit the same decoder). Then only the selected branch can affect an input's result and
     cost, and a whole decoder's cell is the conjunction (and its work the sum) of its branch cells."""
@@ -314,13 +315,22 @@ def admit_packing(decoder, ids, decoders, axes, labels, images, card_allowance):
             break
         common.append(step[0])
     term = skeleton
+    source_names = INTERFACES[decoder['interface']] & {'x'}
+    source_lets = []
     for index in common[:min(len(p) for p in paths)]:
+        if term[0] == 'let' and index == 3:
+            binder, value = term[1:3]
+            if S.free_variables(value) <= source_names:
+                source_names.add(binder)
+                source_lets.append((binder, value))
+            else:
+                source_names.discard(binder)
         term = dict(S.children(term))[index]
     leaves = []
 
     def dispatch_node(t):
         return (t[0] == 'if' and bool(hole_paths(t)) and not hole_paths(t[1])
-                and S.free_variables(t[1]) <= {'x'})
+                and S.free_variables(t[1]) <= source_names)
 
     def derive(t):
         if dispatch_node(t):
@@ -328,8 +338,12 @@ def admit_packing(decoder, ids, decoders, axes, labels, images, card_allowance):
         leaves.append(t)
         return ['const', len(leaves) - 1]
     refuse(dispatch_node(term), 'packing needs a dispatch: the smallest subterm holding every shared hole must be a '
-                                'conditional whose guards hold no hole and read only x')
+                                'conditional whose guards hold no hole and read only x (the source input) and '
+                                'let bindings derived from it')
     branch_expression = derive(term)
+    for binder, value in reversed(source_lets):
+        if binder in S.free_variables(branch_expression):
+            branch_expression = ['let', binder, deepcopy(value), branch_expression]
     branch_ids = [sorted({i for i, _ in hole_paths(leaf)}) for leaf in leaves]
     for i in ids:
         refuse(sum(1 for b in branch_ids if i in b) == 1,
@@ -337,7 +351,7 @@ def admit_packing(decoder, ids, decoders, axes, labels, images, card_allowance):
     count = len(leaves)
     choices = [list(itertools.product(*(range(len(menus[i])) for i in b))) for b in branch_ids]
     width = max(len(c) for c in choices)
-    refuse(width * len(images) <= card_allowance, 'probe cards exceed the card allowance')
+    check_probe_allowance(width * len(images), card_allowance)
     by_indices = {canonical(g['indices']): g for g in decoders}
     probes, probe_choice, probe_of = [], {}, {}
     for n in range(width):
@@ -389,6 +403,11 @@ def enumerate_decoders(skeleton, menus, ids, limit):
     return out
 
 
+def check_probe_allowance(needed, declared):
+    refuse(needed <= declared, f'probe cards exceed the card allowance: {needed} needed, {declared} declared; '
+                                'adjust card_allowance.value')
+
+
 def admit(path):
     path = Path(path)
     raw = read_bytes(path)
@@ -436,7 +455,7 @@ def admit(path):
     refuse(mode in PACKINGS, 'probe_packing must be one of ' + ', '.join(PACKINGS))
     packing = None
     if mode == PACKINGS[0]:
-        refuse(len(decoders) * len(images) <= card_allowance, 'probe cards exceed the card allowance')
+        check_probe_allowance(len(decoders) * len(images), card_allowance)
     else:
         packing = admit_packing(request['decoder'], ids, decoders, axes, split['cases'], images, card_allowance)
     slices = len(decoders) * (1 if len(axes) == 1 else len(axes[0]['image']) ** len(axes[0]['keys']))
@@ -647,7 +666,8 @@ def search_path(path, *, out, _judge=None):
                             'decided_by': 'shift_check witness-mode cases',
                             'scope': {'cell': dict(zip([a['from'] for a in axes], cells_of[whole])),
                                       **({'branch': branch} if branch is not None else {}),
-                                      'bindings': instance['bindings'], 'request_sha256': sha(admitted['raw']),
+                                      'case': case, 'bindings': instance['bindings'],
+                                      'request_sha256': sha(admitted['raw']),
                                       'base_sha256': request['base']['sha256'],
                                       'case_split_sha256': digest(probe_split),
                                       'decoder_sha256': digest(g['expression'])},
@@ -959,10 +979,32 @@ def search_path(path, *, out, _judge=None):
         if not all(r['agrees_at_J'] for r in replays):
             blocked.append('replay-disagrees')
 
+    refutation = None
+    if not blocked and not evaluation['exists']:
+        # An empty fold accounts for the grammar. Independently replay one of
+        # its concrete uniform probes and match the claimed case witness.
+        if negatives:
+            negative = negatives[0]
+            case, bindings = negative['scope']['case'], negative['scope']['bindings']
+            evidence = shift_family.replay_refuted_instance(
+                negative['card']['path'], negative['card']['sha256'], bindings, text_of.values(), negative['evidence'],
+                budget_work=admitted['budget_work'], machine_row_allowance=admitted['machine_row_allowance'],
+                case_split=probe_split)
+            obligation = negative['obligation']
+            witness = negative['failures'][obligation]['first']
+            if evidence is not None and witness is not None:
+                report = evidence['evidence'].get('case_report') or {}
+                cell = next((e for e in report.get('cases') or [] if e['case'] == case), None)
+                if cell is not None and cell['failures'].get(obligation, {}).get('first') == witness:
+                    refutation = {'bindings': bindings, 'case': case, 'obligation': obligation, 'witness': witness,
+                                  'evidence': negative['evidence']}
+        if refutation is None:
+            blocked.append(shift_family.REFUTATION_REPLAY_DISAGREES)
+
     if blocked:
         status, answer = 'Unknown', 'blocked: ' + ', '.join(blocked)
         evaluation = None
-    elif not evaluation['exists']:
+    elif refutation is not None:
         status = 'Refuted'
         answer = 'none in this grammar at J: every decoder slice has a key (or column) with no passing image'
     elif agreeing:
@@ -1016,6 +1058,7 @@ def search_path(path, *, out, _judge=None):
                                  for g, t in selected],
                     'not_replayed': not_replayed},
         'replays': replays,
+        'refutation': refutation,
         'negatives': {'path': str(out / 'negatives.jsonl'), 'records': len(negatives)},
         'cells': {'path': str(out / 'cells.jsonl')},
         'scope': scope,
