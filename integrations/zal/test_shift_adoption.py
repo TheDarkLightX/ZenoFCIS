@@ -1,5 +1,7 @@
-"""Public reproductions from the 2.8 round-one adoption review."""
+"""Public reproductions and route agreement for the 2.8 adoption reviews."""
+from copy import deepcopy
 import hashlib
+from itertools import product
 import json
 from pathlib import Path
 import shutil
@@ -7,11 +9,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from finite_evidence import read_json
 import shift_family
 import shift_joint
 import shift_search
+import shift_check
 
 HERE = Path(__file__).resolve().parent
 COUNTER = HERE / 'examples/templates/bounded-counter.zal'
@@ -195,6 +199,273 @@ Rule keep: when the state is s and the event is stay, if true, move to s.
 
     def test_joint_unknown_packet_exits_two(self):
         self.search(STAY / 'vacuous/request.json', 'Unknown', 2, tool='shift_joint.py')
+
+    def stay_grammar(self, *, depends_on_target=False, passing_piece=True):
+        request = self.joint_request()
+        request['values']['replay_held_out'] = request['values']['held_out']
+        root = ['var', 'z' if depends_on_target else 'x']
+        count = ['get', ['get', root, ['const', 'variables']], ['const', 'c']]
+        variable = 'x' if depends_on_target else 'count'
+        guard = ['eq', ['var', variable], ['const', 0]]
+        left = {'text': 'a-copy' if passing_piece else 'a-fault',
+                'expression': ['var', 'z'] if passing_piece else ['const', 0]}
+        right = {'text': 'b-empty', 'expression': ['const', None]}
+        request['decoder'] = {
+            'interface': "g: Y' -> Y" if depends_on_target else "g: D x Y' -> Y",
+            'skeleton': ['let', variable, count, ['if', guard, ['shared', 'a'], ['shared', 'b']]],
+            'menus': {'a': [left, right], 'b': [right, left]},
+        }
+        request['fold_allowance'] = {'value': 4, 'reason': 'Two choices in each menu, one slice per decoder.'}
+        request['card_allowance'] = {'value': 8, 'reason': 'Four decoders times two uniform images.'}
+        request['replay_allowance'] = {'value': 16, 'reason': 'Four decoders times four encoder tables.'}
+        base = read_json(STAY / 'base.json')
+        for side in ('source', 'target'):
+            base[side]['path'] = str(STAY / base[side]['path'])
+        return request, base
+
+    def family_args(self, request):
+        return ('--development', self.root / request['values']['development'],
+                '--held-out', self.root / request['values']['held_out'],
+                '--budget-work', request['budget_work']['value'],
+                '--machine-row-allowance', request['machine_row_allowance']['value'],
+                '--witness-mode', 'first-k', '--witnesses', 1)
+
+    def stay_tables(self, base):
+        key = ['get', ['get', ['var', 'x'], ['const', 'variables']], ['const', 'p']]
+        for p0, p1 in product((0, 1), repeat=2):
+            card = deepcopy(base)
+            card['encoder']['expression'][1]['variables'][1]['p'] = [
+                'if', ['eq', key, ['const', 0]], ['const', p0],
+                ['if', ['eq', key, ['const', 1]], ['const', p1], ['const', 'no-table-entry']]]
+            yield f'{p0}{p1}', card
+
+    def stay_whole_cards(self, request, base):
+        decoder = request['decoder']
+        for table, card in self.stay_tables(base):
+            for a, b in product(decoder['menus']['a'], decoder['menus']['b']):
+                term = deepcopy(decoder['skeleton'])
+                term[3][2:] = [a['expression'], b['expression']]
+                whole = {**card, 'decoder': {'interface': decoder['interface'], 'program': expression(term)}}
+                yield table, self.write(f'{request["id"]}-{table}-{a["text"]}-{b["text"]}.json', whole)
+
+    def assert_replayed_refutation(self, result, request, label):
+        proof = result.get('refutation')
+        self.assertIsInstance(proof, dict, result.get('answer'))
+        listed = [value for role in ('development', 'held_out')
+                  for value in read_json(self.root / request['values'][role])['values']]
+        self.assertIn(proof['bindings'], listed)
+        receipt = Path(proof['evidence'])
+        replay = self.root / (label + '-confirmation')
+        checked = self.packet(self.cli('run.py', 'shift-check', receipt.with_name('card.json'), '--replay', receipt,
+                                       '--budget-work', request['budget_work']['value'], '--out', replay),
+                              'Refuted', 1, replay)
+        self.assertEqual(receipt.read_bytes(), (replay / 'evidence.json').read_bytes())
+        detail = checked['evidence_card']['evidence']
+        witnesses = detail['witnesses']
+        if 'case' in proof:
+            case = next(entry for entry in detail['case_report']['cases'] if entry['case'] == proof['case'])
+            witnesses = [case['failures'][proof['obligation']]['first']]
+        self.assertIn(proof['witness'], witnesses)
+
+    def test_target_bound_x_is_refused_for_branch_packing(self):
+        request, base = self.stay_grammar(depends_on_target=True)
+        identity = next(path for _, path in self.stay_whole_cards(request, base)
+                        if path.stem.endswith('01-a-copy-a-copy'))
+        self.packet(self.cli('shift_family.py', 'check', identity, *self.family_args(request),
+                             '--out', self.root / 'whole-identity'), 'Found', 0, self.root / 'whole-identity')
+        request['probe_packing'] = 'whole-decoder'
+        _, whole = self.search(self.write('whole-request.json', request), 'Found', 0, tool='shift_joint.py')
+        self.assertEqual(whole['evaluation']['syntactic_count'], 1)
+        request['probe_packing'] = 'branches'
+        path = self.write('packed-request.json', request)
+        for options in [('--plan',), ('--out', self.root / 'packed')]:
+            with self.subTest(options=options):
+                self.refused(self.cli('shift_joint.py', 'search', path, *options), 'packing needs a dispatch')
+        self.assertFalse((self.root / 'packed').exists())
+
+    def test_slot_skeleton_with_repeated_visits_is_refused(self):
+        for unrolled in (False, True):
+            with self.subTest(unrolled=unrolled):
+                request = read_json(self.counter())
+                base_path = self.root / 'base.json'
+                base = read_json(base_path)
+                get = lambda field: ['get', ['var', 'z'], ['const', field]]
+                fields = ('class', 'state')
+                def piece(field, slow):
+                    return ['if', ['const', not slow], get(field), ['let', 'scratch', ['const', 0], get(field)]]
+                common = ['const', 9] if unrolled else ['sum', 'n', ['const', [1] * 9], ['var', 'n']]
+                skeleton = ['let', 'padding', common, ['record', {
+                    'class': ['hole', 'every', 'class'], 'state': ['hole', 'every', 'state'],
+                    'reason': get('reason'), 'variables': get('variables')}]]
+                decoder = {'interface': "g: D x Y' -> Y", 'skeleton': skeleton, 'cases': ['every'],
+                           'slots': list(fields)}
+                menus = {}
+                for field, texts in zip(fields, (('a-fast', 'b-slow'), ('b-fast', 'a-slow'))):
+                    menus[field] = {'guards': [], 'rules': [],
+                                    'leaves': [{'text': label, 'expression': piece(field, slow)}
+                                               for slow, label in enumerate(texts)],
+                                    'size_bound': {'nodes': shift_search.nodes(piece(field, True)),
+                                                   'reason': 'Exact AST node count of both choices.'}}
+                bound = shift_search.nodes(skeleton) + sum(m['size_bound']['nodes'] for m in menus.values())
+                base['semantic_bound'] = {'steps': bound, 'reason': 'Exact expanded node count in the review.'}
+                self.write(base_path.name, base)
+                request.update(base={'path': base_path.name, 'sha256': sha(base_path)}, decoder=decoder,
+                               grammar={'slots': menus},
+                               budget_work={'value': len(fields) * request['budget_work']['value'],
+                                            'reason': 'The counter allowance per slot.'},
+                               card_allowance={'value': 2, 'reason': 'Two diagonal probes.'},
+                               replay_allowance={'value': 4, 'reason': 'Four whole decoders.'})
+                request['replay_budget_work'] = request['budget_work']
+                path = self.write('slot-request.json', request)
+                for a, b in product((False, True), repeat=2):
+                    whole = deepcopy(skeleton)
+                    for field, slow in zip(fields, (a, b)):
+                        whole[3][1][field] = piece(field, slow)
+                    member = self.write('slot-member.json', {**base, 'decoder': {
+                        'interface': decoder['interface'], 'program': expression(whole)}})
+                    dest = self.root / f'whole-{unrolled}-{a}-{b}'
+                    fault = not unrolled and a and b
+                    result = self.packet(self.cli('shift_family.py', 'check', member, *self.family_args(request),
+                                                  '--out', dest), 'Refuted' if fault else 'Found', int(fault), dest)
+                    if fault:
+                        self.assertIn('semantic-bound-exceeded', json.dumps(result['refutations']))
+                out = self.root / f'slots-{unrolled}'
+                if unrolled:
+                    result = self.packet(self.cli('shift_family.py', 'search', path, '--out', out), 'Found', 0, out)
+                    self.assertEqual(result['evaluation']['smallest']['count'], 4)
+                else:
+                    for options in (('--plan',), ('--out', out)):
+                        self.refused(self.cli('shift_family.py', 'search', path, *options), 'slot skeleton must be loop-free')
+                    self.assertFalse(out.exists())
+
+    def test_missing_variable_operand_refuses_both_cli_modes(self):
+        fixed = read_json(self.counter(strength='sound-for-no'))
+        joint = self.joint_request()
+        for tool, request, entry in [('shift_family.py', fixed, fixed['grammar']['leaves'][0]),
+                                     ('shift_joint.py', joint, joint['decoder']['menus']['d'][0])]:
+            for term, reason in [(['var'], 'var needs one variable name'),
+                                 (['var', 'missing'], 'not bound at its holes')]:
+                entry['expression'] = term
+                path = self.write('incomplete.json', request)
+                out = self.root / 'incomplete'
+                for args in [('--plan',), ('--out', out)]:
+                    with self.subTest(tool=tool, term=term, args=args):
+                        self.refused(self.cli(tool, 'search', path, *args), reason)
+                        self.assertFalse(out.exists())
+
+    def test_relocated_relative_zal_export_replays(self):
+        packet = self.root / 'export-packet'
+        packet.mkdir()
+        source = packet / 'source.zal'
+        shutil.copyfile(SHIFTS / 'review/always_accept.zal', source)
+        exported = self.cli('run.py', 'export', source, '--out', packet / 'export')
+        self.assertEqual(exported.returncode, 0, exported.stderr)
+        table = self.root / 'table.json'
+        generated = self.cli('run.py', 'table', packet / 'export', '--model-source', source, '--out', table)
+        self.assertEqual(generated.returncode, 0, generated.stderr)
+        ref = {'kind': 'zal-export', 'path': 'export', 'model_source': source.name,
+               'sha256': read_json(table)['origin']['source_sha256'],
+               'accepting_output': {'program': expression(['const', True]),
+                                    'semantic_bound': {'steps': 1, 'reason': 'One constant.'}}}
+        card = self.write('export-packet/card.json', {**read_json(SHIFTS / 'identity.json'), 'source': ref, 'target': ref})
+        budget = next(entry['budget_work'] for entry in read_json(SHIFTS / 'T4.json')['candidates'] if entry['id'] == 'known')
+        checked = self.concrete_check(card, 'initial', budget=budget)
+        evidence = packet / 'evidence.json'
+        shutil.copyfile(checked / evidence.name, evidence)
+        self.concrete_check(card, 'in-place', budget=budget, options=('--replay', evidence))
+        moved = self.root / 'relocated'
+        shutil.copytree(packet, moved)
+        replay = self.concrete_check(moved / card.name, 'moved-replay', budget=budget,
+                                     options=('--replay', moved / evidence.name))
+        self.assertEqual(evidence.read_bytes(), (replay / evidence.name).read_bytes())
+        recorded = read_json(evidence)['problem']['statement']
+        self.assertEqual((recorded['path'], recorded['model_source']), ('export', source.name))
+
+    def test_joint_replay_only_stop_exits_two(self):
+        request = self.joint_request()
+        request['replay_budget_work'] = {'value': 406, 'reason': 'Measured maximum across all eight Stay replays at J.'}
+        _, result = self.search(self.write('replay-stop.json', request), 'Unknown', 2, tool='shift_joint.py')
+        self.assertEqual(result['evaluation']['syntactic_count'], 8)
+        self.assertEqual(len(result['replays']), 8)
+        self.assertTrue(all(r['agrees_at_J'] and r['bindings']['{"C":3}']['verdict'] == 'Unknown'
+                            for r in result['replays']))
+
+    def test_all_routes_agree_with_whole_card_enumeration(self):
+        for passing in (True, False):
+            with self.subTest(passing=passing):
+                request, base = self.stay_grammar(passing_piece=passing)
+                label = 'passing' if passing else 'empty'
+                request['id'] = label
+                members, winners = [], []
+                for table, card in self.stay_whole_cards(request, base):
+                    out = self.root / card.stem
+                    checked = self.cli('shift_family.py', 'check', card, *self.family_args(request), '--out', out)
+                    self.assertIn(checked.returncode, (0, 1), checked.stderr)
+                    if checked.returncode == 0:
+                        winners.append(table)
+                    members.append({'id': card.stem, 'path': card.name, 'sha256': sha(card)})
+                self.assertEqual(winners, ['01'] if passing else [])
+                self.assertEqual(len(members), 16)
+
+                def verdict(tool, args, name, exists):
+                    out = self.root / name
+                    result = self.packet(self.cli(tool, *args, '--out', out),
+                                         'Found' if exists else 'Refuted', 0 if exists else 1, out)
+                    if not exists:
+                        self.assert_replayed_refutation(result, request, name)
+                    return result
+
+                manifest = self.write(label + '-list.json', {'schema': shift_family.CANDIDATES, 'candidates': members})
+                verdict('shift_family.py', ('check', '--candidates', manifest, *self.family_args(request)),
+                        label + '-list', bool(winners))
+                base_path = self.write(label + '-joint-base.json', base)
+                request['base'] = {'path': base_path.name, 'sha256': sha(base_path)}
+                for route in ('whole-decoder', 'branches'):
+                    request['probe_packing'] = route
+                    path = self.write(label + '-' + route + '.json', request)
+                    result = verdict('shift_joint.py', ('search', path), label + '-' + route, bool(winners))
+                    self.assertEqual(result['evaluation']['syntactic_count'], len(winners))
+                for table, card in self.stay_tables(base):
+                    base_path = self.write(label + '-fixed-base.json', card)
+                    skeleton = deepcopy(request['decoder']['skeleton'])
+                    skeleton[3][2:] = [['hole', 'zero'], ['hole', 'more']]
+                    fixed = {key: request[key] for key in ('values', 'budget_work', 'replay_budget_work',
+                                                            'machine_row_allowance', 'replay_allowance')}
+                    fixed.update(schema='zal/shift-search-request/2', id=label + '-fixed',
+                                 base={'path': base_path.name, 'sha256': sha(base_path)},
+                                 decoder={'interface': request['decoder']['interface'], 'skeleton': skeleton,
+                                          'cases': ['zero', 'more']},
+                                 grammar={'guards': [], 'rules': [], 'leaves': request['decoder']['menus']['a'],
+                                          'size_bound': {'nodes': 1, 'reason': 'Each leaf has one node.'}},
+                                 card_allowance={'value': 2, 'reason': 'Two pieces per case.'})
+                    path = self.write(label + '-fixed.json', fixed)
+                    result = verdict('shift_family.py', ('search', path), label + '-fixed-' + table, table in winners)
+                    self.assertEqual(result['evaluation']['syntactic_count'], winners.count(table))
+
+    def test_joint_and_candidate_list_require_independent_replay(self):
+        request, base = self.stay_grammar(passing_piece=False)
+        path = next(path for _, path in self.stay_whole_cards(request, base))
+        manifest = self.write('one.json', {'schema': shift_family.CANDIDATES, 'candidates': [
+            {'id': 'wrong', 'path': path.name, 'sha256': sha(path)}]})
+        base_path = self.write('replay-base.json', base)
+        request['base'] = {'path': base_path.name, 'sha256': sha(base_path)}
+        with patch.object(shift_check, 'replay_path', side_effect=ValueError('receipt differs')):
+            for route in ('whole-decoder', 'branches'):
+                with self.subTest(route=route):
+                    request['probe_packing'] = route
+                    path = self.write(route + '.json', request)
+                    result = shift_joint.search_path(path, out=self.root / route)
+                    self.assertEqual(result['status'], 'Unknown')
+                    self.assertIn('refutation-replay-disagrees', result['blocked'])
+                    self.assertIsNone(result['evaluation'])
+            result = shift_family.candidates(
+                manifest, development=self.root / request['values']['development'],
+                held_out=self.root / request['values']['held_out'], budget_work=request['budget_work']['value'],
+                machine_row_allowance=request['machine_row_allowance']['value'],
+                out=self.root / 'candidate-stop', witness_mode='first-k', witnesses=1)
+            self.assertEqual(result['status'], 'Unknown')
+            self.assertEqual(result['blocked'], ['refutation-replay-disagrees'])
+            self.assertIsNone(result['refutation'])
 
     def test_joint_report_keeps_every_distinct_native_diagnostic(self):
         def wrong_card(path, **options):
