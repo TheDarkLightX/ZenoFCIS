@@ -102,8 +102,25 @@ current revision. Native expression keywords such as `plus` are reserved
 in definition names and refused during admission. The attempt ID `base`
 is reserved for the issuer's base run. A refusal of that ID leaves the
 revision and proposal allowance available for a fresh attempt. The learn
-adapter rejects the native-reserved input names `min`, `max`, and `abs`
-at plan time.
+adapter checks input names at plan time. The native learner reserves
+`min`, `max`, and `abs`. Its vocabulary constructor also reserves
+expression keywords, including `plus` and `if`, and output names such as
+`out0`. The names `out00` and `outlet` are valid.
+
+With development tasks, the planner passes the base declaration to the
+pinned native learner. Before submitting definitions for original-test
+evaluation, the adapter also sends the exact printed bodies through the
+same reader. Both probes run with zero work and zero cells. The expected
+reply is the first enumeration debit reaching the zero-work budget after
+declaration parsing. A parser refusal returns `outside-profile`, spends
+the submitted attempt and leaves development open for the next revision.
+
+The native parser caps simultaneous recursive descents at 192 to bound
+stack use before it has a tree whose depth it can inspect. Its entry to an
+atom uses three descents. Each printed `(!child)` adds four on the path to
+the atom. On the identity fixture, 47 negations use 191 descents and pass.
+48 need 195 and receive a named refusal. The probe inherits the cap from
+the pinned parser. [Native expression parser](../../crates/zeno-fcis-loop-doors/src/expr.rs)
 
 Full feedback includes the checked development labels and their verdicts.
 Verdict feedback returns ordered task statuses. Blind feedback supplies an
@@ -112,8 +129,16 @@ empty feedback list. In the masked modes the submission response reports
 packet. Admission errors still report refusal details. Keep the session
 directory and native evidence with the issuer.
 
-The issuer's `render` command resolves an admitted language by digest. Its
-seven readings parse back in the same theory. The observation table lists each
+The issuer's `render` command takes the returned `language_key`. If typed
+admission itself refused a submission, use the digest of its submitted
+bytes. The response gives `typed_admission`, `adapter_outcomes` in attempt
+order, and `reading_status`. Each completed adapter evaluation lists its
+task verdicts with the available counterexample, scope and witness digests.
+A refusal carries the adapter's reason. For a typed refusal, the outcome
+list is empty and the reading is `not-run`. This issuer view also works in
+masked sessions. The packet remains the proposer's interface.
+
+The seven readings of an admitted definition parse back in the same theory. The observation table lists each
 argument tuple with its result or arithmetic fault. The carrier starts with
 the typed product of issued port values. For a qualified scalar witness it also
 includes the argument tuples observed at each call site across the original
@@ -123,12 +148,25 @@ candidate digests and marks tuples outside the port product. For example,
 The issuer can inspect `observations` and `carrier.qualified_calls` together.
 An argument that fails before the definition can run is recorded by its
 input ordinal.
-Joint rendering covers the port-derived carrier. Read the separate joint
-replay evidence for the bindings and verdicts of complete cards.
+Joint rendering covers the issued port product. Planning checks that the
+declared ports cover the projected source and target variable ranges at all
+search and replay bindings. A local contributes the range of its bound
+initializer. The joint outcome supplies the card replay scope.
 
-Arithmetic intermediates retain signed-i128 guards. At the top of the
-range, `(x + 1) - 1` can fail on the first addition. The observation table
-records that fault. A reading is `finite-checked` over the tuples it lists.
+For completed evaluations, the render exit follows the definition reading.
+A refuted scalar original can accompany a checked reading, and a replayed
+original can accompany an open reading. If the latest attempt ended with
+an adapter refusal before it returned task rows, render returns that
+refusal and exit while still showing the independent reading. For example,
+a two-card allowance that fits the base but refuses a four-card proposal
+returns `outside-profile / 2` together with `reading_status: finite-checked`.
+
+The reading keeps each signed-i128 inequality whose intermediate interval
+can cross that bound on the listed arguments. At the top of the range,
+`(x + 1) - 1` can fail on the first addition. Each rung checks the
+defined and undefined interpretations with two possible outputs per row.
+On an arithmetic fault, either supplied output must be accepted when the
+call is undefined. A reading is `finite-checked` over the tuples it lists.
 An unavailable or oversized carrier leaves the reading `open`.
 [ZAL ladder](ladder/README.md)
 
@@ -151,11 +189,18 @@ An unavailable or oversized carrier leaves the reading `open`.
   plan with the issued card allowance and read the whole-card replay bindings
   in the result. The menu and scoped absence enumerators can stop before
   materializing a shell when the whole shell exceeds their allocation.
-  [Joint shift search](SHIFT_JOINT_SEARCH.md)
+  A distinct word can be necessary. In the fixture whose decoder returns
+  `1 − menu(p)`, flat checking refutes all four encoder tables with the bare
+  port at both search bindings. All four pass with the proposed
+  `flip(p) = 1 − p`, and all four whole cards replay at the third binding.
+  Run `test_language_revise.Production.test_flip_is_required_in_joint_menu`
+  from the fixtures directory. [Joint shift search](SHIFT_JOINT_SEARCH.md)
 
 ## Experimental completion and credit
 
-For the issued two-slot Boolean profile, enable symbolic completion with
+For the issued two-slot Boolean profile, flagged symbolic search generates a
+language and submits it for the same development checks as an external
+proposal. Run
 `search --experimental --session session --revision REVISION --proposer symbolic`.
 The separate trial runner also requires `--experimental` to execute
 development or an end-to-end comparison. It uses the issue's proposal
@@ -221,8 +266,10 @@ share the feedback projection and accumulator. The experimental verdict
 selector has no verdict-adaptive revision rule. The first comparison and
 the first feedback control establish no feedback advantage. The random arm
 skips bank preparation. A repeated greedy selection can spend preparation
-work before declining to submit, and the ledger omits that work. An
-end-to-end break-even claim requires that accounting.
+work before declining to submit. One measured repeat omitted 285 roots
+and 467 observations. Changing the first verdict in that control left the
+next library unchanged. End-to-end cost and a benefit from verdict feedback
+remain unmeasured.
 
 The trial freeze binds the local Python import closure, known source and
 data loaded by path, and the native executable digest. This is a
@@ -233,11 +280,9 @@ The pinned-reader trace shows its own openings. It does not account for
 other file access, process timing, Python runtime files, or native build
 dependencies beyond the registered sources and executable pin.
 
-The finite review preserves checked arithmetic faults with conservative
-guards. Precise, Intuitive, and Plain may render the same guarded statement
-even on small domains with safe intermediates. Interval simplification
-remains outside this implementation. The historical 46-task replication
-is also unavailable because the archive lacks the executable originals and
+On the two-row `triple` fixture, interval checking discharges every
+arithmetic guard. The Precise and Plain readings each use 103 characters.
+The historical 46-task replication is still unavailable because the archive lacks the executable originals and
 native receipts, including R2/0. The synthetic R2/0 fixture checks the
 constant-wiring mechanism. Two end-to-end checks catch an award of credit
 to bare whole-answer or issued-literal wiring. Fresh comparison replay
