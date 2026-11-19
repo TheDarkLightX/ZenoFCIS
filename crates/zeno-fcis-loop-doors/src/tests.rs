@@ -416,31 +416,33 @@ fn malformed_and_unsupported_text_is_refused() {
 
 #[test]
 fn deep_nesting_is_refused_before_the_parser_descends() {
-    // On a default-sized thread stack (2 MiB): without a bound before
-    // descent, these overflow it, debug frames included.
-    let worker = std::thread::Builder::new()
-        .stack_size(2 * 1024 * 1024)
-        .spawn(|| {
-            let forms = [
-                "(".repeat(2000) + "x" + &")".repeat(2000),
-                "!".repeat(4000) + "x",
-                "-".repeat(4000) + "x",
-                ["x"; 1000].join(" -> "),
-                "x ? ".repeat(1000) + "1" + &" : 0".repeat(1000),
-                ["1"; 600].join(" + "),
-            ];
-            forms
-                .iter()
-                .map(|text| parse(text, 0, Allow::ALL).map_err(|refusal| refusal.0))
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_else(|error| panic!("spawn: {error}"));
-    let results = worker
-        .join()
-        .unwrap_or_else(|_| panic!("the parser overflowed its stack"));
-    for result in results {
-        let reason = result.err().unwrap_or_default();
-        assert!(reason.starts_with("expression-too-deep"), "{reason}");
+    // Measure headroom against the original 2 MiB debug-thread fixture.
+    const REFERENCE_STACK: usize = 2 * 1024 * 1024;
+    for stack_bytes in [REFERENCE_STACK, REFERENCE_STACK / 2] {
+        let worker = std::thread::Builder::new()
+            .stack_size(stack_bytes)
+            .spawn(|| {
+                let forms = [
+                    "(".repeat(2000) + "x" + &")".repeat(2000),
+                    "!".repeat(4000) + "x",
+                    "-".repeat(4000) + "x",
+                    ["x"; 1000].join(" -> "),
+                    "x ? ".repeat(1000) + "1" + &" : 0".repeat(1000),
+                    ["1"; 600].join(" + "),
+                ];
+                for text in forms {
+                    let reason = parse(&text, 0, Allow::ALL).unwrap_err().0;
+                    assert!(reason.starts_with("expression-too-deep"), "{reason}");
+                }
+                // The PLG printer wraps every negation in parentheses: three
+                // descents for the atom and four more per negation.
+                for (count, accepted) in [(47, true), (48, false)] {
+                    let text = "(!".repeat(count) + "x" + &")".repeat(count);
+                    assert_eq!(parse(&text, 0, Allow::ALL).is_ok(), accepted, "{count}");
+                }
+            })
+            .unwrap_or_else(|error| panic!("spawn: {error}"));
+        worker.join().expect("depth guard on the measured stack");
     }
     // a shallow nested expression still parses
     assert!(parse("((x)) == 0 && !(!y)", 0, Allow::ALL).is_ok());
