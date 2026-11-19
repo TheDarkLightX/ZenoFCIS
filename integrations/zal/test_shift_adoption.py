@@ -404,6 +404,7 @@ Rule keep: when the state is s and the event is stay, if true, move to s.
                                        '--out', self.root / card.stem)
                     self.assertIn(checked.returncode, (0, 1), checked.stderr)
                     if checked.returncode == 0:
+                        self.assertNotIn(table, winners, 'multiple passing decoders for this table')
                         winners[table] = card
                     members.append({'id': card.stem, 'path': card.name, 'sha256': sha(card)})
                 self.assertEqual(list(winners), ['01'] if passing else [])
@@ -672,13 +673,10 @@ Rule keep: when the state is s and the event is stay, if true, move to s.
             return real(card, receipt, **kwargs)
 
         with patch.object(shift_check, 'replay_path', side_effect=displaced):
-            result = shift_family.candidates(manifest, **options, out=out)
-        self.assertEqual(result['status'], 'Unknown')
-        self.assertEqual(result['blocked'], ['refutation-replay-disagrees'])
-        self.assertIsNone(result['refutation'])
+            with self.assertRaisesRegex(ValueError, 'replay mismatch'):
+                shift_family.candidates(manifest, **options, out=out)
         self.assertEqual(len(calls), 2)
-        self.assertIsNotNone(result['candidates'][0].get('refutation'))
-        self.assertIsNone(result['candidates'][1].get('refutation'))
+        self.assertFalse((out / 'result.json').exists())
 
     def test_negative_confirmations_obey_replay_allowance(self):
         request, base = self.complementary_stay(passing=False)
@@ -696,6 +694,84 @@ Rule keep: when the state is s and the event is stay, if true, move to s.
                 self.assertLessEqual(counts['confirmation_work'], 1)
                 self.assertEqual(result['budget']['confirmation']['budget_work_per_instance'], 1)
                 self.assertTrue(result['budget']['confirmation']['reason'])
+
+    def test_direct_family_refuses_displaced_concrete_delivery(self):
+        manifest, _, options = self.wrong_value_list()
+        member = Path(read_json(manifest)['candidates'][0]['path'])
+        control = shift_family.check_path(member, out=self.root / 'control', **options)
+        self.assertEqual(control['refuted_values'], [{'C': 5}])
+        passing = read_json(self.root / 'control/development/0/result.json')
+        native = shift_check.check_path
+        for part in ('packet', 'receipt', 'both'):
+            out = self.root / part
+            def deliver(card, **kwargs):
+                result = native(card, **kwargs)
+                if result['status'] == 'Refuted':
+                    if part == 'both':
+                        return passing
+                    field = 'candidate_sha256' if part == 'packet' else 'evidence_card'
+                    result[field] = passing[field]
+                return result
+            with self.subTest(part=part), patch.object(shift_check, 'check_path', side_effect=deliver):
+                with self.assertRaisesRegex(ValueError, 'concrete card'):
+                    shift_family.check_path(member, out=out, **options)
+                self.assertFalse((out / 'result.json').exists())
+
+    def test_direct_family_cannot_override_value_sources(self):
+        manifest, values, options = self.wrong_value_list()
+        member = Path(read_json(manifest)['candidates'][0]['path'])
+        _, source = shift_family.cards.admit(read_json(member), member.parent)
+        held = options['held_out']
+        self.write(held.name, {**values, 'values': [{'C': 6}]})
+        alternate = tuple(shift_family.value_set(options[role], source) for role in shift_family.VALUE_ROLES)
+        self.write(held.name, {**values, 'values': [{'C': 5}]})
+        with self.assertRaises((TypeError, ValueError)):
+            shift_family.check_path(member, **options, out=self.root / 'override', _values=alternate)
+        self.assertFalse((self.root / 'override/result.json').exists())
+
+    def test_list_owns_a_delivered_member_before_checking_the_next(self):
+        manifest, _, options = self.wrong_value_list()
+        real = shift_family.checked_family
+        delivered = []
+        def intercept(check, card, expected, **options):
+            def delivery(path, **kwargs):
+                packet = shift_family.check_path(path, **kwargs)
+                if delivered:
+                    delivered[0]['status'] = 'Found'
+                delivered.append(packet)
+                return packet
+            return real(delivery, card, expected, **options)
+        with patch.object(shift_family, 'checked_family', side_effect=intercept):
+            packet = shift_family.candidates(manifest, **options, out=self.root / 'owned')
+        self.assertEqual(packet['status'], 'Refuted')
+        self.assertEqual([row['result']['status'] for row in packet['candidates']], ['Refuted', 'Refuted'])
+
+    def test_staged_values_are_bound_at_search_publication(self):
+        request, base = self.complementary_stay()
+        for route, engine, _, path in self.stay_routes(request, base):
+            out = self.root / (route + '-edited')
+            def edit_after_judging(card, **kwargs):
+                result = shift_family.check_path(card, **kwargs)
+                if card.parent.name == 'replay-cards':
+                    stage = out / 'values/development.json'
+                    stage.write_bytes(stage.read_bytes() + b' ')
+                return result
+            with self.subTest(route=route):
+                with self.assertRaisesRegex(ValueError, 'value set changed'):
+                    engine.search_path(path, out=out, _judge=edit_after_judging)
+                self.assertFalse((out / 'result.json').exists())
+
+    def test_malformed_base_endpoint_predicates_refuse_in_both_modes(self):
+        for side in ('source', 'target'):
+            request, base = self.stay_grammar()
+            base[side]['accepting_output']['program']['expression'] = ['const']
+            for route, _, tool, path in self.stay_routes(request, base):
+                out = self.root / (side + '-' + route)
+                for command in dict.fromkeys((tool, 'shift_family.py')):
+                    for args in (('--plan',), ('--out', out)):
+                        with self.subTest(side=side, route=route, command=command, args=args):
+                            self.refused(self.cli(command, 'search', path, *args), 'const arity')
+                            self.assertFalse(out.exists())
 
     def test_parameter_bound_source_dispatch_retains_probe_savings(self):
         request, base = self.complementary_stay(parameter=True)
@@ -750,8 +826,10 @@ Rule keep: when the state is s and the event is stay, if true, move to s.
             return shift_family.RefutationReplays(bindings, options['budget_work'], 'Fixture allowance.',
                                                  options['machine_row_allowance'])
         self.assertIsNotNone(confirmation(listed).replay(member, sha(member), second, receipt))
-        self.assertIsNone(confirmation(listed).replay(member, sha(member), first, receipt))
-        self.assertIsNone(confirmation({'{"C":1}'}).replay(member, sha(member), second, receipt))
+        with self.assertRaisesRegex(ValueError, 'instantiated card'):
+            confirmation(listed).replay(member, sha(member), first, receipt)
+        with self.assertRaisesRegex(ValueError, 'unlisted binding'):
+            confirmation({'{"C":1}'}).replay(member, sha(member), second, receipt)
 
         recorded = read_json(receipt)['evidence']['coverage']
         self.assertLess(recorded['work'], recorded['budget_work'])
