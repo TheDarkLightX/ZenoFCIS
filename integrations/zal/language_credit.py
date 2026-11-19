@@ -3,13 +3,19 @@ from itertools import product
 
 import finite_program
 from problem_language import (KINDS, MAX_EXPANDED_DEPTH, MAX_EXPANDED_NODES,
-                              Stopped, children, expand, observe, require)
+                              Stopped, call_sites, children, expand, observe, require)
 
 POLICY = "contextual-single-call/1"
 
 
 def stripped(language):
     return {**language, "definitions": []}
+
+
+def credit_receipt(status, reason, work=0, **evidence):
+    return {"policy": POLICY, "status": status, "reason": reason, "work": work,
+            "used_calls": [], "forbidden_wirings": {}, "collision_pairs": [],
+            "intervention_rows": [], **evidence}
 
 
 def audit(language, root, kinds, rows, target, work, limits=None, *, issued_literals):
@@ -19,22 +25,16 @@ def audit(language, root, kinds, rows, target, work, limits=None, *, issued_lite
         # Regression calls without an issue use the native common profile.
         MAX_EXPANDED_NODES, MAX_EXPANDED_DEPTH,
     )
-    forbidden, pairs, interventions, sites = {}, [], [], []
-    receipt = {"policy": POLICY, "used_calls": sites, "forbidden_wirings": forbidden,
-               "collision_pairs": pairs, "intervention_rows": interventions}
+    forbidden, pairs, interventions = {}, [], []
+    sites = list(call_sites(root))
 
     def finish(status, reason):
-        return {**receipt, "status": status, "reason": reason, "work": meter.used}
+        return credit_receipt(status, reason, meter.used, used_calls=sites, forbidden_wirings=forbidden,
+                              collision_pairs=pairs, intervention_rows=interventions)
 
     def vector(expression):
         lowered = expand(expression, language, *caps)
         return [observe(lowered, row, meter=meter) for row in rows]
-
-    def visit(node, path=()):
-        if node[0] == "call":
-            sites.append({"path": list(path), "word": node[1], "actuals": node[2:]})
-        for i, child in enumerate(children(node)):
-            visit(child, (*path, i))
 
     def intervene(node, word):
         if node[:2] == ["call", word]:
@@ -42,7 +42,6 @@ def audit(language, root, kinds, rows, target, work, limits=None, *, issued_lite
         tag = node[:2] if node[0] == "call" else node[:1]
         return [*tag, *(intervene(c, word) for c in children(node))] if children(node) else node
 
-    visit(root)
     if len(rows) != len(target) or not rows or any(t[0] != "value" for t in target):
         return finish("credit-unknown", "incomplete-protected-target")
     leaves = {k: [["port", i] for i, kind in enumerate(kinds) if kind == k] for k in KINDS}

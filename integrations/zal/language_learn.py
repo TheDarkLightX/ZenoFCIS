@@ -1,7 +1,7 @@
 """Lower indexed definitions and replay native learn against the immutable original."""
 import subprocess
 
-from language_credit import audit, margin, stripped
+from language_credit import audit, credit_receipt, margin, stripped
 from language_io import atomic_bytes, decode, publish
 from language_selection import digest
 from problem_language import (Refusal, Stopped, children, expand, integer, observe,
@@ -264,9 +264,20 @@ def learns(task, language, task_dir, executable, limits, *, credit_literals=None
                       expanded=expected, expanded_nodes=term_size(expected),
                       candidate_sha256=detail["candidate"]["sha256"])
         if credit_literals is not None and language["definitions"]:
-            audit_labels = {i: native.label(original, key, row, output["kind"])
-                            for i, row in enumerate(rows) if i not in confirmed}
-            result["cost"]["audit_labels"] = len(audit_labels)
+            audit_labels = {}
+            result["cost"]["audit_labels"] = 0
+            for i, row in enumerate(rows):
+                if i in confirmed:
+                    continue
+                try:
+                    audit_labels[i] = native.label(original, key, row, output["kind"])
+                except Stopped as error:
+                    result["cost"]["audit_labels_attempted"] = result["cost"]["audit_labels"] + 1
+                    result["credit"] = credit_receipt("credit-unknown", str(error), label_stop={
+                        "ordinal": i, "native": f"native/{len(native.commands)-1}.stdout",
+                    })
+                    return result
+                result["cost"]["audit_labels"] += 1
             target = [("value", (confirmed | audit_labels)[i]) for i in range(len(rows))]
             require([observe(expected, row, output) for row in rows] == target,
                     "native and expanded finite observations disagree", "trusted-disagreement")

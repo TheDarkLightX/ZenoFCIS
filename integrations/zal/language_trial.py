@@ -30,8 +30,8 @@ BOOL = {"kind": "Bool"}
 PORTS = [{"name": f"v{i}", "domain": BOOL} for i in range(len(ROWS[0]))]
 TEMPLATES = {"gated_union": ("and", "or"), "union_of_gate": ("or", "and")}
 EXPOSURE = "Public circuit benchmark used for development only. Prior exposure cannot be ruled out."
-# The second submission is the minimum possible revision of a fitted library.
-SUBMISSIONS = 2
+# The first registration issues an initial attempt and one revision per arm.
+REGISTERED_ATTEMPTS = 2
 # Contained native stateless whole-run deadline from checker_process.rs.
 NATIVE_DEADLINE = 25
 # At most two definitions * every ordered pair of leaves for every row,
@@ -188,7 +188,7 @@ def freeze(directory, executable=None):
         "expanded_depth": (MAX_EXPANDED_DEPTH, "Native expression parser depth ceiling."),
         "rows": (len(ROWS), "All Boolean assignments of the declared input ABI."),
         "roots": (roots, "Typed syntax count through the seven-node development bank cut."),
-        "attempts": (SUBMISSIONS, "Initial language and one revision at equal arm allocation."),
+        "attempts": (REGISTERED_ATTEMPTS, "Initial language and one revision at equal arm allocation."),
         "native_work": (NATIVE_MAX_WORK, "Inherited aggregate learn work allowance per arm/task."),
         "native_cells": (NATIVE_MAX_CELLS, "Inherited aggregate learn cells allowance per arm/task."),
         "audit_steps": (AUDIT, "All ordered direct wirings, collisions and interventions at the fixed shapes."),
@@ -202,7 +202,7 @@ def freeze(directory, executable=None):
     development_controls = 5  # Generated, random, greedy, blind and verdict-only.
     preparation_allocations = {
         "base_development_tasks": len(dev),
-        "development_candidate_tasks": len(dev) * SUBMISSIONS * development_controls,
+        "development_candidate_tasks": len(dev) * REGISTERED_ATTEMPTS * development_controls,
         "bank_roots_per_proposal": roots,
         "confirmation_tasks": raw_tasks * comparison_arms,
         "fresh_replay_tasks": raw_tasks * comparison_arms,
@@ -351,6 +351,7 @@ def select_arms(context, state, directory):
     pool, pairs = boolean_pairs()
     random = random_order(pairs, context["arms"]["seed"])
     require(bool(random), "empty matching pool")
+    submissions = min(context["limits"]["attempts"], len(pairs))
     controls = {r["task"]: r for r in state["base"]}
     require(any(r["status"] == "found" for r in controls.values()),
             "public development calibration has no qualified baseline", "stopped")
@@ -359,7 +360,7 @@ def select_arms(context, state, directory):
     for arm in ("generated", "random", "greedy", "blind", "verdict"):
         mode = arm if arm in ("blind", "verdict") else "full"
         records, attempted, outcome = task_feedback(state["base"]), [], []
-        for n in range(SUBMISSIONS):
+        for n in range(submissions):
             start_cpu, start_wall = process_time(), monotonic()
             feedback = project_feedback(mode, records)
             bank, prep = ([], {})

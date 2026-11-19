@@ -29,14 +29,16 @@ MAX_EXPANDED_NODES = 256
 MAX_EXPANDED_DEPTH = 128
 NAME = re.compile(r"[a-z][a-z0-9_]*\Z")
 DECIMAL = re.compile(r"(?:0|-?[1-9][0-9]*)\Z")
+# Native learn::Spec::validate reserves these input names.
+NATIVE_INPUT_RESERVED = frozenset({"min", "max", "abs"})
 # Native expr::RESERVED and learn::primitive_name. A parity regression checks both lists.
 NATIVE_RESERVED = {
     "true", "false", "keep", "not", "and", "or", "is", "if", "then", "otherwise", "implies",
     "plus", "minus", "times", "less", "greater", "than", "at", "most", "least", "some",
     "constant", "expression", "one", "of", "from", "to", "parameter", "before", "after", "the",
-    "original", "output", "where", "min", "max", "abs", "div_floor", "div_ceil",
+    "original", "output", "where", "div_floor", "div_ceil",
     "mul_div_floor", "mul_div_ceil", "products_ge",
-}
+} | NATIVE_INPUT_RESERVED
 RESERVED = set(SIGNATURES) | NATIVE_RESERVED | {"else", "param"}
 
 
@@ -169,6 +171,13 @@ def children(node):
     if node[0] in ("port", "arg", "Int", "neutral"):
         return []
     return node[2:] if node[0] == "call" else node[1:]
+
+
+def call_sites(node, path=()):
+    if node[0] == "call":
+        yield {"path": list(path), "word": node[1], "actuals": children(node)}
+    for i, child in enumerate(children(node)):
+        yield from call_sites(child, (*path, i))
 
 
 def substitute(body, actuals):
@@ -386,12 +395,13 @@ def definition_review(definition, carriers):
     statement = f"forall t in T: {graph}"
     context = {"id": "generated-word", "theory": THEORY, "kind": "law",
                "authority": {"status": "OPEN", "source": "generated definition"},
-               "scope": "Issued finite call rows.", "domains": {"T": {"member": "call", "plural": "calls",
+               "scope": "Finite argument tuples listed in observations.", "domains": {"T": {"member": "call", "plural": "calls",
                                                                       "noun": "calls"}},
                "symbols": symbols, "definitions": [], "formula": statement, "fixtures": []}
-    read, fixtures = {}, []
+    read, fixtures, observations = {}, [], []
     for row in carriers:
         tag, value = observe(definition["body"], row)
+        observations.append({"arguments": list(row), "status": tag, "value": value})
         ok = tag == "value"
         result = value if ok else (0 if definition["result"] == "Int" else False)
         values = {"D": ok, "out": result, **{f"arg{i}": v for i, v in enumerate(row)}}
@@ -412,4 +422,5 @@ def definition_review(definition, carriers):
         return {"status": "open", "reason": str(error), "statement": statement, "round_trips": read,
                 "definition": definition}
     return {"status": "finite-checked", "statement": statement, "context": context, "guards": guards,
-            "rows": len(carriers), "round_trips": read, "definition": definition}
+            "rows": len(carriers), "observations": observations,
+            "round_trips": read, "definition": definition}

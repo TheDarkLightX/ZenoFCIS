@@ -732,8 +732,9 @@ class Production(unittest.TestCase):
         self.assertEqual(row["attempts"][-1]["status"], "qualified")
         self.assertEqual(row["credit"]["status"], "credit-unknown")
         self.assertIn("deadline", row["credit"]["reason"])
-        self.assertEqual(row["cost"]["audit_labels"], 1)
-        self.assertEqual(row["cost"]["audit_labels_attempted"], 2)
+        # Ordinal (1,0) is the sole label not already collected by the learner.
+        self.assertEqual(row["cost"]["audit_labels"], 0)
+        self.assertEqual(row["cost"]["audit_labels_attempted"], 1)
         ident = task["id"]
         arms = {arm: {ident: clean} for arm in ("random", "first_random", "greedy", "base")}
         arms["generated"] = {ident: row}

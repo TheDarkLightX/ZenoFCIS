@@ -1,7 +1,10 @@
 """Plan, revise, seal and replay a bounded ZAL problem language."""
 import argparse
+from collections import defaultdict
 from contextlib import contextmanager
 import fcntl
+from itertools import product
+import math
 from pathlib import Path
 import sys
 
@@ -11,13 +14,14 @@ from language_joint import joint, read_task
 from language_learn import NATIVE_MAX_CELLS, NATIVE_MAX_ROWS, NATIVE_MAX_WORK, checked_learn
 from language_selection import (BOOLEAN_BANK_NODES, BOOLEAN_BODY_NODES, BOOLEAN_SLOTS,
                                 boolean_pairs, canonical, choose, development_bank, digest)
-from problem_language import (KINDS, MAX_ARITY, MAX_EXPANDED_DEPTH, MAX_EXPANDED_NODES,
-    MAX_SURFACE, PROFILE, SIGNATURES, THEORY, Refusal, Stopped, admit, chart,
-    definition_review, domain_values, fields, identifier, integer, require, rows_for)
+from problem_language import (MAX_ARITY, MAX_EXPANDED_DEPTH, MAX_EXPANDED_NODES, MAX_SURFACE,
+    NATIVE_INPUT_RESERVED, PROFILE, SIGNATURES, THEORY, Refusal, Stopped, admit, call_sites, chart,
+    definition_review, domain_values, expand, fields, identifier, integer, observe, require, rows_for)
 
 ISSUE = "zal/language-issue/1"
 CAPS = ("surface_nodes", "body_nodes", "definitions", "expanded_nodes", "expanded_depth",
         "rows", "roots", "attempts", "native_work", "native_cells", "audit_steps", "deadline")
+BASE_RUN_ID = "base"
 
 
 def key(value):
@@ -104,6 +108,11 @@ def load_issue(path):
     require(profile["schema"] == PROFILE and profile["theory"] == THEORY, "unsupported scalar theory",
             "outside-profile")
     kinds = port_list(profile["ports"])
+    if issue["adapter"] == "learn":
+        for port in profile["ports"]:
+            name = port["name"]
+            require(name not in NATIVE_INPUT_RESERVED, f"native learn input name is reserved: {name}",
+                    "outside-profile")
     ops = profile["operators"]
     require(type(ops) is list and ops == [op for op in SIGNATURES if op in ops], "profile operator registry")
     literals = profile["literals"]
@@ -267,7 +276,7 @@ def open_session(context, session, planned):
     (session / "blobs").mkdir()
     (session / "runs").mkdir()
     publish(session / "opening.json", {"plan": planned, "phase": "base-running"})
-    base = results(context, context["base"], context["tasks"], session / "runs" / "base")
+    base = results(context, context["base"], context["tasks"], session / "runs" / BASE_RUN_ID)
     state = {"schema": "zal/language-session/1", "phase": "development", "revision": 0,
              "session": key([planned, str(session.absolute())]), "issue": str(context["path"]),
              "plan": planned, "remaining": context["limits"]["attempts"], "feedback": task_feedback(base),
@@ -279,6 +288,7 @@ def open_session(context, session, planned):
 
 def submit(session, state, context, revision, attempt, raw, proposer="external"):
     require(identifier(attempt), "invalid attempt ID")
+    require(attempt != BASE_RUN_ID, f"reserved attempt ID: {attempt}", "policy-refused")
     payload = digest(raw)
     for event in state["events"]:
         if event.get("id") == attempt:
@@ -326,6 +336,7 @@ def submit(session, state, context, revision, attempt, raw, proposer="external")
         else:
             result["status"] = "recorded"
         publish(session / "runs" / attempt / "results.json", answers)
+        event["results_key"] = key(answers)
     except Refusal as error:
         result = {"status": error.status, "reason": str(error)}
         if error.status == "trusted-disagreement":
@@ -340,33 +351,87 @@ def submit(session, state, context, revision, attempt, raw, proposer="external")
     return result
 
 
-def render(context, session, language_key, rung):
+def qualified_calls(context, session, events, language):
+    calls = defaultdict(list)
+    if context["issue"]["adapter"] != "learn" or not language["definitions"]:
+        return calls
+    limits = context["limits"]
+    tasks = {task["id"]: task for task in context["tasks"]}
+    for event in events:
+        if not any(row["status"] == "found" for row in event.get("frontier", [])):
+            continue
+        if "results_key" in event:
+            path = session / "runs" / event["id"] / "results.json"
+            require(path.is_file(), "missing qualified call evidence", "open")
+            evidence = path.read_bytes()
+            require(digest(evidence) == event["results_key"], "qualified call evidence changed",
+                    "different-problem")
+            answers = decode(evidence)
+        else:
+            # Older full-feedback sessions carry the surfaces in the event itself.
+            answers = event["result"].get("tasks")
+            require(answers is not None, "session has no bound qualified call evidence", "open")
+        for answer in answers:
+            if answer["status"] != "found":
+                continue
+            inputs = rows_for(tasks[answer["task"]]["domain"], limits["rows"])
+            for site in call_sites(answer["surface"]):
+                terms = [expand(term, language, limits["expanded_nodes"], limits["expanded_depth"])
+                         for term in site["actuals"]]
+                arguments, faults = {}, []
+                for ordinal, row in enumerate(inputs):
+                    observations = [observe(term, row) for term in terms]
+                    if all(tag == "value" for tag, _ in observations):
+                        arguments[tuple(value for _, value in observations)] = None
+                    else:
+                        faults.append(ordinal)
+                calls[site["word"]].append({
+                    "attempt": event["id"], "task": answer["task"], "path": site["path"],
+                    "original_sha256": answer["original_sha256"],
+                    "candidate_sha256": answer["candidate_sha256"],
+                    "arguments": list(arguments), "argument_fault_ordinals": faults,
+                })
+    return calls
+
+
+def render(context, session, state, language_key, rung):
     require(hash_string(language_key), "invalid language digest")
     path = session / "blobs" / language_key
     require(path.is_file(), "unknown language", "unissued")
+    events = [event for event in state["events"] if event.get("language_key") == language_key]
+    require(events, "language was not admitted in this session", "policy-refused")
     value = read(path)
     require(key(value) == language_key, "language blob identity", "different-problem")
-    ports = context["profile"]["ports"]
+    uses = qualified_calls(context, session, events, value)
+    limit = context["limits"]["rows"]
+    choices = {kind: {} for definition in value["definitions"] for kind in definition["args"]}
+    for port in context["profile"]["ports"]:
+        domain = port["domain"]
+        values = choices.get(domain["kind"])
+        if values is not None and len(values) <= limit:
+            for item in domain_values(domain):
+                values[item] = None
+                if len(values) > limit:
+                    break
     definitions = []
     for definition in value["definitions"]:
-        choices = {}
-        for t in KINDS:
-            values = []
-            for port in ports:
-                if port["domain"]["kind"] == t:
-                    for item in domain_values(port["domain"]):
-                        if item not in values:
-                            values.append(item)
-                        if len(values) > context["limits"]["rows"]:
-                            raise Stopped("reading carrier allocation")
-            choices[t] = values
-        from itertools import product
-        import math
-        carriers = [choices[t] for t in definition["args"]]
-        if not all(carriers) or math.prod(map(len, carriers)) > context["limits"]["rows"]:
-            definitions.append({"definition": definition, "status": "open", "reason": "unbound reading scope"})
+        carriers = [choices[kind] for kind in definition["args"]]
+        if math.prod(map(len, carriers)) > limit:
+            definitions.append({"definition": definition, "status": "open", "reason": "reading carrier allocation"})
             continue
-        review = definition_review(definition, list(product(*carriers)))
+        port_rows = dict.fromkeys(product(*carriers))
+        rows = port_rows.copy()
+        qualified = uses[definition["id"]]
+        for call in qualified:
+            call["outside_port_carrier"] = [row for row in call["arguments"] if row not in port_rows]
+            rows.update(dict.fromkeys(call["outside_port_carrier"]))
+        if not rows or len(rows) > limit:
+            reason = "reading carrier allocation" if rows else "unbound reading scope"
+            definitions.append({"definition": definition, "status": "open", "reason": reason})
+            continue
+        review = definition_review(definition, rows)
+        review["carrier"] = {"source": "issued-port-product-plus-qualified-learn-calls",
+                             "port_rows": len(port_rows), "qualified_calls": qualified}
         review["reading"] = review["round_trips"].get(rung)
         definitions.append(review)
     return {"status": "open" if any(x["status"] != "finite-checked" for x in definitions) else "finite-checked",
@@ -444,7 +509,7 @@ def dispatch(args):
                     "pending": state["pending"]}
         if cmd == "render":
             require(state["phase"] == "development", "session is sealed", "sealed")
-            return render(context, args.session, args.language, args.rung)
+            return render(context, args.session, state, args.language, args.rung)
         if cmd in ("packet", "search", "seal"):
             require(state["phase"] == "development", "session is sealed", "sealed")
             require(args.revision == state["revision"], "fetch current packet", "stale")
