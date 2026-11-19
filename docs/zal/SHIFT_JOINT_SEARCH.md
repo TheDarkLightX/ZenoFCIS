@@ -3,10 +3,10 @@
 The supported interface is `python3 -B integrations/zal/shift_joint.py search REQUEST` with
 `--plan` or `--out NEW_DIRECTORY`. Python helpers are internal.
 `zal/shift-joint-search-request/1` searches encoder lookup tables and a decoder grammar together, for a
-[family of finite state machine shifts](SHIFT_FAMILIES.md), while the unchanged [shift judge](FINITE_SHIFTS.md)
+[family of finite state machine shifts](SHIFT_FAMILIES.md), while the [shift judge](FINITE_SHIFTS.md)
 (`shift_family.check_path`, witness mode `cases`) decides every input. It builds on the
 [per-case decoder search](SHIFT_SEARCH.md) and keeps its rules: no fold is published while any judged cell is
-unresolved, and nothing is reported Found before a whole-card replay is Found at every judged binding.
+unresolved, and nothing is reported Found before a whole-card replay is Found at every judged and replay-only binding for that design.
 
 A pass is reported as **finite checked at (A, B) in {…}** for the replayed designs and the listed bindings only.
 Nothing is claimed for other bindings, other grammars, runtime utility or optimality outside the grammar.
@@ -29,7 +29,7 @@ refuted local choice (a table entry with a decoder) as a checker-decided negativ
 | Field | Meaning |
 |---|---|
 | `base` | A pinned family card without a decoder (`{path, sha256}`). Its strength must give C1 and its required list must include nonvacuity. Its semantic bound must cover the encoder with its lookup trees and the largest decoder (`--plan` reports both). |
-| `encoder_axes` | One or two `{from, to, image}`: the source variable, the encoder field `variables.to` it replaces, and the distinct integer images. |
+| `encoder_axes` | One or two axes, the arities of the independent and conditioned joins, each `{from, to, image}`: the source variable, the encoder field `variables.to` it replaces, and the distinct integer images. |
 | `decoder` | `{interface, skeleton, menus}`: the skeleton holds `["shared", ID]`; `menus[ID]` is a list of `{text, expression}`. Every occurrence of an ID takes the same entry. |
 | `values` | `development`, `held_out`, `replay_held_out` value files. J is development plus held-out; R is the replay-only bindings. Replays cover every held-out binding. |
 | `cost_binding` | One typed binding of J, at which Pareto work is measured. Each parameter must pass the family integer binding validator. The search matches the canonical binding to J. |
@@ -44,8 +44,7 @@ refuted local choice (a table entry with a decoder) as a checker-decided negativ
 Each table has one integer entry per declared source value of `from` at the bindings of J. The base encoder's field
 `variables.to` is replaced by a lazy tree of `if x.variables.from == k then leaf_k else …` tests, ending in the
 constant `"no-table-entry"`, which no target admits. An input whose key has no entry (a value first declared at a
-replay-only binding) is therefore an encoder failure, never a silent mapping. The tree's shape never depends on the
-leaves, so every evaluation path, and its verification work, is the same on probes and on mixed tables.
+replay-only binding) is therefore an encoder failure, never a silent mapping. For a fixed key, lookup takes the same branches through the selected leaf. Search checks shared verification work at runtime (`shared-work-differs-between-probes`) and compares predicted with measured work on each selected replay.
 
 The decoder grammar G is the product of the menus, filled into the skeleton and deduplicated by emitted AST. Menu
 entries and the skeleton must be loop-free, may read `x` and `z` (or `z` alone) and the names bound at every
@@ -88,7 +87,7 @@ branch repeats its first). Only the selected branch can affect an input's result
 passes when each of its branch cells passes on the probe of that branch's own choice, and its work is their sum. A
 branch choice judged on several probes (a fixed branch is judged on every probe) must give identical records, or the
 search blocks. For the dual counter this is 16 probes per image pair instead of 256, and both routes write the same
-`whole-cells.jsonl`.
+`whole-cells.jsonl`. On three 16-design grammars at C in {1, 2}, both routes produced byte-identical whole-cell ledgers. The whole and packed routes used eight and four probe cards respectively. Winner counts were 1, 0 and 1, including the guard that reads C.
 
 ## Folds
 
@@ -123,8 +122,8 @@ inputs on every probe, and that the shared work is the same on every probe. Each
 - `budget-could-bind`: at some binding, the shared work plus, per cell, the largest work under any local choice
   exceeds `budget_work` (this conservative bound covers untested combinations).
 - `cell-work-not-measured`, `shared-work-differs-between-probes`, `native-report-check-failed`.
-- `replay-allowance-below-selected-designs`, `replay-disagrees`: a replay that is not Found, or whose measured work
-  differs from the predicted sum, at a binding of J.
+- `replay-allowance-below-selected-designs` means the selected set exceeds the caller's replay allowance.
+- `replay-disagrees` means a selected replay failed or its measured work differed from the prediction at a binding of J.
 - `refutation-replay-disagrees`: the empty fold lacks a concrete witness
   confirmed by an independent whole-card replay at a listed binding.
 
@@ -141,22 +140,23 @@ If a native report fails a consistency check, `blocked` names the count and
 native cell records), `negatives.jsonl` (`zal/shift-joint-negative/1`: one counterexample per refuted local choice,
 cell and binding, with the first witness and the native evidence file), and the judge's own `runs/` and `replays/`.
 `Refuted` requires both an empty fold and a `refutation` containing a
-binding in J, a case, a witness and its matching whole-card receipt. The fold
-accounts for the declared grammar. The receipt establishes the concrete
-counterexample for one of its probes. The parent matches every probe and
+binding in J, a case, a witness and its matching whole-card receipt. The kernel regenerates every uniform probe from the admitted grammar, replays its native case report at every judged binding and checks every cited whole-cell verdict and cost. For each decoder it checks that each possible first-axis map has an empty column (one axis requires an empty key). Missing evidence or a compatible assignment gives Unknown. The headline receipt identifies one concrete counterexample. The parent matches every probe and
 design replay to the exact emitted family and its ordered snapshot bindings
 before using the child packet. Before publication it also checks the emitted
 family files and staged values. A displaced confirmation receipt refuses the
 request. Each negative confirmation uses the replay
 ceiling in `budget.confirmation`, and `judge_calls` reports its count and work
 beside the design replays.
-`search --plan` compiles the base and decoder expressions and reports the
-counts and allowances without judging.
+`search --plan` compiles the encoder, decoder skeleton, menu expressions, supplied machine acceptance
+predicates and referenced problem-card predicates. It checks required acceptance predicates and duplicate
+obligations, then reports the counts and allowances without judging.
 
 ## First use (2026-11-18)
 
 All runs were on one CPU at nice 19. Every count below is folded from the judge's own cell verdicts; every listed
-design was replayed as a whole card.
+design was replayed as a whole card. These timings precede the verdict kernel.
+In the eight-survivor selection control, smallest-and-Pareto replayed four designs across 12 instances.
+All-survivors replayed eight across 24.
 
 | Search | Probes (instances) | Result | Replays | Seconds (probes + replays) |
 |---|---:|---|---|---:|
@@ -175,8 +175,7 @@ larger backlog to 2. The deliberately unsound split count of PR #73, recomputed 
 
 - Nothing outside the listed bindings, the declared grammar and the declared images.
 - One-step transfer on every invariant-admissible state, as the judge checks; not trace equivalence.
-- No pair negative memory: a negative here is already scoped to one table entry with one decoder, which is where
-  Crucible PR #75's pair rules would plug in.
+- `negatives.jsonl` records the native witnesses for refuted local choices in this request. Search has no cross-request negative memory.
 
 ## Prior art
 

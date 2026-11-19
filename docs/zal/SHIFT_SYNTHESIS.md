@@ -7,7 +7,7 @@ The smaller machine decides the step, and the decoder uses the original
 input and the smaller machine's answer to recover the original decision. You
 choose the meaning to preserve, the target, the search space and the parameter
 values. ZAL interprets the endpoints, judges the proposals and replays the
-selected cards.
+selected cards. Found means the required one-step obligations are finite checked at the listed values, over every admissible source state and every declared input there, including unreachable admissible states.
 
 The command line is the supported interface. Use `shift_family.py` for a fixed
 encoder and `shift_joint.py` to search encoder tables and decoder menus together.
@@ -94,7 +94,7 @@ python3 -B "$zal/shift_family.py" search "$request" --plan
 python3 -B "$zal/shift_family.py" search "$request" --out "$out/counter-search"
 ```
 
-When the encoder is also open, give one or two table axes with finite image
+When the encoder is also open, give one axis for an independent join or two for a conditioned join. Supply table axes with finite image
 sets and a decoder skeleton with shared menus. Keep the target fixed. The
 following example first plans and then checks the wide withdrawal search
 at C in {2, 3, 4, 5, 6, 8, 21}.
@@ -112,39 +112,40 @@ With two axes it fixes a first-axis map and intersects the compatible
 second-axis choices. It skips slices with an empty column. Selecting replays
 uses disjoint products, so an insufficient allowance can be reported before
 enumerating any of the selected designs. Counts describe the declared
-grammar at the judged bindings, and smallest and Pareto use expression size
-and measured **verification** work. Compare `flat_designs` times the number
-of bindings with `probe_instances` plus the expected selected designs times
-the number of replay bindings. Each product counts card–binding pairs. On Stay the review counted 12
-probe instances and 24 replay instances against 36 whole-census instances
-across all three bindings. On Grid it counted 24 plus 16 against 432.
+grammar at the judged bindings. The smallest and Pareto sets use expression size and measured verification work.
+Compare whole-card instances with probe instances, selected design replays, negative confirmations and
+the additional instances in `kernel_replay`. Count each once. Historical Stay used 12 probe and 24 replay
+instances against 36 whole-card instances. Grid used 24 plus 16 against 432. These counts precede the kernel.
 
 ## Read the verdict
 
 | Verdict | What it establishes |
 |---|---|
 | `Found` (0) | Read `replays` and the scope of each successful replay. Each listed success is finite checked at its listed values. In per-case search an unreplayed alias agrees on observed outputs at the judged values. In joint search an unreplayed survivor has the fold's scope at the judged bindings only. |
-| `Refuted` (1) | Fixed-encoder, joint, branch-packed and family candidate-list searches name a listed binding, obligation, witness and receipt under `refutation`. An independent replay of that whole concrete card confirms the witness. The fixed search also confirms every piece of a decisive empty factor, or one decoder-independent witness for a dead case. The joint fold excludes the grammar at its judged bindings. The replay confirms a concrete witness from that fold. A family candidate list confirms a witness for each excluded member. |
+| `Refuted` (1) | Fixed-encoder, joint, branch-packed and family candidate-list searches name a listed binding, obligation, witness and receipt under `refutation`. An independent replay of that whole concrete card confirms the witness. The fixed search also confirms every piece of a decisive empty factor, or one decoder-independent witness for a dead case. For a joint exclusion the kernel replays every cited cell and checks that the remaining assignments contain no whole table. A family candidate list confirms a witness for each excluded member. |
 | `Unknown` (2) | Read `blocked` and `result.json`. For a fixed-encoder probe budget stop, `frontier.budget_stops` lists the interrupted card and binding pairs. Blocked searches withhold their folds. Joint search can complete the folds at the judged bindings while every selected design remains unresolved or fails at a replay-only binding. Read `replays` for those verdicts. |
 | `refused` (2, stderr) | Read the named admission, packet identity or exchange failure. A refusal produces no parent verdict packet. |
 
 Each invocation loads its development and held-out values once for judging.
 Every child packet must match the selected family digest and the ordered
 bindings and digests of the parent’s snapshots. When the replay values
-come from a separate file, that file also has one snapshot. The family checker compares the native result and receipt digests with
+come from a separate file, that file also has one snapshot. The kernel checks the native work and row
+allowances and the recorded witness policy, including the substituted case expression.
+The family checker compares the native result and receipt digests with
 the concrete card instantiated at each binding. The parent owns each
 delivered packet. Before publication it rechecks the original value
 files, staged copies and emitted probe and replay families against their
 admitted bytes or digests. Planning and execution compile the base encoder,
-endpoint accepting predicates, decoder skeleton and menu terms before judging.
+machine endpoint accepting predicates, pinned problem-card predicates, decoder skeleton and menu terms before judging.
+They check the presence of required acceptance predicates and reject duplicate obligations.
 
 `judge_calls` reports design replays and negative confirmations separately.
 Read `confirmation_attempts`, `confirmation_instances`,
 `confirmation_work` and `confirmed_witnesses` together. An unavailable native replay
 with no work figure increments `unmeasured_confirmation_instances`.
-An identity or receipt mismatch refuses the invocation on stderr. The per-instance ceiling and its
+An identity or receipt mismatch refuses the invocation on stderr. The extra certificate replays are counted in `kernel_replay.instances` and `kernel_replay.verification_work`. The per-instance ceiling and its
 reason are in `budget.confirmation`. Exhausting it blocks the negative
-with `refutation-replay-budget-exhausted`.
+with `refutation-replay-budget-exhausted`. A verification that completes while case reporting exhausts its cap gives `reporting-allowance-exhausted` and retains the measured confirmation work.
 
 A fixed-encoder probe that exhausts its verification work allowance stops
 the search. A row allowance can leave one binding unresolved while a replayed
@@ -153,7 +154,7 @@ check can also establish a counterexample before the verification budget is
 exhausted. Inspect `unknown_values` on the family packet and
 `coverage.completed` on the concrete receipt to see how far checking reached.
 
-A family result is a one-step check over every invariant-admissible state
+A Found family result is a one-step check over every invariant-admissible state
 and every declared input at those states. This includes admissible states
 that are unreachable. The target must pass its invariant checks and the
 encoder must land inside the admissible target domain. Each card still has
@@ -163,14 +164,17 @@ strengths](FINITE_SHIFTS.md).
 ## Check a card, choose witness detail and replay evidence
 
 Both concrete and family checks accept the [witness modes](../../integrations/zal/SHIFT_WITNESSES.md).
-The default `repair` reports repair information where available. Use
-`first-k --witnesses 1` for a compact result with the first witness per
+The default is `repair` with K=4, registered and measured in H1d and H1e (`shift_witness.py`). Use
+`first-k --witnesses 1` for the least positive listing with the first witness per
 obligation. Use `first-k-last` for endpoint witnesses, `random` with a recorded
 seed for sampled witnesses, `fibres` for conflicts among inputs with the
 same encoding, `reasons` for scoped reason evidence, or `cases --cases SPLIT`
 for case counts and work. Historical `first` carries diagnostic rows and can
 outgrow the exchange limit. Reporting has its own allowance and may be
-withheld even after a verification verdict.
+withheld even after a verification verdict. When richer output exceeds the exchange limit,
+`repair`, `first-k-last` and `reasons` can return the same run’s first-mode receipt. That
+receipt carries the verification verdict and work. It omits the requested richer policy.
+Case-mode certificates require the requested split and the exact label sequence.
 
 ```sh
 suite=$examples/shift-families/admissible
@@ -215,9 +219,13 @@ Each excluded member carries its own `refutation`. For a decisive fixed
 factor, each confirmed piece also appears in `refutations.jsonl` with
 `replay_confirmed: true`.
 
-A concrete family instance replay needs these files:
+A standalone concrete check executes the pinned whole card. A standalone family check independently
+replays each listed instance for a decisive verdict and checks the published phase rows. For a retained
+concrete result, run `shift-check --replay` and compare the receipt bytes.
 
-- The parent family `result.json` to identify the binding and work allowance.
+A concrete family instance replay uses these files.
+
+- Look up the binding and work allowance in the parent family packet. The concrete CLI needs the card, endpoint files, receipt and recorded allowance. For a named search witness compare the concrete-card and evidence byte digests to the pins in `refutation`.
 - `card.json` and `evidence.json` from the instance's `artifacts` directory.
 - The endpoint files named by `card.json`. A family instance has `source.zal`
   and either `target.zal` or `target.json`. Preserve their relative paths and
@@ -278,7 +286,7 @@ design replay counts and binding records with the new run. It checks the
 new confirmation counters and cap against the receipts. It relocates every successful concrete instance
 and the named witness from each Refuted search. It compares the newly
 emitted receipts byte for byte with their immediate replays. The
-archived packets supply historical verdicts and scopes. The current checker
+round-four walkthrough matched all 73 expected outcomes and 47 immediate receipt replays byte for byte, covering 45 positive instances and two negative witnesses. The archived packets supply historical verdicts and scopes. The current checker
 identity and evidence bytes are recorded in the fresh results.
 
 | Family | Frozen joint verdict and bindings |
@@ -295,7 +303,7 @@ identity and evidence bytes are recorded in the fresh results.
 The held-out command also rechecks the six encoder-entry controls, the
 decoder-break witnesses, and the four single-binding controls for the
 decoys. The h6-laps census judges all 81 whole cards at C in {2, 3} and
-compares the counts with the joint fold.
+compares the counts with the joint fold. The historical shipped walkthrough matched 42 outcomes. Of the 81 h6 tables three passed at C=2, one at C=3 and none at both.
 
 ```sh
 python3 -B tools/replay_shift_walkthrough.py census --packet "$packet" --out "$out/h6-census"
@@ -303,6 +311,7 @@ python3 -B tools/replay_shift_walkthrough.py census --packet "$packet" --out "$o
 
 ## Limits in 2.8
 
+- The four-route census matched 48 whole-card designs at two bindings. The eight frozen verdicts matched the archive. The review accepted independently replayed pinned whole cards as finite evidence and held four-route adoption for review.
 - The checks cover the listed finite bindings and one-step decisions. All-C
   results, trace refinement, a runtime speed or utility claim, and production
   adoption require their own evidence. For example, the pause-class decoder
@@ -317,7 +326,7 @@ python3 -B tools/replay_shift_walkthrough.py census --packet "$packet" --out "$o
   cross-request pruning policy.
 - Two-axis folding has worst-case exponential time in the first axis.
   Memory depends on the live slices and the memoised union of projected
-  tables. Measured fold cost set the frozen h2 and h8 maxima at 7 and 12.
+  tables. The frozen h2 and h8 value files cite measured search cost for C=7 and C=12. They give no separate fold timing.
   An unseen
   encoder key at a replay binding has no table entry and fails the encoder.
   Add a judged binding that declares the key to search for an entry.
@@ -332,7 +341,11 @@ python3 -B tools/replay_shift_walkthrough.py census --packet "$packet" --out "$o
   modes, bounded requests or individually checked cards for a large
   candidate set. A full first-mode report, a large case report or a large
   candidate list may refuse by name. Problem-card and export endpoint
-  capacities keep their separate bounds.
+  capacities keep their separate bounds. The exchange writer requires the framed output to fit the same
+  2,000,000-byte reader that reopens it. A problem card admits 4,096 input/answer pairs. Each pair takes a
+  predicate decision. The ordinary export relation admits 4,096 inputs, 4,096 outputs and 16,384 entries.
+  Shift uses those profiles so the ordinary tools can consume the same artifacts.
+  [Reader](../../integrations/zal/zal_notation/core.py) · [Relations](../../integrations/zal/zal_notation/reasoning.py) · [Problem cards](../../integrations/zal/problem_card.py)
 - These commands use the Python ZAL checker. The earlier Rust reference
   needs a separate conformance update for admissible domains, the machine
   header aliases and the revised receipts. [Family format and

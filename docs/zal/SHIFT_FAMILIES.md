@@ -2,11 +2,9 @@
 
 `integrations/zal/shift_family.py` prepares finite-state-machine template shifts and checks
 explicit finite families with the existing [shift judge](FINITE_SHIFTS.md).
-This is offline quality assurance of our own open-source tool. Checks confirm
-correct behaviour on stated cases and refuse incorrect ones. The tool reports
-**finite checked at C in {…}** only when every listed instance is Found. It
-makes no claim for other parameter values, useful compression, optimality,
-owner acceptance, deployment or production authority.
+For machine endpoints, Found means the card’s required obligations are **finite checked at the listed values**
+for one step, over every admissible source state and every declared input there. This includes unreachable
+admissible states. Refuted identifies a failing listed binding. Unknown records unresolved obligations.
 
 The command line is the supported interface. Python helpers are internal.
 See [shift synthesis](SHIFT_SYNTHESIS.md) for the plan, search and replay workflow.
@@ -73,6 +71,15 @@ The example allowance 391 comes from the accounting bound in
 [allowance.json](../../integrations/zal/examples/shift-families/allowance.json),
 for this corpus and default repair mode. It is not a tool default.
 
+The machine endpoint uses the existing finite-FSM parser so that a template and its concrete rendering admit
+the same domain. Profile 2 accepts at most 64 values per variable, 4,096 configurations and 16,384 input
+tuples. These bound per-variable enumeration, state enumeration and the decision-row scan respectively.
+The registered withdrawal uses 15,840 rows at C=21 and needs 16,560 at C=22. This brackets the existing
+row ceiling on a shipped family. A round-five endpoint with two 64-value variables and four contexts
+exercised all three profile ceilings in 36,870 verification units (1.87 s, 56,204 KiB process peak).
+Increasing the range, state product or tuple product past its ceiling refused before verification. Each caller may also supply a smaller machine row allowance.
+[Parser](../../integrations/zal/behavior2.py) · [Withdrawal registration](../../integrations/zal/examples/shift-families/admissible/registration.json)
+
 Instantiation calls `Template.instantiate` on every template endpoint. Its
 ordinary parser enforces all the existing literal, range, configuration and
 input-tuple limits. Output is a new directory with `source.zal`, `target.zal`
@@ -88,7 +95,7 @@ Bindings must give every parameter exactly once. Missing and extra names,
 non-integers (including Booleans), values outside the declared/literal range,
 and inadmissible concrete instances are refused by name. Existing destinations
 and paths containing symbolic links refuse. Source files must be ordinary,
-digest-pinned files. Neither source cards nor existing single-card tools change.
+digest-pinned files. The emitted card can be checked through the ordinary concrete CLI.
 
 ## Check development, then held-out values
 
@@ -125,23 +132,22 @@ example row allowance 7 is exactly the largest counter domain, C+1 at C=6.
 The family tool requires `--machine-row-allowance` and passes it explicitly to
 every development and held-out instance. See the [machine endpoint allowance](FINITE_SHIFTS.md#machine-endpoint-row-allowance-28). The caller supplies a positive
 verification allowance for **each instance**; a list of N values can consume
-up to N times that verification allowance, with the existing judge's reporting
-charges separate. Parsing, substitution and file preparation are outside that
+up to N times that verification allowance in one pass. A standalone family certificate replay has a separate per-instance cap equal to the original allowance. Reporting draws on its own meter. Parsing, substitution and file preparation are outside that
 verification meter. Transport uses the existing JSON byte allowance, including
 the final newline; oversized family results refuse without truncation.
 
-For each value, the tool runs the shift judge and keeps its full ordinary
-`result.json` and `evidence.json` byte for byte in an indexed phase directory.
+For each value, the tool runs the shift judge and keeps the native
+`result.json` and `evidence.json` for each completed call in an indexed phase directory.
 The family packet separates `development` and `held_out` and records verdicts,
 obligations, checked parts, coverage/work, unresolved obligations and witnesses.
-The judge's witnesses retain their original form. Family `refutations` pair each
+Each completed phase row includes the SHA-256 of its framed concrete card and receipt. The judge's witnesses retain their original form. Family `refutations` pair each
 one with `bindings`; `refuted_values` lists every Refuted binding even if the
 selected witness mode withholds witnesses on incomplete verification.
 
 All Found gives Found and the explicit finite scope. A concrete counterexample
 at one binding refutes the card's family claim, even when other bindings are
 Unknown. Otherwise any Unknown gives Unknown, with its
-bindings listed. An endpoint refused by the judge is an unresolved instance,
+bindings listed. An endpoint refusal can leave `refusal.json` in its instance directory. An endpoint refused by the judge is an unresolved instance,
 recorded as Unknown with its named refusal and unresolved obligations. Its
 verification work is `null`: the existing exception interface supplies no
 metered result. This is neither zero work nor a semantic refutation. Refusal
@@ -149,7 +155,7 @@ artifacts are retained, and the remaining values are still attempted.
 
 `--witness-mode`, `--witness-seed` and `--witnesses` pass through unchanged.
 An omitted mode remains `None`, letting the judge select its own default
-(currently repair, K = 4). `--cases SPLIT` passes a case split to the judge's
+(repair, K = 4, registered and measured in H1d and the held-out H1e run, as recorded in `shift_witness.py`). `--cases SPLIT` passes a case split to the judge's
 witness mode `cases` (2.8); its program may name the family parameters, which are
 substituted per instance, and each instance record then carries the judge's
 `case_report`. To search a declared grammar of per-case decoder pieces, use
@@ -187,10 +193,9 @@ every declared binding. The packet names the first such member as
 `selected_candidate` and displays its listed binding scope. List Refuted
 requires an independent replay of a whole concrete card for every member,
 confirming a counterexample at a listed binding. Each excluded member's
-`refutation` names the binding, obligation, witness and receipt. The top
-level repeats the first confirmed refutation. A missing confirmation or
+`refutation` names the binding, obligation, witness and receipt. Each witness includes SHA-256 pins for the concrete card and receipt. The headline repeats the first confirmed refutation. A missing confirmation or
 insufficient work allowance can leave the list Unknown. A displaced
-concrete card, result or receipt refuses the invocation before it writes
+concrete card, result or receipt, including a receipt replaced after its own confirmation, refuses the invocation before it writes
 a list verdict.
 The caller’s `--budget-work` caps each confirmation as it caps each member
 instance. Read the confirmation counts and measured work in `judge_calls` and
@@ -200,7 +205,7 @@ The shipped counter controls use development C in {1, 2}, held-out C in {5, 6}.
 The identity is a degenerate plumbing control. The two proposed decoder controls
 are wrong only at 5 and only at 6. The judge must find each control at every other
 listed value and refute it at its planted value, including the largest held-out
-value. These finite cases establish no general extrapolation guarantee.
+value. With only 5 held out the list selects wrong-only-at-6. With only 6 held out it selects wrong-only-at-5. Replacing 5 with 6 between members refuses the list. These finite cases establish no general extrapolation guarantee.
 
 ## Withdrawal admission and admissible-state first use
 
@@ -209,7 +214,7 @@ is a ZAL model in the form of a finite state machine. It has 60(C+1) declared
 configurations and 720(C+1) declared input tuples. The parser's maximum admitted
 C is 21: min(4096/60 rounded down minus one, 16384/720 rounded down minus one,
 64 minus one) = min(67,21,63). The row allowance bounds that declared scan even
-though the shift domain contains only admissible configurations.
+though the shift domain contains only admissible configurations. Each declared input tuple consumes one possible decision row.
 
 The four invariants leave 5(C+1) idle configurations and 7(C+1)+7 waiting
 configurations, a total of 12C+19. At C=2 this is 43. Each has 12 inputs.
@@ -221,9 +226,7 @@ comparison fixture; no guard has been added to the original.
 
 [Registered first uses](../../integrations/zal/examples/shift-families/admissible/registration.json)
 freeze development {1,2}, held-out {3,4,21}, each caller budget, row allowance
-and witness allowance, with their reasons before invocation. These held-out
-values were specified by the owner and previously used; they are finite scope,
-without a fresh-data generality claim. The
+and witness allowance, with their reasons before invocation. The registration was frozen on 2026-11-17. Values 3 and 4 distinguish named controls. Value 21 is the last admitted by the declared-row bound. The
 [original-source controls](../../integrations/zal/examples/shift-families/admissible/original-controls.json)
 find identity at every value and refute the decoder controls exactly at 4 and 21.
 The [pause-class proposal](../../integrations/zal/examples/shift-families/admissible/pause-class.json)
