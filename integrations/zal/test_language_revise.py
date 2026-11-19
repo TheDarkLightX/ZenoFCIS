@@ -348,6 +348,53 @@ class Production(unittest.TestCase):
         self.assertEqual((status["status"], status["pending"]), ("development", None))
         self.assertEqual(self.candidate(proposal(body), rev=status["revision"], ident="fresh")["status"], "found")
 
+    def refused_packet(self, mode, typed):
+        bit = {"kind": "Bool"}
+        task = self.one_port_task("echo", bit, bit, bit, bit, [["Input", 0]])
+        base = language(size=2, operators=["not"], start="Bool")
+        issue = self.issue([task], base, {"schema": base["profile"], "ports": task["ports"],
+                               "operators": ["not"], "literals": [], "theory": "steps-over-integers"})
+        self.limits(issue, body_nodes=49, expanded_depth=49)
+        self.repin(issue, "arms", {**json.loads((self.root / "arms.json").read_bytes()), "feedback": mode})
+        self.open(issue)
+        accepted = definition("identity", A, ["Bool"], "Bool")
+        self.candidate({**base, "definitions": [accepted]})
+        prior = self.shell("packet", "--session", self.session, "--revision", 1)["feedback"]
+        self.assertEqual(prior[0]["status"] if mode == "full" else prior[0], "found")
+        body = A
+        for _ in range(48):
+            body = ["not", body]
+        refused = {**base, "definitions": [{**accepted, "id": "if"} if typed else {**accepted, "body": body}]}
+        reply = self.candidate(refused, rev=1, ident="blocked", code=2)
+        self.assertEqual(reply["status"], "policy-refused" if typed else "outside-profile")
+        packet = self.shell("packet", "--session", self.session, "--revision", 2)
+        feedback = packet["feedback"]
+        if mode == "full":
+            self.assertEqual([(r["task"], r["status"]) for r in feedback], [("echo", "not-run")])
+            self.assertTrue(prior[0]["confirmed"])
+            self.assertEqual(feedback[0]["confirmed"], prior[0]["confirmed"])
+            self.assertEqual(reply["tasks"][0]["status"], "not-run")
+        else:
+            self.assertEqual(feedback, ["not-run"])
+        self.assertEqual(reply["feedback"], feedback)
+        self.assertEqual(self.candidate(refused, rev=1, ident="blocked", code=2), reply)
+        view = self.shell("render", "--session", self.session, "--language",
+                          hashlib.sha256(raw(refused)).hexdigest(), "--rung", "plain", code=2)
+        self.assertEqual(view["adapter_outcomes"][-1]["tasks"][0]["status"], "not-run")
+        self.assertEqual(view["reading_status"], "not-run" if typed else "finite-checked")
+
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_scalar_preflight_packet_keeps_labels_and_resets_verdict(self):
+        self.refused_packet("full", False)
+
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_scalar_admission_packet_keeps_labels_and_resets_verdict(self):
+        self.refused_packet("full", True)
+
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_scalar_preflight_verdict_packet_marks_not_run(self):
+        self.refused_packet("verdict", False)
+
     @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
     def test_full_feedback_deep_witness_survives_retry_and_render(self):
         from problem_language import term_depth, term_size
@@ -566,7 +613,8 @@ class Production(unittest.TestCase):
         self.assertEqual((reply["status"], view["status"], view["reading_status"]),
                          ("outside-profile", "outside-profile", "finite-checked"))
         outcome, = view["adapter_outcomes"]
-        expected = [(first["id"], "unknown" if fail_at_replay else "found"), ("second", "outside-profile")]
+        expected = [(first["id"], "unknown" if fail_at_replay else "found"), ("second", "outside-profile"),
+                    ("later", "not-run")]
         for response in (outcome, reply):
             self.assertEqual([(row["task"], row["status"]) for row in response.get("tasks", [])], expected)
             self.assertIn("card allowance", response["tasks"][1]["reason"])
@@ -574,7 +622,7 @@ class Production(unittest.TestCase):
         self.assertEqual([(r["status"], r["agrees"]) for r in replays],
                          [("Refuted", False) if fail_at_replay else ("Found", True)] * 4)
         packet = self.shell("packet", "--session", self.session, "--revision", 1)
-        self.assertEqual([(r["task"], r["status"]) for r in packet["feedback"]], [*expected, ("later", "not-run")])
+        self.assertEqual([(r["task"], r["status"]) for r in packet["feedback"]], expected)
         self.assertFalse((self.session / "runs/first/later").exists())
         self.assertEqual(self.candidate(proposal, code=2), reply)
 
@@ -634,6 +682,66 @@ class Production(unittest.TestCase):
         self.assertEqual(refused["status"], "trusted-disagreement")
         self.assertIn("port binding", refused["reason"])
         self.assertFalse((self.session / "runs/swapped/joint_case/judge").exists())
+
+        view = self.shell("render", "--session", self.session, "--language", refused["language_key"],
+                          "--rung", "plain", code=2)
+        self.assertEqual(view["status"], "incomplete")
+        self.assertEqual(view["outcome"]["status"], "trusted-disagreement")
+        self.assertEqual((view["outcome"]["attempt"], view["outcome"]["reason"]), ("swapped", refused["reason"]))
+
+    def test_base_refusal_records_prefix_and_skipped_tasks(self):
+        from test_shift_joint import STAY
+        first, profile = self.joint_case(STAY, "positive.json", ["p"])
+        small = json.loads((self.root / "positive.json").read_bytes())
+        small["card_allowance"]["value"] = 1
+        second = {**first, "id": "second", "adapter": {**first["adapter"],
+                  "request_template": pin(self.write("small.json", small))}}
+        issue = self.issue([first, second, {**first, "id": "last"}], language(size=2), profile, adapter="joint")
+        plan = self.shell("plan", "--issue", issue)
+        args = ("open", "--issue", issue, "--session", self.session, "--plan-sha256", plan["plan_sha256"])
+        reply = self.shell(*args, code=2)
+        self.assertEqual(reply["status"], "outside-profile")
+        expected = [(first["id"], "found"), ("second", "outside-profile"), ("last", "not-run")]
+        self.assertEqual([(r["task"], r["status"]) for r in reply.get("tasks", [])], expected)
+        self.assertEqual([r["status"] for r in reply["tasks"][0]["replays"]], ["Found"] * 4)
+        status = self.shell("status", "--session", self.session, code=2)
+        self.assertEqual((status["status"], status["outcome"]["attempt"]), ("incomplete", "base"))
+        self.assertEqual(status["outcome"]["tasks"], reply["tasks"])
+        self.assertEqual(self.shell(*args, code=2)["status"], "conflict")
+        path = self.session / "runs/base/results.json"
+        path.write_bytes(raw([]))
+        self.assertEqual(self.shell("status", "--session", self.session, code=2)["status"], "different-problem")
+
+    def test_joint_hole_checked_against_its_issued_path(self):
+        import language_revise as revise
+        from test_shift_joint import STAY
+        def two_holes(req):
+            decoder = req["decoder"]
+            fields = decoder["skeleton"][1]["variables"][1]
+            decoder["menus"]["b"] = decoder["menus"].pop("d")
+            decoder["menus"]["a"] = decoder["menus"]["b"]
+            p = ["get", ["get", ["var", "x"], ["const", "variables"]], ["const", "p"]]
+            fields["p"] = ["sub", ["add", ["shared", "a"], ["shared", "b"]], p]
+            req["fold_allowance"]["value"] = 4
+            for account in ("budget_work", "replay_budget_work"):
+                req[account]["value"] += 8 * 12  # extra projection/arithmetic work on eight rows
+        task, profile = self.joint_case(STAY, "positive.json", ["p"], two_holes)
+        task["domain"][0] = task["ports"][0]["domain"] = {**INT, "max": 3}
+        issued = json.loads((self.root / "holes.json").read_bytes())
+        issued["holes"]["b"][0]["path"][-1] = "c"
+        task["adapter"]["hole_ports"] = pin(self.write("holes.json", issued))
+        base = language(size=2)
+        issue = self.issue([task], base, profile, adapter="joint")
+        self.open(issue)
+        self.assertEqual(self.shell("status", "--session", self.session)["base"][0]["status"], "certified-empty")
+        ctx = revise.load_issue(issue)
+        projections = ctx["tasks"][0]["_joint"][1]
+        projections["b"] = projections["a"]
+        reply = revise.submit(self.session, revise.state_at(self.session), ctx, 0, "wrong",
+                              raw({**base, "definitions": [definition("identity", A)]}))
+        self.assertEqual(reply["status"], "trusted-disagreement")
+        self.assertIn("hole b, rank 1", reply["reason"])
+        self.assertFalse((self.session / "runs/wrong/joint_case/judge").exists())
 
     def test_joint_projection_range_covers_all_card_bindings(self):
         from test_shift_joint import STAY
@@ -959,8 +1067,56 @@ class Production(unittest.TestCase):
         self.assertNotIn("stripped_receipt", evidence)
 
     @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_packet_only_repair_on_an_independent_scalar_issue(self):
+        # The issuer fixes a new unary original before either proposal.
+        task = self.one_port_task("meter", INT, {"kind": "Int", "min": "0", "max": "1"},
+                                  {**INT, "max": 5}, {"kind": "Int", "min": "0", "max": "5"},
+                                  [["Input", 0], ["Add", 0, 0], ["Add", 1, 1], ["Add", 2, 0]])
+        base = language(size=2)
+        issue = self.issue([task], base, {"schema": base["profile"], "ports": task["ports"],
+                               "operators": ["add"], "literals": [], "theory": "steps-over-integers"})
+        self.limits(issue, body_nodes=9)
+        self.open(issue)
+        blocked = self.candidate({**base, "definitions": [definition("double", ["add", A, A])]}, code=1)
+        self.assertEqual(blocked["tasks"][0]["status"], "certified-empty")
+
+        def revise_from_packet(packet):
+            # Fit the family k*x to confirmed labels. Its unit-input label fixes k.
+            row, = packet["feedback"]
+            coefficient, = [v["required"] for v in row["confirmed"] if v["input"] == [1]]
+            body = A
+            for _ in range(1, coefficient):
+                body = ["add", body, A]
+            return {**packet["allowed_space"], "definitions": [definition("scale", body)]}
+
+        packet = self.shell("packet", "--session", self.session, "--revision", blocked["revision"])
+        repaired = self.candidate(revise_from_packet(packet), rev=packet["revision"], ident="repair")
+        row, = repaired["tasks"]
+        self.assertEqual((row["status"], row["surface"], row["original_sha256"]),
+                         ("found", ["call", "scale", X], task["adapter"]["original"]["sha256"]))
+
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_body_only_literal_remains_a_wiring_leaf(self):
+        zero = ["Int", "0"]
+        task = self.triple_task(y_max=2)
+        base = language(size=6)
+        issue = self.issue([task], base, {"schema": base["profile"], "ports": task["ports"],
+                               "operators": ["add", "sub"], "literals": [zero], "theory": "steps-over-integers"})
+        self.trial_credit(issue)
+        body = ["add", TRIPLE["body"], ["sub", B, ["add", ["arg", 2], zero]]]
+        from problem_language import term_size
+        self.limits(issue, body_nodes=term_size(body))
+        self.open(issue)
+        proposal = {**base, "definitions": [definition("combine", body, ("Int",) * 3)]}
+        reply = self.candidate(proposal)
+        self.assertEqual((reply["tasks"][0]["status"], reply["tasks"][0]["credit"]["reason"]),
+                         ("found", "direct-restatement"))
+        row, = json.loads((self.session / "runs/first/results.json").read_bytes())
+        self.assertEqual(row["credit"]["forbidden_wirings"]["combine"], [[X, Y, zero]])
+
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
     def test_whole_answer_refused_at_award_and_comparison_replay(self):
-        task = self.triple_task()
+        task = {**self.triple_task(), "id": "card"}
         base = language()
         whole = definition("whole", ["add", TRIPLE["body"], B], ("Int", "Int"))
         model = {**base, "definitions": [whole]}
@@ -979,7 +1135,7 @@ class Production(unittest.TestCase):
         dev = self.root / "development"
         dev.mkdir()
         self.root, self.session = dev, dev / "session"
-        task = self.triple_task()
+        task = {**self.triple_task(), "id": "card"}
         dev_issue = self.issue([task])
         self.trial_credit(dev_issue)
         self.open(dev_issue)
@@ -1014,6 +1170,13 @@ class Production(unittest.TestCase):
         fresh = fresh_dir / "receipt.json"
         replay_row = json.loads(fresh.read_bytes())["attempts"]["generated"][task["id"]]
         self.assertEqual(replay_row["credit"], row["credit"])
+        altered = json.loads(original_receipt)
+        altered["attempts"]["generated"]["card"]["rank"] += 1
+        receipt.write_bytes(raw(altered))
+        refused = self.shell("replay", "--receipt", receipt, "--private", opening, "--issue", relocated,
+                             "--out", archive / "changed-rank", code=3)
+        self.assertEqual(refused["status"], "trusted-disagreement")
+        receipt.write_bytes(original_receipt)
         changed = json.loads(relocated.read_bytes())
         changed_issue = archive / "changed.json"
         changed_issue.write_bytes(raw({**changed, "question": "A changed question?"}))
@@ -1123,7 +1286,7 @@ class Production(unittest.TestCase):
 
         with patch("language_learn.subprocess.run", side_effect=delayed):
             dispatch(args)
-        base = json.loads((self.session / "state.json").read_bytes())["base"][0]
+        base, = json.loads((self.session / "runs/base/results.json").read_bytes())
         self.assertTrue(withheld.is_file(), "native result must be saved before withholding delivery")
         actual = json.loads(withheld.read_bytes())["detail"]["usage"]
         self.assertEqual(base["status"], "stopped")
@@ -1198,7 +1361,9 @@ class Production(unittest.TestCase):
         response = self.candidate(language([{**TRIPLE, "id": "plus"}]), code=2)
         self.assertEqual(response["status"], "policy-refused")
         self.assertIn("reserved", response["reason"])
-        self.assertFalse((self.session / "runs/first").exists())
+        run = self.session / "runs/first"
+        self.assertEqual(sorted(p.name for p in run.iterdir()), ["results.json"])
+        self.assertEqual([(r["task"], r["status"]) for r in response["tasks"]], [("triple_plus", "not-run")])
         self.assertEqual(self.shell("status", "--session", self.session)["status"], "development")
 
     @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
@@ -1341,6 +1506,31 @@ class FiniteControls(unittest.TestCase):
         with patch.object(ladder, "parse", side_effect=restrict_output):
             with self.assertRaisesRegex(self.pl.Refusal, "undefined integer output"):
                 self.pl.definition_review(word, [(self.pl.INTEGER_MAX,)])
+
+    def test_defined_integer_rung_excludes_a_second_result(self):
+        import ladder
+        one = ["Int", "1"]
+        word = definition("back", ["sub", ["add", A, one], one])
+        rows = [(self.pl.INTEGER_MAX - 1,), (self.pl.INTEGER_MAX,)]
+        reading = self.pl.definition_review(word, rows)
+        self.assertEqual(reading["status"], "finite-checked")
+        parse = ladder.parse
+        def extra_result(text, rung, ctx):
+            if text == ctx.data["formula"]:
+                text = text.replace("out(t) = ((arg0(t) + 1) - 1)",
+                                    "((out(t) = ((arg0(t) + 1) - 1)) or (out(t) = -1))")
+            return parse(text, rung, ctx)
+        with patch.object(ladder, "parse", side_effect=extra_result):
+            with self.assertRaisesRegex(self.pl.Refusal, "reading disagreement"):
+                self.pl.definition_review(word, rows)
+
+    def test_receipt_metadata_names_remain_task_identities(self):
+        from language_confirmation import mathematical
+        for name in ("echo", "card", "time", "seconds", "peak_memory", "path"):
+            row = {"task": name, "status": "refuted", "counterexample": {"ordinal": 1}}
+            receipt = {"attempts": {"generated": {name: row}}, "families": {name: "fixture"}}
+            with self.subTest(name=name):
+                self.assertEqual(mathematical(receipt), receipt)
 
     def test_empty_reading_carrier_is_open(self):
         reading = self.pl.definition_review(TRIPLE, [])
