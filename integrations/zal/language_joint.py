@@ -164,7 +164,10 @@ def matches_surface(term, core, bodies, actuals=()):
     if tag == "arg":
         # A definition has indexed formals and no calls to other words.
         return matches_surface(actuals[term[1]], core, bodies)
-    if tag in ("Int", "port"):
+    if tag == "port":
+        return (len(term) == len(core) == 2 and core[0] == "port" and
+                type(term[1]) is int and type(core[1]) is int and term[1] == core[1])
+    if tag == "Int":
         return term == core
     return (tag == core[0] and len(term) == len(core)
             and all(matches_surface(child, other, bodies, actuals)
@@ -278,7 +281,7 @@ def joint(task, language, directory, limits):
         choices[hole] = {}
         for rank, (row, entry) in enumerate(zip(mapping, menu), 1):
             label = f"term-{rank}-{digest(canonical(entry['expression']))}"
-            require(rank == row["rank"] == syntax_rank(language, kinds, row["surface"])
+            require(type(row["rank"]) is int and rank == row["rank"] == syntax_rank(language, kinds, row["surface"])
                     and entry["text"] == label
                     and matches_surface(row["surface"], row["core"], bodies),
                     f"joint syntax differs at hole {hole}, rank {rank}", "trusted-disagreement")

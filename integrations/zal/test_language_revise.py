@@ -911,6 +911,7 @@ class Production(unittest.TestCase):
         view = self.shell("render", "--session", self.session, "--language", refused["language_key"],
                           "--rung", "plain", code=2)
         self.assertEqual(view["status"], "incomplete")
+        self.assertIn("outcome", view)
         self.assertEqual(view["outcome"]["status"], "trusted-disagreement")
         self.assertEqual((view["outcome"]["attempt"], view["outcome"]["reason"]), ("swapped", refused["reason"]))
 
@@ -1758,7 +1759,11 @@ class FiniteControls(unittest.TestCase):
             return parse(text, rung, ctx)
         for rows in ([fault], [(self.pl.INTEGER_MAX - 1,), fault]):
             with self.subTest(rows=rows):
-                self.assertEqual(self.pl.definition_review(word, rows)["status"], "finite-checked")
+                try:
+                    reading = self.pl.definition_review(word, rows)
+                except self.pl.Refusal as error:
+                    self.fail(str(error))
+                self.assertEqual(reading["status"], "finite-checked")
                 with patch.object(ladder, "parse", side_effect=omit_forward):
                     with self.assertRaisesRegex(self.pl.Refusal, "reading disagreement"):
                         self.pl.definition_review(word, rows)
@@ -1782,6 +1787,31 @@ class FiniteControls(unittest.TestCase):
         with patch.object(ladder, "parse", side_effect=extra_result):
             with self.assertRaisesRegex(self.pl.Refusal, "reading disagreement"):
                 self.pl.definition_review(word, rows)
+
+    def test_receipt_requires_typed_rows_in_issued_order(self):
+        from language_confirmation import mathematical
+        from problem_language import Refusal
+        with tempfile.TemporaryDirectory() as name:
+            archive = Path(name)
+            arm = archive / "generated"
+            arm.mkdir()
+            original = {"task": "card", "rank": 1, "status": "found"}
+            path = arm / "results.json"
+            path.write_bytes(raw([original]))
+            value = {"tasks": ["card"], "files": {"generated/results.json": pin(path)["sha256"]},
+                     "attempts": {"generated": {"card": {**original, "rank": True}}}}
+            with self.assertRaisesRegex(Refusal, "bound task rows"):
+                mathematical(value, archive)
+            value["files"] = {}  # historical inline row, bound to its manifest key
+            value["attempts"]["generated"]["card"] = {**original, "task": "other"}
+            with self.assertRaisesRegex(Refusal, "issued task order"):
+                mathematical(value, archive)
+
+    def test_joint_port_indices_are_typed_in_the_recorded_syntax(self):
+        from language_joint import matches_surface
+        self.assertTrue(matches_surface(["port", 1], ["port", 1], {}))
+        for actual in (["port", 1], ["port", True]):
+            self.assertFalse(matches_surface(["port", True], actual, {}))
 
     def test_receipt_metadata_names_remain_task_identities(self):
         from language_confirmation import mathematical

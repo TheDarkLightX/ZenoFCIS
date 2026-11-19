@@ -43,12 +43,13 @@ def private_inputs(context, path):
 def mathematical(value, directory):
     """Compare complete checked runs. Task names belong to the issued manifest."""
     attempts = {}
+    manifest = [{"id": task} for task in value["tasks"]]
     for arm, tasks in value["attempts"].items():
         arm_dir = directory / arm
         rel = f"{arm}/results.json"
         reported = [tasks[t] for t in value["tasks"]]
         event = {"results_key": value["files"][rel]} if rel in value["files"] else reported
-        rows = run_rows(arm_dir, event, reported=reported, portable=True)
+        rows = run_rows(arm_dir, event, manifest, reported=reported, portable=True)
         attempts[arm] = {row["task"]: row for row in rows}
     return {**{k: v for k, v in value.items() if k not in ("files", "issue")}, "attempts": attempts}
 

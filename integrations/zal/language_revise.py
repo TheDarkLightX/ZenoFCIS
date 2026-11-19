@@ -474,7 +474,7 @@ def run_rows(directory, event, tasks=None, *, reported=None, portable=False):
         if tasks is not None and "reason" in result:
             rows = ordered_rows(tasks, rows, result["reason"])
     if reported is not None:
-        require(rows == reported, "receipt differs from bound task rows", "trusted-disagreement")
+        require(canonical(rows) == canonical(reported), "receipt differs from bound task rows", "trusted-disagreement")
     if tasks is not None:
         require([r["task"] for r in rows] == [t["id"] for t in tasks],
                 "run differs from issued task order", "trusted-disagreement")
