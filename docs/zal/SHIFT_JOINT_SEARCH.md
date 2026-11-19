@@ -145,7 +145,9 @@ binding in J, a case, a witness and its matching whole-card receipt. The fold
 accounts for the declared grammar. The receipt establishes the concrete
 counterexample for one of its probes. The parent matches every probe and
 design replay to the exact emitted family and its ordered snapshot bindings
-before using the child packet. Each negative confirmation uses the replay
+before using the child packet. Before publication it also checks the emitted
+family files and staged values. A displaced confirmation receipt refuses the
+request. Each negative confirmation uses the replay
 ceiling in `budget.confirmation`, and `judge_calls` reports its count and work
 beside the design replays.
 `search --plan` compiles the base and decoder expressions and reports the

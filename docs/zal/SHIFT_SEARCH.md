@@ -169,7 +169,8 @@ The command, in order:
    - exists (Boolean): every case (and slot) has a correct piece and no case is dead; otherwise replay a decisive native receipt for a dead case, or one receipt per piece of an empty factor. A
      matching Refuted receipt must reproduce its scoped witness by independently replaying the entire concrete
      card instantiated at that listed binding. `refutation` names the first confirmed binding,
-     obligation and witness, and `refutations.jsonl` marks the confirmed rows. A disagreement yields Unknown;
+     obligation and witness, and `refutations.jsonl` marks the confirmed rows. An unavailable confirmation or an insufficient work cap yields Unknown. A mismatched
+     family, concrete card, value binding or replay receipt yields a refusal.
    - syntactic count (counting): the product of the per-factor correct counts. Its unit is **labelled grammar
      choices** (`syntactic_count_unit`): two leaf texts with the same expression count twice.
      `decoder_expression_count` counts distinct expanded decoder expressions instead;
@@ -313,8 +314,7 @@ frozen phase D results).
 - `replay_budget_work` caps each design replay at the development and replay-held-out values and each negative
   confirmation at a judged binding. A confirmation reproduces the probe receipt within this cap. When the cap is
   lower than the recorded probe allowance, the checker compares the receipt’s other fields against a fresh check
-  under the lower allowance. A receipt whose recorded verification work exceeds the cap is refused without
-  running the replay. `budget.confirmation` gives the cap and its reason. `judge_calls` gives confirmation
+  under the lower allowance. A receipt whose recorded verification work exceeds the cap stops confirmation before a native replay and yields Unknown. `budget.confirmation` gives the cap and its reason. `judge_calls` gives confirmation
   attempts, native replay calls, measured verification work and confirmed witnesses separately from design replays.
 - At replay-only values (`budget.replay.values_never_judged_in_search`, such as C = 21), each design replay has its
   own judge run. A replay stopped by the cap is Unknown.

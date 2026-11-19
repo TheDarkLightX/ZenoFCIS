@@ -131,16 +131,18 @@ across all three bindings. On Grid it counted 24 plus 16 against 432.
 Each invocation loads its development and held-out values once for judging.
 Every child packet must match the selected family digest and the ordered
 bindings and digests of the parent’s snapshots. When the replay values
-come from a separate file, that file also has one snapshot. The parent
-checks the original files for edits before writing its verdict. A malformed
-base encoder, decoder skeleton or menu expression is refused by planning
-and execution before a judge runs.
+come from a separate file, that file also has one snapshot. The family checker compares the native result and receipt digests with
+the concrete card instantiated at each binding. The parent owns each
+delivered packet. Before publication it rechecks the original value
+files, staged copies and emitted probe and replay families against their
+admitted bytes or digests. Planning and execution compile the base encoder,
+endpoint accepting predicates, decoder skeleton and menu terms before judging.
 
 `judge_calls` reports design replays and negative confirmations separately.
 Read `confirmation_attempts`, `confirmation_instances`,
-`confirmation_work` and `confirmed_witnesses` together. A native replay
-that refuses before returning a work count appears under
-`unmeasured_confirmation_instances`. The per-instance ceiling and its
+`confirmation_work` and `confirmed_witnesses` together. An unavailable native replay
+with no work figure increments `unmeasured_confirmation_instances`.
+An identity or receipt mismatch refuses the invocation on stderr. The per-instance ceiling and its
 reason are in `budget.confirmation`. Exhausting it blocks the negative
 with `refutation-replay-budget-exhausted`.
 

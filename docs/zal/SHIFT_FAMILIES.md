@@ -188,8 +188,10 @@ every declared binding. The packet names the first such member as
 requires an independent replay of a whole concrete card for every member,
 confirming a counterexample at a listed binding. Each excluded member's
 `refutation` names the binding, obligation, witness and receipt. The top
-level repeats the first confirmed refutation. In the remaining cases the
-list is Unknown, including if a required replay fails to confirm a witness.
+level repeats the first confirmed refutation. A missing confirmation or
+insufficient work allowance can leave the list Unknown. A displaced
+concrete card, result or receipt refuses the invocation before it writes
+a list verdict.
 The caller’s `--budget-work` caps each confirmation as it caps each member
 instance. Read the confirmation counts and measured work in `judge_calls` and
 the allowance in `budget.confirmation`.
