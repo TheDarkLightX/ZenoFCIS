@@ -719,6 +719,58 @@ class Production(unittest.TestCase):
         for name in ("fold_allowance", "replay_allowance", "card_allowance", "budget_work", "replay_budget_work"):
             self.assertIn(str(req[name]["value"]), req[name]["reason"], name)
 
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_lowerer_accounting_cannot_corroborate_its_own_credit(self):
+        import language_learn
+        import language_revise as revise
+        task = self.triple_task()
+        issue = self.issue([task])
+        self.trial_credit(issue)
+        self.open(issue)
+        learns = language_learn.learns
+        def undercharge(*args, **kwargs):
+            row = learns(*args, **kwargs)
+            if row["status"] == "found":
+                row["native_work"] -= 1
+            return row
+        with patch.object(language_learn, "learns", undercharge):
+            result = revise.submit(self.session, revise.state_at(self.session), revise.load_issue(issue),
+                                   0, "undercharged", raw(language([TRIPLE])))
+        self.assertEqual(result["status"], "trusted-disagreement")
+        self.assertIn("margin", result["reason"])
+
+    def test_archive_lowering_is_checked_against_private_issue(self):
+        issue, opening, out = self.joint_comparison(True)
+        archive = out.rename(self.root / "moved")
+        receipt = archive / "receipt.json"
+        doc = json.loads(receipt.read_bytes())
+        rel = "generated/second/lowering.json"
+        path = archive / rel
+        lowering = json.loads(path.read_bytes())
+        lowering["menus"]["d"][0]["core"] = ["port", 1]
+        path.write_bytes(raw(lowering))
+        doc["files"][rel] = pin(path)["sha256"]
+        receipt.write_bytes(raw(doc))
+        reply = self.shell("replay", "--receipt", receipt, "--issue", issue, "--private", opening,
+                           "--out", self.root / "checked", code=3)
+        self.assertIn("syntax", reply["reason"])
+
+    def test_legacy_scalar_receipt_requires_registered_scorer(self):
+        import language_revise as revise
+        issue = self.issue([])
+        context = revise.load_issue(issue)
+        archive = self.root / "historical"
+        archive.mkdir()
+        receipt = archive / "receipt.json"
+        receipt.write_bytes(raw({"schema": "zal/language-receipt/1", "issue": str(issue), "files": {},
+                                 "plan_sha256": context["plan"]["plan_sha256"], "issue_sha256": pin(issue)["sha256"],
+                                 "libraries": {}}))
+        reply = self.shell("replay", "--receipt", receipt, "--issue", issue, "--private", self.root / "unopened",
+                           "--out", self.root / "fresh", code=3)
+        self.assertEqual(reply["status"], "trusted-disagreement")
+        self.assertIn("registered scoring sources", reply["reason"])
+        self.assertFalse((self.root / "fresh").exists())
+
     def test_new_receipt_binds_resolved_scorer(self):
         issue, opening, out = self.joint_comparison(True)
         receipt = out / "receipt.json"
