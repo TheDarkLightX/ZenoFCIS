@@ -13,15 +13,9 @@ Each original test, disclosed development label, derived reading and native
 result has its own scope. The issuer can inspect the result and decide whether
 the vocabulary captures the intended concepts.
 
-**2.8 scope.** Issuer-operated typed definitions, scalar original-test replay, and native
-joint-menu replay are supported as opt-in ZAL tooling. General scalar credit
-and automated completion are experimental and disabled by default. The issuer decides whether the word captures the intended meaning and retains
-adoption and deployment authority.
+This guide describes the **2.8 problem-language development branch**. Its native crate and the optimized fixture identify themselves as `zeno-fcis 2.7.0`. The issuer can opt into typed admission, scalar original-test replay and whole-card replay. Scalar credit and automatic completion require separate experimental switches. The issuer retains adoption authority.
 
-In two earlier, independently issued two-input examples, packet-driven proposers
-generated `x+2` and `5x`. Identity and double exhausted their respective cuts.
-Both revised words qualified at rank 2. The translation labels were already in
-the first packet. The archived five-arm trial returned `transfer-not-demonstrated`.
+On two earlier development originals, witnesses using the generated translation `x+2` and scale `5x` each qualified at rank 2. The translation labels were available in the first packet. The archived five-arm trial returned `transfer-not-demonstrated`.
 
 ## Open a development session
 
@@ -31,8 +25,8 @@ contract. The separate group-resources profile caps group memory at the same
 value. In an earlier build, the 81,579,461-text-byte debug executable stopped
 before parsing and the 41,216,969-text-byte optimized fixture ran. These
 measurements qualify that fixture at the contract cap. On the round-8 host,
-the pinned optimized CLI printed its version with 64 MiB of address space and
-failed to start with 32 MiB. Its text section alone exceeds 32 MiB. [Containment contracts](../../crates/zeno-fcis-cli/src/containment_policy.rs) · [Worker](../../crates/zeno-fcis-cli/src/checker_process.rs)
+the pinned optimized CLI printed `zeno-fcis 2.7.0` with 64 MiB of address space and
+exited on signal 11 before printing a version with 32 MiB. Its text section alone exceeds 32 MiB. [Containment contracts](../../crates/zeno-fcis-cli/src/containment_policy.rs) · [Worker](../../crates/zeno-fcis-cli/src/checker_process.rs)
 
 ```sh
 python3 -B integrations/zal/language_revise.py plan --issue issue.json
@@ -67,14 +61,14 @@ The `zal/language-issue/1` file includes `class_id`, `question`, `adapter`,
 `sealed_commitment` and `tools`. It pins `test`, `dev`, `base`, `profile`,
 `credit`, `limits` and `arms`. Each pin is an owner-relative `path` and the
 `sha256` of the file bytes. Plan requires a positive integer value and nonempty unit, basis,
-reason and evidence fields for every PLG limits entry. The issuer justifies the value. Plan checks the
+reason and evidence fields for every PLG limits entry. Plan checks the
 fields for presence and type. On a joint issue it also checks the positive
 values and reasons on the six native joint allowances. For example, a missing
 fold value on the second task refuses planning before either base task runs. Four surface nodes admit the displayed unary
 call, the other input and their sum, while addition alone cannot fit the four
 labels at that cut. The pinned limits document records the
 setting, reason and evidence under `surface_nodes`. Plan returns that entry
-in `allocations.surface_nodes`.
+in `allocations.surface_nodes`. The issuer supplies the numerical justification. A taskless learn issue may omit the executable.
 [Issue planner](../../integrations/zal/language_revise.py) The learn adapter uses a pinned native executable and a pinned
 scalar original with its finite ABI. A learn task declares input domains,
 output domain, the original test pin, and the first and last label ordinals.
@@ -114,17 +108,12 @@ python3 -B integrations/zal/language_revise.py render \
   --session session --language LANGUAGE_SHA --rung precise
 ```
 
-Committing an attempt advances the packet one revision. Its test key identifies
+Committing an attempt increments the session revision. During development the next packet projects that attempt. A trusted adapter disagreement leaves the session incomplete. Its test key identifies
 the issued test descriptor. A qualified scalar task row identifies its
 executable original by digest. Read qualification from the row for that attempt.
 Each completed base or submission binds `runs/ATTEMPT/results.json`,
 with one ordered row per issued task, including zero rows on a taskless issue.
-The packet checks the bound rows and joint card evidence for its current verdicts and preserves cumulative
-confirmed labels. Issuer render and full-feedback retry use the same bound
-rows. Missing row bytes give `open / 2` and changed bytes give
-`different-problem / 2`. An identical ID, revision and payload can replay its
-reply. Earlier sessions can store rows inline, a masked frontier or a refusal
-with a partial prefix. A skipped issued task has status `not-run`.
+Packet, exact retry and issuer render check the bound results and recheck decisive rows against the issuer inputs. The issuer checker re-admits the submitted blob against its frozen grammar, profile and limits. It reads the pinned task, original, hole-port list, template and binding roles. The native fold must identify the checked request and each issued value-set digest. For a scalar win it verifies the current candidate, equivalence receipt, syntax rank and reported surface and expanded sizes. For a joint win it checks the complete ranked menu, the selected syntax and encoder in the whole card, then runs the family judge at the original binding files. Missing witness evidence leaves the verdict open. Changed row bytes or a feedback digest give `different-problem / 2`. A semantic or candidate identity mismatch gives `trusted-disagreement / 3`. Earlier events can contain inline rows, a masked frontier or a partial prefix. The issuer needs the witness to recheck a historical qualification. Exact retry projects the visible status from the checked rows under the issue’s feedback mask. A skipped task reads `not-run`. Legacy masked frontiers without a surface witness give `open / 2`. [Issuer checker](../../integrations/zal/language_verdict/__init__.py)
 
 On three archived refusals the reader recovered `not-run` and retained both
 Boolean labels in full mode. The historical files still held the previous
@@ -150,8 +139,8 @@ opening. A refused submitted declaration spends one attempt. A fresh ID can
 run if allowance remains.
 
 The probe inherits the pinned parser's limit of 192 active descents. The
-guard runs before the parser builds its tree. The identity fixture passed
-with 47 printed negations and refused 48. The counts 191 and 195 are derived
+guard runs before the parser builds its tree. The native parser depth probe accepted
+47 printed negations and refused 48. The counts 191 and 195 are derived
 from three descents to the atom and four for each printed `(!child)`. On
 x86-64 Linux with unoptimized rustc 1.97.1, the native test returned named
 refusals for six deep forms on both a 2 MiB thread and a 1 MiB thread.
@@ -166,8 +155,7 @@ before publication. The legacy state reader allows 132 JSON levels, the
 serde_json default of 128 plus the four legacy wrapper levels to `events[i].result.tasks`.
 Inline witnesses and numeric shell keys resumed with their original hashes.
 Round 7 exercised depths 123 and 128. Depth 123 qualified, depth 128 stopped
-with `contained-result-json`, and a smaller submission then qualified. Stops
-at 124–127 came from an earlier reviewer sweep. [JSON reader](../../integrations/zal/language_io.py) · [Native depth](../../crates/zeno-fcis-loop-doors/src/expr.rs)
+with `contained-result-json`, and a smaller submission then qualified. The round-8 builder did not run depths 124–127. The round-7 adoption review of delivery `1f44f878` reissued every depth from 123 through 128. Depth 123 qualified and 124–128 stopped at the contained JSON boundary. [JSON reader](../../integrations/zal/language_io.py) · [Native depth](../../crates/zeno-fcis-loop-doors/src/expr.rs)
 
 After evaluation, full feedback includes the ordered task statuses and
 confirmed labels. Verdict mode gives the ordered statuses and blind mode
@@ -185,10 +173,11 @@ disagreement can return only a status and reason. If a task refuses during
 evaluation, the saved run retains its completed
 prefix, identifies the refusing task and marks the remainder `not-run`.
 Base opening uses the same rows. A refused base leaves an `incomplete`
-session whose status identifies the base outcome. Full mode returns the rows
-on open and status. Masked base replies follow the issue’s feedback setting. A typed refusal has
+session whose status identifies the base outcome. In full mode open returns public task rows and projected base feedback. Development status returns the base feedback. After a handled base refusal, incomplete status includes the visible outcome when its evidence is available. Masked base replies follow the issue’s feedback setting. A typed refusal has
 `reading_status: not-run`. A taskless admitted language can render an
 empty, finite-checked list of definitions.
+
+### Reading scope and definedness
 
 For a completed reading, all seven rungs parse to the same normal form.
 The table reports the value or fault on each checked argument tuple.
@@ -214,7 +203,7 @@ exits 3 and leaves the session `incomplete`. Subsequent issuer render
 reports `incomplete / 2` with the responsible run and its recorded reason.
 After a handled base refusal, status, render, packet, fresh candidate, search
 and seal all report the same incomplete phase and base reason at revision zero.
-An exact retry of an existing submission continues to use its committed ID.
+If the issue becomes unavailable, those six commands keep the committed phase, revision and reason and report the context error separately. Permitted feedback requires the issuer context. An exact retry uses its committed ID.
 
 The reading retains a signed-i128 guard wherever an intermediate interval
 can cross that bound. For example, `(x + 1) - 1` can fault on its first
@@ -230,7 +219,7 @@ all integers. At D=true the sole required output equality has an
 output-independent right side. Replacing that equality by `rhs = rhs` asks
 whether *any* integer can satisfy the graph. Each rung must reject that
 output-free formula at the fault tuple. This includes fault-only carriers.
-An empty or oversized carrier leaves the reading open. [Reading checker](../../integrations/zal/problem_language.py) · [ZAL ladder](ladder/README.md)
+At each successful integer tuple, the same output-free formula must reject D=false. On all seven rungs these residual checks quantify over every integer output for the listed singleton calls. The signed-boundary controls covered two words and four tuples, with 28 unsatisfiable unrestricted-output disagreement queries and 14 reproduced guard-deletion witnesses. An empty or oversized carrier leaves the reading open. [Reading checker](../../integrations/zal/language_verdict/reading.py) · [ZAL ladder](ladder/README.md)
 
 ## Read the checked results
 
@@ -256,20 +245,9 @@ An empty or oversized carrier leaves the reading open. [Reading checker](../../i
   ordered actuals and declared body must match the indexed core. Its native
   expression must match that core through the issued paths for that hole.
   Every replayed card’s decoder must instantiate the issued skeleton with
-  those selected terms. Sorting `p,c` at hole d or reusing a’s ports for b
-  gave `trusted-disagreement / 3` at rank 1. Read the plan for card allowance
-  and the result for whole-card replay bindings. A shell can exceed its
-  allowance before materialization.
+  those selected terms. The checker compares the number of entries at each hole with the sum of the issued typed grammar shells. In the binary fixture, reversing the actuals at expansion produced a disagreement at hole d, rank 4. Reusing a’s ports for b produced a disagreement at hole b, rank 1.
 
-- With one projected port, all four bare-port designs failed at C = 1 and 2.
-  All four with the supplied `flip(p) = 1 − p` replayed at C = 1, 2 and 3.
-  With ports issued in order `p,c`, flat checking covered 16 designs at
-  C = 1 and 2. Only the four rank-3 `flip(p)` designs won. All four
-  replayed at C = 1, 2 and 3. In the separate two-hole fixture four of 16 won
-  at ranks (2,1). On the earlier two-counter grid, the nonempty bare-port
-  menu's search returned `certified-empty`. With the supplied predecessor
-  `pred(a) = a − 1`, four cards replayed at (A,B) = (1,1) and (1,2).
-  [Executable fixtures](../../integrations/zal/test_language_revise.py) · [Joint shift search](SHIFT_JOINT_SEARCH.md)
+- The independent flat check covered six binary surface choices times four encoder tables at C=1,2. Ranks 3 and 5 each had four wins. Each winner passed C=3. Six legal input names, including `judge` and `inputs`, each allowed all four base wins. The one-port fixture required the supplied flip, and the two-counter grid fixture required the supplied predecessor within their issued menus. [Executable fixtures](../../integrations/zal/test_language_revise.py) · [Joint shift search](SHIFT_JOINT_SEARCH.md)
 
 ## Experimental completion and credit
 
@@ -312,7 +290,7 @@ whole-card replay evidence.
 `seal --session session --revision REVISION` ends revision. Experimental
 comparison uses an issuer-frozen set of libraries and a private commitment
 opening. Confirmation runs the same original tests across the arms. The
-receipt records the libraries, task rows, native evidence ledger and score. The score reports separate `qualified_raw` and
+receipt records the libraries, task rows, native evidence ledger, effective credit policy and scoring source digest. A private arm that refuses still records its ordered completed prefix, refusing task and skipped suffix. A comparison score requires every arm. The score reports separate `qualified_raw` and
 `qualified_eligible` counts.
 
 ```sh
@@ -330,16 +308,13 @@ comparing results. Current comparison arms bind their ordered rows in
 the request and each card inside its arm and task, checks their byte hashes
 and both endpoints against the pinned base, and compares the full card with
 location-independent endpoints. Current packets, retries, issuer renders
-and comparisons resolve evidence from their own run directory. An identical
-retry of a legacy inline reply returns its historical payload. The original
+and comparisons resolve evidence from their own run directory. Current claims on historical runs need the corresponding bound evidence. A private verification deadline leaves the comparison open and preserves its completed prefix. A learner stop at the issued search cap retains its own status. The original
 receipt keeps the actual `card_sha256`. All issued task names survive, including `card`, `time`,
 `seconds` and `peak_memory`. Two qualifying joint arms report the difference
 in total probe and replay **binding instances** on common eligible wins. The
-count adds one for each binding of each judged card. In the round-8 shared-wins fixture, all five arms qualified both tasks and all
-40 replayed cards agreed. Generated consumed eight more binding instances
-than greedy. An older unchanged joint receipt and both relocated round-8
-fixture archives replayed. Joint rows earn no scalar credit. Replay the
-archived scalar M5 trial with its registered sources and pinned executable.
+count adds one for each binding of each judged card. In the round-8 shared-wins fixture five arms qualified two task descriptors with identical test and adapter pins. IDs, families and lineage labels differed. All 40 whole-card replays agreed. Generated used 16 probe and 24 replay instances, greedy 8 and 24. Four of the eight probes in one generated row refuted. The sum of scalar work covered zero common scalar wins. Both comparison fixtures returned `transfer-not-demonstrated`. The unchanged older joint receipt and two relocated archives replayed on the round-8 delivery.
+
+For the archived M5 scalar receipt, the round-7 adoption review of `1f44f878` reran 80 arm/task evaluations and reproduced all 49 wins. With no enable switch, the old scorer ran credit audits while the current default is off. On 47 non-base wins credit and cost fields changed. The old and current score schemas also differ. To verify that historical scalar score, run its registered scoring sources and pinned executable. The current command returns `trusted-disagreement / 3` for an unversioned scalar receipt before evaluating the private opening. New receipts record the resolved switch, policy pin and scoring-source digest. To identify a specific historical issue or receipt, compare its digest with the one the issuer recorded.
 
 ## Evidence and limits
 
@@ -366,7 +341,7 @@ booked one submission, omitting 285 roots and 467 observations. Giving
 verdict-only selection opposite first verdicts produced the same second
 library. Feedback advantage and end-to-end cost saving remain unmeasured.
 
-At `ba67c729` the trial source list hashed 613 paths, including the local
+At `ba67c729` and `1f44f878` the trial source list hashed 613 paths, including the local
 static Python import closure, registered path-loaded files and selected
 Rust sources. Freeze records the executable digest when supplied. Running
 requires a matching digest. The selector and private scorer use separate
@@ -378,30 +353,21 @@ executable pin.
 
 On the earlier two-row `triple` fixture, interval checking discharged every
 arithmetic guard. Precise and Plain each fell from 926 characters to 103.
-At the registered archive paths in `5caee2ef` and `a77bbd41`, both trees had 0/46 executable originals and 0/46 program documents.
+At the registered archive paths in `5caee2ef`, `a77bbd41` and `1f44f878`, each tree had 0/46 executable originals and 0/46 program documents.
 The R2/0 native comparison is missing. The synthetic R2/0 fixture checks
 constant wiring. Both award tests caught false credit. Fresh comparison
 replay changed from exit 0 to 3 while the witness still replayed against
 the original.
 
-The issuer can lower the native learner defaults of 2,000,000 work, 1,000,000
-cells and 4,096 tuples. Native defaults also bound meanings per kind at 4,096
-and conflict subsets at 10,000. The declaration admits 64 examples. The
-65,536-byte issue-document limit follows the native door. The native ABI,
-declaration and expression profiles supply the other adapter ceilings,
-including eight formals, 32 identifier bytes, 12 surface nodes, 20 operations,
-32 integer literals and 256 expanded nodes. The underlying expression parser
-also bounds text at 8,192 bytes, nodes at 512, holes and alternatives at 16
-each and default constant-range width at 65,536. These are inherited profile
-limits. The regression fixture keeps the earlier root, audit, ordinary-depth and
-per-invocation time reservations for comparisons at the same cuts. The
-two-slot allowance permits a pair, two attempts permit one revision and
-eight rows cover three Boolean ports. Individual tests set other allocations
-for their specific boundaries. The separate Boolean trial uses a four-node
-body to allow a binary operation with a negation and both formals, five
-surface nodes, a seven-node expanded bank, and the native whole-run deadline
-of 25 seconds. Its audit reservation sums wiring, collision and intervention
-costs. These settings qualify those fixtures. [Learner defaults](../../crates/zeno-fcis-loop-doors/src/learn.rs) · [Expression profile](../../crates/zeno-fcis-loop-doors/src/expr.rs) · [Document ingress](../../crates/zeno-fcis-cli/src/loop_input_limits.rs)
+The PLG issuer can lower the inherited native defaults of **2,000,000 work, 1,000,000 cells and 4,096 tuples**. The 65,536-byte ingress cap follows the native door’s default document size. The learn profile also limits the number of stored meanings per kind to 4,096, visits at most 10,000 subsets while minimizing an example conflict and admits 64 examples. These caps bound distinct memory, combinatorial-search and input costs. Their magnitudes come from the native profile. PLG has no separate sizing study for them. [Learn door contract](../loops/loop-learn.md) · [Native limits](../../crates/zeno-fcis-loop-doors/src/learn.rs) · [Document ingress](../../crates/zeno-fcis-cli/src/loop_input_limits.rs)
+
+The adapter inherits eight formals, 32 identifier bytes, 12 surface nodes, 20 operations, 32 literals and 256 expanded nodes. The parser profile bounds ingress at 8,192 text bytes, the AST at 512 nodes and the number of hole dimensions at 16. Depth 128 bounds subsequent recursive tree walks after the parser has built the AST. Each hole admits up to 16 choices and the constant range width is at most 65,536. These settings preserve compatibility with the native grammar. The independent depth probe measures the separate pre-descent guard. [Expression profile](../../crates/zeno-fcis-loop-doors/src/expr.rs)
+
+The development fixtures retain ordinary depth 32, 2,048 roots, 100,000 audit steps and a 22-second per-invocation deadline for comparability. Their original numerical sizing is undocumented. Two slots permit a pair, two attempts permit one revision and eight rows cover three Boolean ports. The Boolean trial allows four body nodes for a binary operation, a negation and both formals, five surface nodes and a seven-node bank. Its audit bound adds wiring, collision and intervention costs. Its 25-second whole-run deadline inherits the supervisor contract’s 20-second session plus five seconds for startup, grace and teardown. The fixture supplies no independent estimate of the least sufficient margin. [Supervisor](../../crates/zeno-fcis-cli/src/checker_process.rs) · [Trial](../../integrations/zal/language_trial.py)
+
+The shared 64 MiB worker address-space limit serves the worker and group contracts. The finite-data contract gives the worker 25 CPU seconds, a 16 MiB file-size cap and 64 open files, with 64 tasks per group. The supervisor caps output at 1 MiB, staged entries at 16 and CPU index at 8,191. These bound transport, file enumeration and affinity masks. The two worker startup points do not establish a minimum safe limit. The ladder's defaults of 2,000 characters, 400 tokens, 1,024 nodes and 250,000 chart items accommodate the measured shipped statements. Depth 80 retained a measured Python-frame margin. [Containment policy](../../crates/zeno-fcis-cli/src/containment_policy.rs) · [Ladder limits](ladder/LIMITS.md)
+
+The joint profile accepts one or two encoder axes. One replay witness gives the smallest positive diagnostic sample. Its finite-machine reader admits 64 KiB of source, eight states and events, 96 statements, literal magnitude 32,767, 64 values per variable, 4,096 configurations, 16,384 tuples and within/trace bounds of 64. The common notation limits each string to 16,000 characters, a document to 2,000,000 bytes, and a term to 512 nodes, depth 64, 2,048 edges and 128 primitives. The JSON node ceiling follows from bytes and the JSON depth ceiling is twice the term depth. These guard ingress, finite expansion and recursive evaluation in the named profiles. PLG supplies no separate sizing study for these magnitudes. [Finite machines](../../integrations/zal/behavior2.py) · [Resource policies](../../integrations/zal/finite_resources.py) · [Notation](../../integrations/zal/zal_notation/core.py)
 
 At `a77bbd41`, round 7 retained 63 PLG tests, added ten and passed 73/73.
 Its native-checks.sh ran 30 learner tests under `learn::`, invoked the depth
@@ -412,15 +378,6 @@ Assertions caught 95 cases (94 Python and one native), comprising 92 distinct
 edits. All 59 distinct restored tests passed (58 Python, one native). Both
 previously surviving edits have regressions.
 
-At round-8 test revision `9d16fcd9`, all 84 PLG tests passed. At `c41440b5` the
-native checks passed 30 learner, one separate parser-depth, eight learn-document
-and parser, and eleven CLI tests. The defect driver caught 119 Python and
-three native cases, comprising 118 distinct production edits. Each edited
-file’s before-and-after hashes matched. All 68 distinct Python and two
-distinct native tests passed on restored sources.
+Round-8 delivery `1f44f878` passed 84 PLG and 20 standalone joint tests. At `c41440b5`, the native harnesses passed 30 learner, one separate depth, eight parser and eleven CLI tests. Delivery reran retained harnesses, five containment-policy checks and one package check. The attempted clean rebuild stopped at fingerprint lookup in the harness script after the Cargo dependency cache disappeared. The only applicable Rust change since the harness build was a two-line comment. All 60 source-copy pairs matched. The defect sweep at `15177223`, with the test correction and rechecks at `9d16fcd9`, caught 119 Python and three native cases across 118 distinct edits. Each edited file was restored byte for byte. The 68 distinct Python and two native restored tests passed.
 
-The earlier release sample recorded four Python failures, one setup error,
-and failures of the Rust source-snapshot and user-manager samples. The
-registry test passed with its printer supplied. Links passed and 25 public
-document paths still needed review. Round 8 refreshed the expression and
-program-search snapshots. Full release validation remains open.
+The broader delivery sample still had four Python failures and one setup error. Its user-manager sample failed. Repository links passed, and 25 public-document paths awaited review. These are release checks outside the PLG qualification suite.
