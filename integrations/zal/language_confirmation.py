@@ -125,7 +125,7 @@ def replay(receipt, private, out=None, *, issue=None):
     score_frozen(context, private, original["libraries"], fresh_dir)
     fresh = decode((fresh_dir / "receipt.json").read_bytes())
     # Bind all directory components to freshly issued identities before resolving old paths.
-    require(set(original["attempts"]) == set(fresh["attempts"]) and
+    require(original["tasks"] == fresh["tasks"] and set(original["attempts"]) == set(fresh["attempts"]) and
             all(rows.keys() == fresh["attempts"][arm].keys() for arm, rows in original["attempts"].items()),
             "receipt arm or task ids differ", "trusted-disagreement")
     require(canonical(mathematical(fresh, fresh_dir)) == canonical(mathematical(original, receipt.parent)),

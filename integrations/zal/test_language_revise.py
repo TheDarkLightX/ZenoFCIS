@@ -739,6 +739,11 @@ class Production(unittest.TestCase):
         self.assertEqual(self.shell(*args, code=2)["status"], "open")
         saved_card.replace(card)
         self.assertEqual(self.shell(*args)["feedback"], reply["feedback"])
+        state_path = self.session / "state.json"
+        state = json.loads(state_path.read_bytes())
+        state["feedback"][0]["confirmed"].append({"ordinal": 0, "label": 99})
+        state_path.write_bytes(raw(state))
+        self.assertEqual(self.shell(*args, code=2)["status"], "different-problem")
 
     def test_joint_generated_menu_plan_and_whole_card_replay(self):
         from test_shift_joint import STAY, flat
@@ -1787,12 +1792,12 @@ class FiniteControls(unittest.TestCase):
                 self.assertEqual(mathematical({**receipt, "files": {}}, Path(".")), receipt)
 
     def test_joint_comparison_relocates_only_transport_paths(self):
-        from language_confirmation import mathematical
+        from language_confirmation import file_ledger, mathematical
         from problem_language import Refusal
         def receipt(archive, rank):
             directory = archive / "generated" / "card"
             directory.mkdir(parents=True)
-            endpoint = directory / "endpoint"
+            endpoint = directory / "receipt.json"
             endpoint.write_bytes(b"model")
             base = directory / "base.json"
             base.write_bytes(raw({"source": pin(endpoint), "target": pin(endpoint)}))
@@ -1808,6 +1813,7 @@ class FiniteControls(unittest.TestCase):
         with tempfile.TemporaryDirectory() as name:
             original, fresh, different = [Path(name) / d for d in ("old", "new", "changed")]
             old = mathematical(receipt(original, 1), original)
+            self.assertIn("generated/card/receipt.json", file_ledger(original))
             same = receipt(fresh, 1)
             self.assertEqual(old, mathematical(same, fresh))
             self.assertNotEqual(old, mathematical(receipt(different, 2), different))
@@ -1825,8 +1831,12 @@ class FiniteControls(unittest.TestCase):
             replay["card_sha256"] = pin(card)["sha256"]
             with self.assertRaisesRegex(Refusal, "source differs"):
                 mathematical(same, fresh)
-            (fresh / "generated/card/endpoint").write_bytes(b"other model")
-            with self.assertRaises(Refusal):
+            endpoint = fresh / "generated/card/receipt.json"
+            changed["source"]["path"] = str(endpoint)
+            card.write_bytes(raw(changed))
+            replay["card_sha256"] = pin(card)["sha256"]
+            endpoint.write_bytes(b"other model")
+            with self.assertRaisesRegex(Refusal, "digest differs"):
                 mathematical(same, fresh)
 
     def test_empty_reading_carrier_is_open(self):
