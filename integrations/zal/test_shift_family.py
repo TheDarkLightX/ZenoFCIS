@@ -179,7 +179,8 @@ class FamilyCheckTests(unittest.TestCase):
         self.tool()
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);card,dev,held=inputs(root)
-            with patch.object(judge,'check_path',side_effect=ValueError('model decision fault; endpoint is not a total decision problem')):
+            # Both the initial judgment and its independent replay encounter this model fault.
+            with patch.object(judge,'interpret_card',side_effect=ValueError('model decision fault; endpoint is not a total decision problem')):
                 result=self.check(root,card,dev,held)
             self.assertEqual(result['status'],'Unknown')
             self.assertFalse(result['refutations'])
