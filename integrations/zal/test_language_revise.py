@@ -566,7 +566,7 @@ class Production(unittest.TestCase):
         issue = self.issue([task], base, profile, adapter="joint")
         self.limits(issue, rows=16)
         self.open(issue)
-        word = definition("minus", ["sub", A, B], ("Int", "Int"))
+        word = definition("subtract_ports", ["sub", A, B], ("Int", "Int"))
         model = {**base, "definitions": [word]}
         original = producer.expand
         def changed(node, language, *args):
