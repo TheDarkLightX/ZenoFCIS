@@ -771,6 +771,173 @@ class Production(unittest.TestCase):
         self.assertIn("registered scoring sources", reply["reason"])
         self.assertFalse((self.root / "fresh").exists())
 
+    def test_missing_legacy_scalar_surface_is_open_before_original_identity(self):
+        from language_revise import load_issue, run_rows
+        from problem_language import Refusal
+        # Masked v1 events retained these four fields even after qualifying.
+        row = {"task": "echo", "status": "found", "rank": 1, "shells": None}
+        original = self.write("original.zcve", {})
+        task = {"id": "echo", "adapter": {"kind": "learn", "original": pin(original)},
+                "domain": [INT], "output": INT}
+        context = load_issue(self.issue([]), check_native=False)
+        issued = {**task, "_issued": (self.root / "tasks.json", raw(task))}
+        with self.assertRaisesRegex(Refusal, "missing qualified surface witness") as caught:
+            run_rows(self.root, [row], [issued], authority=(context, language()))
+        self.assertEqual(caught.exception.status, "open")
+
+    def test_legacy_masked_retry_projects_the_checked_skipped_task(self):
+        from language_revise import submission_reply
+        # A v1 refusal can retain the preceding success in its masked result.
+        event = {"id": "older", "frontier": [], "result": {"status": "outside-profile",
+                 "reason": "declaration preflight", "feedback": ["found"]}}
+        context = {"tasks": [{"id": "echo"}], "base": language()}
+        result = submission_reply(self.session, event, "verdict", context)
+        self.assertEqual(result["feedback"], ["not-run"])
+
+    def test_private_checker_timeout_withholds_the_comparison(self):
+        from language_revise import load_issue
+        from language_verdict import check_task
+        from problem_language import Stopped, Refusal
+        # An independent verifier can lose a reply even after the producing
+        # learner has completed. A rival search stop has different score semantics.
+        task = {"id": "rival", "adapter": {"kind": "learn"}}
+        context = load_issue(self.issue([]), check_native=False)
+        context["comparison"] = True
+        with patch("language_verdict.scalar_check", side_effect=Stopped("native invocation deadline")):
+            with self.assertRaises(Refusal) as caught:
+                check_task(self.root / "manifest", raw(task), raw(language()), context, self.root,
+                           {"task": "rival", "status": "found"})
+        self.assertEqual(caught.exception.status, "open")
+
+    def test_two_hole_work_allocation_names_its_extra_operations(self):
+        class Issued(Exception):
+            pass
+        with patch.object(self, "open", side_effect=Issued), self.assertRaises(Issued):
+            self.test_joint_hole_checked_against_its_issued_path()
+        doc = json.loads((self.root / "positive.json").read_bytes())
+        for name in ("budget_work", "replay_budget_work"):
+            self.assertIn(f"8 * 12 = {doc[name]['value']}", doc[name]["reason"], name)
+
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_scalar_issuer_requires_native_equivalence_replay_and_printed_term(self):
+        from language_io import Native
+        from language_revise import load_issue
+        from language_verdict import check_task
+        from problem_language import Refusal
+        task = self.triple_task()
+        issue = self.issue([task])
+        self.open(issue)
+        model = language([TRIPLE])
+        self.candidate(model)
+        context = load_issue(issue, check_native=False)
+        owner, issued = context["tasks"][0]["_issued"]
+        run = self.session / "runs/first"
+        row, = json.loads((run / "results.json").read_bytes())
+        transport = Native.run
+        def proposed_reply(verb):
+            def changed(native, *args):
+                code, report = transport(native, *args)
+                if args[:2] != verb:
+                    return code, report
+                if verb == ("loop", "print"):
+                    return code, {**report, "roots": [0]}
+                return 1, {"status": "counterexample" if verb[-1] == "check" else "replay-mismatch"}
+            return changed
+        for verb, reason in ((("transform", "check"), "equivalence receipt"),
+                             (("transform", "replay"), "original replay"),
+                             (("loop", "print"), "submitted syntax")):
+            with self.subTest(verb=verb), patch.object(Native, "run", proposed_reply(verb)):
+                with self.assertRaisesRegex(Refusal, reason) as caught:
+                    check_task(owner, issued, raw(model), context, run / task["id"], row)
+                self.assertEqual(caught.exception.status, "trusted-disagreement")
+
+    def test_checker_uses_issued_grammar_after_proposer_changes_working_cut(self):
+        import language_revise as revise
+        from problem_language import Refusal
+        from test_shift_joint import STAY
+        task, profile = self.joint_case(STAY, "positive.json", ["p"])
+        base = language(size=1)
+        ctx = revise.load_issue(self.issue([task], base, profile, adapter="joint"))
+        # The selected word needs two nodes while this issuer supplied one.
+        ctx["base"]["grammar"]["surface_nodes"] = 2
+        ctx["limits"]["surface_nodes"] = 2
+        model = language([definition("identity", A)], size=2)
+        with self.assertRaisesRegex(Refusal, "grammar cut|issued base grammar"):
+            list(revise.results(ctx, model, ctx["tasks"], self.root / "changed"))
+
+    def test_joint_fold_binds_the_request_and_values_it_actually_judged(self):
+        import language_revise as revise
+        import shift_joint
+        from problem_language import Refusal
+        from test_shift_joint import STAY
+        one = ["Int", "1"]
+        def change(request):
+            fields = request["decoder"]["skeleton"][1]["variables"][1]
+            fields["p"] = ["sub", ["const", 1], fields["p"]]
+        task, profile = self.joint_case(STAY, "positive.json", ["p"], change)
+        profile.update(operators=["add", "sub"], literals=[one])
+        base = language(size=2)
+        model = language([definition("flip", ["sub", one, A])], size=2)
+        context = revise.load_issue(self.issue([task], base, profile, adapter="joint"))
+        search = shift_joint.search_path
+        for component in ("request", "held_out"):
+            def changed(path, **kw):
+                doc = json.loads(path.read_bytes())
+                if component == "request":
+                    target = path
+                    doc["decoder"]["menus"]["d"].pop()  # removes the only qualifying term
+                    substitute = raw(doc)
+                else:
+                    target = path.parent / doc["values"][component]
+                    # The same binding list with different bytes breaks the issuer's pin.
+                    substitute = target.read_bytes() + b"\n"
+                original = target.read_bytes()
+                try:
+                    target.write_bytes(substitute)
+                    return search(path, **kw)
+                finally:
+                    target.write_bytes(original)
+            with self.subTest(component=component), patch.object(shift_joint, "search_path", changed):
+                with self.assertRaisesRegex(Refusal, "joint fold input") as caught:
+                    revise.results(context, model, context["tasks"], self.root / component)
+                self.assertEqual(caught.exception.status, "trusted-disagreement")
+
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_native_judges_the_exact_scalar_candidate_bytes(self):
+        from language_io import Native
+        from language_revise import load_issue
+        from language_verdict import check_task
+        from problem_language import Refusal
+        task = self.triple_task()
+        issue = self.issue([task])
+        self.open(issue)
+        model = language([TRIPLE])
+        self.candidate(model)
+        context = load_issue(issue, check_native=False)
+        owner, issued = context["tasks"][0]["_issued"]
+        run = self.session / "runs/first"
+        row, = json.loads((run / "results.json").read_bytes())
+        saved = run / task["id"] / "qualification/candidate.zcve"
+        good = saved.read_bytes()
+        abi = json.loads((self.root / "program.json").read_bytes())
+        source = self.write("wrong.json", {**abi, "nodes": [["Input", 0]], "roots": [0]})
+        wrong = self.root / "wrong.zcve"
+        subprocess.run([NATIVE, "loop", "encode", "--program", source, "--out", wrong], check=True,
+                       capture_output=True)
+        bad = wrong.read_bytes()
+        saved.write_bytes(bad)
+        row["candidate_sha256"] = hashlib.sha256(bad).hexdigest()
+        native_run = Native.run
+        def switch_working_copy(native, *args):
+            try:
+                saved.write_bytes(good)
+                return native_run(native, *args)
+            finally:
+                saved.write_bytes(bad)
+        with patch.object(Native, "run", switch_working_copy):
+            with self.assertRaisesRegex(Refusal, "equivalence receipt"):
+                check_task(owner, issued, raw(model), context, run / task["id"], row)
+
     def test_new_receipt_binds_resolved_scorer(self):
         issue, opening, out = self.joint_comparison(True)
         receipt = out / "receipt.json"
