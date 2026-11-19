@@ -435,8 +435,7 @@ def admit(path):
     document, source = cards.admit(base, base_path.parent)
     parameter_bounds = dict(source.parameters)
     parameters = list(parameter_bounds)
-    program.compile_program(cards.bind_program(document['encoder'], parameter_bounds), {'x'})
-    program.bound(document['semantic_bound'])
+    S.admit_base_programs(document, parameter_bounds)
     refuse(request['replay_selection'] in SELECTIONS, 'replay_selection must be one of ' + ', '.join(SELECTIONS))
     files, snapshots = S.snapshot_values(path, request['values'], source)
     development, held = (snapshots[role].values() for role in shift_family.VALUE_ROLES)
@@ -592,10 +591,10 @@ def search_path(path, *, out, _judge=None):
         probe_split, probe_decoders = packing['split'], packing['probes']
         probe_case = packing['cases']
     probe_labels = probe_split['cases']
-    family_check = _judge or shift_family.check_path
     applicable = set(admitted['required']) | set(SITES)
     out.mkdir(parents=True)
     snapshots = admitted['snapshots']
+    published = {}
     files = shift_family.stage_values(out, snapshots)
     dev_snapshot, held_snapshot, replay_snapshot = (snapshots[role] for role in
                                                      ('development', 'held_out', 'replay_held_out'))
@@ -627,8 +626,8 @@ def search_path(path, *, out, _judge=None):
                 card_path, card_sha = write_card(admitted, g, tables, out / 'probes', label)
                 t0 = time.monotonic()
                 result = shift_family.checked_family(
-                    family_check, card_path, card_sha, development=files['development'], held_out=files['held_out'],
-                    snapshots=(dev_snapshot, held_snapshot), budget_work=admitted['budget_work'],
+                    _judge, card_path, card_sha, development=files['development'], held_out=files['held_out'],
+                    published=published, snapshots=(dev_snapshot, held_snapshot), budget_work=admitted['budget_work'],
                     machine_row_allowance=admitted['machine_row_allowance'], out=out / 'runs' / label,
                     witness_mode='cases', case_split=probe_split)
                 judge_seconds += time.monotonic() - t0
@@ -939,8 +938,8 @@ def search_path(path, *, out, _judge=None):
             card_path, card_sha = write_card(admitted, g, tables, out / 'replay-cards', 'design' + str(number))
             t0 = time.monotonic()
             result = shift_family.checked_family(
-                family_check, card_path, card_sha, development=files['development'], held_out=files['replay_held_out'],
-                snapshots=(dev_snapshot, replay_snapshot), budget_work=admitted['replay_budget_work'],
+                _judge, card_path, card_sha, development=files['development'], held_out=files['replay_held_out'],
+                published=published, snapshots=(dev_snapshot, replay_snapshot), budget_work=admitted['replay_budget_work'],
                 machine_row_allowance=admitted['machine_row_allowance'], out=out / 'replays' / str(number),
                 witness_mode='first-k', witnesses=S.REPLAY_WITNESSES)
             replay_seconds += time.monotonic() - t0
@@ -1067,6 +1066,8 @@ def search_path(path, *, out, _judge=None):
     need(read_bytes(admitted['path']) == admitted['raw'], 'search request changed during the search')
     need(read_bytes(admitted['base_path']) == admitted['base_raw'], 'base card changed during the search')
     shift_family.check_value_sources(admitted['files'], snapshots)
+    shift_family.check_value_sources(files, snapshots)
+    shift_family.check_family_sources(published)
     (out / 'result.json').write_text(cards.exchange_text(result), encoding='utf-8')
     return result
 

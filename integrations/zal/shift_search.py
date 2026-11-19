@@ -319,6 +319,15 @@ def check_obligations(card):
 
 # --- the piece grammar -------------------------------------------------------------------------------------------
 
+def admit_base_programs(document, parameters):
+    program.compile_program(cards.bind_program(document['encoder'], parameters), {'x'})
+    program.bound(document['semantic_bound'])
+    for side in ('source', 'target'):
+        endpoint = document[side]
+        if 'accepting_output' in endpoint:
+            cards.accepting(endpoint, parameters if endpoint['kind'] == cards.TEMPLATE_KIND else {})
+
+
 def compile_term(term, parameters, variables):
     return program.compile_program(
         cards.bind_program({'schema': program.PROFILE, 'expression': term}, parameters), variables)
@@ -475,8 +484,7 @@ def admit(path):
     required = check_obligations(base)                 # before any admission that could accept other obligations
     document, source = cards.admit(base, base_path.parent)
     parameters = dict(source.parameters)
-    program.compile_program(cards.bind_program(document['encoder'], parameters), {'x'})
-    program.bound(document['semantic_bound'])
+    admit_base_programs(document, parameters)
     refuse(len(source.parameters) == 1, 'search needs a family with exactly one parameter (the cost binding is its '
                                         'largest judged value)')
     decoder = request['decoder']
@@ -549,11 +557,11 @@ def snapshot_values(path, values, source):
     files = {role: Path(path).parent / values[role] for role in values}
     snapshots = shift_family.read_value_snapshots(files, source)
     development, held, replay_held = (snapshots[role].bindings for role in ('development', 'held_out', 'replay_held_out'))
-    refuse(not set(development).intersection(held + replay_held), 'development and held-out parameter bindings overlap')
     # A Found and its work agreement are claimed at each judged value.
     missing = [b for b in held if b not in replay_held]
     refuse(not missing, 'replay values must cover every judged value: held-out binding(s) ' + ', '.join(missing) +
            ' not in replay_held_out')
+    refuse(not set(development).intersection(held + replay_held), 'development and held-out parameter bindings overlap')
     return files, snapshots
 
 
@@ -823,11 +831,11 @@ def search_path(path, *, out, _judge=None):
     order = factors(admitted)
     budget = admitted['budget_work']
     allowance = admitted['machine_row_allowance']
-    family_check = _judge or shift_family.check_path
     attributed = slots != (None,)
     field_of = admitted['field_of']
     out.mkdir(parents=True)
     snapshots = admitted['snapshots']
+    published = {}
     files = shift_family.stage_values(out, snapshots)
     dev_snapshot, held_snapshot, replay_snapshot = (snapshots[role] for role in
                                                      ('development', 'held_out', 'replay_held_out'))
@@ -856,8 +864,8 @@ def search_path(path, *, out, _judge=None):
         target, card_sha = card(admitted, chosen, out / 'cards', label)
         t0 = time.monotonic()
         result = shift_family.checked_family(
-            family_check, target, card_sha, development=files['development'], held_out=files['held_out'],
-            snapshots=(dev_snapshot, held_snapshot), budget_work=budget, machine_row_allowance=allowance,
+            _judge, target, card_sha, development=files['development'], held_out=files['held_out'],
+            published=published, snapshots=(dev_snapshot, held_snapshot), budget_work=budget, machine_row_allowance=allowance,
             out=out / 'runs' / str(index), witness_mode='cases', case_split=split)
         judge_seconds += time.monotonic() - t0
         instances = result['development'] + result['held_out']
@@ -893,7 +901,7 @@ def search_path(path, *, out, _judge=None):
     judged_cards = len(records)
     bindings = list(dev_snapshot.bindings + held_snapshot.bindings)
     parameter = next(iter(loads(bindings[0])))
-    development = [canonical(b) for b in loads(read_bytes(files['development']).decode('utf-8'))['values']]
+    development = dev_snapshot.bindings
     cost_binding = max(bindings, key=lambda b: loads(b)[parameter])
     # Pieces never judged because the search stopped: wrong on a dead case by the obligation that killed it (every
     # card of the product fails there), not judged on a live case.
@@ -1028,8 +1036,8 @@ def search_path(path, *, out, _judge=None):
                                     None if not attributed else 'replay' + str(number))
             t0 = time.monotonic()
             result = shift_family.checked_family(
-                family_check, target, card_sha, development=files['development'], held_out=files['replay_held_out'],
-                snapshots=(dev_snapshot, replay_snapshot), budget_work=replay_budget, machine_row_allowance=allowance,
+                _judge, target, card_sha, development=files['development'], held_out=files['replay_held_out'],
+                published=published, snapshots=(dev_snapshot, replay_snapshot), budget_work=replay_budget, machine_row_allowance=allowance,
                 out=out / 'replays' / str(number), witness_mode='first-k', witnesses=REPLAY_WITNESSES)
             replay_seconds += time.monotonic() - t0
             judged = {}
@@ -1234,6 +1242,8 @@ def search_path(path, *, out, _judge=None):
     need(read_bytes(admitted['path']) == admitted['raw'], 'search request changed during the search')
     need(read_bytes(admitted['base_path']) == admitted['base_raw'], 'base card changed during the search')
     shift_family.check_value_sources(admitted['files'], snapshots)
+    shift_family.check_value_sources(files, snapshots)
+    shift_family.check_family_sources(published)
     (out / 'result.json').write_text(cards.exchange_text(result), encoding='utf-8')
     return result
 
