@@ -740,17 +740,16 @@ Rule keep: when the state is s and the event is stay, if true, move to s.
 
     def test_list_owns_a_delivered_member_before_checking_the_next(self):
         manifest, _, options = self.wrong_value_list()
-        real = shift_family.checked_family
+        original = shift_family._check_path
         delivered = []
-        def intercept(check, card, expected, **options):
-            def delivery(path, **kwargs):
-                packet = shift_family.check_path(path, **kwargs)
-                if delivered:
-                    delivered[0]['status'] = 'Found'
-                delivered.append(packet)
-                return packet
-            return real(delivery, card, expected, **options)
-        with patch.object(shift_family, 'checked_family', side_effect=intercept):
+        def delivery(path, **options):
+            packet = original(path, **options)
+            if delivered:
+                delivered[0]['status'] = 'Found'
+            delivered.append(packet)
+            return packet
+        # Keep the list's own native child call and budget. Change only the retained object.
+        with patch.object(shift_family, '_check_path', side_effect=delivery):
             try:
                 packet = shift_family.candidates(manifest, **options, out=self.root / 'owned')
             except ValueError as error:
