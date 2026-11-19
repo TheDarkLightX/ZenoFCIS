@@ -240,7 +240,7 @@ def learns(task, language, task_dir, executable, limits, *, credit_literals=None
             require(witness["original"] == {"ok": original_value} and witness["candidate"] == actual
                     and witness["original"] != actual, "counterexample replay disagrees",
                     "trusted-disagreement")
-            return {**result, "status": "refuted",
+            return {**result, "status": "refuted", "surface": rep["surface"],
                     "counterexample": {k: witness[k] for k in ("ordinal", "input", "original", "candidate")}}
         require(code == 0 and status == "qualified" and detail["verification"]["reference_sha256"] == key
                 and detail["capture"]["rows"] == len(rows)

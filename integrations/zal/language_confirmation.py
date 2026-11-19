@@ -4,7 +4,7 @@ from pathlib import Path
 from language_credit import score_comparison
 from language_io import Reader, decode, publish
 from hashlib import file_digest
-from language_revise import commit_state, key, load_issue, load_tasks, read, results, run_rows, state_at, store_outcome
+from language_revise import commit_state, key, load_issue, load_tasks, read, evaluate_run, run_rows, state_at, store_outcome
 from language_selection import canonical
 from problem_language import Refusal, Stopped, admit, fields, require
 
@@ -63,6 +63,20 @@ def file_ledger(directory):
     return ledger
 
 
+def scoring(context):
+    from language_trial import python_sources, REPO
+    # Bind the transitive Python scorer and its reading resources. Native
+    # executable identity is already part of the issued tool manifest.
+    sources = {str(p.relative_to(REPO)): file_digest_bytes(p) for p in python_sources()}
+    return {"schema": "zal/language-scoring/1", "credit_enabled": context["credit_enabled"],
+            "policy": context["issue"]["credit"]["sha256"], "sources_sha256": key(sources)}
+
+
+def file_digest_bytes(path):
+    with path.open("rb") as stream:
+        return file_digest(stream, "sha256").hexdigest()
+
+
 def score_frozen(context, private, libraries, out):
     document, tasks, ids, families, eligible, opened = private_inputs(context, private)
     require(set(libraries) == set(ARMS), "frozen arm set")
@@ -74,8 +88,9 @@ def score_frozen(context, private, libraries, out):
     for a in ARMS:
         control = arm_rows.get("base")
         run = out / a
-        completed = results(context, manifest[a], tasks, run, control)
-        _, rows = store_outcome(tasks, run, completed)
+        event, rows = evaluate_run(context, manifest[a], run, control, tasks=tasks)
+        if "reason" in event["result"]:
+            raise Refusal(event["result"]["reason"], event["result"]["status"])
         arm_rows[a] = {r["task"]: r for r in rows}
     require(arm_keys == {a: key(d) for a, d in manifest.items()},
             "frozen matched arms changed during scoring", "trusted-disagreement")
@@ -83,7 +98,7 @@ def score_frozen(context, private, libraries, out):
     value = {"schema": "zal/language-receipt/1", "status": report["status"],
              "issue": str(context["path"]), "issue_sha256": context["issue_sha256"],
              "plan_sha256": context["plan"]["plan_sha256"], "test_key": context["test_key"],
-             "private_key": key(document), "opened_private": opened, "arm_keys": arm_keys,
+             "scoring": scoring(context), "private_key": key(document), "opened_private": opened, "arm_keys": arm_keys,
              "libraries": manifest, "tasks": ids, "families": families, "eligible": eligible,
              "attempts": arm_rows, "comparison": report, "files": file_ledger(out)}
     publish(out / "receipt.json", value)
@@ -123,8 +138,15 @@ def replay(receipt, private, out=None, *, issue=None):
     fresh_dir = out or receipt.parent.with_name(receipt.parent.name + "-replay")
     require(not fresh_dir.resolve().is_relative_to(receipt.parent.resolve()) and not fresh_dir.exists(),
             "replay requires a fresh directory outside the receipt archive", "conflict")
+    if "scoring" in original:
+        require(original["scoring"] == scoring(context), "registered scoring policy or sources differ",
+                "trusted-disagreement")
+    elif context["issue"]["adapter"] == "learn":
+        raise Refusal("legacy scalar receipt requires its registered scoring sources", "trusted-disagreement")
     score_frozen(context, private, original["libraries"], fresh_dir)
     fresh = decode((fresh_dir / "receipt.json").read_bytes())
+    if "scoring" not in original:  # v1 joint archives predate scalar policy provenance
+        fresh.pop("scoring")
     # Bind all directory components to freshly issued identities before resolving old paths.
     require(original["tasks"] == fresh["tasks"] and set(original["attempts"]) == set(fresh["attempts"]) and
             all(rows.keys() == fresh["attempts"][arm].keys() for arm, rows in original["attempts"].items()),

@@ -364,43 +364,13 @@ def terms(language, port_kinds, maximum):
         visited += count(kind, size)
 
 
-def output_guarded_on_fault(node):
-    # On the singleton call fixture D(t) is false, so its implication
-    # accepts every output. All other subtrees must be independent of out.
-    if node[0] == "=>" and node[1][:2] == ("call", "D"):
-        return True
-    return node[:2] != ("call", "out") and all(map(output_guarded_on_fault, ladder.children(node)))
-
-
-def fixes_defined_integer(node):
-    """A required conjunct fixes out(t) to an expression independent of out."""
-    def uses(term):
-        return int(term[:2] == ("call", "out")) + sum(map(uses, ladder.children(term)))
-
-    def required(term):
-        tag = term[0]
-        if tag == "forall":
-            return required(term[3])
-        if tag == "and":
-            return any(map(required, term[1:]))
-        if tag == "=>" and term[1][:2] == ("call", "D"):
-            return required(term[2])
-        return tag == "=" and term[1][:2] == ("call", "out")
-
-    # All other predicates are independent of the supplied output.
-    return uses(node) == 1 and required(node)
-
-
-def without_result_equality(node):
-    # At fixed arguments, out = rhs is satisfiable by choosing rhs. The
-    # required, sole output occurrence was checked by fixes_defined_integer.
-    if node[0] == "=" and node[1][:2] == ("call", "out"):
-        return ("=", node[2], node[2])
-    return ladder.rebuild(node, tuple(map(without_result_equality, ladder.children(node))))
-
-
 def definition_review(definition, carriers):
     """Render and parse the guarded call graph, then replay it on the finite binding."""
+    from language_verdict import check_reading
+    return check_reading(definition, carriers)
+
+
+def reading_candidate(definition, carriers):
     symbols = {"D": {"kind": "predicate", "arity": 1, "args": ["T"], "clause": "{0} is defined"}}
     guards = []
 
@@ -419,9 +389,6 @@ def definition_review(definition, carriers):
     # Each argument varies over a finite carrier. Enclose it by its
     # endpoints; interval add/sub then bounds the mathematical value of every
     # subexpression. Keep each i128 inequality the interval cannot discharge.
-    carriers = tuple(carriers)
-    if not carriers:
-        return {"status": "open", "reason": "unbound reading scope", "definition": definition, "round_trips": {}}
     bounds = [(min(col), max(col)) for col in zip(*carriers)]
 
     def formula(node, path=()):
@@ -461,58 +428,4 @@ def definition_review(definition, carriers):
                "scope": "Finite argument tuples listed in observations.", "domains": {"T": {"member": "call", "plural": "calls",
                                                                       "noun": "calls"}},
                "symbols": symbols, "definitions": [], "formula": statement, "fixtures": []}
-    read, parsed_rungs, observations = {}, {}, []
-    try:
-        ctx = ladder.Context.from_data(context)
-        parsed = ladder.parse(statement, "typed", ctx)
-        normal = ladder.normal(parsed, ctx)
-        for rung in ladder.RUNGS:
-            text = ladder.render(parsed, rung, ctx)
-            parsed_rungs[rung] = ladder.parse(text, rung, ctx)
-            require(ladder.normal(parsed_rungs[rung], ctx) == normal,
-                    f"reading disagreement: {rung} normal form", "trusted-disagreement")
-            read[rung] = text
-        for row in carriers:
-            tag, value = observe(definition["body"], row)
-            observations.append({"arguments": list(row), "status": tag, "value": value})
-            ok = tag == "value"
-            result = value if ok else (0 if definition["result"] == "Int" else False)
-            # A distinct result on success, and every sign of integer on fault.
-            other = not result if definition["result"] == "Bool" else int(result == 0)
-            outputs = (-1, 0, 1) if not ok and definition["result"] == "Int" else (result, other)
-            for defined, supplied in product((False, True), outputs):
-                expected = defined == ok and (not ok or supplied == value)
-                values = {"D": defined, "out": supplied, **{f"arg{i}": v for i, v in enumerate(row)}}
-                fixture = {"domains": {"T": ["call"]},
-                           "symbols": {k: {"rows": [[["call"], v]]} for k, v in values.items()}}
-                for rung, graph_ast in parsed_rungs.items():
-                    require(ladder.evaluate(graph_ast, ctx, fixture) == expected,
-                            f"reading disagreement: {rung}, arguments {row}, D={defined}, out={supplied}",
-                            "trusted-disagreement")
-        if definition["result"] == "Int":
-            faults = [r["arguments"] for r in observations if r["status"] != "value"]
-            for rung, graph_ast in parsed_rungs.items():
-                if faults:
-                    require(output_guarded_on_fault(graph_ast),
-                            f"reading disagreement: {rung} constrains an undefined integer output",
-                            "trusted-disagreement")
-                require(fixes_defined_integer(graph_ast),
-                        f"reading disagreement: {rung} does not fix a defined integer output",
-                        "trusted-disagreement")
-                if faults:
-                    residual = without_result_equality(graph_ast)
-                    for args in faults:
-                        # D=true. The residual contains no output symbol. Its
-                        # rejection excludes every integer output at this tuple.
-                        symbols = {"D": True, **{f"arg{i}": v for i, v in enumerate(args)}}
-                        fixture = {"domains": {"T": ["call"]},
-                                   "symbols": {k: {"rows": [[["call"], v]]} for k, v in symbols.items()}}
-                        require(not ladder.evaluate(residual, ctx, fixture),
-                                f"reading disagreement: {rung}, defined integer on fault {args}",
-                                "trusted-disagreement")
-    except (ladder.Refusal, RecursionError) as error:
-        return {"status": "open", "reason": str(error), "statement": statement, "round_trips": read,
-                "definition": definition}
-    return {"status": "finite-checked", "statement": statement, "context": context, "guards": guards,
-            "rows": len(carriers), "observations": observations,
-            "round_trips": read, "definition": definition}
+    return context, guards

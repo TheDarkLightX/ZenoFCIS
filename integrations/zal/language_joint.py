@@ -271,45 +271,6 @@ def joint(task, language, directory, limits):
             raise Stopped("raw joint grammar product exceeds allocation")
         decoder["menus"][hole] = emitted
         lowerings[hole] = mapping
-    # Check the final menu under its issued hole ID, before sending it to the judge.
-    bodies = {d["id"]: d["body"] for d in language["definitions"]}
-    choices = {}
-    for hole, issued in issued_holes.items():
-        menu = decoder["menus"][hole]
-        mapping = lowerings[hole]
-        require(len(menu) == len(mapping), f"joint menu length differs at hole {hole}", "trusted-disagreement")
-        choices[hole] = {}
-        for rank, (row, entry) in enumerate(zip(mapping, menu), 1):
-            label = f"term-{rank}-{digest(canonical(entry['expression']))}"
-            require(type(row["rank"]) is int and rank == row["rank"] == syntax_rank(language, kinds, row["surface"])
-                    and entry["text"] == label
-                    and matches_surface(row["surface"], row["core"], bodies),
-                    f"joint syntax differs at hole {hole}, rank {rank}", "trusted-disagreement")
-            choices[hole][label] = entry["expression"]
-            require(matches_binding(row["core"], entry["expression"], issued),
-                    f"joint port binding differs at hole {hole}, rank {row['rank']}", "trusted-disagreement")
     path = directory / "language-request.json"
     publish(path, request)
     publish(directory / "lowering.json", {"schema": "zal/language-lowering/1", "menus": lowerings})
-    try:
-        plan = shift_joint.plan_path(path)
-        publish(directory / "plan.json", plan)
-        result = shift_joint.search_path(path, out=directory / "judge")
-    except (ValueError, OSError) as error:
-        raise Refusal(str(error), "outside-profile") from error
-    for replayed in result["replays"]:
-        _, checked = replay_card(replayed, directory.absolute(), directory)
-        selected = replayed["design"]["choices"]
-        require(selected.keys() == choices.keys() and all(label in choices[h] for h, label in selected.items()),
-                "replayed card names an unissued choice", "trusted-disagreement")
-        card = checked["decoder"]
-        require(card["interface"] == template["decoder"]["interface"] and
-                matches_card(template["decoder"]["skeleton"], card["program"]["expression"],
-                             {h: choices[h][label] for h, label in selected.items()}),
-                "replayed card decoder differs from selected syntax", "trusted-disagreement")
-    status = result["status"]
-    replay = any(r["status"] == "Found" and r["agrees"] for r in result["replays"])
-    return {"task": task["id"], "status": {"Found": "found" if replay else "unknown",
-                                          "Refuted": "certified-empty", "Unknown": "unknown"}[status],
-            "scope": result["scope"], "evaluation": result["evaluation"],
-            "cost": result["judge_calls"], "plan": plan, "replays": result["replays"]}

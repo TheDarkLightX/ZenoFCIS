@@ -351,7 +351,7 @@ class Production(unittest.TestCase):
         body = A
         for _ in range(47):
             body = ["not", body]
-        self.limits(issue, body_nodes=49, expanded_depth=49)
+        self.limits(issue, "The printed nested-negation boundary requires room for the input and 48 unary nodes.", body_nodes=49, expanded_depth=49)
         self.open(issue)
         def proposal(expr):
             return {**base, "definitions": [definition("negations", expr, ["Bool"], "Bool")]}
@@ -369,7 +369,7 @@ class Production(unittest.TestCase):
         base = language(size=2, operators=["not"], start="Bool")
         issue = self.issue([task], base, {"schema": base["profile"], "ports": task["ports"],
                                "operators": ["not"], "literals": [], "theory": "steps-over-integers"})
-        self.limits(issue, body_nodes=49, expanded_depth=49)
+        self.limits(issue, "The printed nested-negation boundary requires room for the input and 48 unary nodes.", body_nodes=49, expanded_depth=49)
         self.repin(issue, "arms", {**json.loads((self.root / "arms.json").read_bytes()), "feedback": mode})
         self.open(issue)
         accepted = definition("identity", A, ["Bool"], "Bool")
@@ -437,7 +437,7 @@ class Production(unittest.TestCase):
         body = ["add", A, one]
         for _ in range(60):  # The review's 245-node expansion with two calls.
             body = ["add", body, zero]
-        self.limits(issue, body_nodes=term_size(body), expanded_nodes=245, expanded_depth=123)
+        self.limits(issue, "Two nested copies of the issued increment produce this 245-node, depth-123 witness.", body_nodes=term_size(body), expanded_nodes=245, expanded_depth=123)
         self.open(issue)
         proposal = {**base, "definitions": [definition("inc", body)]}
         first = self.candidate(proposal)
@@ -491,7 +491,7 @@ class Production(unittest.TestCase):
             return body
         inc = definition("inc", additions(["add", A, one], step - 1))
         predicate = definition("is_two", ["eq", additions(A, step + remainder - 1), two], result="Bool")
-        self.limits(issue, body_nodes=term_size(predicate["body"]), expanded_depth=MAX_EXPANDED_DEPTH)
+        self.limits(issue, "The three words divide a path reaching the native maximum depth.", body_nodes=term_size(predicate["body"]), expanded_depth=MAX_EXPANDED_DEPTH)
         self.open(issue)
         proposal = {**base, "definitions": [inc, predicate]}
         from problem_language import expand
@@ -564,7 +564,7 @@ class Production(unittest.TestCase):
         task["domain"] = [p["domain"] for p in task["ports"]]
         profile.update(operators=["add", "sub"], literals=[one])
         issue = self.issue([task], base, profile, adapter="joint")
-        self.limits(issue, rows=16)
+        self.limits(issue, "The two inclusive 0..3 ports have 4 times 4 assignments.", rows=16)
         self.open(issue)
         word = definition("subtract_ports", ["sub", A, B], ("Int", "Int"))
         model = {**base, "definitions": [word]}
@@ -586,7 +586,7 @@ class Production(unittest.TestCase):
             p["domain"] = {**INT, "max": 3}
         task["domain"] = [p["domain"] for p in task["ports"]]
         issue = self.issue([task], language(size=1), profile, adapter="joint")
-        self.limits(issue, rows=16)
+        self.limits(issue, "The two inclusive 0..3 ports have 4 times 4 assignments.", rows=16)
         original = revise.read_task
         def reordered(*args):
             request, ports, content, holes = original(*args)
@@ -742,9 +742,16 @@ class Production(unittest.TestCase):
             variables["p"] = ["sub", ["const", 1], variables["p"]]
             # Six terms on two probe images and four encoder tables.
             for field, count in (("card_allowance", 12), ("fold_allowance", 6), ("replay_allowance", 24)):
-                q[field]["value"] = count
+                q[field] = {"value": count, "reason": {
+                    "fold_allowance": "Six syntax choices times one slice = 6.",
+                    "card_allowance": "Six syntax choices times two images = 12.",
+                    "replay_allowance": "Six syntax choices times four encoder tables = 24.",
+                }[field]}
             for field in ("budget_work", "replay_budget_work"):
-                q[field]["value"] += 8 * 24  # projection and word operations on eight rows
+                old = q[field]
+                value = old["value"] + 8 * 24
+                q[field] = {"value": value, "reason": f"{old['reason']} Add 24 projection and word "
+                            f"operations on each of eight rows: {old['value']} + 8 * 24 = {value}."}
 
         task, profile = self.joint_case(STAY, "positive.json", ["p", "c"], configure)
         task["domain"][1] = task["ports"][1]["domain"] = {**INT, "max": 3}
@@ -890,7 +897,7 @@ class Production(unittest.TestCase):
     def test_incomplete_phase_is_shared_across_development_commands(self):
         from test_shift_joint import STAY
         def short(request):
-            request["card_allowance"]["value"] = 1
+            request["card_allowance"] = {"value": 1, "reason": "One below the two uniform probes."}
         task, profile = self.joint_case(STAY, "positive.json", ["p"], short)
         issue = self.issue([task], language(size=2), profile, adapter="joint")
         plan = self.shell("plan", "--issue", issue)
@@ -1103,7 +1110,7 @@ class Production(unittest.TestCase):
         from test_shift_joint import STAY
         first, profile = self.joint_case(STAY, "positive.json", ["p"])
         small = json.loads((self.root / "positive.json").read_bytes())
-        small["card_allowance"]["value"] = 1
+        small["card_allowance"] = {"value": 1, "reason": "One below the two uniform probes."}
         second = {**first, "id": "second", "adapter": {**first["adapter"],
                   "request_template": pin(self.write("small.json", small))}}
         issue = self.issue([first, second, {**first, "id": "last"}], language(size=2), profile, adapter="joint")
@@ -1133,7 +1140,7 @@ class Production(unittest.TestCase):
             decoder["menus"]["a"] = decoder["menus"]["b"]
             p = ["get", ["get", ["var", "x"], ["const", "variables"]], ["const", "p"]]
             fields["p"] = ["sub", ["add", ["shared", "a"], ["shared", "b"]], p]
-            req["fold_allowance"]["value"] = 4
+            req["fold_allowance"] = {"value": 4, "reason": "Two choices at each of two holes give four products."}
             for account in ("budget_work", "replay_budget_work"):
                 req[account]["value"] += 8 * 12  # extra projection/arithmetic work on eight rows
         task, profile = self.joint_case(STAY, "positive.json", ["p"], two_holes)
@@ -1323,10 +1330,11 @@ class Production(unittest.TestCase):
         document[field] = pin(self.write(document[field]["path"], value))
         self.write(issue.name, document)
 
-    def limits(self, issue, **overrides):
+    def limits(self, issue, reason, **overrides):
         limits = json.loads((self.root / "limits.json").read_bytes())
         for name, value in overrides.items():
-            limits[name]["value"] = value
+            limits[name].update(value=value, reason=f"{name} = {value}. {reason}",
+                                evidence=self.id())
         self.repin(issue, "limits", limits)
 
     def triple_task(self, y_max=1):
@@ -1370,7 +1378,7 @@ class Production(unittest.TestCase):
                                          "operators": ["add"], "literals": [],
                                          "theory": "steps-over-integers"})
         if rows is not None:
-            self.limits(issue, rows=rows)
+            self.limits(issue, "Two rows cover the original ports; the outer call requires a third argument.", rows=rows)
         if feedback != "full":
             self.repin(issue, "arms", {**json.loads((self.root / "arms.json").read_bytes()),
                                        "feedback": feedback})
@@ -1428,7 +1436,7 @@ class Production(unittest.TestCase):
                                          "operators": base["operators"], "literals": [],
                                          "theory": "steps-over-integers"})
         count, _ = chart(base, ["Bool"])
-        self.limits(issue, attempts=1, roots=sum(count("Bool", n) for n in range(1, BOOLEAN_BANK_NODES + 1)))
+        self.limits(issue, "One submission per arm; count every Boolean grammar shell through the bank cut.", attempts=1, roots=sum(count("Bool", n) for n in range(1, BOOLEAN_BANK_NODES + 1)))
         out = self.root / "development"
         process = subprocess.run([sys.executable, "-B", HERE / "language_trial.py", "develop",
                                   "--experimental", "--issue", issue, "--session", self.session,
@@ -1464,7 +1472,7 @@ class Production(unittest.TestCase):
         profile = {"schema": "scalar-strict/1", "ports": task["ports"], "operators": ["add", "sub"],
                    "literals": [zero], "theory": "steps-over-integers"}
         issue = self.issue([task], base, profile)
-        self.limits(issue, body_nodes=9)
+        self.limits(issue, "Fit the nine nodes of the issued arithmetic word.", body_nodes=9)
         self.trial_credit(issue)
         self.open(issue)
         word = definition("combine", ["add", TRIPLE["body"], ["sub", B, ["arg", 2]]], ("Int",) * 3)
@@ -1486,7 +1494,7 @@ class Production(unittest.TestCase):
         base = language(size=2)
         issue = self.issue([task], base, {"schema": base["profile"], "ports": task["ports"],
                                "operators": ["add"], "literals": [], "theory": "steps-over-integers"})
-        self.limits(issue, body_nodes=9)
+        self.limits(issue, "Fit the nine nodes of the issued arithmetic word.", body_nodes=9)
         self.open(issue)
         blocked = self.candidate({**base, "definitions": [definition("double", ["add", A, A])]}, code=1)
         self.assertEqual(blocked["tasks"][0]["status"], "certified-empty")
@@ -1517,7 +1525,7 @@ class Production(unittest.TestCase):
         self.trial_credit(issue)
         body = ["add", TRIPLE["body"], ["sub", B, ["add", ["arg", 2], zero]]]
         from problem_language import term_size
-        self.limits(issue, body_nodes=term_size(body))
+        self.limits(issue, "Use exactly the node count of the submitted body.", body_nodes=term_size(body))
         self.open(issue)
         proposal = {**base, "definitions": [definition("combine", body, ("Int",) * 3)]}
         reply = self.candidate(proposal)
@@ -1790,7 +1798,7 @@ class Production(unittest.TestCase):
     @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
     def test_native_rank_respects_exact_root_allowance(self):
         issue = self.issue([self.triple_task()])
-        self.limits(issue, roots=13)
+        self.limits(issue, "Allow the first fitting four-node syntax at its independently counted rank.", roots=13)
         self.open(issue)
         row = self.candidate(language([TRIPLE]))["tasks"][0]
         self.assertEqual((row["status"], row["rank"]), ("found", 13))
@@ -1798,7 +1806,7 @@ class Production(unittest.TestCase):
     @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
     def test_rank_below_witness_is_open(self):
         issue = self.issue([self.triple_task()])
-        self.limits(issue, roots=12)
+        self.limits(issue, "Stop one root before the first fitting term at rank 13.", roots=12)
         self.open(issue)
         row = self.candidate(language([TRIPLE]), code=2)["tasks"][0]
         self.assertEqual(row["status"], "stopped")
