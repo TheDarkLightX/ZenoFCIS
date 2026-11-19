@@ -14,7 +14,7 @@ DOCUMENT_BYTES = 65_536
 JSON_DEPTH = 128
 
 
-def decode(raw):
+def decode(raw, *, max_depth=JSON_DEPTH):
     def unique(pairs):
         record = {}
         for key, value in pairs:
@@ -31,7 +31,7 @@ def decode(raw):
         pending = [(data, 1)]
         while pending:
             value, depth = pending.pop()
-            require(depth <= JSON_DEPTH, "JSON depth ceiling")
+            require(depth <= max_depth, "JSON depth ceiling")
             if isinstance(value, dict):
                 pending.extend((v, depth + 1) for v in value.values())
             elif isinstance(value, list):

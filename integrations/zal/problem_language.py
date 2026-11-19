@@ -364,6 +364,14 @@ def terms(language, port_kinds, maximum):
         visited += count(kind, size)
 
 
+def output_guarded_on_fault(node):
+    # On the singleton call fixture D(t) is false, so its implication
+    # accepts every output. All other subtrees must be independent of out.
+    if node[0] == "=>" and node[1][:2] == ("call", "D"):
+        return True
+    return node[:2] != ("call", "out") and all(map(output_guarded_on_fault, ladder.children(node)))
+
+
 def definition_review(definition, carriers):
     """Render and parse the guarded call graph, then replay it on the finite binding."""
     symbols = {"D": {"kind": "predicate", "arity": 1, "args": ["T"], "clause": "{0} is defined"}}
@@ -442,10 +450,10 @@ def definition_review(definition, carriers):
             observations.append({"arguments": list(row), "status": tag, "value": value})
             ok = tag == "value"
             result = value if ok else (0 if definition["result"] == "Int" else False)
-            # Both Boolean results, or the reference integer and a distinct
-            # representable integer. On a fault the graph must leave out free.
+            # A distinct result on success, and every sign of integer on fault.
             other = not result if definition["result"] == "Bool" else int(result == 0)
-            for defined, supplied in product((False, True), (result, other)):
+            outputs = (-1, 0, 1) if not ok and definition["result"] == "Int" else (result, other)
+            for defined, supplied in product((False, True), outputs):
                 expected = defined == ok and (not ok or supplied == value)
                 values = {"D": defined, "out": supplied, **{f"arg{i}": v for i, v in enumerate(row)}}
                 fixture = {"domains": {"T": ["call"]},
@@ -454,6 +462,11 @@ def definition_review(definition, carriers):
                     require(ladder.evaluate(graph_ast, ctx, fixture) == expected,
                             f"reading disagreement: {rung}, arguments {row}, D={defined}, out={supplied}",
                             "trusted-disagreement")
+        if definition["result"] == "Int" and any(row["status"] != "value" for row in observations):
+            for rung, graph_ast in parsed_rungs.items():
+                require(output_guarded_on_fault(graph_ast),
+                        f"reading disagreement: {rung} constrains an undefined integer output",
+                        "trusted-disagreement")
     except (ladder.Refusal, RecursionError) as error:
         return {"status": "open", "reason": str(error), "statement": statement, "round_trips": read,
                 "definition": definition}

@@ -127,6 +127,18 @@ def read_task(reader, owner, adapter, ports):
     return request, projections, content
 
 
+def matches_binding(core, emitted, ports):
+    """Match the native tree against the independently checked, indexed expansion."""
+    tag = core[0]
+    if tag == "port":
+        return emitted == ports[core[1]]
+    if tag == "Int":
+        return (type(emitted) is list and len(emitted) == 2 and emitted[0] == "const"
+                and type(emitted[1]) is int and emitted[1] == int(core[1]))
+    return (type(emitted) is list and len(emitted) == len(core) and emitted[0] == tag
+            and all(matches_binding(child, actual, ports) for child, actual in zip(core[1:], emitted[1:])))
+
+
 def joint(task, language, directory, limits):
     directory.mkdir()
     template, projections, content = task["_joint"]
@@ -145,6 +157,8 @@ def joint(task, language, directory, limits):
         for rank, node in enumerate(terms(language, kinds, limits["roots"]), 1):
             core = expand(node, language, limits["expanded_nodes"], limits["expanded_depth"], sizes)
             expression = native_expr(core, ports)
+            require(matches_binding(core, expression, ports),
+                    f"joint port binding differs at hole {hole}, rank {rank}", "trusted-disagreement")
             emitted.append({"text": f"term-{rank}-{digest(canonical(expression))}", "expression": expression})
             mapping.append({"rank": rank, "surface": node, "core": core})
         require(bool(emitted), "empty generated joint menu", "outside-profile")

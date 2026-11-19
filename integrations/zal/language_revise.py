@@ -9,7 +9,7 @@ from pathlib import Path
 import sys
 
 from language_credit import POLICY
-from language_io import Reader, atomic_bytes, decode, file_bytes, hash_string, publish, sync_directory
+from language_io import JSON_DEPTH, Reader, atomic_bytes, decode, file_bytes, hash_string, publish, sync_directory
 from language_joint import joint, read_task
 from language_learn import NATIVE_MAX_CELLS, NATIVE_MAX_ROWS, NATIVE_MAX_WORK, check_declaration, checked_learn
 from language_selection import (BOOLEAN_BANK_NODES, BOOLEAN_BODY_NODES, BOOLEAN_SLOTS,
@@ -22,6 +22,9 @@ ISSUE = "zal/language-issue/1"
 CAPS = ("surface_nodes", "body_nodes", "definitions", "expanded_nodes", "expanded_depth",
         "rows", "roots", "attempts", "native_work", "native_cells", "audit_steps", "deadline")
 BASE_RUN_ID = "base"
+# Pre-fix event chains embedded the adapter's rows under this path. Preserve
+# their hashes on resume. Issued documents and bound row files keep JSON_DEPTH.
+SESSION_DEPTH = JSON_DEPTH + len(("events", 0, "result", "tasks"))
 
 
 def key(value):
@@ -174,6 +177,13 @@ def load_issue(path, *, check_native=True):
     return context
 
 
+class TaskRefusal(Refusal):
+    """The checked prefix of an ordered evaluation, including the refusing task."""
+    def __init__(self, completed, task, error):
+        super().__init__(str(error), error.status)
+        self.rows = [*completed, {"task": task, "status": error.status, "reason": str(error)}]
+
+
 def results(context, model, tasks, directory, controls=None):
     directory.mkdir()
     if tasks and model["definitions"] and context["issue"]["adapter"] == "learn":
@@ -191,6 +201,8 @@ def results(context, model, tasks, directory, controls=None):
                 answer = joint(task, model, path, context["limits"])
         except Stopped as error:
             answer = {"task": task["id"], "status": "stopped", "reason": str(error)}
+        except Refusal as error:
+            raise TaskRefusal(answers, task["id"], error) from error
         answers.append(answer)
     return answers
 
@@ -199,17 +211,45 @@ def state_path(session):
     return session / "state.json"
 
 
-def state_at(session):
-    require(state_path(session).is_file(), "unknown session", "unissued")
-    state = decode(state_path(session).read_bytes())
+def legacy_shell_hash(event):
+    # The old writer hashed integer shell sizes before JSON made them strings.
+    # Restore only those keys in this freshly decoded event. Its original hash
+    # must match before the state can escape or be written again.
+    result = event.get("result", {})
+    sizes = {str(n): n for n in range(1, MAX_SURFACE + 1)}
+    for rows in (event.get("frontier", []), result.get("tasks", []), result.get("feedback", [])):
+        for row in rows:
+            shells = row.get("shells") if isinstance(row, dict) else None
+            if isinstance(shells, dict) and shells.keys() <= sizes.keys():
+                row["shells"] = {sizes[k]: v for k, v in shells.items()}
+    return key(event)
+
+
+def decode_state(data):
+    state = decode(data, max_depth=SESSION_DEPTH)
+    events = state["events"]
     head = state["plan"]
-    for revision, event in enumerate(state["events"]):
+    for revision, event in enumerate(events):
         require(event["parent_event_hash"] == head and event["prior_revision"] == revision,
                 "session event binding differs", "different-problem")
         head = key(event)
-    require(head == state["head"] and len(state["events"]) == state["revision"],
+        successor = events[revision + 1]["parent_event_hash"] if revision + 1 < len(events) else state["head"]
+        if head != successor:
+            head = legacy_shell_hash(event)
+    require(head == state["head"] and len(events) == state["revision"],
             "session state does not match its event chain", "different-problem")
     return state
+
+
+def save_state(session, state):
+    data = canonical(state)
+    decode_state(data)
+    atomic_bytes(state_path(session), data)
+
+
+def state_at(session):
+    require(state_path(session).is_file(), "unknown session", "unissued")
+    return decode_state(state_path(session).read_bytes())
 
 
 def state_context(session, state):
@@ -282,7 +322,7 @@ def commit_state(session, state, event):
     state["head"] = key(record)
     state["revision"] += 1
     state["events"].append(record)
-    publish(state_path(session), state)
+    save_state(session, state)
 
 
 def open_session(context, session, planned):
@@ -297,7 +337,7 @@ def open_session(context, session, planned):
              "session": key([planned, str(session.absolute())]), "issue": str(context["path"]),
              "plan": planned, "remaining": context["limits"]["attempts"], "feedback": task_feedback(base),
              "head": planned, "events": [], "base": base, "pending": None}
-    publish(state_path(session), state)
+    save_state(session, state)
     return {"status": "opened", "revision": 0, "plan_sha256": planned,
             "base": project_feedback(context["arms"]["feedback"], state["feedback"])}
 
@@ -310,7 +350,7 @@ def submit(session, state, context, revision, attempt, raw, proposer="external")
         if event.get("id") == attempt:
             require(event["raw_payload_hash"] == payload and event["prior_revision"] == revision,
                     "attempt ID has different request bytes", "conflict")
-            return event["result"]
+            return submission_reply(session, event, context["arms"]["feedback"])
     require(state["phase"] == "development", "session is sealed", "sealed")
     require(revision == state["revision"], "fetch current packet", "stale")
     require(state["pending"] is None, "prior attempt reserved with incomplete evidence", "stopped")
@@ -321,13 +361,15 @@ def submit(session, state, context, revision, attempt, raw, proposer="external")
         atomic_bytes(raw_path, raw)
     state["remaining"] -= 1
     state["pending"] = {"id": attempt, "hash": payload, "revision": revision}
-    publish(state_path(session), state)
+    save_state(session, state)
     event = {"id": attempt, "raw_payload_hash": payload, "packet_hash": packet_hash,
              "plan_hash": state["plan"], "proposer_kind": proposer, "split": "development",
              "scope_key": key([state["plan"], context["test_key"], payload]),
              "counters_before": {"attempts_remaining": state["remaining"] + 1},
              "counters_after": {"attempts_remaining": state["remaining"]},
              "artifacts": [f"blobs/{payload}"], "phase": "admission"}
+    mode = context["arms"]["feedback"]
+    answers = None
     try:
         value = admit(decode(raw), context["profile"], context["limits"], base=context["base"])
         lang_key = key(value)
@@ -339,33 +381,41 @@ def submit(session, state, context, revision, attempt, raw, proposer="external")
         event["artifacts"].extend((f"blobs/{lang_key}", f"runs/{attempt}"))
         answers = results(context, value, context["tasks"], session / "runs" / attempt,
                           {r["task"]: r for r in state["base"]})
-        state["feedback"] = task_feedback(answers, state["feedback"])
-        event["frontier"] = [{"task": row["task"], "status": row["status"],
-                             "shells": row.get("shells"), "rank": row.get("rank")} for row in answers]
         verdict = task_verdict(answers)
-        mode = context["arms"]["feedback"]
         result = {"status": verdict, "authority": "none", "language_key": lang_key,
-                  "test_key": context["test_key"], "feedback": project_feedback(mode, state["feedback"])}
-        if mode == "full":
-            result["tasks"] = [public_task(row) for row in answers]
-        else:
+                  "test_key": context["test_key"]}
+        if mode != "full":
             result["status"] = "recorded"
-        publish(session / "runs" / attempt / "results.json", answers)
-        event["results_key"] = key(answers)
     except Refusal as error:
         result = {"status": error.status, "reason": str(error)}
         if "language_key" in event:
             result["language_key"] = event["language_key"]
+        if isinstance(error, TaskRefusal):
+            answers = error.rows
         if error.status == "trusted-disagreement":
             state["phase"] = "incomplete"
+    if answers is not None:
+        data = canonical(answers)
+        # Use the wire-format rows for feedback and event hashes, including JSON object keys.
+        answers = decode(data)
+        atomic_bytes(session / "runs" / attempt / "results.json", data)
+        event["results_key"] = digest(data)
+        event["frontier"] = [{"task": row["task"], "status": row["status"],
+                              "shells": row.get("shells"), "rank": row.get("rank")} for row in answers]
+        previous = state["feedback"]
+        # Keep cumulative labels for skipped tasks without attributing an old verdict to this language.
+        skipped = [{"task": task["id"], "status": "not-run", "reason": "earlier task refused"}
+                   for task in context["tasks"][len(answers):]]
+        state["feedback"] = task_feedback(answers + skipped, previous)
+        result["feedback"] = project_feedback(mode, state["feedback"])
     result["revision"] = revision + 1
-    if context["arms"]["feedback"] == "full":
+    if mode == "full":
         result["opened_inputs"] = context["reader"].opened
     event["result"] = result
     event["feedback_hash"] = key(state["feedback"])
     state["pending"] = None
     commit_state(session, state, event)
-    return result
+    return submission_reply(session, event, mode)
 
 
 def attempt_rows(session, event):
@@ -377,6 +427,13 @@ def attempt_rows(session, event):
         return decode(evidence)
     # Older sessions retained full-feedback rows or only a masked frontier.
     return event["result"].get("tasks", event.get("frontier"))
+
+
+def submission_reply(session, event, mode):
+    result = event["result"]
+    if mode == "full" and "results_key" in event:
+        return {**result, "tasks": [public_task(row) for row in attempt_rows(session, event)]}
+    return result
 
 
 def qualified_calls(context, attempts, language):
@@ -428,17 +485,18 @@ def render(context, session, state, language_key, rung):
     view["typed_admission"] = "admitted"
     attempts = []
     for event in events:
-        refusal = None
+        result = event["result"]
+        refusal = result["status"] if "reason" in result else None
         rows = attempt_rows(session, event)
         if rows is None:
-            result = event["result"]
-            refusal = result["status"]
             outcome = {"status": refusal, "reason": result["reason"]}
         else:
             attempts.append((event["id"], rows))
             summary = [{k: row[k] for k in ("task", "status", "reason", "scope", "counterexample",
                                             "original_sha256", "candidate_sha256") if k in row} for row in rows]
             outcome = {"status": task_verdict(rows) if rows else "not-run", "tasks": summary}
+            if refusal:
+                outcome.update(status=refusal, reason=result["reason"])
         view["adapter_outcomes"].append({"attempt": event["id"], **outcome})
     uses = qualified_calls(context, attempts, value)
     limit = context["limits"]["rows"]
