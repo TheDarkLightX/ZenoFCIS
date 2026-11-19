@@ -2,7 +2,6 @@
 from pathlib import Path
 
 from language_credit import score_comparison
-from language_joint import joint_identity
 from language_io import Reader, decode, publish
 from hashlib import file_digest
 from language_revise import commit_state, key, load_issue, load_tasks, read, results, run_rows, state_at, store_outcome
@@ -47,11 +46,10 @@ def mathematical(value, directory):
     for arm, tasks in value["attempts"].items():
         arm_dir = directory / arm
         rel = f"{arm}/results.json"
-        if rel in value["files"]:
-            rows = run_rows(arm_dir, {"results_key": value["files"][rel]})
-            require({r["task"]: r for r in rows} == tasks, "receipt differs from bound task rows",
-                    "trusted-disagreement")
-        attempts[arm] = {task: joint_identity(row, arm_dir / task) for task, row in tasks.items()}
+        reported = [tasks[t] for t in value["tasks"]]
+        event = {"results_key": value["files"][rel]} if rel in value["files"] else reported
+        rows = run_rows(arm_dir, event, reported=reported, portable=True)
+        attempts[arm] = {row["task"]: row for row in rows}
     return {**{k: v for k, v in value.items() if k not in ("files", "issue")}, "attempts": attempts}
 
 

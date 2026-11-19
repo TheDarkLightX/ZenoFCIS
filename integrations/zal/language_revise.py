@@ -10,7 +10,7 @@ import sys
 
 from language_credit import POLICY
 from language_io import JSON_DEPTH, Reader, atomic_bytes, decode, file_bytes, hash_string, publish, sync_directory
-from language_joint import joint, read_task
+from language_joint import joint, joint_view, read_task
 from language_learn import NATIVE_MAX_CELLS, NATIVE_MAX_ROWS, NATIVE_MAX_WORK, check_declaration, checked_learn
 from language_selection import (BOOLEAN_BANK_NODES, BOOLEAN_BODY_NODES, BOOLEAN_SLOTS,
                                 boolean_pairs, canonical, choose, development_bank, digest)
@@ -315,7 +315,9 @@ def current_feedback(context, state, session):
     event = state["events"][-1] if state["events"] else state["base"]
     attempt = event["id"] if isinstance(event, dict) else BASE_RUN_ID
     rows = run_rows(session / "runs" / attempt, event, context["tasks"])
-    if isinstance(event, dict) and "results_key" in event and "feedback_hash" in event:
+    if not state["events"]:
+        return task_feedback(rows)
+    if "results_key" in event and "feedback_hash" in event:
         require(key(state["feedback"]) == event["feedback_hash"], "cached labels differ", "different-problem")
     return task_feedback(rows, state["feedback"])
 
@@ -456,21 +458,27 @@ def submit(session, state, context, revision, attempt, raw, proposer="external")
     return submission_reply(session, event, mode)
 
 
-def run_rows(directory, event, tasks=None):
-    """Resolve one committed run. Only historical records may carry inline rows."""
-    if isinstance(event, list):  # legacy base
-        return event
-    if "results_key" in event:
+def run_rows(directory, event, tasks=None, *, reported=None, portable=False):
+    """Resolve current or legacy evidence at one run directory before projecting it."""
+    if isinstance(event, list):
+        rows = event  # historical inline base or comparison
+    elif "results_key" in event:
         path = directory / "results.json"
         require(path.is_file(), "missing adapter evidence", "open")
         evidence = path.read_bytes()
         require(digest(evidence) == event["results_key"], "adapter evidence changed", "different-problem")
-        return decode(evidence)
-    result = event["result"]
-    rows = result.get("tasks", event.get("frontier", []))
-    if tasks is not None and "reason" in result:
-        return ordered_rows(tasks, rows, result["reason"])
-    return rows
+        rows = decode(evidence)
+    else:
+        result = event["result"]
+        rows = result.get("tasks", event.get("frontier", []))
+        if tasks is not None and "reason" in result:
+            rows = ordered_rows(tasks, rows, result["reason"])
+    if reported is not None:
+        require(rows == reported, "receipt differs from bound task rows", "trusted-disagreement")
+    if tasks is not None:
+        require([r["task"] for r in rows] == [t["id"] for t in tasks],
+                "run differs from issued task order", "trusted-disagreement")
+    return [joint_view(row, directory / row["task"], portable) for row in rows]
 
 
 def attempt_rows(session, event, tasks=None):
@@ -481,10 +489,11 @@ def submission_reply(session, event, mode):
     result = event["result"]
     if "results_key" not in event:
         return result  # preserve the historical reply on an identical retry
+    rows = attempt_rows(session, event)
     if mode == "full":
-        return {**result, "tasks": [public_task(row) for row in attempt_rows(session, event)]}
+        return {**result, "tasks": [public_task(row) for row in rows]}
     if "feedback" not in result:  # base run
-        return {**result, "feedback": project_feedback(mode, task_feedback(attempt_rows(session, event)))}
+        return {**result, "feedback": project_feedback(mode, task_feedback(rows))}
     return result
 
 

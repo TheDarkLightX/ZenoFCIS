@@ -412,10 +412,7 @@ mod linux {
     /// cannot reach it; SO_PEERCRED of a socket pair names only its creator.
     const STDIN_CHANNEL: &str = "stdin";
     const OUTPUT_LIMIT: usize = 1024 * 1024;
-    // Match the contained-worker memory contract in docs/CLI_REFERENCE.md.
-    // The optimized learn fixture runs at this cap; the allocator-pressure
-    // test requires the worker to stop before touching 128 MiB.
-    const MEMORY: u64 = 64 * 1024 * 1024;
+    use crate::containment_policy::WORKER_MEMORY_BYTES;
     // Host5: 30 idle +30 eight-burner same-core startups all passed; standalone
     // manager loaded p95=98ms, max=128ms. Keep 5s (~39x observed max) for
     // manager/scheduling/I/O tails; finite samples are no worst-case guarantee.
@@ -475,7 +472,7 @@ mod linux {
                 .parse()
                 .map_err(|_| format!("unbounded-{name}"))
         };
-        if number("memory.max")? > MEMORY
+        if number("memory.max")? > WORKER_MEMORY_BYTES
             || number("memory.swap.max")? != 0
             || number("pids.max")? > 64
         {
@@ -1372,8 +1369,8 @@ mod linux {
                 .arg("--working-directory")
                 .arg(std::env::current_dir().map_err(|e| e.to_string())?)
                 .arg(format!("--unit={unit}"))
+                .arg(format!("--property=MemoryMax={WORKER_MEMORY_BYTES}"))
                 .args([
-                    "--property=MemoryMax=64M",
                     "--property=MemorySwapMax=0",
                     "--property=TasksMax=64",
                     "--property=KillMode=control-group",

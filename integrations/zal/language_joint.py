@@ -186,46 +186,56 @@ def matches_card(skeleton, actual, choices):
     return skeleton == actual
 
 
-def joint_identity(row, directory):
-    """Check the actual run files and project their location-independent identities."""
+def pinned_artifact(directory, relative, expected):
+    path = directory / relative
+    require(path.is_file(), f"missing joint artifact: {relative}", "open")
+    data = path.read_bytes()
+    require(digest(data) == expected, f"joint artifact digest differs: {relative}", "trusted-disagreement")
+    return data
+
+
+def replay_card(replay, recorded, directory):
+    card_path = Path(replay["card"])
+    relative = Path("judge/replay-cards") / card_path.name
+    require(card_path == recorded / relative, "joint card outside its run", "trusted-disagreement")
+    return relative, decode(pinned_artifact(directory, relative, replay["card_sha256"]))
+
+
+def joint_view(row, directory, portable):
+    """Check the run files before projecting either live locations or portable identities."""
     if "plan" not in row:
         return row
     request_pin = row["plan"]["request"]
     recorded = Path(request_pin["path"]).parent
+    directory = directory.absolute()
     require(recorded.parts[-2:] == directory.parts[-2:] and Path(request_pin["path"]).name == "language-request.json",
             "joint request outside its run", "trusted-disagreement")
-
-    def pinned(relative, expected):
-        path = directory / relative
-        require(path.is_file(), "missing joint artifact", "open")
-        data = path.read_bytes()
-        require(digest(data) == expected, f"joint artifact digest differs: {relative}", "trusted-disagreement")
-        return data
-
-    request = decode(pinned("language-request.json", request_pin["sha256"]))
+    request = decode(pinned_artifact(directory, "language-request.json", request_pin["sha256"]))
     base_path = Path(*path_parts(request["base"]["path"]))
-    base = decode(pinned(base_path, request["base"]["sha256"]))
+    base = decode(pinned_artifact(directory, base_path, request["base"]["sha256"]))
     # Include the base (which pins the relative endpoint names) and each named
     # value-set's bytes. Older requests kept the same inputs beside the outputs.
     values = {role: digest((directory / Path(*path_parts(name))).read_bytes())
               for role, name in request["values"].items()}
     request_key = digest(canonical({**request, "base": request["base"]["sha256"], "values": values}))
+    endpoints = {role: base_path.parent / Path(*path_parts(base[role]["path"])) for role in ("source", "target")}
+    for role, path in endpoints.items():
+        pinned_artifact(directory, path, base[role]["sha256"])
     replays = []
     for replay in row["replays"]:
-        card_path = Path(replay["card"])
-        relative = Path("judge/replay-cards") / card_path.name
-        require(card_path == recorded / relative, "joint card outside its run", "trusted-disagreement")
-        card = decode(pinned(relative, replay["card_sha256"]))
-        for role in ("source", "target"):
+        relative, card = replay_card(replay, recorded, directory)
+        for role, endpoint_path in endpoints.items():
             endpoint = card[role]
-            endpoint_path = base_path.parent / Path(*path_parts(base[role]["path"]))
             require(Path(endpoint["path"]) == recorded / endpoint_path and endpoint["sha256"] == base[role]["sha256"],
                     f"joint {role} differs from pinned base", "trusted-disagreement")
-            pinned(endpoint_path, endpoint["sha256"])
             card[role] = {**endpoint, "path": base[role]["path"]}
-        replays.append({**replay, "card": relative.as_posix(), "card_sha256": digest(canonical(card))})
-    return {**row, "plan": {**row["plan"], "request": {"path": "language-request.json", "sha256": request_key}},
-            "replays": replays}
+        if portable:
+            replays.append({**replay, "card": relative.as_posix(), "card_sha256": digest(canonical(card))})
+        else:
+            replays.append({**replay, "card": str(directory / relative)})
+    pin = ({"path": "language-request.json", "sha256": request_key} if portable else
+           {**request_pin, "path": str(directory / "language-request.json")})
+    return {**row, "plan": {**row["plan"], "request": pin}, "replays": replays}
 
 
 def joint(task, language, directory, limits):
@@ -285,12 +295,11 @@ def joint(task, language, directory, limits):
     except (ValueError, OSError) as error:
         raise Refusal(str(error), "outside-profile") from error
     for replayed in result["replays"]:
-        raw = Path(replayed["card"]).read_bytes()
-        require(digest(raw) == replayed["card_sha256"], "replayed card digest differs", "trusted-disagreement")
+        _, checked = replay_card(replayed, directory.absolute(), directory)
         selected = replayed["design"]["choices"]
         require(selected.keys() == choices.keys() and all(label in choices[h] for h, label in selected.items()),
                 "replayed card names an unissued choice", "trusted-disagreement")
-        card = decode(raw)["decoder"]
+        card = checked["decoder"]
         require(card["interface"] == template["decoder"]["interface"] and
                 matches_card(template["decoder"]["skeleton"], card["program"]["expression"],
                              {h: choices[h][label] for h, label in selected.items()}),

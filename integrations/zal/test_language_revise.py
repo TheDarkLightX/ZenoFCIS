@@ -66,9 +66,24 @@ class Production(unittest.TestCase):
                 "definitions": 2, "expanded_nodes": 256, "expanded_depth": 32,
                 "rows": 8, "roots": 2048, "attempts": 2, "native_work": 2000000,
                 "native_cells": 1000000, "audit_steps": 100000, "deadline": 22}
-        entries = {key: {"value": value, "unit": key, "basis": "test fixture",
-                         "reason": "Finite regression fixture and inherited learner allocation",
-                         "evidence": "test_language_revise.py"}
+        # Keep the reservations of the a77bbd41 regression issue to compare
+        # its verdicts at the same cuts. Individual boundary cases resize them.
+        reasons = {
+            "surface_nodes": "Use the cut declared by this base grammar.",
+            "body_nodes": "The asymmetric binary fixture has a seven-node strict body.",
+            "definitions": "Two slots permit the Boolean pair and singleton controls.",
+            "expanded_nodes": "Inherit the native scalar program ceiling.",
+            "expanded_depth": "Keep the earlier issue's ordinary depth cut; depth boundary tests override it.",
+            "rows": "Cover the full product of three Boolean inputs.",
+            "roots": "Hold the issued search cut fixed across the archived regression and its repair.",
+            "attempts": "Allow an initial proposal and one revision.",
+            "native_work": "Use the pinned learner's default work reservation.",
+            "native_cells": "Use the pinned learner's default cell reservation.",
+            "audit_steps": "Hold the scalar audit reservation fixed for the credit and budget-stop twins.",
+            "deadline": "Retain the earlier fixture's per-invocation deadline for the delivery controls.",
+        }
+        entries = {key: {"value": value, "unit": key, "basis": "regression fixture",
+                         "reason": reasons[key], "evidence": "test_language_revise.py and learn::Limits::default"}
                    for key, value in caps.items()}
         ports = [{"name": "x", "domain": INT}, {"name": "y", "domain": INT}]
         data = {"schema": "zal/language-issue/1", "class_id": "scalar",
@@ -719,6 +734,10 @@ class Production(unittest.TestCase):
         path.write_bytes(b"[]")
         self.assertEqual(self.shell(*args, code=2)["status"], "different-problem")
         held.replace(path)
+        card = Path(reply["tasks"][0]["replays"][0]["card"])
+        saved_card = card.rename(card.with_suffix(".held"))
+        self.assertEqual(self.shell(*args, code=2)["status"], "open")
+        saved_card.replace(card)
         self.assertEqual(self.shell(*args)["feedback"], reply["feedback"])
 
     def test_joint_generated_menu_plan_and_whole_card_replay(self):
@@ -1375,11 +1394,20 @@ class Production(unittest.TestCase):
         self.assertEqual(replay_row["credit"], row["credit"])
         altered = json.loads(original_receipt)
         altered["attempts"]["generated"]["card"]["rank"] += 1
+        # Change the arm file and its ledger pin too. The fresh mathematical
+        # comparison must still inspect the task whose legal name is "card".
+        row_path = comparison / "generated/results.json"
+        row_bytes = row_path.read_bytes()
+        archived_rows = json.loads(row_bytes)
+        next(row for row in archived_rows if row["task"] == "card")["rank"] += 1
+        row_path.write_bytes(raw(archived_rows))
+        altered["files"]["generated/results.json"] = pin(row_path)["sha256"]
         receipt.write_bytes(raw(altered))
         refused = self.shell("replay", "--receipt", receipt, "--private", opening, "--issue", relocated,
                              "--out", archive / "changed-rank", code=3)
         self.assertEqual(refused["status"], "trusted-disagreement")
         receipt.write_bytes(original_receipt)
+        row_path.write_bytes(row_bytes)
         changed = json.loads(relocated.read_bytes())
         changed_issue = archive / "changed.json"
         changed_issue.write_bytes(raw({**changed, "question": "A changed question?"}))
@@ -1754,7 +1782,7 @@ class FiniteControls(unittest.TestCase):
         from language_confirmation import mathematical
         for name in ("echo", "card", "time", "seconds", "peak_memory", "path"):
             row = {"task": name, "status": "refuted", "counterexample": {"ordinal": 1}}
-            receipt = {"attempts": {"generated": {name: row}}, "families": {name: "fixture"}}
+            receipt = {"tasks": [name], "attempts": {"generated": {name: row}}, "families": {name: "fixture"}}
             with self.subTest(name=name):
                 self.assertEqual(mathematical({**receipt, "files": {}}, Path(".")), receipt)
 
@@ -1774,9 +1802,9 @@ class FiniteControls(unittest.TestCase):
             card.parent.mkdir(parents=True)
             binding = {**pin(endpoint), "path": str(endpoint)}
             card.write_bytes(raw({"source": binding, "target": binding, "decoder": {"rank": rank}}))
-            row = {"plan": {"request": {**pin(req), "path": str(req)}}, "replays": [
+            row = {"task": "card", "plan": {"request": {**pin(req), "path": str(req)}}, "replays": [
                 {"card": str(card), "card_sha256": pin(card)["sha256"], "design": {"choices": {"time": rank}}}]}
-            return {"files": {}, "attempts": {"generated": {"card": row}}}
+            return {"tasks": ["card"], "files": {}, "attempts": {"generated": {"card": row}}}
         with tempfile.TemporaryDirectory() as name:
             original, fresh, different = [Path(name) / d for d in ("old", "new", "changed")]
             old = mathematical(receipt(original, 1), original)

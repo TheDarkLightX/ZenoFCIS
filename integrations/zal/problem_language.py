@@ -387,8 +387,7 @@ def fixes_defined_integer(node):
             return required(term[2])
         return tag == "=" and term[1][:2] == ("call", "out")
 
-    # A single occurrence also makes all other outputs indistinguishable at
-    # D=false. The per-row evaluation checks both classes at both values of D.
+    # All other predicates are independent of the supplied output.
     return uses(node) == 1 and required(node)
 
 
