@@ -60,7 +60,7 @@ def variant(root, folder, name, change, base_change=None):
             (root / path.name).write_bytes(path.read_bytes())
     base = read_json(root / 'base.json')
     for side in ('source', 'target'):
-        base[side]['path'] = str((base_path.parent / base[side]['path']).resolve())
+        base[side]['path'] = str((folder / base[side]['path']).resolve())
     if base_change is not None:
         base_change(base)
     (root / 'base.json').write_text(json.dumps(base))
