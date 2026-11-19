@@ -1017,7 +1017,8 @@ class Production(unittest.TestCase):
         def mislabel(path, **kwargs):
             result = search(path, **kwargs)
             menus = json.loads(path.read_bytes())["decoder"]["menus"]
-            result["replays"][0]["design"]["choices"]["d"] = menus["d"][1]["text"]
+            if len(menus["d"]) > 1:  # Rechecking the one-choice base has no alternative label.
+                result["replays"][0]["design"]["choices"]["d"] = menus["d"][1]["text"]
             return result
         model = {**base, "definitions": [definition("flip", ["sub", one, A])]}
         with patch.object(language_joint.shift_joint, "search_path", mislabel):
@@ -1361,7 +1362,11 @@ class Production(unittest.TestCase):
             fields["p"] = ["sub", ["add", ["shared", "a"], ["shared", "b"]], p]
             req["fold_allowance"] = {"value": 4, "reason": "Two choices at each of two holes give four products."}
             for account in ("budget_work", "replay_budget_work"):
-                req[account]["value"] += 8 * 12  # extra projection/arithmetic work on eight rows
+                previous = req[account]
+                value = previous["value"] + 8 * 12
+                req[account] = {"value": value, "reason": f"{previous['reason']} Two five-node port projections "
+                                f"and two arithmetic operations add twelve nodes per source row. "
+                                f"{previous['value']} + 8 * 12 = {value}."}
         task, profile = self.joint_case(STAY, "positive.json", ["p"], two_holes)
         task["domain"][0] = task["ports"][0]["domain"] = {**INT, "max": 3}
         issued = json.loads((self.root / "holes.json").read_bytes())

@@ -123,7 +123,9 @@ def menu_check(owner, task, language, directory, limits):
             choices[hole][label] = entry["expression"]
             require(matches_binding(row["core"], entry["expression"], issued),
                     f"joint port binding differs at hole {hole}, rank {row['rank']}", "trusted-disagreement")
-    return request, choices, origin, template
+    pins = {p["path"]: p["sha256"] for p in adapter["dependencies"]}
+    value_keys = {role: pins[name] for role, name in template["values"].items()}
+    return request, choices, origin, template, value_keys
 
 
 def check_cards(request, choices, row, directory, origin, template):
@@ -181,7 +183,7 @@ def check_cards(request, choices, row, directory, origin, template):
 
 
 def judge_joint(owner, task, language, directory, limits, saved=None):
-    request, choices, origin, template = menu_check(owner, task, language, directory, limits)
+    request, choices, origin, template, value_keys = menu_check(owner, task, language, directory, limits)
     path = directory / "language-request.json"
     with TemporaryDirectory() as temp:
         try:
@@ -190,6 +192,10 @@ def judge_joint(owner, task, language, directory, limits, saved=None):
             result = shift_joint.search_path(path, out=out)
         except (OSError, ValueError) as error:
             raise Refusal(str(error), "outside-profile") from error
+        request_key = digest(canonical(request))
+        agree(plan["request"]["sha256"] == result["request"]["sha256"] == request_key and
+              {role: v["sha256"] for role, v in result["value_sets"].items()} == value_keys,
+              "joint fold input differs from issued request or bindings")
         replay = any(r["status"] == "Found" and r["agrees"] for r in result["replays"])
         if result["status"] == "Found":
             agree(replay and result["evaluation"]["exists"], "joint fold has no qualifying whole-card replay")

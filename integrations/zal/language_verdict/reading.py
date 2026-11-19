@@ -137,7 +137,7 @@ def qualified_calls(context, attempts, language):
     if context["issue"]["adapter"] != "learn" or not language["definitions"]:
         return calls
     limits = context["limits"]
-    tasks = {task["id"]: task for task in context["tasks"]}
+    tasks = {task["id"]: decode(task["_issued"][1]) for task in context["tasks"]}
     for attempt, answers in attempts:
         for answer in answers:
             if answer["status"] != "found":
@@ -164,6 +164,7 @@ def qualified_calls(context, attempts, language):
 
 
 def check_definitions(context, attempts, value, rung):
+    context = {**context, **decode(context["_verdict_inputs"][1])}
     uses = qualified_calls(context, attempts, value)
     limit = context["limits"]["rows"]
     choices = {kind: {} for definition in value["definitions"] for kind in definition["args"]}

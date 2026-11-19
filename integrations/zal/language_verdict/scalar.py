@@ -146,6 +146,8 @@ def measured_margin_row(task, model, limits, native, original, claimed):
 def scalar_check(owner, task, model, limits, executable, directory, row, credit_literals, *, comparison=False):
     from language_credit import audit, margin
     status = row["status"]
+    if status == "found":
+        require(row.get("surface") is not None, "missing qualified surface witness", "open")
     if status not in ("found", "certified-empty", "refuted"):
         agree("credit" not in row, "credit requires a qualifying scalar witness")
         if not comparison:
@@ -218,15 +220,16 @@ def scalar_check(owner, task, model, limits, executable, directory, row, credit_
             agree(type(ordinal) is int and 0 <= ordinal < len(rows) and
                   canonical([rows[ordinal], label(ordinal)]) == canonical([feedback["input"], feedback["required"]]),
                   "scalar feedback differs from original")
-        root = row.get("surface")
-        require(root is not None, "missing qualified surface witness", "open")
+        root = row["surface"]
         rank = syntax_rank(model, kinds, root)
         core = expand(root, model, limits["expanded_nodes"], limits["expanded_depth"])
         agree(0 < rank <= limits["roots"] and rank == row["rank"] and
               canonical(core) == canonical(row["expanded"]), "scalar witness differs from issued grammar")
         out = directory / "qualification"
-        candidate = out / "candidate.zcve"
-        agree(digest(artifact(candidate)) == row["candidate_sha256"], "scalar candidate digest differs")
+        candidate_bytes = artifact(out / "candidate.zcve")
+        agree(digest(candidate_bytes) == row["candidate_sha256"], "scalar candidate digest differs")
+        candidate = Path(scratch) / "candidate.zcve"
+        candidate.write_bytes(candidate_bytes)
         receipt = out / "original.zcve.receipt.json"
         recorded = artifact(receipt)
         fresh = Path(scratch) / "equivalence.json"
@@ -235,7 +238,7 @@ def scalar_check(owner, task, model, limits, executable, directory, row, credit_
         agree((rc, equality.get("status")) == (0, "equivalent") and fresh.read_bytes() == recorded,
               "scalar original or equivalence receipt differs")
         rc, report = native.run("transform", "replay", "--original", original, "--candidate", candidate,
-                                "--receipt", receipt, "--max-input-tuples", limits["rows"])
+                                "--receipt", fresh, "--max-input-tuples", limits["rows"])
         agree((rc, report.get("status")) == (0, "replayed"), "scalar original replay differs")
         rc, program = native.run("loop", "print", "--program", candidate)
         agree(rc == 0 and program["inputs"] == list(map(native_domain, task["domain"])) and

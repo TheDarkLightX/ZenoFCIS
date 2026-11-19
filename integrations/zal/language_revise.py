@@ -156,6 +156,9 @@ def load_issue(path, *, check_native=True):
     context = {"issue": issue, "issue_sha256": digest(raw), "path": path, "reader": reader,
                "profile": profile, "base": base, "limits": limits, "arms": arm, "tool": tool,
                "test_key": issue["test"]["sha256"], "credit_enabled": credit_enabled}
+    # Capture issuer authority before exposing any working copy to an adapter.
+    policy = {name: context[name] for name in ("base", "profile", "limits", "credit_enabled")}
+    context["_verdict_inputs"] = (tool, canonical(policy))
     context["tasks"] = load_tasks(reader, *pinned["dev"], context)
     require(tool is not None or not context["tasks"] or issue["adapter"] == "joint", "missing native executable",
             "unissued")
@@ -518,10 +521,14 @@ def submission_reply(session, event, mode, context, *, checked=None):
     if "reason" not in result:
         status = task_verdict(rows) if mode == "full" or event["id"] == BASE_RUN_ID else "recorded"
         verdict.agree(result["status"] == status, "saved verdict differs from checked task rows")
+    if "feedback" in result or mode != "full":
+        # Old masked replies can carry the preceding status. Preserve authorized
+        # accumulated labels, and derive every visible judgment from these rows.
+        prior = [r for r in result.get("feedback", []) if isinstance(r, dict) and "confirmed" in r]
+        feedback = project_feedback(mode, task_feedback(rows, prior))
+        result = {**result, "feedback": feedback}
     if mode == "full":
         return {**result, "tasks": [public_task(row) for row in rows]}
-    if "feedback" not in result:  # base run
-        return {**result, "feedback": project_feedback(mode, task_feedback(rows))}
     return result
 
 
@@ -656,7 +663,7 @@ def dispatch(args):
             return packet(context, state)
         if cmd == "search":
             require(args.experimental, "symbolic completion requires --experimental", "experimental-disabled")
-            value = symbolic(context, state, args.session)
+            value = symbolic(deepcopy(context), deepcopy(state), args.session)
             return submit(args.session, state, context, args.revision, f"symbolic_{args.revision}",
                           canonical(value), "symbolic")
         if cmd == "seal":

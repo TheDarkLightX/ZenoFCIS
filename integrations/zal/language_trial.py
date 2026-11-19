@@ -1,6 +1,7 @@
 """Freeze specifications for the registered Boolean trial, then run as a separate command."""
 import argparse
 import ast
+from copy import deepcopy
 from hashlib import file_digest
 from importlib.util import resolve_name
 from itertools import permutations, product
@@ -366,7 +367,7 @@ def select_arms(context, state, directory, *, session=None):
             feedback = project_feedback(mode, records)
             bank, prep = ([], {})
             if mode == "full" and arm != "random":
-                bank, prep = development_bank(base, context["profile"], feedback,
+                bank, prep = development_bank(deepcopy(base), deepcopy(context["profile"]), deepcopy(feedback),
                     context["limits"]["roots"], BOOLEAN_BANK_NODES)
             available = [p for p in pairs if p not in attempted]
             if arm == "random":
