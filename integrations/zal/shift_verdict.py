@@ -321,13 +321,23 @@ def checked_family_packet(raw, member, snapshots, directory, options, ledger, ch
     packet = loads(data.decode())
     ledger.pin(child, data)
     source = cards.template(loads(raw.decode())['source'], member.parent)
+    initial = ledger.costs()
     status = ledger.family(raw, member.parent, snapshots, directory, options, packet, rows)
     summary = summarize(packet, source.parameters)
-    expected = dict(**summary, family={'path': str(member.absolute()), 'sha256': sha(raw)},
+    # A list's child runs once as a native member. A separately invoked family judge
+    # can also have verified its own phases under the same options.
+    child_cost = Replay().costs()
+    if rows is not None and canonical(packet['kernel_replay']) != canonical(child_cost):
+        child_cost = {k: v - initial.get(k, 0) for k, v in ledger.costs().items()
+                      if k in child_cost or v != initial.get(k, 0)}
+    expected = dict(schema='zal/shift-family-result/1', authority='none', kernel_replay=child_cost, **summary, family={'path': str(member.absolute()), 'sha256': sha(raw)},
                     budget_work_per_instance=options['budget_work'], machine_row_allowance=options['machine_row_allowance'],
                     parameters=[key for key, _ in source.parameters],
                     witness_options=dict(mode=options.get('witness_mode'), seed=options.get('witness_seed'),
                         witnesses=options.get('witnesses'), **({'case_split': options['case_split']} if options.get('case_split') else {})))
+    need(set(packet) == set(expected) | {'value_sets', 'development', 'held_out'},
+         'unrecognized or missing family result fields')
+    need(set(packet['value_sets']) == {'development', 'held_out'}, 'family result has unregistered value roles')
     need(status == summary['status'] and all(canonical(packet[k]) == canonical(v) for k, v in expected.items()),
          'family summary differs from its whole-card replay')
     for role, snapshot, path in zip(('development', 'held_out'), snapshots, value_paths, strict=True):
@@ -337,14 +347,19 @@ def checked_family_packet(raw, member, snapshots, directory, options, ledger, ch
     return dict(packet, **expected)
 
 
-def family_list(raw_manifest, prepared, snapshots, selected, exclusions, out, options, ledger, replies=None, value_paths=()):
+def list_budget(options):
+    return {'confirmation': {'budget_work_per_instance': options['budget_work'],
+                             'reason': 'The caller’s per-instance --budget-work also caps confirmations.'}}
+
+
+def family_list(raw_manifest, prepared, snapshots, selected, out, options, ledger, replies=None, value_paths=()):
     """A list explicitly names each whole design. Replay its complete reported phases."""
     entries = loads(raw_manifest.decode())['candidates']
     need(canonical(entries) == canonical([entry for entry, _, _, _ in prepared]),
          'incomplete family manifest certificate')
     need(replies is not None and [r['id'] for r in replies] == [e['id'] for e in entries],
          'published family list differs from the admitted order')
-    checked = []
+    checked, witnesses = [], []
     for i, (entry, member, raw, _) in enumerate(prepared):
         need(sha(raw) == entry['sha256'], 'family list member differs from its pin')
         ledger.pin(member, raw)
@@ -359,30 +374,23 @@ def family_list(raw_manifest, prepared, snapshots, selected, exclusions, out, op
                                            'decoder': cards.expression_nodes(document['decoder']['program'])
                                            if 'decoder' in document else None},
                          target_grows_with_parameters=document['target']['kind'] == cards.TEMPLATE_KIND)
-        result = verified
         status = verified['status']
         checked.append(status)
-        if status == 'Refuted' and entry['id'] in exclusions:
-            proof = exclusions[entry['id']]
-            matched = [r for role in ('development', 'held_out') for r in result[role]
-                       if canonical(r['bindings']) == canonical(proof['bindings']) and r['verdict'] == 'Refuted']
-            need(len(matched) == 1, 'list witness needs a replayed binding')
-            row = matched[0]
-            path = out / str(i) / row['artifacts'] / 'evidence.json'
-            need(str(path) == proof['evidence'] and ledger.pins[path] == proof['evidence_sha256']
-                 and ledger.pins[path.with_name('card.json')] == proof['concrete_sha256']
-                 and any(canonical(w) == canonical(proof['witness']) for w in counterexamples({'evidence': row})),
-                 'list counterexample witness mismatch')
-            witness = next(w for w in counterexamples({'evidence': row}) if canonical(w) == canonical(proof['witness']))
-            proof.update(candidate=entry['id'], bindings=row['bindings'], obligation=witness['obligation'], witness=witness,
-                         evidence=str(path), evidence_sha256=ledger.pins[path], concrete_sha256=row['concrete_sha256'])
-            replies[i]['refutation'] = proof
+        if status == 'Refuted':
+            phase = next(r for role in ('development', 'held_out') for r in verified[role] if r['verdict'] == 'Refuted')
+            path = out / str(i) / phase['artifacts'] / 'evidence.json'
+            witness = counterexamples({'evidence': phase})[0]
+            witnesses.append(dict(candidate=entry['id'], bindings=phase['bindings'], obligation=witness['obligation'],
+                                  witness=witness, evidence=str(path), evidence_sha256=ledger.pins[path],
+                                  concrete_sha256=phase['concrete_sha256']))
     first = next((e['id'] for e, v in zip(entries, checked) if v == 'Found'), None)
     need(selected == first, 'selected family list member differs from replay')
-    if alternatives(checked) == 'Refuted' and set(exclusions) != {e['id'] for e in entries}:
-        return 'Unknown'
+    status = alternatives(checked)
+    if status == 'Refuted':
+        for reply, proof in zip(replies, witnesses, strict=True):
+            reply['refutation'] = proof
     ledger.check_files()
-    return alternatives(checked)
+    return status
 
 
 def enumerate_grammar(admitted, out, ledger):
@@ -391,7 +399,13 @@ def enumerate_grammar(admitted, out, ledger):
     from factory import write_new
     grammar = Grammar(admitted)
     request = grammar.request
-    limit = request.get('enumeration_allowance', {}).get('value', DEFAULT_ENUMERATION_DESIGNS)
+    limit = DEFAULT_ENUMERATION_DESIGNS
+    if 'enumeration_allowance' in request:
+        registration = request['enumeration_allowance']
+        need(type(registration) is dict and set(registration) == {'value', 'reason'},
+             'invalid enumeration allowance registration')
+        need(type(registration['reason']) is str and registration['reason'].strip(), 'enumeration allowance needs a reason')
+        limit = registration['value']
     need(type(limit) is int and limit > 0, 'positive enumeration allowance required')
     result = dict(status='Unknown', designs=grammar.count, allowance=limit, designs_checked=0, witnesses=[])
     if grammar.count > limit:
@@ -478,7 +492,17 @@ class SearchVerifier:
                                   'reason': request['replay_budget_work']['reason']}
         budget['replay']['replay_budget_work'] = request['replay_budget_work']['value']
         budget['judged']['budget_work'] = request['budget_work']['value']
+        projected = ('largest_probe_work', 'product_bound', 'shared_work') if 'encoder_axes' in request else (
+            'largest_product_work', 'largest_combined_work')
+        budget['judged'] = {k: budget['judged'][k] for k in (*projected, 'could_bind', 'check', 'budget_work')}
+        rule = ('each replay is its own judge run under replay_budget_work: a replay the budget stops is Unknown, '
+                'never Found')
+        if 'encoder_axes' not in request:
+            rule += '; no product-wide bound is claimed at values the search did not judge'
+        budget['replay'] = {'replay_budget_work': request['replay_budget_work']['value'], 'check': rule}
+        packet['budget'] = budget = {k: budget[k] for k in ('confirmation', 'judged', 'replay')}
         packet['request'] = {'path': str(self.admitted['path'].absolute()), 'sha256': sha(self.admitted['raw'])}
+        packet['value_sets'] = {}
         for role, snapshot in self.admitted['snapshots'].items():
             source = self.admitted['path'].parent / request['values'][role]
             staged = out / 'values' / (role + '.json')
@@ -488,10 +512,17 @@ class SearchVerifier:
         snapshots = self.admitted['snapshots']
         parameters = self.parameters
         judged = finite_scope(parameters, (snapshots['development'], snapshots['held_out'])).removeprefix('finite checked at ')
-        if 'J' in packet:
+        if 'encoder_axes' in request:
             packet['J'] = snapshots['development'].values() + snapshots['held_out'].values()
             packet['R'] = [b for b in snapshots['replay_held_out'].values()
                            if canonical(b) not in snapshots['held_out'].bindings + snapshots['development'].bindings]
+        else:
+            parameter = parameters[0][0]
+            judged_values = {b[parameter] for role in ('development', 'held_out') for b in snapshots[role].values()}
+            replay_values = {loads(b)[parameter] for row in self.selection for b in row['bindings']}
+            budget['judged']['values'] = sorted(judged_values)
+            budget['replay']['values'] = sorted(replay_values)
+            budget['replay']['values_never_judged_in_search'] = sorted(replay_values - judged_values)
         if packet['status'] == 'Found':
             passing = [r for r in self.selection if r['status'] == 'Found']
             packet['scope'] = passing[0]['scope']
@@ -501,6 +532,8 @@ class SearchVerifier:
         else:
             packet['answer'] = ('blocked: ' + ', '.join(packet['blocked']) if packet['blocked'] else
                                 'no selected design is Found at every replay binding')
+            if 'source-not-one-answer-per-input' in packet['blocked']:
+                packet['answer'] += '. Slot attribution needs one answer per input.'
         if packet['status'] != 'Found':
             packet['scope'] = ('no positive claim; folds at ' + judged + ' only' if 'encoder_axes' in request else
                                'declared ' + judged + ('; grammar refuted by replay-confirmed witnesses' if
@@ -508,6 +541,8 @@ class SearchVerifier:
         packet['proposal_statistics'] = [key for key in ('evaluation', 'proposed_evaluation', 'judge_calls',
             'frontier', 'per_case', 'cells', 'negatives', 'refutations', 'replay_counts', 'not_replayed', 'seconds')
             if key in packet]
+        packet['proposal_statistics'].extend('budget.judged.' + key for key in budget['judged']
+                                              if key not in ('budget_work', 'values'))
         packet['checked_allowances'] = {k: deepcopy(request[k]) for k in
                                         ('budget_work', 'replay_budget_work', 'machine_row_allowance')}
         if 'designs' in packet:
@@ -534,6 +569,9 @@ def prepare_search(admit, path):
         value_path = Path(path).parent / request['values'][role]
         need(canonical(loads(snapshot.raw.decode())['values']) == canonical(snapshot.values()), 'value snapshot mismatch')
         verifier.ledger.pin(value_path, snapshot.raw)
+    snapshots = a['snapshots']
+    need(set(snapshots['held_out'].bindings) <= set(snapshots['replay_held_out'].bindings),
+         'kernel replay must cover every judged held-out binding')
     verifier.ledger.check_files()
     return deepcopy(a), verifier
 
@@ -602,7 +640,8 @@ def search(admitted, out, replays, *, negative=None, headline=None):
     # Historical API: exclusion certificates have no acceptance path.
     if negative is not None or headline is not None:
         return 'Unknown', Replay().costs(), 'exclusion-certificates-unsupported'
-    return SearchVerifier(admitted).decide(out, deepcopy(replays))
+    _, verifier = prepare_search(lambda _: admitted, admitted['path'])
+    return verifier.decide(out, replays)
 
 
 class DeliveryMismatch(ValueError):

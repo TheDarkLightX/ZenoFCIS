@@ -1018,6 +1018,8 @@ def search_path(path, *, out, _judge=None):
         if refutation is None:
             blocked.append(confirmation.blocked)
 
+    # Check the staged values before independent replay spends its allowance.
+    shift_family.check_value_sources(files, snapshots)
     status, kernel_cost, problem = ('Unknown', kernel.Replay().costs(), None)
     confirmed_probe = refutation is not None
     disputed = 'replay-disagrees' in blocked and any(row['status'] == 'Found' for row in replays)
@@ -1075,8 +1077,7 @@ def search_path(path, *, out, _judge=None):
                               'could_bind': ('budget-could-bind' in blocked) if budget_check else None,
                               'check': budget_check},
                    'replay': {'replay_budget_work': admitted['replay_budget_work'],
-                              'check': 'each replay is its own judge run under replay_budget_work: a replay the '
-                                       'budget stops is Unknown, never Found'}},
+                              'check': None}},
         'evaluation': evaluation,
         'proposed_evaluation': proposed_evaluation,
         'designs': {'selection': request['replay_selection'],
@@ -1091,7 +1092,6 @@ def search_path(path, *, out, _judge=None):
     need(read_bytes(admitted['path']) == admitted['raw'], 'search request changed during the search')
     need(read_bytes(admitted['base_path']) == admitted['base_raw'], 'base card changed during the search')
     shift_family.check_value_sources(admitted['files'], snapshots)
-    shift_family.check_value_sources(files, snapshots)
     confirmation.check_files()
     shift_family.check_family_sources(published)
     return verifier.publish(out, result)

@@ -229,10 +229,10 @@ DEFECTS = (
      'after': '        if not decisive:',
      'test': 'test_shift_adoption.AdoptionTests.test_missing_refutation_confirmation_is_unknown'},
     {'id': 'negative-replay-witness-omitted',
-     'file': 'shift_search.py',
-     'obligation': 'The top-level grammar refutation carries its native witness.',
-     'before': "                          'witness': first['cause']['witness'], 'evidence': first['evidence'],",
-     'after': "                          'witness': None, 'evidence': first['evidence'],",
+     'file': 'shift_verdict.py',
+     'obligation': 'The kernel publishes the exact native counterexample for each excluded design.',
+     'before': "                    witness=witness, evidence=str(path), evidence_sha256=sha(data),",
+     'after': "                    witness=None, evidence=str(path), evidence_sha256=sha(data),",
      'test': 'test_shift_adoption.AdoptionTests.test_exact_counter_refutation_names_a_replayed_witness'},
     {'id': 'ignore-probe-budget-stop',
      'file': 'shift_search.py',
@@ -348,11 +348,11 @@ DEFECTS = (
      'before': '        return code\n',
      'after': "        return 1 if result.get('status') == 'Unknown' and result.get('replays') else code\n",
      'test': 'test_shift_adoption.AdoptionTests.test_joint_replay_only_stop_exits_two'},
-    {'id': 'joint-refutation-witness-omitted', 'file': 'shift_joint.py',
-     'obligation': 'A joint negative agrees with whole-card enumeration and carries the replayed witness.',
-     'before': "'case': case, 'obligation': obligation, 'witness': witness,",
-     'after': "'case': case, 'obligation': obligation, 'witness': None,",
-     'test': 'test_shift_adoption.AdoptionTests.test_all_routes_agree_with_whole_card_enumeration'},
+    {'id': 'joint-refutation-witness-omitted', 'file': 'shift_verdict.py',
+     'obligation': 'The joint headline carries the kernel-replayed witness.',
+     'before': "        packet['refutation'] = (self.enumeration['witnesses'][0] if packet['status'] == 'Refuted' else None)",
+     'after': "        packet['refutation'] = (dict(self.enumeration['witnesses'][0], witness=None) if packet['status'] == 'Refuted' else None)",
+     'test': 'test_shift_literal_verdict.LiteralVerdictTests.test_07_enum_witness_owned_until_publication'},
     {'id': 'refutation-reads-receipt-without-replaying', 'file': 'shift_family.py',
      'obligation': 'Only a fresh whole-card replay validates the claimed negative.',
      'before': ('                replay = judge.replay_path(concrete_path, evidence_path, witness_mode=None, '
@@ -581,6 +581,7 @@ def main():
                ZAL / 'test_shift_search_soundness.py', ZAL / 'test_shift_joint.py',
                ZAL / 'test_shift_reason_drivers.py', ZAL / 'test_json_numbers.py', ZAL / 'test_shift_adoption.py', ZAL / 'test_shift_verdict.py',
                Path(__file__), Path(sys.argv[0]).resolve()]
+    sources += sorted({ZAL / (row['test'].split('.')[0] + '.py') for row in DEFECTS} - set(sources))
     (args.out / 'manifest.json').write_text(json.dumps({
         'command': sys.argv, 'qa_source_sha256': {p.name: sha(p.read_bytes()) for p in sources},
         'production_source_sha256': {name: sha(raw) for name, raw in originals.items()}}, indent=2) + '\n')

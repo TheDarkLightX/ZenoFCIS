@@ -1161,6 +1161,8 @@ def search_path(path, *, out, _judge=None):
             line = canonical(row)
             need(len(line.encode('utf-8')) + 1 <= MAX_BYTES, 'refutation exceeds the exchange bound')
             stream.write(line + '\n')
+    # Check the staged values before independent replay spends its allowance.
+    shift_family.check_value_sources(files, snapshots)
     status, kernel_cost, problem = 'Unknown', verifier.ledger.costs(), None
     disputed = 'replay-disagrees' in blocked and any(row['status'] == 'Found' for row in replays)
     if not disputed and (replays or not blocked):
@@ -1255,9 +1257,7 @@ def search_path(path, *, out, _judge=None):
                        'check': budget_check},
             'replay': {'replay_budget_work': admitted['replay_budget_work'], 'values': replay_values,
                        'values_never_judged_in_search': replay_only,
-                       'check': 'each replay is its own judge run under replay_budget_work: a replay the budget '
-                                'stops is Unknown, never Found; no product-wide bound is claimed at values the '
-                                'search did not judge'}},
+                       'check': None}},
         'evaluation': evaluation,
         'proposed_evaluation': proposed_evaluation,
         'replays': replays,
@@ -1269,7 +1269,6 @@ def search_path(path, *, out, _judge=None):
     need(read_bytes(admitted['path']) == admitted['raw'], 'search request changed during the search')
     need(read_bytes(admitted['base_path']) == admitted['base_raw'], 'base card changed during the search')
     shift_family.check_value_sources(admitted['files'], snapshots)
-    shift_family.check_value_sources(files, snapshots)
     confirmation.check_files()
     shift_family.check_family_sources(published)
     return verifier.publish(out, result)

@@ -385,11 +385,11 @@ def candidates(path, *, development, held_out, budget_work, machine_row_allowanc
                                              'decoder': cards.expression_nodes(document['decoder']['program'])
                                              if 'decoder' in document else None}})
     found = next((r for r in replies if r['result']['status'] == 'Found'), None)
-    blocked, refutation = [], None
+    blocked = []
     listed = (binding for snapshot in snapshots for binding in snapshot.bindings)
     replay = RefutationReplays(listed, budget_work, 'The caller’s per-instance --budget-work also caps confirmations.',
                                machine_row_allowance)
-    confirmed = []
+    confirmed = 0
     if not found and all(r['result']['status'] == 'Refuted' for r in replies):
         for reply, (_, candidate_path, candidate_raw, _) in zip(replies, prepared):
             result = reply['result']
@@ -400,24 +400,20 @@ def candidates(path, *, development, held_out, budget_work, machine_row_allowanc
                 witness = (record['witnesses'] or [record['counterexample']])[0]
                 receipt = out / reply['artifacts'] / record['artifacts'] / 'evidence.json'
                 evidence = replay.replay(candidate_path, sha(candidate_raw), bindings, receipt, case_split=case_split)
-                if evidence is not None and witness in kernel.counterexamples(evidence):
-                    confirmation = {'candidate': reply['id'], 'bindings': bindings,
-                                    'obligation': witness['obligation'], 'witness': witness, 'evidence': str(receipt),
-                                    **replay.receipt_pins(receipt)}
-                    reply['refutation'] = confirmation
-                    confirmed.append(confirmation)
+                if evidence is not None and any(canonical(witness) == canonical(w)
+                                                for w in kernel.counterexamples(evidence)):
+                    confirmed += 1
                     break
             else:
                 blocked.append(replay.blocked)
                 break
-        if len(confirmed) == len(replies):
-            refutation = confirmed[0]
     replay.check_files()
     ledger = kernel.Replay()
     options = dict(budget_work=budget_work, machine_row_allowance=machine_row_allowance, witness_mode=witness_mode,
                    witness_seed=witness_seed, witnesses=witnesses, case_split=case_split)
-    exclusions = {item['candidate']: item for item in confirmed} if refutation else {}
-    status = kernel.family_list(raw, prepared, snapshots, found['id'] if found else None, exclusions, out, options, ledger, replies, (development,held_out))
+    # Reject changed value files before spending the independent kernel allowance.
+    check_value_sources(dict(zip(VALUE_ROLES, (development, held_out))), dict(zip(VALUE_ROLES, snapshots)))
+    status = kernel.family_list(raw, prepared, snapshots, found['id'] if found else None, out, options, ledger, replies, (development,held_out))
     if blocked:
         status = 'Unknown'
     found = next((r for r in replies if r['result']['status']=='Found'),None) if status=='Found' else None
@@ -429,12 +425,11 @@ def candidates(path, *, development, held_out, budget_work, machine_row_allowanc
               'selected_candidate': found['id'] if found else None, 'blocked': blocked, 'refutation': refutation,
               'value_sets': {role: snapshot.packet(file) for role, file, snapshot in
                              zip(VALUE_ROLES, (development, held_out), snapshots)},
-              'judge_calls': {'replay_instances': 0, **replay.calls(), 'confirmed_witnesses': len(confirmed)},
-              'budget': {'confirmation': replay.allowance()},
+              'judge_calls': {'replay_instances': 0, **replay.calls(), 'confirmed_witnesses': confirmed},
+              'budget': kernel.list_budget(options),
               'scope': kernel.finite_scope(source.parameters, snapshots) if found else 'listed candidates and bindings only; no positive claim'}
     need(read_bytes(path) == raw, 'candidate manifest changed during checking')
     need(all(read_bytes(p) == data for _, p, data, _ in prepared), 'candidate changed during checking')
-    check_value_sources(dict(zip(VALUE_ROLES, (development, held_out))), dict(zip(VALUE_ROLES, snapshots)))
     ledger.check_files()
     (out/'result.json').write_text(cards.exchange_text(result), encoding='utf-8')
     return result
