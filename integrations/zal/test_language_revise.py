@@ -190,6 +190,7 @@ class Production(unittest.TestCase):
         review = self.shell("render", "--session", self.session, "--language", result["language_key"],
                             "--rung", "precise")
         self.assertIn("plus", review["definitions"][0]["reading"])
+        self.assertEqual(review["definitions"][0]["guards"], [])
         self.assertEqual(len(review["definitions"][0]["round_trips"]), 7)
 
     def test_refused_proposals_have_no_checked_reading(self):
@@ -205,6 +206,8 @@ class Production(unittest.TestCase):
                 review = self.shell("render", "--session", self.session, "--language",
                                     hashlib.sha256(raw(proposal)).hexdigest(), "--rung", "precise", code=2)
                 self.assertEqual(review["status"], "policy-refused")
+                self.assertEqual(review.get("typed_admission"), "policy-refused")
+                self.assertEqual(review.get("reading_status"), "not-run")
                 self.assertNotIn("definitions", review)
 
     @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
@@ -227,14 +230,82 @@ class Production(unittest.TestCase):
                    "literals": [], "theory": "steps-over-integers"}
         issue = self.issue([task], profile=profile)
         self.open(issue)
-        for name in ("min", "max", "abs"):
+        for name in ("min", "max", "abs", "plus", "if", "out0"):
             with self.subTest(name=name):
                 task["ports"][0]["name"] = name
                 self.repin(issue, "profile", profile)
                 self.repin(issue, "dev", {"schema": "zal/language-tasks/1", "tasks": [task]})
                 refused = self.shell("plan", "--issue", issue, code=2)
-                self.assertEqual((refused["status"], refused["reason"]),
-                                 ("outside-profile", f"native learn input name is reserved: {name}"))
+                self.assertEqual(refused["status"], "outside-profile")
+                self.assertIn(name, refused["reason"])
+        for name in ("out00", "outlet", "div_floor"):
+            with self.subTest(accepted=name):
+                task["ports"][0]["name"] = name
+                self.repin(issue, "profile", profile)
+                self.repin(issue, "dev", {"schema": "zal/language-tasks/1", "tasks": [task]})
+                self.session = self.root / name
+                self.open(issue)
+
+    def test_native_names_on_taskless_plan(self):
+        issue = self.issue()
+        profile = json.loads((self.root / "profile.json").read_bytes())
+        for name in ("plus", "if", "out0", "out00", "outlet", "div_floor"):
+            with self.subTest(name=name):
+                profile["ports"][0]["name"] = name
+                self.repin(issue, "profile", profile)
+                if name in ("plus", "if", "out0"):
+                    reply = self.shell("plan", "--issue", issue, code=2)
+                    self.assertEqual(reply["status"], "outside-profile")
+                    self.assertIn(name, reply["reason"])
+                else:
+                    self.assertEqual(self.shell("plan", "--issue", issue)["status"], "planned")
+
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_native_preflight_requires_the_zero_work_boundary(self):
+        from language_learn import Native
+        from language_revise import dispatch, parser
+        from problem_language import Refusal
+        issue = self.issue([self.triple_task()])
+        args = parser().parse_args(["plan", "--issue", str(issue)])
+        run = Native.run
+        for changed in ("reason", "cells"):
+            with self.subTest(changed=changed):
+                def changed_delivery(native, *args):
+                    code, report = run(native, *args)
+                    self.assertEqual((code, report["detail"]["reason"]), (2, "learn-work-budget"))
+                    if changed == "reason":
+                        report["detail"]["reason"] = "interrupted"
+                    else:
+                        report["detail"]["usage"]["cells"] = 1
+                    return code, report
+                with patch.object(Native, "run", changed_delivery), self.assertRaises(Refusal) as refused:
+                    dispatch(args)
+                self.assertEqual(refused.exception.status,
+                                 "stopped" if changed == "reason" else "trusted-disagreement")
+
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_printed_scalar_body_refusal_allows_fresh_submission(self):
+        bit = {"kind": "Bool"}
+        task = self.one_port_task("echo", bit, bit, bit, bit, [["Input", 0]])
+        base = language(size=2, operators=["not"], start="Bool")
+        profile = {"schema": "scalar-strict/1", "ports": task["ports"], "operators": ["not"],
+                   "literals": [], "theory": "steps-over-integers"}
+        issue = self.issue([task], base, profile)
+        # Adjacent cases from the native parser boundary at this revision.
+        body = A
+        for _ in range(47):
+            body = ["not", body]
+        self.limits(issue, body_nodes=49, expanded_depth=49)
+        self.open(issue)
+        def proposal(expr):
+            return {**base, "definitions": [definition("negations", expr, ["Bool"], "Bool")]}
+        refused = self.candidate(proposal(["not", body]), code=2)
+        self.assertEqual(refused["status"], "outside-profile")
+        self.assertIn("expression-too-deeply-nested", refused["reason"])
+        self.assertFalse((self.session / "runs/first/echo").exists())
+        status = self.shell("status", "--session", self.session)
+        self.assertEqual((status["status"], status["pending"]), ("development", None))
+        self.assertEqual(self.candidate(proposal(body), rev=status["revision"], ident="fresh")["status"], "found")
 
     def joint_case(self, source, request_name, port_names, tweak=None):
         for path in source.iterdir():
@@ -278,6 +349,108 @@ class Production(unittest.TestCase):
         expected = sum(all(v == "Found" for v in r["verdicts"].values()) for r in flat_rows.values())
         self.assertEqual(expected, len(checked["replays"]))
 
+    def test_joint_refutation_at_replay_only_binding(self):
+        from test_shift_joint import STAY
+        def change(request):
+            fields = request["decoder"]["skeleton"][1]["variables"][1]
+            bit = ["get", ["get", ["var", "x"], ["const", "variables"]], ["const", "p"]]
+            fields["p"] = ["if", ["eq", fields["c"], ["const", 3]],
+                           ["sub", ["const", 1], bit], fields["p"]]
+        task, profile = self.joint_case(STAY, "positive.json", ["p"], change)
+        self.open(self.issue([task], language(size=2), profile, adapter="joint"))
+        answer = self.candidate(language([definition("identity", A)], size=2), code=2)
+        self.assertEqual(answer["status"], "unknown")
+        row, = answer["tasks"]
+        self.assertTrue(row["evaluation"]["exists"])
+        self.assertEqual(len(row["replays"]), 4)
+        for card in row["replays"]:
+            self.assertEqual((card["status"], card["agrees"]), ("Refuted", False))
+            verdicts = {json.loads(k)["C"]: (v["judged_in_search"], v["verdict"])
+                        for k, v in card["bindings"].items()}
+            self.assertEqual(verdicts, {1: (True, "Found"), 2: (True, "Found"), 3: (False, "Refuted")})
+
+        view = self.shell("render", "--session", self.session, "--language", answer["language_key"],
+                          "--rung", "plain")
+        self.assertEqual(view.get("reading_status"), "finite-checked")
+        outcome, = view["adapter_outcomes"]
+        self.assertEqual(outcome["status"], "unknown")
+        self.assertEqual(outcome["tasks"][0]["scope"], row["scope"])
+
+    def test_render_includes_joint_adapter_refusal(self):
+        from test_shift_joint import STAY
+        def change(request):
+            request["card_allowance"] = {"value": 2, "reason": "Two images for the single base decoder"}
+        task, profile = self.joint_case(STAY, "positive.json", ["p"], change)
+        one = ["Int", "1"]
+        profile.update(operators=["add", "sub"], literals=[one])
+        self.open(self.issue([task], language(size=2), profile, adapter="joint"))
+        proposal = language([definition("flip", ["sub", one, A])], size=2)
+        result = self.candidate(proposal, code=2)
+        self.assertEqual(result["status"], "outside-profile")
+        self.assertIn("card allowance", result["reason"])
+        self.assertEqual(result.get("language_key"), hashlib.sha256(raw(proposal)).hexdigest())
+        view = self.shell("render", "--session", self.session, "--language",
+                          hashlib.sha256(raw(proposal)).hexdigest(), "--rung", "plain", code=2)
+        self.assertEqual((view["status"], view.get("typed_admission"), view.get("reading_status")),
+                         ("outside-profile", "admitted", "finite-checked"))
+        self.assertEqual(view.get("adapter_outcomes"), [
+            {"attempt": "first", "status": "outside-profile", "reason": result["reason"]}])
+        meaning, = view["definitions"]
+        self.assertEqual(meaning["carrier"]["source"], "issued-joint-port-product")
+        self.assertEqual([r["arguments"] for r in meaning["observations"]], [[0], [1]])
+
+    def test_joint_projection_range_covers_all_card_bindings(self):
+        from test_shift_joint import STAY
+        # p exceeds the singleton at every binding. c exceeds 0..2 only
+        # at the replay-only binding, including through a shared let local.
+        for name, high, local in (("p", 0, False), ("c", 2, False), ("c", 2, True)):
+            with self.subTest(name=name, local=local):
+                def change(request):
+                    if local:
+                        tree = request["decoder"]["skeleton"]
+                        request["decoder"]["skeleton"] = ["let", "v", tree[1]["variables"][1]["c"], tree]
+                task, profile = self.joint_case(STAY, "positive.json", [name], change)
+                if local:
+                    holes = json.loads((self.root / "holes.json").read_bytes())
+                    holes["holes"]["d"][0]["path"] = ["local", "v"]
+                    task["adapter"]["hole_ports"] = pin(self.write("holes.json", holes))
+                domain = {**INT, "max": high}
+                task["ports"][0]["domain"] = domain
+                task["domain"] = [domain]
+                issue = self.issue([task], language(size=2), profile, adapter="joint")
+                reply = self.shell("plan", "--issue", issue, code=2)
+                self.assertEqual(reply["status"], "outside-profile")
+                self.assertIn("projection", reply["reason"])
+                self.assertIn(str(high + 1), reply["reason"])
+
+    def test_flip_is_required_in_joint_menu(self):
+        from test_shift_joint import STAY, flat
+        one = ["Int", "1"]
+        def change(request):
+            fields = request["decoder"]["skeleton"][1]["variables"][1]
+            fields["p"] = ["sub", ["const", 1], fields["p"]]
+        task, profile = self.joint_case(STAY, "positive.json", ["p"], change)
+        profile.update(operators=["add", "sub"], literals=[one])
+        self.open(self.issue([task], language(size=2), profile, adapter="joint"))
+        word = definition("flip", ["sub", one, A])
+        result = self.candidate(language([word], size=2))
+        row, = result["tasks"]
+        self.assertEqual(row["status"], "found")
+        directory = self.session / "runs/first/joint_case"
+        request = json.loads((directory / "language-request.json").read_bytes())
+        menus = request["decoder"]["menus"]["d"]
+        flat_rows, _ = flat(directory / "language-request.json", self.root / "flat")
+        for menu, verdict in zip(menus, ("Refuted", "Found"), strict=True):
+            designs = [r for (choices, _), r in flat_rows.items() if choices == (menu["text"],)]
+            self.assertEqual(len(designs), 4)
+            for design in designs:
+                self.assertEqual(list(design["verdicts"].values()), [verdict, verdict])
+        self.assertEqual(len(row["replays"]), 4)
+        for card in row["replays"]:
+            self.assertTrue(card["agrees"])
+            self.assertEqual({json.loads(k)["C"]: v["verdict"] for k, v in card["bindings"].items()},
+                             {1: "Found", 2: "Found", 3: "Found"})
+
     def test_joint_stopped_scope_does_not_claim_empty(self):
         from test_shift_joint import STAY
         def change(request):
@@ -312,6 +485,13 @@ class Production(unittest.TestCase):
         self.assertEqual(row["counterexample"]["ordinal"], 1)
         self.assertNotIn(b"reference_program", raw(row))
         self.assertEqual(row["confirmed"][-1], {"ordinal": 1, "input": [1], "required": 0})
+        candidate = self.candidate(language([definition("identity", A)], size=1), code=1)
+        view = self.shell("render", "--session", self.session, "--language", candidate["language_key"],
+                          "--rung", "plain")
+        self.assertEqual((view.get("typed_admission"), view.get("reading_status")), ("admitted", "finite-checked"))
+        outcome, = view["adapter_outcomes"]
+        self.assertEqual(outcome["status"], "refuted")
+        self.assertEqual(outcome["tasks"][0]["counterexample"], row["counterexample"])
 
     @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
     def test_base_obstruction_then_native_label_capture_and_replay(self):
@@ -425,6 +605,7 @@ class Production(unittest.TestCase):
         review = self.shell("render", "--session", self.session, "--language", result["language_key"],
                             "--rung", "plain")
         self.assertEqual(review["status"], "finite-checked")
+        self.assertEqual([r["status"] for r in review.get("adapter_outcomes", [])], ["found"])
         checked = review["definitions"][0]
         self.assertEqual(checked["rows"], 3)
         self.assertEqual(checked["observations"], [
@@ -449,6 +630,9 @@ class Production(unittest.TestCase):
                             "--rung", "plain", code=2)
         self.assertEqual(review["status"], "open")
         self.assertIn("reading carrier allocation", review["definitions"][0]["reason"])
+        self.assertEqual(review.get("typed_admission"), "admitted")
+        self.assertEqual(review.get("reading_status"), "open")
+        self.assertEqual([r["status"] for r in review.get("adapter_outcomes", [])], ["found"])
 
     @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
     def test_development_respects_issued_attempts_per_arm(self):
@@ -666,7 +850,7 @@ class Production(unittest.TestCase):
         def delayed(command, *, timeout, **kwargs):
             self.assertEqual(timeout, deadline)
             done = run(command, timeout=real_deadline, **kwargs)
-            if command[1:3] == ["loop", "learn"]:
+            if command[1:3] == ["loop", "learn"] and "--max-work" in command and command[command.index("--max-work") + 1] != "0":
                 self.assertEqual(done.returncode, 1, (done.stdout, done.stderr))
                 withheld.write_bytes(done.stdout)
                 raise subprocess.TimeoutExpired(command, timeout)
@@ -814,10 +998,23 @@ class FiniteControls(unittest.TestCase):
     def test_collision_faults_and_all_seven_rungs(self):
         overflow = definition("overflow", ["sub", ["add", A, ["Int", "1"]], ["Int", "1"]])
         rows = [(self.pl.INTEGER_MAX - 1,), (self.pl.INTEGER_MAX,)]
-        review = self.pl.definition_review(overflow, rows)
+        try:
+            review = self.pl.definition_review(overflow, rows)
+        except self.pl.Refusal as error:
+            self.fail(str(error))
         self.assertEqual(review["status"], "finite-checked")
         self.assertEqual(len(review["round_trips"]), 7)
-        self.assertEqual(len(review["guards"]), 2)
+        import ladder
+        ctx = ladder.Context.from_data(review["context"])
+        for rung, reading in review["round_trips"].items():
+            parsed = ladder.parse(reading, rung, ctx)
+            for (x,), defined, supplied_offset in itertools.product(rows, (True, False), (0, -1)):
+                with self.subTest(rung=rung, x=x, defined=defined, offset=supplied_offset):
+                    values = {"D": defined, "arg0": x, "out": x + supplied_offset}
+                    fixture = {"domains": {"T": ["call"]},
+                               "symbols": {k: {"rows": [[["call"], v]]} for k, v in values.items()}}
+                    expected = (defined and supplied_offset == 0) if x < self.pl.INTEGER_MAX else not defined
+                    self.assertEqual(ladder.evaluate(parsed, ctx, fixture), expected)
         import finite_program
         for capacity in (0, 4):
             with self.assertRaises(finite_program.BudgetStop):
@@ -826,6 +1023,37 @@ class FiniteControls(unittest.TestCase):
         self.assertEqual(self.pl.observe(overflow["body"], rows[0], meter=exact_meter),
                          ("value", self.pl.INTEGER_MAX - 1))
         self.assertEqual(exact_meter.used, 5)
+
+    def test_reading_checker_requires_wrong_interpretations_to_fail(self):
+        import ladder
+        double = definition("double", ["add", A, A])
+        evaluate = ladder.evaluate
+        def allow_undefined(node, ctx, fixture):
+            # An incorrect interpreter admits undefined even for the safe call double(1).
+            if not fixture["symbols"]["D"]["rows"][0][1]:
+                return True
+            return evaluate(node, ctx, fixture)
+        with patch.object(ladder, "evaluate", side_effect=allow_undefined):
+            with self.assertRaisesRegex(self.pl.Refusal, "reading disagreement"):
+                self.pl.definition_review(double, [(1,)])
+
+    def test_empty_reading_carrier_is_open(self):
+        reading = self.pl.definition_review(TRIPLE, [])
+        self.assertEqual(reading["status"], "open")
+        self.assertEqual(reading["reason"], "unbound reading scope")
+
+    def test_safe_interval_sides_preserve_underflow(self):
+        word = definition("previous", ["sub", A, ["Int", "1"]])
+        low = self.pl.INTEGER_MIN
+        try:
+            reading = self.pl.definition_review(word, [(low,), (low + 1,)])
+        except self.pl.Refusal as error:
+            self.fail(str(error))
+        self.assertEqual(reading["status"], "finite-checked")
+        self.assertIn(str(low), reading["statement"])
+        self.assertNotIn(str(self.pl.INTEGER_MAX), reading["statement"])
+        self.assertEqual([(r["status"], r["value"]) for r in reading["observations"]],
+                         [("arithmetic", None), ("value", low)])
 
     def test_native_reserved_name_contract(self):
         import re
