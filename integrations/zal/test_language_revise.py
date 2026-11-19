@@ -840,6 +840,7 @@ class Production(unittest.TestCase):
         outcome, = view["adapter_outcomes"]
         expected = [(first["id"], "unknown" if fail_at_replay else "found"), ("second", "outside-profile"),
                     ("later", "not-run")]
+        self.assertEqual([(r["task"], r["status"]) for r in reply["feedback"]], expected)
         for response in (outcome, reply):
             self.assertEqual([(row["task"], row["status"]) for row in response.get("tasks", [])], expected)
             self.assertIn("card allowance", response["tasks"][1]["reason"])
