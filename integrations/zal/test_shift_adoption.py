@@ -1,6 +1,8 @@
 """Public reproductions and route agreement for the 2.8 adoption reviews."""
+from contextlib import redirect_stderr, redirect_stdout
 from copy import deepcopy
 import hashlib
+from io import StringIO
 from itertools import product
 import json
 from pathlib import Path
@@ -391,20 +393,20 @@ Rule keep: when the state is s and the event is stay, if true, move to s.
                             for r in result['replays']))
 
     def test_all_routes_agree_with_whole_card_enumeration(self):
-        for passing in (True, False):
-            with self.subTest(passing=passing):
-                request, base = self.stay_grammar(passing_piece=passing)
-                label = 'passing' if passing else 'empty'
+        for label, passing, parameter in [('complement', True, False), ('empty', False, False),
+                                           ('parameter', True, True)]:
+            with self.subTest(grammar=label):
+                request, base = self.complementary_stay(passing=passing, parameter=parameter)
                 request['id'] = label
-                members, winners = [], []
+                members, winners = [], {}
                 for table, card in self.stay_whole_cards(request, base):
-                    out = self.root / card.stem
-                    checked = self.cli('shift_family.py', 'check', card, *self.family_args(request), '--out', out)
+                    checked = self.cli('shift_family.py', 'check', card, *self.family_args(request),
+                                       '--out', self.root / card.stem)
                     self.assertIn(checked.returncode, (0, 1), checked.stderr)
                     if checked.returncode == 0:
-                        winners.append(table)
+                        winners[table] = card
                     members.append({'id': card.stem, 'path': card.name, 'sha256': sha(card)})
-                self.assertEqual(winners, ['01'] if passing else [])
+                self.assertEqual(list(winners), ['01'] if passing else [])
                 self.assertEqual(len(members), 16)
 
                 def verdict(tool, args, name, exists):
@@ -415,32 +417,283 @@ Rule keep: when the state is s and the event is stay, if true, move to s.
                         self.assert_replayed_refutation(result, request, name)
                     return result
 
+                def match_design(replay, winner):
+                    card = Path(replay['card'])
+                    self.assertEqual(replay['card_sha256'], sha(card))
+                    for key in ('encoder', 'decoder'):
+                        self.assertEqual(read_json(card)[key], read_json(winner)[key])
+
                 manifest = self.write(label + '-list.json', {'schema': shift_family.CANDIDATES, 'candidates': members})
-                verdict('shift_family.py', ('check', '--candidates', manifest, *self.family_args(request)),
-                        label + '-list', bool(winners))
+                listed = verdict('shift_family.py', ('check', '--candidates', manifest, *self.family_args(request)),
+                                 label + '-list', bool(winners))
+                for entry in listed['candidates']:
+                    native = entry['result']
+                    self.assertEqual(native['family']['sha256'], entry['sha256'])
+                    for role in ('development', 'held_out'):
+                        expected = Path(request['values'][role])
+                        self.assertEqual(native['value_sets'][role]['sha256'], sha(expected))
+                        self.assertEqual([row['bindings'] for row in native[role]], read_json(expected)['values'])
+                    if not passing:
+                        self.assert_replayed_refutation(entry, request, entry['id'])
+                if passing:
+                    self.assertEqual(listed['selected_candidate'], winners['01'].stem)
+                else:
+                    self.assertEqual(listed['judge_calls']['confirmation_instances'], len(members))
+
                 base_path = self.write(label + '-joint-base.json', base)
                 request['base'] = {'path': base_path.name, 'sha256': sha(base_path)}
-                for route in ('whole-decoder', 'branches'):
+                for route, probes in [('whole-decoder', 8), ('branches', 4)]:
                     request['probe_packing'] = route
                     path = self.write(label + '-' + route + '.json', request)
                     result = verdict('shift_joint.py', ('search', path), label + '-' + route, bool(winners))
                     self.assertEqual(result['evaluation']['syntactic_count'], len(winners))
+                    self.assertEqual(result['judge_calls']['probe_cards'], probes)
+                    if passing:
+                        self.assertEqual(len(result['replays']), 1)
+                        match_design(result['replays'][0], winners['01'])
                 for table, card in self.stay_tables(base):
-                    base_path = self.write(label + '-fixed-base.json', card)
-                    skeleton = deepcopy(request['decoder']['skeleton'])
-                    skeleton[3][2:] = [['hole', 'zero'], ['hole', 'more']]
-                    fixed = {key: request[key] for key in ('values', 'budget_work', 'replay_budget_work',
-                                                            'machine_row_allowance', 'replay_allowance')}
-                    fixed.update(schema='zal/shift-search-request/2', id=label + '-fixed',
-                                 base={'path': base_path.name, 'sha256': sha(base_path)},
-                                 decoder={'interface': request['decoder']['interface'], 'skeleton': skeleton,
-                                          'cases': ['zero', 'more']},
-                                 grammar={'guards': [], 'rules': [], 'leaves': request['decoder']['menus']['a'],
-                                          'size_bound': {'nodes': 1, 'reason': 'Each leaf has one node.'}},
-                                 card_allowance={'value': 2, 'reason': 'Two pieces per case.'})
+                    fixed = self.fixed_stay(request, card, label + '-fixed')
                     path = self.write(label + '-fixed.json', fixed)
                     result = verdict('shift_family.py', ('search', path), label + '-fixed-' + table, table in winners)
-                    self.assertEqual(result['evaluation']['syntactic_count'], winners.count(table))
+                    self.assertEqual(result['evaluation']['syntactic_count'], int(table in winners))
+                    if table in winners:
+                        self.assertEqual(len(result['replays']), 1)
+                        match_design(result['replays'][0], winners[table])
+                    else:
+                        rows = [json.loads(line) for line in
+                                Path(result['refutations']['path']).read_text().splitlines()]
+                        confirmed = [row for row in rows if row.get('replay_confirmed')]
+                        self.assertEqual(result['judge_calls']['confirmation_instances'], len(confirmed))
+                        for index, row in enumerate(confirmed):
+                            self.assert_replayed_refutation({'refutation': {
+                                **row['scope'], **row['cause'], 'evidence': row['evidence']}},
+                                request, label + '-fixed-' + table + '-' + str(index))
+
+    def fixed_stay(self, request, base, label):
+        card = self.write(label + '-base.json', base)
+        skeleton = deepcopy(request['decoder']['skeleton'])
+        skeleton[3][2:] = [['hole', 'equal'], ['hole', 'different']]
+        fixed = {key: request[key] for key in ('values', 'budget_work', 'replay_budget_work',
+                                               'machine_row_allowance', 'replay_allowance')}
+        fixed.update(schema=shift_search.REQUEST, id=label, base={'path': card.name, 'sha256': sha(card)},
+                     decoder={'interface': request['decoder']['interface'], 'skeleton': skeleton,
+                              'cases': ['equal', 'different']},
+                     grammar={'guards': [], 'rules': [], 'leaves': request['decoder']['menus']['a'],
+                              'size_bound': {'nodes': 6, 'reason': 'Largest piece has six nodes.'}},
+                     card_allowance={'value': 2, 'reason': 'At most two pieces per case.'})
+        return fixed
+
+    def complementary_stay(self, *, passing=True, parameter=False):
+        request, base = self.stay_grammar()
+        skeleton = request['decoder']['skeleton']
+        c = skeleton[2]
+        p = deepcopy(c)
+        p[2] = ['const', 'p']
+        skeleton[2] = ['add', c, p]
+        guard = ['eq', ['var', skeleton[1]], ['param', 'C'] if parameter else ['const', 1]]
+        skeleton[3][1] = guard
+        leaves = [
+            {'text': 'when-equal', 'expression': ['if', guard, ['var', 'z'], ['const', None]]},
+            {'text': 'when-different', 'expression': ['if', guard, ['const', None], ['var', 'z']]
+             if passing else ['if', guard, ['var', 'z'], ['const', False]]},
+        ]
+        request['decoder']['menus'] = {'a': leaves, 'b': leaves}
+        return request, base
+
+    def stay_routes(self, request, base):
+        fixed = self.fixed_stay(request, base, 'fixed')
+        yield 'fixed', shift_search, 'shift_family.py', self.write('fixed.json', fixed)
+        for route in ('whole-decoder', 'branches'):
+            joint = {**request, 'base': fixed['base'], 'probe_packing': route}
+            yield route, shift_joint, 'shift_joint.py', self.write(route + '.json', joint)
+
+    def wrong_value_list(self):
+        directory = HERE / 'examples/shift-families'
+        entries = read_json(directory / 'candidates.json')['candidates'][1:]
+        manifest = self.write('wrong-at-value.json', {'schema': shift_family.CANDIDATES, 'candidates': [
+            {**entry, 'path': str(directory / entry['path'])} for entry in entries]})
+        values = read_json(directory / 'held-out.json')
+        return manifest, values, {'development': directory / 'development.json',
+                                 'held_out': self.write('held.json', values),
+                                 'budget_work': 391, 'machine_row_allowance': 7,
+                                 'witness_mode': 'first-k', 'witnesses': 1}
+
+    def test_family_list_uses_one_binding_set_even_during_member_delivery(self):
+        manifest, values, options = self.wrong_value_list()
+        held = options['held_out']
+        five, six = ({**values, 'values': [{'C': c}]} for c in (5, 6))
+        for version, selected in ((five, 'wrong-only-at-6'), (six, 'wrong-only-at-5')):
+            self.write(held.name, version)
+            normal = shift_family.candidates(manifest, **options, out=self.root / selected)
+            self.assertEqual((normal['status'], normal['selected_candidate']), ('Found', selected))
+        original = self.write(held.name, five).read_bytes()
+        replacement = self.write('replacement.json', six).read_bytes()
+        real = shift_family.check_path
+        packets = []
+
+        def edited(path, **kwargs):
+            packet = real(path, **kwargs)
+            packets.append(packet)
+            if len(packets) == 1:
+                self.write('incoming.json', six).replace(held)
+            return packet
+
+        out = self.root / 'edited'
+        with patch.object(shift_family, 'check_path', side_effect=edited):
+            so, se = StringIO(), StringIO()
+            with redirect_stdout(so), redirect_stderr(se):
+                code = shift_family.main(list(map(str, (
+                    'check', '--candidates', manifest, '--development', options['development'],
+                    '--held-out', held, '--budget-work', options['budget_work'], '--machine-row-allowance',
+                    options['machine_row_allowance'], '--witness-mode', 'first-k', '--witnesses', 1, '--out', out))))
+        self.assertEqual(held.read_bytes(), replacement)
+        self.assertEqual(code, 2, so.getvalue()[:1000])
+        self.assertEqual(so.getvalue(), '')
+        self.assertEqual(json.loads(se.getvalue())['status'], 'refused')
+        self.assertIn('changed during checking', se.getvalue())
+        self.assertFalse((out / 'result.json').exists())
+        self.assertEqual([p['value_sets']['held_out']['sha256'] for p in packets],
+                         [hashlib.sha256(original).hexdigest()] * 2)
+
+    def test_positive_child_must_check_the_selected_family_on_all_routes(self):
+        request, base = self.stay_grammar()
+        request['values']['replay_held_out'] = str(STAY / 'replay-held-out.json')
+        base['target'] = deepcopy(base['source'])
+        base['encoder']['expression'][1]['variables'][1]['c'] = [
+            'get', ['get', ['var', 'x'], ['const', 'variables']], ['const', 'c']]
+        bad = ['if', ['eq', ['param', 'C'], ['const', 3]],
+               ['const', {'class': 'Accept', 'reason': None, 'state': 's', 'variables': {'p': 0, 'c': 0}}],
+               ['var', 'z']]
+        good = [*bad[:2], ['var', 'z'], ['var', 'z']]
+        request['decoder']['menus'] = {k: [{'text': 'fails-at-three', 'expression': bad}] for k in ('a', 'b')}
+        saved = {}
+        real = shift_family.check_path
+
+        def replace(term):
+            if term == bad:
+                return good
+            return [replace(child) for child in term] if type(term) is list else term
+
+        for route, engine, _, path in self.stay_routes(request, base):
+            with self.subTest(route=route):
+                normal = engine.search_path(path, out=self.root / (route + '-normal'))
+                self.assertEqual(normal['status'], 'Unknown')
+                selected = Path(normal['replays'][0]['card'])
+                self.assertEqual(normal['replays'][0]['status'], 'Refuted')
+                family = read_json(selected)
+                decoder = family['decoder']['program']
+                decoder['expression'] = replace(decoder['expression'])
+                other = self.write(route + '-other.json', family)
+                saved[route] = selected, other
+                def displaced(card, **kwargs):
+                    picked = other if card.parent.name == 'replay-cards' else card
+                    result = real(picked, **kwargs)
+                    if picked == other:
+                        self.assertEqual(result['status'], 'Found')
+                    return result
+                out = self.root / (route + '-wrong-family')
+                with self.assertRaisesRegex(ValueError, 'another family'):
+                    engine.search_path(path, out=out, _judge=displaced)
+                self.assertFalse((out / 'result.json').exists())
+        selected, other = saved['fixed']
+        manifest = self.write('selected.json', {'schema': shift_family.CANDIDATES, 'candidates': [
+            {'id': 'selected', 'path': str(selected), 'sha256': sha(selected)}]})
+        options = {'development': request['values']['development'], 'held_out': request['values']['replay_held_out'],
+                   'budget_work': request['replay_budget_work']['value'], 'machine_row_allowance': 8,
+                   'witness_mode': 'first-k', 'witnesses': 1}
+        normal = shift_family.candidates(manifest, **options, out=self.root / 'list-normal')
+        self.assertEqual((normal['status'], normal['refutation']['bindings']), ('Refuted', {'C': 3}))
+        def displaced_member(card, **kwargs):
+            self.assertEqual(card, selected)
+            result = real(other, **kwargs)
+            self.assertEqual(result['status'], 'Found')
+            return result
+        out = self.root / 'list-wrong-family'
+        with patch.object(shift_family, 'check_path', side_effect=displaced_member):
+            with self.assertRaisesRegex(ValueError, 'another family'):
+                shift_family.candidates(manifest, **options, out=out)
+        self.assertFalse((out / 'result.json').exists())
+
+    def test_malformed_base_skeleton_and_menu_refuse_before_plan_or_search(self):
+        for component, term, reason in [('base', ['record'], 'record fields required'),
+                                         ('base', ['const'], 'const arity'),
+                                         ('skeleton', ['const'], 'const arity'),
+                                         ('menu', ['const'], 'const arity')]:
+            request, base = self.stay_grammar()
+            if component == 'base':
+                base['encoder']['expression'] = term
+            if component == 'skeleton':
+                request['decoder']['skeleton'][2] = term
+            if component == 'menu':
+                request['decoder']['menus']['a'][0]['expression'] = term
+            for route, _, tool, path in self.stay_routes(request, base):
+                out = self.root / (component + '-' + term[0] + '-' + route + '-malformed')
+                args_list = [('--plan',), ('--out', out)]
+                if route != 'fixed':
+                    # The family CLI also dispatches joint requests.
+                    args_list += [('family-entry', '--plan'), ('family-entry', '--out', out.with_suffix('.family'))]
+                for args in args_list:
+                    with self.subTest(component=component, term=term, route=route, args=args):
+                        command = tool
+                        if args[0] == 'family-entry':
+                            command, args = 'shift_family.py', args[1:]
+                        self.refused(self.cli(command, 'search', path, *args), reason)
+                        if args[0] == '--out':
+                            self.assertFalse(args[1].exists())
+
+    def test_late_list_confirmation_is_required(self):
+        manifest, _, options = self.wrong_value_list()
+        normal = shift_family.candidates(manifest, **options, out=self.root / 'normal')
+        self.assertEqual(normal['status'], 'Refuted')
+        self.assertEqual([row.get('refutation', {}).get('bindings') for row in normal['candidates']],
+                         [{'C': 5}, {'C': 6}])
+        real = shift_check.replay_path
+        calls = []
+        out = self.root / 'late'
+
+        def displaced(card, receipt, **kwargs):
+            calls.append(card)
+            if card.is_relative_to(out / '1'):
+                receipt = out / '1/development/0/evidence.json'
+            return real(card, receipt, **kwargs)
+
+        with patch.object(shift_check, 'replay_path', side_effect=displaced):
+            result = shift_family.candidates(manifest, **options, out=out)
+        self.assertEqual(result['status'], 'Unknown')
+        self.assertEqual(result['blocked'], ['refutation-replay-disagrees'])
+        self.assertIsNone(result['refutation'])
+        self.assertEqual(len(calls), 2)
+        self.assertIsNotNone(result['candidates'][0].get('refutation'))
+        self.assertIsNone(result['candidates'][1].get('refutation'))
+
+    def test_negative_confirmations_obey_replay_allowance(self):
+        request, base = self.complementary_stay(passing=False)
+        request['replay_budget_work'] = {'value': 1, 'reason': 'Least positive allowance, below one input.'}
+        for route, _, tool, path in self.stay_routes(request, base):
+            with self.subTest(route=route):
+                out = self.root / (route + '-capped')
+                result = self.packet(self.cli(tool, 'search', path, '--out', out), 'Unknown', 2, out)
+                self.assertIsNone(result['refutation'])
+                self.assertIn('refutation-replay-budget-exhausted', result['blocked'])
+                counts = result['judge_calls']
+                self.assertEqual(counts['replay_instances'], 0)
+                self.assertEqual(counts['confirmation_attempts'], 1)
+                self.assertEqual(counts['confirmation_instances'], 0)
+                self.assertLessEqual(counts['confirmation_work'], 1)
+                self.assertEqual(result['budget']['confirmation']['budget_work_per_instance'], 1)
+                self.assertTrue(result['budget']['confirmation']['reason'])
+
+    def test_parameter_bound_source_dispatch_retains_probe_savings(self):
+        request, base = self.complementary_stay(parameter=True)
+        for route, _, tool, path in self.stay_routes(request, base):
+            if route == 'fixed':
+                continue
+            with self.subTest(route=route):
+                self.packet(self.cli(tool, 'search', path, '--plan'), 'planned', 0)
+                out = self.root / (route + '-param')
+                result = self.packet(self.cli(tool, 'search', path, '--out', out), 'Found', 0, out)
+                self.assertEqual(result['judge_calls']['probe_cards'], 4 if route == 'branches' else 8)
+                self.assertEqual(result['evaluation']['syntactic_count'], 1)
 
     def test_joint_and_candidate_list_require_independent_replay(self):
         request, base = self.stay_grammar(passing_piece=False)
@@ -498,22 +751,16 @@ Rule keep: when the state is s and the event is stay, if true, move to s.
                 self.refused(self.cli('shift_joint.py', 'search', path, '--plan'),
                              f'{needed} needed, {needed - 1} declared; adjust card_allowance.value')
 
-    def test_joint_report_keeps_every_distinct_native_diagnostic(self):
+    def test_joint_wrong_probe_identity_is_a_refusal(self):
         def wrong_card(path, **options):
             result = shift_family.check_path(path, **options)
             result['family']['sha256'] = 'wrong probe identity'
             return result
 
         out = self.root / 'search'
-        result = shift_joint.search_path(STAY / 'positive.json', out=out, _judge=wrong_card)
-        self.assertEqual(result['status'], 'Unknown')
-        diagnostics = out / 'native-report-checks.jsonl'
-        self.assertTrue(diagnostics.is_file(), result['blocked'])
-        reasons = [json.loads(line) for line in diagnostics.read_text().splitlines()]
-        expected = {f'a probe packet judged another card: {p.name}' for p in (out / 'runs').iterdir()}
-        # Stay has six distinct probe cards. The previous five-reason display lost one.
-        self.assertEqual(set(reasons), expected)
-        self.assertIn(f'{len(expected)} reason(s)', result['blocked'][0])
+        with self.assertRaisesRegex(ValueError, 'another family'):
+            shift_joint.search_path(STAY / 'positive.json', out=out, _judge=wrong_card)
+        self.assertFalse((out / 'result.json').exists())
 
     def concrete_card(self, name='candidate.json'):
         doc = read_json(SHIFTS / 'identity.json')
