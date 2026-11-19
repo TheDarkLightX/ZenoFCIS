@@ -125,6 +125,21 @@ class Production(unittest.TestCase):
         self.assertEqual(status["revision"], 2)
         self.assertEqual(self.candidate(language(), rev=2, ident="other", code=2)["status"], "sealed")
 
+    def test_unreadable_event_cannot_replace_saved_state(self):
+        from language_io import JSON_DEPTH
+        from language_revise import commit_state, state_at
+        from problem_language import Refusal
+        self.open(self.issue())
+        path = self.session / "state.json"
+        before = path.read_bytes()
+        oversized = "leaf"
+        for _ in range(JSON_DEPTH):
+            oversized = {"children": [oversized]}
+        with self.assertRaisesRegex(Refusal, "JSON depth ceiling"):
+            commit_state(self.session, state_at(self.session), {"detail": oversized})
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(self.shell("status", "--session", self.session)["revision"], 0)
+
     def test_changed_pins_duplicate_json_and_unreasoned_bounds(self):
         issue = self.issue()
         plan = self.shell("plan", "--issue", issue)
@@ -497,7 +512,7 @@ class Production(unittest.TestCase):
                   "request_template": pin(self.write("second.json", second_request))}}
         one = ["Int", "1"]
         profile.update(operators=["add", "sub"], literals=[one])
-        self.open(self.issue([first, second], language(size=2), profile, adapter="joint"))
+        self.open(self.issue([first, second, {**first, "id": "later"}], language(size=2), profile, adapter="joint"))
         proposal = language([definition("flip", ["sub", one, A])], size=2)
         reply = self.candidate(proposal, code=2)
         view = self.shell("render", "--session", self.session, "--language", reply["language_key"],
@@ -512,6 +527,9 @@ class Production(unittest.TestCase):
         replays = reply["tasks"][0]["replays"]
         self.assertEqual([(r["status"], r["agrees"]) for r in replays],
                          [("Refuted", False) if fail_at_replay else ("Found", True)] * 4)
+        packet = self.shell("packet", "--session", self.session, "--revision", 1)
+        self.assertEqual([(r["task"], r["status"]) for r in packet["feedback"]], [*expected, ("later", "not-run")])
+        self.assertFalse((self.session / "runs/first/later").exists())
         self.assertEqual(self.candidate(proposal, code=2), reply)
 
     def test_later_joint_refusal_retains_four_wins(self):
