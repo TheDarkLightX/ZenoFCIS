@@ -220,6 +220,7 @@ class ValueSnapshotTests(unittest.TestCase):
             controls = {a + '+' + b: whole(Path(tmp) / 'r', a + '-' + b, [ea, eb])['status']
                         for (a, ea), (b, eb) in itertools.product(self.LEAVES, repeat=2)}
             self.assertEqual(sum(s == 'Found' for s in controls.values()), 1)
+            self.assertEqual(result['status'], 'Found', result.get('blocked'))
             self.assertEqual(result['evaluation']['syntactic_count'], 1)
 
     def test_a_packet_judged_on_other_values_is_refused(self):
@@ -228,11 +229,15 @@ class ValueSnapshotTests(unittest.TestCase):
             calls = []
 
             def schedule(card, **options):
-                if calls:                                         # every card after the first sees other values
-                    values(Path(options['held_out']), [3, 4], 'Edited after the first card.')
-                    options.pop('_values', None)                   # deliver a native packet for the alternate snapshot
+                held = Path(options['held_out'])
+                original = held.read_bytes()
+                if calls:
+                    values(held, [3, 4], 'Edited after the first card.')
                 calls.append(card)
-                return shift_family.check_path(card, **options)
+                try:
+                    return shift_family.check_path(card, **options)
+                finally:
+                    held.write_bytes(original)  # isolate child delivery from the publication guard
             with self.assertRaisesRegex(ValueError, 'value set'):
                 shift_search.search_path(request, out=Path(tmp) / 'out', _judge=schedule)
 
