@@ -175,6 +175,10 @@ python3 -B integrations/zal/shift_family.py check \
   --budget-work 391 --machine-row-allowance 7 --out checked-counter-proposals
 ```
 
+The list admits one development and held-out snapshot and shares them across
+all members and confirmations. The parent compares each child’s family digest
+with the manifest member and checks the ordered bindings against `value_sets`.
+A disagreement or an edit to the source bytes during checking gives a refusal.
 Each candidate retains its family result and adds target-kind growth and encoder
 and decoder expression-node counts. A parameter counts as one term, like its
 substituted constant; constant payload data are not expression nodes. An absent
@@ -186,6 +190,9 @@ confirming a counterexample at a listed binding. Each excluded member's
 `refutation` names the binding, obligation, witness and receipt. The top
 level repeats the first confirmed refutation. In the remaining cases the
 list is Unknown, including if a required replay fails to confirm a witness.
+The caller’s `--budget-work` caps each confirmation as it caps each member
+instance. Read the confirmation counts and measured work in `judge_calls` and
+the allowance in `budget.confirmation`.
 
 The shipped counter controls use development C in {1, 2}, held-out C in {5, 6}.
 The identity is a degenerate plumbing control. The two proposed decoder controls

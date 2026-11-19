@@ -126,7 +126,23 @@ across all three bindings. On Grid it counted 24 plus 16 against 432.
 | `Found` (0) | Read `replays` and the scope of each successful replay. Each listed success is finite checked at its listed values. In per-case search an unreplayed alias agrees on observed outputs at the judged values. In joint search an unreplayed survivor has the fold's scope at the judged bindings only. |
 | `Refuted` (1) | Fixed-encoder, joint, branch-packed and family candidate-list searches name a listed binding, obligation, witness and receipt under `refutation`. An independent replay of that whole concrete card confirms the witness. The fixed search also confirms every piece of a decisive empty factor, or one decoder-independent witness for a dead case. The joint fold excludes the grammar at its judged bindings. The replay confirms a concrete witness from that fold. A family candidate list confirms a witness for each excluded member. |
 | `Unknown` (2) | Read `blocked` and `result.json`. For a fixed-encoder probe budget stop, `frontier.budget_stops` lists the interrupted card and binding pairs. Blocked searches withhold their folds. Joint search can complete the folds at the judged bindings while every selected design remains unresolved or fails at a replay-only binding. Read `replays` for those verdicts. |
-| `refused` (2, stderr) | Admission or exchange failed. Read the named reason before changing the request. |
+| `refused` (2, stderr) | Read the named admission, packet identity or exchange failure. A refusal produces no parent verdict packet. |
+
+Each invocation loads its development and held-out values once for judging.
+Every child packet must match the selected family digest and the ordered
+bindings and digests of the parent’s snapshots. When the replay values
+come from a separate file, that file also has one snapshot. The parent
+checks the original files for edits before writing its verdict. A malformed
+base encoder, decoder skeleton or menu expression is refused by planning
+and execution before a judge runs.
+
+`judge_calls` reports design replays and negative confirmations separately.
+Read `confirmation_attempts`, `confirmation_instances`,
+`confirmation_work` and `confirmed_witnesses` together. A native replay
+that refuses before returning a work count appears under
+`unmeasured_confirmation_instances`. The per-instance ceiling and its
+reason are in `budget.confirmation`. Exhausting it blocks the negative
+with `refutation-replay-budget-exhausted`.
 
 A fixed-encoder probe that exhausts its verification work allowance stops
 the search. A row allowance can leave one binding unresolved while a replayed
@@ -191,8 +207,11 @@ family packet. It maps each `bindings` object to an `artifacts` directory
 and records `budget_work_per_instance`. For a search refutation, start at
 `refutation.evidence`. The corresponding family packet is at
 `../../result.json` relative to the instance directory and gives the binding
-and work allowance. For a family candidate list, that packet belongs to the
-member named by `refutation.candidate`.
+and the allowance recorded in that receipt. For a family candidate list,
+that packet belongs to the member named by `refutation.candidate`.
+Each excluded member carries its own `refutation`. For a decisive fixed
+factor, each confirmed piece also appears in `refutations.jsonl` with
+`replay_confirmed: true`.
 
 A concrete family instance replay needs these files:
 
@@ -252,8 +271,9 @@ python3 -B tools/replay_shift_walkthrough.py shipped --out "$out/withdrawal-admi
 The preflight verifies both manifest digests, every member and the eight
 top-level requests before running a judge. Missing or changed files cause a
 nonzero exit. The walkthrough plans each request, checks its exit and packet
-together, and compares the archived folds, chosen designs and binding
-records with the new run. It relocates every successful concrete instance
+together, and compares the archived folds, chosen designs, probe and
+design replay counts and binding records with the new run. It checks the
+new confirmation counters and cap against the receipts. It relocates every successful concrete instance
 and the named witness from each Refuted search. It compares the newly
 emitted receipts byte for byte with their immediate replays. The
 archived packets supply historical verdicts and scopes. The current checker

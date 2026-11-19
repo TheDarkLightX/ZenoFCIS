@@ -33,7 +33,7 @@ refuted local choice (a table entry with a decoder) as a checker-decided negativ
 | `decoder` | `{interface, skeleton, menus}`: the skeleton holds `["shared", ID]`; `menus[ID]` is a list of `{text, expression}`. Every occurrence of an ID takes the same entry. |
 | `values` | `development`, `held_out`, `replay_held_out` value files. J is development plus held-out; R is the replay-only bindings. Replays cover every held-out binding. |
 | `cost_binding` | One typed binding of J, at which Pareto work is measured. Each parameter must pass the family integer binding validator. The search matches the canonical binding to J. |
-| `budget_work`, `replay_budget_work` | Per-instance verification allowances for the probes and the replays. |
+| `budget_work`, `replay_budget_work` | Per-instance verification allowances for the probes and for whole-design replays and negative confirmations, respectively. |
 | `machine_row_allowance` | The judge's row allowance. |
 | `card_allowance` | Probe cards: decoders × image tuples in whole-decoder mode, or largest branch menu product × image tuples in packed mode. A refusal names the required count and declared allowance. |
 | `fold_allowance` | Conditioned slices: decoders (one axis), or decoders × whole first-axis maps (two axes). |
@@ -76,8 +76,10 @@ image for the same key can still pass, so no key is ever marked dead across imag
 
 With `probe_packing: branches`, one probe per branch-local menu index replaces one probe per decoder. It is
 admitted only when the smallest subterm holding every shared hole is a dispatch of lazy conditionals whose guards
-hold no hole. The branch must be determined by the source input. The split
-retains any enclosing source-derived `let` bindings used by those guards.
+hold no hole. The branch is determined by the source input and the listed
+family parameters. The split retains the source-derived `let` bindings the
+guards use. Family instantiation binds each parameter in the split and the
+decoder at the same listed value.
 A guard that depends on the target answer needs whole-decoder mode. Each
 shared hole must occur in exactly one branch, and the menus must form the
 admitted decoder product. The case split is then by (cell, branch). Probe i
@@ -141,8 +143,13 @@ cell and binding, with the first witness and the native evidence file), and the 
 `Refuted` requires both an empty fold and a `refutation` containing a
 binding in J, a case, a witness and its matching whole-card receipt. The fold
 accounts for the declared grammar. The receipt establishes the concrete
-counterexample for one of its probes.
-`search --plan` admits the request and reports the counts and allowances without judging.
+counterexample for one of its probes. The parent matches every probe and
+design replay to the exact emitted family and its ordered snapshot bindings
+before using the child packet. Each negative confirmation uses the replay
+ceiling in `budget.confirmation`, and `judge_calls` reports its count and work
+beside the design replays.
+`search --plan` compiles the base and decoder expressions and reports the
+counts and allowances without judging.
 
 ## First use (2026-11-18)
 

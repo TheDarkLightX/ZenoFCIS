@@ -115,7 +115,7 @@ under `budget_work` at values the search never judged.
 | `dead_case_stop` | Optional: `{"enabled": true or false, "reason": TEXT}`; see [dead cases](#dead-cases-that-no-piece-can-repair). |
 | `values` | Development, held-out and replay-held-out value files (`zal/shift-family-values/1`). |
 | `budget_work`, `machine_row_allowance` | The per-instance verification allowance of the search's judge calls and the row allowance, each `{value, reason}`. |
-| `replay_budget_work` | The per-instance verification allowance of the replays, `{value, reason}`. |
+| `replay_budget_work` | The per-instance verification ceiling for whole-design replays and negative confirmations, `{value, reason}`. |
 | `card_allowance`, `replay_allowance` | The most combined cards and replays the caller allows, each `{value, reason}`. |
 
 Pieces may read `x`, `z` and every let-name the skeleton binds on the way to all of their slot's holes, for example
@@ -124,10 +124,10 @@ before any judge call (`reads a name not bound at its holes`).
 
 The command, in order:
 
-0. **Snapshots the value files** once (`values/` in the output folder, digests in `value_sets`). Every card and
-   replay is judged on those bytes, every judge packet must carry the snapshot's value-set digest and bindings in
-   order (a packet judged on other values is refused), and the original files must be unchanged at the end.
-1. **Checks factorisation syntactically, before any judge call.** Each case (and slot) has exactly one hole and there
+0. **Snapshots the value files** once for judging (`values/` in the output folder, digests in `value_sets`).
+   Every probe and replay packet must match the selected family digest and the parent’s value-set digests and
+   ordered bindings. The parent checks the original bytes again before writing the verdict.
+1. **Compiles the expressions and checks factorisation before any judge call.** Planning uses the same checks. Each case (and slot) has exactly one hole and there
    is no other. For each slot, the smallest subterm holding every hole of that slot (its dispatch) is a tree of
    conditionals whose branches are holes or further conditionals. Every guard reads only `x` and let-names bound, on
    the way to that tree, to loop-free expressions over `x`. So at any input every evaluation of a dispatch selects the
@@ -310,9 +310,14 @@ frozen phase D results).
 
 - `budget_work` bounds every combined card's judge call at the development and held-out values. The budget-could-bind
   check covers exactly those values (`budget.judged.values`, with its rule in `budget.judged.check`).
-- `replay_budget_work` bounds every replay instance, at the development and replay-held-out values. Values that the
-  search never judged (`budget.replay.values_never_judged_in_search`, such as C = 21) have no product-wide check: each
-  replay there is its own judge run, and one that its budget stops is Unknown, never Found.
+- `replay_budget_work` caps each design replay at the development and replay-held-out values and each negative
+  confirmation at a judged binding. A confirmation reproduces the probe receipt within this cap. When the cap is
+  lower than the recorded probe allowance, the checker compares the receipt’s other fields against a fresh check
+  under the lower allowance. A receipt whose recorded verification work exceeds the cap is refused without
+  running the replay. `budget.confirmation` gives the cap and its reason. `judge_calls` gives confirmation
+  attempts, native replay calls, measured verification work and confirmed witnesses separately from design replays.
+- At replay-only values (`budget.replay.values_never_judged_in_search`, such as C = 21), each design replay has its
+  own judge run. A replay stopped by the cap is Unknown.
 
 ## First use: the withdrawal pause decoder
 
