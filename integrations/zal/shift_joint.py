@@ -1020,7 +1020,8 @@ def search_path(path, *, out, _judge=None):
 
     status, kernel_cost, problem = ('Unknown', kernel.Replay().costs(), None)
     confirmed_probe = refutation is not None
-    if replays or (not blocked and confirmed_probe):
+    disputed = 'replay-disagrees' in blocked and any(row['status'] == 'Found' for row in replays)
+    if not disputed and (replays or (not blocked and confirmed_probe)):
         status, kernel_cost, problem = verifier.decide(out, replays, enumerate_all=refutation is not None)
     if verifier.enumeration is not None:
         refutation = verifier.enumeration['witnesses'][0] if status == 'Refuted' else None
@@ -1043,12 +1044,6 @@ def search_path(path, *, out, _judge=None):
     for design in not_replayed:
         # Only an actually replayed card gets its expanded scope; a survivor that was not replayed keeps the folds'.
         design['scope'] = 'survives the folds at ' + values_text + ' only; not replayed'
-    scope = ('no positive claim; folds at ' + values_text + ' only' if status != 'Found' else
-             'replayed designs (' + str(len(agreeing)) + ') ' + agreeing[0]['scope'] + '; designs not replayed '
-             'survive the folds at ' + values_text + ' only; folds over this grammar at ' + values_text)
-    if status == 'Found' and len({r['scope'] for r in agreeing}) > 1:
-        scope = ('replayed designs, each at its listed scope; designs not replayed survive the folds at ' +
-                 values_text + ' only')
     result = {
         'schema': RESULT, 'status': status, 'answer': answer, 'authority': 'none', 'blocked': blocked,
         'notices': notices,
@@ -1092,7 +1087,6 @@ def search_path(path, *, out, _judge=None):
         'refutation': refutation,
         'negatives': {'path': str(out / 'negatives.jsonl'), 'records': len(negatives)},
         'cells': {'path': str(out / 'cells.jsonl')},
-        'scope': scope,
     }
     need(read_bytes(admitted['path']) == admitted['raw'], 'search request changed during the search')
     need(read_bytes(admitted['base_path']) == admitted['base_raw'], 'base card changed during the search')

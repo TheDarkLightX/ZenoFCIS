@@ -354,8 +354,13 @@ def admit_candidate(document):
     return required, steps, encoder, decoder, interface
 
 
-def check(document, **options):
-    return interpret_card(document, **options)
+def check(document, *, base='.', budget_work, witness_mode=None, witness_seed=None, witnesses=None,
+          machine_row_allowance=None, case_split=None, _verified=None, _work=None, _cache=None, _report=None,
+          _twin=None):
+    return interpret_card(document, base=base, budget_work=budget_work, witness_mode=witness_mode,
+                          witness_seed=witness_seed, witnesses=witnesses, machine_row_allowance=machine_row_allowance,
+                          case_split=case_split, _verified=_verified, _work=_work, _cache=_cache, _report=_report,
+                          _twin=_twin)
 
 
 def interpret_card(document, *, base='.', budget_work, witness_mode=None, witness_seed=None, witnesses=None,
@@ -586,10 +591,14 @@ def interpret_card(document, *, base='.', budget_work, witness_mode=None, witnes
         if _twin is not None:
             _twin.append(first_result)             # a candidate list applies the exchange rule once, to the whole list
         else:
+            rich_result = result
             result = (shift_reasons.exchange(result, first_result) if witness_mode == 'reasons'
                       else shift_repair.exchangeable(result, first_result, evidence['evidence']))
             if result is first_result:
-                record_overflow(result, configuration)
+                cause = rejected_frame(rich_result)
+                if cause is None:
+                    return rich_result
+                record_overflow(result, configuration, cause)
     if witness_mode == 'fibres':
         shift_fibres.bounded(result)
     if witness_mode == 'cases':
@@ -597,13 +606,22 @@ def interpret_card(document, *, base='.', budget_work, witness_mode=None, witnes
     return result
 
 
-def record_overflow(result, configuration):
+def rejected_frame(packet):
+    """Record the actual transport refusal for the last rich packet before fallback."""
+    try:
+        shift_repair.exchange_text(packet)
+    except ValueError as error:
+        return {'exchange_refusal':str(error), 'framed_bytes':shift_witness.serialized_bytes(packet)
+                + len(shift_repair.FRAMING.encode()), 'exchange_byte_bound':MAX_BYTES}
+    return None
+
+
+def record_overflow(result, configuration, cause):
     detail = result['evidence_card']['evidence']
     detail['witness_policy'] = {**configuration, 'implementation_sha256': identity(witness_mode=configuration['mode'])}
     if 'rows' in result:
         result['rows'] = []
-    detail['witness_fallback'] = {'mode':'first', 'reason':'report-exceeds-exchange-bound',
-                                  'exchange_byte_bound':MAX_BYTES}
+    detail['witness_fallback'] = {'mode':'first', 'reason':'report-exceeds-exchange-bound', **cause}
 
 
 
@@ -860,11 +878,12 @@ def candidates(path, *, budget_work, witness_mode=None, witness_seed=None, witne
                 shift_repair.withhold(detail, shift_repair.LIST_OVERSIZE)
             if detail.get('reason_report', {}).get('completed'):
                 shift_reasons.withhold(detail, 'list-exceeds-exchange-bound')
-        if not shift_repair.fits(result):
+        cause = rejected_frame(result)
+        if cause is not None:
             result = assemble(twins, 'first')
             for child in result['candidates']:
-                record_overflow(child['result'],configuration)
-            record_overflow(result,configuration)
+                record_overflow(child['result'],configuration,cause)
+            record_overflow(result,configuration,cause)
     if witness_mode == 'fibres':
         shift_fibres.bounded(result)
     if witness_mode == 'cases':

@@ -373,7 +373,7 @@ def admit_grammar(grammar, allowance, parameters, contexts):
 
 def enumerate_pieces(grammar, allowance):
     """Every term `leaf | if guard then term else term` of at most the size bound, under the declared form rules,
-    ordered by (size, text). Refuses, while enumerating, once more than `allowance` pieces exist."""
+    ordered by size, text, expression and derivation. Refuses, while enumerating, once more than `allowance` pieces exist."""
     rules = set(grammar['rules'])
     bound = grammar['size_bound']['nodes']
     leaves = [(item['text'], item['expression']) for item in grammar['leaves']]
@@ -420,7 +420,7 @@ def enumerate_pieces(grammar, allowance):
                         count += 1
                         refuse(count <= allowance, 'grammar exceeds the card allowance (more than ' +
                                str(allowance) + ' pieces; `search --plan` reports the count)')
-    terms = sorted({t for size in by_size for t in by_size[size]}, key=lambda t: (nodes(expression(t)), text(t), canonical(expression(t)), json.dumps(t)))
+    terms = sorted({t for size in by_size for t in by_size[size]}, key=lambda t: (nodes(expression(t)), text(t), canonical(expression(t)), json.dumps(t, ensure_ascii=False, separators=(',', ':'))))
     refuse(bool(terms), 'the grammar admits no piece within its size bound (' + str(bound) + ' nodes); nothing to '
                         'judge')
     width = max(3, len(str(len(terms) - 1)))
@@ -1161,8 +1161,10 @@ def search_path(path, *, out, _judge=None):
             line = canonical(row)
             need(len(line.encode('utf-8')) + 1 <= MAX_BYTES, 'refutation exceeds the exchange bound')
             stream.write(line + '\n')
-    status, kernel_cost, problem = ('Unknown', kernel.Replay().costs(), None) if blocked and not replays else verifier.decide(
-        out, replays, enumerate_all=refutation is not None)
+    status, kernel_cost, problem = 'Unknown', verifier.ledger.costs(), None
+    disputed = 'replay-disagrees' in blocked and any(row['status'] == 'Found' for row in replays)
+    if not disputed and (replays or not blocked):
+        status, kernel_cost, problem = verifier.decide(out, replays, enumerate_all=refutation is not None)
     if verifier.enumeration is not None:
         refutation = verifier.enumeration['witnesses'][0] if status == 'Refuted' else None
     proposed_evaluation = evaluation if problem == 'kernel-enumeration-allowance-exceeded' else None
@@ -1263,13 +1265,6 @@ def search_path(path, *, out, _judge=None):
         'replay_counts': {'chosen': len(chosen_set), 'replayed': len(replays), 'not_replayed': len(not_replayed)},
         'refutations': {'path': str(out / 'refutations.jsonl'), 'records': len(refutations)},
         'refutation': refutation,
-        'scope': ('replayed decoders finite checked at ' + parameter + ' in {' + ', '.join(map(str, replay_values))
-                  + '}; decoders listed as not replayed compute the same function at ' + parameter + ' in {' +
-                  ', '.join(map(str, values)) + '} only; folds over this grammar at ' + parameter + ' in {' +
-                  ', '.join(map(str, values)) + '}'
-                  if status == 'Found' else 'declared ' + parameter + ' in {' + ', '.join(map(str, values)) +
-                  '}; grammar refuted by replay-confirmed witnesses' if status == 'Refuted' else
-                  'declared ' + parameter + ' in {' + ', '.join(map(str, values)) + '}; search unresolved'),
     }
     need(read_bytes(admitted['path']) == admitted['raw'], 'search request changed during the search')
     need(read_bytes(admitted['base_path']) == admitted['base_raw'], 'base card changed during the search')

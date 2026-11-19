@@ -320,30 +320,21 @@ def _check_path(path, *, development, held_out, budget_work, machine_row_allowan
                                   case_split=case_split)
             record['artifacts'] = str(relative)
             phases[role].append(record)
-    records = phases['development'] + phases['held_out']
-    refuted = [r for r in records if r['verdict'] == 'Refuted']
-    unknown = [r['bindings'] for r in records if r['verdict'] == 'Unknown']
-    status = kernel.design([r['verdict'] for r in records])
     ledger = kernel.Replay()
     if _values is None:
         options = dict(budget_work=budget_work, machine_row_allowance=machine_row_allowance, witness_mode=witness_mode,
                        witness_seed=witness_seed, witnesses=witnesses, case_split=case_split)
         checked = ledger.family(raw, Path(path).parent, snapshots, out, options, phases)
-        need(checked == status, 'whole-family certificate mismatch')
-        status = checked
+        need(checked == kernel.summarize(phases,source.parameters)['status'], 'whole-family certificate mismatch')
         ledger.check_files()
-    result = {'schema': RESULT, 'status': status, 'authority': 'none',
+    result = {'schema': RESULT, 'authority': 'none',
               'family': {'path': str(Path(path).absolute()), 'sha256': sha(raw)},
               'kernel_replay': ledger.costs(),
               'parameters': [key for key, _ in source.parameters], 'value_sets': sets,
               'budget_work_per_instance': budget_work, 'machine_row_allowance': machine_row_allowance,
               'witness_options': {'mode': witness_mode, 'seed': witness_seed, 'witnesses': witnesses,
                                   **({'case_split': deepcopy(case_split)} if case_split is not None else {})},
-              **phases, 'unknown_values': unknown, 'refuted_values': [deepcopy(r['bindings']) for r in refuted],
-              'refutations': [{'bindings': deepcopy(record['bindings']), 'witness': deepcopy(witness)}
-                              for record in refuted for witness in (record['witnesses'] or [record['counterexample']])],
-              'scope': checked_scope(source.parameters, records) if status == 'Found' else
-                       'declared bindings only; no positive family claim; no claim for other values'}
+              **phases, **kernel.summarize(phases,source.parameters)}
     need(read_bytes(path) == raw, 'family changed during checking')
     if _values is None:
         check_value_sources(files, dict(zip(VALUE_ROLES, snapshots)))
@@ -426,11 +417,11 @@ def candidates(path, *, development, held_out, budget_work, machine_row_allowanc
     options = dict(budget_work=budget_work, machine_row_allowance=machine_row_allowance, witness_mode=witness_mode,
                    witness_seed=witness_seed, witnesses=witnesses, case_split=case_split)
     exclusions = {item['candidate']: item for item in confirmed} if refutation else {}
-    status = kernel.family_list(raw, prepared, snapshots, found['id'] if found else None, exclusions, out, options, ledger, replies)
+    status = kernel.family_list(raw, prepared, snapshots, found['id'] if found else None, exclusions, out, options, ledger, replies, (development,held_out))
     if blocked:
         status = 'Unknown'
-    if status == 'Unknown':
-        found = refutation = None
+    found = next((r for r in replies if r['result']['status']=='Found'),None) if status=='Found' else None
+    refutation = replies[0]['refutation'] if status=='Refuted' else None
     replay.check_files()
     result = {'schema': 'zal/shift-family-candidates-result/1', 'status': status, 'authority': 'none',
               'kernel_replay': ledger.costs(),

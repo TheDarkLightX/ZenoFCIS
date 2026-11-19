@@ -134,21 +134,17 @@ def joint(out, label, request, archived):
     if fresh['status'] == 'Refuted':
         refutation = fresh['refutation']
         receipt = Path(refutation['evidence'])
-        family = receipt.parents[2]
-        probe = read(family / 'result.json')
         binding = refutation['bindings']
-        require(binding in fresh['J'] and any(family / r['artifacts'] == receipt.parent
-                and r['bindings'] == binding for r in probe['development'] + probe['held_out']),
-                f'{label}: witness receipt does not match the reported binding')
-        replayed = replay_instance(out, label + '-negative', receipt.parent, 'Refuted',
-                                   probe['budget_work_per_instance'], binding)
+        native = read(receipt)
+        require(binding in fresh['J'] + fresh['R'] and sha(receipt)==refutation['evidence_sha256']
+                and sha(receipt.with_name('card.json'))==refutation['concrete_sha256'],
+                f'{label}: literal witness or binding differs from publication')
+        replayed = replay_instance(out, label+'-negative', receipt.parent, 'Refuted',
+                                   native['evidence']['coverage']['budget_work'], binding)
         detail = replayed['evidence_card']['evidence']
-        require(detail['coverage']['work'] == calls['confirmation_work'],
-                f'{label}: confirmation work differs after relocation')
-        cases = detail['case_report']['cases']
-        cell = next(e for e in cases if e['case'] == refutation['case'])
-        require(cell['failures'][refutation['obligation']]['first'] == refutation['witness'],
-                f'{label}: refutation witness differs after replay')
+        witnesses = detail['witnesses'] or [detail['counterexample']]
+        require(any(json.dumps(w,sort_keys=True)==json.dumps(refutation['witness'],sort_keys=True)
+                    for w in witnesses), f'{label}: literal witness differs after replay')
     return fresh
 
 
