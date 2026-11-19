@@ -2,12 +2,15 @@
 import hashlib
 import itertools
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from time import perf_counter
 import unittest
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 CLI = HERE / "language_revise.py"
@@ -189,6 +192,50 @@ class Production(unittest.TestCase):
         self.assertIn("plus", review["definitions"][0]["reading"])
         self.assertEqual(len(review["definitions"][0]["round_trips"]), 7)
 
+    def test_refused_proposals_have_no_checked_reading(self):
+        self.open(self.issue())
+        successor = definition("successor", ["add", A, ["Int", "1"]])
+        for revision, (word, reason) in enumerate(((successor, "unissued literal"),
+                                                   ({**TRIPLE, "id": "plus"}, "reserved"))):
+            with self.subTest(word=word["id"]):
+                proposal = language([word])
+                refused = self.candidate(proposal, rev=revision, ident=word["id"], code=2)
+                self.assertEqual(refused["status"], "policy-refused")
+                self.assertIn(reason, refused["reason"])
+                review = self.shell("render", "--session", self.session, "--language",
+                                    hashlib.sha256(raw(proposal)).hexdigest(), "--rung", "precise", code=2)
+                self.assertEqual(review["status"], "policy-refused")
+                self.assertNotIn("definitions", review)
+
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_reserved_attempt_id_leaves_session_usable(self):
+        self.open(self.issue([self.triple_task()]))
+        state = (self.session / "state.json").read_bytes()
+        for _ in range(2):  # Initial request and identical retry.
+            refused = self.candidate(language([TRIPLE]), ident="base", code=2)
+            self.assertEqual((refused["status"], refused["reason"]),
+                             ("policy-refused", "reserved attempt ID: base"))
+            self.assertEqual((self.session / "state.json").read_bytes(), state)
+            self.assertEqual(list((self.session / "blobs").iterdir()), [])
+        self.assertEqual(self.candidate(language([TRIPLE]))["status"], "found")
+
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_native_reserved_input_is_refused_during_plan(self):
+        task = self.triple_task()
+        task["ports"][0]["name"] = "ordinary"
+        profile = {"schema": "scalar-strict/1", "ports": task["ports"], "operators": ["add"],
+                   "literals": [], "theory": "steps-over-integers"}
+        issue = self.issue([task], profile=profile)
+        self.open(issue)
+        for name in ("min", "max", "abs"):
+            with self.subTest(name=name):
+                task["ports"][0]["name"] = name
+                self.repin(issue, "profile", profile)
+                self.repin(issue, "dev", {"schema": "zal/language-tasks/1", "tasks": [task]})
+                refused = self.shell("plan", "--issue", issue, code=2)
+                self.assertEqual((refused["status"], refused["reason"]),
+                                 ("outside-profile", f"native learn input name is reserved: {name}"))
+
     def joint_case(self, source, request_name, port_names, tweak=None):
         for path in source.iterdir():
             if path.is_file():
@@ -337,6 +384,94 @@ class Production(unittest.TestCase):
                 "domain": domains, "ports": [{"name": name, "domain": d} for name, d in zip("xy", domains)],
                 "output": output, "test": pin(test), "adapter": {"kind": "learn",
                 "original": pin(original), "width": "i128", "initial_ordinals": [0, 2 * (y_max + 1) - 1]}}
+
+    def one_port_task(self, ident, domain, abi, output, output_abi, nodes):
+        source = self.write("program.json", {"inputs": [abi], "outputs": [output_abi],
+                                              "nodes": nodes, "roots": [len(nodes) - 1]})
+        original = self.root / "original.zcve"
+        subprocess.run([NATIVE, "loop", "encode", "--program", source, "--out", original],
+                       capture_output=True, check=True)
+        test = self.write("native-test.json", {"schema": "zal/language-test/1",
+                                              "kind": "learn", "relation": "exact"})
+        return {"id": ident, "family": "fixture", "lineage": {"template_id": ident},
+                "domain": [domain], "ports": [{"name": "x", "domain": domain}], "output": output,
+                "test": pin(test), "adapter": {"kind": "learn", "original": pin(original),
+                                              "width": "i128", "initial_ordinals": [0, 1]}}
+
+    def nested_call(self, rows=None, feedback="full"):
+        task = self.one_port_task("quad", INT, {"kind": "Int", "min": "0", "max": "1"},
+                                  {**INT, "max": 4}, {"kind": "Int", "min": "0", "max": "4"},
+                                  [["Input", 0], ["Add", 0, 0], ["Add", 1, 1]])
+        base = language(size=3)
+        issue = self.issue([task], base, {"schema": "scalar-strict/1", "ports": task["ports"],
+                                         "operators": ["add"], "literals": [],
+                                         "theory": "steps-over-integers"})
+        if rows is not None:
+            self.limits(issue, rows=rows)
+        if feedback != "full":
+            self.repin(issue, "arms", {**json.loads((self.root / "arms.json").read_bytes()),
+                                       "feedback": feedback})
+        self.open(issue)
+        return self.candidate(language([definition("double", ["add", A, A])], size=3))
+
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_reading_covers_replayed_nested_call_arguments(self):
+        result = self.nested_call(feedback="blind")
+        self.assertEqual(result["status"], "recorded")
+        evidence = self.session / "runs/first/results.json"
+        witness = json.loads(evidence.read_bytes())[0]
+        self.assertEqual(witness["status"], "found")
+        self.assertEqual(witness["surface"], ["call", "double", ["call", "double", X]])
+        review = self.shell("render", "--session", self.session, "--language", result["language_key"],
+                            "--rung", "plain")
+        self.assertEqual(review["status"], "finite-checked")
+        checked = review["definitions"][0]
+        self.assertEqual(checked["rows"], 3)
+        self.assertEqual(checked["observations"], [
+            {"arguments": [x], "status": "value", "value": x + x} for x in (0, 1, 2)])
+        carrier = checked["carrier"]
+        self.assertEqual(carrier["port_rows"], 2)
+        calls = {tuple(call["path"]): call for call in carrier["qualified_calls"]}
+        self.assertEqual(calls[()]["outside_port_carrier"], [[2]])
+        self.assertEqual(calls[(0,)]["outside_port_carrier"], [])
+        self.assertEqual(calls[()]["original_sha256"], witness["original_sha256"])
+        self.assertEqual(calls[()]["candidate_sha256"], witness["candidate_sha256"])
+        evidence.write_bytes(raw([{**witness, "surface": ["call", "double", X]}]))
+        changed = self.shell("render", "--session", self.session, "--language", result["language_key"],
+                             "--rung", "plain", code=2)
+        self.assertEqual(changed["status"], "different-problem")
+
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_reading_remains_open_if_qualified_calls_exceed_carrier_budget(self):
+        result = self.nested_call(rows=2)
+        self.assertEqual(result["status"], "found")
+        review = self.shell("render", "--session", self.session, "--language", result["language_key"],
+                            "--rung", "plain", code=2)
+        self.assertEqual(review["status"], "open")
+        self.assertIn("reading carrier allocation", review["definitions"][0]["reason"])
+
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_development_respects_issued_attempts_per_arm(self):
+        from language_trial import BOOLEAN_BANK_NODES, base_language
+        from problem_language import chart
+        domain = {"kind": "Bool"}
+        task = self.one_port_task("identity", domain, domain, domain, domain, [["Input", 0]])
+        base = base_language()
+        issue = self.issue([task], base, {"schema": "scalar-strict/1", "ports": task["ports"],
+                                         "operators": base["operators"], "literals": [],
+                                         "theory": "steps-over-integers"})
+        count, _ = chart(base, ["Bool"])
+        self.limits(issue, attempts=1, roots=sum(count("Bool", n) for n in range(1, BOOLEAN_BANK_NODES + 1)))
+        out = self.root / "development"
+        process = subprocess.run([sys.executable, "-B", HERE / "language_trial.py", "develop",
+                                  "--experimental", "--issue", issue, "--session", self.session,
+                                  "--out", out], capture_output=True, check=False)
+        self.assertEqual(process.returncode, 0, (process.stdout, process.stderr))
+        self.assertEqual(json.loads(process.stdout)["status"], "sealed")
+        ledger = json.loads((out / "development-selection.json").read_bytes())
+        self.assertEqual({arm: len(rows) for arm, rows in ledger.items()},
+                         dict.fromkeys(("generated", "greedy", "random", "blind", "verdict"), 1))
+        self.assertTrue(all(not row["preparation"] for row in ledger["random"]))
 
     def trial_credit(self, issue):
         credit = json.loads((self.root / "credit.json").read_bytes())
@@ -505,27 +640,42 @@ class Production(unittest.TestCase):
 
     @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
     def test_deadline_charges_completed_native_search_with_withheld_result(self):
-        import stat
+        from language_revise import dispatch, parser
         task = self.triple_task()
         issue = self.issue([task])
-        wrapper = self.root / "delayed"
+        start = perf_counter()
+        clean_plan = self.open(issue)
+        # The full clean opening bounds each invocation in that sample. Round it
+        # up to the issue format's integral seconds. The interruption below is
+        # synchronized on completion, independent of subsequent scheduler load.
+        elapsed = perf_counter() - start
+        deadline = math.ceil(elapsed)
+        allocation = clean_plan["allocations"]
+        real_deadline = allocation["deadline"]["value"]
+        allocation["deadline"].update(value=deadline, basis="measurement",
+            reason="Rounded-up wall time of the preceding clean plan and open",
+            evidence=f"Same fixture completed in {elapsed:.6f} seconds")
+        self.repin(issue, "limits", allocation)
+        self.session = self.root / "withheld-session"
+        plan = self.shell("plan", "--issue", issue)
+        args = parser().parse_args(["open", "--issue", str(issue), "--plan-sha256", plan["plan_sha256"],
+                                    "--session", str(self.session)])
         withheld = self.root / "withheld.json"
-        wrapper.write_text(f"""#!{sys.executable}
-import os, signal, subprocess, sys
-from pathlib import Path
-native = {NATIVE!r}
-if sys.argv[1:3] == ['loop', 'learn']:
-    done = subprocess.run([native, *sys.argv[1:]], check=False, capture_output=True)
-    Path({str(withheld)!r}).write_bytes(done.stdout)
-    signal.pause()
-os.execv(native, [native, *sys.argv[1:]])
-""")
-        wrapper.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
-        data = json.loads(issue.read_bytes())
-        self.write(issue.name, {**data, "tools": [pin(wrapper)]})
-        self.limits(issue, deadline=2)
-        self.open(issue)
+        run = subprocess.run
+
+        def delayed(command, *, timeout, **kwargs):
+            self.assertEqual(timeout, deadline)
+            done = run(command, timeout=real_deadline, **kwargs)
+            if command[1:3] == ["loop", "learn"]:
+                self.assertEqual(done.returncode, 1, (done.stdout, done.stderr))
+                withheld.write_bytes(done.stdout)
+                raise subprocess.TimeoutExpired(command, timeout)
+            return done
+
+        with patch("language_learn.subprocess.run", side_effect=delayed):
+            dispatch(args)
         base = json.loads((self.session / "state.json").read_bytes())["base"][0]
+        self.assertTrue(withheld.is_file(), "native result must be saved before withholding delivery")
         actual = json.loads(withheld.read_bytes())["detail"]["usage"]
         self.assertEqual(base["status"], "stopped")
         self.assertIn("deadline", base["reason"])
@@ -536,6 +686,60 @@ os.execv(native, [native, *sys.argv[1:]])
         self.assertEqual(base["attempts"][0]["reserved"], {"work": base["native_work"],
                                                           "cells": base["native_cells"]})
         self.assertIsNone(base["attempts"][0]["usage"])
+
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_audit_timeout_keeps_replayed_qualification_in_raw_score(self):
+        from language_credit import score_comparison
+        from language_revise import dispatch, parser
+        task = self.triple_task()
+        issue = self.issue([task])
+        self.open(issue)
+        clean = self.candidate(language([TRIPLE]))["tasks"][0]
+        self.assertEqual(clean["status"], "found")
+
+        self.trial_credit(issue)
+        self.session = self.root / "credit-session"
+        plan = self.open(issue)
+        args = parser().parse_args(["candidate", "--session", str(self.session), "--revision", "0",
+            "--id", "audit", "--file", str(self.root / "candidate.json")])
+        task_dir = self.session / "runs" / "audit" / task["id"]
+        qualification = task_dir / "qualification"
+        withheld = task_dir / "withheld-audit.json"
+        run = subprocess.run
+
+        def delayed(command, *, timeout, **kwargs):
+            done = run(command, timeout=timeout, **kwargs)
+            if command[1:3] == ["loop", "evaluate"] and "--input=1,0" in command:
+                self.assertTrue((qualification / "original.zcve.receipt.json").is_file())
+                self.assertTrue((qualification / "capture-reference.zcve.receipt.json").is_file())
+                self.assertEqual(done.returncode, 0, done.stderr)
+                withheld.write_bytes(done.stdout)
+                raise subprocess.TimeoutExpired(command, timeout)
+            return done
+
+        with patch("language_learn.subprocess.run", side_effect=delayed):
+            result = dispatch(args)
+        self.assertEqual(json.loads(withheld.read_bytes())["status"], "evaluated")
+        replay = run([NATIVE, "transform", "replay", "--original", self.root / "original.zcve",
+                      "--candidate", qualification / "candidate.zcve", "--receipt",
+                      qualification / "original.zcve.receipt.json", "--max-input-tuples",
+                      str(plan["allocations"]["rows"]["value"])], capture_output=True, check=True)
+        self.assertEqual(json.loads(replay.stdout)["status"], "replayed")
+        self.assertEqual(result["status"], "found")
+        row = result["tasks"][0]
+        self.assertEqual((row["candidate_sha256"], row["rank"], row["native_work"], row["native_cells"]),
+                         (clean["candidate_sha256"], clean["rank"], clean["native_work"], clean["native_cells"]))
+        self.assertEqual(row["attempts"][-1]["status"], "qualified")
+        self.assertEqual(row["credit"]["status"], "credit-unknown")
+        self.assertIn("deadline", row["credit"]["reason"])
+        self.assertEqual(row["cost"]["audit_labels"], 1)
+        self.assertEqual(row["cost"]["audit_labels_attempted"], 2)
+        ident = task["id"]
+        arms = {arm: {ident: clean} for arm in ("random", "first_random", "greedy", "base")}
+        arms["generated"] = {ident: row}
+        score = score_comparison([ident], {ident: task["family"]}, arms, [ident])
+        self.assertEqual(score["qualified_raw"]["generated"], 1)
+        self.assertEqual(score["rivals"]["base"]["credited_gains"], [])
 
     @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
     def test_reserved_word_is_refused_before_native(self):
