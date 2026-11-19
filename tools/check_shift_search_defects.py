@@ -314,7 +314,7 @@ DEFECTS = (
     {'id': 'family-list-hides-winning-binding-scope',
      'file': 'shift_family.py',
      'obligation': 'A positive family list names the bindings checked by its selected member.',
-     'before': ("              'scope': found['result']['scope'] if found else 'listed candidates and bindings only; "
+     'before': ("              'scope': kernel.finite_scope(source.parameters, snapshots) if found else 'listed candidates and bindings only; "
                 "no positive claim'}"),
      'after': "              'scope': 'listed candidates and bindings only; see the candidate results'}",
      'test': 'test_shift_adoption.AdoptionTests.test_family_candidates_surface_the_winning_scope'},
@@ -618,9 +618,10 @@ def main():
         (args.out / 'summary.json').write_text(json.dumps(records, indent=2) + '\n')
         print(json.dumps({key: record[key] for key in (
             'id', 'normal_test_exit', 'caught', 'restored_byte_for_byte', 'restored_test_exit')}), flush=True)
-        require(normal.returncode == 0 and caught and restored and passing.returncode == 0,
-                'defect control failed: ' + row['id'])
+        require(restored and path.read_bytes() == original, 'production restoration mismatch: ' + row['id'])
     require(all((ZAL / name).read_bytes() == raw for name, raw in originals.items()), 'production restoration mismatch')
+    missed = [r['id'] for r in records if not (r['normal_test_exit'] == r['restored_test_exit'] == 0 and r['caught'])]
+    require(not missed, 'defect controls failed: ' + ', '.join(missed))
     return 0
 
 

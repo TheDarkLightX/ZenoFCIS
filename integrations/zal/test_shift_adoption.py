@@ -137,7 +137,10 @@ class AdoptionTests(unittest.TestCase):
                 receipt.rename(receipt.with_suffix('.unavailable'))
             return result
 
-        result = shift_search.search_path(self.counter(), out=self.root / 'search', _judge=changed_receipt)
+        try:
+            result = shift_search.search_path(self.counter(), out=self.root / 'search', _judge=changed_receipt)
+        except (KeyError, OSError, ValueError) as error:
+            self.fail('A missing confirmation must return an Unknown packet: ' + str(error))
         self.assertEqual(result['status'], 'Unknown')
         self.assertIn('refutation-replay-disagrees', result['blocked'])
         self.assertIsNone(result['evaluation'])

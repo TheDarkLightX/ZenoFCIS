@@ -189,6 +189,8 @@ DEFECTS += ({'id': 'drop-family-manifest-member', 'file': 'shift_verdict.py', 'b
 
 DEFECTS += ({'id': 'credit-wider-positive-scope', 'file': 'shift_verdict.py', 'before': "row['scope'] == finite_scope(admitted['source'].parameters, snapshots)", 'after': 'True', 'obligation': 'Published positive scope is exactly the checked set.', 'test': 'test_shift_verdict.VerdictTests.test_kernel_rechecks_the_assignment_and_factor_coverage'},)
 
+DEFECTS += ({'id': 'publish-displaced-concrete-bytes', 'file': 'shift_check.py', 'before': "need(read_bytes(path) == raw, 'shift card changed during checking')", 'after': 'pass', 'obligation': 'The concrete CLI rechecks the originally pinned file before returning.', 'test': 'test_shift_verdict.VerdictTests.test_public_entries_refuse_changed_bytes_at_publication'},)
+
 
 if __name__ == '__main__':
     driver.DEFECTS = DEFECTS

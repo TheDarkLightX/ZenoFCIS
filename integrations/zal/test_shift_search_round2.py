@@ -453,7 +453,7 @@ class ReplayTests(unittest.TestCase):
             r['replay_budget_work'] = {'value': 50, 'reason': 'QA: below every replay instance work.'}
         with tempfile.TemporaryDirectory() as tmp:
             code, result = search(variant(Path(tmp) / 'r', COUNTER, tight), Path(tmp) / 'out')
-            self.assertEqual(code, 2, result)
+            self.assertEqual((code, result.get('status')), (2, 'Unknown'), result)
             self.assertIn('replay-disagrees', result['blocked'])
             self.assertEqual(result['replays'][0]['status'], 'Unknown')
             self.assertEqual(result['budget']['replay']['replay_budget_work'], 50)
