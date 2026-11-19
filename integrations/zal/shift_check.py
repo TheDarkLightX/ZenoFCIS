@@ -354,7 +354,11 @@ def admit_candidate(document):
     return required, steps, encoder, decoder, interface
 
 
-def check(document, *, base='.', budget_work, witness_mode=None, witness_seed=None, witnesses=None,
+def check(document, **options):
+    return interpret_card(document, **options)
+
+
+def interpret_card(document, *, base='.', budget_work, witness_mode=None, witness_seed=None, witnesses=None,
           machine_row_allowance=None, case_split=None, _verified=None, _work=None, _cache=None, _report=None,
           _twin=None):
     if machine_row_allowance is not None:
@@ -584,6 +588,8 @@ def check(document, *, base='.', budget_work, witness_mode=None, witness_seed=No
         else:
             result = (shift_reasons.exchange(result, first_result) if witness_mode == 'reasons'
                       else shift_repair.exchangeable(result, first_result, evidence['evidence']))
+            if result is first_result:
+                record_overflow(result, configuration)
     if witness_mode == 'fibres':
         shift_fibres.bounded(result)
     if witness_mode == 'cases':
@@ -591,13 +597,26 @@ def check(document, *, base='.', budget_work, witness_mode=None, witness_seed=No
     return result
 
 
+def record_overflow(result, configuration):
+    detail = result['evidence_card']['evidence']
+    detail['witness_policy'] = {**configuration, 'implementation_sha256': identity(witness_mode=configuration['mode'])}
+    detail['witness_fallback'] = {'mode':'first', 'reason':'report-exceeds-exchange-bound',
+                                  'exchange_byte_bound':MAX_BYTES}
+
+
+
 def check_path(path, *, budget_work, witness_mode=None, witness_seed=None, witnesses=None, machine_row_allowance=None,
-               case_split=None):
+               case_split=None, _proposal=False):
     path = Path(path)
     raw = read_bytes(path)
     options = dict(budget_work=budget_work, machine_row_allowance=machine_row_allowance, witness_mode=witness_mode,
                    witness_seed=witness_seed, witnesses=witnesses, **cases_option(case_split))
-    result = verdict.whole(raw, path.parent, options)
+    document = loads(raw.decode())
+    if _proposal:
+        result = check(document, base=path.parent, **options)
+        verdict.bind(result, digest(document), **options)
+    else:
+        result = verdict.execute(document, digest(document), path.parent, options)
     need(read_bytes(path) == raw, 'shift card changed during checking')
     return result
 
@@ -778,7 +797,7 @@ def candidates(path, *, budget_work, witness_mode=None, witness_seed=None, witne
         for reply in replies:
             result = reply['result']
             tagged = [{'candidate': reply['id'], 'candidate_sha256': result['candidate_sha256'], **w}
-                      for w in result.get('failures', [])]
+                      for w in verdict.counterexamples(result['evidence_card'])]
             witnesses.extend(tagged)
             if result['status'] == 'Refuted':
                 exclusions.append({'candidate': reply['id'], 'candidate_sha256': result['candidate_sha256'],
@@ -833,6 +852,9 @@ def candidates(path, *, budget_work, witness_mode=None, witness_seed=None, witne
                 shift_reasons.withhold(detail, 'list-exceeds-exchange-bound')
         if not shift_repair.fits(result):
             result = assemble(twins, 'first')
+            for child in result['candidates']:
+                record_overflow(child['result'],configuration)
+            record_overflow(result,configuration)
     if witness_mode == 'fibres':
         shift_fibres.bounded(result)
     if witness_mode == 'cases':

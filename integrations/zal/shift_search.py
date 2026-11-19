@@ -26,6 +26,7 @@ slot and the binding.
 Nothing here decides an obligation. Every count, witness and work figure is the judge's.
 """
 from copy import deepcopy
+import math
 import itertools
 import json
 from pathlib import Path
@@ -419,7 +420,7 @@ def enumerate_pieces(grammar, allowance):
                         count += 1
                         refuse(count <= allowance, 'grammar exceeds the card allowance (more than ' +
                                str(allowance) + ' pieces; `search --plan` reports the count)')
-    terms = sorted({t for size in by_size for t in by_size[size]}, key=lambda t: (nodes(expression(t)), text(t)))
+    terms = sorted({t for size in by_size for t in by_size[size]}, key=lambda t: (nodes(expression(t)), text(t), canonical(expression(t)), json.dumps(t)))
     refuse(bool(terms), 'the grammar admits no piece within its size bound (' + str(bound) + ' nodes); nothing to '
                         'judge')
     width = max(3, len(str(len(terms) - 1)))
@@ -481,7 +482,7 @@ def admit(path):
            'replay_budget_work {value, reason} (docs/zal/SHIFT_SEARCH.md)')
     keys(request, {'schema', 'id', 'base', 'decoder', 'grammar', 'values', 'budget_work', 'replay_budget_work',
                    'machine_row_allowance', 'card_allowance', 'replay_allowance'},
-         {'case_constants', 'dead_case_stop'}, where='shift search request')
+         {'case_constants', 'dead_case_stop', 'enumeration_allowance'}, where='shift search request')
     name(request['id'], 'search identity')
     keys(request['base'], {'path', 'sha256'}, where='base family card')
     base_path = path.parent / request['base']['path']
@@ -546,6 +547,19 @@ def admit(path):
         refuse(bound >= largest, 'with slot holes the base semantic bound (' + str(bound) + ' steps) must cover the '
                'largest decoder of the grammars (' + str(largest) + ' nodes)')
     dead_stop = admit_dead_case_stop(request['dead_case_stop']) if 'dead_case_stop' in request else False
+
+    if 'enumeration_allowance' in request:
+        named_value(request['enumeration_allowance'], 'enumeration allowance')
+    judge.admit_machine_row_allowance(named_value(request['machine_row_allowance'], 'machine row allowance'))
+
+    if slots == (None,):
+        longest = '-'.join(pieces[None][-1]['id'] for _ in cases)
+    else:
+        probes = max(map(len,pieces.values()))
+        designs = min(named_value(request['replay_allowance'], 'replay allowance'),
+                      math.prod(len(pieces[s]) for _ in cases for s in slots))
+        longest = max(('card'+str(probes-1),'replay'+str(designs-1)),key=len)
+    name(request['id']+'-'+longest, 'generated family identity')
     return {'path': path, 'raw': raw, 'request': request, 'base_path': base_path, 'base_raw': base_raw,
             'document': document, 'source': source, 'split': split, 'slots': slots, 'field_of': field_of,
             'pieces': pieces, 'files': files, 'snapshots': snapshots, 'required': required, 'constants': constants,
@@ -838,7 +852,7 @@ def search_path(path, *, out, _judge=None):
         import shift_joint
         return shift_joint.search_path(path, out=out, _judge=_judge)
     started = time.monotonic()
-    admitted, decide = kernel.prepare_search(admit, path)
+    admitted, verifier = kernel.prepare_search(admit, path)
     out = shift_family.new_destination(out)
     request, split, pieces, slots = admitted['request'], admitted['split'], admitted['pieces'], admitted['slots']
     cases = split['cases']
@@ -1147,8 +1161,10 @@ def search_path(path, *, out, _judge=None):
             line = canonical(row)
             need(len(line.encode('utf-8')) + 1 <= MAX_BYTES, 'refutation exceeds the exchange bound')
             stream.write(line + '\n')
-    status, kernel_cost, problem = ('Unknown', kernel.Replay().costs(), None) if blocked else decide(
-        out, replays, negative=decisive if refutation is not None else None, headline=refutation)
+    status, kernel_cost, problem = ('Unknown', kernel.Replay().costs(), None) if blocked else verifier.decide(
+        out, replays, enumerate_all=refutation is not None)
+    if verifier.enumeration is not None:
+        refutation = verifier.enumeration['witnesses'][0] if status == 'Refuted' else None
     if problem:
         blocked.append(problem)
         refutation = None
@@ -1228,6 +1244,7 @@ def search_path(path, *, out, _judge=None):
         'dead_case_stop': {'enabled': admitted['dead_case_stop'], 'stopped_after_card': stopped,
                            'reason': request['dead_case_stop']['reason'] if 'dead_case_stop' in request else None},
         'kernel_replay': kernel_cost,
+        'enumeration': verifier.enumeration,
         'seconds': {'judging': round(judged_seconds, 3), 'replays': round(replay_seconds, 3),
                     'total': round(time.monotonic() - started, 3)},
         'per_case': per_case,
@@ -1264,6 +1281,7 @@ def search_path(path, *, out, _judge=None):
     shift_family.check_value_sources(files, snapshots)
     confirmation.check_files()
     shift_family.check_family_sources(published)
+    verifier.ledger.check_files()
     (out / 'result.json').write_text(cards.exchange_text(result), encoding='utf-8')
     return result
 

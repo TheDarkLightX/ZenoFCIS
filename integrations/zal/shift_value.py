@@ -215,9 +215,9 @@ def check(document, *, base='.', budget_work):
     shift_path = Path(base) / document['shift']['path']
     shift_raw = read_bytes(shift_path)
     need(sha(shift_raw) == document['shift']['sha256'], 'shift source digest mismatch')
-    shift = read_json(shift_path)
+    shift = json.loads(shift_raw)
     # First mode, named: value checking must not follow the judge's 2.8 default (repair).
-    checked = S.check(shift, base=shift_path.parent, budget_work=budget_work, witness_mode='first')
+    checked = S.verdict.whole(shift_raw, shift_path.parent, dict(budget_work=budget_work,witness_mode='first'))
     need(read_bytes(shift_path) == shift_raw, 'shift changed during value checking')
     if checked['status'] != 'Found':
         return result_card(document, checked, checked['status'], unresolved=['passing-shift-required'], failures=checked['failures'])

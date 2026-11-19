@@ -1,7 +1,9 @@
 """Verdict checks on pinned statements. Route statistics never establish a verdict."""
 from copy import deepcopy
 from hashlib import file_digest, sha256
-from itertools import product
+import json
+
+from shift_literal import DEFAULT_ENUMERATION_DESIGNS, Grammar
 from pathlib import Path
 
 from finite_evidence import read_bytes, sha
@@ -34,6 +36,7 @@ class ConcreteList:
         self.options = deepcopy(options)
         self.remaining = self.options.pop('budget_work')
         self.decisions = {}
+        self.cache = {}
 
     def run(self, member, document, base, options, **scratch):
         expected = self.members[member]
@@ -44,6 +47,8 @@ class ConcreteList:
              'concrete manifest call differs from its admitted policy or remaining allowance')
         meter = scratch.get('_work')
         try:
+            scratch.pop('_verified', None)
+            scratch['_cache'] = self.cache
             result = execute(document, expected, base, requested, **scratch)
         finally:
             if meter is not None:
@@ -86,10 +91,12 @@ def bind(result, expected, *, budget_work, machine_row_allowance=None, witness_m
     mode, count = shift_witness.resolve(witness_mode, witnesses)
     policy = shift_witness.policy(mode, witness_seed, count, case_split)
     recorded = detail.get('witness_policy', {'mode': 'first'})
-    # These modes can emit the historical first-mode result on exchange overflow.
-    if not (mode in shift_witness.FALLBACK and 'witness_policy' not in detail):
-        need(canonical({k:v for k,v in recorded.items() if k != 'implementation_sha256'}) == canonical(policy),
-             'native case split or witness policy mismatch')
+    need(canonical({k:v for k,v in recorded.items() if k != 'implementation_sha256'}) == canonical(policy),
+         'native case split or witness policy mismatch')
+    if mode != 'first':
+        from shift_check import identity
+        need(recorded.get('implementation_sha256') == identity(witness_mode=mode),
+             'native witness policy implementation mismatch')
     if case_split is not None:
         report = detail['case_report']
         if report.get('cases') is not None:
@@ -106,25 +113,36 @@ def bind(result, expected, *, budget_work, machine_row_allowance=None, witness_m
 
 def counterexamples(evidence):
     detail = evidence['evidence']
-    return detail['witnesses'] or ([detail['counterexample']] if 'counterexample' in detail else [])
+    return detail.get('witnesses', []) or ([detail['counterexample']] if 'counterexample' in detail else [])
 
 
-def whole(raw, base, options, **scratch):
-    """Execute the whole submitted program on the endpoints pinned in its bytes."""
+def whole(raw, base, options):
+    """One kernel execution, interpreting the admitted bytes on their own digest-checked endpoints."""
+    from shift_check import interpret_card
     document = loads(raw.decode('utf-8'))
-    expected = digest(document)
-    return execute(document, expected, base, options, **scratch)
+    result = interpret_card(document, base=base, **options)
+    bind(result, digest(document), **options)
+    return result
 
 
 def execute(document, expected, base, options, **scratch):
+    """Check a concrete delivery against a fresh native execution, including typed witnesses."""
     import shift_check
-    result = shift_check.check(document, base=base, witness_mode=options.get('witness_mode'),
-                               **{k:v for k,v in options.items() if k != 'witness_mode'}, **scratch)
+    # Each native execution starts at the same cache and meter position. Only the
+    # kernel's execution can advance the manifest's shared cache and meters.
+    raw = canonical(document)
+    proposed = shift_check.check(loads(raw), base=base, **options, **deepcopy(scratch))
     try:
-        bind(result, expected, **options)
+        bind(proposed, expected, **options)
+        checked = shift_check.interpret_card(loads(raw), base=base, **options, **scratch)
+        bind(checked, expected, **options)
+        # First-mode diagnostics may exceed the transport profile before a writer
+        # frames them. Compare type-preserving JSON without imposing a second limit.
+        need(json.dumps(proposed, sort_keys=True) == json.dumps(checked, sort_keys=True),
+             'native whole-card replay mismatch')
     except (ValueError, KeyError, TypeError) as error:
         raise DeliveryMismatch(str(error)) from error
-    return result
+    return checked
 
 
 class Unavailable(ValueError):
@@ -193,55 +211,44 @@ class Replay:
         self.bindings[path] = canonical(binding)
         return evidence
 
-    def headline(self, proof):
-        """Reopen only the receipt whose locator, digest and binding this invocation confirmed."""
-        if not proof or not proof.get('witness'):
-            return False
-        path = Path(proof['evidence'])
-        if (self.bindings.get(path) != canonical(proof['bindings']) or
-                self.pins.get(path) != proof['evidence_sha256'] or
-                self.pins.get(path.with_name('card.json')) != proof['concrete_sha256']):
-            return False
-        raw = read_bytes(path)
-        if sha(raw) != self.pins[path]:
-            return False
-        receipt = loads(raw.decode())
-        witness, obligation = proof['witness'], proof['obligation']
-        if receipt['result']['answer'] != 'Refuted':
-            return False
-        if 'case' not in proof:
-            return witness.get('obligation') == obligation and witness in counterexamples(receipt)
-        cell = next((row for row in receipt['evidence']['case_report']['cases'] if row['case'] == proof['case']), None)
-        if cell is None:
-            return False
-        if cell['failures'].get(obligation, {}).get('first') == witness:
-            return True
-        fields = cell.get('fields', {})
-        return obligation == 'C1' and any(row.get('first') == witness for row in
-                                           [fields.get('outside', {}), *fields.get('differs', {}).values()])
-
-    def family(self, raw, base, snapshots, directory, options, phases=None):
+    def family(self, raw, base, snapshots, directory, options, phases=None, rows=None):
         document = loads(raw.decode())
         statuses = []
         for name, snapshot in zip(('development','held-out'), snapshots, strict=True):
-            for i, binding in enumerate(snapshot.values()):
+            role = name.replace('-','_')
+            bindings = snapshot.values()
+            if phases is not None:
+                need(len(phases[role]) == len(bindings), 'family phase length mismatch')
+            for i, binding in enumerate(bindings):
+                relative = Path(name)/str(i)
+                dest = directory/relative
                 try:
-                    receipt = self.instance(document, base, binding, directory/name/str(i), options)
-                    verdict = receipt['result']['answer']
-                    if phases is not None:
-                        record = phases[name.replace('-', '_')][i]
-                        need(record['bindings'] == binding and record['verdict'] == verdict
-                             and record['work'] == receipt['evidence']['coverage']['work']
-                             and record['evidence_sha256'] == self.pins[directory/name/str(i)/'evidence.json']
-                             and record['concrete_sha256'] == self.pins[directory/name/str(i)/'card.json']
-                             and canonical(counterexamples({'evidence': record})) == canonical(counterexamples(receipt)),
-                             'family row differs from the replayed binding, work or witnesses')
-                    statuses.append(verdict)
+                    receipt = self.instance(document, base, binding, dest, options)
                 except Unavailable:
                     if phases is not None:
-                        need(phases[name.replace('-', '_')][i]['verdict'] == 'Unknown', 'missing family evidence')
+                        need(phases[role][i]['verdict'] == 'Unknown', 'missing family evidence')
                     statuses.append('Unknown')
+                    continue
+                record = phase(receipt, binding, self.pins[dest/'card.json'], self.pins[dest/'evidence.json'])
+                record['artifacts'] = str(relative)
+                if phases is not None:
+                    need(canonical(record) == canonical(phases[role][i]), 'family phase differs from replay')
+                    phases[role][i] = record
+                if rows is not None:
+                    rows[canonical(binding)] = record
+                statuses.append(record['verdict'])
         return design(statuses)
+
+
+def phase(receipt, binding, card_hash, evidence_hash):
+    detail = receipt['evidence']
+    obligations = receipt['shift_obligations']
+    return {'evidence_sha256':evidence_hash, 'concrete_sha256':card_hash, 'bindings':deepcopy(binding),
+            'verdict':receipt['result']['answer'], 'obligations':deepcopy(obligations),
+            'checked_parts':deepcopy(obligations['checked_parts']), 'coverage':deepcopy(detail['coverage']),
+            'work':detail['coverage']['work'], 'witnesses':deepcopy(detail['witnesses']),
+            'unresolved_obligations':deepcopy(receipt['result']['unresolved_obligations']),
+            **{k:deepcopy(detail[k]) for k in ('counterexample','case_report') if k in detail}}
 
 
 def finite_scope(parameters, snapshots):
@@ -249,8 +256,8 @@ def finite_scope(parameters, snapshots):
     return checked_scope(parameters, [{'bindings': b} for snapshot in snapshots for b in snapshot.values()])
 
 
-def family_list(raw_manifest, prepared, snapshots, selected, exclusions, out, options, ledger):
-    """Check an existential whole family or one native witness per admitted member."""
+def family_list(raw_manifest, prepared, snapshots, selected, exclusions, out, options, ledger, replies=None):
+    """A list explicitly names each whole design. Replay its complete reported phases."""
     entries = loads(raw_manifest.decode())['candidates']
     need(canonical(entries) == canonical([entry for entry, _, _, _ in prepared]),
          'incomplete family manifest certificate')
@@ -258,233 +265,134 @@ def family_list(raw_manifest, prepared, snapshots, selected, exclusions, out, op
     for i, (entry, member, raw, _) in enumerate(prepared):
         need(sha(raw) == entry['sha256'], 'family list member differs from its pin')
         ledger.pin(member, raw)
-        if entry['id'] == selected:
-            status = ledger.family(raw, member.parent, snapshots, out/str(i), options)
-            checked.append('Found' if status == 'Found' else 'Unknown')
-        elif exclusions:
-            proof = exclusions.get(entry['id'])
-            if proof is None:
-                checked.append('Unknown')
-                continue
-            binding = proof.get('bindings')
-            match = next(((folder, n) for snapshot, folder in zip(snapshots, ('development', 'held-out'))
-                          for n, b in enumerate(snapshot.values()) if canonical(b) == canonical(binding)), None)
-            need(match is not None, 'list certificate names unlisted binding')
-            directory = out/str(i)/match[0]/str(match[1])
-            need(Path(proof['evidence']) == directory/'evidence.json', 'list certificate names another receipt')
-            try:
-                evidence = ledger.instance(loads(raw.decode()), member.parent, binding, directory, options)
-            except Unavailable:
-                checked.append('Unknown')
-                continue
-            need(ledger.headline(proof), 'list counterexample witness mismatch')
-            checked.append(evidence['result']['answer'])
-        else:
-            checked.append('Unknown')
+        result = replies[i]['result']
+        status = ledger.family(raw, member.parent, snapshots, out/str(i), options, result)
+        need(status == result['status'], 'family list member status differs from replay')
+        checked.append(status)
+        if status == 'Refuted' and entry['id'] in exclusions:
+            proof = exclusions[entry['id']]
+            matched = [r for role in ('development','held_out') for r in result[role]
+                       if canonical(r['bindings']) == canonical(proof['bindings']) and r['verdict']=='Refuted']
+            need(len(matched)==1,'list witness needs a replayed binding')
+            row = matched[0]
+            path = out/str(i)/row['artifacts']/'evidence.json'
+            need(str(path)==proof['evidence'] and ledger.pins[path]==proof['evidence_sha256']
+                 and ledger.pins[path.with_name('card.json')]==proof['concrete_sha256']
+                 and any(canonical(w)==canonical(proof['witness']) for w in counterexamples({'evidence':row})),
+                 'list counterexample witness mismatch')
     ledger.check_files()
     return alternatives(checked)
 
 
-def joint_empty(admitted, replay, out):
-    """For each decoder, exclude every compatible table assignment using native failures."""
-    import shift_joint as joint
-    packing = admitted['packing']
-    split = packing['split'] if packing else admitted['split']
-    probes = packing['probes'] if packing else admitted['decoders']
-    axes = admitted['axes']
-    options = {'budget_work':admitted['budget_work'], 'machine_row_allowance':admitted['machine_row_allowance'],
-               'witness_mode':'cases', 'case_split':split}
-    local = {}
-    for probe in probes:
-        for images in admitted['images']:
-            tables = [[image] * len(axis['keys']) for image, axis in zip(images, axes)]
-            label = 'probe-' + probe['id'] + '-' + '-'.join(map(str, images))
-            document = joint.card_document(admitted, probe, tables, label)
-            family_path = out/'probes'/(document['id'] + '.json')
-            data = (canonical(document) + '\n').encode()
-            need(read_bytes(family_path) == data, 'uniform probe differs from the admitted family')
-            replay.pin(family_path, data)
-            for role, folder in (('development','development'), ('held_out','held-out')):
-                for index, binding in enumerate(admitted['snapshots'][role].values()):
-                    directory = out/'runs'/label/folder/str(index)
-                    evidence = replay.instance(document, admitted['base_path'].parent, binding, directory, options,
-                                               admitted['replay_budget_work'])
-                    report = evidence['evidence']['case_report']
-                    if not report.get('completed'):
-                        raise Unavailable(report.get('reason') or 'incomplete case report')
-                    for entry in report['cases']:
-                        failed = any(f['first'] is not None for f in entry['failures'].values())
-                        local[canonical(binding), probe['id'], images, entry['case']] = failed, entry['work']
-
-    failures = set()
-    path = out / 'whole-cells.jsonl'
-    pin = sha256()
-    with path.open('rb') as stream:
-        for binding in admitted['judged']:
-            for decoder in admitted['decoders']:
-                g = decoder['id']
-                for images in admitted['images']:
-                    for label, cell in admitted['cells_of'].items():
-                        if packing:
-                            parts = [local[canonical(binding), packing['probe_of'][branch, choice], images,
-                                           packing['case_of'][label, branch]]
-                                     for branch, choice in enumerate(packing['choice_of'][g])]
-                        else:
-                            parts = [local[canonical(binding), g, images, label]]
-                        failed = any(f for f, _ in parts)
-                        if failed:
-                            failures.add((g, images, label))
-                        row = {'bindings': binding, 'decoder': g, 'cell': list(cell), 'images': list(images),
-                               'verdict': 'fail' if failed else 'pass', 'work': sum(w for _, w in parts)}
-                        expected = (canonical(row) + '\n').encode()
-                        received = stream.read(len(expected))
-                        if received != expected:
-                            raise Unavailable('kernel-cell-certificate-disagrees')
-                        pin.update(received)
-        if stream.read(1):
-            raise Unavailable('kernel-cell-certificate-has-extra-rows')
-    replay.ledger_pins[path] = pin.hexdigest()
-
-    cells = {coords:label for label,coords in admitted['cells_of'].items()}
-    for g in admitted['decoders']:
-        if len(axes) == 1:
-            if all(any((g['id'], (q,), cells[key,]) not in failures for q in axes[0]['image'])
-                   for key in axes[0]['keys']):
-                return False
-        else:
-            a, b = axes
-            for row in product(a['image'], repeat=len(a['keys'])):
-                if all(any(all((g['id'], (image, q), cells[x, y]) not in failures for x,image in zip(a['keys'],row))
-                           for q in b['image']) for y in b['keys']):
-                    return False
-    return True
+def enumerate_grammar(admitted, out, ledger):
+    """Run the whole native card until each literal design has a listed counterexample."""
+    import shift_family_card as cards
+    from factory import write_new
+    grammar = Grammar(admitted)
+    request = grammar.request
+    limit = request.get('enumeration_allowance',{}).get('value',DEFAULT_ENUMERATION_DESIGNS)
+    need(type(limit) is int and limit>0, 'positive enumeration allowance required')
+    result = dict(status='Unknown', designs=grammar.count, allowance=limit, designs_checked=0, witnesses=[])
+    if grammar.count > limit:
+        return dict(result, reason='kernel-enumeration-allowance-exceeded')
+    bindings = [b for r in ('development','replay_held_out') for b in admitted['snapshots'][r].values()]
+    options = dict(budget_work=request['replay_budget_work']['value'],
+                   machine_row_allowance=request['machine_row_allowance']['value'],witness_mode='first-k',witnesses=1)
+    for i, selection in enumerate(grammar.selections()):
+        # Use the family's already admitted ID. The private directory identifies the enumeration ordinal.
+        document, _ = grammar.compile(selection, 'e')
+        statuses = []
+        for j, binding in enumerate(bindings):
+            dest = out/'enumeration'/str(i)/str(j)
+            files,_ = cards.instance_files(document,binding,base=grammar.base.parent)
+            write_new(files,dest,exact_utf8=True)
+            for file,content in files.items():
+                ledger.pin(dest/file,content.encode())
+            reply = whole(files['card.json'].encode(),dest,options)
+            ledger.instances += 1
+            receipt = reply['evidence_card']
+            ledger.work += receipt['evidence']['coverage']['work']
+            status = receipt['result']['answer']
+            statuses.append(status)
+            if status=='Refuted':
+                data = cards.exchange_text(receipt).encode()
+                path = dest/'evidence.json'
+                path.write_bytes(data)
+                ledger.pin(path,data)
+                witness = counterexamples(receipt)[0]
+                result['witnesses'].append(dict(design=i,bindings=binding,obligation=witness['obligation'],
+                    witness=witness,evidence=str(path),evidence_sha256=sha(data),concrete_sha256=ledger.pins[dest/'card.json']))
+                break
+        result['designs_checked'] += 1
+        if design(statuses) != 'Refuted':
+            return dict(result,reason='literal-design-'+design(statuses).lower())
+    need(result['designs_checked'] == grammar.count == len(result['witnesses']), 'incomplete literal enumeration')
+    ledger.check_files()
+    return dict(result,status='Refuted')
 
 
-def fixed_empty(admitted, replay, out, rows):
-    """A decoder-independent witness or one checked witness for every piece of one factor."""
-    import shift_search as search
-    if not rows:
-        return False
-    case, slot = rows[0]['scope']['case'], rows[0]['scope']['slot']
-    if (case, slot) not in search.factors(admitted):
-        return False
-    pieces = admitted['pieces']
-    ids = [p['id'] for p in pieces[slot]]
-    covered = set()
-    independent = False
-    locations = {canonical(b):(folder,i) for role,folder in (('development','development'),('held_out','held-out'))
-                 for i,b in enumerate(admitted['snapshots'][role].values())}
-    options = {'budget_work':admitted['budget_work'], 'machine_row_allowance':admitted['machine_row_allowance'],
-               'witness_mode':'cases', 'case_split':admitted['split']}
-    for row in rows:
-        scope, piece = row['scope'], row['piece']['id']
-        if (scope['case'], scope['slot']) != (case, slot) or piece not in ids:
-            return False
-        index = ids.index(piece)
-        chosen = {f:pieces[f[1]][index if index < len(pieces[f[1]]) else 0] for f in search.factors(admitted)}
-        attributed = admitted['slots'] != (None,)
-        label = ('card' + str(index).zfill(len(str(max(map(len,pieces.values())) - 1)))) if attributed else None
-        document = search.card_document(admitted, chosen, label)
-        raw = (canonical(document) + '\n').encode()
-        family_path = out/'cards'/(document['id'] + '.json')
-        need(Path(row['card']['path']) == family_path and sha(raw) == row['card']['sha256']
-             and read_bytes(family_path) == raw, 'empty factor cites another family')
-        replay.pin(family_path, raw)
-        binding = scope['bindings']
-        folder, i = locations[canonical(binding)]
-        directory = out/'runs'/str(index)/folder/str(i)
-        need(Path(row['evidence']) == directory/'evidence.json', 'certificate names another piece receipt')
-        receipt = replay.instance(document, admitted['base_path'].parent, binding, directory, options,
-                                  admitted['replay_budget_work'])
-        report = receipt['evidence']['case_report']
-        cell = next((e for e in report.get('cases', []) if e['case'] == case), None)
-        if cell is None or receipt['result']['answer'] != 'Refuted':
-            return False
-        witness = row['cause']['witness']
-        obligation = row['cause']['obligation']
-        first = cell['failures'].get(obligation, {}).get('first')
-        fields = cell.get('fields', {})
-        single = fields.get('source_answers_not_one') == 0
-        outside = (single and obligation == 'C1' and fields['outside']['first'] == witness)
-        shared_failure = outside or (obligation in search.DECODER_INDEPENDENT and first == witness)
-        if attributed:
-            field = canonical(admitted['field_of'][slot])
-            local_failure = single and obligation == 'C1' and fields['differs'][field]['first'] == witness
-        else:
-            local_failure = first == witness
-        if witness is None or not (shared_failure or local_failure):
-            return False
-        independent |= shared_failure
-        covered.add(piece)
-    return independent or covered == set(ids)
+class SearchVerifier:
+    def __init__(self, admitted):
+        self.admitted = admitted
+        self.ledger = Replay()
+        self.enumeration = None
+
+    def decide(self, out, rows, enumerate_all=False):
+        try:
+            if enumerate_all:
+                self.enumeration = enumerate_grammar(self.admitted,out,self.ledger)
+                return self.enumeration['status'],self.ledger.costs(),self.enumeration.get('reason')
+            return selected(self.admitted,out,rows,self.ledger)
+        except (Unavailable,OSError) as error:
+            return 'Unknown',self.ledger.costs(),str(error)
 
 
 def prepare_search(admit, path):
-    # Admission is trusted. Keep its version private while the proposer works on a separate copy.
-    admitted = admit(path)
-    def decide(out, replays, *, negative=None, headline=None):
-        return search(admitted, out, replays, negative=negative, headline=headline)
-    return deepcopy(admitted), decide
+    a = admit(path)
+    return deepcopy(a), SearchVerifier(a)
 
 
-def search(admitted, out, replays, *, negative=None, headline=None):
-    """Check a selected whole design or a grammar exclusion certificate."""
-    import shift_joint as joint
-    import shift_search as fixed
-    ledger = Replay()
-    is_joint = 'axes' in admitted
-    try:
-        if negative is not None:
-            empty = joint_empty(admitted, ledger, out) if is_joint else fixed_empty(admitted, ledger, out, negative)
-            if empty and not is_joint:
-                first = negative[0]
-                expected = dict(case=first['scope']['case'], slot=first['scope']['slot'], bindings=first['scope']['bindings'],
-                                obligation=first['cause']['obligation'], witness=first['cause']['witness'],
-                                evidence=first['evidence'], confirmed_witnesses=len(negative))
-                empty = bool(headline) and all(headline.get(k) == v for k, v in expected.items())
-            status = 'Refuted' if empty and ledger.headline(headline) else 'Unknown'
+def selected(admitted, out, replays, ledger):
+    grammar = Grammar(admitted)
+    snapshots = tuple(admitted['snapshots'][role] for role in ('development','replay_held_out'))
+    judged = {b for role in ('development','held_out') for b in admitted['snapshots'][role].bindings}
+    options = dict(budget_work=grammar.request['replay_budget_work']['value'],
+                   machine_row_allowance=grammar.request['machine_row_allowance']['value'],witness_mode='first-k',witnesses=1)
+    found = False
+    for i,row in enumerate(replays):
+        document = grammar.selected(row,i)
+        data = (canonical(document)+'\n').encode()
+        path = out/'replay-cards'/(document['id']+'.json')
+        need(str(path)==row['card'] and sha(data)==row['card_sha256'] and read_bytes(path)==data,
+             'selected family changed or differs from the admitted grammar')
+        ledger.pin(path,data)
+        records = {}
+        status = ledger.family(data, grammar.base.parent, snapshots, out/'replays'/str(i),options,rows=records)
+        need(status==row['status'] and set(records)==set(row['bindings']), 'selected bindings or status differ from replay')
+        for b,record in records.items():
+            entry = row['bindings'][b]
+            expected = dict(verdict=record['verdict'],work=record['work'],judged_in_search=b in judged,
+                            predicted=entry['predicted'])
+            need(canonical(entry)==canonical(expected), 'selected binding details differ from replay')
+            row['bindings'][b] = expected
+        if status == 'Found':
+            scope = finite_scope(admitted['source'].parameters,snapshots)
+            need(row['scope']==scope, 'selected design claims a scope different from its checked bindings')
+            need(row['agrees'] is True, 'unchecked selected success')
+            row['scope'] = scope
+            found = True
         else:
-            statuses = []
-            snapshots = tuple(admitted['snapshots'][role] for role in ('development','replay_held_out'))
-            options = {'budget_work':admitted['replay_budget_work'], 'machine_row_allowance':admitted['machine_row_allowance'],
-                       'witness_mode':'first-k', 'witnesses':fixed.REPLAY_WITNESSES}
-            for i, row in enumerate(replays):
-                if not row['agrees']:
-                    continue
-                if is_joint:
-                    selection = row['design']
-                    decoder = next((g for g in admitted['decoders'] if g['id'] == selection['decoder']), None)
-                    need(decoder is not None, 'selected decoder outside grammar')
-                    tables = [[selection['tables'][axis['from']][str(k)] for k in axis['keys']]
-                              for axis in admitted['axes']]
-                    need(all(type(v) is int and v in axis['image'] for axis,t in zip(admitted['axes'],tables)
-                             for v in t), 'selected encoder outside grammar')
-                    document = joint.card_document(admitted, decoder, tables, 'design' + str(i))
-                else:
-                    order = fixed.factors(admitted)
-                    choices = {f:next((p for p in admitted['pieces'][f[1]] if p['id'] == pid), None)
-                               for f,pid in zip(order, row['decoder'], strict=True)}
-                    need(all(choices.values()), 'selected piece outside grammar')
-                    label = 'replay' + str(i) if admitted['slots'] != (None,) else None
-                    document = fixed.card_document(admitted, choices, label)
-                raw = (canonical(document) + '\n').encode()
-                need(sha(raw) == row['card_sha256'] and read_bytes(row['card']) == raw,
-                     'selected family changed or differs from the admitted grammar')
-                ledger.pin(row['card'], raw)
-                checked = ledger.family(raw, admitted['base_path'].parent, snapshots, out/'replays'/str(i), options)
-                if checked == 'Found':
-                    need(row['status'] == checked and row['scope'] == finite_scope(admitted['source'].parameters, snapshots),
-                         'selected design claims a scope different from its checked bindings')
-                statuses.append(checked)
-            status = 'Found' if statuses and all(s == 'Found' for s in statuses) else 'Unknown'
-        ledger.check_files()
-        return status, ledger.costs(), None if status != 'Unknown' else 'kernel-certificate-incomplete'
-    except (Unavailable, OSError) as error:
-        return 'Unknown', ledger.costs(), str(error)
-    except (KeyError, TypeError, ValueError) as error:
-        if negative is None:
-            raise
-        return 'Unknown', ledger.costs(), 'kernel-certificate-invalid: ' + str(error)
+            need(row['agrees'] is False, 'unsuccessful design marked as agreeing')
+        row['status'] = status
+    ledger.check_files()
+    return ('Found' if found else 'Unknown',ledger.costs(),None if found else 'kernel-certificate-incomplete')
+
+
+def search(admitted,out,replays,*,negative=None,headline=None):
+    # Historical API: exclusion certificates have no acceptance path.
+    if negative is not None or headline is not None:
+        return 'Unknown',Replay().costs(),'exclusion-certificates-unsupported'
+    return SearchVerifier(admitted).decide(out,deepcopy(replays))
 
 
 class DeliveryMismatch(ValueError):

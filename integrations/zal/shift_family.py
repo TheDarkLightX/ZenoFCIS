@@ -255,7 +255,7 @@ def run_instance(document, bindings, *, base, out, budget_work, witness_mode, wi
                  case_split=None):
     concrete = cards.instantiate(document, bindings, base=base, out=out)
     try:
-        result = judge.check_path(out/'card.json', budget_work=budget_work,
+        result = judge.check_path(out/'card.json', budget_work=budget_work, _proposal=True,
                                   witness_mode=witness_mode, witness_seed=witness_seed, witnesses=witnesses,
                                   machine_row_allowance=machine_row_allowance,
                                   **({'case_split': bind_case_split(case_split, bindings)}
@@ -292,19 +292,7 @@ def run_instance(document, bindings, *, base, out, budget_work, witness_mode, wi
                              'verification work with one witness per obligation') from error
         (out/file).write_text(text, encoding='utf-8')
         pins[file] = sha(text.encode('utf-8'))
-    return {'evidence_sha256': pins['evidence.json'],
-            'concrete_sha256': sha((canonical(concrete) + '\n').encode('utf-8')),
-            'bindings': deepcopy(bindings), 'verdict': result['status'],
-            'obligations': deepcopy(evidence['shift_obligations']),
-            'checked_parts': deepcopy(result['checked_parts']),
-            'coverage': deepcopy(evidence['evidence']['coverage']),
-            'work': evidence['evidence']['coverage']['work'],
-            'witnesses': deepcopy(evidence['evidence']['witnesses']),
-            **({'counterexample': deepcopy(evidence['evidence']['counterexample'])}
-               if 'counterexample' in evidence['evidence'] else {}),
-            'unresolved_obligations': deepcopy(evidence['result']['unresolved_obligations']),
-            **({'case_report': deepcopy(evidence['evidence']['case_report'])}
-               if 'case_report' in evidence['evidence'] else {})}
+    return kernel.phase(evidence, bindings, sha((canonical(concrete)+'\n').encode()), pins['evidence.json'])
 
 
 def check_path(path, *, development, held_out, budget_work, machine_row_allowance, out,
@@ -359,6 +347,7 @@ def _check_path(path, *, development, held_out, budget_work, machine_row_allowan
     need(read_bytes(path) == raw, 'family changed during checking')
     if _values is None:
         check_value_sources(files, dict(zip(VALUE_ROLES, snapshots)))
+    ledger.check_files()
     (out/'result.json').write_text(cards.exchange_text(result), encoding='utf-8')
     return result
 
@@ -437,7 +426,7 @@ def candidates(path, *, development, held_out, budget_work, machine_row_allowanc
     options = dict(budget_work=budget_work, machine_row_allowance=machine_row_allowance, witness_mode=witness_mode,
                    witness_seed=witness_seed, witnesses=witnesses, case_split=case_split)
     exclusions = {item['candidate']: item for item in confirmed} if refutation else {}
-    status = kernel.family_list(raw, prepared, snapshots, found['id'] if found else None, exclusions, out, options, ledger)
+    status = kernel.family_list(raw, prepared, snapshots, found['id'] if found else None, exclusions, out, options, ledger, replies)
     if status == 'Unknown':
         found = refutation = None
     replay.check_files()
@@ -453,6 +442,7 @@ def candidates(path, *, development, held_out, budget_work, machine_row_allowanc
     need(read_bytes(path) == raw, 'candidate manifest changed during checking')
     need(all(read_bytes(p) == data for _, p, data, _ in prepared), 'candidate changed during checking')
     check_value_sources(dict(zip(VALUE_ROLES, (development, held_out))), dict(zip(VALUE_ROLES, snapshots)))
+    ledger.check_files()
     (out/'result.json').write_text(cards.exchange_text(result), encoding='utf-8')
     return result
 

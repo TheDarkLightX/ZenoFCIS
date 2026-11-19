@@ -30,6 +30,7 @@ Nothing here decides an obligation. Every verdict, count, witness and work figur
 import argparse
 from copy import deepcopy
 from functools import lru_cache
+import math
 import itertools
 import json
 from pathlib import Path
@@ -420,7 +421,7 @@ def admit(path):
     refuse(type(request) is dict and request.get('schema') == REQUEST, 'unsupported joint search request schema')
     keys(request, {'schema', 'id', 'base', 'encoder_axes', 'decoder', 'values', 'cost_binding', 'budget_work',
                    'replay_budget_work', 'machine_row_allowance', 'card_allowance', 'fold_allowance',
-                   'replay_allowance', 'replay_selection'}, {'probe_packing'}, where='joint search request')
+                   'replay_allowance', 'replay_selection'}, {'probe_packing', 'enumeration_allowance'}, where='joint search request')
     name(request['id'], 'search identity')
     keys(request['base'], {'path', 'sha256'}, where='base family card')
     base_path = path.parent / request['base']['path']
@@ -475,6 +476,18 @@ def admit(path):
     refuse(steps >= max(encoder_nodes, largest), 'the base semantic bound (' + str(steps) + ' steps) must cover the '
            'encoder with its lookup trees (' + str(encoder_nodes) + ' nodes) and the largest decoder of the grammar ('
            + str(largest) + ' nodes); loop-free terms take at most one step per node')
+
+    if 'enumeration_allowance' in request:
+        S.named_value(request['enumeration_allowance'], 'enumeration allowance')
+    S.judge.admit_machine_row_allowance(S.named_value(request['machine_row_allowance'], 'machine row allowance'))
+
+    probes = packing['probes'] if packing else decoders
+    image_label = '-'.join(max(map(str,axis['image']),key=len) for axis in axes)
+    count = len(decoders)*math.prod(len(axis['image'])**len(axis['keys']) for axis in axes)
+    listing = min(count,S.named_value(request['replay_allowance'],'replay allowance'))
+    longest = max(('probe-'+max((p['id'] for p in probes),key=len)+'-'+image_label,
+                   'design'+str(listing-1)),key=len)
+    name(request['id']+'-'+longest, 'generated family identity')
     return {'path': path, 'raw': raw, 'request': request, 'base_path': base_path, 'base_raw': base_raw,
             'document': document, 'source': source, 'parameters': parameters, 'required': required,
             'files': files, 'snapshots': snapshots, 'development': development, 'held_out': held,
@@ -581,7 +594,7 @@ def design_entry(admitted, g, tables, size):
 
 def search_path(path, *, out, _judge=None):
     started = time.monotonic()
-    admitted, decide = kernel.prepare_search(admit, path)
+    admitted, verifier = kernel.prepare_search(admit, path)
     out = shift_family.new_destination(out)
     request, axes, decoders, images = admitted['request'], admitted['axes'], admitted['decoders'], admitted['images']
     parameters, split = admitted['parameters'], admitted['split']
@@ -1007,7 +1020,9 @@ def search_path(path, *, out, _judge=None):
 
     status, kernel_cost, problem = ('Unknown', kernel.Replay().costs(), None)
     if not blocked and (refutation is not None or agreeing):
-        status, kernel_cost, problem = decide(out, replays, negative=negatives if refutation else None, headline=refutation)
+        status, kernel_cost, problem = verifier.decide(out, replays, enumerate_all=refutation is not None)
+    if verifier.enumeration is not None:
+        refutation = verifier.enumeration['witnesses'][0] if status == 'Refuted' else None
     if problem:
         blocked.append(problem)
         refutation = None
@@ -1052,6 +1067,7 @@ def search_path(path, *, out, _judge=None):
                         'replay_instances': sum(len(r['bindings']) for r in replays), **confirmation.calls(),
                         'confirmed_witnesses': int(refutation is not None)},
         'kernel_replay': kernel_cost,
+        'enumeration': verifier.enumeration,
         'seconds': {'probes': round(judge_seconds, 3), 'replays': round(replay_seconds, 3),
                     'total': round(time.monotonic() - started, 3)},
         'budget': {'confirmation': confirmation.allowance(),
@@ -1081,6 +1097,7 @@ def search_path(path, *, out, _judge=None):
     shift_family.check_value_sources(files, snapshots)
     confirmation.check_files()
     shift_family.check_family_sources(published)
+    verifier.ledger.check_files()
     (out / 'result.json').write_text(cards.exchange_text(result), encoding='utf-8')
     return result
 
