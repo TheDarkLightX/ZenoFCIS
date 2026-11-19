@@ -719,6 +719,7 @@ class Production(unittest.TestCase):
         self.assertEqual([(r["task"], r["status"]) for r in reply.get("tasks", [])], expected)
         self.assertEqual([r["status"] for r in reply["tasks"][0]["replays"]], ["Found"] * 4)
         status = self.shell("status", "--session", self.session, code=2)
+        self.assertIn("outcome", status)
         self.assertEqual((status["status"], status["outcome"]["attempt"]), ("incomplete", "base"))
         self.assertEqual(status["outcome"]["tasks"], reply["tasks"])
         self.assertEqual(self.shell(*args, code=2)["status"], "conflict")
@@ -1097,6 +1098,7 @@ class Production(unittest.TestCase):
         def revise_from_packet(packet):
             # Fit the family k*x to confirmed labels. Its unit-input label fixes k.
             row, = packet["feedback"]
+            self.assertTrue(row["confirmed"], "repair requires confirmed packet labels")
             coefficient, = [v["required"] for v in row["confirmed"] if v["input"] == [1]]
             body = A
             for _ in range(1, coefficient):
