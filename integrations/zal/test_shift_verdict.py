@@ -183,3 +183,25 @@ class VerdictTests(unittest.TestCase):
                 code, packet = self.call(entry,['search',path,'--out',self.root/(route+entry.__module__)])
                 self.assertEqual(code, 2, packet['status'])
                 self.assertIn(packet['status'], ('Unknown','refused'))
+
+    def test_empty_fold_requires_the_cited_cells(self):
+        # Replace one native cell in the certificate after the route has folded it.
+        original = shift_check.replay_path
+        request, base = self.fixture.complementary_stay(passing=False)
+        for route, entry, path in self.routes(request, base):
+            if route == 'fixed':
+                continue
+            out = self.root / (route + entry.__module__)
+            def changed(*args, **kwargs):
+                result = original(*args, **kwargs)
+                ledger = out / 'whole-cells.jsonl'
+                rows = ledger.read_text().splitlines()
+                row = json.loads(rows[-1])
+                row['work'] += 1
+                rows[-1] = json.dumps(row)
+                ledger.write_text('\n'.join(rows) + '\n')
+                return result
+            with self.subTest(route=route, entry=entry.__module__), patch.object(shift_check,'replay_path',changed):
+                code, packet = self.call(entry, ['search',path,'--out',out])
+                self.assertEqual((code,packet['status']), (2,'Unknown'))
+                self.assertIsNone(packet['evaluation'])
