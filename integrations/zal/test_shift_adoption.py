@@ -438,6 +438,9 @@ Rule keep: when the state is s and the event is stay, if true, move to s.
                     self.assertEqual(listed['selected_candidate'], winners['01'].stem)
                 else:
                     self.assertEqual(listed['judge_calls']['confirmation_instances'], len(members))
+                    total = sum(read_json(Path(e['refutation']['evidence']))['evidence']['coverage']['work']
+                                for e in listed['candidates'])
+                    self.assertEqual(listed['judge_calls']['confirmation_work'], total)
 
                 base_path = self.write(label + '-joint-base.json', base)
                 request['base'] = {'path': base_path.name, 'sha256': sha(base_path)}
@@ -462,7 +465,12 @@ Rule keep: when the state is s and the event is stay, if true, move to s.
                         rows = [json.loads(line) for line in
                                 Path(result['refutations']['path']).read_text().splitlines()]
                         confirmed = [row for row in rows if row.get('replay_confirmed')]
+                        pieces = shift_search.admit(path)['pieces'][None]
+                        if result['per_case'][result['refutation']['case']]['dead'] is None:
+                            self.assertEqual({row['piece']['id'] for row in confirmed}, {p['id'] for p in pieces})
                         self.assertEqual(result['judge_calls']['confirmation_instances'], len(confirmed))
+                        self.assertEqual(result['judge_calls']['confirmation_work'], sum(
+                            read_json(Path(row['evidence']))['evidence']['coverage']['work'] for row in confirmed))
                         for index, row in enumerate(confirmed):
                             self.assert_replayed_refutation({'refutation': {
                                 **row['scope'], **row['cause'], 'evidence': row['evidence']}},
