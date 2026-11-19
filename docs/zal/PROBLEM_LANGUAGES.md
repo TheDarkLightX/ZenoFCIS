@@ -35,11 +35,22 @@ Copy `plan_sha256` from the first result. `open` recomputes the plan and runs
 the base search on the development tasks. Keep the issuer's inputs and native
 evidence in its workspace. Give an external proposer the exported packet in a
 workspace with access to that packet alone. The workflow takes an
-issuer-supplied `issue.json`. The executable four-row fixture
-`Production.test_base_obstruction_then_native_label_capture_and_replay`
-builds the pins and walks through the public doors with `PLG_NATIVE` set to
-the optimized CLI. A standalone issue generator is outside the supported
-workflow. [Executable fixture](../../integrations/zal/test_language_revise.py)
+issuer-supplied `issue.json`. To run the four-row scalar example and the
+nested-call reading check from a checkout, give these fixtures an optimized
+native CLI on the same filesystem mount as `TMPDIR`. The fixtures prepare
+the pinned issue in scratch and leave credit at its default.
+[Executable fixtures](../../integrations/zal/test_language_revise.py)
+
+```sh
+export PLG_NATIVE=/absolute/path/to/optimized/zeno-fcis
+export TMPDIR=/absolute/path/to/writable/scratch
+(
+  cd integrations/zal
+  python3 -B -m unittest -v \
+    test_language_revise.Production.test_credit_is_off_by_default_without_disabling_replay \
+    test_language_revise.Production.test_reading_covers_replayed_nested_call_arguments
+)
+```
 
 The `zal/language-issue/1` file includes `class_id`, `question`, `adapter`,
 `sealed_commitment` and `tools`. It pins `test`, `dev`, `base`, `profile`,
@@ -88,7 +99,11 @@ The next packet has the next revision number, the frozen test digest and the
 issued development feedback. Repeating the same attempt ID, revision and bytes
 returns its saved result. A different submission uses a fresh ID and the
 current revision. Native expression keywords such as `plus` are reserved
-in definition names and refused during admission.
+in definition names and refused during admission. The attempt ID `base`
+is reserved for the issuer's base run. A refusal of that ID leaves the
+revision and proposal allowance available for a fresh attempt. The learn
+adapter rejects the native-reserved input names `min`, `max`, and `abs`
+at plan time.
 
 Full feedback includes the checked development labels and their verdicts.
 Verdict feedback returns ordered task statuses. Blind feedback supplies an
@@ -97,13 +112,24 @@ empty feedback list. In the masked modes the submission response reports
 packet. Admission errors still report refusal details. Keep the session
 directory and native evidence with the issuer.
 
-The definition's review includes Formula, Typed, Formal reading, Precise
-English, Intuitive, Plain and Question. Each reading parses back in the same
-theory. The review lists the indexed definition and its finite call graph.
-Arithmetic intermediate values have signed-i128 guards. At the top of the
-range, `(x + 1) - 1` can fail on the first addition. The graph preserves that
-failure even when the final mathematical value is inside the range. Read the
-review's status and row count before using a wording as a checked reading.
+The issuer's `render` command resolves an admitted language by digest. Its
+seven readings parse back in the same theory. The observation table lists each
+argument tuple with its result or arithmetic fault. The carrier starts with
+the typed product of issued port values. For a qualified scalar witness it also
+includes the argument tuples observed at each call site across the original
+input domain. The response identifies the witness by its original and
+candidate digests and marks tuples outside the port product. For example,
+`double(double(x))` with `x` in `{0,1}` uses `2` at the outer call.
+The issuer can inspect `observations` and `carrier.qualified_calls` together.
+An argument that fails before the definition can run is recorded by its
+input ordinal.
+Joint rendering covers the port-derived carrier. Read the separate joint
+replay evidence for the bindings and verdicts of complete cards.
+
+Arithmetic intermediates retain signed-i128 guards. At the top of the
+range, `(x + 1) - 1` can fail on the first addition. The observation table
+records that fault. A reading is `finite-checked` over the tuples it lists.
+An unavailable or oversized carrier leaves the reading `open`.
 [ZAL ladder](ladder/README.md)
 
 ## Read the checked results
@@ -132,7 +158,9 @@ review's status and row count before using a wording as a checked reading.
 For the issued two-slot Boolean profile, enable symbolic completion with
 `search --experimental --session session --revision REVISION --proposer symbolic`.
 The separate trial runner also requires `--experimental` to execute
-development or an end-to-end comparison.
+development or an end-to-end comparison. It uses the issue's proposal
+allowance as a per-arm ceiling and records actual submissions in its
+development-selection ledger.
 
 To use scalar credit, the issuer must pin a credit file with
 `"enabled": true` under the `contextual-single-call/1` policy. Every used
@@ -144,9 +172,11 @@ actual call also needs equal call values on two rows with different answers.
 Neutralizing each used word must affect the witness, and the issued stripped
 comparison must show a gain. These checks cover one call at a time. Several
 individually insufficient calls can collectively encode an answer. The
-policy can also refuse useful injective words. A separate rule for invertible
-unary transformations remains an open owner decision. Joint menus carry
-replay evidence without scalar or per-hole invention credit.
+policy can also refuse useful injective words. An audit label stop preserves
+an already replayed `found` for raw and eligible qualification. It records
+`credit-unknown` and counts attempted and completed audit labels separately.
+A rule for invertible unary transformations remains an open owner decision.
+Joint menus carry replay evidence without scalar or per-hole invention credit.
 
 ## Comparison replay
 
@@ -178,8 +208,10 @@ Generated tied greedy and the matched winner. The first draw also qualified
 three eligible cases that generated lost. Two frozen seeded families used
 De Morgan-dual templates on the same three-port Boolean interface. The
 public development corpus has unknown prior exposure, and no model seat
-was issued. The Boolean symbolic proposer can generate words on this
-branch. Earlier general ZAL guides describe trees predating that facility.
+was issued. On a historical eight-input Boolean fixture, the flagged
+symbolic route generated a language, qualified a witness and replayed its
+expansion against the issued original. Earlier general ZAL guides describe
+trees predating that facility.
 
 The replay door checks the frozen comparison. Reproducing selection also
 requires the separate frozen trial and its development ledger. The
@@ -187,9 +219,10 @@ comparison file ledger omits the selection history, calibration and
 ladder readings. There are still two development execution paths. They
 share the feedback projection and accumulator. The experimental verdict
 selector has no verdict-adaptive revision rule. The first comparison and
-the first feedback control establish no feedback advantage. A repeated
-greedy selection can spend preparation work before declining to submit.
-The available ledger is insufficient for an end-to-end break-even claim.
+the first feedback control establish no feedback advantage. The random arm
+skips bank preparation. A repeated greedy selection can spend preparation
+work before declining to submit, and the ledger omits that work. An
+end-to-end break-even claim requires that accounting.
 
 The trial freeze binds the local Python import closure, known source and
 data loaded by path, and the native executable digest. This is a
@@ -206,5 +239,8 @@ even on small domains with safe intermediates. Interval simplification
 remains outside this implementation. The historical 46-task replication
 is also unavailable because the archive lacks the executable originals and
 native receipts, including R2/0. The synthetic R2/0 fixture checks the
-constant-wiring mechanism. Planted defects measure the sensitivity of
-their named regressions on the exercised production paths.
+constant-wiring mechanism. Two end-to-end checks catch an award of credit
+to bare whole-answer or issued-literal wiring. Fresh comparison replay
+also detected a changed award with the native original replay still valid.
+These checks cover the exercised paths. Broader release validation remains
+open.
