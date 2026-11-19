@@ -284,7 +284,9 @@ class Production(unittest.TestCase):
                 "domain": [INT, INT], "ports": ports, "output": output, "test": pin(test),
                 "adapter": {"kind": "learn", "original": pin(original), "width": "i128",
                             "initial_ordinals": [0, 3]}}
-        plan = self.open(self.issue([task]))
+        issue = self.issue([task])
+        self.trial_credit(issue)
+        plan = self.open(issue)
         base = self.shell("status", "--session", self.session)
         self.assertEqual(base["base"][0]["status"], "certified-empty")
         attempt = self.candidate(language([TRIPLE]))
@@ -304,6 +306,278 @@ class Production(unittest.TestCase):
         original.write_bytes(b"lookalike")
         self.assertEqual(self.shell("status", "--session", self.session, code=2)["status"],
                          "different-problem")
+
+
+    def repin(self, issue, field, value):
+        document = json.loads(issue.read_bytes())
+        document[field] = pin(self.write(document[field]["path"], value))
+        self.write(issue.name, document)
+
+    def limits(self, issue, **overrides):
+        limits = json.loads((self.root / "limits.json").read_bytes())
+        for name, value in overrides.items():
+            limits[name]["value"] = value
+        self.repin(issue, "limits", limits)
+
+    def triple_task(self, y_max=1):
+        domains = [INT, {**INT, "max": y_max}]
+        output = {**INT, "max": 3 + y_max}
+        def abi(domain):
+            return {**domain, "min": str(domain["min"]), "max": str(domain["max"])}
+        source = self.write("program.json", {"inputs": list(map(abi, domains)),
+            "outputs": [abi(output)],
+            "nodes": [["Input", 0], ["Input", 1], ["Add", 0, 0], ["Add", 2, 0], ["Add", 3, 1]],
+            "roots": [4]})
+        original = self.root / "original.zcve"
+        subprocess.run([NATIVE, "loop", "encode", "--program", source, "--out", original],
+                       capture_output=True, check=True)
+        test = self.write("native-test.json", {"schema": "zal/language-test/1",
+                                              "kind": "learn", "relation": "exact"})
+        return {"id": "triple_plus", "family": "fixture", "lineage": {"template_id": "scalar"},
+                "domain": domains, "ports": [{"name": name, "domain": d} for name, d in zip("xy", domains)],
+                "output": output, "test": pin(test), "adapter": {"kind": "learn",
+                "original": pin(original), "width": "i128", "initial_ordinals": [0, 2 * (y_max + 1) - 1]}}
+
+    def trial_credit(self, issue):
+        credit = json.loads((self.root / "credit.json").read_bytes())
+        self.repin(issue, "credit", {**credit, "enabled": True})
+
+    def private_opening(self, task):
+        second = {**task, "id": "second", "family": "second",
+                  "lineage": {"template_id": "second"}}
+        ids = [task["id"], second["id"]]
+        manifest = self.write("private-tasks.json", {"schema": "zal/language-tasks/1",
+            "tasks": [task, second], "eligible": ids, "lineage_excluded": []})
+        nonce = "ab" * 32
+        opening = self.write("private.json", {"schema": "zal/language-confirmation/1",
+                                             "nonce": nonce, "manifest": pin(manifest)})
+        commitment = hashlib.sha256(raw([nonce, pin(manifest)["sha256"]])).hexdigest()
+        return opening, commitment
+
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_profile_literal_blocks_credit_at_award(self):
+        zero = ["Int", "0"]
+        task = self.triple_task(y_max=2)
+        base = language(size=6)
+        profile = {"schema": "scalar-strict/1", "ports": task["ports"], "operators": ["add", "sub"],
+                   "literals": [zero], "theory": "steps-over-integers"}
+        issue = self.issue([task], base, profile)
+        self.limits(issue, body_nodes=9)
+        self.trial_credit(issue)
+        self.open(issue)
+        word = definition("combine", ["add", TRIPLE["body"], ["sub", B, ["arg", 2]]], ("Int",) * 3)
+        row = self.candidate({**base, "definitions": [word]})["tasks"][0]
+        self.assertEqual(row["status"], "found")
+        self.assertEqual(row["surface"], ["add", X, ["call", "combine", X, Y, X]])
+        self.assertEqual((row["credit"]["status"], row["credit"]["reason"]),
+                         ("credit-refused", "direct-restatement"))
+        evidence = json.loads((self.session / "runs/first/results.json").read_bytes())[0]["credit"]
+        self.assertEqual(evidence["forbidden_wirings"]["combine"], [[X, Y, zero]])
+        self.assertNotIn("stripped_receipt", evidence)
+
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_whole_answer_refused_at_award_and_comparison_replay(self):
+        task = self.triple_task()
+        base = language()
+        whole = definition("whole", ["add", TRIPLE["body"], B], ("Int", "Int"))
+        model = {**base, "definitions": [whole]}
+        opening, commitment = self.private_opening(task)
+        issue = self.issue(sealed_commitment=commitment)
+        # Private-only issue, so supply the same pinned native door as development.
+        target = self.root / "zeno-fcis"
+        os.link(NATIVE, target)
+        doc = json.loads(issue.read_bytes())
+        self.write(issue.name, {**doc, "tools": [pin(target)]})
+        self.trial_credit(issue)
+        self.open(issue)
+        self.candidate(model)
+
+        # The development session separately exercises the public award boundary.
+        dev = self.root / "development"
+        dev.mkdir()
+        self.root, self.session = dev, dev / "session"
+        task = self.triple_task()
+        dev_issue = self.issue([task])
+        self.trial_credit(dev_issue)
+        self.open(dev_issue)
+        row = self.candidate(model)["tasks"][0]
+        self.assertEqual(row["surface"], ["call", "whole", X, Y])
+        self.assertEqual((row["status"], row["credit"]["status"], row["credit"]["reason"]),
+                         ("found", "credit-refused", "direct-restatement"))
+        self.assertEqual(row["credit"]["collision_pairs"], [])
+        self.assertEqual(row["credit"]["intervention_rows"], [])
+
+        from language_revise import commit_state, key, state_at
+        archive = dev.parent
+        session = archive / "session"
+        libraries = dict(base=base, generated=model, random=base, first_random=base, greedy=base)
+        state = state_at(session)
+        (session / "libraries.json").write_bytes(raw(libraries))
+        state.update(phase="sealed", arms_key=key(libraries))
+        commit_state(session, state, {"status": "sealed", "arms": state["arms_key"]})
+        comparison = archive / "comparison"
+        self.shell("confirm", "--session", session, "--private", opening, "--out", comparison, code=1)
+        receipt = comparison / "receipt.json"
+        row = json.loads(receipt.read_bytes())["attempts"]["generated"][task["id"]]
+        self.assertEqual(row["credit"]["status"], "credit-refused")
+        self.assertNotIn("stripped_receipt", row["credit"])
+        original_receipt = receipt.read_bytes()
+        relocated = issue.rename(archive / "relocated.json")
+        fresh_dir = archive / "fresh-replay"
+        replayed = self.shell("replay", "--receipt", receipt, "--private", opening,
+                              "--issue", relocated, "--out", fresh_dir)
+        self.assertEqual(replayed["status"], "replayed")
+        self.assertEqual(receipt.read_bytes(), original_receipt)
+        fresh = fresh_dir / "receipt.json"
+        replay_row = json.loads(fresh.read_bytes())["attempts"]["generated"][task["id"]]
+        self.assertEqual(replay_row["credit"], row["credit"])
+        changed = json.loads(relocated.read_bytes())
+        changed_issue = archive / "changed.json"
+        changed_issue.write_bytes(raw({**changed, "question": "A changed question?"}))
+        refused = self.shell("replay", "--receipt", receipt, "--private", opening, "--issue",
+                             changed_issue, "--out", archive / "wrong-issue", code=2)
+        self.assertEqual(refused["status"], "different-problem")
+        self.assertFalse((archive / "wrong-issue").exists())
+
+    def test_candidate_unknown_is_open(self):
+        from test_shift_joint import STAY
+        def change(request):
+            request["budget_work"] = {"value": 1, "reason": "One unit leaves the probe unresolved."}
+        task, profile = self.joint_case(STAY, "positive.json", ["p"], change)
+        base = language(size=1)
+        self.open(self.issue([task], base, profile, adapter="joint"))
+        response = self.candidate(base, code=2)
+        self.assertEqual(response["status"], "unknown")
+        self.assertEqual(response["tasks"][0]["status"], "unknown")
+        self.assertEqual(response["tasks"][0]["replays"], [])
+
+    def test_mixed_candidate_preserves_open_and_found(self):
+        from test_shift_joint import STAY
+        found, profile = self.joint_case(STAY, "positive.json", ["p"])
+        source = self.root / "positive.json"
+        unresolved = json.loads(source.read_bytes())
+        unresolved["budget_work"] = {"value": 1, "reason": "One unit leaves the probe unresolved."}
+        stopped = {**found, "id": "unresolved", "adapter": {**found["adapter"],
+                   "request_template": pin(self.write("unresolved.json", unresolved))}}
+        base = language(size=1)
+        self.open(self.issue([found, stopped], base, profile, adapter="joint"))
+        response = self.candidate(base, code=2)
+        self.assertEqual(response["status"], "mixed")
+        self.assertEqual([row["status"] for row in response["tasks"]], ["found", "unknown"])
+
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_public_verdict_feedback_matches_packet(self):
+        self.check_masked_feedback("verdict", ["found"])
+
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_public_blind_feedback_matches_packet(self):
+        self.check_masked_feedback("blind", [])
+
+    def check_masked_feedback(self, mode, expected):
+        task = self.triple_task()
+        issue = self.issue([task])
+        arms = json.loads((self.root / "arms.json").read_bytes())
+        self.repin(issue, "arms", {**arms, "feedback": mode})
+        plan = self.shell("plan", "--issue", issue)
+        opened = self.shell("open", "--issue", issue, "--plan-sha256", plan["plan_sha256"],
+                            "--session", self.session)
+        initial = self.shell("packet", "--session", self.session, "--revision", 0)
+        status = self.shell("status", "--session", self.session)
+        outcome = self.candidate(language([TRIPLE]))
+        packet = self.shell("packet", "--session", self.session, "--revision", 1)
+        self.assertEqual(outcome.get("feedback"), expected)
+        self.assertEqual(packet["feedback"], expected)
+        self.assertEqual(outcome["status"], "recorded")
+        self.assertEqual(opened["base"], initial["feedback"])
+        self.assertEqual(status["base"], initial["feedback"])
+        self.assertEqual(self.candidate(language([TRIPLE])), outcome)
+        for public in (opened, status, outcome, packet):
+            for secret in (b'"confirmed"', b'"counterexample"', b'"expanded"', b'"credit":{', b'"tasks"'):
+                self.assertNotIn(secret, raw(public))
+        recorded = json.loads((self.session / "runs/first/results.json").read_bytes())[0]
+        self.assertEqual(recorded["status"], "found")
+        self.assertTrue(recorded["feedback"])
+
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_deadline_charges_completed_native_search_with_withheld_result(self):
+        import stat
+        task = self.triple_task()
+        issue = self.issue([task])
+        wrapper = self.root / "delayed"
+        withheld = self.root / "withheld.json"
+        wrapper.write_text(f"""#!{sys.executable}
+import os, signal, subprocess, sys
+from pathlib import Path
+native = {NATIVE!r}
+if sys.argv[1:3] == ['loop', 'learn']:
+    done = subprocess.run([native, *sys.argv[1:]], check=False, capture_output=True)
+    Path({str(withheld)!r}).write_bytes(done.stdout)
+    signal.pause()
+os.execv(native, [native, *sys.argv[1:]])
+""")
+        wrapper.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+        data = json.loads(issue.read_bytes())
+        self.write(issue.name, {**data, "tools": [pin(wrapper)]})
+        self.limits(issue, deadline=2)
+        self.open(issue)
+        base = json.loads((self.session / "state.json").read_bytes())["base"][0]
+        actual = json.loads(withheld.read_bytes())["detail"]["usage"]
+        self.assertEqual(base["status"], "stopped")
+        self.assertIn("deadline", base["reason"])
+        self.assertGreater(actual["work"], 0)
+        self.assertGreaterEqual(base["native_work"], actual["work"])
+        self.assertGreaterEqual(base["native_cells"], actual["cells"])
+        self.assertEqual(len(base["attempts"]), 1)
+        self.assertEqual(base["attempts"][0]["reserved"], {"work": base["native_work"],
+                                                          "cells": base["native_cells"]})
+        self.assertIsNone(base["attempts"][0]["usage"])
+
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_reserved_word_is_refused_before_native(self):
+        issue = self.issue([self.triple_task()])
+        self.open(issue)
+        response = self.candidate(language([{**TRIPLE, "id": "plus"}]), code=2)
+        self.assertEqual(response["status"], "policy-refused")
+        self.assertIn("reserved", response["reason"])
+        self.assertFalse((self.session / "runs/first").exists())
+        self.assertEqual(self.shell("status", "--session", self.session)["status"], "development")
+
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_native_rank_respects_exact_root_allowance(self):
+        issue = self.issue([self.triple_task()])
+        self.limits(issue, roots=13)
+        self.open(issue)
+        row = self.candidate(language([TRIPLE]))["tasks"][0]
+        self.assertEqual((row["status"], row["rank"]), ("found", 13))
+
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_rank_below_witness_is_open(self):
+        issue = self.issue([self.triple_task()])
+        self.limits(issue, roots=12)
+        self.open(issue)
+        row = self.candidate(language([TRIPLE]), code=2)["tasks"][0]
+        self.assertEqual(row["status"], "stopped")
+        self.assertIn("rank 13", row["reason"])
+
+    @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
+    def test_credit_is_off_by_default_without_disabling_replay(self):
+        self.open(self.issue([self.triple_task()]))
+        row = self.candidate(language([TRIPLE]))["tasks"][0]
+        self.assertEqual(row["status"], "found")
+        self.assertNotIn("credit", row)
+        self.assertNotIn("audit_labels", row["cost"])
+        self.assertTrue(any(a["status"] == "qualified" for a in row["attempts"]))
+
+    def test_automatic_search_is_off_by_default(self):
+        model = language(size=5, operators=("and", "or", "not"), start="Bool")
+        self.open(self.issue(base=model))
+        refused = self.shell("search", "--session", self.session, "--revision", 0,
+                             "--proposer", "symbolic", code=2)
+        self.assertEqual(refused["status"], "experimental-disabled")
+        self.assertEqual(self.shell("packet", "--session", self.session, "--revision", 0)["tried"], [])
+        selected = self.shell("search", "--session", self.session, "--revision", 0,
+                              "--proposer", "symbolic", "--experimental")
+        self.assertEqual(selected["status"], "admitted")
 
 
 class FiniteControls(unittest.TestCase):
@@ -343,6 +617,19 @@ class FiniteControls(unittest.TestCase):
                          ("value", self.pl.INTEGER_MAX - 1))
         self.assertEqual(exact_meter.used, 5)
 
+    def test_native_reserved_name_contract(self):
+        import re
+        rust = HERE.parents[1] / "crates/zeno-fcis-loop-doors/src"
+        expr = (rust / "expr.rs").read_text().split("pub const RESERVED", 1)[1].split("];", 1)[0]
+        primitive = (rust / "learn.rs").read_text().split("fn primitive_name(", 1)[1].split("impl Primitive", 1)[0]
+        expected = set(re.findall(r'"([a-z_]+)"', expr + primitive))
+        self.assertEqual(self.pl.NATIVE_RESERVED, expected)
+        profile = {"ports": [], "literals": [], "operators": ["add"]}
+        limits = {"surface_nodes": 4, "definitions": 1, "body_nodes": 5}
+        for name in expected:
+            with self.subTest(name=name), self.assertRaisesRegex(self.pl.Refusal, "reserved"):
+                self.pl.admit(language([{**TRIPLE, "id": name}]), profile, limits)
+
     def test_native_declaration_preserves_formal_order(self):
         from language_learn import declaration
         body = definition("difference", ["sub", A, B], ("Int", "Int"))
@@ -372,9 +659,22 @@ class FiniteControls(unittest.TestCase):
         self.assertEqual(value["raw_denominator"], 2)
         self.assertEqual(value["eligible_denominator"], 2)
         self.assertEqual(value["status"], "transfer-not-demonstrated")
+        rows["generated"]["a"] = {"status": "found", "native_work": 0}
+        value = self.credit.score_comparison(list(tasks), tasks, rows, ["b"])
+        self.assertEqual(value["qualified_raw"]["generated"], 1)
+        self.assertEqual(value["qualified_eligible"]["generated"], 0)
         del rows["random"]["a"]
         with self.assertRaisesRegex(self.pl.Refusal, "missing or invalid comparison"):
             self.credit.score_comparison(list(tasks), tasks, rows, list(tasks))
+
+    def test_freeze_binds_transitive_python_dependencies(self):
+        from language_trial import REPO, bound_sources
+        pins = bound_sources()
+        name = "integrations/zal/zal_notation/core.py"
+        for name in (name, "integrations/zal/zal_notation/__init__.py",
+                     "integrations/zal/finite_library/prototype.py", "integrations/zal/ladder_en.json"):
+            self.assertEqual(pins.get(name), pin(REPO / name)["sha256"])
+        self.assertNotIn("integrations/zal/check_review_corpus.py", pins)
 
     def test_fixed_seed_and_issuer_template_lineage(self):
         from language_selection import digest, canonical, boolean_pairs, random_order
@@ -408,6 +708,16 @@ class FiniteControls(unittest.TestCase):
         expected = list(itertools.chain.from_iterable(roots(i) for i in range(1, 8)))
         self.assertEqual(actual, expected)
         self.assertEqual(len(actual), 102)
+        self.assertEqual([self.pl.syntax_rank(model, ["Int", "Int"], node) for node in actual],
+                         list(range(1, len(actual) + 1)))
+        mixed = language([TRIPLE], size=5, operators=("add", "lt", "and", "not"), start="Bool",
+                         literals=[["Int", "0"], ["Int", "1"]])
+        kinds = ["Bool", "Int"]
+        count, _ = self.pl.chart(mixed, kinds)
+        cut = mixed["grammar"]["surface_nodes"]
+        roots = list(self.pl.terms(mixed, kinds, sum(count("Bool", n) for n in range(1, cut + 1))))
+        self.assertEqual([self.pl.syntax_rank(mixed, kinds, node) for node in roots],
+                         list(range(1, len(roots) + 1)))
 
     def test_boolean_pool_and_conditioned_selection(self):
         from language_selection import boolean_pairs, score, choose
