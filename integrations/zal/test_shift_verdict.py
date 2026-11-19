@@ -337,6 +337,11 @@ class VerdictTests(unittest.TestCase):
         self.assertTrue(hasattr(kernel, 'ConcreteList'), 'the kernel must own native executions for the manifest')
         scope = kernel.ConcreteList({key: shift_check.digest(document)})
         result = scope.run(key, document, p.parent, dict(budget_work=24, witness_mode='first'))
+        for budget in (23, 25):
+            other = kernel.ConcreteList(manifest, {key: shift_check.digest(document)},
+                                        dict(budget_work=24, witness_mode='first'))
+            with self.subTest(budget=budget), self.assertRaisesRegex(ValueError, 'remaining allowance'):
+                other.run(key, document, p.parent, dict(budget_work=budget, witness_mode='first'))
         self.assertEqual(scope.verdict([{'id':key,'result':result}]), 'Found')
         for change in ('status','member','omission'):
             copied = deepcopy(result)
@@ -359,3 +364,39 @@ class VerdictTests(unittest.TestCase):
         for row in packet['development'] + packet['held_out']:
             for field,name in [('evidence_sha256','evidence.json'),('concrete_sha256','card.json')]:
                 self.assertEqual(row.get(field), fixtures.sha(out/row['artifacts']/name))
+
+    def test_cell_replay_uses_pinned_bytes_and_meter(self):
+        import shift_verdict as kernel
+        manifest, _, options = self.fixture.wrong_value_list()
+        entry = read_json(manifest)['candidates'][0]
+        member = Path(entry['path'])
+        document = read_json(member)
+        out = self.root/'member-cert'
+        result = family.check_path(member, out=out, **options)
+        row = next(r for r in result['held_out'] if r['verdict'] == 'Refuted')
+        dest = out/row['artifacts']
+        opts = {k:v for k,v in options.items() if k not in ('development','held_out')}
+        def replay(ledger, limit=None):
+            return ledger.instance(document, member.parent, row['bindings'], dest, opts, limit)
+        ledger = kernel.Replay()
+        receipt = replay(ledger)
+        self.assertEqual(ledger.work, receipt['evidence']['coverage']['work'])
+        self.assertEqual(ledger.instances, 1)
+        limited = kernel.Replay()
+        with self.assertRaisesRegex(kernel.Unavailable, 'budget-exhausted'):
+            replay(limited, limit=ledger.work-1)
+        self.assertEqual((limited.instances,limited.work), (0,0))
+        for name in ['source.zal','evidence.json']:
+            p = dest/name
+            original = p.read_bytes()
+            if name == 'source.zal':
+                p.write_bytes(original+b'\n')
+            else:
+                changed = json.loads(original)
+                changed['evidence']['coverage']['work'] -= 1
+                p.write_text(json.dumps(changed))
+            try:
+                with self.subTest(name=name), self.assertRaisesRegex(ValueError,'instantiated card|replay mismatch'):
+                    replay(kernel.Replay())
+            finally:
+                p.write_bytes(original)
