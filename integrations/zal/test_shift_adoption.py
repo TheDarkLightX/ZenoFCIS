@@ -555,6 +555,16 @@ Rule keep: when the state is s and the event is stay, if true, move to s.
         self.assertEqual([p['value_sets']['held_out']['sha256'] for p in packets],
                          [hashlib.sha256(original).hexdigest()] * 2)
 
+    def test_search_plans_read_an_aliased_value_file_once(self):
+        request, base = self.stay_grammar()
+        held = Path(request['values']['held_out'])
+        self.assertEqual(held, Path(request['values']['replay_held_out']))
+        for route, engine, _, path in self.stay_routes(request, base):
+            with self.subTest(route=route), patch.object(shift_family, 'read_bytes',
+                                                        wraps=shift_family.read_bytes) as read:
+                self.assertEqual(engine.plan_path(path)['status'], 'planned')
+                self.assertEqual(sum(Path(args[0]) == held for args, _ in read.call_args_list), 1)
+
     def test_positive_child_must_check_the_selected_family_on_all_routes(self):
         request, base = self.stay_grammar()
         request['values']['replay_held_out'] = str(STAY / 'replay-held-out.json')
@@ -622,11 +632,15 @@ Rule keep: when the state is s and the event is stay, if true, move to s.
             request, base = self.stay_grammar()
             if component == 'base':
                 base['encoder']['expression'] = term
-            if component == 'skeleton':
-                request['decoder']['skeleton'][2] = term
             if component == 'menu':
                 request['decoder']['menus']['a'][0]['expression'] = term
             for route, _, tool, path in self.stay_routes(request, base):
+                if component == 'skeleton':
+                    route_request = read_json(path)
+                    decoder = route_request['decoder']
+                    # The malformed let value is outside the derived dispatch.
+                    decoder['skeleton'] = ['let', 'unused', term, decoder['skeleton']]
+                    self.write(path.name, route_request)
                 out = self.root / (component + '-' + term[0] + '-' + route + '-malformed')
                 args_list = [('--plan',), ('--out', out)]
                 if route != 'fixed':
@@ -732,12 +746,21 @@ Rule keep: when the state is s and the event is stay, if true, move to s.
         listed = {'{"C":1}', '{"C":2}'}
         options = {'budget_work': request['budget_work']['value'],
                    'machine_row_allowance': request['machine_row_allowance']['value']}
-        self.assertIsNotNone(shift_family.replay_refuted_instance(member, sha(member), second, listed, receipt,
-                                                                **options))
-        self.assertIsNone(shift_family.replay_refuted_instance(member, sha(member), first, listed, receipt,
-                                                             **options))
-        self.assertIsNone(shift_family.replay_refuted_instance(member, sha(member), second, {'{"C":1}'}, receipt,
-                                                             **options))
+        def confirmation(bindings):
+            return shift_family.RefutationReplays(bindings, options['budget_work'], 'Fixture allowance.',
+                                                 options['machine_row_allowance'])
+        self.assertIsNotNone(confirmation(listed).replay(member, sha(member), second, receipt))
+        self.assertIsNone(confirmation(listed).replay(member, sha(member), first, receipt))
+        self.assertIsNone(confirmation({'{"C":1}'}).replay(member, sha(member), second, receipt))
+
+        recorded = read_json(receipt)['evidence']['coverage']
+        self.assertLess(recorded['work'], recorded['budget_work'])
+        replay = shift_family.RefutationReplays(listed, recorded['work'], 'Exact measured work.',
+                                               options['machine_row_allowance'])
+        constrained = replay.replay(member, sha(member), second, receipt)
+        self.assertIsNotNone(constrained)
+        self.assertEqual(constrained['evidence']['coverage']['budget_work'], recorded['work'])
+        self.assertEqual(replay.calls()['confirmation_work'], recorded['work'])
 
     def test_joint_probe_allowance_refusal_names_needed_and_declared(self):
         request, base = self.stay_grammar()
@@ -750,6 +773,22 @@ Rule keep: when the state is s and the event is stay, if true, move to s.
                 path = self.write('probe-allowance.json', request)
                 self.refused(self.cli('shift_joint.py', 'search', path, '--plan'),
                              f'{needed} needed, {needed - 1} declared; adjust card_allowance.value')
+
+    def test_joint_report_keeps_every_distinct_native_diagnostic(self):
+        def wrong_split(path, **options):
+            result = shift_family.check_path(path, **options)
+            result['witness_options']['case_split'] = None
+            return result
+
+        out = self.root / 'search'
+        result = shift_joint.search_path(STAY / 'positive.json', out=out, _judge=wrong_split)
+        self.assertEqual(result['status'], 'Unknown')
+        diagnostics = out / 'native-report-checks.jsonl'
+        self.assertTrue(diagnostics.is_file(), result['blocked'])
+        reasons = [json.loads(line) for line in diagnostics.read_text().splitlines()]
+        expected = {f'a probe packet used another case split: {p.name}' for p in (out / 'runs').iterdir()}
+        self.assertEqual(set(reasons), expected)
+        self.assertIn(f'{len(expected)} reason(s)', result['blocked'][0])
 
     def test_joint_wrong_probe_identity_is_a_refusal(self):
         def wrong_card(path, **options):

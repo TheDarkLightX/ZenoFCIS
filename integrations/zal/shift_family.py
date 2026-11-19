@@ -5,6 +5,7 @@ unlisted binding, optimality, deployment or acceptance authority is claimed.
 """
 import argparse
 from copy import deepcopy
+from dataclasses import dataclass
 import json
 from pathlib import Path
 import re
@@ -23,6 +24,8 @@ RESULT = 'zal/shift-family-result/1'
 CANDIDATES = 'zal/shift-family-candidates/1'
 EXIT = {'Found': 0, 'Refuted': 1, 'Unknown': 2}
 REFUTATION_REPLAY_DISAGREES = 'refutation-replay-disagrees'
+REFUTATION_REPLAY_BUDGET = 'refutation-replay-budget-exhausted'
+VALUE_ROLES = ('development', 'held_out')
 
 
 def new_destination(path):
@@ -32,8 +35,25 @@ def new_destination(path):
     return path
 
 
+@dataclass(frozen=True)
+class ValueSnapshot:
+    raw: bytes
+    sha256: str
+    id: str
+    reason: str
+    bindings: tuple[str, ...]
+
+    def values(self):
+        return [loads(binding) for binding in self.bindings]
+
+    def packet(self, path):
+        return {'schema': VALUES, 'id': self.id, 'reason': self.reason, 'values': self.values(),
+                'path': str(Path(path).absolute()), 'sha256': self.sha256}
+
+
 def value_set(path, source):
-    raw = read_bytes(path); value = loads(raw.decode('utf-8'))
+    raw = read_bytes(path)
+    value = loads(raw.decode('utf-8'))
     keys(value, {'schema', 'id', 'reason', 'values'}, where='family value set')
     need(value['schema'] == VALUES, 'unsupported family value-set schema')
     name(value['id'], 'value-set identity')
@@ -45,35 +65,77 @@ def value_set(path, source):
         key = canonical(bindings)
         need(key not in seen, 'duplicate parameter binding in value set: ' + key)
         seen.add(key)
-    return value, raw
+    return ValueSnapshot(raw, sha(raw), value['id'], value['reason'], tuple(map(canonical, value['values'])))
+
+
+def read_value_snapshots(files, source):
+    snapshots, by_path = {}, {}
+    for role, path in files.items():
+        resolved = Path(path).resolve()
+        if resolved not in by_path:
+            by_path[resolved] = value_set(path, source)
+        snapshots[role] = by_path[resolved]
+    return snapshots
+
+
+def check_value_sources(files, snapshots):
+    # This second read is a publication guard. The bytes never feed a judgment.
+    seen = set()
+    for role, path in files.items():
+        source = Path(path).absolute()
+        if source not in seen:
+            need(read_bytes(source) == snapshots[role].raw, 'frozen value set changed during checking: ' + str(path))
+            seen.add(source)
+
+
+def stage_values(out, snapshots):
+    (out / 'values').mkdir()
+    files = {}
+    for role, snapshot in snapshots.items():
+        files[role] = out / 'values' / (role + '.json')
+        files[role].write_bytes(snapshot.raw)
+    return files
+
+
+def checked_family(check, path, family_sha, *, development, held_out, snapshots, **options):
+    """Admit the native child's family and ordered binding identity before using any of its result."""
+    result = check(path, development=development, held_out=held_out, _values=snapshots, **options)
+    try:
+        need(result['family']['sha256'] == family_sha, 'a judge packet checked another family: ' + str(path))
+        for role, snapshot in zip(VALUE_ROLES, snapshots):
+            value_set = result['value_sets'][role]
+            need(value_set['sha256'] == snapshot.sha256 and
+                 tuple(map(canonical, value_set['values'])) == snapshot.bindings,
+                 'a judge packet used a value set other than the snapshot (' + role + ')')
+            need(tuple(canonical(row['bindings']) for row in result[role]) == snapshot.bindings,
+                 'a judge packet judged bindings other than the value set snapshot (' + role + ')')
+    except (KeyError, TypeError) as error:
+        raise ValueError('incomplete family judge packet identity: ' + str(path)) from error
+    return result
 
 
 def preflight(path, development, held_out, budget_work, out, witness_mode, witness_seed, witnesses, machine_row_allowance,
-              *, case_split=None):
+              *, case_split=None, snapshots=None):
     judge.admit_machine_row_allowance(machine_row_allowance)
     need(type(budget_work) is int and budget_work > 0, 'positive caller budget-work per instance required')
-    # Validate the existing witness policy without choosing a new family default.
     mode, count = shift_witness.resolve(witness_mode, witnesses)
     shift_witness.policy(mode, witness_seed, count, **judge.cases_option(case_split))
     path = Path(path)
     raw = read_bytes(path)
     document, source = cards.admit(loads(raw.decode('utf-8')), path.parent)
-    sets = {}; snapshots = [(path, raw)]
-    for role, file in (('development', development), ('held_out', held_out)):
-        value, data = value_set(file, source)
-        sets[role] = {**value, 'path': str(Path(file).absolute()), 'sha256': sha(data)}
-        snapshots.append((Path(file), data))
-    dev = {canonical(b) for b in sets['development']['values']}
-    held = {canonical(b) for b in sets['held_out']['values']}
-    need(not dev & held, 'development and held-out parameter bindings overlap')
+    if snapshots is None:
+        files = dict(zip(VALUE_ROLES, (development, held_out)))
+        snapshots = tuple(read_value_snapshots(files, source).values())
+    dev, held = snapshots
+    need(not set(dev.bindings).intersection(held.bindings), 'development and held-out parameter bindings overlap')
     # Admission before output: unknown parameters/grammar never leave a partial
     # family claiming to have checked an ill-formed proposal.
-    for role in ('development', 'held_out'):
-        for bindings in sets[role]['values']:
+    for snapshot in snapshots:
+        for bindings in snapshot.values():
             cards.instance_files(document, bindings, base=path.parent)
             if case_split is not None:
                 shift_cases.admit(bind_case_split(case_split, bindings))
-    return document, source, sets, snapshots, new_destination(out)
+    return document, source, snapshots, raw, new_destination(out)
 
 
 def bind_case_split(case_split, bindings):
@@ -82,28 +144,76 @@ def bind_case_split(case_split, bindings):
     return {**deepcopy(case_split), 'program': cards.bind_program(case_split['program'], bindings)}
 
 
-def replay_refuted_instance(family_path, family_sha, bindings, listed_bindings, evidence_path, *,
-                            budget_work, machine_row_allowance, case_split=None):
-    """Replay the whole concrete card for this pinned family and listed binding."""
-    if canonical(bindings) not in listed_bindings:
-        return None
-    family_path, evidence_path = Path(family_path), Path(evidence_path)
-    concrete_path = evidence_path.with_name('card.json')
-    try:
-        raw = read_bytes(family_path)
-        if sha(raw) != family_sha:
+class RefutationReplays:
+    """Invocation-local accounting for whole concrete replays within the caller's per-instance cap."""
+
+    def __init__(self, listed, budget_work, reason, machine_row_allowance):
+        self.listed = frozenset(listed)
+        self.budget_work = budget_work
+        self.reason = reason
+        self.machine_row_allowance = machine_row_allowance
+        self.attempts = 0
+        self.instances = 0
+        self.work = 0
+        self.unmeasured = 0
+        self.blocked = REFUTATION_REPLAY_DISAGREES
+
+    def calls(self):
+        return {'confirmation_attempts': self.attempts, 'confirmation_instances': self.instances,
+                'confirmation_work': self.work, 'unmeasured_confirmation_instances': self.unmeasured}
+
+    def allowance(self):
+        return {'budget_work_per_instance': self.budget_work, 'reason': self.reason}
+
+    def replay(self, family_path, family_sha, bindings, evidence_path, *, case_split=None):
+        self.attempts += 1
+        if canonical(bindings) not in self.listed:
             return None
-        files, _ = cards.instance_files(loads(raw.decode('utf-8')), bindings, base=family_path.parent)
-        if read_bytes(concrete_path) != files['card.json'].encode('utf-8'):
+        family_path, evidence_path = Path(family_path), Path(evidence_path)
+        concrete_path = evidence_path.with_name('card.json')
+        try:
+            raw = read_bytes(family_path)
+            if sha(raw) != family_sha:
+                return None
+            files, _ = cards.instance_files(loads(raw.decode('utf-8')), bindings, base=family_path.parent)
+            concrete = files['card.json'].encode('utf-8')
+            if read_bytes(concrete_path) != concrete:
+                return None
+            receipt = read_bytes(evidence_path)
+            expected = loads(receipt.decode('utf-8'))
+            coverage = expected['evidence']['coverage']
+            recorded = coverage['budget_work']
+            cap = min(self.budget_work, recorded)
+            if coverage['work'] > cap:
+                self.blocked = REFUTATION_REPLAY_BUDGET
+                return None
+            split = None if case_split is None else bind_case_split(case_split, bindings)
+            options = {'budget_work': cap, 'machine_row_allowance': self.machine_row_allowance}
+            self.instances += 1
+            try:
+                if cap == recorded:
+                    replay = judge.replay_path(concrete_path, evidence_path, witness_mode=None, **options,
+                                               **judge.cases_option(split))
+                else:
+                    # Reissue the identical check under the tighter cap. The allowance is an envelope field.
+                    # The decision, actual work, witnesses and everything else in the receipt must still agree.
+                    policy = judge._replay_options(expected, None, None, None, split)
+                    judge._replay_machine_allowance(expected, self.machine_row_allowance)
+                    replay = judge.check_path(concrete_path, **options, **policy)
+            except (ValueError, OSError, KeyError, TypeError):
+                self.unmeasured += 1
+                return None
+            evidence = replay['evidence_card']
+            measured = evidence['evidence']['coverage']['work']
+            self.work += measured
+            coverage['budget_work'] = cap
+            if (measured <= cap and replay['status'] == 'Refuted' and canonical(evidence) == canonical(expected)
+                    and read_bytes(evidence_path) == receipt and read_bytes(concrete_path) == concrete
+                    and read_bytes(family_path) == raw):
+                return evidence
+        except (ValueError, OSError, KeyError, TypeError):
             return None
-        options = {} if case_split is None else {'case_split': bind_case_split(case_split, bindings)}
-        replay = judge.replay_path(concrete_path, evidence_path, budget_work=budget_work, witness_mode=None,
-                                   machine_row_allowance=machine_row_allowance, **options)
-    except (ValueError, OSError, KeyError, TypeError):
         return None
-    if replay['status'] == 'Refuted':
-        return replay['evidence_card']
-    return None
 
 
 def checked_scope(parameters, records):
@@ -161,10 +271,12 @@ def run_instance(document, bindings, *, base, out, budget_work, witness_mode, wi
 
 
 def check_path(path, *, development, held_out, budget_work, machine_row_allowance, out,
-               witness_mode=None, witness_seed=None, witnesses=None, case_split=None):
-    document, source, sets, snapshots, out = preflight(path, development, held_out, budget_work, out,
-                                                     witness_mode, witness_seed, witnesses, machine_row_allowance,
-                                                     case_split=case_split)
+               witness_mode=None, witness_seed=None, witnesses=None, case_split=None, _values=None):
+    document, source, snapshots, raw, out = preflight(path, development, held_out, budget_work, out,
+                                                      witness_mode, witness_seed, witnesses, machine_row_allowance,
+                                                      case_split=case_split, snapshots=_values)
+    files = dict(zip(VALUE_ROLES, (development, held_out)))
+    sets = {role: snapshot.packet(files[role]) for role, snapshot in zip(VALUE_ROLES, snapshots)}
     out.mkdir(parents=True)
     phases = {'development': [], 'held_out': []}
     for role, directory in (('development', 'development'), ('held_out', 'held-out')):
@@ -181,7 +293,7 @@ def check_path(path, *, development, held_out, budget_work, machine_row_allowanc
     unknown = [r['bindings'] for r in records if r['verdict'] == 'Unknown']
     status = 'Refuted' if refuted else 'Unknown' if unknown else 'Found'
     result = {'schema': RESULT, 'status': status, 'authority': 'none',
-              'family': {'path': str(Path(path).absolute()), 'sha256': sha(snapshots[0][1])},
+              'family': {'path': str(Path(path).absolute()), 'sha256': sha(raw)},
               'parameters': [key for key, _ in source.parameters], 'value_sets': sets,
               'budget_work_per_instance': budget_work, 'machine_row_allowance': machine_row_allowance,
               'witness_options': {'mode': witness_mode, 'seed': witness_seed, 'witnesses': witnesses,
@@ -191,7 +303,9 @@ def check_path(path, *, development, held_out, budget_work, machine_row_allowanc
                               for record in refuted for witness in record['witnesses']],
               'scope': checked_scope(source.parameters, records) if status == 'Found' else
                        'declared bindings only; no positive family claim; no claim for other values'}
-    need(all(read_bytes(file) == raw for file, raw in snapshots), 'family or frozen value set changed during checking')
+    need(read_bytes(path) == raw, 'family changed during checking')
+    if _values is None:
+        check_value_sources(files, dict(zip(VALUE_ROLES, snapshots)))
     (out/'result.json').write_text(cards.exchange_text(result), encoding='utf-8')
     return result
 
@@ -204,6 +318,7 @@ def candidates(path, *, development, held_out, budget_work, machine_row_allowanc
     entries = manifest['candidates']
     need(type(entries) is list and bool(entries), 'nonempty family candidate list required')
     seen = set(); prepared = []; source_key = None
+    snapshots = None
     out = new_destination(out)
     for index, entry in enumerate(entries):
         keys(entry, {'id', 'path', 'sha256'}, where='family candidate')
@@ -213,9 +328,11 @@ def candidates(path, *, development, held_out, budget_work, machine_row_allowanc
         need(type(entry['path']) is str, 'candidate path required')
         candidate_path = path.parent/entry['path']; candidate_raw = read_bytes(candidate_path)
         need(sha(candidate_raw) == entry['sha256'], 'candidate source digest mismatch: ' + entry['id'])
-        document, source, _, _, _ = preflight(candidate_path, development, held_out, budget_work, out/str(index),
-                                             witness_mode, witness_seed, witnesses, machine_row_allowance,
-                                             case_split=case_split)
+        document, _, snapshots, admitted_raw, _ = preflight(
+            candidate_path, development, held_out, budget_work, out / str(index),
+            witness_mode, witness_seed, witnesses, machine_row_allowance,
+            case_split=case_split, snapshots=snapshots)
+        need(admitted_raw == candidate_raw, 'candidate changed during admission: ' + entry['id'])
         # Compare only outputs for the same source statement and interpretation.
         reference = {k: v for k, v in document['source'].items() if k != 'path'}
         key = canonical(reference)
@@ -226,9 +343,10 @@ def candidates(path, *, development, held_out, budget_work, machine_row_allowanc
     replies = []
     for index, (entry, candidate_path, candidate_raw, document) in enumerate(prepared):
         need(read_bytes(candidate_path) == candidate_raw, 'candidate changed before checking: ' + entry['id'])
-        result = check_path(candidate_path, development=development, held_out=held_out, budget_work=budget_work,
-                            out=out/str(index), witness_mode=witness_mode, witness_seed=witness_seed, witnesses=witnesses,
-                                  machine_row_allowance=machine_row_allowance, case_split=case_split)
+        result = checked_family(check_path, candidate_path, entry['sha256'], development=development,
+                                held_out=held_out, snapshots=snapshots, budget_work=budget_work, out=out / str(index),
+                                witness_mode=witness_mode, witness_seed=witness_seed, witnesses=witnesses,
+                                machine_row_allowance=machine_row_allowance, case_split=case_split)
         replies.append({'id': entry['id'], 'sha256': entry['sha256'], 'artifacts': str(index), 'result': result,
                         'target_grows_with_parameters': document['target']['kind'] == cards.TEMPLATE_KIND,
                         'expression_nodes': {'encoder': cards.expression_nodes(document['encoder']),
@@ -236,37 +354,42 @@ def candidates(path, *, development, held_out, budget_work, machine_row_allowanc
                                              if 'decoder' in document else None}})
     found = next((r for r in replies if r['result']['status'] == 'Found'), None)
     blocked, refutation = [], None
+    listed = (binding for snapshot in snapshots for binding in snapshot.bindings)
+    replay = RefutationReplays(listed, budget_work, 'The caller’s per-instance --budget-work also caps confirmations.',
+                               machine_row_allowance)
+    confirmed = []
     if not found and all(r['result']['status'] == 'Refuted' for r in replies):
-        confirmations = []
         for reply, (_, candidate_path, candidate_raw, _) in zip(replies, prepared):
             result = reply['result']
-            listed = {canonical(b) for values in result['value_sets'].values() for b in values['values']}
             for record in result['development'] + result['held_out']:
                 if record['verdict'] != 'Refuted' or not record['witnesses']:
                     continue
                 bindings, witness = record['bindings'], record['witnesses'][0]
                 receipt = out / reply['artifacts'] / record['artifacts'] / 'evidence.json'
-                evidence = replay_refuted_instance(
-                    candidate_path, sha(candidate_raw), bindings, listed, receipt, budget_work=budget_work,
-                    machine_row_allowance=machine_row_allowance, case_split=case_split)
+                evidence = replay.replay(candidate_path, sha(candidate_raw), bindings, receipt, case_split=case_split)
                 if evidence is not None and witness in evidence['evidence']['witnesses']:
                     confirmation = {'candidate': reply['id'], 'bindings': bindings,
                                     'obligation': witness['obligation'], 'witness': witness, 'evidence': str(receipt)}
                     reply['refutation'] = confirmation
-                    confirmations.append(confirmation)
+                    confirmed.append(confirmation)
                     break
             else:
-                blocked.append(REFUTATION_REPLAY_DISAGREES)
+                blocked.append(replay.blocked)
                 break
-        if not blocked:
-            refutation = confirmations[0]
+        if len(confirmed) == len(replies):
+            refutation = confirmed[0]
     status = 'Found' if found else 'Refuted' if refutation is not None else 'Unknown'
     result = {'schema': 'zal/shift-family-candidates-result/1', 'status': status, 'authority': 'none',
               'manifest': {'path': str(path.absolute()), 'sha256': sha(raw)}, 'candidates': replies,
               'selected_candidate': found['id'] if found else None, 'blocked': blocked, 'refutation': refutation,
+              'value_sets': {role: snapshot.packet(file) for role, file, snapshot in
+                             zip(VALUE_ROLES, (development, held_out), snapshots)},
+              'judge_calls': {'replay_instances': 0, **replay.calls(), 'confirmed_witnesses': len(confirmed)},
+              'budget': {'confirmation': replay.allowance()},
               'scope': found['result']['scope'] if found else 'listed candidates and bindings only; no positive claim'}
     need(read_bytes(path) == raw, 'candidate manifest changed during checking')
     need(all(read_bytes(p) == data for _, p, data, _ in prepared), 'candidate changed during checking')
+    check_value_sources(dict(zip(VALUE_ROLES, (development, held_out))), dict(zip(VALUE_ROLES, snapshots)))
     (out/'result.json').write_text(cards.exchange_text(result), encoding='utf-8')
     return result
 

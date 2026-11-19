@@ -262,11 +262,13 @@ def admit_menus(decoder, parameters):
     plain = fill(skeleton, {i: ['const', 0] for i in ids})
     refuse(S.operations(plain) <= S.LOOP_FREE - {S.CASE_CONSTANT}, 'the decoder skeleton must be loop-free')
     refuse(S.free_variables(plain) <= allowed, 'the decoder skeleton reads a name outside ' + str(sorted(allowed)))
-    refuse(parameters_of(plain) <= set(parameters), 'the decoder skeleton reads an undeclared parameter')
+    refuse(parameters_of(plain) <= parameters.keys(), 'the decoder skeleton reads an undeclared parameter')
+    S.compile_term(plain, parameters, allowed)
     for i in ids:
         entries = menus[i]
         refuse(type(entries) is list and bool(entries), 'menu ' + i + ' needs entries')
-        bound = set.intersection(*[set(b) for j, b in found if j == i])
+        scopes = {scope for hole, scope in found if hole == i}
+        bound = set.intersection(*map(set, scopes))
         texts = set()
         for entry in entries:
             keys(entry, {'text', 'expression'}, where='menu entry')
@@ -279,8 +281,10 @@ def admit_menus(decoder, parameters):
             missing = sorted(S.free_variables(entry['expression']) - allowed - bound)
             refuse(not missing, 'menu entry ' + entry['text'] + ' reads a name not bound at its holes: ' +
                    ', '.join(missing))
-            refuse(parameters_of(entry['expression']) <= set(parameters),
+            refuse(parameters_of(entry['expression']) <= parameters.keys(),
                    'menu entry ' + entry['text'] + ' reads an undeclared parameter')
+            for scope in scopes:
+                S.compile_term(entry['expression'], parameters, allowed | scope)
     return ids
 
 
@@ -295,7 +299,7 @@ def hole_paths(term, path=()):
     return out
 
 
-def admit_packing(decoder, ids, decoders, axes, labels, images, card_allowance):
+def admit_packing(decoder, ids, decoders, axes, labels, images, card_allowance, bindings):
     """The packed route (DESIGN.md, "How 96 probes cover #73"): one probe per branch-local menu index.
 
     Pack only when the smallest subterm holding every shared hole is a dispatch: a tree of lazy conditionals whose
@@ -375,7 +379,7 @@ def admit_packing(decoder, ids, decoders, axes, labels, images, card_allowance):
              'semantic_bound': {'steps': cards.expression_nodes({'expression': expression}),
                                 'reason': 'Derived from the encoder axes and the decoder dispatch. Loop-free: every '
                                           'term is visited at most once, so the node count bounds the steps.'}}
-    shift_cases.admit(split)
+    shift_cases.admit(shift_family.bind_case_split(split, bindings))
     return {'split': split, 'probes': probes, 'branches': count, 'branch_ids': branch_ids,
             'cases': {c: (labels[c // count], c % count) for c in cases},
             'case_of': {(labels[c // count], c % count): c for c in cases},
@@ -429,24 +433,26 @@ def admit(path):
     refuse('nonvacuity' in required, 'joint search needs nonvacuity required: every passing input then has a target '
                                      'answer, so no assembly of passing cells is vacuous')
     document, source = cards.admit(base, base_path.parent)
-    parameters = [p for p, _ in source.parameters]
+    parameter_bounds = dict(source.parameters)
+    parameters = list(parameter_bounds)
+    program.compile_program(cards.bind_program(document['encoder'], parameter_bounds), {'x'})
+    program.bound(document['semantic_bound'])
     refuse(request['replay_selection'] in SELECTIONS, 'replay_selection must be one of ' + ', '.join(SELECTIONS))
     files, snapshots = S.snapshot_values(path, request['values'], source)
-    development = [loads(b) for b in snapshots['development']['bindings']]
-    held = [loads(b) for b in snapshots['held_out']['bindings']]
+    development, held = (snapshots[role].values() for role in shift_family.VALUE_ROLES)
     judged = development + held
-    replay_only = [loads(b) for b in snapshots['replay_held_out']['bindings']
-                   if b not in snapshots['held_out']['bindings'] and b not in snapshots['development']['bindings']]
+    judged_bindings = snapshots['development'].bindings + snapshots['held_out'].bindings
+    replay_only = [loads(b) for b in snapshots['replay_held_out'].bindings if b not in judged_bindings]
     cost = request['cost_binding']
     cards.bound_bindings(source, cost)
-    refuse(canonical(cost) in snapshots['development']['bindings'] + snapshots['held_out']['bindings'],
+    refuse(canonical(cost) in judged_bindings,
            'the cost binding must be one of the judged bindings J (development plus held-out)')
     models = [cards.bound_bindings(source, b) for b in judged]
     refuse(S.operations(document['encoder']['expression']) <= S.LOOP_FREE - {S.CASE_CONSTANT},
            'the base encoder must be loop-free')
     axes = admit_axes(request['encoder_axes'], document['encoder'], models)
     split, cells_of = case_split(axes)
-    ids = admit_menus(request['decoder'], parameters)
+    ids = admit_menus(request['decoder'], parameter_bounds)
     card_allowance = S.named_value(request['card_allowance'], 'card allowance')
     fold_allowance = S.named_value(request['fold_allowance'], 'fold allowance')
     images = list(itertools.product(*(a['image'] for a in axes)))
@@ -457,7 +463,7 @@ def admit(path):
     if mode == PACKINGS[0]:
         check_probe_allowance(len(decoders) * len(images), card_allowance)
     else:
-        packing = admit_packing(request['decoder'], ids, decoders, axes, split['cases'], images, card_allowance)
+        packing = admit_packing(request['decoder'], ids, decoders, axes, split['cases'], images, card_allowance, cost)
     slices = len(decoders) * (1 if len(axes) == 1 else len(axes[0]['image']) ** len(axes[0]['keys']))
     refuse(slices <= fold_allowance, 'conditioned slices (' + str(slices) + ') exceed the fold allowance')
     encoder_nodes = (cards.expression_nodes(document['encoder']) +
@@ -590,11 +596,12 @@ def search_path(path, *, out, _judge=None):
     applicable = set(admitted['required']) | set(SITES)
     out.mkdir(parents=True)
     snapshots = admitted['snapshots']
-    (out / 'values').mkdir()
-    files = {}
-    for role, snapshot in snapshots.items():
-        files[role] = out / 'values' / (role + '.json')
-        files[role].write_bytes(snapshot['raw'])
+    files = shift_family.stage_values(out, snapshots)
+    dev_snapshot, held_snapshot, replay_snapshot = (snapshots[role] for role in
+                                                     ('development', 'held_out', 'replay_held_out'))
+    confirmation = shift_family.RefutationReplays(
+        dev_snapshot.bindings + held_snapshot.bindings, admitted['replay_budget_work'], request['replay_budget_work']['reason'],
+        admitted['machine_row_allowance'])
     (out / 'case-split.json').write_text(cards.exchange_text(probe_split), encoding='utf-8')
     with (out / 'decoders.jsonl').open('w', encoding='utf-8') as stream:
         for g in decoders:
@@ -612,89 +619,85 @@ def search_path(path, *, out, _judge=None):
     problems, negatives = [], []
     judge_seconds = 0.0
     calls = 0
-    cells_stream = (out / 'cells.jsonl').open('w', encoding='utf-8')
-    for g in probe_decoders:
-        for chosen in images:
-            tables = [[q] * len(axis['keys']) for axis, q in zip(axes, chosen)]
-            label = 'probe-' + g['id'] + '-' + '-'.join(map(str, chosen))
-            card_path, card_sha = write_card(admitted, g, tables, out / 'probes', label)
-            t0 = time.monotonic()
-            result = S.check_packet(family_check(card_path, development=files['development'],
-                                                 held_out=files['held_out'], budget_work=admitted['budget_work'],
-                                                 machine_row_allowance=admitted['machine_row_allowance'],
-                                                 out=out / 'runs' / label, witness_mode='cases',
-                                                 case_split=probe_split),
-                                    ('development', 'held_out'), snapshots)
-            judge_seconds += time.monotonic() - t0
-            calls += 1
-            if result['family']['sha256'] != card_sha:
-                problems.append('a probe packet judged another card: ' + label)
-            if result['witness_options'].get('case_split') != probe_split:
-                problems.append('a probe packet used another case split: ' + label)
-            for instance in result['development'] + result['held_out']:
-                theta = binding_key(parameters, instance['bindings'])
-                cells, shared_work, found, complete, is_clean = extract(instance, probe_labels, applicable)
-                problems.extend(found)
-                clean[theta] = clean[theta] or is_clean
-                if complete and shared_work is not None:
-                    shared[theta].add(shared_work)
-                if instance['work'] is not None:
-                    probe_work[theta].append(instance['work'])
-                for case in probe_labels:
-                    cell = cells.get(case)
-                    whole, branch = probe_case[case]
-                    if cell is not None and cell['failures']:
-                        status = 'fail'
-                        if set(cell['failures']) <= set(S.DECODER_INDEPENDENT):
-                            # Refuted by an obligation the decoder cannot change (encoder, C2, nonvacuity): this
-                            # eliminates only this local assignment (decoder, image); another image of the same key
-                            # can still pass, so no case is dead across image choices (DESIGN.md).
-                            independent.add((theta, whole))
-                    elif complete and cell is not None and cell['failing_inputs'] == 0:
-                        status = 'pass'
-                    else:
-                        status = 'unresolved'
-                    record[(theta, g['id'], case, chosen)] = (
-                        status, cell['work'] if complete and cell is not None else None,
-                        cell['inputs'] if complete and cell is not None else None,
-                        None if cell is None else (cell['failing_inputs'],
-                                                   {o: f['count'] for o, f in cell['failures'].items()}))
-                    if cell is not None and cell['failures']:
-                        first = sorted(cell['failures'])[0]
-                        negatives.append({
-                            'schema': NEGATIVE, 'kind': 'counterexample',
-                            'decided_by': 'shift_check witness-mode cases',
-                            'scope': {'cell': dict(zip([a['from'] for a in axes], cells_of[whole])),
-                                      **({'branch': branch} if branch is not None else {}),
-                                      'case': case, 'bindings': instance['bindings'],
-                                      'request_sha256': sha(admitted['raw']),
-                                      'base_sha256': request['base']['sha256'],
-                                      'case_split_sha256': digest(probe_split),
-                                      'decoder_sha256': digest(g['expression'])},
-                            'choice': {'decoder': g['id'], 'decoder_choices': (
-                                g['choices'] if branch is None else
-                                {i: g['choices'][i] for i in packing['branch_ids'][branch]}),
-                                'images': list(chosen)},
-                            'obligation': first, 'failing_inputs': cell['failing_inputs'],
-                            'failures': cell['failures'],
-                            'card': {'path': str(card_path), 'sha256': card_sha},
-                            'evidence': str(out / 'runs' / label / instance['artifacts'] / 'evidence.json'),
-                            'complete_counts': complete,
-                            'statement': 'the encoder entry ' + ', '.join(
-                                a['from'] + '[' + str(k) + '] = ' + str(q)
-                                for a, k, q in zip(axes, cells_of[whole], chosen)) + ' with decoder ' + (
-                                g['id'] if branch is None else 'branch ' + str(branch) + ' choices ' +
-                                canonical({i: g['choices'][i] for i in packing['branch_ids'][branch]})) +
-                                ' fails on the inputs of this cell at ' + canonical(instance['bindings'])})
-                cells_stream.write(canonical({
-                    'probe': label, 'decoder': g['id'], 'images': list(chosen), 'bindings': instance['bindings'],
-                    'verdict': instance['verdict'], 'work': instance['work'], 'complete': complete,
-                    'shared_work': shared_work,
-                    'cells': {canonical(c): {'inputs': v['inputs'], 'failing_inputs': v['failing_inputs'],
-                                             'work': v['work'], 'failures': {o: f['count'] for o, f in
-                                                                             v['failures'].items()}}
-                              for c, v in cells.items()}}) + '\n')
-    cells_stream.close()
+    with (out / 'cells.jsonl').open('w', encoding='utf-8') as cells_stream:
+        for g in probe_decoders:
+            for chosen in images:
+                tables = [[q] * len(axis['keys']) for axis, q in zip(axes, chosen)]
+                label = 'probe-' + g['id'] + '-' + '-'.join(map(str, chosen))
+                card_path, card_sha = write_card(admitted, g, tables, out / 'probes', label)
+                t0 = time.monotonic()
+                result = shift_family.checked_family(
+                    family_check, card_path, card_sha, development=files['development'], held_out=files['held_out'],
+                    snapshots=(dev_snapshot, held_snapshot), budget_work=admitted['budget_work'],
+                    machine_row_allowance=admitted['machine_row_allowance'], out=out / 'runs' / label,
+                    witness_mode='cases', case_split=probe_split)
+                judge_seconds += time.monotonic() - t0
+                calls += 1
+                if result['witness_options'].get('case_split') != probe_split:
+                    problems.append('a probe packet used another case split: ' + label)
+                for instance in result['development'] + result['held_out']:
+                    theta = binding_key(parameters, instance['bindings'])
+                    cells, shared_work, found, complete, is_clean = extract(instance, probe_labels, applicable)
+                    problems.extend(found)
+                    clean[theta] = clean[theta] or is_clean
+                    if complete and shared_work is not None:
+                        shared[theta].add(shared_work)
+                    if instance['work'] is not None:
+                        probe_work[theta].append(instance['work'])
+                    for case in probe_labels:
+                        cell = cells.get(case)
+                        whole, branch = probe_case[case]
+                        if cell is not None and cell['failures']:
+                            status = 'fail'
+                            if set(cell['failures']) <= set(S.DECODER_INDEPENDENT):
+                                # Refuted by an obligation the decoder cannot change (encoder, C2, nonvacuity): this
+                                # eliminates only this local assignment (decoder, image); another image of the same key
+                                # can still pass, so no case is dead across image choices (DESIGN.md).
+                                independent.add((theta, whole))
+                        elif complete and cell is not None and cell['failing_inputs'] == 0:
+                            status = 'pass'
+                        else:
+                            status = 'unresolved'
+                        record[(theta, g['id'], case, chosen)] = (
+                            status, cell['work'] if complete and cell is not None else None,
+                            cell['inputs'] if complete and cell is not None else None,
+                            None if cell is None else (cell['failing_inputs'],
+                                                       {o: f['count'] for o, f in cell['failures'].items()}))
+                        if cell is not None and cell['failures']:
+                            first = sorted(cell['failures'])[0]
+                            negatives.append({
+                                'schema': NEGATIVE, 'kind': 'counterexample',
+                                'decided_by': 'shift_check witness-mode cases',
+                                'scope': {'cell': dict(zip([a['from'] for a in axes], cells_of[whole])),
+                                          **({'branch': branch} if branch is not None else {}),
+                                          'case': case, 'bindings': instance['bindings'],
+                                          'request_sha256': sha(admitted['raw']),
+                                          'base_sha256': request['base']['sha256'],
+                                          'case_split_sha256': digest(probe_split),
+                                          'decoder_sha256': digest(g['expression'])},
+                                'choice': {'decoder': g['id'], 'decoder_choices': (
+                                    g['choices'] if branch is None else
+                                    {i: g['choices'][i] for i in packing['branch_ids'][branch]}),
+                                    'images': list(chosen)},
+                                'obligation': first, 'failing_inputs': cell['failing_inputs'],
+                                'failures': cell['failures'],
+                                'card': {'path': str(card_path), 'sha256': card_sha},
+                                'evidence': str(out / 'runs' / label / instance['artifacts'] / 'evidence.json'),
+                                'complete_counts': complete,
+                                'statement': 'the encoder entry ' + ', '.join(
+                                    a['from'] + '[' + str(k) + '] = ' + str(q)
+                                    for a, k, q in zip(axes, cells_of[whole], chosen)) + ' with decoder ' + (
+                                    g['id'] if branch is None else 'branch ' + str(branch) + ' choices ' +
+                                    canonical({i: g['choices'][i] for i in packing['branch_ids'][branch]})) +
+                                    ' fails on the inputs of this cell at ' + canonical(instance['bindings'])})
+                    cells_stream.write(canonical({
+                        'probe': label, 'decoder': g['id'], 'images': list(chosen), 'bindings': instance['bindings'],
+                        'verdict': instance['verdict'], 'work': instance['work'], 'complete': complete,
+                        'shared_work': shared_work,
+                        'cells': {canonical(c): {'inputs': v['inputs'], 'failing_inputs': v['failing_inputs'],
+                                                 'work': v['work'], 'failures': {o: f['count'] for o, f in
+                                                                                 v['failures'].items()}}
+                                  for c, v in cells.items()}}) + '\n')
     with (out / 'negatives.jsonl').open('w', encoding='utf-8') as stream:
         for row in negatives:
             line = canonical(row)
@@ -935,13 +938,11 @@ def search_path(path, *, out, _judge=None):
         for number, (g, tables) in enumerate(selected):
             card_path, card_sha = write_card(admitted, g, tables, out / 'replay-cards', 'design' + str(number))
             t0 = time.monotonic()
-            result = S.check_packet(family_check(card_path, development=files['development'],
-                                                 held_out=files['replay_held_out'],
-                                                 budget_work=admitted['replay_budget_work'],
-                                                 machine_row_allowance=admitted['machine_row_allowance'],
-                                                 out=out / 'replays' / str(number), witness_mode='first-k',
-                                                 witnesses=S.REPLAY_WITNESSES),
-                                    ('development', 'replay_held_out'), snapshots)
+            result = shift_family.checked_family(
+                family_check, card_path, card_sha, development=files['development'], held_out=files['replay_held_out'],
+                snapshots=(dev_snapshot, replay_snapshot), budget_work=admitted['replay_budget_work'],
+                machine_row_allowance=admitted['machine_row_allowance'], out=out / 'replays' / str(number),
+                witness_mode='first-k', witnesses=S.REPLAY_WITNESSES)
             replay_seconds += time.monotonic() - t0
             judged = {}
             at_j, at_r = True, True
@@ -986,10 +987,8 @@ def search_path(path, *, out, _judge=None):
         if negatives:
             negative = negatives[0]
             case, bindings = negative['scope']['case'], negative['scope']['bindings']
-            evidence = shift_family.replay_refuted_instance(
-                negative['card']['path'], negative['card']['sha256'], bindings, text_of.values(), negative['evidence'],
-                budget_work=admitted['budget_work'], machine_row_allowance=admitted['machine_row_allowance'],
-                case_split=probe_split)
+            evidence = confirmation.replay(negative['card']['path'], negative['card']['sha256'], bindings,
+                                           negative['evidence'], case_split=probe_split)
             obligation = negative['obligation']
             witness = negative['failures'][obligation]['first']
             if evidence is not None and witness is not None:
@@ -999,7 +998,7 @@ def search_path(path, *, out, _judge=None):
                     refutation = {'bindings': bindings, 'case': case, 'obligation': obligation, 'witness': witness,
                                   'evidence': negative['evidence']}
         if refutation is None:
-            blocked.append(shift_family.REFUTATION_REPLAY_DISAGREES)
+            blocked.append(confirmation.blocked)
 
     if blocked:
         status, answer = 'Unknown', 'blocked: ' + ', '.join(blocked)
@@ -1029,7 +1028,7 @@ def search_path(path, *, out, _judge=None):
         'request': {'path': str(admitted['path'].absolute()), 'sha256': sha(admitted['raw'])},
         'parameters': parameters,
         'value_sets': {role: {'path': str(admitted['files'][role].absolute()), 'snapshot': str(files[role]),
-                              'sha256': snapshot['sha256'], 'bindings': [loads(b) for b in snapshot['bindings']]}
+                              'sha256': snapshot.sha256, 'bindings': snapshot.values()}
                        for role, snapshot in snapshots.items()},
         'J': admitted['judged'], 'R': admitted['replay_only'], 'cost_binding': admitted['cost'],
         'axes': [{**a, 'observed_keys': observed[i]} for i, a in enumerate(axes)],
@@ -1040,10 +1039,12 @@ def search_path(path, *, out, _judge=None):
         'encoder_nodes': admitted['encoder_nodes'],
         'probe_packing': 'whole-decoder' if packing is None else 'branches',
         'judge_calls': {'probe_cards': calls, 'probe_instances': calls * len(J), 'replay_cards': len(replays),
-                        'replay_instances': sum(len(r['bindings']) for r in replays)},
+                        'replay_instances': sum(len(r['bindings']) for r in replays), **confirmation.calls(),
+                        'confirmed_witnesses': int(refutation is not None)},
         'seconds': {'probes': round(judge_seconds, 3), 'replays': round(replay_seconds, 3),
                     'total': round(time.monotonic() - started, 3)},
-        'budget': {'judged': {'budget_work': admitted['budget_work'],
+        'budget': {'confirmation': confirmation.allowance(),
+                   'judged': {'budget_work': admitted['budget_work'],
                               'largest_probe_work': {text_of[t]: max(probe_work[t], default=None) for t in J},
                               'product_bound': {text_of[t]: bound.get(t) for t in J},
                               'shared_work': {text_of[t]: sorted(shared[t]) for t in J},
@@ -1065,8 +1066,7 @@ def search_path(path, *, out, _judge=None):
     }
     need(read_bytes(admitted['path']) == admitted['raw'], 'search request changed during the search')
     need(read_bytes(admitted['base_path']) == admitted['base_raw'], 'base card changed during the search')
-    need(all(read_bytes(admitted['files'][role]) == snapshot['raw'] for role, snapshot in snapshots.items()),
-         'a value file changed during the search (every judge call used the snapshot in values/)')
+    shift_family.check_value_sources(admitted['files'], snapshots)
     (out / 'result.json').write_text(cards.exchange_text(result), encoding='utf-8')
     return result
 
@@ -1111,7 +1111,9 @@ def plan_path(path):
                                  'reason': 'one replay per selected design, known only after judging'},
             'budget_work': {'declared': admitted['budget_work'],
                             'reason': 'the search measures every product bound from the judge\'s per-cell work and '
-                                      'blocks a budget that could bind'}},
+                                      'blocks a budget that could bind'},
+            'replay_budget_work': {'declared': admitted['replay_budget_work'],
+                                   'reason': admitted['request']['replay_budget_work']['reason']}},
     }
 
 

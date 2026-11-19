@@ -319,7 +319,12 @@ def check_obligations(card):
 
 # --- the piece grammar -------------------------------------------------------------------------------------------
 
-def admit_grammar(grammar, allowance, constants=frozenset()):
+def compile_term(term, parameters, variables):
+    return program.compile_program(
+        cards.bind_program({'schema': program.PROFILE, 'expression': term}, parameters), variables)
+
+
+def admit_grammar(grammar, allowance, parameters, contexts):
     keys(grammar, {'leaves', 'guards', 'rules', 'size_bound'}, where='piece grammar')
     refuse(type(grammar['leaves']) is list and bool(grammar['leaves']), 'grammar needs leaves')
     refuse(type(grammar['guards']) is list, 'grammar guards must be a list')
@@ -331,8 +336,14 @@ def admit_grammar(grammar, allowance, constants=frozenset()):
         texts.add(item['text'])
         refuse(not holes(item['expression']), 'a grammar item may not hold a hole')
         refuse(operations(item['expression']) <= LOOP_FREE, 'grammar items must be loop-free: ' + item['text'])
-        refuse(constants_of(item['expression']) <= set(constants),
-               'a grammar item reads an undeclared per-case constant: ' + item['text'])
+        term = item['expression']
+        missing = free_variables(term)
+        for allowed, constants in contexts:
+            refuse(not (missing - allowed), 'grammar item ' + item['text'] + ' reads a name not bound at its holes: ' +
+                   ', '.join(sorted(missing - allowed)))
+            refuse(constants_of(term) <= constants.keys(),
+                   'a grammar item reads an undeclared per-case constant: ' + item['text'])
+            compile_term(substitute(term, constants), parameters, allowed)
     refuse(type(grammar['rules']) is list and set(grammar['rules']) <= FORM_RULES
            and len(set(grammar['rules'])) == len(grammar['rules']), 'unknown or duplicate form rule')
     bound = grammar['size_bound']
@@ -463,6 +474,9 @@ def admit(path):
     refuse(type(base) is dict and 'decoder' not in base, 'the base family card must declare no decoder')
     required = check_obligations(base)                 # before any admission that could accept other obligations
     document, source = cards.admit(base, base_path.parent)
+    parameters = dict(source.parameters)
+    program.compile_program(cards.bind_program(document['encoder'], parameters), {'x'})
+    program.bound(document['semantic_bound'])
     refuse(len(source.parameters) == 1, 'search needs a family with exactly one parameter (the cost binding is its '
                                         'largest judged value)')
     decoder = request['decoder']
@@ -488,32 +502,24 @@ def admit(path):
     split, field_of = check_skeleton(decoder['skeleton'], cases, slots)
     constants = (admit_case_constants(request['case_constants'], cases) if 'case_constants' in request else
                  {k: {} for k in cases})
-    names = set(next(iter(constants.values())))
+    bound = scopes(decoder['skeleton'])
+    plain = fill(decoder['skeleton'], {hole: ['const', None] for hole in bound})
+    free_variables(plain)  # Retain the named malformed-variable diagnostic of the search surface.
+    compile_term(plain, parameters, {'x', 'z'})
+    shift_cases.admit(shift_family.bind_case_split(split, parameters))
     card_allowance = named_value(request['card_allowance'], 'card allowance')
     grammar = request['grammar']
-    if slots == (None,):
-        pieces = {None: admit_grammar(grammar, card_allowance, names)}
-    else:
+    slot_grammars = {slot: grammar for slot in slots}
+    if slots != (None,):
         refuse(type(grammar) is dict, 'piece grammar must be an object')
         if 'slots' in grammar:
             keys(grammar, {'slots'}, where='slot grammars')
             refuse(type(grammar['slots']) is dict and set(grammar['slots']) == set(slots),
                    'slot grammars need one grammar for every declared slot and no other')
-            pieces = {s: admit_grammar(grammar['slots'][s], card_allowance, names) for s in slots}
-        else:
-            shared = admit_grammar(grammar, card_allowance, names)
-            pieces = {s: deepcopy(shared) for s in slots}
-    # A piece reads only x, z and the names bound at every hole of its slot (SHIFT_SEARCH.md: pieces may read the
-    # skeleton's let-names); any other name would fault in the judge on every input of the case.
-    bound = scopes(decoder['skeleton'])
-    items = ({None: grammar} if slots == (None,) else
-             grammar['slots'] if 'slots' in grammar else {s: grammar for s in slots})
-    for slot in slots:
-        allowed = {'x', 'z'} | set.intersection(*[bound[(k, slot)] for k in cases])
-        for item in items[slot]['leaves'] + items[slot]['guards']:
-            missing = sorted(free_variables(item['expression']) - allowed)
-            refuse(not missing, 'grammar item ' + item['text'] + ' reads a name not bound at its holes: ' +
-                   ', '.join(missing))
+            slot_grammars = grammar['slots']
+    pieces = {slot: admit_grammar(slot_grammars[slot], card_allowance, parameters,
+                                  [({'x', 'z'} | bound[k, slot], constants[k]) for k in cases])
+              for slot in slots}
     files, snapshots = snapshot_values(path, request['values'], source)
     skeleton_nodes = nodes(decoder['skeleton'])
     largest = skeleton_nodes + len(cases) * sum(max(p['size'] for p in pieces[s]) for s in slots)
@@ -541,27 +547,14 @@ def snapshot_values(path, values, source):
     change what is judged). Replays must cover every judged held-out value."""
     keys(values, {'development', 'held_out', 'replay_held_out'}, where='search values')
     files = {role: Path(path).parent / values[role] for role in values}
-    snapshots = {}
-    for role, file in files.items():
-        data = read_bytes(file)
-        value, _ = shift_family.value_set(file, source)
-        refuse(read_bytes(file) == data, 'value file changed during admission: ' + str(file))
-        snapshots[role] = {'raw': data, 'sha256': sha(data), 'bindings': [canonical(b) for b in value['values']]}
-    # Replays must cover every judged value: a Found and its work agreement are claimed at each judged value.
-    missing = [b for b in snapshots['held_out']['bindings'] if b not in snapshots['replay_held_out']['bindings']]
+    snapshots = shift_family.read_value_snapshots(files, source)
+    development, held, replay_held = (snapshots[role].bindings for role in ('development', 'held_out', 'replay_held_out'))
+    refuse(not set(development).intersection(held + replay_held), 'development and held-out parameter bindings overlap')
+    # A Found and its work agreement are claimed at each judged value.
+    missing = [b for b in held if b not in replay_held]
     refuse(not missing, 'replay values must cover every judged value: held-out binding(s) ' + ', '.join(missing) +
            ' not in replay_held_out')
     return files, snapshots
-
-
-def check_packet(result, roles, snapshots):
-    """Every packet must be judged on the snapshot value sets, at their bindings in order."""
-    for role, packet_role in zip(roles, ('development', 'held_out')):
-        need(result['value_sets'][packet_role]['sha256'] == snapshots[role]['sha256'],
-             'search: a judge packet used a value set other than the snapshot (' + role + ')')
-        need([canonical(i['bindings']) for i in result[packet_role]] == snapshots[role]['bindings'],
-             'search: a judge packet judged bindings other than the value set snapshot (' + role + ')')
-    return result
 
 
 def joint(path):
@@ -767,9 +760,7 @@ def plan_path(path):
     admitted = admit(path)
     request, pieces, slots = admitted['request'], admitted['pieces'], admitted['slots']
     count = {slot_label(s) if s is not None else '': len(pieces[s]) for s in slots}
-    values = {}
-    for role in ('development', 'held_out', 'replay_held_out'):
-        values[role] = shift_family.value_set(admitted['files'][role], admitted['source'])[0]['values']
+    values = {role: snapshot.values() for role, snapshot in admitted['snapshots'].items()}
     document = admitted['document']
     rows = endpoint_rows(admitted, (b for bindings_list in values.values() for b in bindings_list))
     encoder_nodes = cards.expression_nodes(document['encoder'])
@@ -830,7 +821,6 @@ def search_path(path, *, out, _judge=None):
     request, split, pieces, slots = admitted['request'], admitted['split'], admitted['pieces'], admitted['slots']
     cases = split['cases']
     order = factors(admitted)
-    files = admitted['files']
     budget = admitted['budget_work']
     allowance = admitted['machine_row_allowance']
     family_check = _judge or shift_family.check_path
@@ -838,14 +828,12 @@ def search_path(path, *, out, _judge=None):
     field_of = admitted['field_of']
     out.mkdir(parents=True)
     snapshots = admitted['snapshots']
-    (out / 'values').mkdir()
-    files = {}
-    for role, snapshot in snapshots.items():
-        files[role] = out / 'values' / (role + '.json')
-        files[role].write_bytes(snapshot['raw'])
-
-    def checked(result, roles):
-        return check_packet(result, roles, snapshots)
+    files = shift_family.stage_values(out, snapshots)
+    dev_snapshot, held_snapshot, replay_snapshot = (snapshots[role] for role in
+                                                     ('development', 'held_out', 'replay_held_out'))
+    confirmation = shift_family.RefutationReplays(
+        dev_snapshot.bindings + held_snapshot.bindings, admitted['replay_budget_work'], request['replay_budget_work']['reason'],
+        allowance)
     (out / 'pieces.json').write_text(cards.exchange_text({
         'schema': PIECES, 'slots': [{'slot': s, 'pieces': pieces[s]} for s in slots],
         'case_constants': admitted['constants']}), encoding='utf-8')
@@ -867,10 +855,10 @@ def search_path(path, *, out, _judge=None):
         label = None if not attributed else 'card' + str(index).zfill(len(str(total_cards - 1)))
         target, card_sha = card(admitted, chosen, out / 'cards', label)
         t0 = time.monotonic()
-        result = checked(family_check(target, development=files['development'], held_out=files['held_out'],
-                                      budget_work=budget, machine_row_allowance=allowance,
-                                      out=out / 'runs' / str(index), witness_mode='cases', case_split=split),
-                         ('development', 'held_out'))
+        result = shift_family.checked_family(
+            family_check, target, card_sha, development=files['development'], held_out=files['held_out'],
+            snapshots=(dev_snapshot, held_snapshot), budget_work=budget, machine_row_allowance=allowance,
+            out=out / 'runs' / str(index), witness_mode='cases', case_split=split)
         judge_seconds += time.monotonic() - t0
         instances = result['development'] + result['held_out']
         records.append({'index': index, 'chosen': {f: chosen[f]['id'] for f in order}, 'card': str(target),
@@ -903,7 +891,7 @@ def search_path(path, *, out, _judge=None):
             break
     judged_seconds = judge_seconds
     judged_cards = len(records)
-    bindings = [canonical(i['bindings']) for i in records[0]['instances']]
+    bindings = list(dev_snapshot.bindings + held_snapshot.bindings)
     parameter = next(iter(loads(bindings[0])))
     development = [canonical(b) for b in loads(read_bytes(files['development']).decode('utf-8'))['values']]
     cost_binding = max(bindings, key=lambda b: loads(b)[parameter])
@@ -1039,11 +1027,10 @@ def search_path(path, *, out, _judge=None):
             target, card_sha = card(admitted, selection, out / 'replay-cards',
                                     None if not attributed else 'replay' + str(number))
             t0 = time.monotonic()
-            result = checked(family_check(target, development=files['development'],
-                                          held_out=files['replay_held_out'], budget_work=replay_budget,
-                                          machine_row_allowance=allowance, out=out / 'replays' / str(number),
-                                          witness_mode='first-k', witnesses=REPLAY_WITNESSES),
-                             ('development', 'replay_held_out'))
+            result = shift_family.checked_family(
+                family_check, target, card_sha, development=files['development'], held_out=files['replay_held_out'],
+                snapshots=(dev_snapshot, replay_snapshot), budget_work=replay_budget, machine_row_allowance=allowance,
+                out=out / 'replays' / str(number), witness_mode='first-k', witnesses=REPLAY_WITNESSES)
             replay_seconds += time.monotonic() - t0
             judged = {}
             for instance in result['development'] + result['held_out']:
@@ -1125,17 +1112,14 @@ def search_path(path, *, out, _judge=None):
                     by_piece.setdefault(r['piece']['id'], r)
             decisive = list(by_piece.values()) if by_piece.keys() == by_id[slot].keys() else []
         if not decisive or not confirm_refutation(
-                decisive, bindings=bindings, budget=budget, allowance=allowance, split=split,
-                attributed=attributed, field_of=field_of):
-            blocked.append(shift_family.REFUTATION_REPLAY_DISAGREES)
+                decisive, confirmation=confirmation, split=split, attributed=attributed, field_of=field_of):
+            blocked.append(confirmation.blocked)
         else:
             first = decisive[0]
             refutation = {'case': first['scope']['case'], 'slot': first['scope']['slot'],
                           'bindings': first['scope']['bindings'], 'obligation': first['cause']['obligation'],
                           'witness': first['cause']['witness'], 'evidence': first['evidence'],
                           'confirmed_witnesses': len(decisive)}
-            for row in decisive:
-                row['replay_confirmed'] = True
     with (out / 'refutations.jsonl').open('w', encoding='utf-8') as stream:
         for row in refutations:
             line = canonical(row)
@@ -1196,7 +1180,7 @@ def search_path(path, *, out, _judge=None):
         **({'refusal': refused} if refused else {}),
         'request': {'path': str(admitted['path'].absolute()), 'sha256': sha(admitted['raw'])},
         'value_sets': {role: {'path': str(admitted['files'][role].absolute()), 'snapshot': str(files[role]),
-                              'sha256': snapshot['sha256'], 'bindings': [loads(b) for b in snapshot['bindings']]}
+                              'sha256': snapshot.sha256, 'bindings': snapshot.values()}
                        for role, snapshot in snapshots.items()},
         'case_split': split,
         'slots': [s for s in slots if s is not None],
@@ -1213,7 +1197,8 @@ def search_path(path, *, out, _judge=None):
         'judge_calls': {'combined_cards': judged_cards, 'cards_in_full_run': total_cards,
                         'combined_instances': sum(len(r['instances']) for r in records),
                         'replay_cards': len(replays),
-                        'replay_instances': sum(len(r['bindings']) for r in replays)},
+                        'replay_instances': sum(len(r['bindings']) for r in replays), **confirmation.calls(),
+                        'confirmed_witnesses': sum(row.get('replay_confirmed', False) for row in refutations)},
         'dead_case_stop': {'enabled': admitted['dead_case_stop'], 'stopped_after_card': stopped,
                            'reason': request['dead_case_stop']['reason'] if 'dead_case_stop' in request else None},
         'seconds': {'judging': round(judged_seconds, 3), 'replays': round(replay_seconds, 3),
@@ -1221,6 +1206,7 @@ def search_path(path, *, out, _judge=None):
         'per_case': per_case,
         'cost_binding': loads(cost_binding),
         'budget': {
+            'confirmation': confirmation.allowance(),
             'judged': {'budget_work': budget, 'values': values, 'largest_product_work': need_by_binding,
                        'largest_combined_work': combined_work,
                        # null when the check did not run (blocked earlier, unmeasured work or a dead case)
@@ -1247,19 +1233,17 @@ def search_path(path, *, out, _judge=None):
     }
     need(read_bytes(admitted['path']) == admitted['raw'], 'search request changed during the search')
     need(read_bytes(admitted['base_path']) == admitted['base_raw'], 'base card changed during the search')
-    need(all(read_bytes(admitted['files'][role]) == snapshot['raw'] for role, snapshot in snapshots.items()),
-         'a value file changed during the search (every judge call used the snapshot in values/)')
+    shift_family.check_value_sources(admitted['files'], snapshots)
     (out / 'result.json').write_text(cards.exchange_text(result), encoding='utf-8')
     return result
 
 
-def confirm_refutation(rows, *, bindings, budget, allowance, split, attributed, field_of):
+def confirm_refutation(rows, *, confirmation, split, attributed, field_of):
     """Recompute the concrete receipts and re-identify the decisive case witnesses."""
     for row in rows:
         binding = row['scope']['bindings']
-        evidence = shift_family.replay_refuted_instance(
-            row['card']['path'], row['card']['sha256'], binding, bindings, row['evidence'],
-            budget_work=budget, machine_row_allowance=allowance, case_split=split)
+        evidence = confirmation.replay(row['card']['path'], row['card']['sha256'], binding,
+                                       row['evidence'], case_split=split)
         if evidence is None:
             return False
         case, slot = row['scope']['case'], row['scope']['slot']
@@ -1269,6 +1253,7 @@ def confirm_refutation(rows, *, bindings, budget, allowance, split, attributed, 
         }], attributed=attributed)
         if canonical(cause) != canonical(row['cause']):
             return False
+        row['replay_confirmed'] = True
     return True
 
 

@@ -229,7 +229,8 @@ class ValueSnapshotTests(unittest.TestCase):
 
             def schedule(card, **options):
                 if calls:                                         # every card after the first sees other values
-                    values(Path(options['held_out']), [4], 'Edited after the first card.')
+                    values(Path(options['held_out']), [3, 4], 'Edited after the first card.')
+                    options.pop('_values', None)                   # deliver a native packet for the alternate snapshot
                 calls.append(card)
                 return shift_family.check_path(card, **options)
             with self.assertRaisesRegex(ValueError, 'value set'):

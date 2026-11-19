@@ -104,8 +104,17 @@ def joint(out, label, request, archived):
                    archived['status'], destination, sorted(archived['J'] + archived['R'], key=lambda b: b['C']))
     # Search receipts and timings have new source/path identities. Compare the
     # frozen semantic results, bounded counts, choices and binding work.
-    for field in ('J', 'R', 'evaluation', 'designs', 'judge_calls'):
+    for field in ('J', 'R', 'evaluation', 'designs'):
         require(fresh[field] == archived[field], f'{label}: archived {field} differs')
+    calls = fresh['judge_calls']
+    require(all(calls[key] == count for key, count in archived['judge_calls'].items()),
+            f'{label}: archived probe and design-replay counts differ')
+    confirmed = int(fresh['status'] == 'Refuted')
+    require(calls['confirmation_attempts'] == calls['confirmation_instances'] == calls['confirmed_witnesses']
+            == confirmed and calls['unmeasured_confirmation_instances'] == 0,
+            f'{label}: confirmation counts differ')
+    allowance = fresh['budget']['confirmation']['budget_work_per_instance']
+    require(0 <= calls['confirmation_work'] <= confirmed * allowance, f'{label}: confirmation exceeded its allowance')
     replay_fields = ('design', 'status', 'bindings', 'scope', 'agrees', 'agrees_at_J')
     require(len(fresh['replays']) == len(archived['replays']), f'{label}: replay count differs')
     for index, (old, new) in enumerate(zip(archived['replays'], fresh['replays'])):
@@ -123,7 +132,10 @@ def joint(out, label, request, archived):
                 f'{label}: witness receipt does not match the reported binding')
         replayed = replay_instance(out, label + '-negative', receipt.parent, 'Refuted',
                                    probe['budget_work_per_instance'], binding)
-        cases = replayed['evidence_card']['evidence']['case_report']['cases']
+        detail = replayed['evidence_card']['evidence']
+        require(detail['coverage']['work'] == calls['confirmation_work'],
+                f'{label}: confirmation work differs after relocation')
+        cases = detail['case_report']['cases']
         cell = next(e for e in cases if e['case'] == refutation['case'])
         require(cell['failures'][refutation['obligation']]['first'] == refutation['witness'],
                 f'{label}: refutation witness differs after replay')
