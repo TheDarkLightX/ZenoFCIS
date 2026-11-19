@@ -1,6 +1,8 @@
 """Freeze specifications for the registered Boolean trial, then run as a separate command."""
 import argparse
+import ast
 from hashlib import file_digest
+from importlib.util import resolve_name
 from itertools import permutations, product
 from pathlib import Path
 import platform
@@ -9,10 +11,11 @@ import subprocess
 import sys
 from time import monotonic, process_time
 
+from language_credit import POLICY
 from language_io import atomic_bytes, decode, publish
 from language_learn import NATIVE_MAX_CELLS, NATIVE_MAX_WORK, Native
-from language_revise import (load_issue, open_session, state_at, task_feedback, commit_state, results, key,
-                             read)
+from language_revise import (commit_state, key, load_issue, open_session, project_feedback,
+                             read, results, state_at, task_feedback)
 from language_selection import (BOOLEAN_BANK_NODES, BOOLEAN_BODY_NODES, BOOLEAN_SLOTS,
     BOOLEAN_SURFACE_NODES, boolean_pairs, canonical, choose, development_bank, digest, greedy, random_order)
 from problem_language import (MAX_EXPANDED_DEPTH, MAX_EXPANDED_NODES, ORDER, PROFILE, SCHEMA, THEORY,
@@ -112,14 +115,55 @@ def generate_specs(dev):
     return families
 
 
+def python_sources():
+    """Close the local import graph, including lazy imports and package initializers."""
+    root = Path(__file__).resolve().parent
+    seen = set()
+
+    def collect(path):
+        if path in seen:
+            return
+        seen.add(path)
+        package = ".".join(path.relative_to(root).parts[:-1])
+        for node in ast.walk(ast.parse(path.read_bytes(), filename=str(path))):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    module(alias.name)
+            elif isinstance(node, ast.ImportFrom):
+                name = node.module or ""
+                if node.level:
+                    name = resolve_name("." * node.level + name, package)
+                module(name)
+                for alias in node.names:
+                    module(f"{name}.{alias.name}")
+
+    def module(name):
+        path = root
+        for part in name.split("."):
+            path = path / part
+            initializer = path / "__init__.py"
+            if initializer.is_file():
+                collect(initializer)
+            elif path.with_suffix(".py").is_file():
+                collect(path.with_suffix(".py"))
+                break
+            elif not path.is_dir():
+                break
+
+    for entry in ("language_trial", "language_revise", "shift_family"):
+        module(entry)
+    # zal_notation.lenses loads this fixed source by path, not an import statement.
+    collect(root / "finite_library" / "prototype.py")
+    # ladder reads its registry and finite_resources imports the trace tool using a search-path entry.
+    return seen | {root / "ladder_en.json", REPO / "tools/trace_game/resource_policy.py"}
+
+
 def bound_sources():
-    # All executable Python modules tracked under ZAL, plus native source and
-    # Cargo lock inputs. These pins bind the evaluator and coordinator as a unit.
-    files = sorted(p for p in (REPO / "integrations/zal").glob("*.py") if not p.name.startswith("test_"))
+    files = python_sources()
     for crate in ("zeno-fcis-cli", "zeno-fcis-loop-doors", "zeno-fcis-synthesis"):
-        files.extend(sorted((REPO / "crates" / crate / "src").rglob("*.rs")))
-    files.extend(REPO / n for n in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml"))
-    return {p.relative_to(REPO).as_posix(): pin(p)["sha256"] for p in files}
+        files.update((REPO / "crates" / crate / "src").rglob("*.rs"))
+    files.update(REPO / n for n in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml"))
+    return {p.relative_to(REPO).as_posix(): pin(p)["sha256"] for p in sorted(files)}
 
 
 def freeze(directory, executable=None):
@@ -260,7 +304,7 @@ def prepare_inputs(frozen, directory, executable, registration):
             "dev": {"schema": "zal/language-tasks/1", "tasks": development},
             "base": base, "profile": {"schema": PROFILE, "ports": PORTS,
             "operators": base["operators"], "literals": [], "theory": THEORY},
-            "credit": {"schema": "zal/language-credit/1", "policy": "contextual-single-call/1"},
+            "credit": {"schema": "zal/language-credit/1", "policy": POLICY, "enabled": True},
             "limits": caps, "arms": {"schema": "zal/language-arms/1", "feedback": "full",
                                   "seed": registration["random_seed"], "slots": ["f0", "f1"]}}
     for k, v in docs.items():
@@ -313,11 +357,15 @@ def select_arms(context, state, directory):
     libraries = {"base": base}
     ledger = {}
     for arm in ("generated", "random", "greedy", "blind", "verdict"):
-        feedback, attempted, outcome = task_feedback(state["base"]), [], []
+        mode = arm if arm in ("blind", "verdict") else "full"
+        records, attempted, outcome = task_feedback(state["base"]), [], []
         for n in range(SUBMISSIONS):
             start_cpu, start_wall = process_time(), monotonic()
-            bank, prep = development_bank(base, context["profile"], feedback,
-                context["limits"]["roots"], BOOLEAN_BANK_NODES)
+            feedback = project_feedback(mode, records)
+            bank, prep = ([], {})
+            if mode == "full" and arm != "random":
+                bank, prep = development_bank(base, context["profile"], feedback,
+                    context["limits"]["roots"], BOOLEAN_BANK_NODES)
             available = [p for p in pairs if p not in attempted]
             if arm == "random":
                 candidate = random[n]
@@ -333,17 +381,14 @@ def select_arms(context, state, directory):
             attempted.append(candidate)
             model = admit({**base, "definitions": list(candidate)}, context["profile"], context["limits"], base)
             evaluated = results(context, model, context["tasks"], directory / f"{arm}-{n}", controls)
-            attempted_rows = task_feedback(evaluated)
-            if arm in ("generated", "random", "greedy"):
-                prior = {r["task"]: {v["ordinal"]: v for v in r["confirmed"]} for r in feedback}
-                feedback = [{**r, "confirmed": list((prior.get(r["task"], {}) |
-                            {v["ordinal"]: v for v in r["confirmed"]}).values())} for r in attempted_rows]
+            records = task_feedback(evaluated, records)
             losses = sum(controls[r["task"]]["status"] == "found" and r["status"] != "found" for r in evaluated)
             newly = sum(controls[r["task"]]["status"] != "found" and
                         r.get("credit", {}).get("status") == "credited" for r in evaluated)
             work = sum(r["native_work"] if r["status"] == "found" else native_cap for r in evaluated)
             outcome.append({"model": model, "lost": losses, "newly_credited": newly, "capped_work": work,
                             "bank": key(bank), "preparation": prep, "replayed_rows": evaluated,
+                            "feedback_received": feedback,
                             "cpu_seconds": process_time() - start_cpu, "wall_seconds": monotonic() - start_wall})
         require(outcome, f"no evaluated {arm} library", "stopped")
         if arm in ("generated", "random", "greedy"):
@@ -393,7 +438,7 @@ def run(frozen, executable, directory, registration_sha256):
 
     # The selector process has no path to the private opening in its arguments,
     # packet or declared dependencies. Native evaluators run in separate children.
-    child("develop", "language_trial.py", "--issue", issue_path, "--session", session,
+    child("develop", "language_trial.py", "--experimental", "--issue", issue_path, "--session", session,
           "--out", directory / "development-runs")
     result = child("confirm", "language_revise.py", "--session", session, "--private", opening,
                    "--out", comparison, accepted=(0, 1))
@@ -428,13 +473,17 @@ def main():
     run_cmd.add_argument("--frozen", type=Path, required=True)
     run_cmd.add_argument("--native", type=Path, required=True)
     run_cmd.add_argument("--out", type=Path, required=True)
+    run_cmd.add_argument("--experimental", action="store_true")
     run_cmd.add_argument("--registration-sha256", required=True)
     dev_cmd = sub.add_parser("develop")
     dev_cmd.add_argument("--issue", type=Path, required=True)
     dev_cmd.add_argument("--session", type=Path, required=True)
     dev_cmd.add_argument("--out", type=Path, required=True)
+    dev_cmd.add_argument("--experimental", action="store_true")
     args = p.parse_args()
     try:
+        if args.command != "freeze":
+            require(args.experimental, "trial completion requires --experimental", "experimental-disabled")
         if args.command == "freeze":
             result = freeze(args.out, args.native)
         elif args.command == "develop":

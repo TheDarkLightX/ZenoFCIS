@@ -105,18 +105,22 @@ def confirm(context, state, session, private, out):
     return {"status": result["status"], "receipt_sha256": key(result), "comparison": result["comparison"]}
 
 
-def replay(receipt, private, out=None):
+def replay(receipt, private, out=None, *, issue=None):
     original = decode(receipt.read_bytes())
     require(original["schema"] == "zal/language-receipt/1", "invalid receipt schema")
     require(file_ledger(receipt.parent) == original["files"],
             "missing or changed native artifacts", "different-problem")
-    context = load_issue(Path(original["issue"]))
+    context = load_issue(issue if issue is not None else Path(original["issue"]))
     require(context["plan"]["plan_sha256"] == original["plan_sha256"] and
             context["issue_sha256"] == original["issue_sha256"],
             "receipt bound to another issue", "different-problem")
     fresh_dir = out or receipt.parent.with_name(receipt.parent.name + "-replay")
+    require(not fresh_dir.resolve().is_relative_to(receipt.parent.resolve()) and not fresh_dir.exists(),
+            "replay requires a fresh directory outside the receipt archive", "conflict")
     score_frozen(context, private, original["libraries"], fresh_dir)
     fresh = decode((fresh_dir / "receipt.json").read_bytes())
-    stable = lambda report: canonical(mathematical({k: v for k, v in report.items() if k != "files"}))
+    def stable(report):
+        evidence = {k: v for k, v in report.items() if k not in ("files", "issue")}
+        return canonical(mathematical(evidence))
     require(stable(fresh) == stable(original), "fresh replay disagrees", "trusted-disagreement")
     return {"status": "replayed", "receipt_sha256": key(original), "comparison": original["comparison"]}

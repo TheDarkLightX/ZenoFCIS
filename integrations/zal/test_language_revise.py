@@ -438,6 +438,11 @@ class Production(unittest.TestCase):
                              changed_issue, "--out", archive / "wrong-issue", code=2)
         self.assertEqual(refused["status"], "different-problem")
         self.assertFalse((archive / "wrong-issue").exists())
+        inside = comparison / "would-change-ledger"
+        refused = self.shell("replay", "--receipt", receipt, "--private", opening, "--issue",
+                             relocated, "--out", inside, code=2)
+        self.assertEqual(refused["status"], "conflict")
+        self.assertFalse(inside.exists())
 
     def test_candidate_unknown_is_open(self):
         from test_shift_joint import STAY
@@ -672,7 +677,8 @@ class FiniteControls(unittest.TestCase):
         pins = bound_sources()
         name = "integrations/zal/zal_notation/core.py"
         for name in (name, "integrations/zal/zal_notation/__init__.py",
-                     "integrations/zal/finite_library/prototype.py", "integrations/zal/ladder_en.json"):
+                     "integrations/zal/finite_library/prototype.py", "integrations/zal/ladder_en.json",
+                     "tools/trace_game/resource_policy.py"):
             self.assertEqual(pins.get(name), pin(REPO / name)["sha256"])
         self.assertNotIn("integrations/zal/check_review_corpus.py", pins)
 
@@ -740,15 +746,15 @@ class FiniteControls(unittest.TestCase):
         rows = list(itertools.product((0, 1), repeat=2))
         root = ["call", "slot", X]
         leak = self.credit.audit(sampled, ["call", "slot", ["Int", "0"]], ["Int", "Int"], rows,
-                                 [("value", 0)] * len(rows), 10000)
+                                 [("value", 0)] * len(rows), 10000, issued_literals=literals)
         self.assertEqual(leak["status"], "credit-refused")
         self.assertEqual(leak["forbidden_wirings"]["slot"], [[["Int", "0"]]])
         live = self.credit.audit(selected, ["add", root, Y], ["Int", "Int"], rows,
-                                 [("value", a + 1 + b) for a, b in rows], 10000)
+                                 [("value", a + 1 + b) for a, b in rows], 10000, issued_literals=literals)
         self.assertEqual(live["status"], "live")
         self.assertEqual(raw([selected, sampled]), before)
         other = self.credit.audit(sampled, ["sub", Y, root], ["Int", "Int"], rows,
-                                  [("value", a + b) for a, b in rows], 10000)
+                                  [("value", a + b) for a, b in rows], 10000, issued_literals=literals)
         self.assertEqual(other["status"], "live")
         self.assertEqual(raw([selected, sampled]), before)
         self.assertEqual(self.credit.stripped(selected), base)
@@ -764,7 +770,7 @@ class FiniteControls(unittest.TestCase):
         for node in (["call", "identity", full],
                      ["sub", ["Int", "0"], ["call", "negative", full]],
                      ["add", ["call", "identity", full], ["Int", "0"]]):
-            result = self.credit.audit(model, node, ["Int", "Int"], rows, target, 10000)
+            result = self.credit.audit(model, node, ["Int", "Int"], rows, target, 10000, issued_literals=model["literals"])
             self.assertEqual(result["status"], "credit-refused")
             self.assertEqual(result["reason"], "call-value-can-encode-answer")
 

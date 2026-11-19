@@ -113,9 +113,10 @@ def load_issue(path):
     for literal in literals:
         integer(literal[1])
     credit = pinned["credit"][1]
-    fields(credit, "schema policy", "credit")
-    require(credit == {"schema": "zal/language-credit/1", "policy": POLICY}, "unsupported credit policy",
-            "outside-profile")
+    fields(credit, "schema policy enabled" if "enabled" in credit else "schema policy", "credit")
+    credit_enabled = credit.get("enabled", False)
+    require(credit["schema"] == "zal/language-credit/1" and credit["policy"] == POLICY and
+            type(credit_enabled) is bool, "unsupported credit policy", "outside-profile")
     allocations = pinned["limits"][1]
     fields(allocations, " ".join(CAPS), "allocations")
     limits = {}
@@ -142,7 +143,7 @@ def load_issue(path):
     tool = reader.get(path, issue["tools"][0], executable=True)[0] if issue["tools"] else None
     context = {"issue": issue, "issue_sha256": digest(raw), "path": path, "reader": reader,
                "profile": profile, "base": base, "limits": limits, "arms": arm, "tool": tool,
-               "test_key": issue["test"]["sha256"]}
+               "test_key": issue["test"]["sha256"], "credit_enabled": credit_enabled}
     context["tasks"] = load_tasks(reader, *pinned["dev"], context)
     require(tool is not None or not context["tasks"] or issue["adapter"] == "joint", "missing native executable",
             "unissued")
@@ -165,7 +166,9 @@ def results(context, model, tasks, directory, controls=None):
         try:
             if task["adapter"]["kind"] == "learn":
                 control = None if controls is None else controls[task["id"]]
-                answer = checked_learn(task, model, path, context["tool"], context["limits"], control)
+                credit_literals = context["profile"]["literals"] if context["credit_enabled"] else None
+                answer = checked_learn(task, model, path, context["tool"], context["limits"], control,
+                                       credit_literals=credit_literals)
             else:
                 answer = joint(task, model, path, context["limits"])
         except Stopped as error:
@@ -206,23 +209,34 @@ def locked(session):
         yield state_at(session)
 
 
+def project_feedback(mode, records):
+    if mode == "full":
+        return records
+    if mode == "verdict":
+        return [r["status"] for r in records]
+    return []
+
+
 def packet(context, state):
-    mode = context["arms"]["feedback"]
-    feedback = state["feedback"] if mode == "full" else (
-        [r["status"] for r in state["feedback"]] if mode == "verdict" else [])
+    feedback = project_feedback(context["arms"]["feedback"], state["feedback"])
     tried = [{"id": event["id"], "language_key": event.get("language_key")}
              for event in state["events"] if "id" in event]
     return {"schema": "zal/language-packet/1", "session": state["session"], "revision": state["revision"],
             "public_question": context["issue"]["question"], "test_key": context["test_key"],
             "public_interface": context["profile"], "allowed_space": context["base"],
-            "capability": {"profile": PROFILE, "credit": POLICY}, "remaining": state["remaining"],
+            "capability": {"profile": PROFILE, "credit": POLICY if context["credit_enabled"] else None}, "remaining": state["remaining"],
             "tried": tried, "feedback": feedback}
 
 
-def task_feedback(answers):
-    return [{"task": r["task"], "status": r["status"], "reason": r.get("reason"),
-             "confirmed": r.get("feedback", []), "counterexample": r.get("counterexample"),
-             "shells": r.get("shells")} for r in answers]
+def task_feedback(answers, previous=()):
+    prior = {r["task"]: {v["ordinal"]: v for v in r["confirmed"]} for r in previous}
+    feedback = []
+    for row in answers:
+        labels = prior.get(row["task"], {}) | {v["ordinal"]: v for v in row.get("feedback", [])}
+        feedback.append({"task": row["task"], "status": row["status"], "reason": row.get("reason"),
+                         "confirmed": list(labels.values()),
+                         "counterexample": row.get("counterexample"), "shells": row.get("shells")})
+    return feedback
 
 
 
@@ -259,7 +273,8 @@ def open_session(context, session, planned):
              "plan": planned, "remaining": context["limits"]["attempts"], "feedback": task_feedback(base),
              "head": planned, "events": [], "base": base, "pending": None}
     publish(state_path(session), state)
-    return {"status": "opened", "revision": 0, "plan_sha256": planned, "base": task_feedback(base)}
+    return {"status": "opened", "revision": 0, "plan_sha256": planned,
+            "base": project_feedback(context["arms"]["feedback"], state["feedback"])}
 
 
 def submit(session, state, context, revision, attempt, raw, proposer="external"):
@@ -298,20 +313,26 @@ def submit(session, state, context, revision, attempt, raw, proposer="external")
         event["artifacts"].extend((f"blobs/{lang_key}", f"runs/{attempt}"))
         answers = results(context, value, context["tasks"], session / "runs" / attempt,
                           {r["task"]: r for r in state["base"]})
-        state["feedback"] = task_feedback(answers)
+        state["feedback"] = task_feedback(answers, state["feedback"])
         event["frontier"] = [{"task": row["task"], "status": row["status"],
                              "shells": row.get("shells"), "rank": row.get("rank")} for row in answers]
-        verdict = "admitted" if not answers else (
-            "found" if any(r["status"] == "found" for r in answers) else
-            "stopped" if any(r["status"] == "stopped" for r in answers) else "checked")
+        outcomes = sorted({row["status"] for row in answers})
+        verdict = ("admitted" if not outcomes else outcomes[0] if len(outcomes) == 1 else "mixed")
+        mode = context["arms"]["feedback"]
         result = {"status": verdict, "authority": "none", "language_key": lang_key,
-                  "test_key": context["test_key"], "tasks": [public_task(row) for row in answers]}
+                  "test_key": context["test_key"], "feedback": project_feedback(mode, state["feedback"])}
+        if mode == "full":
+            result["tasks"] = [public_task(row) for row in answers]
+        else:
+            result["status"] = "recorded"
         publish(session / "runs" / attempt / "results.json", answers)
     except Refusal as error:
         result = {"status": error.status, "reason": str(error)}
         if error.status == "trusted-disagreement":
             state["phase"] = "incomplete"
-    result.update(revision=revision + 1, opened_inputs=context["reader"].opened)
+    result["revision"] = revision + 1
+    if context["arms"]["feedback"] == "full":
+        result["opened_inputs"] = context["reader"].opened
     event["result"] = result
     event["feedback_hash"] = key(state["feedback"])
     state["pending"] = None
@@ -362,9 +383,10 @@ def symbolic(context, state):
     tried = {event.get("language_key") for event in state["events"]}
     options = [p for p in libraries if key({**base, "definitions": list(p)}) not in tried]
     require(bool(options), "complete language cursor visited", "stopped")
-    feedback = state["feedback"] if context["arms"]["feedback"] == "full" else []
+    mode = context["arms"]["feedback"]
+    feedback = project_feedback(mode, state["feedback"])
     bank, _ = development_bank(base, context["profile"], feedback, context["limits"]["roots"],
-                               BOOLEAN_BANK_NODES) if feedback else ([], {})
+                               BOOLEAN_BANK_NODES) if mode == "full" and feedback else ([], {})
     return {**base, "definitions": list(choose(options, bank, base["grammar"]["surface_nodes"]))}
 
 
@@ -386,6 +408,7 @@ def parser():
             q.add_argument("--file", type=Path, required=True)
         if name == "search":
             q.add_argument("--proposer", choices=["symbolic"], required=True)
+            q.add_argument("--experimental", action="store_true")
         if name == "render":
             from ladder import RUNGS
             q.add_argument("--language", required=True)
@@ -396,6 +419,8 @@ def parser():
             q.add_argument("--out", type=Path, required=True)
         if name == "replay":
             q.add_argument("--receipt", type=Path, required=True)
+            q.add_argument("--issue", type=Path, help="Relocated issue with the recorded digest")
+            q.add_argument("--out", type=Path, help="Fresh output directory for replay")
     return p
 
 
@@ -406,7 +431,7 @@ def dispatch(args):
         return context["plan"] if cmd == "plan" else open_session(context, args.session, args.plan_sha256)
     if cmd == "replay":
         from language_confirmation import replay
-        return replay(args.receipt, args.private)
+        return replay(args.receipt, args.private, args.out, issue=args.issue)
     with locked(args.session) as state:
         if cmd == "status" and state["phase"] in ("sealed", "confirming", "completed", "incomplete"):
             return {"status": state["phase"], "revision": state["revision"]}
@@ -414,7 +439,8 @@ def dispatch(args):
         if cmd == "candidate":
             return submit(args.session, state, context, args.revision, args.id, file_bytes(args.file))
         if cmd == "status":
-            return {"status": state["phase"], "revision": state["revision"], "base": task_feedback(state["base"]),
+            base = project_feedback(context["arms"]["feedback"], task_feedback(state["base"]))
+            return {"status": state["phase"], "revision": state["revision"], "base": base,
                     "pending": state["pending"]}
         if cmd == "render":
             require(state["phase"] == "development", "session is sealed", "sealed")
@@ -426,6 +452,7 @@ def dispatch(args):
         if cmd == "packet":
             return packet(context, state)
         if cmd == "search":
+            require(args.experimental, "symbolic completion requires --experimental", "experimental-disabled")
             value = symbolic(context, state)
             return submit(args.session, state, context, args.revision, f"symbolic_{args.revision}",
                           canonical(value), "symbolic")
@@ -451,7 +478,9 @@ def main():
     status = result.get("status")
     if status == "trusted-disagreement":
         return 3
-    if status in {"planned", "opened", "admitted", "found", "development", "checked",
+    if status == "mixed":
+        return 2 if any(row["status"] in {"unknown", "stopped"} for row in result["tasks"]) else 1
+    if status in {"planned", "opened", "admitted", "found", "development", "recorded",
                   "finite-checked", "sealed", "completed", "replayed", "transfer-supported"} or "public_question" in result:
         return 0
     return 1 if status in ("refuted", "certified-empty", "transfer-not-demonstrated") else 2

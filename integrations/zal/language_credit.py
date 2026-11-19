@@ -12,7 +12,7 @@ def stripped(language):
     return {**language, "definitions": []}
 
 
-def audit(language, root, kinds, rows, target, work, limits=None):
+def audit(language, root, kinds, rows, target, work, limits=None, *, issued_literals):
     meter = finite_program.Work(work)
     definitions = {d["id"]: d for d in language["definitions"]}
     caps = (limits["expanded_nodes"], limits["expanded_depth"]) if limits else (
@@ -46,20 +46,22 @@ def audit(language, root, kinds, rows, target, work, limits=None):
     if len(rows) != len(target) or not rows or any(t[0] != "value" for t in target):
         return finish("credit-unknown", "incomplete-protected-target")
     leaves = {k: [["port", i] for i, kind in enumerate(kinds) if kind == k] for k in KINDS}
-    leaves["Int"].extend(language["literals"])
+    leaves["Int"].extend(issued_literals)
     output_kind = "Bool" if type(target[0][1]) is bool else "Int"
+    used_words = dict.fromkeys(site["word"] for site in sites)
+    if not used_words:
+        return finish("credit-refused", "no-generated-use")
     try:
-        for word, d in definitions.items():
+        for word in used_words:
+            d = definitions[word]
             if d["result"] != output_kind:
                 continue
             for actuals in product(*(leaves[k] for k in d["args"])):
                 term = expand(["call", word, *actuals], language, *caps)
                 if all(observe(term, row, meter=meter) == value for row, value in zip(rows, target)):
                     forbidden.setdefault(word, []).append(list(actuals))
-        if any(site["word"] in forbidden for site in sites):
+        if forbidden:
             return finish("credit-refused", "direct-restatement")
-        if not sites:
-            return finish("credit-refused", "no-generated-use")
         if all(t == target[0] for t in target):
             return finish("credit-refused", "constant-answer")
         for site in sites:
@@ -73,7 +75,7 @@ def audit(language, root, kinds, rows, target, work, limits=None):
                     break
             else:
                 return finish("credit-refused", "call-value-can-encode-answer")
-        for word in dict.fromkeys(site["word"] for site in sites):
+        for word in used_words:
             for n, value in enumerate(vector(intervene(root, word))):
                 if value != target[n]:
                     interventions.append({"word": word, "row": n, "ablated": value,
@@ -134,5 +136,7 @@ def score_comparison(task_ids, families, arms, eligible):
         and (s["credited_new"] or s["net_native_work_saved"] > 0) for s in scores.values())
     return {"status": "transfer-supported" if passed else "transfer-not-demonstrated",
             "raw_denominator": len(task_ids), "eligible_denominator": len(eligible),
-            "qualified": {name: sum(map(qualifies, arm.values())) for name, arm in arms.items()},
+            "qualified_raw": {name: sum(map(qualifies, arm.values())) for name, arm in arms.items()},
+            "qualified_eligible": {name: sum(qualifies(arm[t]) for t in eligible)
+                                   for name, arm in arms.items()},
             "rivals": scores}

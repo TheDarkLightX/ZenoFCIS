@@ -29,10 +29,15 @@ MAX_EXPANDED_NODES = 256
 MAX_EXPANDED_DEPTH = 128
 NAME = re.compile(r"[a-z][a-z0-9_]*\Z")
 DECIMAL = re.compile(r"(?:0|-?[1-9][0-9]*)\Z")
-RESERVED = set(SIGNATURES) | {
-    "if", "then", "else", "true", "false", "keep", "param", "min", "max", "abs",
-    "div_floor", "div_ceil", "mul_div_floor", "mul_div_ceil", "products_ge",
+# Native expr::RESERVED and learn::primitive_name. A parity regression checks both lists.
+NATIVE_RESERVED = {
+    "true", "false", "keep", "not", "and", "or", "is", "if", "then", "otherwise", "implies",
+    "plus", "minus", "times", "less", "greater", "than", "at", "most", "least", "some",
+    "constant", "expression", "one", "of", "from", "to", "parameter", "before", "after", "the",
+    "original", "output", "where", "min", "max", "abs", "div_floor", "div_ceil",
+    "mul_div_floor", "mul_div_ceil", "products_ge",
 }
+RESERVED = set(SIGNATURES) | NATIVE_RESERVED | {"else", "param"}
 
 
 class Refusal(ValueError):
@@ -260,8 +265,7 @@ def compositions(total, arity):
             yield (first, *tail)
 
 
-def chart(language, port_kinds, *, formal=False):
-    """The same typed shells provide a counting plan and ordered terms."""
+def _grammar(language, port_kinds, formal=False):
     leaf = "arg" if formal else "port"
     leaves = {k: [[leaf, i] for i, t in enumerate(port_kinds) if t == k]
               + ([*language["literals"]] if k == "Int" else []) for k in KINDS}
@@ -280,6 +284,13 @@ def chart(language, port_kinds, *, formal=False):
             return len(leaves[kind])
         return sum(math.prod(count(*key) for key in keys) for _, keys in choices(kind, size))
 
+    return leaves, choices, count
+
+
+def chart(language, port_kinds, *, formal=False):
+    """The same typed shells provide a counting plan and ordered terms."""
+    leaves, choices, count = _grammar(language, port_kinds, formal)
+
     @cache
     def shell(kind, size):
         if size == 1:
@@ -288,6 +299,36 @@ def chart(language, port_kinds, *, formal=False):
                      if all(count(*key) for key in keys)
                      for actuals in product(*(shell(*key) for key in keys)))
     return count, shell
+
+
+
+def syntax_rank(language, port_kinds, root):
+    """One-based rank in ORDER, counting skipped blocks without materializing them."""
+    leaves, choices, count = _grammar(language, port_kinds)
+    grammar = language["grammar"]
+    error = "native surface representative outside grammar"
+
+    def ordinal(node, kind, size):
+        if size == 1:
+            require(node in leaves[kind], error, "trusted-disagreement")
+            return leaves[kind].index(node)
+        actuals = children(node)
+        sizes = tuple(term_size(a) for a in actuals)
+        tag = node[:len(node) - len(actuals)]
+        offset = 0
+        for production, keys in choices(kind, size):
+            if tag == production and sizes == tuple(n for _, n in keys):
+                # itertools.product varies the index of the rightmost child fastest.
+                index = 0
+                for child, spec in zip(actuals, keys):
+                    index = index * count(*spec) + ordinal(child, *spec)
+                return offset + index
+            offset += math.prod(count(*spec) for spec in keys)
+        raise Refusal(error, "trusted-disagreement")
+
+    kind, size = grammar["start"], term_size(root)
+    require(size <= grammar["surface_nodes"], error, "trusted-disagreement")
+    return sum(count(kind, n) for n in range(1, size)) + ordinal(root, kind, size) + 1
 
 
 def terms(language, port_kinds, maximum):

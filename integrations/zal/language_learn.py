@@ -5,7 +5,7 @@ from language_credit import audit, margin, stripped
 from language_io import atomic_bytes, decode, publish
 from language_selection import digest
 from problem_language import (Refusal, Stopped, children, expand, integer, observe,
-                              require, rows_for, terms, term_size)
+                              require, rows_for, syntax_rank, terms, term_size)
 
 # Inherited native learn::Limits defaults. The coordinator can only reduce them.
 NATIVE_MAX_WORK = 2_000_000
@@ -83,7 +83,7 @@ class Native:
         return bool(value) if kind == "Bool" else value
 
 
-def learns(task, language, task_dir, executable, limits):
+def learns(task, language, task_dir, executable, limits, *, credit_literals=None):
     """The one per-task loop debit is carried over every question and replay."""
     task_dir.mkdir()
     original = task_dir / "original.zcve"
@@ -122,13 +122,26 @@ def learns(task, language, task_dir, executable, limits):
         out = task_dir / "qualification"
         if verify:
             flags += ["--original", original, "--out", out]
-        code, report = native.run(*flags)
+        def reserve_stop(reason, exit_code=None):
+            # Invocation may have completed before delivery. Unknown usage spends its reservation.
+            result["native_work"] += remaining_work
+            result["native_cells"] += remaining_cells
+            result["attempts"].append({
+                "exit": exit_code, "status": "stopped", "reason": reason, "usage": None,
+                "reserved": {"work": remaining_work, "cells": remaining_cells},
+                "native": f"native/{len(native.commands)-1}.stdout",
+            })
+
+        try:
+            code, report = native.run(*flags)
+        except Stopped as error:
+            reserve_stop(str(error))
+            raise
         detail = report.get("detail", {})
         if report["status"] == "inconclusive" and "usage" not in detail:
-            # The contained child could have started before evidence was recovered.
-            result["native_work"] = lo
-            result["native_cells"] = cells
-            raise Stopped(report.get("reason") or detail.get("reason") or "unaccounted native stop")
+            reason = report.get("reason") or detail.get("reason") or "unaccounted native stop"
+            reserve_stop(reason, code)
+            raise Stopped(reason)
         usage = detail.get("usage", {})
         work = usage.get("work", 0)
         used_cells = usage.get("cells", 0)
@@ -235,9 +248,9 @@ def learns(task, language, task_dir, executable, limits):
         expected = expand(root, language, limits["expanded_nodes"], limits["expanded_depth"])
         require(expected == rep["core"], "native expansion differs from indexed substitution",
                 "trusted-disagreement")
-        rank = next((n for n, term in enumerate(terms(language, kinds, limits["roots"]), 1)
-                     if term == root), None)
-        require(rank is not None, "native surface representative outside grammar", "trusted-disagreement")
+        rank = syntax_rank(language, kinds, root)
+        if rank > limits["roots"]:
+            raise Stopped(f"witness syntax rank {rank} exceeds root allowance {limits['roots']}")
         if "_historical" in task:
             historical = task_dir / "historical.zcve"
             atomic_bytes(historical, task["_historical"])
@@ -250,21 +263,22 @@ def learns(task, language, task_dir, executable, limits):
         result.update(status="found", rank=rank, surface=root, surface_size=term_size(root),
                       expanded=expected, expanded_nodes=term_size(expected),
                       candidate_sha256=detail["candidate"]["sha256"])
-        if language["definitions"]:
+        if credit_literals is not None and language["definitions"]:
             audit_labels = {i: native.label(original, key, row, output["kind"])
                             for i, row in enumerate(rows) if i not in confirmed}
             result["cost"]["audit_labels"] = len(audit_labels)
             target = [("value", (confirmed | audit_labels)[i]) for i in range(len(rows))]
             require([observe(expected, row, output) for row in rows] == target,
                     "native and expanded finite observations disagree", "trusted-disagreement")
-            result["credit"] = audit(language, root, kinds, rows, target, limits["audit_steps"], limits)
+            result["credit"] = audit(language, root, kinds, rows, target, limits["audit_steps"], limits,
+                                     issued_literals=credit_literals)
         return result
     except Stopped as error:
         return {**result, "status": "stopped", "reason": str(error)}
 
 
-def checked_learn(task, language, directory, executable, limits, base=None):
-    row = learns(task, language, directory, executable, limits)
+def checked_learn(task, language, directory, executable, limits, base=None, *, credit_literals=None):
+    row = learns(task, language, directory, executable, limits, credit_literals=credit_literals)
     if row.get("credit", {}).get("status") == "live":
         control = base if base is not None else learns(task, stripped(language),
                      directory.with_name(directory.name + "-stripped"), executable, limits)
