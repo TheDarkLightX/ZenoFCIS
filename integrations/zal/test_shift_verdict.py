@@ -313,7 +313,12 @@ class VerdictTests(unittest.TestCase):
             out = self.root/('checked-' + route)
             code, packet = self.call(entry, ['search', path, '--out', out])
             self.assertEqual(code, 0, packet.get('reason'))
-            status, cost, _ = kernel.search(joint.admit(path), out, [], negative=[])
+            row = json.loads((out/'negatives.jsonl').read_text().splitlines()[0])
+            receipt = Path(row['evidence'])
+            headline = {'evidence':str(receipt), 'case':row['scope']['case'], 'bindings':row['scope']['bindings'],
+                        'obligation':row['obligation'], 'witness':row['failures'][row['obligation']]['first'],
+                        'evidence_sha256':fixtures.sha(receipt), 'concrete_sha256':fixtures.sha(receipt.with_name('card.json'))}
+            status, cost, _ = kernel.search(joint.admit(path), out, [], negative=[], headline=headline)
             self.assertEqual(status, 'Unknown', route)
             self.assertEqual(cost['instances'], packet['judge_calls']['probe_instances'])
         req, base = self.fixture.complementary_stay(passing=False)
@@ -325,7 +330,8 @@ class VerdictTests(unittest.TestCase):
         rows = [json.loads(s) for s in (out/'refutations.jsonl').read_text().splitlines()]
         confirmed = [r for r in rows if r.get('replay_confirmed')]
         self.assertGreater(len(confirmed), 1)
-        status, cost, _ = kernel.search(fixed.admit(path), out, [], negative=confirmed[:-1])
+        proof = dict(packet['refutation'], confirmed_witnesses=len(confirmed)-1)
+        status, cost, _ = kernel.search(fixed.admit(path), out, [], negative=confirmed[:-1], headline=proof)
         self.assertEqual(status, 'Unknown')
         self.assertEqual(cost['instances'], len(confirmed)-1)
 
@@ -405,3 +411,19 @@ class VerdictTests(unittest.TestCase):
                     replay(kernel.Replay())
             finally:
                 p.write_bytes(original)
+
+    def test_refuted_fold_requires_the_published_headline(self):
+        import shift_verdict as kernel
+        req, base = self.fixture.complementary_stay(passing=False)
+        for route, entry, path in self.routes(req,base):
+            if entry != joint.main:
+                continue
+            out = self.root/('headline-' + route)
+            code, result = self.call(entry, ['search',path,'--out',out])
+            self.assertEqual(code, 1, result.get('reason'))
+            proof = dict(result['refutation'], witness=None)
+            try:
+                status, _, _ = kernel.search(joint.admit(path), out, [], negative=[], headline=proof)
+            except TypeError as error:
+                self.fail('The kernel must check the published witness: ' + str(error))
+            self.assertEqual(status, 'Unknown')
