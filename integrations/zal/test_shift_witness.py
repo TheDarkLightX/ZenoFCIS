@@ -23,7 +23,7 @@ import shift_witness
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-# Round 5 includes the verdict kernel in the source-bound checker identity.
+# Round six binds the literal compiler and the verdict kernel in the checker identity.
 GOLDEN = HERE / 'test-data/shift-adoption-r6-first-bytes.json'
 PREVIOUS_GOLDEN = HERE / 'test-data/shift-adoption-r5-first-bytes.json'
 # These are test populations, not production limits. Four unequal positions
@@ -63,10 +63,10 @@ def capture_cli(path, schema, extra=()):
     return code, {'stdout': out.getvalue().encode(), 'stderr': err.getvalue().encode(), **files}
 
 
-# The first-mode closure policy is this explicit five-file inventory. Feedback
+# The first-mode closure policy is this explicit six-file inventory. Feedback
 # implementations are outside it. Derive from actual file bytes, independently
 # of identity()'s exclusion filter, so normalization cannot conceal a bad filter.
-FIRST_CORE_FILES = ('shift_check.py', 'shift_verdict.py', 'finite_program.py', 'problem_card.py', 'adt.py')
+FIRST_CORE_FILES = ('shift_check.py', 'shift_verdict.py', 'shift_literal.py', 'finite_program.py', 'problem_card.py', 'adt.py')
 
 
 def expected_first_identity():
@@ -114,7 +114,7 @@ def planted(root, failed=PLANTED_FAILURES, inputs=PLANTED_INPUTS):
 class FirstCompatibilityTests(unittest.TestCase):
     def test_first_bytes_match_admissible_revision(self):
         self.assertEqual(judge.identity(), expected_first_identity(),
-                         'first identity must bind exactly the declared five core files, not feedback sources')
+                         'first identity must bind exactly the six declared core files')
         golden = read_json(GOLDEN)
         actual_paths = {str(p.relative_to(ROOT)) for p, _ in shipped_shifts()}
         self.assertEqual(actual_paths, set(golden['cases']))
