@@ -2,9 +2,10 @@
 from pathlib import Path
 
 from language_credit import score_comparison
+from language_joint import joint_identity
 from language_io import Reader, decode, publish
 from hashlib import file_digest
-from language_revise import commit_state, key, load_issue, load_tasks, read, results, state_at
+from language_revise import commit_state, key, load_issue, load_tasks, read, results, run_rows, state_at, store_outcome
 from language_selection import canonical
 from problem_language import Refusal, Stopped, admit, fields, require
 
@@ -40,27 +41,24 @@ def private_inputs(context, path):
     return document, tasks, ids, families, eligible, reader.opened
 
 
-def mathematical(value):
-    """Normalize only the two run-directory references carried by joint rows."""
-    def location(record, field):
-        path = record.get(field)
-        return {**record, field: Path(path).name} if isinstance(path, str) else record
-
-    def stable_row(row):
-        if "plan" not in row or "replays" not in row:
-            return row
-        plan = row["plan"]
-        return {**row, "plan": {**plan, "request": location(plan["request"], "path")},
-                "replays": [location(replay, "card") for replay in row["replays"]]}
-
-    return {**value, "attempts": {arm: {task: stable_row(row) for task, row in tasks.items()}
-                                  for arm, tasks in value["attempts"].items()}}
+def mathematical(value, directory):
+    """Compare complete checked runs. Task names belong to the issued manifest."""
+    attempts = {}
+    for arm, tasks in value["attempts"].items():
+        arm_dir = directory / arm
+        rel = f"{arm}/results.json"
+        if rel in value["files"]:
+            rows = run_rows(arm_dir, {"results_key": value["files"][rel]})
+            require({r["task"]: r for r in rows} == tasks, "receipt differs from bound task rows",
+                    "trusted-disagreement")
+        attempts[arm] = {task: joint_identity(row, arm_dir / task) for task, row in tasks.items()}
+    return {**{k: v for k, v in value.items() if k not in ("files", "issue")}, "attempts": attempts}
 
 
 def file_ledger(directory):
     ledger = {}
     for path in sorted(directory.rglob("*")):
-        if path.is_file() and path.name != "receipt.json":
+        if path.is_file() and path != directory / "receipt.json":
             with path.open("rb") as stream:
                 ledger[path.relative_to(directory).as_posix()] = file_digest(stream, "sha256").hexdigest()
     return ledger
@@ -76,7 +74,10 @@ def score_frozen(context, private, libraries, out):
     arm_rows = {}
     for a in ARMS:
         control = arm_rows.get("base")
-        arm_rows[a] = {r["task"]: r for r in results(context, manifest[a], tasks, out / a, control)}
+        run = out / a
+        completed = results(context, manifest[a], tasks, run, control)
+        _, rows = store_outcome(tasks, run, completed)
+        arm_rows[a] = {r["task"]: r for r in rows}
     require(arm_keys == {a: key(d) for a, d in manifest.items()},
             "frozen matched arms changed during scoring", "trusted-disagreement")
     report = score_comparison(ids, families, arm_rows, eligible)
@@ -125,8 +126,10 @@ def replay(receipt, private, out=None, *, issue=None):
             "replay requires a fresh directory outside the receipt archive", "conflict")
     score_frozen(context, private, original["libraries"], fresh_dir)
     fresh = decode((fresh_dir / "receipt.json").read_bytes())
-    def stable(report):
-        evidence = {k: v for k, v in report.items() if k not in ("files", "issue")}
-        return canonical(mathematical(evidence))
-    require(stable(fresh) == stable(original), "fresh replay disagrees", "trusted-disagreement")
+    # Bind all directory components to freshly issued identities before resolving old paths.
+    require(set(original["attempts"]) == set(fresh["attempts"]) and
+            all(rows.keys() == fresh["attempts"][arm].keys() for arm, rows in original["attempts"].items()),
+            "receipt arm or task ids differ", "trusted-disagreement")
+    require(canonical(mathematical(fresh, fresh_dir)) == canonical(mathematical(original, receipt.parent)),
+            "fresh replay disagrees", "trusted-disagreement")
     return {"status": "replayed", "receipt_sha256": key(original), "comparison": original["comparison"]}

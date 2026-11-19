@@ -116,10 +116,17 @@ def score_comparison(task_ids, families, arms, eligible):
         if name == "generated":
             continue
         losses, gains, net, newly = [], [], 0, 0
+        joint_saving = None
         for t in eligible:
             g, r = generated[t], arm[t]
             if qualifies(r) and not qualifies(g):
                 losses.append(t)
+            if qualifies(g) and qualifies(r) and "plan" in g:
+                # One instance is a judge invocation at one binding. Fold cost,
+                # scalar learner work and experimental scalar credit have other units.
+                units = ("probe_instances", "replay_instances")
+                joint_saving = (joint_saving or 0) + sum(r["cost"][k] - g["cost"][k] for k in units)
+                continue
             credited = g.get("credit", {}).get("status") == "credited"
             if credited and margin(g, r):
                 gains.append(t)
@@ -129,6 +136,8 @@ def score_comparison(task_ids, families, arms, eligible):
                 net += saving if saving <= 0 or (credited and margin(g, r)) else 0
         scores[name] = {"lost": losses, "credited_gains": gains, "credited_new": newly,
                         "net_native_work_saved": net}
+        if joint_saving is not None:
+            scores[name]["net_joint_instances_saved"] = joint_saving
     family_set = set(families.values())
     passed = bool(family_set) and all(not s["lost"] and
         {families[t] for t in s["credited_gains"]} == family_set

@@ -412,6 +412,9 @@ mod linux {
     /// cannot reach it; SO_PEERCRED of a socket pair names only its creator.
     const STDIN_CHANNEL: &str = "stdin";
     const OUTPUT_LIMIT: usize = 1024 * 1024;
+    // Match the contained-worker memory contract in docs/CLI_REFERENCE.md.
+    // The optimized learn fixture runs at this cap; the allocator-pressure
+    // test requires the worker to stop before touching 128 MiB.
     const MEMORY: u64 = 64 * 1024 * 1024;
     // Host5: 30 idle +30 eight-burner same-core startups all passed; standalone
     // manager loaded p95=98ms, max=128ms. Keep 5s (~39x observed max) for

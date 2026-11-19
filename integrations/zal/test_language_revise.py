@@ -1756,17 +1756,50 @@ class FiniteControls(unittest.TestCase):
             row = {"task": name, "status": "refuted", "counterexample": {"ordinal": 1}}
             receipt = {"attempts": {"generated": {name: row}}, "families": {name: "fixture"}}
             with self.subTest(name=name):
-                self.assertEqual(mathematical(receipt), receipt)
+                self.assertEqual(mathematical({**receipt, "files": {}}, Path(".")), receipt)
 
     def test_joint_comparison_relocates_only_transport_paths(self):
         from language_confirmation import mathematical
-        def receipt(directory, rank):
-            row = {"plan": {"request": {"path": directory + "/language-request.json", "sha256": "pin"}},
-                   "replays": [{"card": directory + "/one.json", "card_sha256": "card-pin",
-                                "design": {"choices": {"time": rank}}}]}
-            return {"attempts": {"generated": {"card": row}}}
-        self.assertEqual(mathematical(receipt("/original", 1)), mathematical(receipt("/fresh", 1)))
-        self.assertNotEqual(mathematical(receipt("/original", 1)), mathematical(receipt("/fresh", 2)))
+        from problem_language import Refusal
+        def receipt(archive, rank):
+            directory = archive / "generated" / "card"
+            directory.mkdir(parents=True)
+            endpoint = directory / "endpoint"
+            endpoint.write_bytes(b"model")
+            base = directory / "base.json"
+            base.write_bytes(raw({"source": pin(endpoint), "target": pin(endpoint)}))
+            req = directory / "language-request.json"
+            req.write_bytes(raw({"base": pin(base), "values": {}}))
+            card = directory / "judge/replay-cards/one.json"
+            card.parent.mkdir(parents=True)
+            binding = {**pin(endpoint), "path": str(endpoint)}
+            card.write_bytes(raw({"source": binding, "target": binding, "decoder": {"rank": rank}}))
+            row = {"plan": {"request": {**pin(req), "path": str(req)}}, "replays": [
+                {"card": str(card), "card_sha256": pin(card)["sha256"], "design": {"choices": {"time": rank}}}]}
+            return {"files": {}, "attempts": {"generated": {"card": row}}}
+        with tempfile.TemporaryDirectory() as name:
+            original, fresh, different = [Path(name) / d for d in ("old", "new", "changed")]
+            old = mathematical(receipt(original, 1), original)
+            same = receipt(fresh, 1)
+            self.assertEqual(old, mathematical(same, fresh))
+            self.assertNotEqual(old, mathematical(receipt(different, 2), different))
+            replay = same["attempts"]["generated"]["card"]["replays"][0]
+            card = Path(replay["card"])
+            changed = json.loads(card.read_bytes())
+            changed["decoder"]["rank"] += 1
+            card.write_bytes(raw(changed))
+            with self.assertRaisesRegex(Refusal, "digest differs"):
+                mathematical(same, fresh)
+            replay["card_sha256"] = pin(card)["sha256"]
+            self.assertNotEqual(old, mathematical(same, fresh))
+            changed["source"]["path"] = str(card.parent / "other" / "endpoint")
+            card.write_bytes(raw(changed))
+            replay["card_sha256"] = pin(card)["sha256"]
+            with self.assertRaisesRegex(Refusal, "source differs"):
+                mathematical(same, fresh)
+            (fresh / "generated/card/endpoint").write_bytes(b"other model")
+            with self.assertRaises(Refusal):
+                mathematical(same, fresh)
 
     def test_empty_reading_carrier_is_open(self):
         reading = self.pl.definition_review(TRIPLE, [])

@@ -9,7 +9,7 @@ import shift_search
 
 from language_io import atomic_bytes, decode, path_parts, publish
 from language_selection import canonical, digest
-from problem_language import Refusal, Stopped, domain_values, expand, fields, native_expr, require, terms
+from problem_language import Refusal, Stopped, domain_values, expand, fields, native_expr, require, syntax_rank, terms
 
 
 def binding_sites(tree):
@@ -83,6 +83,13 @@ def variable_ranges(endpoint, raw, bindings):
 def read_task(reader, owner, adapter, ports):
     fields(adapter, "kind request_template hole_ports dependencies", "joint adapter")
     request_path, request = reader.get(owner, adapter["request_template"])
+    # Validate the joint judge's named allocations before opening any session.
+    for field in ("fold_allowance", "card_allowance", "replay_allowance", "budget_work",
+                  "replay_budget_work", "machine_row_allowance"):
+        try:
+            shift_search.named_value(request.get(field), field.replace("_", " "))
+        except ValueError as error:
+            raise Refusal(str(error), "malformed") from error
     _, hole_ports = reader.get(owner, adapter["hole_ports"])
     fields(hole_ports, "schema holes", "hole ports")
     require(hole_ports["schema"] == "zal/language-hole-ports/1", "hole-port profile")
@@ -149,13 +156,89 @@ def matches_binding(core, emitted, issued):
             and all(matches_binding(child, actual, issued) for child, actual in zip(core[1:], emitted[1:])))
 
 
+def matches_surface(term, core, bodies, actuals=()):
+    """Read a reported call against a bounded core without emitting another tree."""
+    tag = term[0]
+    if tag == "call":
+        return matches_surface(bodies[term[1]], core, bodies, term[2:])
+    if tag == "arg":
+        # A definition has indexed formals and no calls to other words.
+        return matches_surface(actuals[term[1]], core, bodies)
+    if tag in ("Int", "port"):
+        return term == core
+    return (tag == core[0] and len(term) == len(core)
+            and all(matches_surface(child, other, bodies, actuals)
+                    for child, other in zip(term[1:], core[1:])))
+
+
+def matches_card(skeleton, actual, choices):
+    """Check the judged decoder against the issued skeleton at every hole."""
+    if isinstance(skeleton, list) and skeleton[:1] == ["shared"]:
+        return canonical(choices[skeleton[1]]) == canonical(actual)
+    if type(actual) is not type(skeleton):
+        return False
+    if isinstance(skeleton, list):
+        return len(skeleton) == len(actual) and all(
+            matches_card(a, b, choices) for a, b in zip(skeleton, actual))
+    if isinstance(skeleton, dict):
+        return actual.keys() == skeleton.keys() and all(
+            matches_card(v, actual[k], choices) for k, v in skeleton.items())
+    return skeleton == actual
+
+
+def joint_identity(row, directory):
+    """Check the actual run files and project their location-independent identities."""
+    if "plan" not in row:
+        return row
+    request_pin = row["plan"]["request"]
+    recorded = Path(request_pin["path"]).parent
+    require(recorded.parts[-2:] == directory.parts[-2:] and Path(request_pin["path"]).name == "language-request.json",
+            "joint request outside its run", "trusted-disagreement")
+
+    def pinned(relative, expected):
+        path = directory / relative
+        require(path.is_file(), "missing joint artifact", "open")
+        data = path.read_bytes()
+        require(digest(data) == expected, f"joint artifact digest differs: {relative}", "trusted-disagreement")
+        return data
+
+    request = decode(pinned("language-request.json", request_pin["sha256"]))
+    base_path = Path(*path_parts(request["base"]["path"]))
+    base = decode(pinned(base_path, request["base"]["sha256"]))
+    # Include the base (which pins the relative endpoint names) and each named
+    # value-set's bytes. Older requests kept the same inputs beside the outputs.
+    values = {role: digest((directory / Path(*path_parts(name))).read_bytes())
+              for role, name in request["values"].items()}
+    request_key = digest(canonical({**request, "base": request["base"]["sha256"], "values": values}))
+    replays = []
+    for replay in row["replays"]:
+        card_path = Path(replay["card"])
+        relative = Path("judge/replay-cards") / card_path.name
+        require(card_path == recorded / relative, "joint card outside its run", "trusted-disagreement")
+        card = decode(pinned(relative, replay["card_sha256"]))
+        for role in ("source", "target"):
+            endpoint = card[role]
+            endpoint_path = base_path.parent / Path(*path_parts(base[role]["path"]))
+            require(Path(endpoint["path"]) == recorded / endpoint_path and endpoint["sha256"] == base[role]["sha256"],
+                    f"joint {role} differs from pinned base", "trusted-disagreement")
+            pinned(endpoint_path, endpoint["sha256"])
+            card[role] = {**endpoint, "path": base[role]["path"]}
+        replays.append({**replay, "card": relative.as_posix(), "card_sha256": digest(canonical(card))})
+    return {**row, "plan": {**row["plan"], "request": {"path": "language-request.json", "sha256": request_key}},
+            "replays": replays}
+
+
 def joint(task, language, directory, limits):
     directory.mkdir()
     template, projections, content, issued_holes = task["_joint"]
     request = deepcopy(template)
     decoder = request["decoder"]
+    # Leave the pinned base and its endpoint-relative paths byte-identical.
+    inputs = Path("inputs")
+    request["base"]["path"] = str(inputs / template["base"]["path"])
+    request["values"] = {role: str(inputs / name) for role, name in template["values"].items()}
     for name, data in content.items():
-        path = directory / name
+        path = directory / inputs / name
         path.parent.mkdir(parents=True, exist_ok=True)
         atomic_bytes(path, data)
     kinds = [port["domain"]["kind"] for port in task["ports"]]
@@ -176,11 +259,20 @@ def joint(task, language, directory, limits):
         decoder["menus"][hole] = emitted
         lowerings[hole] = mapping
     # Check the final menu under its issued hole ID, before sending it to the judge.
+    bodies = {d["id"]: d["body"] for d in language["definitions"]}
+    choices = {}
     for hole, issued in issued_holes.items():
         menu = decoder["menus"][hole]
         mapping = lowerings[hole]
         require(len(menu) == len(mapping), f"joint menu length differs at hole {hole}", "trusted-disagreement")
-        for row, entry in zip(mapping, menu):
+        choices[hole] = {}
+        for rank, (row, entry) in enumerate(zip(mapping, menu), 1):
+            label = f"term-{rank}-{digest(canonical(entry['expression']))}"
+            require(rank == row["rank"] == syntax_rank(language, kinds, row["surface"])
+                    and entry["text"] == label
+                    and matches_surface(row["surface"], row["core"], bodies),
+                    f"joint syntax differs at hole {hole}, rank {rank}", "trusted-disagreement")
+            choices[hole][label] = entry["expression"]
             require(matches_binding(row["core"], entry["expression"], issued),
                     f"joint port binding differs at hole {hole}, rank {row['rank']}", "trusted-disagreement")
     path = directory / "language-request.json"
@@ -192,6 +284,17 @@ def joint(task, language, directory, limits):
         result = shift_joint.search_path(path, out=directory / "judge")
     except (ValueError, OSError) as error:
         raise Refusal(str(error), "outside-profile") from error
+    for replayed in result["replays"]:
+        raw = Path(replayed["card"]).read_bytes()
+        require(digest(raw) == replayed["card_sha256"], "replayed card digest differs", "trusted-disagreement")
+        selected = replayed["design"]["choices"]
+        require(selected.keys() == choices.keys() and all(label in choices[h] for h, label in selected.items()),
+                "replayed card names an unissued choice", "trusted-disagreement")
+        card = decode(raw)["decoder"]
+        require(card["interface"] == template["decoder"]["interface"] and
+                matches_card(template["decoder"]["skeleton"], card["program"]["expression"],
+                             {h: choices[h][label] for h, label in selected.items()}),
+                "replayed card decoder differs from selected syntax", "trusted-disagreement")
     status = result["status"]
     replay = any(r["status"] == "Found" and r["agrees"] for r in result["replays"])
     return {"task": task["id"], "status": {"Found": "found" if replay else "unknown",

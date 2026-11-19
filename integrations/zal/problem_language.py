@@ -392,6 +392,14 @@ def fixes_defined_integer(node):
     return uses(node) == 1 and required(node)
 
 
+def without_result_equality(node):
+    # At fixed arguments, out = rhs is satisfiable by choosing rhs. The
+    # required, sole output occurrence was checked by fixes_defined_integer.
+    if node[0] == "=" and node[1][:2] == ("call", "out"):
+        return ("=", node[2], node[2])
+    return ladder.rebuild(node, tuple(map(without_result_equality, ladder.children(node))))
+
+
 def definition_review(definition, carriers):
     """Render and parse the guarded call graph, then replay it on the finite binding."""
     symbols = {"D": {"kind": "predicate", "arity": 1, "args": ["T"], "clause": "{0} is defined"}}
@@ -482,16 +490,27 @@ def definition_review(definition, carriers):
                     require(ladder.evaluate(graph_ast, ctx, fixture) == expected,
                             f"reading disagreement: {rung}, arguments {row}, D={defined}, out={supplied}",
                             "trusted-disagreement")
-        if definition["result"] == "Int" and any(row["status"] != "value" for row in observations):
+        if definition["result"] == "Int":
+            faults = [r["arguments"] for r in observations if r["status"] != "value"]
             for rung, graph_ast in parsed_rungs.items():
-                require(output_guarded_on_fault(graph_ast),
-                        f"reading disagreement: {rung} constrains an undefined integer output",
-                        "trusted-disagreement")
-        if definition["result"] == "Int" and any(row["status"] == "value" for row in observations):
-            for rung, graph_ast in parsed_rungs.items():
+                if faults:
+                    require(output_guarded_on_fault(graph_ast),
+                            f"reading disagreement: {rung} constrains an undefined integer output",
+                            "trusted-disagreement")
                 require(fixes_defined_integer(graph_ast),
                         f"reading disagreement: {rung} does not fix a defined integer output",
                         "trusted-disagreement")
+                if faults:
+                    residual = without_result_equality(graph_ast)
+                    for args in faults:
+                        # D=true. The residual contains no output symbol. Its
+                        # rejection excludes every integer output at this tuple.
+                        symbols = {"D": True, **{f"arg{i}": v for i, v in enumerate(args)}}
+                        fixture = {"domains": {"T": ["call"]},
+                                   "symbols": {k: {"rows": [[["call"], v]]} for k, v in symbols.items()}}
+                        require(not ladder.evaluate(residual, ctx, fixture),
+                                f"reading disagreement: {rung}, defined integer on fault {args}",
+                                "trusted-disagreement")
     except (ladder.Refusal, RecursionError) as error:
         return {"status": "open", "reason": str(error), "statement": statement, "round_trips": read,
                 "definition": definition}

@@ -43,6 +43,9 @@ pub const MAX_TEXT: usize = 8192;
 pub const MAX_NODES: usize = 512;
 /// Most nested parser descents (parentheses, `!`, unary minus,
 /// conditionals, right-associative chains), counted before descending.
+/// At 192 the six deep-input fixtures refuse on both a 2 MiB thread and a
+/// 1 MiB thread (x86-64 Linux, rustc 1.97.1, unoptimized, 2026-11-19).
+/// See `deep_nesting_is_refused_before_the_parser_descends` for the margin test.
 pub const MAX_DESCENT: usize = 192;
 /// Deepest tree a parse may return; checked without recursion, before any
 /// recursive pass reads it.

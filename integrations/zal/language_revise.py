@@ -237,7 +237,7 @@ def evaluate_run(context, model, directory, controls=None):
 def base_rows(session, state):
     base = state["base"]
     # Before base runs used the common run record, rows were inline.
-    return base if isinstance(base, list) else attempt_rows(session, base)
+    return run_rows(session / "runs" / BASE_RUN_ID, base)
 
 
 def state_path(session):
@@ -289,6 +289,7 @@ def state_context(session, state):
     context = load_issue(Path(state["issue"]), check_native=False)
     require(context["plan"]["plan_sha256"] == state["plan"],
             "frozen plan differs", "different-problem")
+    context["session_dir"] = session
     return context
 
 
@@ -308,19 +309,20 @@ def project_feedback(mode, records):
     return []
 
 
-def current_feedback(context, state):
-    # Earlier preflight/admission refusals kept the preceding attempt's feedback.
-    # Their labels are cumulative. Only the task statuses belong to the old attempt.
-    if state["events"]:
-        event = state["events"][-1]
-        if ("id" in event and "reason" in event["result"] and "results_key" not in event
-                and "frontier" not in event and "tasks" not in event["result"]):
-            return task_feedback(ordered_rows(context["tasks"], [], event["result"]["reason"]), state["feedback"])
-    return state["feedback"]
+def current_feedback(context, state, session):
+    # Status, witnesses and refusal scope come from the selected committed run.
+    # The cache additionally carries labels accumulated across earlier attempts.
+    event = state["events"][-1] if state["events"] else state["base"]
+    attempt = event["id"] if isinstance(event, dict) else BASE_RUN_ID
+    rows = run_rows(session / "runs" / attempt, event, context["tasks"])
+    if isinstance(event, dict) and "results_key" in event and "feedback_hash" in event:
+        require(key(state["feedback"]) == event["feedback_hash"], "cached labels differ", "different-problem")
+    return task_feedback(rows, state["feedback"])
 
 
-def packet(context, state):
-    feedback = project_feedback(context["arms"]["feedback"], current_feedback(context, state))
+def packet(context, state, session=None):
+    feedback = project_feedback(context["arms"]["feedback"], current_feedback(
+        context, state, session if session is not None else context["session_dir"]))
     tried = [{"id": event["id"], "language_key": event.get("language_key")}
              for event in state["events"] if "id" in event]
     return {"schema": "zal/language-packet/1", "session": state["session"], "revision": state["revision"],
@@ -398,12 +400,12 @@ def submit(session, state, context, revision, attempt, raw, proposer="external")
             require(event["raw_payload_hash"] == payload and event["prior_revision"] == revision,
                     "attempt ID has different request bytes", "conflict")
             return submission_reply(session, event, context["arms"]["feedback"])
-    require(state["phase"] == "development", "session is sealed", "sealed")
+    require(state["phase"] == "development", f"session is {state['phase']}", state["phase"])
     require(revision == state["revision"], "fetch current packet", "stale")
     require(state["pending"] is None, "prior attempt reserved with incomplete evidence", "stopped")
     require(state["remaining"] > 0, "proposal allocation exhausted", "stopped")
     controls = {r["task"]: r for r in base_rows(session, state)}
-    packet_hash = key(packet(context, state))
+    packet_hash = key(packet(context, state, session))
     raw_path = session / "blobs" / payload
     if not raw_path.exists():
         atomic_bytes(raw_path, raw)
@@ -454,15 +456,25 @@ def submit(session, state, context, revision, attempt, raw, proposer="external")
     return submission_reply(session, event, mode)
 
 
-def attempt_rows(session, event):
+def run_rows(directory, event, tasks=None):
+    """Resolve one committed run. Only historical records may carry inline rows."""
+    if isinstance(event, list):  # legacy base
+        return event
     if "results_key" in event:
-        path = session / "runs" / event["id"] / "results.json"
+        path = directory / "results.json"
         require(path.is_file(), "missing adapter evidence", "open")
         evidence = path.read_bytes()
         require(digest(evidence) == event["results_key"], "adapter evidence changed", "different-problem")
         return decode(evidence)
-    # Older sessions retained full-feedback rows or only a masked frontier.
-    return event["result"].get("tasks", event.get("frontier"))
+    result = event["result"]
+    rows = result.get("tasks", event.get("frontier", []))
+    if tasks is not None and "reason" in result:
+        return ordered_rows(tasks, rows, result["reason"])
+    return rows
+
+
+def attempt_rows(session, event, tasks=None):
+    return run_rows(session / "runs" / event["id"], event, tasks)
 
 
 def submission_reply(session, event, mode):
@@ -524,9 +536,7 @@ def render(context, session, state, language_key, rung):
     for event in events:
         result = event["result"]
         refusal = result["status"] if "reason" in result else None
-        rows = attempt_rows(session, event) or []
-        if refusal:
-            rows = ordered_rows(context["tasks"], rows, result["reason"])  # legacy prefix-only records
+        rows = attempt_rows(session, event, context["tasks"])
         attempts.append((event["id"], rows))
         summary = [{k: row[k] for k in ("task", "status", "reason", "scope", "counterexample",
                                         "original_sha256", "candidate_sha256") if k in row} for row in rows]
@@ -577,7 +587,7 @@ def render(context, session, state, language_key, rung):
     return {**view, "status": refusal or reading, "reading_status": reading, "definitions": definitions}
 
 
-def symbolic(context, state):
+def symbolic(context, state, session):
     base = context["base"]
     require(base["grammar"]["start"] == "Bool" and base["operators"] == ["and", "or", "not"] and
             context["limits"]["body_nodes"] >= BOOLEAN_BODY_NODES and
@@ -588,7 +598,7 @@ def symbolic(context, state):
     options = [p for p in libraries if key({**base, "definitions": list(p)}) not in tried]
     require(bool(options), "complete language cursor visited", "stopped")
     mode = context["arms"]["feedback"]
-    feedback = project_feedback(mode, current_feedback(context, state))
+    feedback = project_feedback(mode, current_feedback(context, state, session))
     bank, _ = development_bank(base, context["profile"], feedback, context["limits"]["roots"],
                                BOOLEAN_BANK_NODES) if mode == "full" and feedback else ([], {})
     return {**base, "definitions": list(choose(options, bank, base["grammar"]["surface_nodes"]))}
@@ -637,7 +647,8 @@ def dispatch(args):
         from language_confirmation import replay
         return replay(args.receipt, args.private, args.out, issue=args.issue)
     with locked(args.session) as state:
-        if state["phase"] == "incomplete" and cmd in ("status", "render"):
+        retry = cmd == "candidate" and any(e.get("id") == args.id for e in state["events"])
+        if state["phase"] == "incomplete" and not retry:
             reply = {"status": "incomplete", "revision": state["revision"]}
             last = state["events"][-1] if state["events"] else state["base"]
             if isinstance(last, dict) and "id" in last:
@@ -657,17 +668,17 @@ def dispatch(args):
             return {"status": state["phase"], "revision": state["revision"], "base": base,
                     "pending": state["pending"]}
         if cmd == "render":
-            require(state["phase"] == "development", "session is sealed", "sealed")
+            require(state["phase"] == "development", f"session is {state['phase']}", state["phase"])
             return render(context, args.session, state, args.language, args.rung)
         if cmd in ("packet", "search", "seal"):
-            require(state["phase"] == "development", "session is sealed", "sealed")
+            require(state["phase"] == "development", f"session is {state['phase']}", state["phase"])
             require(args.revision == state["revision"], "fetch current packet", "stale")
             require(state["pending"] is None, "incomplete reserved attempt", "stopped")
         if cmd == "packet":
             return packet(context, state)
         if cmd == "search":
             require(args.experimental, "symbolic completion requires --experimental", "experimental-disabled")
-            value = symbolic(context, state)
+            value = symbolic(context, state, args.session)
             return submit(args.session, state, context, args.revision, f"symbolic_{args.revision}",
                           canonical(value), "symbolic")
         if cmd == "seal":
