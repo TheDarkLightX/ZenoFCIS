@@ -199,7 +199,7 @@ class VerdictTests(unittest.TestCase):
                 rows = ledger.read_text().splitlines()
                 row = json.loads(rows[-1])
                 row['work'] += 1
-                rows[-1] = json.dumps(row)
+                rows[-1] = joint.canonical(row)
                 ledger.write_text('\n'.join(rows) + '\n')
                 return result
             with self.subTest(route=route, entry=entry.__module__), patch.object(shift_check,'replay_path',changed):
@@ -383,8 +383,13 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(ledger.work, receipt['evidence']['coverage']['work'])
         self.assertEqual(ledger.instances, 1)
         limited = kernel.Replay()
-        with self.assertRaisesRegex(kernel.Unavailable, 'budget-exhausted'):
+        try:
             replay(limited, limit=ledger.work-1)
+        except ValueError as error:
+            self.assertIsInstance(error, kernel.Unavailable)
+            self.assertIn('budget-exhausted', str(error))
+        else:
+            self.fail('The replay exceeded its recorded work cap')
         self.assertEqual((limited.instances,limited.work), (0,0))
         for name in ['source.zal','evidence.json']:
             p = dest/name
