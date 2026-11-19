@@ -1,4 +1,6 @@
 """Issue scalar, joint and reading verdicts from frozen declarations and proposed witnesses."""
+from copy import deepcopy
+
 from language_io import decode
 from problem_language import Refusal, Stopped, admit
 from .common import agree, artifact
@@ -17,11 +19,12 @@ def check_task(owner, issued, language_bytes, context, directory, candidate):
         policy = decode(frozen)
         language = admit(decode(language_bytes), policy["profile"], policy["limits"], base=policy["base"])
         if candidate is not None:
+            candidate = deepcopy(candidate)
             agree(candidate["task"] == task["id"], "candidate belongs to another task")
             agree(candidate["status"] == "found" or "credit" not in candidate, "credit requires a qualifying witness")
             agree(candidate["status"] in ("found", "certified-empty", "refuted", "unknown", "stopped"), "unissued task verdict")
         if task["adapter"]["kind"] == "joint":
-            return judge_joint(owner, task, language, directory, policy["limits"], candidate)
+            return deepcopy(judge_joint(owner, task, language, directory, policy["limits"], candidate))
         literals = policy["profile"]["literals"] if policy["credit_enabled"] else None
         scalar_check(owner, task, language, policy["limits"], tool, directory, candidate,
                      literals, comparison=context.get("comparison", False))
