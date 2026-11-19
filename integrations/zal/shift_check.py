@@ -686,11 +686,15 @@ def replay(document, evidence, *, base='.', budget_work, witness_mode=None, witn
 
 
 def replay_path(path, evidence_path, *, budget_work, candidate_scope=False,
-                witness_mode=None, witness_seed=None, witnesses=None, machine_row_allowance=None, case_split=None):
+                witness_mode=None, witness_seed=None, witnesses=None, machine_row_allowance=None, case_split=None,
+                _proposal=False):
     raw = read_bytes(evidence_path)
     evidence = loads(raw.decode('utf-8'))
     options = _replay_options(evidence, witness_mode, witness_seed, witnesses, case_split)
     check_function = candidates if candidate_scope else check_path
+    if _proposal:
+        need(not candidate_scope, 'proposal replay needs one whole card')
+        options['_proposal'] = True
     result = check_function(path, budget_work=budget_work,
                             machine_row_allowance=_replay_machine_allowance(evidence, machine_row_allowance), **options)
     need(canonical(result['evidence_card']) == canonical(evidence), 'shift evidence replay mismatch')

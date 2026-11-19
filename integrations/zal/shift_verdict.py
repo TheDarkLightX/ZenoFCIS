@@ -145,7 +145,8 @@ def execute(document, expected, base, options, **scratch):
     initial = deepcopy(scratch)
     checked = shift_check.interpret_card(loads(raw), base=base, **options, **scratch)
     try:
-        proposed = shift_check.check(loads(raw), base=base, **options, **initial)
+        proposed = shift_check.check(loads(raw), base=base, witness_mode=options.get('witness_mode'),
+                                     **{k:v for k,v in options.items() if k!='witness_mode'}, **initial)
         bind(proposed, expected, **options)
         bind(checked, expected, **options)
         # First-mode diagnostics may exceed the transport profile before a writer

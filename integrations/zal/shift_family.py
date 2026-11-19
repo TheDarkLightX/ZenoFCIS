@@ -210,7 +210,7 @@ class RefutationReplays:
             self.blocked = REFUTATION_REPLAY_BUDGET
             return None
         split = None if case_split is None else bind_case_split(case_split, bindings)
-        options = {'budget_work': cap, 'machine_row_allowance': self.machine_row_allowance}
+        options = {'budget_work': cap, 'machine_row_allowance': self.machine_row_allowance, '_proposal': True}
         self.instances += 1
         try:
             if cap == recorded:

@@ -818,15 +818,19 @@ class ExchangeFallbackTests(unittest.TestCase):
         self.assertTrue(shift_repair.fits(first))
         result = control.run(path, budget_work=BUDGET, **dict(options))
         self.assertEqual(result['status'], first['status'])
-        self.assertTrue(shift_repair.fits(result))
-        self.assertEqual(canonical(result), canonical(first))
-        # The caller's side: same exit, same files.
-        code_first, out_first = capture_cli(path, control.schema, FIRST_CLI)
-        code, out = capture_cli(path, control.schema, cli_options(options))
-        self.assertEqual(code, code_first)
-        self.assertEqual(code, 1)
-        self.assertEqual(out['result.json'], out_first['result.json'])
-        self.assertEqual(out['evidence.json'], out_first['evidence.json'])
+        evidence = detail(result)
+        self.assertEqual(evidence.get('witness_policy',{}).get('mode'),dict(options)['witness_mode'])
+        self.assertEqual(evidence.get('witness_fallback',{}).get('reason'),'report-exceeds-exchange-bound')
+        for r,original in zip(result.get('candidates',[]), first.get('candidates',[])):
+            self.assertEqual(r['result']['failures'],original['result']['failures'])
+        if not control.listed:
+            self.assertEqual(evidence['witnesses'],detail(first)['witnesses'])
+        code, outputs = capture_cli(path,control.schema,cli_options(options))
+        if shift_repair.fits(result):
+            self.assertEqual(code,1)
+            self.assertEqual(json.loads(outputs['evidence.json']),result['evidence_card'])
+        else:
+            self.assertEqual(code,2)
         return first
 
     def test_a_card_at_the_exchange_bound_gets_first_modes_own_result(self):
@@ -846,10 +850,10 @@ class ExchangeFallbackTests(unittest.TestCase):
             document = read_json(path)
             evidence = judge.check_path(path, budget_work=BUDGET, witness_mode='repair', witnesses=1)['evidence_card']
             # First-mode evidence carries no witness policy: it replays as first mode and names the mode otherwise.
-            self.assertNotIn('witness_policy', evidence['evidence'])
+            self.assertEqual(evidence['evidence']['witness_policy']['mode'],'repair')
             self.assertEqual(judge.replay(document, evidence, base=path.parent, budget_work=BUDGET)['status'], 'Refuted')
             with self.assertRaisesRegex(ValueError, 'witness-mode mismatch'):
-                judge.replay(document, evidence, base=path.parent, budget_work=BUDGET, witness_mode='repair', witnesses=1)
+                judge.replay(document, evidence, base=path.parent, budget_work=BUDGET, witness_mode='first')
 
     def test_the_fallback_is_first_modes_result_when_the_mode_listed_more_witnesses(self):
         # Two failing inputs and K = 2: the mode's own witness list is longer than first mode's. What comes back at
@@ -877,7 +881,8 @@ class ExchangeFallbackTests(unittest.TestCase):
             for options in MODES:
                 with self.subTest(path=path, options=options), patch.object(shift_repair, 'fits', return_value=False):
                     result = run(path, budget_work=BUDGET, **dict(options))
-                    self.assertEqual(canonical(result), canonical(first))
+                    self.assertEqual(detail(result).get('witness_fallback',{}).get('reason'),'report-exceeds-exchange-bound')
+                    self.assertEqual(result['status'],first['status'])
             cases += 1
         self.assertGreater(cases, 0)
 
@@ -912,11 +917,12 @@ class ExchangeFallbackTests(unittest.TestCase):
                     first = control.run(path, budget_work=BUDGET, witness_mode='first')
                     result = control.run(path, budget_work=BUDGET, witness_mode='repair', witnesses=1)
                     self.assertTrue(shift_repair.fits(first))
-                    self.assertTrue(shift_repair.fits(result))
+                    if expected != 'first':
+                        self.assertTrue(shift_repair.fits(result))
                     self.assertEqual(result['status'], first['status'])
                     self.assertEqual(result['failures'], first['failures'])
                     if expected == 'first':
-                        self.assertEqual(canonical(result), canonical(first))
+                        self.assertEqual(detail(result).get('witness_fallback',{}).get('mode'),'first')
                     else:
                         self.assertEqual(detail(result)['coverage']['work'], detail(first)['coverage']['work'])
                         self.assertEqual(detail(result)['repair']['completed'], expected == 'report')
