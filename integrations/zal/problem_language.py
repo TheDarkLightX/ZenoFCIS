@@ -372,6 +372,26 @@ def output_guarded_on_fault(node):
     return node[:2] != ("call", "out") and all(map(output_guarded_on_fault, ladder.children(node)))
 
 
+def fixes_defined_integer(node):
+    """A required conjunct fixes out(t) to an expression independent of out."""
+    def uses(term):
+        return int(term[:2] == ("call", "out")) + sum(map(uses, ladder.children(term)))
+
+    def required(term):
+        tag = term[0]
+        if tag == "forall":
+            return required(term[3])
+        if tag == "and":
+            return any(map(required, term[1:]))
+        if tag == "=>" and term[1][:2] == ("call", "D"):
+            return required(term[2])
+        return tag == "=" and term[1][:2] == ("call", "out")
+
+    # A single occurrence also makes all other outputs indistinguishable at
+    # D=false. The per-row evaluation checks both classes at both values of D.
+    return uses(node) == 1 and required(node)
+
+
 def definition_review(definition, carriers):
     """Render and parse the guarded call graph, then replay it on the finite binding."""
     symbols = {"D": {"kind": "predicate", "arity": 1, "args": ["T"], "clause": "{0} is defined"}}
@@ -466,6 +486,11 @@ def definition_review(definition, carriers):
             for rung, graph_ast in parsed_rungs.items():
                 require(output_guarded_on_fault(graph_ast),
                         f"reading disagreement: {rung} constrains an undefined integer output",
+                        "trusted-disagreement")
+        if definition["result"] == "Int" and any(row["status"] == "value" for row in observations):
+            for rung, graph_ast in parsed_rungs.items():
+                require(fixes_defined_integer(graph_ast),
+                        f"reading disagreement: {rung} does not fix a defined integer output",
                         "trusted-disagreement")
     except (ladder.Refusal, RecursionError) as error:
         return {"status": "open", "reason": str(error), "statement": statement, "round_trips": read,

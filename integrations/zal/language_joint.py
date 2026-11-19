@@ -124,24 +124,34 @@ def read_task(reader, owner, adapter, ports):
             require(entry["kind"] == port["domain"]["kind"],
                     "joint hole port sorts differ from public interface", "policy-refused")
             projections[hole].append(projection(entry, sites[hole], decoder["interface"], variables, port["domain"]))
-    return request, projections, content
+    return request, projections, content, holes
 
 
-def matches_binding(core, emitted, ports):
+def matches_binding(core, emitted, issued):
     """Match the native tree against the independently checked, indexed expansion."""
     tag = core[0]
     if tag == "port":
-        return emitted == ports[core[1]]
+        path = issued[core[1]]["path"]
+        if path[0] == "local":
+            return emitted == ["var", path[1]]
+        # Peel the selectors off the native tree in reverse. The authority is
+        # the path in the pinned hole-ports document, independent of emission.
+        for selector in reversed(path[1:]):
+            if not (type(emitted) is list and len(emitted) == 3 and emitted[0] == "get"
+                    and emitted[2] == ["const", selector]):
+                return False
+            emitted = emitted[1]
+        return emitted == ["var", path[0]]
     if tag == "Int":
         return (type(emitted) is list and len(emitted) == 2 and emitted[0] == "const"
                 and type(emitted[1]) is int and emitted[1] == int(core[1]))
     return (type(emitted) is list and len(emitted) == len(core) and emitted[0] == tag
-            and all(matches_binding(child, actual, ports) for child, actual in zip(core[1:], emitted[1:])))
+            and all(matches_binding(child, actual, issued) for child, actual in zip(core[1:], emitted[1:])))
 
 
 def joint(task, language, directory, limits):
     directory.mkdir()
-    template, projections, content = task["_joint"]
+    template, projections, content, issued_holes = task["_joint"]
     request = deepcopy(template)
     decoder = request["decoder"]
     for name, data in content.items():
@@ -157,8 +167,6 @@ def joint(task, language, directory, limits):
         for rank, node in enumerate(terms(language, kinds, limits["roots"]), 1):
             core = expand(node, language, limits["expanded_nodes"], limits["expanded_depth"], sizes)
             expression = native_expr(core, ports)
-            require(matches_binding(core, expression, ports),
-                    f"joint port binding differs at hole {hole}, rank {rank}", "trusted-disagreement")
             emitted.append({"text": f"term-{rank}-{digest(canonical(expression))}", "expression": expression})
             mapping.append({"rank": rank, "surface": node, "core": core})
         require(bool(emitted), "empty generated joint menu", "outside-profile")
@@ -167,6 +175,14 @@ def joint(task, language, directory, limits):
             raise Stopped("raw joint grammar product exceeds allocation")
         decoder["menus"][hole] = emitted
         lowerings[hole] = mapping
+    # Check the final menu under its issued hole ID, before sending it to the judge.
+    for hole, issued in issued_holes.items():
+        menu = decoder["menus"][hole]
+        mapping = lowerings[hole]
+        require(len(menu) == len(mapping), f"joint menu length differs at hole {hole}", "trusted-disagreement")
+        for row, entry in zip(mapping, menu):
+            require(matches_binding(row["core"], entry["expression"], issued),
+                    f"joint port binding differs at hole {hole}, rank {row['rank']}", "trusted-disagreement")
     path = directory / "language-request.json"
     publish(path, request)
     publish(directory / "lowering.json", {"schema": "zal/language-lowering/1", "menus": lowerings})

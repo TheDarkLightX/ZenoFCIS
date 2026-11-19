@@ -207,6 +207,39 @@ def results(context, model, tasks, directory, controls=None):
     return answers
 
 
+def ordered_rows(tasks, completed, reason):
+    return [*completed, *({"task": task["id"], "status": "not-run", "reason": reason}
+                          for task in tasks[len(completed):])]
+
+
+def store_outcome(tasks, directory, completed, error=None):
+    """Bind one wire-format row per issued task, including work that never ran."""
+    data = canonical(ordered_rows(tasks, completed, str(error)))
+    answers = decode(data)
+    directory.mkdir(exist_ok=True)  # admission may refuse before the adapter creates it
+    atomic_bytes(directory / "results.json", data)
+    result = ({"status": error.status, "reason": str(error)} if error is not None
+              else {"status": task_verdict(answers)})
+    return {"id": directory.name, "results_key": digest(data),
+            "result": {"attempt": directory.name, **result}}, answers
+
+
+def evaluate_run(context, model, directory, controls=None):
+    tasks = context["tasks"]
+    try:
+        answers = results(context, model, tasks, directory, controls)
+    except Refusal as error:
+        completed = error.rows if isinstance(error, TaskRefusal) else []
+        return store_outcome(tasks, directory, completed, error)
+    return store_outcome(tasks, directory, answers)
+
+
+def base_rows(session, state):
+    base = state["base"]
+    # Before base runs used the common run record, rows were inline.
+    return base if isinstance(base, list) else attempt_rows(session, base)
+
+
 def state_path(session):
     return session / "state.json"
 
@@ -228,7 +261,7 @@ def legacy_shell_hash(event):
 def decode_state(data):
     state = decode(data, max_depth=SESSION_DEPTH)
     events = state["events"]
-    head = state["plan"]
+    head = state["plan"] if isinstance(state["base"], list) else key([state["plan"], state["base"]])
     for revision, event in enumerate(events):
         require(event["parent_event_hash"] == head and event["prior_revision"] == revision,
                 "session event binding differs", "different-problem")
@@ -275,8 +308,19 @@ def project_feedback(mode, records):
     return []
 
 
+def current_feedback(context, state):
+    # Earlier preflight/admission refusals kept the preceding attempt's feedback.
+    # Their labels are cumulative. Only the task statuses belong to the old attempt.
+    if state["events"]:
+        event = state["events"][-1]
+        if ("id" in event and "reason" in event["result"] and "results_key" not in event
+                and "frontier" not in event and "tasks" not in event["result"]):
+            return task_feedback(ordered_rows(context["tasks"], [], event["result"]["reason"]), state["feedback"])
+    return state["feedback"]
+
+
 def packet(context, state):
-    feedback = project_feedback(context["arms"]["feedback"], state["feedback"])
+    feedback = project_feedback(context["arms"]["feedback"], current_feedback(context, state))
     tried = [{"id": event["id"], "language_key": event.get("language_key")}
              for event in state["events"] if "id" in event]
     return {"schema": "zal/language-packet/1", "session": state["session"], "revision": state["revision"],
@@ -332,14 +376,17 @@ def open_session(context, session, planned):
     (session / "blobs").mkdir()
     (session / "runs").mkdir()
     publish(session / "opening.json", {"plan": planned, "phase": "base-running"})
-    base = results(context, context["base"], context["tasks"], session / "runs" / BASE_RUN_ID)
-    state = {"schema": "zal/language-session/1", "phase": "development", "revision": 0,
-             "session": key([planned, str(session.absolute())]), "issue": str(context["path"]),
-             "plan": planned, "remaining": context["limits"]["attempts"], "feedback": task_feedback(base),
-             "head": planned, "events": [], "base": base, "pending": None}
+    base, answers = evaluate_run(context, context["base"], session / "runs" / BASE_RUN_ID)
+    failed = "reason" in base["result"]
+    state = {"schema": "zal/language-session/1", "phase": "incomplete" if failed else "development",
+             "revision": 0, "session": key([planned, str(session.absolute())]), "issue": str(context["path"]),
+             "plan": planned, "remaining": context["limits"]["attempts"], "feedback": task_feedback(answers),
+             "head": key([planned, base]), "events": [], "base": base, "pending": None}
     save_state(session, state)
-    return {"status": "opened", "revision": 0, "plan_sha256": planned,
-            "base": project_feedback(context["arms"]["feedback"], state["feedback"])}
+    mode = context["arms"]["feedback"]
+    reply = submission_reply(session, base, mode)
+    return {**reply, "status": reply["status"] if failed else "opened", "revision": 0,
+            "plan_sha256": planned, "base": project_feedback(mode, state["feedback"])}
 
 
 def submit(session, state, context, revision, attempt, raw, proposer="external"):
@@ -355,6 +402,7 @@ def submit(session, state, context, revision, attempt, raw, proposer="external")
     require(revision == state["revision"], "fetch current packet", "stale")
     require(state["pending"] is None, "prior attempt reserved with incomplete evidence", "stopped")
     require(state["remaining"] > 0, "proposal allocation exhausted", "stopped")
+    controls = {r["task"]: r for r in base_rows(session, state)}
     packet_hash = key(packet(context, state))
     raw_path = session / "blobs" / payload
     if not raw_path.exists():
@@ -369,45 +417,33 @@ def submit(session, state, context, revision, attempt, raw, proposer="external")
              "counters_after": {"attempts_remaining": state["remaining"]},
              "artifacts": [f"blobs/{payload}"], "phase": "admission"}
     mode = context["arms"]["feedback"]
-    answers = None
+    directory = session / "runs" / attempt
     try:
         value = admit(decode(raw), context["profile"], context["limits"], base=context["base"])
+    except Refusal as error:
+        run, answers = store_outcome(context["tasks"], directory, [], error)
+    else:
         lang_key = key(value)
         target = session / "blobs" / lang_key
         if not target.exists():
             publish(target, value)
         event["language_key"] = lang_key
         event["phase"] = "checking"
-        event["artifacts"].extend((f"blobs/{lang_key}", f"runs/{attempt}"))
-        answers = results(context, value, context["tasks"], session / "runs" / attempt,
-                          {r["task"]: r for r in state["base"]})
-        verdict = task_verdict(answers)
-        result = {"status": verdict, "authority": "none", "language_key": lang_key,
-                  "test_key": context["test_key"]}
+        event["artifacts"].append(f"blobs/{lang_key}")
+        run, answers = evaluate_run(context, value, directory, controls)
+    event["artifacts"].append(f"runs/{attempt}/results.json")
+    event["results_key"] = run["results_key"]
+    result = run["result"]
+    if "language_key" in event:
+        result["language_key"] = event["language_key"]
+    if "reason" not in result:
+        result.update(authority="none", test_key=context["test_key"])
         if mode != "full":
             result["status"] = "recorded"
-    except Refusal as error:
-        result = {"status": error.status, "reason": str(error)}
-        if "language_key" in event:
-            result["language_key"] = event["language_key"]
-        if isinstance(error, TaskRefusal):
-            answers = error.rows
-        if error.status == "trusted-disagreement":
-            state["phase"] = "incomplete"
-    if answers is not None:
-        data = canonical(answers)
-        # Use the wire-format rows for feedback and event hashes, including JSON object keys.
-        answers = decode(data)
-        atomic_bytes(session / "runs" / attempt / "results.json", data)
-        event["results_key"] = digest(data)
-        event["frontier"] = [{"task": row["task"], "status": row["status"],
-                              "shells": row.get("shells"), "rank": row.get("rank")} for row in answers]
-        previous = state["feedback"]
-        # Keep cumulative labels for skipped tasks without attributing an old verdict to this language.
-        skipped = [{"task": task["id"], "status": "not-run", "reason": "earlier task refused"}
-                   for task in context["tasks"][len(answers):]]
-        state["feedback"] = task_feedback(answers + skipped, previous)
-        result["feedback"] = project_feedback(mode, state["feedback"])
+    elif result["status"] == "trusted-disagreement":
+        state["phase"] = "incomplete"
+    state["feedback"] = task_feedback(answers, state["feedback"])
+    result["feedback"] = project_feedback(mode, state["feedback"])
     result["revision"] = revision + 1
     if mode == "full":
         result["opened_inputs"] = context["reader"].opened
@@ -431,8 +467,12 @@ def attempt_rows(session, event):
 
 def submission_reply(session, event, mode):
     result = event["result"]
-    if mode == "full" and "results_key" in event:
+    if "results_key" not in event:
+        return result  # preserve the historical reply on an identical retry
+    if mode == "full":
         return {**result, "tasks": [public_task(row) for row in attempt_rows(session, event)]}
+    if "feedback" not in result:  # base run
+        return {**result, "feedback": project_feedback(mode, task_feedback(attempt_rows(session, event)))}
     return result
 
 
@@ -476,28 +516,29 @@ def render(context, session, state, language_key, rung):
     events = [event for event in state["events"] if event.get("language_key") == language_key]
     view = {"language_key": language_key, "test_key": context["test_key"], "authority": "none",
             "adapter": context["issue"]["adapter"], "adapter_outcomes": []}
-    if not events:
-        rejected = next((e["result"] for e in state["events"] if e.get("raw_payload_hash") == language_key), None)
-        require(rejected is not None, "language was not submitted in this session", "policy-refused")
-        return {**view, "status": rejected["status"], "typed_admission": rejected["status"],
-                "reason": rejected["reason"], "reading_status": "not-run"}
-    value = decode(blob)
-    view["typed_admission"] = "admitted"
+    admitted = bool(events)
+    if not admitted:
+        events = [e for e in state["events"] if "language_key" not in e and e.get("raw_payload_hash") == language_key]
+        require(bool(events), "language was not submitted in this session", "policy-refused")
     attempts = []
     for event in events:
         result = event["result"]
         refusal = result["status"] if "reason" in result else None
-        rows = attempt_rows(session, event)
-        if rows is None:
-            outcome = {"status": refusal, "reason": result["reason"]}
-        else:
-            attempts.append((event["id"], rows))
-            summary = [{k: row[k] for k in ("task", "status", "reason", "scope", "counterexample",
-                                            "original_sha256", "candidate_sha256") if k in row} for row in rows]
-            outcome = {"status": task_verdict(rows) if rows else "not-run", "tasks": summary}
-            if refusal:
-                outcome.update(status=refusal, reason=result["reason"])
+        rows = attempt_rows(session, event) or []
+        if refusal:
+            rows = ordered_rows(context["tasks"], rows, result["reason"])  # legacy prefix-only records
+        attempts.append((event["id"], rows))
+        summary = [{k: row[k] for k in ("task", "status", "reason", "scope", "counterexample",
+                                        "original_sha256", "candidate_sha256") if k in row} for row in rows]
+        outcome = {"status": task_verdict(rows) if rows else "not-run", "tasks": summary}
+        if refusal:
+            outcome.update(status=refusal, reason=result["reason"])
         view["adapter_outcomes"].append({"attempt": event["id"], **outcome})
+    if not admitted:
+        return {**view, "status": refusal, "typed_admission": refusal, "reason": result["reason"],
+                "reading_status": "not-run"}
+    value = decode(blob)
+    view["typed_admission"] = "admitted"
     uses = qualified_calls(context, attempts, value)
     limit = context["limits"]["rows"]
     choices = {kind: {} for definition in value["definitions"] for kind in definition["args"]}
@@ -547,7 +588,7 @@ def symbolic(context, state):
     options = [p for p in libraries if key({**base, "definitions": list(p)}) not in tried]
     require(bool(options), "complete language cursor visited", "stopped")
     mode = context["arms"]["feedback"]
-    feedback = project_feedback(mode, state["feedback"])
+    feedback = project_feedback(mode, current_feedback(context, state))
     bank, _ = development_bank(base, context["profile"], feedback, context["limits"]["roots"],
                                BOOLEAN_BANK_NODES) if mode == "full" and feedback else ([], {})
     return {**base, "definitions": list(choose(options, bank, base["grammar"]["surface_nodes"]))}
@@ -596,13 +637,23 @@ def dispatch(args):
         from language_confirmation import replay
         return replay(args.receipt, args.private, args.out, issue=args.issue)
     with locked(args.session) as state:
-        if cmd == "status" and state["phase"] in ("sealed", "confirming", "completed", "incomplete"):
+        if state["phase"] == "incomplete" and cmd in ("status", "render"):
+            reply = {"status": "incomplete", "revision": state["revision"]}
+            last = state["events"][-1] if state["events"] else state["base"]
+            if isinstance(last, dict) and "id" in last:
+                mode = "full" if cmd == "render" else state_context(args.session, state)["arms"]["feedback"]
+                reply["outcome"] = {"attempt": last["id"], **submission_reply(args.session, last, mode)}
+                reply["reason"] = last["result"]["reason"]
+            elif isinstance(last, dict) and "reason" in last:
+                reply["reason"] = last["reason"]
+            return reply
+        if cmd == "status" and state["phase"] in ("sealed", "confirming", "completed"):
             return {"status": state["phase"], "revision": state["revision"]}
         context = state_context(args.session, state)
         if cmd == "candidate":
             return submit(args.session, state, context, args.revision, args.id, file_bytes(args.file))
         if cmd == "status":
-            base = project_feedback(context["arms"]["feedback"], task_feedback(state["base"]))
+            base = project_feedback(context["arms"]["feedback"], task_feedback(base_rows(args.session, state)))
             return {"status": state["phase"], "revision": state["revision"], "base": base,
                     "pending": state["pending"]}
         if cmd == "render":

@@ -41,14 +41,20 @@ def private_inputs(context, path):
 
 
 def mathematical(value):
-    """Only transport paths and native wall observations may vary on replay."""
-    if isinstance(value, (list, tuple)):
-        return [mathematical(x) for x in value]
-    if isinstance(value, dict):
-        return {k: mathematical(v) for k, v in value.items()
-                if k not in ("card", "seconds", "time", "peak_memory")
-                and not (k == "path" and isinstance(v, str) and Path(v).is_absolute())}
-    return value
+    """Normalize only the two run-directory references carried by joint rows."""
+    def location(record, field):
+        path = record.get(field)
+        return {**record, field: Path(path).name} if isinstance(path, str) else record
+
+    def stable_row(row):
+        if "plan" not in row or "replays" not in row:
+            return row
+        plan = row["plan"]
+        return {**row, "plan": {**plan, "request": location(plan["request"], "path")},
+                "replays": [location(replay, "card") for replay in row["replays"]]}
+
+    return {**value, "attempts": {arm: {task: stable_row(row) for task, row in tasks.items()}
+                                  for arm, tasks in value["attempts"].items()}}
 
 
 def file_ledger(directory):

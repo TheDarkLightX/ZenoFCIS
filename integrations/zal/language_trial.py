@@ -14,7 +14,7 @@ from time import monotonic, process_time
 from language_credit import POLICY
 from language_io import atomic_bytes, decode, publish
 from language_learn import NATIVE_MAX_CELLS, NATIVE_MAX_WORK, Native
-from language_revise import (commit_state, key, load_issue, open_session, project_feedback,
+from language_revise import (base_rows, commit_state, key, load_issue, open_session, project_feedback,
                              read, results, state_at, task_feedback)
 from language_selection import (BOOLEAN_BANK_NODES, BOOLEAN_BODY_NODES, BOOLEAN_SLOTS,
     BOOLEAN_SURFACE_NODES, boolean_pairs, canonical, choose, development_bank, digest, greedy, random_order)
@@ -343,7 +343,8 @@ def encode(native, source, target, value):
     require(rc == 0 and target.is_file(), f"native encoding failed: {report['status']}", "stopped")
 
 
-def select_arms(context, state, directory):
+def select_arms(context, state, directory, *, session=None):
+    baseline = base_rows(session, state)
     directory.mkdir()
     base = context["base"]
     cut = base["grammar"]["surface_nodes"]
@@ -352,14 +353,14 @@ def select_arms(context, state, directory):
     random = random_order(pairs, context["arms"]["seed"])
     require(bool(random), "empty matching pool")
     submissions = min(context["limits"]["attempts"], len(pairs))
-    controls = {r["task"]: r for r in state["base"]}
+    controls = {r["task"]: r for r in baseline}
     require(any(r["status"] == "found" for r in controls.values()),
             "public development calibration has no qualified baseline", "stopped")
     libraries = {"base": base}
     ledger = {}
     for arm in ("generated", "random", "greedy", "blind", "verdict"):
         mode = arm if arm in ("blind", "verdict") else "full"
-        records, attempted, outcome = task_feedback(state["base"]), [], []
+        records, attempted, outcome = task_feedback(baseline), [], []
         for n in range(submissions):
             start_cpu, start_wall = process_time(), monotonic()
             feedback = project_feedback(mode, records)
@@ -451,12 +452,13 @@ def run(frozen, executable, directory, registration_sha256):
 def develop(issue_path, session, out):
     context = load_issue(issue_path)
     start = monotonic()
-    open_session(context, session, context["plan"]["plan_sha256"])
+    opened = open_session(context, session, context["plan"]["plan_sha256"])
+    require(opened["status"] == "opened", opened.get("reason", "base run refused"), opened["status"])
     state = state_at(session)
     publish(session / "calibration.json",
             {"machine": platform.platform(), "base_wall_seconds": str(monotonic() - start),
              "limits": context["plan"]["allocations"], "exposure": EXPOSURE})
-    libraries = select_arms(context, state, out)
+    libraries = select_arms(context, state, out, session=session)
     publish(session / "libraries.json", libraries)
     state.update(phase="sealed", arms_key=key(libraries))
     commit_state(session, state, {"status": "sealed", "arms": state["arms_key"]})
