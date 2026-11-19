@@ -240,8 +240,9 @@ class ValueSnapshotTests(unittest.TestCase):
                     return shift_family.check_path(card, **options)
                 finally:
                     held.write_bytes(original)  # isolate child delivery from the publication guard
-            with self.assertRaisesRegex(ValueError, 'value set'):
+            with self.assertRaisesRegex(ValueError, 'a judge packet used a value set other than the snapshot'):
                 shift_search.search_path(request, out=Path(tmp) / 'out', _judge=schedule)
+            self.assertEqual(len(calls), 2, 'the second delivered card must stop the search immediately')
 
 
 class BudgetMeasurementTests(unittest.TestCase):

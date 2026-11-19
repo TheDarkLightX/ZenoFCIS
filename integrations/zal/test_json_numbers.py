@@ -135,7 +135,7 @@ UNCOVERED = {
     "problem_card.py:assessed_relation": "internal: canonical finite relation and fault records",
     "problem_card.py:problem_evidence": "internal: owned canonical statement and enumerated relation",
     "problem_card.py:generate": "internal: canonical enumerated relation and fault records",
-    "shift_check.py:check": "internal: canonical tool-enumerated relation values",
+    "shift_check.py:interpret_card": "internal: canonical tool-enumerated relation values",
     "shift_fibres.py:report": "internal: canonical interpreted relation values; no outside JSON or supplied answer table",
     "shift_fibres.py:report.values": "internal: canonical target-universe values from the completed interpreter table",
     "shift_repair.py:Repair._tabulate": "internal: canonical interpreted relation values",

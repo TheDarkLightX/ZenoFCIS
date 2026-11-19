@@ -462,7 +462,7 @@ class VerdictTests(unittest.TestCase):
         prepared = [(entry, Path(entry['path']), Path(entry['path']).read_bytes(), None)
                     for entry in read_json(manifest)['candidates'][:-1]]
         try:
-            kernel.family_list(raw, prepared, (), None, {}, self.root, {}, kernel.Replay())
+            kernel.family_list(raw, prepared, (), None, self.root, {}, kernel.Replay())
         except (ValueError, TypeError, KeyError, IndexError) as error:
             self.assertIn('incomplete family manifest certificate',str(error))
         else:

@@ -751,7 +751,10 @@ Rule keep: when the state is s and the event is stay, if true, move to s.
                 return packet
             return real(delivery, card, expected, **options)
         with patch.object(shift_family, 'checked_family', side_effect=intercept):
-            packet = shift_family.candidates(manifest, **options, out=self.root / 'owned')
+            try:
+                packet = shift_family.candidates(manifest, **options, out=self.root / 'owned')
+            except ValueError as error:
+                self.fail('A later change to the delivered object must preserve the admitted member: ' + str(error))
         self.assertEqual(packet['status'], 'Refuted')
         self.assertEqual([row['result']['status'] for row in packet['candidates']], ['Refuted', 'Refuted'])
 
