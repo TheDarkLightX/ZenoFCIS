@@ -231,7 +231,7 @@ class Offer(unittest.TestCase):
         self.assertEqual(g.shells, [3,0,18])
         for n, term in enumerate(terms,1):
             self.assertEqual(g.term(n),term)
-            self.assertTrue(g.contains(term))
+            self.assertEqual(g.read_term(term), term)
         out = expanded(["call","dif",["call","dif",fixtures.X,fixtures.Y],fixtures.Y],
                        model, {"expanded_nodes":5,"expanded_depth":3})
         self.assertEqual(out, ["sub",["sub",fixtures.X,fixtures.Y],fixtures.Y])
@@ -323,3 +323,22 @@ class Offer(unittest.TestCase):
         left,right = ctx["tasks"]
         right["_original"] = b"changed producer buffer"
         self.assertEqual(issuer.executable_key(left), issuer.executable_key(right))
+
+    def test_claim_request_needs_no_problem_operands(self):
+        self.refused("scalar credit", fixtures.CLI, "plan", "--claim", "scalar credit")
+        self.refused("automatic completion", language_trial.__file__, "run", "--claim", "automatic completion")
+
+    def test_refusal_header_cannot_publish_a_win(self):
+        from language_revise import submission_reply
+        ctx = issuer.load_issue(self.f.issue())
+        event = {"id":"base", "result":{"status":"found","reason":"an unbound win"}}
+        with self.assertRaisesRegex(pl.Refusal, "unissued positive disposition"):
+            submission_reply(self.f.session, event, "full", ctx, checked=[])
+
+    def test_refutation_uses_the_typed_issued_term(self):
+        task = self.f.triple_task()
+        ctx = issuer.load_issue(self.f.issue([task]))
+        row = {"task":task["id"], "status":"refuted", "surface":["port",True],
+               "counterexample":{"ordinal":0}}
+        with self.assertRaisesRegex(pl.Refusal, "refuted surface outside issued grammar"):
+            language_verdict.check_task(*ctx["tasks"][0]["_issued"],fixtures.raw(fixtures.language()),ctx,self.f.root,row)
