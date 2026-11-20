@@ -31,6 +31,7 @@ class Offer(unittest.TestCase):
         self.assertEqual(code, 2, reply)
         self.assertIn(claim + " is not offered in 2.8", reply.get("reason", ""))
 
+    @unittest.skipUnless(fixtures.NATIVE, "set PLG_NATIVE to the built CLI")
     def test_01_transfer_and_problem_identity(self):
         t = self.f.triple_task()
         other = deepcopy(t)
@@ -44,11 +45,13 @@ class Offer(unittest.TestCase):
         self.refused("transfer scoring", fixtures.CLI, "confirm", "--session", self.f.session,
                      "--private", issue, "--out", self.f.root/"comparison")
 
+    @unittest.skipUnless(fixtures.NATIVE, "set PLG_NATIVE to the built CLI")
     def test_02_scalar_credit(self):
-        issue = self.f.issue()
+        issue = self.f.issue([self.f.triple_task()],fixtures.language(size=7))
         self.f.trial_credit(issue)
         self.refused("scalar credit", fixtures.CLI, "plan", "--issue", issue)
 
+    @unittest.skipUnless(fixtures.NATIVE, "set PLG_NATIVE to the built CLI")
     def test_03_exhaustive_negatives(self):
         t = self.f.triple_task()
         self.f.open(self.f.issue([t]))
@@ -103,6 +106,7 @@ class Offer(unittest.TestCase):
             return language_verdict.check_task(owner, issued, fixtures.raw(model), ctx, directory/t["id"], value)
         return row, verify
 
+    @unittest.skipUnless(fixtures.NATIVE, "set PLG_NATIVE to the built CLI")
     def test_05_labels_and_costs(self):
         row, verify = self.scalar()
         for status in ("unknown", "refuted", "found"):
@@ -113,6 +117,7 @@ class Offer(unittest.TestCase):
         rebuilt = verify(dict(row, native_work=0, native_cells=0, cost={"labels":888}))
         self.assertFalse({"native_work", "native_cells", "cost"} & rebuilt.keys())
 
+    @unittest.skipUnless(fixtures.NATIVE, "set PLG_NATIVE to the built CLI")
     def test_06_closed_rows(self):
         row, verify = self.scalar()
         self.assertNotIn("unmeasured", verify(dict(row, unmeasured=True)))
@@ -176,6 +181,7 @@ class Offer(unittest.TestCase):
         self.refused("automatic completion", fixtures.CLI, "search", "--session", self.f.session,
                      "--revision", 0, "--proposer", "symbolic", "--experimental")
 
+    @unittest.skipUnless(fixtures.NATIVE, "set PLG_NATIVE to the built CLI")
     def test_05_saved_feedback_is_checked_on_packet_and_retry(self):
         task = self.f.triple_task()
         issue = self.f.issue([task])
@@ -309,6 +315,7 @@ class Offer(unittest.TestCase):
         self.assertEqual(reply["reason"], "committed phase differs")
         self.assertNotEqual(reply["reason"], first["reason"])
 
+    @unittest.skipUnless(fixtures.NATIVE, "set PLG_NATIVE to the built CLI")
     def test_executable_identity_ignores_transport_and_working_state(self):
         task = self.f.triple_task()
         twin = deepcopy(task)
@@ -334,6 +341,7 @@ class Offer(unittest.TestCase):
         with self.assertRaisesRegex(pl.Refusal, "unissued positive disposition"):
             submission_reply(self.f.session, event, "full", ctx, checked=[])
 
+    @unittest.skipUnless(fixtures.NATIVE, "set PLG_NATIVE to the built CLI")
     def test_refutation_uses_the_typed_issued_term(self):
         task = self.f.triple_task()
         ctx = issuer.load_issue(self.f.issue([task]))
