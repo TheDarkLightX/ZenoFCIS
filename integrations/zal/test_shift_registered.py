@@ -285,8 +285,8 @@ class RegisteredTests(TestCase):
         # The C2-only shift admits two different decoder functions at J.
         # One faults at the replay-only value while the other remains total.
         def leaf(n):
-            return ['if',['eq',['param','C'],['const',4]],['const',n],['const',n]]
-        path=self.request([('a',leaf(1)),('b',leaf(2))],replay=[4])
+            return ['if',['eq',['param','C'],['const',5]],['const',999 if n==2 else 1],['const',n]]
+        path=self.request([('a',leaf(1)),('b',leaf(2))],development=2,held=3,replay=[5])
         base=read_json(self.root/'base.json')
         base['strength']='sound-for-no'
         base_raw=self.f.write('base.json',base)
@@ -303,4 +303,39 @@ class RegisteredTests(TestCase):
         for i,row in enumerate(packet['replays']):
             records=[read_json(Path(v['evidence']))['result']['answer'] for v in row['receipts']]
             self.assertEqual(row['status'],kernel.design(records))
-        self.assertTrue(packet['replays'])
+        self.assertEqual([row['status'] for row in packet['replays']], ['Found','Refuted'])
+        self.assertEqual(packet['status'],'Found')
+
+    def test_reporting_meter_and_native_options_are_owned(self):
+        path=SHIFTS/'T1.json'
+        manifest=self.f.write('reasons.json',dict(schema='zal/shift-candidates/1',candidates=[
+            dict(id='entry',path=str(path),budget_work=34)]))
+        packet=native.candidates(manifest,budget_work=34,witness_mode='reasons')
+        child=packet['candidates'][0]['result']
+        detail=child['evidence_card']['evidence']
+        self.assertFalse(detail['reason_report']['completed'])
+        self.assertLessEqual(detail['coverage']['witness_work'],34)
+        detail['coverage']['witness_work']=62
+        with self.assertRaisesRegex(ValueError,'reporting'):
+            kernel.bind(child,child['candidate_sha256'],budget_work=34,witness_mode='reasons')
+
+    def test_nonmember_cannot_supply_an_iterator_or_output_metadata(self):
+        req=self.request([('good',['var','z'])])
+        verifier=kernel.prepare_search(req)
+        for wrong in ({'t000':True},iter(['t000']),{'pieces':['t000'],'status':'Found'}):
+            with self.assertRaisesRegex(ValueError,'candidate'):
+                verifier.candidate(self.root/'invalid',wrong)
+        self.assertEqual(verifier.ledger.instances,0)
+        self.assertFalse((self.root/'invalid').exists())
+
+    def test_edit_to_published_probe_is_detected_before_search_publication(self):
+        req=self.request([('good',['var','z'])])
+        out=self.root/'edited-probe'
+        original=kernel.SearchVerifier.publish
+        def edit(verifier,destination):
+            first=next((out/'runs').glob('*/result.json'))
+            first.write_bytes(b'{}')
+            return original(verifier,destination)
+        with patch.object(kernel.SearchVerifier,'publish',edit), self.assertRaisesRegex(ValueError,'changed'):
+            fixed.search_path(req,out=out)
+        self.assertFalse((out/'result.json').exists())
