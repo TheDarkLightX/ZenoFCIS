@@ -1,7 +1,6 @@
 """Release contract at the issuer and trial doors."""
 from copy import deepcopy
 import json
-from pathlib import Path
 import subprocess
 import sys
 import unittest
@@ -342,3 +341,64 @@ class Offer(unittest.TestCase):
                "counterexample":{"ordinal":0}}
         with self.assertRaisesRegex(pl.Refusal, "refuted surface outside issued grammar"):
             language_verdict.check_task(*ctx["tasks"][0]["_issued"],fixtures.raw(fixtures.language()),ctx,self.f.root,row)
+
+    def test_joint_proposal_limits_and_issued_tables(self):
+        model, ctx = self.joint()
+        task, = ctx["tasks"]
+        path = self.f.root/"menus"
+        row, = issuer.results(ctx, model, [task], path)
+        directory = path/task["id"]
+        proposal = directory/"judge/proposal.json"
+        original = json.loads(proposal.read_bytes())
+        def check(change, message):
+            proposed = deepcopy(original)
+            change(proposed)
+            proposal.write_bytes(fixtures.raw(proposed))
+            with self.assertRaisesRegex(pl.Refusal, message):
+                language_verdict.check_task(*task["_issued"],fixtures.raw(model),ctx,directory,row)
+        def table(r):
+            tables = r["replays"][0]["design"]["tables"]
+            entries = next(iter(tables.values()))
+            entries[next(iter(entries))] = True
+        budget = task["_joint"][0]["replay_allowance"]["value"]
+        check(lambda r:r.update(replays=[r["replays"][0]]*(budget+1)), "replay allowance")
+        check(lambda r:r.update(replays=[r["replays"][0]]*2), "duplicate whole-card")
+        check(lambda r:r["replays"][0]["design"]["tables"].update(unknown={}), "unissued encoder axes")
+        check(table, "unissued encoder table")
+        check(lambda r:r["replays"][0].update(agrees=False), "whole-card replay differs")
+        proposal.write_bytes(fixtures.raw(original))
+        with self.assertRaisesRegex(pl.Refusal, "selection differs"):
+            language_verdict.check_task(*task["_issued"],fixtures.raw(model),ctx,directory,dict(row,replays=[]))
+
+    def test_joint_projected_expression_respects_issued_size(self):
+        from language_verdict.joint import menu_check
+        model,ctx = self.joint()
+        task, = ctx["tasks"]
+        path = self.f.root/"staged"
+        issuer.joint(task,model,path,ctx["limits"])
+        # The root is a single port. A bound x.variables.p projection is five nodes.
+        for capped in ({"expanded_nodes":4},{"expanded_depth":2}):
+            with self.subTest(capped=capped), self.assertRaisesRegex(pl.Refusal, "expression exceeds"):
+                menu_check(task["_issued"][0],json.loads(task["_issued"][1]),model,path,dict(ctx["limits"],**capped))
+
+    def test_joint_replay_must_include_every_held_out_binding(self):
+        from language_verdict.joint import check_cards, menu_check
+        task,profile = self.f.joint_case(STAY,"positive.json",["p"])
+        request = json.loads((self.f.root/"positive.json").read_bytes())
+        replay_file = self.f.root/request["values"]["replay_held_out"]
+        held = json.loads((self.f.root/request["values"]["held_out"]).read_bytes())["values"]
+        replay = json.loads(replay_file.read_bytes())
+        replay["values"] = [item for item in replay["values"] if item not in held]
+        self.assertTrue(replay["values"])
+        replay_file.write_bytes(fixtures.raw(replay))
+        for pin in task["adapter"]["dependencies"]:
+            if pin["path"] == replay_file.name:
+                pin.update(fixtures.pin(replay_file))
+        model = fixtures.language(size=1)
+        ctx = issuer.load_issue(self.f.issue([task],model,profile,adapter="joint"))
+        task,=ctx["tasks"]
+        directory=self.f.root/"short"
+        issuer.joint(task,model,directory,ctx["limits"])
+        req,choices,origin,template,keys=menu_check(task["_issued"][0],json.loads(task["_issued"][1]),model,directory,ctx["limits"])
+        with self.assertRaisesRegex(pl.Refusal, "replay role omits an issued held-out binding"):
+            check_cards(req,choices,[],directory,directory,origin,template,keys)
