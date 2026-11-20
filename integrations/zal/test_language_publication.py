@@ -267,13 +267,17 @@ class Decisions(unittest.TestCase):
             "zal_notation." + s
             for s in "abstractions builtin core lens_library normalizer reasoning semantics sharing story syntax".split()
         }
-        observer = """import sys,runpy,json
+        observer = """import hashlib,sys,runpy,json
 from pathlib import Path
 script=Path(sys.argv[1]); sys.argv=sys.argv[1:]
 try: runpy.run_path(str(script),run_name='__main__')
 except SystemExit as result: code=result.code
-print(json.dumps(sorted(n for n,m in sys.modules.items() if getattr(m,'__file__',None)
-      and Path(m.__file__).resolve().is_relative_to(script.parents[3]))),file=sys.stderr)
+observed = {}
+for name,module in sys.modules.items():
+    source = getattr(module,"__file__",None)
+    if source and Path(source).resolve().is_relative_to(script.parents[3]):
+        observed[name] = hashlib.sha256(Path(source).read_bytes()).hexdigest()
+print(json.dumps(observed),file=sys.stderr)
 raise SystemExit(code)
 """
         for adapter in ("learn", "joint"):
@@ -312,9 +316,9 @@ raise SystemExit(code)
                         cmd += ["--candidate", str(self.write("candidate.json", candidate))]
                     proc = subprocess.run(cmd, capture_output=True)
                     self.assertEqual(proc.returncode, 0, proc.stdout)
-                    observed = set(json.loads(proc.stderr))
-                    self.assertEqual(observed, common | extra | specific)
-                    self.assertEqual(set(json.loads(proc.stdout)["loads"]), observed)
+                    observed = json.loads(proc.stderr)
+                    self.assertEqual(set(observed), common | extra | specific)
+                    self.assertEqual(json.loads(proc.stdout)["loads"], observed)
 
     def limits(self, issue, reason, **overrides):
         limits = json.loads((self.root / "limits.json").read_bytes())

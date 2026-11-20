@@ -320,9 +320,9 @@ class Universes(unittest.TestCase):
                 self.assertEqual(
                     evidence["designs"][0]["card_sha256"], pub.digest(fixture.raw(expected))
                 )
-                agrees = bool(judged) and all(
-                    i["verdict"] == "Found" and i["coverage"]["completed"] for i in judged
-                )
+                self.assertTrue(judged)
+                self.assertLessEqual({i["verdict"] for i in judged}, {"Found", "Refuted"})
+                agrees = all(i["verdict"] == "Found" and i["coverage"]["completed"] for i in judged)
                 self.assertEqual(
                     (status, evidence["designs"][0]["agrees"]),
                     ("card-qualified" if agrees else "no-verdict", agrees),
@@ -399,6 +399,35 @@ class Universes(unittest.TestCase):
             wins = self.compare_cards(task, profile, base, base, {"d": [pub.project("p")]})
             self.assertEqual(wins, [] if literal else [(1,)] * 4)
 
+    def size_card_budget(self, req, generated):
+        from shift_family_card import expression_nodes
+
+        decoder = req["decoder"]
+        holes = sorted(generated)
+        # Both the template and generated menus go through named admission.
+        sizes = []
+        for menus in (
+            generated,
+            {h: [m["expression"] for m in decoder["menus"][h]] for h in holes},
+        ):
+            for choices in itertools.product(*(menus[h] for h in holes)):
+                expression = filled(decoder["skeleton"], dict(zip(holes, choices)))
+                sizes.append(expression_nodes({"expression": expression}))
+        card = pub.read(self.root / "base.json")
+        previous = card["semantic_bound"]["steps"]
+        steps = max(previous, *sizes)
+        card["semantic_bound"] = {
+            "steps": steps,
+            "reason": f"The largest filled decoder has {max(sizes)} nodes; the original bound is {previous}.",
+        }
+        req["base"] = fixture.pin(self.write("base.json", card))
+        extra = (steps - previous) * req["machine_row_allowance"]["value"]
+        for account in ("budget_work", "replay_budget_work"):
+            req[account]["value"] += extra
+            req[account]["reason"] += (
+                f" The measured additional decoder nodes require {extra} row steps."
+            )
+
     def test_grid_predecessor_universe(self):
         def modify(req):
             decoder = req["decoder"]
@@ -406,6 +435,9 @@ class Universes(unittest.TestCase):
             drop["a"] = deepcopy(decoder["menus"]["DA"][0]["expression"])
             drop["a"][2] = ["shared", "DA"]
             drop["b"] = decoder["menus"].pop("DB")[1]["expression"]
+            self.size_card_budget(
+                req, {"DA": [pub.project("a"), ["sub", pub.project("a"), ["const", 1]]]}
+            )
 
         task, profile = self.joint_case(GRID, "request.json", ["a"], modify)
         one = ["Int", "1"]
@@ -457,37 +489,45 @@ class Universes(unittest.TestCase):
         )
 
     def test_two_holes_with_different_projections(self):
-        def configure(req):
-            ports = req["decoder"]["skeleton"][1]["variables"][1]
-            shared = req["decoder"]["menus"].pop("d")
-            req["decoder"]["menus"] = {h: [shared[0]] for h in ("a", "b")}
-            ports["p"] = ["sub", ["add", ["shared", "a"], ["shared", "b"]], pub.project("p")]
-            for k, v in (("fold_allowance", 4), ("card_allowance", 8), ("replay_allowance", 16)):
-                req[k] = {
-                    "value": v,
-                    "reason": "Two unary terms per hole, two images and four maps.",
-                }
-            card = pub.read(self.root / "base.json")
-            card["semantic_bound"]["steps"] += 12
-            req["base"] = fixture.pin(self.write("base.json", card))
-            for k in ("budget_work", "replay_budget_work"):
-                req[k]["value"] += 12 * req["machine_row_allowance"]["value"]
-
-        task, profile = self.joint_case(STAY, "positive.json", ["p"], configure)
-        task["domain"][0] = task["ports"][0]["domain"] = {**INT, "max": 3}
-        holes = pub.read(self.root / "holes.json")
-        holes["holes"]["b"][0]["path"][-1] = "c"
-        task["adapter"]["hole_ports"] = fixture.pin(self.write("holes.json", holes))
-        base = language(size=2)
-        double = definition("double", ["add", A, A])
         p, c = pub.project("p"), pub.project("c")
-        self.compare_cards(
-            task,
-            profile,
-            base,
-            {**base, "definitions": [double]},
-            {"a": [p, ["add", p, p]], "b": [c, ["add", c, c]]},
-        )
+        expressions = {"a": [p, ["add", p, p]], "b": [c, ["add", c, c]]}
+        for positive in (False, True):
+
+            def configure(req):
+                ports = req["decoder"]["skeleton"][1]["variables"][1]
+                shared = req["decoder"]["menus"].pop("d")
+                req["decoder"]["menus"] = {h: [shared[0]] for h in ("a", "b")}
+                if positive:
+                    condition = [
+                        "and",
+                        ["eq", ["shared", "a"], ["add", p, p]],
+                        ["eq", ["shared", "b"], c],
+                    ]
+                    ports["p"] = ["if", condition, p, ["const", 0]]
+                else:
+                    ports["p"] = ["sub", ["add", ["shared", "a"], ["shared", "b"]], p]
+                for k, v in (
+                    ("fold_allowance", 4),
+                    ("card_allowance", 8),
+                    ("replay_allowance", 16),
+                ):
+                    req[k] = {
+                        "value": v,
+                        "reason": "Two unary terms per hole, two images and four maps.",
+                    }
+                self.size_card_budget(req, expressions)
+
+            task, profile = self.joint_case(STAY, "positive.json", ["p"], configure)
+            task["domain"][0] = task["ports"][0]["domain"] = {**INT, "max": 3}
+            holes = pub.read(self.root / "holes.json")
+            holes["holes"]["b"][0]["path"][-1] = "c"
+            task["adapter"]["hole_ports"] = fixture.pin(self.write("holes.json", holes))
+            base = language(size=2)
+            double = definition("double", ["add", A, A])
+            wins = self.compare_cards(
+                task, profile, base, {**base, "definitions": [double]}, expressions
+            )
+            self.assertEqual(wins, [(2, 1)] * 4 if positive else [])
 
     def test_flip_and_identity_universes(self):
         for flip in (False, True):
