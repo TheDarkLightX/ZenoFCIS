@@ -507,6 +507,43 @@ class RegisteredTests(TestCase):
         self.assertTrue(any('another family' in f['reason'] for f in issues))
         self.assertNotIn('probe_disagreements', packet)
 
+    def test_failed_observation_preserves_native_probe_and_selection(self):
+        path = self.request([('identity', ['var', 'z'])])
+        def refused(*args, **kwargs):
+            raise ValueError('probe diagnostic could not classify the case')
+        out = self.root / 'diagnostic-exception'
+        try:
+            result = fixed.search_path(path, out=out, _judge=refused)
+        except ValueError as error:
+            self.fail('observation prevented a native selection: ' + str(error))
+        self.assertEqual(result['status'], 'Found')
+        self.assertEqual(result['replays'][0]['status'], 'Found')
+        issues = read_json(out / 'proposal.json').get('probe_disagreements', [])
+        self.assertTrue(any('could not classify the case' in row['reason'] for row in issues))
+
+    def test_native_publication_uses_the_requested_destination(self):
+        folder = HERE / 'examples/shift-families'
+        opts = dict(development=folder / 'development.json', held_out=folder / 'held-out.json',
+                    budget_work=391, machine_row_allowance=7, witness_mode='first')
+        fixed_request = self.request([('good', ['var', 'z'])])
+        joint_request = self.f.write('joint.json', self.f.joint_request())
+        for cmd, card, options, label in [
+            (family.check_path, folder / 'identity.json', opts, 'family'),
+            (family.candidates, folder / 'candidates.json', opts, 'list'),
+            (fixed.search_path, fixed_request, {}, 'fixed'),
+            (joint.search_path, joint_request, {}, 'joint'),
+        ]:
+            out = self.root / label
+            def redirect(path):
+                return Path(path).with_name('displaced-' + Path(path).name)
+            with self.subTest(route=label), patch.object(family, 'new_destination', redirect):
+                try:
+                    result = cmd(card, out=out, **options)
+                except (OSError, ValueError, KeyError) as error:
+                    self.fail('native verdict was displaced from the requested output: ' + str(error))
+                self.assertTrue((out / 'result.json').is_file(), 'no native verdict in the requested output')
+                self.assertEqual(read_json(out / 'result.json'), result)
+
     def test_oversized_diagnostics_do_not_suppress_checked_replay(self):
         from unittest.mock import patch
         import shift_family_card as cards
@@ -529,8 +566,8 @@ class RegisteredTests(TestCase):
         real_admit = fixed.admit
         for i, terms in enumerate(([('bad', ['const', 0]), ('good', ['var', 'z'])], [('bad', ['const', 0])])):
             path = self.request(terms)
-            def wrong_admission(request):
-                proposal = real_admit(request)
+            def wrong_admission(request, read):
+                proposal = real_admit(request, read)
                 pieces = proposal['pieces'][None]
                 if i == 0:
                     del pieces[1:]
@@ -575,3 +612,28 @@ class RegisteredTests(TestCase):
                         result = fixed.search_path(request, out=self.root/(route+'-full'))
                         self.assertEqual(result['status'], 'Found')
                     self.assertEqual(dict(opened), dict.fromkeys(registered, 1))
+
+    def test_family_case_file_is_pinned_until_publication(self):
+        import io
+        import json
+        from contextlib import redirect_stdout, redirect_stderr
+        from test_shift_search_round2 import ONE
+        cases = self.f.write('cases.json', ONE)
+        fixtures_dir = HERE / 'examples/shift-families'
+        original = native._interpret_card
+        def change(*args, **kwargs):
+            result = original(*args, **kwargs)
+            cases.write_text(cases.read_text() + '\n')
+            return result
+        for listed, file in [(False, 'identity.json'), (True, 'candidates.json')]:
+            out = self.root / ('family-' + str(listed))
+            errors = io.StringIO()
+            args = ['check', *(['--candidates'] if listed else []), str(fixtures_dir / file),
+                    '--development', str(fixtures_dir/'development.json'), '--held-out', str(fixtures_dir/'held-out.json'),
+                    '--budget-work', '391', '--machine-row-allowance', '7', '--witness-mode', 'cases',
+                    '--cases', str(cases), '--out', str(out)]
+            with self.subTest(listed=listed), patch.object(native, '_interpret_card', change), redirect_stdout(io.StringIO()), redirect_stderr(errors):
+                code = family.main(args)
+                self.assertEqual(code, 2)
+                self.assertIn('changed', json.loads(errors.getvalue())['reason'])
+                self.assertFalse((out/'result.json').exists())
