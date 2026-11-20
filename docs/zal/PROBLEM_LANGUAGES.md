@@ -39,7 +39,7 @@ A joint issue stages its pinned inputs and passes the named joint request admiss
 
 The language file has schema `zal/problem-language/1`. It retains the base grammar and adds definitions with an identifier, argument sorts, result sort and indexed body. For example, a unary integer word for triple has body `["add",["add",["arg",0],["arg",0]],["arg",0]]`. Arithmetic checks every intermediate. The reading carrier derives from issued port values; a missing carrier or one over the issue's allocation leaves that reading open. [Definitions and admission](../../integrations/zal/problem_language.py)
 
-A committed incomplete phase retains its revision and original reason if the issue or result rows become unavailable. The response identifies the unavailable evidence separately. A phase declaration can still be read when its outcome cannot be reproduced.
+The session phases are `development`, `incomplete` and `sealed`. A committed incomplete phase retains its revision and original reason if the issue or result rows become unavailable. The response identifies the unavailable evidence separately.
 
 ## Claims refused in 2.8
 
