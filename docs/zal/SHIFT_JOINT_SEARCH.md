@@ -62,6 +62,8 @@ probe of that leaf's value, so:
   cell (a, b) passes on (g, u[a], r). The good second-axis maps for (g, u) are exactly `∏_b B_b`. The same u[a]
   serves a whole row and the same r a whole column.
 
+The grammar admits the one-axis independent product and the two-axis product after conditioning on one full table. A third axis would leave two coupled tables after that conditioning and needs a different fold.
+
 An encoder, C2 or nonvacuity failure eliminates only its own local choice (that decoder and that image); another
 image for the same key can still pass, so no key is ever marked dead across images.
 
@@ -80,7 +82,7 @@ fills every branch with its i-th local choice (a shorter
 branch repeats its first). Only the selected branch can affect an input's result and cost, so a whole decoder's cell
 passes when each of its branch cells passes on the probe of that branch's own choice, and its work is their sum. A
 branch choice judged on several probes (a fixed branch is judged on every probe) must give identical records, or the
-search blocks. On the reduced fixture the unit test compares parsed whole-cell values using 96 versus 24 probes. Separately, the `83b89502` three-grammar census compared the bytes of the whole-cell ledgers at C in {1, 2}. Whole and packed used eight and four probe cards on each 16-design grammar, and found 1, 0 and 1 winners.
+search blocks. On the reduced fixture the unit test compares parsed whole-cell values using 96 versus 24 probes. The three-grammar censuses at `83b89502`, `d966cd5e` and `d13f5d16` agreed across routes and matched whole-cell ledger bytes at C in {1, 2}. The last census recorded 156 rows and zero disagreements. Whole and packed used eight and four probe cards on each 16-design grammar, and found 1, 0 and 1 winners.
 
 ## Folds
 
@@ -102,7 +104,7 @@ search blocks. On the reduced fixture the unit test compares parsed whole-cell v
 Before any fold, the search checks the judge's packets: the card and value-set digests, the case split, the case
 labels, the applicable obligations (the required ones plus encoder and decoder), that the case inputs add up to the
 visited and source inputs, that shared and case work add up to the verification work, that each case has the same
-inputs on every probe and that the shared work is consistent. A displaced card, case policy, label vector or allowance can refuse before the fold.
+inputs on every probe and that the shared work is consistent. A displaced proposer observation is recorded under `probe_disagreements` in `proposal.json`. An inconsistent proposer fold can leave literal enumeration to decide. A native receipt with mismatched card, case policy, labels or allowance causes a named refusal.
 
 - `unresolved-cells`: a withheld, partial or budget-stopped report leaves a cell undecided.
 - `vacuous-at-binding`: no probe at that binding was judged without a vacuous claim. A probe whose every input fails
@@ -133,7 +135,7 @@ native cell records), `negatives.jsonl` (`zal/shift-joint-negative/1`: one count
 cell and binding, with the first witness and the native evidence file), and the judge's own `runs/` and `replays/`.
 The optional `enumeration_work` registration has a positive integer `value` and a nonempty `reason`. The plan gives the product of the number of literal designs, the number of listed bindings (development plus replay-held-out), and `replay_budget_work.value`. A missing registration gives `kernel-enumeration-work-not-registered`. A smaller allowance gives `kernel-enumeration-work-exceeded`. Both stop enumeration before its first native call. A selected candidate can still establish Found.
 
-The kernel accepts a grammar Refuted only by literal enumeration. It expands each menu combination and encoder table using its own compiler. A whole-card counterexample at one listed binding excludes that design. `enumeration.witnesses` retains each counterexample. Above the registered bound the result is Unknown. Local rows never exclude a whole grammar. On the old empty 16-design census at `83b89502`, the retired verifier used 16 calls and 5,312 units for whole-decoder search and eight calls and 2,656 units for packed search. At `d966cd5e` either joint route used 2 calls / 664 units on each positive grammar and 16 / 4,512 on the empty grammar. The three pairs of whole-cell ledgers were byte-identical at C in {1, 2}. Six frozen families stayed finite checked at their listed values (45 relocated positive receipts). Each current kernel call is counted in `kernel_replay`. Final publication rechecks its receipt and input pins.
+The kernel accepts a grammar Refuted only by literal enumeration. It expands each menu combination and encoder table using its own compiler. A whole-card counterexample at one listed binding excludes that design. `enumeration.witnesses` retains each counterexample. Above the registered bound the result is Unknown. Local rows never exclude a whole grammar. On the old empty 16-design census at `83b89502`, the retired verifier used 16 calls and 5,312 units for whole-decoder search and eight calls and 2,656 units for packed search. At `d13f5d16`, both joint routes used 2 kernel calls (664 units) on each positive grammar and 16 (4,512 units) on the empty grammar. Packed search added 8 probe calls and whole-decoder search added 16. Six frozen families stayed finite checked at their listed values with 45 byte-identical relocated positive receipts. Each kernel call is counted in `kernel_replay`. Immediately before writing the result, the kernel checks input file stamps and rehashes generated artifacts, including probe receipts produced before enumeration.
 `search --plan` compiles the encoder, decoder skeleton, menu expressions, supplied machine acceptance
 predicates and referenced problem-card predicates. It checks required acceptance predicates and duplicate
 obligations, then reports the counts and allowances without judging.

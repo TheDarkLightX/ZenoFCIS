@@ -282,12 +282,11 @@ limit is the caller's own `--budget-work` figure B (`work.limit`):
   the smaller of what is left and its own `budget_work`, so the list's `witness_work <= B` and its
   `total_work <= 2 * B`. A candidate reached after the allowance is spent gets no report and is told so by name.
 
-This choice is open. Today's rule needs no new option and bounds the total at twice the figure the caller already
-chose, but the caller cannot buy a large report without also raising the verification allowance, or forbid
-reporting work while keeping the mode. A separate reporting option would let the two be set apart, at the price of
-one more number every caller must choose and every replay must repeat. The other modes are outside this
-rule: `random` and `first-k` charge a fixed `5 * (visited_inputs + 1)` per evaluated candidate, and `first-k-last`
-`5 * (visited_inputs + 2)`, bounded by the domain size and the number of candidates, not by B.
+The equal allowances give the caller one scale for the two passes. Verification can spend all B independently
+of reporting, and one report can add at most the cost of another call at the same allowance. Raising B raises
+both ceilings. The same bound applies to the separately metered reasons report. In `random` and `first-k`,
+reporting charges a fixed `5 * (visited_inputs + 1)` per evaluated candidate. In `first-k-last` it charges
+`5 * (visited_inputs + 2)`. Those bounds follow from the visited domain and the number of candidates.
 
 `evidence.failure_counts` is the same exact count per obligation that `first-k` gives. `evidence.repair_output`
 names the output bound: `entry_bound = 2 * min(K, source_inputs)` (at most K target changes and K exceptions),

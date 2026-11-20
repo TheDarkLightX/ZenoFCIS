@@ -119,7 +119,7 @@ The command, in order:
 
 0. **Snapshots the value files** once for judging (`values/` in the output folder, digests in `value_sets`).
    Every probe and replay packet must match the selected family digest and the parent’s value-set digests and
-   ordered bindings. The parent checks the original bytes again before writing the verdict.
+   ordered bindings. Before writing the verdict, the parent checks the original inputs’ device, inode, size, modification time and change time. It rehashes generated artifacts, including probes, after any literal enumeration.
 1. **Compiles the expressions and checks factorisation before any judge call.** Planning uses the same checks. Each case (and slot) has exactly one hole and there
    is no other. For each slot, the smallest subterm holding every hole of that slot (its dispatch) is a tree of
    conditionals whose branches are holes or further conditionals. Every guard reads only `x` and let-names bound, on
@@ -135,8 +135,7 @@ The command, in order:
    `card_allowance`. A successful plan reports the counts. Empty grammars refuse at admission.
 3. **Judges the combined cards**: card i puts piece i of each slot's grammar in every (case, slot), with each case's
    constants substituted; a slot with fewer pieces repeats its first piece, whose own verdict came from card 0. So
-   the search judges max over slots of the grammar count, not their product. Each card is judged by
-   `shift_family.check_path` in mode `cases` at every development and held-out value.
+   the search judges max over slots of the grammar count, not their product. The verifier judges each probe with its registered inputs in mode `cases` at every development and held-out value.
 4. **Decides each piece on each case (and slot) from the judge's report**:
    - wrong by a decoder-independent obligation: a failing input of the case on the encoder, on C2 or nonvacuity (an
      empty target answer set), or, with C1 required, declared fields and exactly one source answer, a difference outside all slot fields. The same input can also differ inside a slot;
@@ -169,13 +168,13 @@ The command, in order:
    - Pareto over (decoder nodes, verification work at the largest judged value): per-case fronts, their Minkowski
      sum and one more filter. This is exact because both coordinates are sums over the cases. With slots it is not
      reported (`pareto: null`): work is a sum over cases but the judge does not split a case's work by slot.
-7. Fixed search selects the smallest and Pareto candidates and groups them by outputs observed at the judged bindings. It tries a representative of each group first. When one fails and capacity remains, it tries another member. `not_replayed` in `proposal.json` identifies untried choices. The kernel publishes only attempted designs under `replays`.
+7. Fixed search selects the smallest and Pareto candidates and groups them by outputs observed at the judged bindings. It tries a representative of each group first. When one fails and capacity remains, it tries another member. If selection finds no passing design and the registered work covers the grammar, kernel enumeration can still produce a Found verdict. `not_replayed` in `proposal.json` identifies untried proposer choices. The kernel publishes only attempted designs under `replays`.
 8. The kernel writes `result.json` (schema `zal/shift-search-result/3`). Whole-card success at every listed value establishes Found for one design. A counterexample excludes that design. Refuting the grammar requires a counterexample for every literal choice. A mismatch in a predicted cost appears in `proposal.json` under `work_disagreements`. Its observed and predicted units can be compared without changing the native verdict.
 9. The proposal’s piece table, case split, probe cards and `refutations.jsonl` record the local observations at the judged bindings. Each negative names a case, binding, piece and native evidence. Attribution to a piece is the proposer’s calculation.
 
 The optional `enumeration_work` registration has a positive integer `value` and a nonempty `reason`. The plan gives the product of the number of literal designs, the number of listed bindings (development plus replay-held-out), and `replay_budget_work.value`. A missing registration gives `kernel-enumeration-work-not-registered`. A smaller allowance gives `kernel-enumeration-work-exceeded`. Both stop enumeration before its first native call. A selected candidate can still establish Found.
 
-In the three-grammar census at `d966cd5e`, each positive fixed table replay took two native instances and 664 verification units. Across four fixed tables the positive grammars used 14 kernel calls and 4,048 units each. The empty grammar used 16 calls and 4,512 units.
+In the three-grammar census at `d13f5d16`, fixed search used 14 kernel calls (4,048 units) and 16 probe calls (5,312 units) on each positive grammar. The empty grammar used 16 kernel calls (4,512 units) and 16 probe calls (5,312 units). Kernel counts matched `d966cd5e`, and the standalone confirmations from that round were removed.
 
 Exit codes are 0 for Found, 1 for Refuted, and 2 for Unknown or a named refusal.
 
@@ -220,7 +219,14 @@ skeleton. A witnessed difference outside the slots excludes every filling at tha
 decoder fault can leave a slot unresolved.
 
 No proof assistant checked this argument. The field comparator agreed on all 4,000 generated
-value pairs with seed 20261117. The sample size is a repeatable experimental choice. The generator stops at depth three, uses lists of up to two and records of up to three of four keys. There is no statistical power calculation for this sample or its generator cutoffs. The implementation has four planted defects below.
+value pairs with seed 20261117. Depth three exercises nested record/list mixes.
+Lists through length two exercise empty, singleton and multi-position paths.
+Three of four possible record keys let two records share multiple fields while
+differing in membership. The fixed sample covered every admitted list length
+and record width in at least 377 pairs per bucket and reached depth three in
+241 pairs. The 4,000 comparisons took 0.13 s on x86-64 with CPython 3.12.3
+(2026-11-20). These are deterministic coverage measurements for this fixture.
+The implementation has four planted defects below.
 See `test_shift_search_round2.py` for the generator and comparisons.
 
 Four planted production defects exercise the attribution implementation
@@ -271,7 +277,7 @@ frozen phase D results).
 ## Budgets and the values each check covers
 
 - `budget_work` bounds every combined card's judge call at the development and held-out values. The budget-could-bind
-  check covers exactly those values (`budget.judged.values`, with its rule in `budget.judged.check`).
+  check covers exactly those values. The recorded values and rule are in `proposal.json` under `budget.judged.values` and `budget.judged.check`.
 - `replay_budget_work` caps a whole-card verification at each listed binding. Reporting has its own meter. A missing case report can block the proposer’s fold. The kernel can still enumerate under the caller’s registered work budget and use a native witness at another binding.
 - Replay-held-out must contain the judged held-out values and exclude development. `J` lists judged bindings. `R` lists additional replay-only bindings. A grammar counterexample may come from either set.
 

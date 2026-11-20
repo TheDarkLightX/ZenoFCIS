@@ -77,7 +77,7 @@ tuples. These bound per-variable enumeration, state enumeration and the decision
 The registered withdrawal uses 15,840 rows at C=21 and needs 16,560 at C=22. This brackets the existing
 row ceiling on a shipped family. At `83b89502`, two 64-value variables, two Boolean context names and one event produced four context assignments and 16,384 tuples. The run used 36,870 verification units (1.87 s, 56,204 KiB process peak). Each over-bound control refused before verification. The outside definition is the published ZAL profile-2 Limits table at `c1a8e6d6`. At the measured boundary, 64² distinct configurations multiplied by four context assignments gives exactly 16,384 decision rows. This is a numerical calibration of one admitted workload. Callers can choose a smaller row allowance.
 
-The machine syntax also inherits the existing replay profiles. Legacy inputs allow 65,536 source bytes, eight states and eight events. Profile 2 admits 96 statements, integer literals with magnitude up to 32,767, four facts, four state variables and two integer input fields. Profile 3 admits three integer input fields. Names and rules are limited to 32, invariants, requirements and unresolved obligations to eight each, fairness and games to four each, combined temporal and game properties to eight and traces to 64 steps. Formula input permits 4,096 characters, 1,024 tokens and depth 64. Internal expressions also have a depth guard of 24 and, where applicable, 128-node, 16-depth and 4,096-character guards. Game syntax supports two players and two through four objectives. These are bounds of the input languages that the shift interpreter invokes. For their outside definitions see the legacy and profile-2 limits in [the published ZAL specification](SPECIFICATION.md#limits) at `c1a8e6d6`, and the profile-3 parser in [behavior2.py](../../integrations/zal/behavior2.py). The shift interpreter accepts machine syntax through those parsers.
+The machine syntax also inherits the existing replay profiles. Legacy inputs allow 65,536 source bytes, eight states and eight events. Profile 2 admits 96 statements, integer literals with magnitude up to 32,767, four facts, four state variables and two integer input fields. Profile 3 admits three integer input fields. Names and rules are limited to 32, invariants, requirements and unresolved obligations to eight each, fairness and games to four each, combined temporal and game properties to eight and traces to 64 steps. Formula input permits 4,096 characters, 1,024 tokens and depth 64. Internal expressions also have a depth guard of 24 and, where applicable, 128-node, 16-depth and 4,096-character guards. Game syntax supports two players and two through four objectives. These are bounds of the input languages that the shift interpreter invokes. For their outside definitions see the legacy and profile-2 limits in [the published ZAL specification](SPECIFICATION.md#limits) at `c1a8e6d6`, and the profile-3 parser in [behavior2.py](../../integrations/zal/behavior2.py). The 65,536-byte source limit comes from the legacy reader’s input policy. The symmetric integer range uses the positive signed 16-bit maximum. The domain and syntax ceilings keep template instantiation and concrete replay inside the same declared model profile. Larger row requests still have to fit that profile.
 
 Instantiation calls `Template.instantiate` on every template endpoint. Its
 ordinary parser enforces all the existing literal, range, configuration and
@@ -128,13 +128,13 @@ example row allowance 7 is exactly the largest counter domain, C+1 at C=6.
 The family tool requires `--machine-row-allowance` and passes it explicitly to
 every development and held-out instance. See the [machine endpoint allowance](FINITE_SHIFTS.md#machine-endpoint-row-allowance-28). The caller supplies a positive
 verification allowance for **each instance**; a list of N values can consume
-up to N times that verification allowance in one pass. A standalone family certificate replay has a separate per-instance cap equal to the original allowance. Reporting draws on its own meter. Parsing, substitution and file preparation are outside that
+up to N times that verification allowance in one pass. Standalone family checking executes each listed binding once under the per-instance allowance. Explicit concrete replay uses the allowance supplied with `--budget-work`. Reporting draws on its own meter. Parsing, substitution and file preparation are outside that
 verification meter. Transport uses the existing JSON byte allowance, including
 the final newline; oversized family results refuse without truncation.
 
 For each value, the tool runs the shift judge and keeps the native
 `result.json` and `evidence.json` for each completed call in an indexed phase directory.
-For the four-binding counter identity at `83b89502`, the independent pass used four calls and 188 verification units. The family packet separates `development` and `held_out` and records verdicts,
+At `d13f5d16` the four-binding counter identity used four calls and 188 verification units in one pass. The kernel pins the generated card, endpoint files, result, evidence and any refusal file by SHA-256. The family packet separates `development` and `held_out` and records verdicts,
 obligations, checked parts, coverage/work, unresolved obligations and witnesses.
 Each completed phase row includes the SHA-256 of its framed concrete card and receipt. The judge's witnesses retain their original form. Family `refutations` pair each
 one with `bindings`; `refuted_values` lists every Refuted binding even if the
@@ -143,8 +143,7 @@ selected witness mode withholds witnesses on incomplete verification.
 All Found gives Found and the explicit finite scope. A concrete counterexample
 at one binding refutes the card's family claim, even when other bindings are
 Unknown. Otherwise any Unknown gives Unknown, with its
-bindings listed. An endpoint refusal can leave `refusal.json` in its instance directory. An endpoint refused by the judge is an unresolved instance,
-recorded as Unknown with its named refusal and unresolved obligations. The row records the verification units charged before the exception, the concrete card digest and the SHA-256 of the framed refusal. The kernel retains these files through publication and attempts the remaining bindings.
+bindings listed. An admitted endpoint can fail to supply a decision relation, for example when it exceeds the caller’s row allowance. The binding is Unknown with a named `refusal.json` and unresolved obligations. Receipt integrity, checker identity, file integrity and reporting refusals abort the invocation with a reason. The row records the verification units charged before the exception, the concrete card digest and the SHA-256 of the framed refusal. The kernel retains these files through publication and attempts the remaining bindings.
 
 `--witness-mode`, `--witness-seed` and `--witnesses` pass through unchanged.
 An omitted mode remains `None`, letting the judge select its own default
@@ -163,7 +162,7 @@ incomplete enumeration and exchange fallback. A fallback retains the requested w
 and the family card's raw `sha256`. There is no proposer field. All entries must
 pin the same source template and accepting predicate. Each candidate gets every
 development value followed by every held-out value, with the command's allowance
-for each instance. Input digests are checked again after the run.
+for each instance. The kernel checks original input file stamps and generated artifact SHA-256 digests before writing the result.
 
 ```sh
 python3 -B integrations/zal/shift_family.py check \
@@ -181,7 +180,7 @@ decoder has size `null`. List Found means at least one listed family is Found at
 every declared binding. The packet names the first such member as
 `selected_candidate` and displays its listed binding scope. List Refuted
 requires a native whole-card counterexample at a listed binding for each member. Each excluded member's
-`refutation` holds the binding, obligation, witness and receipt. The refutation object pins the concrete card and receipt by SHA-256. The kernel checks the generated artifact digests before writing the list packet. The kernel checks every registered member at every listed binding. `kernel_replay` gives the actual calls and verification units. At `d966cd5e` the former positive list used 32 initial calls and 32 replays (64 total). The empty list used another 16 confirmations (80 total). The current list uses one native call per member and binding.
+`refutation` holds the binding, obligation, witness and receipt. The refutation object pins the concrete card and receipt by SHA-256. The kernel checks the generated artifact digests before writing the list packet. The kernel checks every registered member at every listed binding. `kernel_replay` gives the actual calls and verification units. At `d966cd5e` the former positive list used 32 initial calls and 32 replays (64 total). The empty list used another 16 confirmations (80 total). At `d13f5d16` both positive and empty 16-member lists used 32 calls and 10,624 verification units. The list executes each member once per binding.
 
 The shipped counter controls use development C in {1, 2}, held-out C in {5, 6}.
 The identity is a degenerate plumbing control. The two proposed decoder controls
