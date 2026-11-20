@@ -1053,7 +1053,8 @@ raise SystemExit(code)
             code, doc = self.verdict(
                 "card", path, language(size=2), {"task": "joint_case", "designs": [stay_design()]}
             )
-            self.assertEqual((code, doc["evidence"]["class"]), (2, "outside-profile"))
+            self.assertEqual((code, doc["status"], doc["evidence"].get("class")),
+                             (2, "no-verdict", "outside-profile"))
             self.limits(path, "Restore previous fixture allowance.", **{key: 32})
 
     def test_prefix_refusal_keeps_original_reason_at_all_doors(self):
