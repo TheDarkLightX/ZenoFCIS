@@ -309,3 +309,17 @@ class Offer(unittest.TestCase):
         reply = self.f.shell("status", "--session", self.f.session, code=2)
         self.assertEqual(reply["reason"], "committed phase differs")
         self.assertNotEqual(reply["reason"], first["reason"])
+
+    def test_executable_identity_ignores_transport_and_working_state(self):
+        task = self.f.triple_task()
+        twin = deepcopy(task)
+        twin["id"] = "twin"
+        test = self.f.root/task["test"]["path"]
+        reformatted = self.f.root/"same-test.json"
+        reformatted.write_text(json.dumps(json.loads(test.read_bytes()), indent=2))
+        twin["test"] = fixtures.pin(reformatted)
+        ctx = issuer.load_issue(self.f.issue([task,twin]))
+        self.assertEqual(ctx["plan"]["development_tasks"], 1)
+        left,right = ctx["tasks"]
+        right["_original"] = b"changed producer buffer"
+        self.assertEqual(issuer.executable_key(left), issuer.executable_key(right))
