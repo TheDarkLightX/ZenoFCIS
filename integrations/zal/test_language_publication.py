@@ -1478,6 +1478,9 @@ raise SystemExit(code)
         packet = self.shell("packet", "--session", self.session, "--revision", 0)
         self.assertEqual(packet["feedback"], [])
         self.assertNotIn("private producer failure", str(packet))
+        stale = self.shell("packet", "--session", self.session, "--revision", 1, code=2)
+        self.assertEqual(stale["status"], "stale")
+        self.assertNotIn("private producer failure", str(stale))
 
     def test_render_keeps_the_checked_statement_and_frozen_test(self):
         from language_verdict.model import INTEGER_MAX
@@ -1724,3 +1727,23 @@ raise SystemExit(code)
         self.assertEqual(
             self.shell("plan", "--issue", issue, code=2)["status"], "different-problem"
         )
+
+    def test_protocol_error_preserves_only_committed_phase_reason(self):
+        from contextlib import nullcontext
+        from types import SimpleNamespace
+
+        state = {
+            "revision": 0,
+            "phase": "development",
+            "events": [],
+            "base": {"result": {"status": "stopped", "reason": "private adapter detail"}},
+        }
+        with (
+            patch.object(ledger, "locked", return_value=nullcontext(state)),
+            patch.object(
+                ledger, "session_command", side_effect=Refusal("fetch current packet", "stale")
+            ),
+        ):
+            with self.assertRaises(Refusal) as failure:
+                ledger.dispatch(SimpleNamespace(command="packet", session=self.session))
+        self.assertEqual(failure.exception.session_record, {"phase": "development", "revision": 0})
