@@ -1643,3 +1643,20 @@ raise SystemExit(code)
         code, doc = self.verdict("scalar", issue, language(), {"task": "first", "rank": 1})
         self.assertEqual((code, doc["status"]), (3, "no-verdict"))
         self.assertEqual(doc["evidence"].get("table_check", {}).get("task"), "second")
+
+    def test_operational_stop_binds_its_own_reason(self):
+        from language_verdict.wire import Stopped
+
+        issue = self.joint_issue()
+        ctx = ledger.issue_context(issue)
+        with patch.object(ledger, "propose_cards", side_effect=Stopped("no search allocation")):
+            ledger.open_session(ctx, self.session, ctx["plan"]["plan_sha256"])
+        base = ledger.state_at(self.session)["base"]
+        results = self.session / "runs/base/results.json"
+        rows = read(results)
+        self.assertEqual(rows[0]["status"], "stopped")
+        rows[0]["reason"] = "different stop"
+        results.write_bytes(raw(rows))
+        base["results_key"] = digest(results.read_bytes())
+        with self.assertRaises(Refusal):
+            ledger.checked_rows(self.session, base, ledger.issue_context(issue), base_run=True)
