@@ -7,14 +7,16 @@ import fcntl
 from pathlib import Path
 import sys
 
+from language_offer import claim_argument, reason, refuse
+from language_verdict.grammar import IssuedGrammar
 from language_credit import POLICY
 from language_io import JSON_DEPTH, Reader, atomic_bytes, decode, file_bytes, hash_string, publish
-from language_joint import joint, joint_view, read_task
+from language_joint import joint, _archive_joint_view, propose_cards, read_task
 from language_learn import NATIVE_MAX_CELLS, NATIVE_MAX_ROWS, NATIVE_MAX_WORK, check_declaration, checked_learn
 from language_selection import (BOOLEAN_BANK_NODES, BOOLEAN_BODY_NODES, BOOLEAN_SLOTS,
                                 boolean_pairs, canonical, choose, development_bank, digest)
 from problem_language import (MAX_ARITY, MAX_EXPANDED_DEPTH, MAX_EXPANDED_NODES, MAX_SURFACE,
-    NATIVE_INPUT_RESERVED, PROFILE, SIGNATURES, THEORY, Refusal, Stopped, admit, chart,
+    NATIVE_INPUT_RESERVED, PROFILE, SIGNATURES, THEORY, Refusal, Stopped, admit,
     domain_values, fields, identifier, integer, native_vocabulary_name, require, rows_for)
 
 ISSUE = "zal/language-issue/1"
@@ -94,6 +96,36 @@ def load_tasks(reader, path, manifest, context):
     return tasks
 
 
+def executable_key(task):
+    # Replace transport references by the content actually used by the adapter.
+    # Family, lineage, display ID and filesystem placement carry no evidence.
+    owner, issued = task["_issued"]
+    declaration = decode(issued)
+    reader = Reader(owner.parent)
+    adapter = declaration["adapter"]
+    _, test = reader.get(owner, declaration["test"])
+    if adapter["kind"] == "learn":
+        # load_tasks verified the executable byte digests before saving the pin.
+        code = {"original": adapter["original"]["sha256"], "width": adapter["width"],
+                "initial_ordinals": adapter["initial_ordinals"]}
+        if "historical" in adapter:
+            code["historical"] = adapter["historical"]["sha256"]
+    else:
+        origin, template = reader.get(owner, adapter["request_template"])
+        _, holes = reader.get(owner, adapter["hole_ports"])
+        _, card = reader.get(origin, template["base"])
+        card.pop("id", None)
+        for role in ("source", "target"):
+            card[role].pop("path")  # the verified program digest stays in this endpoint
+        pins = {pin["path"]: pin for pin in adapter["dependencies"]}
+        sets = {role: reader.get(origin, pins[name])[1]["values"] for role, name in template["values"].items()}
+        decoder = template["decoder"]
+        code = {"base": card, "axes": template["encoder_axes"], "decoder": {
+                    "interface": decoder["interface"], "skeleton": decoder["skeleton"]},
+                "holes": holes["holes"], "values": sets}
+    return key([adapter["kind"], code, declaration["domain"], declaration["output"], declaration["ports"], test])
+
+
 def load_issue(path, *, check_native=True):
     path = path.absolute()
     reader = Reader(path.parent)
@@ -129,6 +161,8 @@ def load_issue(path, *, check_native=True):
     credit_enabled = credit.get("enabled", False)
     require(credit["schema"] == "zal/language-credit/1" and credit["policy"] == POLICY and
             type(credit_enabled) is bool, "unsupported credit policy", "outside-profile")
+    if credit_enabled:
+        refuse("scalar credit")
     allocations = pinned["limits"][1]
     fields(allocations, " ".join(CAPS), "allocations")
     limits = {}
@@ -169,13 +203,11 @@ def load_issue(path, *, check_native=True):
         for port in profile["ports"]:
             name = port["name"]
             require(native_vocabulary_name(name), f"native vocabulary name is reserved: {name}", "outside-profile")
-    count, _ = chart(base, kinds)
-    grammar = base["grammar"]
+    shells = IssuedGrammar(base, kinds).shells
     plan = {"schema": "zal/language-plan/1", "status": "planned", "authority": "none",
             "issue_sha256": digest(raw), "test_key": context["test_key"], "adapter": issue["adapter"],
-            "allocations": allocations, "base_shells": [count(grammar["start"], n)
-                for n in range(1, grammar["surface_nodes"] + 1)],
-            "development_tasks": len(context["tasks"]), "sealed_commitment": issue["sealed_commitment"]}
+            "allocations": allocations, "base_shells": shells,
+            "development_tasks": len({executable_key(t) for t in context["tasks"]}), "sealed_commitment": issue["sealed_commitment"]}
     context["plan"] = {**plan, "plan_sha256": key(plan)}
     return context
 
@@ -201,12 +233,16 @@ def results(context, model, tasks, directory, controls=None):
         limits = context["limits"]
         try:
             if original_task["adapter"]["kind"] == "learn":
-                control = None if controls is None else controls[original_task["id"]]
-                credit_literals = context["profile"]["literals"] if context["credit_enabled"] else None
-                answer = checked_learn(deepcopy(task), proposal, path, context["tool"], limits.copy(),
-                                       deepcopy(control), credit_literals=deepcopy(credit_literals))
+                answer = checked_learn(deepcopy(task), proposal, path, context["tool"], limits.copy())
+                # Private search diagnostics preserve measured reservations and
+                # interrupted work. No public view reads this file.
+                path.mkdir(exist_ok=True)
+                publish(path / "proposal.json", answer)
             else:
                 joint(deepcopy(task), proposal, path, limits.copy())
+                # Stop before starting a fold on an incorrectly emitted request.
+                verdict.joint_menu(owner, issued, language_bytes, context, path)
+                propose_cards(path)
                 answer = None
             answer = verdict.check_task(owner, issued, language_bytes, context, path, answer)
         except Stopped as error:
@@ -281,6 +317,9 @@ def decode_state(data):
             head = legacy_shell_hash(event)
     require(head == state["head"] and len(events) == state["revision"],
             "session state does not match its event chain", "different-problem")
+    last = events[-1] if events else state["base"]
+    if isinstance(last, dict) and "committed_phase" in last:
+        require(state["phase"] == last["committed_phase"], "committed phase differs", "different-problem")
     return state
 
 
@@ -297,8 +336,12 @@ def state_at(session):
 
 def state_context(session, state):
     context = load_issue(Path(state["issue"]), check_native=False)
-    require(context["plan"]["plan_sha256"] == state["plan"],
-            "frozen plan differs", "different-problem")
+    if context["plan"]["plan_sha256"] != state["plan"]:
+        require(isinstance(state["base"], list) or "committed_phase" not in state["base"],
+                "frozen plan differs", "different-problem")
+        plan = dict(context["plan"], development_tasks=len(context["tasks"]))
+        plan.pop("plan_sha256")
+        require(key(plan) == state["plan"], "frozen plan differs", "different-problem")
     context["session_dir"] = session
     return context
 
@@ -320,20 +363,27 @@ def project_feedback(mode, records):
 
 
 def current_feedback(context, state, session):
-    # Status, witnesses and refusal scope come from the selected committed run.
-    # The cache additionally carries labels accumulated across earlier attempts.
-    event = state["events"][-1] if state["events"] else state["base"]
-    rows = checked_rows(session, event, context, base_run=not state["events"])
-    if not state["events"]:
-        return task_feedback(rows)
-    if "results_key" in event and "feedback_hash" in event:
-        require(key(state["feedback"]) == event["feedback_hash"], "cached labels differ", "different-problem")
-    return task_feedback(rows, state["feedback"])
+    # Preserve the cache integrity check on newer records. Only checked rows
+    # contribute to the returned feedback, including earlier original labels.
+    if state["events"] and "feedback_hash" in state["events"][-1]:
+        require(key(state["feedback"]) == state["events"][-1]["feedback_hash"], "cached labels differ", "different-problem")
+    return history_feedback(context, session, state["base"], state["events"])
 
 
-def packet(context, state, session=None):
-    feedback = project_feedback(context["arms"]["feedback"], current_feedback(
-        context, state, session if session is not None else context["session_dir"]))
+def history_feedback(context, session, base, events):
+    # A digest identifies the committed producer bytes, but cannot validate a
+    # label. Accumulate only labels rechecked against the pinned executable.
+    labels = task_feedback(checked_rows(session, base, context, base_run=True))
+    for event in events:
+        if "id" in event:
+            labels = task_feedback(checked_rows(session, event, context), labels)
+    return labels
+
+
+def packet(context, state, session=None, *, checked_feedback=None):
+    if checked_feedback is None:
+        checked_feedback = current_feedback(context, state, session if session is not None else context["session_dir"])
+    feedback = project_feedback(context["arms"]["feedback"], checked_feedback)
     tried = [{"id": event["id"], "language_key": event.get("language_key")}
              for event in state["events"] if "id" in event]
     return {"schema": "zal/language-packet/1", "session": state["session"], "revision": state["revision"],
@@ -350,9 +400,8 @@ def task_feedback(answers, previous=()):
         labels = prior.get(row["task"], {}) | {v["ordinal"]: v for v in row.get("feedback", [])}
         feedback.append({"task": row["task"], "status": row["status"], "reason": row.get("reason"),
                          "confirmed": list(labels.values()),
-                         "counterexample": row.get("counterexample"), "shells": row.get("shells")})
+                         "counterexample": row.get("counterexample")})
     return feedback
-
 
 
 def task_verdict(answers):
@@ -362,20 +411,8 @@ def task_verdict(answers):
     return next(iter(statuses)) if len(statuses) == 1 else "mixed"
 
 
-def public_task(row):
-    """Return authorized development feedback and scoped evidence summaries."""
-    if "credit" not in row:
-        return row
-    audit = row["credit"]
-    summary = {k: audit[k] for k in ("policy", "status", "reason", "work")}
-    summary["collision_pairs"] = [{k: pair[k] for k in ("word", "path", "rows")}
-                                  for pair in audit["collision_pairs"]]
-    summary["intervention_rows"] = [{k: evidence[k] for k in ("word", "row")}
-                                    for evidence in audit["intervention_rows"]]
-    return {**row, "credit": summary}
-
 def commit_state(session, state, event):
-    record = {**event, "parent_event_hash": state["head"], "prior_revision": state["revision"]}
+    record = {**event, "committed_phase": state["phase"], "parent_event_hash": state["head"], "prior_revision": state["revision"]}
     state["head"] = key(record)
     state["revision"] += 1
     state["events"].append(record)
@@ -391,7 +428,8 @@ def open_session(context, session, planned):
     publish(session / "opening.json", {"plan": planned, "phase": "base-running"})
     base, answers = evaluate_run(context, context["base"], session / "runs" / BASE_RUN_ID)
     failed = "reason" in base["result"]
-    state = {"schema": "zal/language-session/1", "phase": "incomplete" if failed else "development",
+    base["committed_phase"] = "incomplete" if failed else "development"
+    state = {"schema": "zal/language-session/1", "phase": base["committed_phase"],
              "revision": 0, "session": key([planned, str(session.absolute())]), "issue": str(context["path"]),
              "plan": planned, "remaining": context["limits"]["attempts"], "feedback": task_feedback(answers),
              "head": key([planned, base]), "events": [], "base": base, "pending": None}
@@ -415,8 +453,8 @@ def submit(session, state, context, revision, attempt, raw, proposer="external")
     require(revision == state["revision"], "fetch current packet", "stale")
     require(state["pending"] is None, "prior attempt reserved with incomplete evidence", "stopped")
     require(state["remaining"] > 0, "proposal allocation exhausted", "stopped")
-    controls = {r["task"]: r for r in base_rows(session, state, context)}
-    packet_hash = key(packet(context, state, session))
+    prior_feedback = current_feedback(context, state, session)
+    packet_hash = key(packet(context, state, session, checked_feedback=prior_feedback))
     raw_path = session / "blobs" / payload
     if not raw_path.exists():
         atomic_bytes(raw_path, raw)
@@ -444,7 +482,7 @@ def submit(session, state, context, revision, attempt, raw, proposer="external")
         event["language_key"] = lang_key
         event["phase"] = "checking"
         event["artifacts"].append(f"blobs/{lang_key}")
-        run, answers = evaluate_run(context, value, directory, controls)
+        run, answers = evaluate_run(context, value, directory)
     event["artifacts"].append(f"runs/{attempt}/results.json")
     event["results_key"] = run["results_key"]
     result = run["result"]
@@ -456,7 +494,7 @@ def submit(session, state, context, revision, attempt, raw, proposer="external")
             result["status"] = "recorded"
     elif result["status"] == "trusted-disagreement":
         state["phase"] = "incomplete"
-    state["feedback"] = task_feedback(answers, state["feedback"])
+    state["feedback"] = task_feedback(answers, prior_feedback)
     result["feedback"] = project_feedback(mode, state["feedback"])
     result["revision"] = revision + 1
     if mode == "full":
@@ -465,10 +503,10 @@ def submit(session, state, context, revision, attempt, raw, proposer="external")
     event["feedback_hash"] = key(state["feedback"])
     state["pending"] = None
     commit_state(session, state, event)
-    return submission_reply(session, event, mode, context, checked=answers)
+    return submission_reply(session, state["events"][-1], mode, context, checked=answers, prior=prior_feedback)
 
 
-def run_rows(directory, event, tasks=None, *, reported=None, portable=False, authority=None):
+def _record_rows(directory, event, tasks, reported):
     """Resolve current or legacy evidence at one run directory before projecting it."""
     if isinstance(event, list):
         rows = event  # historical inline base or comparison
@@ -488,15 +526,32 @@ def run_rows(directory, event, tasks=None, *, reported=None, portable=False, aut
     if tasks is not None:
         require([r["task"] for r in rows] == [t["id"] for t in tasks],
                 "run differs from issued task order", "trusted-disagreement")
-    if authority is not None:
-        context, model = authority
-        for task, row in zip(tasks, rows):
-            verdict.agree(row["status"] == "found" or "credit" not in row, "credit requires a qualifying witness")
-            if row["status"] in ("found", "refuted", "certified-empty") or "plan" in row:
-                require(model is not None, "missing submitted language", "open")
-                owner, issued = task["_issued"]
-                verdict.check_task(owner, issued, canonical(model), context, directory / task["id"], row)
-    return [joint_view(row, directory / row["task"], portable) for row in rows]
+    return rows
+
+
+def _archive_rows(directory, event, tasks, reported):
+    rows = _record_rows(directory, event, tasks, reported)
+    return [_archive_joint_view(row, directory / row["task"], True) for row in rows]
+
+
+def run_rows(directory, event, tasks, *, authority, reported=None):
+    rows = _record_rows(directory, event, tasks, reported)
+    context, model = authority
+    checked = []
+    failure = event.get("result", {}) if isinstance(event, dict) else {}
+    for task, row in zip(tasks, rows):
+        if row["status"] == "stopped" and "reason" in failure and failure["status"] == "stopped":
+            checked.append({"task": task["id"], "status": "stopped", "reason": failure["reason"]})
+        elif row["status"] in ("found", "refuted", "certified-empty", "stopped", "unknown", "not-offered"):
+            require(model is not None, "missing submitted language", "open")
+            owner, issued = task["_issued"]
+            checked.append(verdict.check_task(owner, issued, canonical(model), context, directory / task["id"], row))
+        else:
+            verdict.agree("reason" in failure and row["status"] in (failure["status"], "not-run"),
+                          "unissued task disposition")
+            checked.append({"task":task["id"], "status": "not-run" if row["status"] == "not-run" else failure["status"],
+                            "reason": failure["reason"]})
+    return checked
 
 
 def checked_rows(session, event, context, *, base_run=False):
@@ -514,22 +569,38 @@ def checked_rows(session, event, context, *, base_run=False):
     return run_rows(directory, event, tasks, authority=(context, model))
 
 
-def submission_reply(session, event, mode, context, *, checked=None):
+def submission_reply(session, event, mode, context, *, checked=None, prior=None):
     result = event["result"]
     rows = (checked if checked is not None else
             checked_rows(session, event, context, base_run=event["id"] == BASE_RUN_ID))
-    if "reason" not in result:
-        status = task_verdict(rows) if mode == "full" or event["id"] == BASE_RUN_ID else "recorded"
-        verdict.agree(result["status"] == status, "saved verdict differs from checked task rows")
+    status = task_verdict(rows)
+    reply = {"attempt": event["id"], "status": status}
+    if "reason" in result:
+        verdict.agree(result["status"] not in ("found", "refuted", "admitted", "recorded", "completed",
+                      "replayed", "transfer-supported", "certified-empty"), "unissued positive disposition")
+        reply.update(status=result["status"], reason=result["reason"])
+    else:
+        reply.update(authority="none", test_key=context["test_key"])
+        if any(r["status"] == "not-offered" for r in rows):
+            reply["reason"] = reason("certified-empty")
+            if mode != "full":
+                reply["status"] = "not-offered"
+        elif mode != "full" and event["id"] != BASE_RUN_ID:
+            reply["status"] = "recorded"
+    if "language_key" in event:
+        reply["language_key"] = event["language_key"]
+    if "prior_revision" in event:
+        reply["revision"] = event["prior_revision"] + 1
     if "feedback" in result or mode != "full":
-        # Old masked replies can carry the preceding status. Preserve authorized
-        # accumulated labels, and derive every visible judgment from these rows.
-        prior = [r for r in result.get("feedback", []) if isinstance(r, dict) and "confirmed" in r]
-        feedback = project_feedback(mode, task_feedback(rows, prior))
-        result = {**result, "feedback": feedback}
+        if prior is None and mode == "full" and event["id"] != BASE_RUN_ID:
+            state = state_at(session)
+            prior = history_feedback(context, session, state["base"], state["events"][:event["prior_revision"]])
+        reply["feedback"] = project_feedback(mode, task_feedback(rows, prior or ()))
     if mode == "full":
-        return {**result, "tasks": [public_task(row) for row in rows]}
-    return result
+        reply["tasks"] = rows
+        if "opened_inputs" in result:
+            reply["opened_inputs"] = list(context["reader"].opened)
+    return reply
 
 
 def render(context, session, state, language_key, rung):
@@ -568,6 +639,10 @@ def render(context, session, state, language_key, rung):
 
 
 def symbolic(context, state, session):
+    refuse("automatic completion")
+
+
+def _experimental_symbolic(context, state, session):
     base = context["base"]
     require(base["grammar"]["start"] == "Bool" and base["operators"] == ["and", "or", "not"] and
             context["limits"]["body_nodes"] >= BOOLEAN_BODY_NODES and
@@ -589,6 +664,7 @@ def parser():
     sub = p.add_subparsers(dest="command", required=True)
     for name in ("plan", "open", "packet", "candidate", "search", "status", "render", "seal", "confirm", "replay"):
         q = sub.add_parser(name)
+        claim_argument(q)
         if name in ("plan", "open"):
             q.add_argument("--issue", type=Path, required=True)
         if name not in ("plan", "replay"):
@@ -620,68 +696,84 @@ def parser():
 
 def dispatch(args):
     cmd = args.command
+    if cmd in ("confirm", "replay"):
+        refuse("transfer scoring")
     if cmd in ("plan", "open"):
         context = load_issue(args.issue)
         return context["plan"] if cmd == "plan" else open_session(context, args.session, args.plan_sha256)
-    if cmd == "replay":
-        from language_confirmation import replay
-        return replay(args.receipt, args.private, args.out, issue=args.issue)
+    if cmd == "search" and not state_path(args.session).is_file():
+        refuse("automatic completion")
     with locked(args.session) as state:
-        retry = cmd == "candidate" and any(e.get("id") == args.id for e in state["events"])
-        if state["phase"] == "incomplete" and not retry:
-            reply = {"status": "incomplete", "revision": state["revision"]}
+        try:
+            return session_command(cmd, args, state)
+        except (Refusal, OSError) as error:
             last = state["events"][-1] if state["events"] else state["base"]
-            if isinstance(last, dict) and "id" in last:
-                reply["reason"] = last["result"]["reason"]
+            failure = Refusal(str(error), getattr(error, "status", "unavailable"))
+            failure.session_record = {"phase": state["phase"], "revision": state["revision"]}
+            if isinstance(last, dict):
+                committed = last.get("result", last)
+                if "reason" in committed:
+                    failure.session_record["phase_reason"] = committed["reason"]
+            raise failure from error
+
+
+def session_command(cmd, args, state):
+    if state["phase"] == "incomplete":
+        reply = {"status": "incomplete", "phase":"incomplete", "revision": state["revision"]}
+        last = state["events"][-1] if state["events"] else state["base"]
+        if isinstance(last, dict) and "id" in last:
+            reply["reason"] = last["result"]["reason"]
+            try:
+                context = state_context(args.session, state)
+            except (Refusal, OSError) as error:
+                reply["context"] = {"status": getattr(error, "status", "unavailable"), "reason": str(error)}
+            else:
+                if cmd == "candidate" and args.id == last.get("id") and args.id != BASE_RUN_ID:
+                    response = submit(args.session, state, context, args.revision, args.id, file_bytes(args.file))
+                    return {**response, "phase":"incomplete", "phase_reason":reply["reason"]}
+                mode = "full" if cmd == "render" else context["arms"]["feedback"]
                 try:
-                    context = state_context(args.session, state)
-                except (Refusal, OSError) as error:
-                    reply["context"] = {"status": getattr(error, "status", "unavailable"), "reason": str(error)}
-                else:
-                    mode = "full" if cmd == "render" else context["arms"]["feedback"]
                     reply["outcome"] = submission_reply(args.session, last, mode, context)
-            elif isinstance(last, dict) and "reason" in last:
-                reply["reason"] = last["reason"]
-            return reply
-        if cmd == "status" and state["phase"] in ("sealed", "confirming", "completed"):
-            return {"status": state["phase"], "revision": state["revision"]}
-        context = state_context(args.session, state)
-        if cmd == "candidate":
-            return submit(args.session, state, context, args.revision, args.id, file_bytes(args.file))
-        if cmd == "status":
-            base = project_feedback(context["arms"]["feedback"], task_feedback(base_rows(args.session, state, context)))
-            return {"status": state["phase"], "revision": state["revision"], "base": base,
-                    "pending": state["pending"]}
-        if cmd == "render":
-            require(state["phase"] == "development", f"session is {state['phase']}", state["phase"])
-            return render(context, args.session, state, args.language, args.rung)
-        if cmd in ("packet", "search", "seal"):
-            require(state["phase"] == "development", f"session is {state['phase']}", state["phase"])
-            require(args.revision == state["revision"], "fetch current packet", "stale")
-            require(state["pending"] is None, "incomplete reserved attempt", "stopped")
-        if cmd == "packet":
-            return packet(context, state)
+                except (Refusal, OSError) as error:
+                    reply["outcome"] = {"status": getattr(error, "status", "unavailable"), "reason": str(error)}
+        elif isinstance(last, dict) and "reason" in last:
+            reply["reason"] = last["reason"]
         if cmd == "search":
-            require(args.experimental, "symbolic completion requires --experimental", "experimental-disabled")
-            value = symbolic(deepcopy(context), deepcopy(state), args.session)
-            return submit(args.session, state, context, args.revision, f"symbolic_{args.revision}",
-                          canonical(value), "symbolic")
-        if cmd == "seal":
-            state["phase"] = "sealed"
-            commit_state(args.session, state, {"status": "sealed", "commitment": context["issue"]["sealed_commitment"]})
-            return {"status": "sealed", "revision": state["revision"]}
-        if cmd == "confirm":
-            from language_confirmation import confirm
-            return confirm(context, state, args.session, args.private, args.out)
+            reply["claim"] = {"status": "not-offered", "reason": reason("automatic completion")}
+        return reply
+    if cmd == "search":
+        refuse("automatic completion")
+    if cmd == "status" and state["phase"] in ("sealed", "confirming", "completed"):
+        return {"status": state["phase"], "revision": state["revision"]}
+    context = state_context(args.session, state)
+    if cmd == "candidate":
+        return submit(args.session, state, context, args.revision, args.id, file_bytes(args.file))
+    if cmd == "status":
+        base = project_feedback(context["arms"]["feedback"], task_feedback(base_rows(args.session, state, context)))
+        return {"status": state["phase"], "revision": state["revision"], "base": base,
+                "pending": state["pending"]}
+    if cmd == "render":
+        require(state["phase"] == "development", f"session is {state['phase']}", state["phase"])
+        return render(context, args.session, state, args.language, args.rung)
+    if cmd in ("packet", "search", "seal"):
+        require(state["phase"] == "development", f"session is {state['phase']}", state["phase"])
+        require(args.revision == state["revision"], "fetch current packet", "stale")
+        require(state["pending"] is None, "incomplete reserved attempt", "stopped")
+    if cmd == "packet":
+        return packet(context, state)
+    if cmd == "seal":
+        state["phase"] = "sealed"
+        commit_state(args.session, state, {"status": "sealed", "commitment": context["issue"]["sealed_commitment"]})
+        return {"status": "sealed", "revision": state["revision"]}
     raise RuntimeError(f"unexpected command {cmd}")
 
 
 def main():
-    args = parser().parse_args()
     try:
-        result = dispatch(args)
+        result = dispatch(parser().parse_args())
     except (Refusal, OSError, ValueError, KeyError, TypeError) as error:
         result = {"status": error.status if isinstance(error, Refusal) else "malformed", "reason": str(error)}
+        result.update(getattr(error, "session_record", {}))
         print(canonical(result).decode("ascii"), end="")
         return 3 if result["status"] == "trusted-disagreement" else 2
     print(canonical(result).decode("ascii"), end="")
@@ -689,7 +781,7 @@ def main():
     if status == "trusted-disagreement":
         return 3
     if status == "mixed":
-        return 2 if any(row["status"] in {"unknown", "stopped"} for row in result["tasks"]) else 1
+        return 2 if any(row["status"] in {"unknown", "stopped", "not-offered"} for row in result["tasks"]) else 1
     if status in {"planned", "opened", "admitted", "found", "development", "recorded",
                   "finite-checked", "sealed", "completed", "replayed", "transfer-supported"} or "public_question" in result:
         return 0

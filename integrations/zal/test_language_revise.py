@@ -60,7 +60,7 @@ class Production(unittest.TestCase):
         self.assertEqual(p.returncode, code, (p.stdout, p.stderr))
         return json.loads(p.stdout)
 
-    def issue(self, tasks=(), base=None, profile=None, sealed_commitment="f" * 64, adapter="learn"):
+    def issue(self, tasks=(), base=None, profile=None, sealed_commitment="f" * 64, adapter="learn", *, allocations=None):
         base = base or language()
         caps = {"surface_nodes": base["grammar"]["surface_nodes"], "body_nodes": 7,
                 "definitions": 2, "expanded_nodes": 256, "expanded_depth": 32,
@@ -85,6 +85,9 @@ class Production(unittest.TestCase):
         entries = {key: {"value": value, "unit": key, "basis": "regression fixture",
                          "reason": reasons[key], "evidence": "test_language_revise.py and learn::Limits::default"}
                    for key, value in caps.items()}
+        if allocations:
+            self.assertTrue(allocations.keys() <= entries.keys())
+            entries.update(allocations)  # load_issue validates each value and its provenance
         ports = [{"name": "x", "domain": INT}, {"name": "y", "domain": INT}]
         data = {"schema": "zal/language-issue/1", "class_id": "scalar",
                 "question": "Which expression gives the required result?", "adapter": adapter,
@@ -406,6 +409,7 @@ class Production(unittest.TestCase):
             state = json.loads(state_path.read_bytes())
             event = state["events"][-1]
             event.pop("results_key")
+            event.pop("feedback_hash")
             event["result"].pop("feedback")
             state["feedback"] = prior
             state["head"] = key(event)
@@ -502,7 +506,9 @@ class Production(unittest.TestCase):
         self.assertEqual((term_depth(core), term_size(core)), (MAX_EXPANDED_DEPTH, 2 * MAX_EXPANDED_DEPTH - 1))
         reply = self.candidate(proposal, code=2)
         row, = reply["tasks"]
-        self.assertEqual((reply["status"], row["reason"]), ("stopped", "contained-result-json"))
+        self.assertEqual((reply["status"], row["reason"]), ("unknown", "no checked scalar witness"))
+        diagnostic = json.loads((self.session / "runs/first/is_zero/proposal.json").read_bytes())
+        self.assertEqual((diagnostic["status"], diagnostic["reason"]), ("stopped", "contained-result-json"))
         self.assertEqual(self.candidate(proposal, code=2), reply)
         small = {**base, "definitions": [definition("is_zero", ["eq", A, zero], result="Bool")]}
         self.assertEqual(self.candidate(small, rev=1, ident="fresh")["status"], "found")
@@ -519,10 +525,11 @@ class Production(unittest.TestCase):
         base = language(size=MAX_SURFACE, operators=["not"], start="Bool")
         self.open(self.issue([echo, always], base, {"schema": base["profile"], "ports": echo["ports"],
                              "operators": ["not"], "literals": [], "theory": "steps-over-integers"}))
-        result = self.candidate(base, code=1)
-        self.assertEqual([r["status"] for r in result["tasks"]], ["found", "certified-empty"])
-        self.assertEqual(set(result["tasks"][1]["shells"]), {str(i) for i in range(1, MAX_SURFACE + 1)})
-        self.assertEqual(self.candidate(base, code=1), result)
+        result = self.candidate(base, code=2)
+        self.assertEqual([r["status"] for r in result["tasks"]], ["found", "not-offered"])
+        self.assertNotIn("shells", result["tasks"][1])
+        self.assertEqual(result["tasks"][1]["reason"], "certified-empty is not offered in 2.8")
+        self.assertEqual(self.candidate(base, code=2), result)
         state = json.loads((self.session / "state.json").read_bytes())
         self.assertEqual(hashlib.sha256(raw(state["feedback"])).hexdigest(), state["events"][0]["feedback_hash"])
         self.assertEqual(self.shell("packet", "--session", self.session, "--revision", 1)["remaining"], 1)
@@ -688,13 +695,9 @@ class Production(unittest.TestCase):
         base = language(size=1)
         issue = self.issue([], base, profile, revise.key([doc["nonce"], doc["manifest"]["sha256"]]), "joint")
         out = self.root / "confirmation"
-        with self.assertRaises(revise.Refusal):
+        with self.assertRaisesRegex(revise.Refusal, "transfer scoring is not offered in 2.8"):
             confirm.score_frozen(revise.load_issue(issue), opening, dict.fromkeys(confirm.ARMS, base), out)
-        path = out / "base/results.json"
-        self.assertTrue(path.exists(), "completed private arm prefix missing")
-        rows = json.loads(path.read_bytes())
-        self.assertEqual([r["status"] for r in rows], ["found", "outside-profile"])
-        self.assertEqual(len(rows[0]["replays"]), 4)
+        self.assertFalse(out.exists())
 
     def test_unavailable_issue_keeps_committed_phase(self):
         from test_shift_joint import STAY
@@ -725,39 +728,30 @@ class Production(unittest.TestCase):
 
     @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
     def test_lowerer_accounting_cannot_corroborate_its_own_credit(self):
-        import language_learn
-        import language_revise as revise
         task = self.triple_task()
         issue = self.issue([task])
         self.trial_credit(issue)
-        self.open(issue)
-        learns = language_learn.learns
-        def undercharge(*args, **kwargs):
-            row = learns(*args, **kwargs)
-            if row["status"] == "found":
-                row["native_work"] -= 1
-            return row
-        with patch.object(language_learn, "learns", undercharge):
-            result = revise.submit(self.session, revise.state_at(self.session), revise.load_issue(issue),
-                                   0, "undercharged", raw(language([TRIPLE])))
-        self.assertEqual(result["status"], "trusted-disagreement")
-        self.assertIn("margin", result["reason"])
+        reply = self.shell("plan", "--issue", issue, code=2)
+        self.assertEqual(reply["reason"], "scalar credit is not offered in 2.8")
+        self.assertFalse(self.session.exists())
 
     def test_archive_lowering_is_checked_against_private_issue(self):
-        issue, opening, out = self.joint_comparison(True)
-        archive = out.rename(self.root / "moved")
-        receipt = archive / "receipt.json"
-        doc = json.loads(receipt.read_bytes())
-        rel = "generated/second/lowering.json"
-        path = archive / rel
-        lowering = json.loads(path.read_bytes())
-        lowering["menus"]["d"][0]["core"] = ["port", 1]
-        path.write_bytes(raw(lowering))
-        doc["files"][rel] = pin(path)["sha256"]
-        receipt.write_bytes(raw(doc))
-        reply = self.shell("replay", "--receipt", receipt, "--issue", issue, "--private", opening,
-                           "--out", self.root / "checked", code=3)
-        self.assertIn("syntax", reply["reason"])
+        from language_revise import load_issue, results
+        from language_verdict import check_task
+        from problem_language import Refusal
+        from test_shift_joint import STAY
+        task, profile = self.joint_case(STAY, "positive.json", ["p"])
+        model = language(size=1)
+        ctx = load_issue(self.issue([task], model, profile, adapter="joint"))
+        path = self.root / "recorded"
+        row, = results(ctx, model, ctx["tasks"], path)
+        moved = path.rename(self.root / "moved") / task["id"]
+        lower = moved / "lowering.json"
+        doc = json.loads(lower.read_bytes())
+        doc["menus"]["d"][0]["core"] = ["port",1]
+        lower.write_bytes(raw(doc))
+        with self.assertRaisesRegex(Refusal, "syntax"):
+            check_task(*ctx["tasks"][0]["_issued"], raw(model), ctx, moved, row)
 
     def test_legacy_scalar_receipt_requires_registered_scorer(self):
         import language_revise as revise
@@ -770,9 +764,9 @@ class Production(unittest.TestCase):
                                  "plan_sha256": context["plan"]["plan_sha256"], "issue_sha256": pin(issue)["sha256"],
                                  "libraries": {}}))
         reply = self.shell("replay", "--receipt", receipt, "--issue", issue, "--private", self.root / "unopened",
-                           "--out", self.root / "fresh", code=3)
-        self.assertEqual(reply["status"], "trusted-disagreement")
-        self.assertIn("registered scoring sources", reply["reason"])
+                           "--out", self.root / "fresh", code=2)
+        self.assertEqual(reply["status"], "not-offered")
+        self.assertEqual(reply["reason"], "transfer scoring is not offered in 2.8")
         self.assertFalse((self.root / "fresh").exists())
 
     def test_missing_legacy_scalar_surface_is_open_before_original_identity(self):
@@ -945,13 +939,14 @@ class Production(unittest.TestCase):
     def test_producer_cannot_change_an_issued_row_after_verification(self):
         from language_revise import load_issue
         from language_verdict import check_task
-        context = load_issue(self.issue([]), check_native=False)
-        task = {"id": "scalar", "adapter": {"kind": "learn"}}
-        candidate = {"task": "scalar", "status": "unknown", "cost": {"labels": 0}}
-        row = check_task(self.root / "tasks.json", raw(task), raw(language()), context, self.root, candidate)
+        context = load_issue(self.issue([self.triple_task()]), check_native=False)
+        task, = context["tasks"]
+        candidate = {"task": task["id"], "status": "unknown", "cost": {"labels": 0}}
+        row = check_task(*task["_issued"], raw(language()), context, self.root, candidate)
         candidate["status"] = "found"
         candidate["cost"]["labels"] = 100
-        self.assertEqual((row["status"], row["cost"]["labels"]), ("unknown", 0))
+        self.assertEqual(row["status"], "unknown")
+        self.assertNotIn("cost", row)
 
     def test_joint_judge_cannot_change_a_published_evaluation(self):
         import language_revise as revise
@@ -969,7 +964,9 @@ class Production(unittest.TestCase):
         with patch.object(shift_joint, "search_path", capture):
             row, = revise.results(context, base, context["tasks"], self.root / "done")
         held[0]["evaluation"]["exists"] = False
-        self.assertEqual((row["status"], row["evaluation"]["exists"]), ("found", True))
+        self.assertEqual(row["status"], "found")
+        self.assertNotIn("evaluation", row)
+        self.assertTrue(all(r["agrees"] for r in row["replays"]))
 
     @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
     def test_scalar_rank_and_sizes_are_exact_claims_about_the_issued_term(self):
@@ -987,21 +984,17 @@ class Production(unittest.TestCase):
         self.assertEqual(row["status"], "found")
         owner, issued = context["tasks"][0]["_issued"]
         for field, changed in (("rank", True), ("surface_size", 2), ("expanded_nodes", 2)):
-            with self.subTest(field=field), self.assertRaisesRegex(Refusal, "scalar witness differs"):
+            with self.subTest(field=field), self.assertRaisesRegex(Refusal, "rank outside issued grammar|scalar witness differs"):
                 check_task(owner, issued, raw(base), context, run / task["id"], {**row, field: changed})
 
     def test_new_receipt_binds_resolved_scorer(self):
         issue, opening, out = self.joint_comparison(True)
-        receipt = out / "receipt.json"
-        data = json.loads(receipt.read_bytes())
-        self.assertIn("scoring", data)
-        self.assertIs(data["scoring"]["credit_enabled"], False)
-        self.assertRegex(data["scoring"]["sources_sha256"], r"^[0-9a-f]{64}$")
-        data["scoring"]["sources_sha256"] = "0"*64
-        receipt.write_bytes(raw(data))
-        result = self.shell("replay", "--receipt", receipt, "--issue", issue, "--private", opening,
-                            "--out", self.root / "retry", code=3)
-        self.assertIn("scor", result["reason"])
+        for fields in ({}, {"scoring": {"sources_sha256": "0"*64}}):
+            receipt = self.write("receipt.json", {"schema":"zal/language-receipt/1", **fields})
+            reply = self.shell("replay", "--receipt", receipt, "--private", opening, "--issue", issue,
+                              "--out", out, code=2)
+            self.assertEqual(reply["reason"], "transfer scoring is not offered in 2.8")
+            self.assertFalse(out.exists())
 
     def test_binary_surface_is_bound_to_the_replayed_joint_card(self):
         import language_joint
@@ -1020,9 +1013,14 @@ class Production(unittest.TestCase):
                 }[field]}
             for field in ("budget_work", "replay_budget_work"):
                 old = q[field]
-                value = old["value"] + 8 * 24
-                q[field] = {"value": value, "reason": f"{old['reason']} Add 24 projection and word "
-                            f"operations on each of eight rows: {old['value']} + 8 * 24 = {value}."}
+                rows = q["machine_row_allowance"]["value"]
+                # flip_second expands to three five-node get/get projections,
+                # one constant and three arithmetic nodes. The surrounding
+                # sub(1, hole) adds a constant and one subtraction.
+                extra = 3 * 5 + 1 + 3 + 2
+                value = old["value"] + rows * extra
+                q[field] = {"value": value, "reason": f"{old['reason']} Add 3*5 projection nodes + 1 literal + 3 arithmetic + 2 enclosing nodes "
+                            f"per source row: {old['value']} + {rows} * {extra} = {value}."}
 
         task, profile = self.joint_case(STAY, "positive.json", ["p", "c"], configure)
         task["domain"][1] = task["ports"][1]["domain"] = {**INT, "max": 3}
@@ -1039,8 +1037,8 @@ class Production(unittest.TestCase):
         ranks = [int(labels[0].split("-")[1]) for (labels, _), entry in flat_rows.items()
                  if all(v == "Found" for v in entry["verdicts"].values())]
         self.assertCountEqual(ranks, [3, 5] * 4)
-        self.assertCountEqual([r["design"]["choices"]["d"].split("-")[1] for r in row["replays"]],
-                              ["3", "5"] * 4)
+        self.assertEqual(len(row["replays"]), len(ranks))
+        self.assertTrue(all(r["agrees"] and "design" not in r for r in row["replays"]))
         expand = language_joint.expand
 
         def reversed_actuals(node, *args):
@@ -1132,39 +1130,27 @@ class Production(unittest.TestCase):
         state.update(phase="sealed", arms_key=revise.key(arms))
         revise.commit_state(self.session, state, {"status": "sealed", "arms": state["arms_key"]})
         out = self.root / "comparison"
-        result = self.shell("confirm", "--session", self.session, "--private", opening, "--out", out, code=1)
-        self.assertEqual(result["status"], "transfer-not-demonstrated")
+        result = self.shell("confirm", "--session", self.session, "--private", opening, "--out", out, code=2)
+        self.assertEqual(result["reason"], "transfer scoring is not offered in 2.8")
+        self.assertFalse(out.exists())
         return issue, opening, out
 
     def test_joint_receipt_replays_with_relocated_cards(self):
         issue, opening, out = self.joint_comparison(False)
-        # Move the entire evidence archive. Old absolute paths no longer exist.
-        archive = out.rename(self.root / "moved")
+        archive = self.root / "moved"
+        archive.mkdir()
         receipt = archive / "receipt.json"
-        data = json.loads(receipt.read_bytes())
-        replay = ("replay", "--receipt", receipt, "--private", opening, "--issue", issue)
-        self.assertEqual(self.shell(*replay, "--out", self.root / "fresh")["status"], "replayed")
-        entry = data["attempts"]["generated"]["second"]["replays"][0]
-        original = dict(entry)
-        for field, value in (("card_sha256", "0"*64), ("card", str(Path(entry["card"]).with_name("absent") / Path(entry["card"]).name))):
-            with self.subTest(field=field):
-                entry.update(original)
-                entry[field] = value
-                receipt.write_bytes(raw(data))
-                self.assertEqual(self.shell(*replay, "--out", self.root / field, code=3)["status"],
-                                 "trusted-disagreement")
+        receipt.write_bytes(raw({"schema": "zal/language-receipt/1", "status": "transfer-not-demonstrated"}))
+        reply = self.shell("replay", "--receipt", receipt, "--private", opening, "--issue", issue,
+                          "--out", out, code=2)
+        self.assertEqual(reply["reason"], "transfer scoring is not offered in 2.8")
+        self.assertFalse(out.exists())
 
     def test_joint_winners_compare_judge_instances(self):
-        _, _, out = self.joint_comparison(True)
-        receipt = json.loads((out / "receipt.json").read_bytes())
-        comparison = receipt["comparison"]
-        self.assertEqual(comparison["qualified_raw"], {arm: 2 for arm in receipt["attempts"]})
-        for name, rival in comparison["rivals"].items():
-            def instances(arm):
-                return sum(row["cost"]["probe_instances"] + row["cost"]["replay_instances"]
-                           for row in receipt["attempts"][arm].values())
-            self.assertEqual(rival["net_joint_instances_saved"], instances(name) - instances("generated"))
-            self.assertEqual(rival["credited_gains"], [])
+        _, opening, out = self.joint_comparison(True)
+        refused = self.shell("confirm", "--session", self.session, "--private", opening, "--out", out, code=2)
+        self.assertEqual(refused["reason"], "transfer scoring is not offered in 2.8")
+        self.assertFalse(out.exists())
 
     def test_incomplete_phase_is_shared_across_development_commands(self):
         from test_shift_joint import STAY
@@ -1181,6 +1167,9 @@ class Production(unittest.TestCase):
                           ("seal", ("--revision", 0))):
             with self.subTest(cmd=cmd):
                 result = self.shell(cmd, "--session", self.session, *args, code=2)
+                if cmd == "search":
+                    self.assertEqual(result.pop("claim"), {"status":"not-offered",
+                                     "reason":"automatic completion is not offered in 2.8"})
                 self.assertEqual(result, status)
                 self.assertEqual((result["status"], result["revision"]), ("incomplete", 0))
 
@@ -1215,8 +1204,8 @@ class Production(unittest.TestCase):
         attempt = self.candidate(language([identity], size=2))
         checked = attempt["tasks"][0]
         self.assertEqual(checked["status"], "found")
-        self.assertEqual(checked["plan"]["grammar_choices"], 2)
-        self.assertEqual(checked["plan"]["decoders"], 1)
+        self.assertNotIn("plan", checked)
+        self.assertNotIn("evaluation", checked)
         self.assertTrue(all(r["agrees"] for r in checked["replays"]))
         path = self.session / "runs" / "first" / "joint_case"
         mapping = json.loads((path / "lowering.json").read_bytes())
@@ -1237,20 +1226,20 @@ class Production(unittest.TestCase):
         answer = self.candidate(language([definition("identity", A)], size=2), code=2)
         self.assertEqual(answer["status"], "unknown")
         row, = answer["tasks"]
-        self.assertTrue(row["evaluation"]["exists"])
+        self.assertNotIn("evaluation", row)
         self.assertEqual(len(row["replays"]), 4)
         for card in row["replays"]:
             self.assertEqual((card["status"], card["agrees"]), ("Refuted", False))
-            verdicts = {json.loads(k)["C"]: (v["judged_in_search"], v["verdict"])
+            verdicts = {json.loads(k)["C"]: v
                         for k, v in card["bindings"].items()}
-            self.assertEqual(verdicts, {1: (True, "Found"), 2: (True, "Found"), 3: (False, "Refuted")})
+            self.assertEqual(verdicts, {1: "Found", 2: "Found", 3: "Refuted"})
 
         view = self.shell("render", "--session", self.session, "--language", answer["language_key"],
                           "--rung", "plain")
         self.assertEqual(view.get("reading_status"), "finite-checked")
         outcome, = view["adapter_outcomes"]
         self.assertEqual(outcome["status"], "unknown")
-        self.assertEqual(outcome["tasks"][0].get("scope"), row["scope"])
+        self.assertEqual(outcome["tasks"][0].get("scope"), None)
 
     def test_render_includes_joint_adapter_refusal(self):
         from test_shift_joint import STAY
@@ -1351,8 +1340,8 @@ class Production(unittest.TestCase):
             self.assertEqual([list(row["verdicts"].values()) for (labels, _), row in rows.items()
                               if labels == (entry["text"],)], [[verdict, verdict]] * 4)
         replays = result["tasks"][0]["replays"]
-        self.assertEqual([(r["design"]["choices"]["d"], r["status"], r["agrees"]) for r in replays],
-                         [(entries[2]["text"], "Found", True)] * 4)
+        self.assertEqual([(r["status"], r["agrees"]) for r in replays], [("Found", True)] * 4)
+        self.assertTrue(all("design" not in r for r in replays))
 
     def test_joint_checker_refuses_reordered_port_emission(self):
         import language_joint
@@ -1402,7 +1391,8 @@ class Production(unittest.TestCase):
         self.assertEqual(self.shell(*args, code=2)["status"], "conflict")
         path = self.session / "runs/base/results.json"
         path.write_bytes(raw([]))
-        self.assertEqual(self.shell("status", "--session", self.session, code=2)["status"], "different-problem")
+        changed = self.shell("status", "--session", self.session, code=2)
+        self.assertEqual((changed["status"], changed["outcome"]["status"]), ("incomplete", "different-problem"))
 
     def test_joint_hole_checked_against_its_issued_path(self):
         import language_revise as revise
@@ -1429,7 +1419,7 @@ class Production(unittest.TestCase):
         base = language(size=2)
         issue = self.issue([task], base, profile, adapter="joint")
         self.open(issue)
-        self.assertEqual(self.shell("status", "--session", self.session)["base"][0]["status"], "certified-empty")
+        self.assertEqual(self.shell("status", "--session", self.session)["base"][0]["status"], "not-offered")
         ctx = revise.load_issue(issue)
         projections = ctx["tasks"][0]["_joint"][1]
         projections["b"] = projections["a"]
@@ -1488,7 +1478,7 @@ class Production(unittest.TestCase):
         self.assertEqual(len(row["replays"]), 4)
         for card in row["replays"]:
             self.assertTrue(card["agrees"])
-            self.assertEqual({json.loads(k)["C"]: v["verdict"] for k, v in card["bindings"].items()},
+            self.assertEqual({json.loads(k)["C"]: v for k, v in card["bindings"].items()},
                              {1: "Found", 2: "Found", 3: "Found"})
 
     def test_grid_drop_requires_predecessor_in_joint_menu(self):
@@ -1507,7 +1497,7 @@ class Production(unittest.TestCase):
         base = language(size=2, operators=[])
         self.open(self.issue([task], base, profile, adapter="joint"))
         before, = self.shell("status", "--session", self.session)["base"]
-        self.assertEqual(before["status"], "certified-empty")
+        self.assertEqual(before["status"], "not-offered")
         reply = self.candidate({**base, "definitions": [definition("pred", ["sub", A, one])]})
         row, = reply["tasks"]
         self.assertEqual(row["status"], "found")
@@ -1516,8 +1506,7 @@ class Production(unittest.TestCase):
         menus = json.loads((directory / "language-request.json").read_bytes())["decoder"]["menus"]["DA"]
         self.assertEqual(len(menus), 2)
         for card in row["replays"]:
-            self.assertEqual((card["design"]["choices"]["DA"], card["status"], card["agrees"]),
-                             (menus[1]["text"], "Found", True))
+            self.assertEqual((card["status"], card["agrees"]), ("Found", True))
 
     def test_joint_stopped_scope_does_not_claim_empty(self):
         from test_shift_joint import STAY
@@ -1580,10 +1569,9 @@ class Production(unittest.TestCase):
                 "adapter": {"kind": "learn", "original": pin(original), "width": "i128",
                             "initial_ordinals": [0, 3]}}
         issue = self.issue([task])
-        self.trial_credit(issue)
         plan = self.open(issue)
         base = self.shell("status", "--session", self.session)
-        self.assertEqual(base["base"][0]["status"], "certified-empty")
+        self.assertEqual(base["base"][0]["status"], "not-offered")
         attempt = self.candidate(language([TRIPLE]))
         checked = attempt["tasks"][0]
         self.assertEqual(attempt["test_key"], plan["test_key"])
@@ -1591,8 +1579,7 @@ class Production(unittest.TestCase):
         self.assertEqual(checked["original_sha256"], pin(original)["sha256"])
         self.assertEqual(checked["surface_size"], 4)
         self.assertEqual(checked["rank"], 13)
-        self.assertEqual(checked["credit"]["status"], "credited")
-        self.assertEqual(checked["credit"]["collision_pairs"][0]["rows"], [0, 1])
+        self.assertNotIn("credit", checked)
         calls = self.session / "runs" / "first" / "triple-plus" / "native" / "commands.json"
         arguments = [v for v in json.loads(calls.read_bytes()) if v[:2] == ["loop", "learn"]]
         work_caps = [int(v[v.index("--max-work") + 1]) for v in arguments]
@@ -1719,13 +1706,9 @@ class Production(unittest.TestCase):
         process = subprocess.run([sys.executable, "-B", HERE / "language_trial.py", "develop",
                                   "--experimental", "--issue", issue, "--session", self.session,
                                   "--out", out], capture_output=True, check=False)
-        self.assertEqual(process.returncode, 0, (process.stdout, process.stderr))
-        self.assertEqual(json.loads(process.stdout)["status"], "sealed")
-        ledger = json.loads((out / "development-selection.json").read_bytes())
-        self.assertEqual({arm: len(rows) for arm, rows in ledger.items()},
-                         dict.fromkeys(("generated", "greedy", "random", "blind", "verdict"), 1))
-        self.assertTrue(all(not row["preparation"] for row in ledger["random"]))
-
+        self.assertEqual(process.returncode, 2)
+        self.assertEqual(json.loads(process.stdout)["reason"], "automatic completion is not offered in 2.8")
+        self.assertFalse(out.exists())
     def trial_credit(self, issue):
         credit = json.loads((self.root / "credit.json").read_bytes())
         self.repin(issue, "credit", {**credit, "enabled": True})
@@ -1752,16 +1735,9 @@ class Production(unittest.TestCase):
         issue = self.issue([task], base, profile)
         self.limits(issue, "Fit the nine nodes of the issued arithmetic word.", body_nodes=9)
         self.trial_credit(issue)
-        self.open(issue)
-        word = definition("combine", ["add", TRIPLE["body"], ["sub", B, ["arg", 2]]], ("Int",) * 3)
-        row = self.candidate({**base, "definitions": [word]})["tasks"][0]
-        self.assertEqual(row["status"], "found")
-        self.assertEqual(row["surface"], ["add", X, ["call", "combine", X, Y, X]])
-        self.assertEqual((row["credit"]["status"], row["credit"]["reason"]),
-                         ("credit-refused", "direct-restatement"))
-        evidence = json.loads((self.session / "runs/first/results.json").read_bytes())[0]["credit"]
-        self.assertEqual(evidence["forbidden_wirings"]["combine"], [[X, Y, zero]])
-        self.assertNotIn("stripped_receipt", evidence)
+        reply = self.shell("plan", "--issue", issue, code=2)
+        self.assertEqual(reply["reason"], "scalar credit is not offered in 2.8")
+        self.assertFalse(self.session.exists())
 
     @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
     def test_packet_only_repair_on_an_independent_scalar_issue(self):
@@ -1774,8 +1750,8 @@ class Production(unittest.TestCase):
                                "operators": ["add"], "literals": [], "theory": "steps-over-integers"})
         self.limits(issue, "Fit the nine nodes of the issued arithmetic word.", body_nodes=9)
         self.open(issue)
-        blocked = self.candidate({**base, "definitions": [definition("double", ["add", A, A])]}, code=1)
-        self.assertEqual(blocked["tasks"][0]["status"], "certified-empty")
+        blocked = self.candidate({**base, "definitions": [definition("double", ["add", A, A])]}, code=2)
+        self.assertEqual(blocked["tasks"][0]["status"], "not-offered")
 
         def revise_from_packet(packet):
             # Fit the family k*x to confirmed labels. Its unit-input label fixes k.
@@ -1801,16 +1777,9 @@ class Production(unittest.TestCase):
         issue = self.issue([task], base, {"schema": base["profile"], "ports": task["ports"],
                                "operators": ["add", "sub"], "literals": [zero], "theory": "steps-over-integers"})
         self.trial_credit(issue)
-        body = ["add", TRIPLE["body"], ["sub", B, ["add", ["arg", 2], zero]]]
-        from problem_language import term_size
-        self.limits(issue, "Use exactly the node count of the submitted body.", body_nodes=term_size(body))
-        self.open(issue)
-        proposal = {**base, "definitions": [definition("combine", body, ("Int",) * 3)]}
-        reply = self.candidate(proposal)
-        self.assertEqual((reply["tasks"][0]["status"], reply["tasks"][0]["credit"]["reason"]),
-                         ("found", "direct-restatement"))
-        row, = json.loads((self.session / "runs/first/results.json").read_bytes())
-        self.assertEqual(row["credit"]["forbidden_wirings"]["combine"], [[X, Y, zero]])
+        reply = self.shell("plan", "--issue", issue, code=2)
+        self.assertEqual(reply["reason"], "scalar credit is not offered in 2.8")
+        self.assertFalse(self.session.exists())
 
     @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
     def test_whole_answer_refused_at_award_and_comparison_replay(self):
@@ -1826,90 +1795,12 @@ class Production(unittest.TestCase):
         doc = json.loads(issue.read_bytes())
         self.write(issue.name, {**doc, "tools": [pin(target)]})
         self.trial_credit(issue)
-        self.open(issue)
-        self.candidate(model)
-
-        # The development session separately exercises the public award boundary.
-        dev = self.root / "development"
-        dev.mkdir()
-        self.root, self.session = dev, dev / "session"
-        task = {**self.triple_task(), "id": "card"}
-        dev_issue = self.issue([task])
-        self.trial_credit(dev_issue)
-        self.open(dev_issue)
-        row = self.candidate(model)["tasks"][0]
-        self.assertEqual(row["surface"], ["call", "whole", X, Y])
-        self.assertEqual((row["status"], row["credit"]["status"], row["credit"]["reason"]),
-                         ("found", "credit-refused", "direct-restatement"))
-        self.assertEqual(row["credit"]["collision_pairs"], [])
-        self.assertEqual(row["credit"]["intervention_rows"], [])
-
-        from language_revise import commit_state, key, state_at
-        archive = dev.parent
-        session = archive / "session"
-        libraries = dict(base=base, generated=model, random=base, first_random=base, greedy=base)
-        state = state_at(session)
-        (session / "libraries.json").write_bytes(raw(libraries))
-        state.update(phase="sealed", arms_key=key(libraries))
-        commit_state(session, state, {"status": "sealed", "arms": state["arms_key"]})
-        comparison = archive / "comparison"
-        self.shell("confirm", "--session", session, "--private", opening, "--out", comparison, code=1)
-        receipt = comparison / "receipt.json"
-        row = json.loads(receipt.read_bytes())["attempts"]["generated"][task["id"]]
-        self.assertEqual(row["credit"]["status"], "credit-refused")
-        self.assertNotIn("stripped_receipt", row["credit"])
-        original_receipt = receipt.read_bytes()
-        relocated = issue.rename(archive / "relocated.json")
-        fresh_dir = archive / "fresh-replay"
-        replayed = self.shell("replay", "--receipt", receipt, "--private", opening,
-                              "--issue", relocated, "--out", fresh_dir)
-        self.assertEqual(replayed["status"], "replayed")
-        self.assertEqual(receipt.read_bytes(), original_receipt)
-        fresh = fresh_dir / "receipt.json"
-        replay_row = json.loads(fresh.read_bytes())["attempts"]["generated"][task["id"]]
-        self.assertEqual(replay_row["credit"], row["credit"])
-        altered = json.loads(original_receipt)
-        altered["attempts"]["generated"]["card"]["rank"] += 1
-        # Change the arm file and its ledger pin too. The fresh mathematical
-        # comparison must still inspect the task whose legal name is "card".
-        row_path = comparison / "generated/results.json"
-        row_bytes = row_path.read_bytes()
-        archived_rows = json.loads(row_bytes)
-        next(row for row in archived_rows if row["task"] == "card")["rank"] += 1
-        row_path.write_bytes(raw(archived_rows))
-        altered["files"]["generated/results.json"] = pin(row_path)["sha256"]
-        receipt.write_bytes(raw(altered))
-        refused = self.shell("replay", "--receipt", receipt, "--private", opening, "--issue", relocated,
-                             "--out", archive / "changed-rank", code=3)
-        self.assertEqual(refused["status"], "trusted-disagreement")
-        # A correct current witness can still accompany different search history.
-        # The complete comparison must retain every legal task name on both sides.
-        altered = json.loads(original_receipt)
-        archived_rows = json.loads(row_bytes)
-        historical = next(r for r in archived_rows if r["task"] == "card")
-        historical["attempts"].pop(0)
-        altered["attempts"]["generated"]["card"] = historical
-        row_path.write_bytes(raw(archived_rows))
-        altered["files"]["generated/results.json"] = pin(row_path)["sha256"]
-        receipt.write_bytes(raw(altered))
-        refused = self.shell("replay", "--receipt", receipt, "--private", opening, "--issue", relocated,
-                             "--out", archive / "changed-history", code=3)
-        self.assertEqual(refused["status"], "trusted-disagreement")
-        receipt.write_bytes(original_receipt)
-        row_path.write_bytes(row_bytes)
-        changed = json.loads(relocated.read_bytes())
-        changed_issue = archive / "changed.json"
-        changed_issue.write_bytes(raw({**changed, "question": "A changed question?"}))
-        refused = self.shell("replay", "--receipt", receipt, "--private", opening, "--issue",
-                             changed_issue, "--out", archive / "wrong-issue", code=2)
-        self.assertEqual(refused["status"], "different-problem")
-        self.assertFalse((archive / "wrong-issue").exists())
-        inside = comparison / "would-change-ledger"
-        refused = self.shell("replay", "--receipt", receipt, "--private", opening, "--issue",
-                             relocated, "--out", inside, code=2)
-        self.assertEqual(refused["status"], "conflict")
-        self.assertFalse(inside.exists())
-
+        reply = self.shell("plan", "--issue", issue, code=2)
+        self.assertEqual(reply["reason"], "scalar credit is not offered in 2.8")
+        refused = self.shell("confirm", "--session", self.session, "--private", opening,
+                             "--out", self.root / "comparison", code=2)
+        self.assertEqual(refused["reason"], "transfer scoring is not offered in 2.8")
+        self.assertFalse((self.root / "comparison").exists())
     def test_candidate_unknown_is_open(self):
         from test_shift_joint import STAY
         def change(request):
@@ -2006,7 +1897,10 @@ class Production(unittest.TestCase):
 
         with patch("subprocess.run", side_effect=delayed):
             dispatch(args)
-        base, = json.loads((self.session / "runs/base/results.json").read_bytes())
+        checked, = json.loads((self.session / "runs/base/results.json").read_bytes())
+        self.assertEqual(checked["status"], "unknown")
+        self.assertNotIn("native_work", checked)
+        base = json.loads((self.session / "runs/base/triple_plus/proposal.json").read_bytes())
         self.assertTrue(withheld.is_file(), "native result must be saved before withholding delivery")
         actual = json.loads(withheld.read_bytes())["detail"]["usage"]
         self.assertEqual(base["status"], "stopped")
@@ -2030,50 +1924,9 @@ class Production(unittest.TestCase):
         self.assertEqual(clean["status"], "found")
 
         self.trial_credit(issue)
-        self.session = self.root / "credit-session"
-        plan = self.open(issue)
-        args = parser().parse_args(["candidate", "--session", str(self.session), "--revision", "0",
-            "--id", "audit", "--file", str(self.root / "candidate.json")])
-        task_dir = self.session / "runs" / "audit" / task["id"]
-        qualification = task_dir / "qualification"
-        withheld = task_dir / "withheld-audit.json"
-        run = subprocess.run
-
-        def delayed(command, *, timeout, **kwargs):
-            done = run(command, timeout=timeout, **kwargs)
-            if command[1:3] == ["loop", "evaluate"] and "--input=1,0" in command:
-                self.assertTrue((qualification / "original.zcve.receipt.json").is_file())
-                self.assertTrue((qualification / "capture-reference.zcve.receipt.json").is_file())
-                self.assertEqual(done.returncode, 0, done.stderr)
-                withheld.write_bytes(done.stdout)
-                raise subprocess.TimeoutExpired(command, timeout)
-            return done
-
-        with patch("subprocess.run", side_effect=delayed):
-            result = dispatch(args)
-        self.assertEqual(json.loads(withheld.read_bytes())["status"], "evaluated")
-        replay = run([NATIVE, "transform", "replay", "--original", self.root / "original.zcve",
-                      "--candidate", qualification / "candidate.zcve", "--receipt",
-                      qualification / "original.zcve.receipt.json", "--max-input-tuples",
-                      str(plan["allocations"]["rows"]["value"])], capture_output=True, check=True)
-        self.assertEqual(json.loads(replay.stdout)["status"], "replayed")
-        self.assertEqual(result["status"], "found")
-        row = result["tasks"][0]
-        self.assertEqual((row["candidate_sha256"], row["rank"], row["native_work"], row["native_cells"]),
-                         (clean["candidate_sha256"], clean["rank"], clean["native_work"], clean["native_cells"]))
-        self.assertEqual(row["attempts"][-1]["status"], "qualified")
-        self.assertEqual(row["credit"]["status"], "credit-unknown")
-        self.assertIn("deadline", row["credit"]["reason"])
-        # Ordinal (1,0) is the sole label not already collected by the learner.
-        self.assertEqual(row["cost"]["audit_labels"], 0)
-        self.assertEqual(row["cost"]["audit_labels_attempted"], 1)
-        ident = task["id"]
-        arms = {arm: {ident: clean} for arm in ("random", "first_random", "greedy", "base")}
-        arms["generated"] = {ident: row}
-        score = score_comparison([ident], {ident: task["family"]}, arms, [ident])
-        self.assertEqual(score["qualified_raw"]["generated"], 1)
-        self.assertEqual(score["rivals"]["base"]["credited_gains"], [])
-
+        reply = self.shell("plan", "--issue", issue, code=2)
+        self.assertEqual(reply["reason"], "scalar credit is not offered in 2.8")
+        self.assertNotIn("credit", clean)
     @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
     def test_reserved_word_is_refused_before_native(self):
         issue = self.issue([self.triple_task()])
@@ -2100,8 +1953,9 @@ class Production(unittest.TestCase):
         self.limits(issue, "Stop one root before the first fitting term at rank 13.", roots=12)
         self.open(issue)
         row = self.candidate(language([TRIPLE]), code=2)["tasks"][0]
-        self.assertEqual(row["status"], "stopped")
-        self.assertIn("rank 13", row["reason"])
+        self.assertEqual(row["status"], "unknown")
+        diagnostic = json.loads((self.session / "runs/first/triple_plus/proposal.json").read_bytes())
+        self.assertIn("rank 13", diagnostic["reason"])
 
     @unittest.skipUnless(NATIVE, "set PLG_NATIVE to the built CLI")
     def test_credit_is_off_by_default_without_disabling_replay(self):
@@ -2109,19 +1963,20 @@ class Production(unittest.TestCase):
         row = self.candidate(language([TRIPLE]))["tasks"][0]
         self.assertEqual(row["status"], "found")
         self.assertNotIn("credit", row)
-        self.assertNotIn("audit_labels", row["cost"])
-        self.assertTrue(any(a["status"] == "qualified" for a in row["attempts"]))
+        self.assertNotIn("cost", row)
+        self.assertNotIn("attempts", row)
+        self.assertEqual(row["rank"], 13)
 
     def test_automatic_search_is_off_by_default(self):
         model = language(size=5, operators=("and", "or", "not"), start="Bool")
         self.open(self.issue(base=model))
         refused = self.shell("search", "--session", self.session, "--revision", 0,
                              "--proposer", "symbolic", code=2)
-        self.assertEqual(refused["status"], "experimental-disabled")
+        self.assertEqual(refused["status"], "not-offered")
         self.assertEqual(self.shell("packet", "--session", self.session, "--revision", 0)["tried"], [])
         selected = self.shell("search", "--session", self.session, "--revision", 0,
-                              "--proposer", "symbolic", "--experimental")
-        self.assertEqual(selected["status"], "admitted")
+                              "--proposer", "symbolic", "--experimental", code=2)
+        self.assertEqual(selected["reason"], "automatic completion is not offered in 2.8")
 
 
 class FiniteControls(unittest.TestCase):
@@ -2276,7 +2131,7 @@ class FiniteControls(unittest.TestCase):
                 self.pl.definition_review(word, rows)
 
     def test_receipt_requires_typed_rows_in_issued_order(self):
-        from language_confirmation import mathematical
+        from language_confirmation import _experimental_mathematical as mathematical
         from problem_language import Refusal
         with tempfile.TemporaryDirectory() as name:
             archive = Path(name)
@@ -2295,13 +2150,13 @@ class FiniteControls(unittest.TestCase):
                 mathematical(value, archive)
 
     def test_joint_port_indices_are_typed_in_the_recorded_syntax(self):
-        from language_joint import matches_surface
+        from _language_experimental import matches_surface
         self.assertTrue(matches_surface(["port", 1], ["port", 1], {}))
         for actual in (["port", 1], ["port", True]):
             self.assertFalse(matches_surface(["port", True], actual, {}))
 
     def test_receipt_metadata_names_remain_task_identities(self):
-        from language_confirmation import mathematical
+        from language_confirmation import _experimental_mathematical as mathematical
         for name in ("echo", "card", "time", "seconds", "peak_memory", "path"):
             row = {"task": name, "status": "refuted", "counterexample": {"ordinal": 1}}
             receipt = {"tasks": [name], "attempts": {"generated": {name: row}}, "families": {name: "fixture"}}
@@ -2309,7 +2164,7 @@ class FiniteControls(unittest.TestCase):
                 self.assertEqual(mathematical({**receipt, "files": {}}, Path(".")), receipt)
 
     def test_joint_comparison_relocates_only_transport_paths(self):
-        from language_confirmation import file_ledger, mathematical
+        from language_confirmation import file_ledger, _experimental_mathematical as mathematical
         from problem_language import Refusal
         def receipt(archive, rank):
             directory = archive / "generated" / "card"
@@ -2412,17 +2267,17 @@ class FiniteControls(unittest.TestCase):
         names = ("base", "generated", "random", "first_random", "greedy")
         tasks = {"a": "first_family", "b": "second_family"}
         rows = {name: {"a": {"status": "stopped"}, "b": {"status": "certified-empty"}} for name in names}
-        value = self.credit.score_comparison(list(tasks), tasks, rows, list(tasks))
+        value = self.credit._experimental_score_comparison(list(tasks), tasks, rows, list(tasks))
         self.assertEqual(value["raw_denominator"], 2)
         self.assertEqual(value["eligible_denominator"], 2)
         self.assertEqual(value["status"], "transfer-not-demonstrated")
         rows["generated"]["a"] = {"status": "found", "native_work": 0}
-        value = self.credit.score_comparison(list(tasks), tasks, rows, ["b"])
+        value = self.credit._experimental_score_comparison(list(tasks), tasks, rows, ["b"])
         self.assertEqual(value["qualified_raw"]["generated"], 1)
         self.assertEqual(value["qualified_eligible"]["generated"], 0)
         del rows["random"]["a"]
         with self.assertRaisesRegex(self.pl.Refusal, "missing or invalid comparison"):
-            self.credit.score_comparison(list(tasks), tasks, rows, list(tasks))
+            self.credit._experimental_score_comparison(list(tasks), tasks, rows, list(tasks))
 
     def test_freeze_binds_transitive_python_dependencies(self):
         from language_trial import REPO, bound_sources
@@ -2497,15 +2352,15 @@ class FiniteControls(unittest.TestCase):
         before = raw([selected, sampled])
         rows = list(itertools.product((0, 1), repeat=2))
         root = ["call", "slot", X]
-        leak = self.credit.audit(sampled, ["call", "slot", ["Int", "0"]], ["Int", "Int"], rows,
+        leak = self.credit._experimental_audit(sampled, ["call", "slot", ["Int", "0"]], ["Int", "Int"], rows,
                                  [("value", 0)] * len(rows), 10000, issued_literals=literals)
         self.assertEqual(leak["status"], "credit-refused")
         self.assertEqual(leak["forbidden_wirings"]["slot"], [[["Int", "0"]]])
-        live = self.credit.audit(selected, ["add", root, Y], ["Int", "Int"], rows,
+        live = self.credit._experimental_audit(selected, ["add", root, Y], ["Int", "Int"], rows,
                                  [("value", a + 1 + b) for a, b in rows], 10000, issued_literals=literals)
         self.assertEqual(live["status"], "live")
         self.assertEqual(raw([selected, sampled]), before)
-        other = self.credit.audit(sampled, ["sub", Y, root], ["Int", "Int"], rows,
+        other = self.credit._experimental_audit(sampled, ["sub", Y, root], ["Int", "Int"], rows,
                                   [("value", a + b) for a, b in rows], 10000, issued_literals=literals)
         self.assertEqual(other["status"], "live")
         self.assertEqual(raw([selected, sampled]), before)
@@ -2522,7 +2377,7 @@ class FiniteControls(unittest.TestCase):
         for node in (["call", "identity", full],
                      ["sub", ["Int", "0"], ["call", "negative", full]],
                      ["add", ["call", "identity", full], ["Int", "0"]]):
-            result = self.credit.audit(model, node, ["Int", "Int"], rows, target, 10000, issued_literals=model["literals"])
+            result = self.credit._experimental_audit(model, node, ["Int", "Int"], rows, target, 10000, issued_literals=model["literals"])
             self.assertEqual(result["status"], "credit-refused")
             self.assertEqual(result["reason"], "call-value-can-encode-answer")
 

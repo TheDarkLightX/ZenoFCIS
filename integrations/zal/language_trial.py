@@ -12,6 +12,7 @@ import subprocess
 import sys
 from time import monotonic, process_time
 
+from language_offer import claim_argument, refuse
 from language_credit import POLICY
 from language_io import atomic_bytes, decode, publish
 from language_learn import NATIVE_MAX_CELLS, NATIVE_MAX_WORK, Native
@@ -33,8 +34,6 @@ TEMPLATES = {"gated_union": ("and", "or"), "union_of_gate": ("or", "and")}
 EXPOSURE = "Public circuit benchmark used for development only. Prior exposure cannot be ruled out."
 # The first registration issues an initial attempt and one revision per arm.
 REGISTERED_ATTEMPTS = 2
-# Contained native stateless whole-run deadline from checker_process.rs.
-NATIVE_DEADLINE = 25
 # At most two definitions * every ordered pair of leaves for every row,
 # plus each call's collision and intervention over the expanded root.
 AUDIT = len(ROWS) * (BOOLEAN_SLOTS * len(PORTS) ** BOOLEAN_SLOTS * BOOLEAN_BODY_NODES
@@ -168,6 +167,11 @@ def bound_sources():
 
 
 def freeze(directory, executable=None):
+    refuse("transfer scoring")
+
+
+def _experimental_freeze(directory, executable=None, *, deadline):
+    require(type(deadline) is int and deadline > 0, "trial deadline must be a positive number of seconds")
     directory.mkdir()
     dev = public_catalogue()
     groups = generate_specs(dev)
@@ -193,7 +197,7 @@ def freeze(directory, executable=None):
         "native_work": (NATIVE_MAX_WORK, "Inherited aggregate learn work allowance per arm/task."),
         "native_cells": (NATIVE_MAX_CELLS, "Inherited aggregate learn cells allowance per arm/task."),
         "audit_steps": (AUDIT, "All ordered direct wirings, collisions and interventions at the fixed shapes."),
-        "deadline": (NATIVE_DEADLINE, "Contained stateless native whole-run policy."),
+        "deadline": (deadline, "Caller-issued whole-invocation reservation in seconds."),
     }
     limits = {k: {"value": v, "unit": k, "basis": "registered profile", "reason": why,
                   "evidence": "language_trial.py and native learn/containment source"} for k, (v, why) in reasons.items()}
@@ -345,6 +349,10 @@ def encode(native, source, target, value):
 
 
 def select_arms(context, state, directory, *, session=None):
+    refuse("automatic completion")
+
+
+def _experimental_select_arms(context, state, directory, *, session=None):
     baseline = base_rows(session, state)
     directory.mkdir()
     base = context["base"]
@@ -406,6 +414,10 @@ def select_arms(context, state, directory, *, session=None):
 
 
 def run(frozen, executable, directory, registration_sha256):
+    refuse("automatic completion")
+
+
+def _experimental_run(frozen, executable, directory, registration_sha256):
     path = frozen / "registration.json"
     require(pin(path)["sha256"] == registration_sha256, "registration changed", "different-problem")
     registration = read(path)
@@ -436,6 +448,8 @@ def run(frozen, executable, directory, registration_sha256):
         atomic_bytes(stage / f"{name}.stdout", proc.stdout)
         atomic_bytes(stage / f"{name}.stderr", proc.stderr)
         publish(stage / f"{name}.exit.json", proc.returncode)
+        if proc.returncode == 3:
+            raise Refusal(f"{name}: {decode(proc.stdout).get('reason', 'child disagreement')}", "trusted-disagreement")
         require(proc.returncode in accepted, f"{name} stage exited {proc.returncode}", "stopped")
         return decode(proc.stdout)
 
@@ -451,6 +465,10 @@ def run(frozen, executable, directory, registration_sha256):
 
 
 def develop(issue_path, session, out):
+    refuse("automatic completion")
+
+
+def _experimental_develop(issue_path, session, out):
     context = load_issue(issue_path)
     start = monotonic()
     opened = open_session(context, session, context["plan"]["plan_sha256"])
@@ -484,21 +502,14 @@ def main():
     dev_cmd.add_argument("--session", type=Path, required=True)
     dev_cmd.add_argument("--out", type=Path, required=True)
     dev_cmd.add_argument("--experimental", action="store_true")
-    args = p.parse_args()
+    for cmd in (freeze_cmd, run_cmd, dev_cmd):
+        claim_argument(cmd)
     try:
-        if args.command != "freeze":
-            require(args.experimental, "trial completion requires --experimental", "experimental-disabled")
-        if args.command == "freeze":
-            result = freeze(args.out, args.native)
-        elif args.command == "develop":
-            result = develop(args.issue, args.session, args.out)
-        else:
-            result = run(args.frozen, args.native, args.out, args.registration_sha256)
+        args = p.parse_args()
+        refuse("transfer scoring" if args.command == "freeze" else "automatic completion")
     except Refusal as error:
-        print(canonical({"status": "incomplete", "cause": error.status, "reason": str(error)}).decode("ascii"), end="")
-        return 3 if error.status == "trusted-disagreement" else 2
-    print(canonical(result).decode("ascii"), end="")
-    return 1 if result.get("status") == "transfer-not-demonstrated" else 0
+        print(canonical({"status": error.status, "reason": str(error)}).decode("ascii"), end="")
+        return 2
 
 
 if __name__ == "__main__":

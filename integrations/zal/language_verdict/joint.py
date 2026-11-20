@@ -4,67 +4,26 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import shift_family
-import shift_joint
+import finite_program
+import json
 import shift_search
-from language_io import Reader, decode, publish, replay_card
+from language_io import Reader, decode, publish
 from language_selection import canonical, digest
-from problem_language import Refusal, chart, require, syntax_rank
+from problem_language import require
+from language_offer import reason
+from .grammar import IssuedGrammar, expanded
 from .common import agree, artifact
 
 
-def matches_binding(core, emitted, issued):
-    """Match the native tree against the independently checked, indexed expansion."""
-    tag = core[0]
-    if tag == "port":
-        path = issued[core[1]]["path"]
-        if path[0] == "local":
-            return emitted == ["var", path[1]]
-        # Peel the selectors off the native tree in reverse. The authority is
-        # the path in the pinned hole-ports document, independent of emission.
-        for selector in reversed(path[1:]):
-            if not (type(emitted) is list and len(emitted) == 3 and emitted[0] == "get"
-                    and emitted[2] == ["const", selector]):
-                return False
-            emitted = emitted[1]
-        return emitted == ["var", path[0]]
-    if tag == "Int":
-        return (type(emitted) is list and len(emitted) == 2 and emitted[0] == "const"
-                and type(emitted[1]) is int and emitted[1] == int(core[1]))
-    return (type(emitted) is list and len(emitted) == len(core) and emitted[0] == tag
-            and all(matches_binding(child, actual, issued) for child, actual in zip(core[1:], emitted[1:])))
-
-
-def matches_surface(term, core, bodies, actuals=()):
-    """Read a reported call against a bounded core without emitting another tree."""
-    tag = term[0]
-    if tag == "call":
-        return matches_surface(bodies[term[1]], core, bodies, term[2:])
-    if tag == "arg":
-        # A definition has indexed formals and no calls to other words.
-        return matches_surface(actuals[term[1]], core, bodies)
-    if tag == "port":
-        return (len(term) == len(core) == 2 and core[0] == "port" and
-                type(term[1]) is int and type(core[1]) is int and term[1] == core[1])
-    if tag == "Int":
-        return term == core
-    return (tag == core[0] and len(term) == len(core)
-            and all(matches_surface(child, other, bodies, actuals)
-                    for child, other in zip(term[1:], core[1:])))
-
-
-def matches_card(skeleton, actual, choices):
-    """Check the judged decoder against the issued skeleton at every hole."""
-    if isinstance(skeleton, list) and skeleton[:1] == ["shared"]:
-        return canonical(choices[skeleton[1]]) == canonical(actual)
-    if type(actual) is not type(skeleton):
-        return False
+def fill(skeleton, choices):
+    """Instantiate the issued skeleton with independently emitted expressions."""
     if isinstance(skeleton, list):
-        return len(skeleton) == len(actual) and all(
-            matches_card(a, b, choices) for a, b in zip(skeleton, actual))
+        if skeleton[:1] == ["shared"]:
+            return choices[skeleton[1]]
+        return [fill(element, choices) for element in skeleton]
     if isinstance(skeleton, dict):
-        return actual.keys() == skeleton.keys() and all(
-            matches_card(v, actual[k], choices) for k, v in skeleton.items())
-    return skeleton == actual
+        return {key: fill(value, choices) for key, value in skeleton.items()}
+    return skeleton
 
 
 def shape(term):
@@ -72,6 +31,37 @@ def shape(term):
         return 1, 1
     children = [shape(child) for child in term[1:]]
     return 1 + sum(n for n, _ in children), 1 + max(d for _, d in children)
+
+
+def emitted(core, ports):
+    tag = core[0]
+    if tag == "port":
+        path = ports[core[1]]["path"]
+        if path[0] == "local":
+            return ["var", path[1]]
+        node = ["var", path[0]]
+        for selector in path[1:]:
+            node = ["get", node, ["const", selector]]
+        return node
+    if tag == "Int":
+        return ["const", int(core[1])]
+    return [tag, *(emitted(child, ports) for child in core[1:])]
+
+
+def issued_encoder(base, axes, tables):
+    encoder = deepcopy(base["encoder"])
+    fields = encoder["expression"][1]["variables"][1]
+    for axis in axes:
+        name = axis["from"]
+        values = tables[name]
+        agree(set(values) == {str(k) for k in axis["keys"]} and
+              all(type(v) is int and v in axis["image"] for v in values.values()), "unissued encoder table")
+        selector = ["get", ["get", ["var", "x"], ["const", "variables"]], ["const", name]]
+        tree = ["const", "no-table-entry"]
+        for k in reversed(axis["keys"]):
+            tree = ["if", ["eq", selector, ["const", k]], ["const", values[str(k)]], tree]
+        fields[axis["to"]] = tree
+    return encoder
 
 
 def menu_check(owner, task, language, directory, limits):
@@ -90,8 +80,6 @@ def menu_check(owner, task, language, directory, limits):
     prefix = Path("inputs") if request["base"]["path"] == "inputs/" + template["base"]["path"] else Path()
     expected["base"]["path"] = str(prefix / template["base"]["path"])
     expected["values"] = {role: str(prefix / name) for role, name in template["values"].items()}
-    expected["decoder"]["menus"] = decoder["menus"]
-    agree(canonical(request) == canonical(expected), "joint request differs from issued roles or test")
     for pin in adapter["dependencies"]:
         _, raw = reader.get(origin, pin, raw=True)
         agree(artifact(directory / prefix / pin["path"]) == raw, "joint dependency differs from issue")
@@ -99,12 +87,10 @@ def menu_check(owner, task, language, directory, limits):
           issued_holes.keys() == decoder["menus"].keys() == lowerings["menus"].keys(),
           "joint menu differs from issued holes")
     lowerings = lowerings["menus"]
-    grammar = language["grammar"]
-    count, _ = chart(language, kinds)
-    total = sum(count(grammar["start"], n) for n in range(1, grammar["surface_nodes"] + 1))
+    issued_grammar = IssuedGrammar(language, kinds)
+    total = sum(issued_grammar.shells)
     agree(total > 0 and total ** len(issued_holes) <= min(limits["roots"], template["fold_allowance"]["value"]),
           "joint menu exceeds issued grammar allocation")
-    bodies = {d["id"]: d["body"] for d in language["definitions"]}
     choices = {}
     for hole, issued in issued_holes.items():
         menu = decoder["menus"][hole]
@@ -112,109 +98,135 @@ def menu_check(owner, task, language, directory, limits):
         require(len(menu) == len(mapping) == total, f"joint menu length differs at hole {hole}", "trusted-disagreement")
         choices[hole] = {}
         for rank, (row, entry) in enumerate(zip(mapping, menu), 1):
-            label = f"term-{rank}-{digest(canonical(entry['expression']))}"
-            require(type(row["rank"]) is int and rank == row["rank"] == syntax_rank(language, kinds, row["surface"])
-                    and entry["text"] == label
-                    and matches_surface(row["surface"], row["core"], bodies),
-                    f"joint syntax differs at hole {hole}, rank {rank}", "trusted-disagreement")
-            nodes, depth = shape(entry["expression"])
+            term = issued_grammar.term(rank)
+            core = expanded(term, language, limits)
+            expr = emitted(core, issued)
+            label = f"term-{rank}-{digest(canonical(expr))}"
+            agree(canonical(row) == canonical({"rank":rank, "surface":term, "core":core}),
+                  f"joint syntax differs at hole {hole}, rank {rank}")
+            agree(canonical(entry) == canonical({"text":label, "expression":expr}),
+                  f"joint port binding differs at hole {hole}, rank {rank}")
+            nodes, depth = shape(expr)
             agree(nodes <= limits["expanded_nodes"] and depth <= limits["expanded_depth"],
                   "joint expression exceeds issued expansion allocation")
-            choices[hole][label] = entry["expression"]
-            require(matches_binding(row["core"], entry["expression"], issued),
-                    f"joint port binding differs at hole {hole}, rank {row['rank']}", "trusted-disagreement")
+            choices[hole][label] = expr
     pins = {p["path"]: p["sha256"] for p in adapter["dependencies"]}
     value_keys = {role: pins[name] for role, name in template["values"].items()}
-    return request, choices, origin, template, value_keys
+    expected["decoder"]["menus"] = {h: [{"text": label, "expression": expr} for label, expr in options.items()]
+                                     for h, options in choices.items()}
+    agree(canonical(request) == canonical(expected), "joint request differs from issued roles or test")
+    return expected, choices, origin, template, value_keys
 
 
-def check_cards(request, choices, row, directory, origin, template):
+def check_cards(request, choices, proposals, directory, recorded, origin, template, value_keys):
     """Check the actual whole card and each binding with the family judge."""
-    admitted = shift_joint.admit(directory / "language-request.json")
-    recorded = Path(row["plan"]["request"]["path"]).parent
-    for replay in row["replays"]:
-        relative, card = replay_card(replay, recorded, directory)
+    import behavior2
+    import shift_family_card as cards
+    reader = Reader(origin.parent)
+    base_path, base = reader.get(origin, template["base"])
+    endpoints = {role: reader.get(base_path, {k: base[role][k] for k in ("path", "sha256")}, raw=True)[1]
+                 for role in ("source", "target")}
+    source = endpoints["source"]
+    role_files = {role: reader.get(origin, {"path": name, "sha256": value_keys[role]}, raw=True)[1]
+                  for role, name in template["values"].items()}
+    sets = {role: decode(raw)["values"] for role, raw in role_files.items()}
+    replay_bindings = {canonical(binding) for binding in sets["replay_held_out"]}
+    agree(all(canonical(binding) in replay_bindings for binding in sets["held_out"]),
+          "replay role omits an issued held-out binding")
+    endpoint = base["source"]
+    if endpoint["kind"] == cards.TEMPLATE_KIND:
+        parsed = behavior2.parse_template(source.decode("ascii"), endpoint.get("syntax", "symbolic"))
+        models = [cards.bound_bindings(parsed, bindings) for bindings in sets["development"] + sets["held_out"]]
+    else:
+        models = [behavior2.parse_any(source.decode("ascii"), endpoint.get("syntax", "symbolic"))]
+    axes = []
+    for axis in template["encoder_axes"]:
+        values = {k for m in models for v in m.variables if v.name == axis["from"] for k in range(v.low, v.high + 1)}
+        agree(bool(values), "missing issued encoder keys")
+        axes.append(dict(axis, keys=sorted(values)))
+    agree(len(proposals) <= template["replay_allowance"]["value"], "joint replay allowance")
+    names = [Path(r["card"]).name for r in proposals]
+    agree(len(set(names)) == len(names), "duplicate whole-card witness")
+    checked_cards = []
+    for replay in proposals:
+        relative = Path("judge/replay-cards") / Path(replay["card"]).name
+        card_bytes = artifact(directory / relative)
+        agree(digest(card_bytes) == replay["card_sha256"], "joint card digest differs")
+        card = decode(card_bytes)
         design = replay["design"]
         selected = design["choices"]
         agree(selected.keys() == choices.keys() and all(label in choices[h] for h, label in selected.items()),
               "replayed card names an unissued choice")
         decoder = request["decoder"]
-        agree(card["decoder"]["interface"] == decoder["interface"] and
-              matches_card(decoder["skeleton"], card["decoder"]["program"]["expression"],
-                           {h: choices[h][label] for h, label in selected.items()}),
+        expression = fill(decoder["skeleton"], {h: choices[h][label] for h, label in selected.items()})
+        agree(canonical(card["decoder"]["program"]["expression"]) == canonical(expression),
               "replayed card decoder differs from selected syntax")
-        tables = []
-        for axis in admitted["axes"]:
-            table = design["tables"][axis["from"]]
-            agree(set(table) == {str(k) for k in axis["keys"]} and
-                  all(type(v) is int and v in axis["image"] for v in table.values()), "unissued encoder table")
-            tables.append([table[str(k)] for k in axis["keys"]])
-        expected = decode(admitted["base_raw"])
-        expected.update(id=card["id"], encoder=shift_joint.encoder_with(admitted, tables),
+        expected = deepcopy(base)
+        agree(set(design["tables"]) == {a["from"] for a in axes}, "unissued encoder axes")
+        encoder = issued_encoder(expected, axes, design["tables"])
+        expected.update(id=relative.stem, encoder=encoder,
                         decoder={"interface": decoder["interface"], "program": {
-                            "schema": shift_joint.program.PROFILE, "expression": card["decoder"]["program"]["expression"]}})
+                            "schema": finite_program.PROFILE, "expression": expression}})
         for role in ("source", "target"):
             local = Path(request["base"]["path"]).parent / expected[role]["path"]
             expected[role]["path"] = str(recorded / local)
         agree(canonical(expected) == canonical(card), "whole card differs from issued base or encoder")
         with TemporaryDirectory() as temp:
-            # The replay judge opens the issuer endpoints and ordered role files.
-            issuer_base = origin.parent / template["base"]["path"]
-            for role in ("source", "target"):
-                card[role]["path"] = str(issuer_base.parent / decode(admitted["base_raw"])[role]["path"])
-            candidate = Path(temp) / relative.name
-            publish(candidate, card)
-            direct = shift_family.check_path(candidate, development=origin.parent / template["values"]["development"],
-                held_out=origin.parent / template["values"]["replay_held_out"], budget_work=admitted["replay_budget_work"],
-                machine_row_allowance=admitted["machine_row_allowance"], out=Path(temp) / "check",
+            # The direct judge and the published binding lists use the same
+            # issuer snapshots, even when staged files move during a check.
+            scratch = Path(temp)
+            for role, raw in endpoints.items():
+                path = scratch / role
+                path.write_bytes(raw)
+                expected[role]["path"] = str(path)
+            for role, raw in role_files.items():
+                (scratch / role).write_bytes(raw)
+            candidate = scratch / "card.json"
+            publish(candidate, expected)
+            direct = shift_family.check_path(candidate, development=scratch / "development",
+                held_out=scratch / "replay_held_out", budget_work=template["replay_budget_work"]["value"],
+                machine_row_allowance=template["machine_row_allowance"]["value"], out=Path(temp) / "check",
                 witness_mode="first-k", witnesses=shift_search.REPLAY_WITNESSES)
-        checked = {shift_joint.canonical(i["bindings"]): (i["verdict"], i["work"])
-                   for i in direct["development"] + direct["held_out"]}
-        reported = {k: (v["verdict"], v["work"]) for k, v in replay["bindings"].items()}
-        search_bindings = {shift_joint.canonical(b) for b in row["plan"]["J"]}
-        found = {shift_joint.canonical(i["bindings"]) for i in direct["development"] + direct["held_out"]
-                 if i["verdict"] == "Found" and (i.get("coverage") or {}).get("completed") is True}
-        at_j = search_bindings <= found and all(replay["bindings"][k]["predicted"] == checked[k][1]
-                                                 for k in search_bindings)
-        agree(replay["agrees_at_J"] is at_j and replay["agrees"] is (at_j and found == set(checked)),
-              "joint agreement differs on original bindings")
-        agree(canonical(checked) == canonical(reported) and replay["status"] == direct["status"],
+        for role, issued_role in (("development", "development"), ("held_out", "replay_held_out")):
+            agree(canonical([r["bindings"] for r in direct[role]]) == canonical(sets[issued_role]),
+                  "whole-card judge changed the issued bindings")
+        outcomes = direct["development"] + direct["held_out"]
+        checked = {json.dumps(i["bindings"], sort_keys=True, separators=(",", ":"), ensure_ascii=True): i["verdict"] for i in outcomes}
+        reports = {k: v["verdict"] for k,v in replay["bindings"].items()}
+        card_status = ("Refuted" if "Refuted" in checked.values() else
+                       "Found" if checked and all(v == "Found" for v in checked.values()) else "Unknown")
+        agrees = bool(outcomes) and all(i["verdict"] == "Found" and
+                   (i.get("coverage") or {}).get("completed") is True for i in outcomes)
+        agree(checked == reports and replay["status"] == direct["status"] == card_status and replay["agrees"] is agrees,
               "whole-card replay differs at issued bindings")
+        checked_cards.append({"card": str(directory / relative), "card_sha256": digest(card_bytes),
+                              "status": card_status, "agrees": agrees, "bindings": checked})
+    return checked_cards
 
 
 def judge_joint(owner, task, language, directory, limits, saved=None):
     request, choices, origin, template, value_keys = menu_check(owner, task, language, directory, limits)
-    path = directory / "language-request.json"
-    with TemporaryDirectory() as temp:
-        try:
-            plan = shift_joint.plan_path(path)
-            out = directory / "judge" if saved is None else Path(temp) / "judge"
-            result = shift_joint.search_path(path, out=out)
-        except (OSError, ValueError) as error:
-            raise Refusal(str(error), "outside-profile") from error
-        request_key = digest(canonical(request))
-        agree(plan["request"]["sha256"] == result["request"]["sha256"] == request_key and
-              {role: v["sha256"] for role, v in result["value_sets"].items()} == value_keys,
-              "joint fold input differs from issued request or bindings")
-        replay = any(r["status"] == "Found" and r["agrees"] for r in result["replays"])
-        if result["status"] == "Found":
-            agree(replay and result["evaluation"]["exists"], "joint fold has no qualifying whole-card replay")
-        if result["status"] == "Refuted":
-            agree(not replay and result["evaluation"]["exists"] is False, "joint absence differs from conditioned fold")
-        status = {"Found": "found", "Refuted": "certified-empty",
-                  "Unknown": "unknown"}[result["status"]]
-        row = {"task": task["id"], "status": status, "scope": result["scope"], "evaluation": result["evaluation"],
-               "cost": result["judge_calls"], "plan": plan, "replays": result["replays"]}
-        if saved is None:
-            publish(directory / "plan.json", plan)
-        else:
-            agree(canonical({k:v for k,v in saved["plan"].items() if k != "request"}) ==
-                  canonical({k:v for k,v in plan.items() if k != "request"}), "joint plan differs from issue")
-            for field in ("status", "scope", "evaluation", "cost"):
-                agree(canonical(saved[field]) == canonical(row[field]), f"joint {field} differs on replay")
-            def replay_claims(value):
-                return [{k: v for k, v in replay.items() if k not in ("card", "card_sha256")} for replay in value["replays"]]
-            agree(canonical(replay_claims(saved)) == canonical(replay_claims(row)), "joint replay selection or binding claims differ")
-            row = saved
-        check_cards(request, choices, row, directory, origin, template)
-        return row
+    if saved and "plan" in saved:
+        # v1 search diagnostics included floating-point timings. Only identified
+        # card proposals are read from this file, with the same verifier below.
+        result = json.loads(artifact(directory / "judge/result.json"), parse_float=str)
+    else:
+        result = decode(artifact(directory / "judge/proposal.json"))
+    agree(result["request"]["sha256"] == digest(canonical(request)) and
+          {role: v["sha256"] for role, v in result["value_sets"].items()} == value_keys,
+          "joint fold input differs from issued request or bindings")
+    recorded = directory.absolute()
+    if saved and "plan" in saved:  # pre-2.8 archive locations
+        recorded = Path(saved["plan"]["request"]["path"]).parent
+    replays = check_cards(request, choices, result["replays"], directory, recorded, origin, template, value_keys)
+    found = any(r["agrees"] for r in replays)
+    agree(found == (result["status"] == "Found"), "joint fold differs from original whole-card replay")
+    answer = {"task":task["id"], "status":"found" if found else "unknown", "replays":replays}
+    if not found and result["status"] == "Refuted":
+        answer.update(status="not-offered", reason=reason("certified-empty"))
+    if saved is not None:
+        status = "not-offered" if saved["status"] == "certified-empty" else saved["status"]
+        agree(status == answer["status"], "joint status differs on replay")
+        agree([r["card_sha256"] for r in saved.get("replays", [])] == [r["card_sha256"] for r in replays],
+              "joint card selection differs on replay")
+    return answer

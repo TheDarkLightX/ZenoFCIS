@@ -1,4 +1,5 @@
 """The contextual single-call credit policy and comparison over frozen rows."""
+from language_offer import refuse
 from itertools import product
 
 import finite_program
@@ -19,6 +20,10 @@ def credit_receipt(status, reason, work=0, **evidence):
 
 
 def audit(language, root, kinds, rows, target, work, limits=None, *, issued_literals):
+    refuse("scalar credit")
+
+
+def _experimental_audit(language, root, kinds, rows, target, work, limits=None, *, issued_literals):
     meter = finite_program.Work(work)
     definitions = {d["id"]: d for d in language["definitions"]}
     caps = (limits["expanded_nodes"], limits["expanded_depth"]) if limits else (
@@ -101,6 +106,10 @@ def margin(candidate, rival):
 
 
 def score_comparison(task_ids, families, arms, eligible):
+    refuse("transfer scoring")
+
+
+def _experimental_score_comparison(task_ids, families, arms, eligible):
     """Derive all denominators and preservation checks from the frozen manifest."""
     require(len(task_ids) == len(set(task_ids)) and set(families) == set(task_ids)
             and set(eligible) <= set(task_ids), "comparison manifest mismatch")

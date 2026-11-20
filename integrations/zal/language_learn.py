@@ -2,11 +2,11 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from language_credit import audit, credit_receipt, margin, stripped
+from language_offer import reason, refuse
 from language_io import Native, atomic_bytes, publish
 from language_selection import digest
 from problem_language import (Refusal, Stopped, declaration, expand, integer, observe,
-                              require, rows_for, syntax_rank, terms, term_size)
+                              require, rows_for, syntax_rank, term_size)
 
 # Inherited native learn::Limits defaults. The coordinator can only reduce them.
 NATIVE_MAX_WORK = 2_000_000
@@ -38,7 +38,9 @@ def check_declaration(task, language, executable, limits):
 
 
 def learns(task, language, task_dir, executable, limits, *, credit_literals=None):
-    """The one per-task loop debit is carried over every question and replay."""
+    """Carry the per-task debit across every search question and replay."""
+    if credit_literals is not None:
+        refuse("scalar credit")
     task_dir.mkdir()
     original = task_dir / "original.zcve"
     key = task["adapter"]["original"]["sha256"]
@@ -111,30 +113,13 @@ def learns(task, language, task_dir, executable, limits, *, credit_literals=None
                 "trusted-disagreement")
         return code, report["status"], detail
 
-    def check_empty():
-        shells = {}
-        for node in terms(language, kinds, limits["roots"]):
-            size = term_size(node)
-            record = shells.setdefault(size, {"examined": 0, "fits": 0})
-            record["examined"] += 1
-            # If a native representative is too large, other aliases may still fit.
-            term = expand(node, language, limits["expanded_nodes"], limits["expanded_depth"])
-            matches = all(observe(term, rows[o], output) == ("value", v)
-                          for o, v in confirmed.items())
-            record["fits"] += matches
-        if any(count["fits"] for count in shells.values()):
-            return {**result, "status": "unknown", "reason": "native absence has remaining aliases",
-                    "shells": shells}
-        return {**result, "status": "certified-empty", "reason": "complete grammar excludes confirmed labels",
-                "shells": shells}
-
     try:
         for ordinal in task["adapter"]["initial_ordinals"]:
             label(ordinal)
         while True:
             _, status, detail = invoke(False)
             if status == "outside-vocabulary":
-                return check_empty()
+                return {**result, "status": "not-offered", "reason": reason("certified-empty")}
             if status == "question":
                 label(detail["question"]["ordinal"])
                 continue
@@ -217,39 +202,10 @@ def learns(task, language, task_dir, executable, limits, *, credit_literals=None
         result.update(status="found", rank=rank, surface=root, surface_size=term_size(root),
                       expanded=expected, expanded_nodes=term_size(expected),
                       candidate_sha256=detail["candidate"]["sha256"])
-        if credit_literals is not None and language["definitions"]:
-            audit_labels = {}
-            result["cost"]["audit_labels"] = 0
-            for i, row in enumerate(rows):
-                if i in confirmed:
-                    continue
-                try:
-                    audit_labels[i] = native.label(original, key, row, output["kind"])
-                except Stopped as error:
-                    result["cost"]["audit_labels_attempted"] = result["cost"]["audit_labels"] + 1
-                    result["credit"] = credit_receipt("credit-unknown", str(error), label_stop={
-                        "ordinal": i, "native": f"native/{len(native.commands)-1}.stdout",
-                    })
-                    return result
-                result["cost"]["audit_labels"] += 1
-            target = [("value", (confirmed | audit_labels)[i]) for i in range(len(rows))]
-            require([observe(expected, row, output) for row in rows] == target,
-                    "native and expanded finite observations disagree", "trusted-disagreement")
-            result["credit"] = audit(language, root, kinds, rows, target, limits["audit_steps"], limits,
-                                     issued_literals=credit_literals)
         return result
     except Stopped as error:
         return {**result, "status": "stopped", "reason": str(error)}
 
 
 def checked_learn(task, language, directory, executable, limits, base=None, *, credit_literals=None):
-    row = learns(task, language, directory, executable, limits, credit_literals=credit_literals)
-    if row.get("credit", {}).get("status") == "live":
-        control = base if base is not None else learns(task, stripped(language),
-                     directory.with_name(directory.name + "-stripped"), executable, limits)
-        row["credit"]["stripped_receipt"] = control
-        if margin(row, control):
-            row["credit"]["status"] = "credited"
-        else:
-            row["credit"].update(status="credit-refused", reason="no-stripped-margin")
-    return row
+    return learns(task, language, directory, executable, limits, credit_literals=credit_literals)

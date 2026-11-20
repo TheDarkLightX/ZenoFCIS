@@ -1,10 +1,11 @@
 """Private, one-shot family confirmation and fresh native replay."""
+from language_offer import refuse
 from pathlib import Path
 
 from language_credit import score_comparison
 from language_io import Reader, decode, publish
 from hashlib import file_digest
-from language_revise import commit_state, key, load_issue, load_tasks, read, evaluate_run, run_rows
+from language_revise import commit_state, executable_key, key, load_issue, load_tasks, read, evaluate_run, run_rows, _archive_rows
 from language_selection import canonical
 from problem_language import Refusal, admit, fields, require
 
@@ -33,6 +34,8 @@ def private_inputs(context, path):
             len(set(eligible)) == len(eligible) and set(eligible) <= set(ids) - set(excluded) and
             {families[t] for t in eligible} == set(families.values()),
             "lineage quarantine or deduplication opening mismatch", "different-problem")
+    selected = [executable_key(t) for t in tasks if t["id"] in eligible]
+    require(len(set(selected)) == len(selected), "duplicate executable in eligible problems", "different-problem")
     for family in set(families.values()):
         own = {t["lineage"]["template_id"] for t in tasks if t["family"] == family and t["id"] in eligible}
         others = {t["lineage"]["template_id"] for t in tasks if t["family"] != family and t["id"] in eligible}
@@ -40,7 +43,7 @@ def private_inputs(context, path):
     return document, tasks, ids, families, eligible, reader.opened
 
 
-def mathematical(value, directory, issued=None):
+def _experimental_mathematical(value, directory, issued=None):
     """Compare complete checked runs. Task names belong to the issued manifest."""
     attempts = {}
     manifest = [{"id": task} for task in value["tasks"]] if issued is None else issued[1]
@@ -49,8 +52,8 @@ def mathematical(value, directory, issued=None):
         rel = f"{arm}/results.json"
         reported = [tasks[t] for t in value["tasks"]]
         event = {"results_key": value["files"][rel]} if rel in value["files"] else reported
-        rows = run_rows(arm_dir, event, manifest, reported=reported, portable=True,
-                        authority=None if issued is None else (issued[0], issued[2][arm]))
+        rows = (_archive_rows(arm_dir, event, manifest, reported) if issued is None else
+                run_rows(arm_dir, event, manifest, reported=reported, authority=(issued[0], issued[2][arm])))
         attempts[arm] = {row["task"]: row for row in rows}
     return {**{k: v for k, v in value.items() if k not in ("files", "issue")}, "attempts": attempts}
 
@@ -79,6 +82,10 @@ def file_digest_bytes(path):
 
 
 def score_frozen(context, private, libraries, out):
+    refuse("transfer scoring")
+
+
+def _experimental_score_frozen(context, private, libraries, out):
     context = {**context, "comparison": True}
     document, tasks, ids, families, eligible, opened = private_inputs(context, private)
     require(set(libraries) == set(ARMS), "frozen arm set")
@@ -111,6 +118,10 @@ def score_frozen(context, private, libraries, out):
 
 
 def confirm(context, state, session, private, out):
+    refuse("transfer scoring")
+
+
+def _experimental_confirm(context, state, session, private, out):
     require(state["phase"] == "sealed", "confirmation requires a sealed session", "unissued")
     require(not out.exists(), "confirmation output directory must be new", "conflict")
     arms_path = session / "libraries.json"
@@ -132,6 +143,10 @@ def confirm(context, state, session, private, out):
 
 
 def replay(receipt, private, out=None, *, issue=None):
+    refuse("transfer scoring")
+
+
+def _experimental_replay(receipt, private, out=None, *, issue=None):
     original = decode(receipt.read_bytes())
     require(original["schema"] == "zal/language-receipt/1", "invalid receipt schema")
     require(file_ledger(receipt.parent) == original["files"],
@@ -160,6 +175,6 @@ def replay(receipt, private, out=None, *, issue=None):
             "receipt libraries differ from admitted arms", "trusted-disagreement")
     _, tasks, *_ = private_inputs(context, private)
     authority = context, tasks, fresh["libraries"]
-    require(canonical(mathematical(fresh, fresh_dir)) == canonical(mathematical(original, receipt.parent, authority)),
+    require(canonical(_experimental_mathematical(fresh, fresh_dir)) == canonical(_experimental_mathematical(original, receipt.parent, authority)),
             "fresh replay disagrees", "trusted-disagreement")
     return {"status": "replayed", "receipt_sha256": key(original), "comparison": original["comparison"]}

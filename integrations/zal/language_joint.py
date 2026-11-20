@@ -9,7 +9,6 @@ import shift_search
 
 from language_io import pinned_artifact, replay_card, atomic_bytes, decode, path_parts, publish
 from language_selection import canonical, digest
-from language_verdict.joint import matches_surface as matches_surface
 from problem_language import Refusal, Stopped, domain_values, expand, fields, native_expr, require, terms
 
 
@@ -135,7 +134,7 @@ def read_task(reader, owner, adapter, ports):
     return request, projections, content, holes
 
 
-def joint_view(row, directory, portable):
+def _archive_joint_view(row, directory, portable):
     """Check the run files before projecting either live locations or portable identities."""
     if "plan" not in row:
         return row
@@ -205,3 +204,13 @@ def joint(task, language, directory, limits):
     path = directory / "language-request.json"
     publish(path, request)
     publish(directory / "lowering.json", {"schema": "zal/language-lowering/1", "menus": lowerings})
+
+def propose_cards(directory):
+    """Ask the joint engine for candidate cards. Keep its claims private."""
+    try:
+        path = directory / "language-request.json"
+        publish(directory / "plan.json", shift_joint.plan_path(path))
+        raw = shift_joint.search_path(path, out=directory / "judge")
+    except (ValueError, OSError) as error:
+        raise Refusal(str(error), "outside-profile") from error
+    publish(directory / "judge/proposal.json", {k:raw[k] for k in ("request", "value_sets", "replays", "status")})

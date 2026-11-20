@@ -5,8 +5,10 @@ import math
 
 import ladder
 from language_io import decode
+from language_offer import refuse
 from language_selection import canonical
-from problem_language import THEORY, call_sites, domain_values, expand, observe, require, rows_for
+from problem_language import INTEGER_MIN, INTEGER_MAX, THEORY, call_sites, domain_values, require, rows_for
+from .grammar import OPERATIONS, expanded, observation as observe
 
 
 def output_guarded_on_fault(node):
@@ -44,12 +46,51 @@ def without_result_equality(node):
     return ladder.rebuild(node, tuple(map(without_result_equality, ladder.children(node))))
 
 
+def definition_record(source):
+    from problem_language import MAX_ARITY, MAX_EXPANDED_NODES, fields, identifier, integer
+
+    fields(source, "id args result body", "definition")
+    formals = source["args"]
+    kinds = ("Int", "Bool")
+    require(identifier(source["id"]) and type(formals) is list and 0 < len(formals) <= MAX_ARITY
+            and all(kind in kinds for kind in formals) and source["result"] in kinds,
+            "invalid reading signature", "outside-profile")
+    args = list(formals)
+    remaining = MAX_EXPANDED_NODES  # external profile ceiling for any issued word
+    def read(node, sort):
+        nonlocal remaining
+        require(remaining > 0 and type(node) is list and node and type(node[0]) is str,
+                "invalid reading body", "outside-profile")
+        remaining -= 1
+        tag = node[0]
+        if tag == "arg":
+            require(len(node) == 2 and type(node[1]) is int and 0 <= node[1] < len(args)
+                    and args[node[1]] == sort, "reading body sort or formal", "outside-profile")
+            return ["arg", node[1]]
+        if tag == "Int":
+            require(len(node) == 2 and sort == "Int", "reading body sort or literal", "outside-profile")
+            return ["Int", str(integer(node[1]))]
+        require(tag in OPERATIONS, "unsupported reading operation", "outside-profile")
+        inputs, result = OPERATIONS[tag]
+        require(result == sort and len(node) == 1 + len(inputs), "reading body sort or arity", "outside-profile")
+        return [tag, *(read(arg, kind) for arg, kind in zip(node[1:], inputs))]
+    return {"id":source["id"], "args":args, "result":source["result"], "body":read(source["body"], source["result"])}
+
+
 def check_reading(definition, carriers):
     from problem_language import reading_candidate
+    if carriers is None:
+        refuse("general integer readings")
+    definition = definition_record(definition)
     carriers = tuple(tuple(row) for row in carriers)
     if not carriers:
         return {"status": "open", "reason": "unbound reading scope", "definition": definition, "round_trips": {}}
-    statement, guards = reading_candidate(decode(canonical(definition)), carriers)
+    require(definition["result"] in ("Int", "Bool") and all(
+        len(row) == len(definition["args"]) and all(
+            type(v) is bool if kind == "Bool" else kind == "Int" and type(v) is int and INTEGER_MIN <= v <= INTEGER_MAX
+            for kind, v in zip(definition["args"], row)) for row in carriers),
+        "reading requires typed singleton argument tuples", "outside-profile")
+    statement, _ = reading_candidate(decode(canonical(definition)), carriers)
     symbols = {"D": {"kind": "predicate", "arity": 1, "args": ["T"], "clause": "{0} is defined"}}
 
     def symbol(name, kind, noun):
@@ -76,6 +117,21 @@ def check_reading(definition, carriers):
         ctx = ladder.Context.from_data(context)
         parsed = ladder.parse(statement, "typed", ctx)
         normal = ladder.normal(parsed, ctx)
+        # Read the domain of D from the parsed forward implication. Guards on
+        # the result equality belong to the value relation instead.
+        guards = []
+        def collect(node):
+            if node[0] == "=>" and node[1][:2] == ("call", "D"):
+                def conjuncts(term):
+                    if term[0] == "and":
+                        for part in term[1:]:
+                            conjuncts(part)
+                    elif term[0] == "<=":
+                        guards.append(ladder.body_text(term, "typed", ctx))
+                conjuncts(node[2])
+            for child in ladder.children(node):
+                collect(child)
+        collect(parsed)
         for rung in ladder.RUNGS:
             text = ladder.render(parsed, rung, ctx)
             parsed_rungs[rung] = ladder.parse(text, rung, ctx)
@@ -125,9 +181,10 @@ def check_reading(definition, carriers):
                     require(not ladder.evaluate(residual, ctx, fixture),
                             f"reading disagreement: {rung}, {reason}", "trusted-disagreement")
     except (ladder.Refusal, RecursionError) as error:
-        return {"status": "open", "reason": str(error), "statement": statement, "round_trips": read,
+        return {"status": "open", "reason": str(error), "round_trips": {},
                 "definition": definition}
-    return {"status": "finite-checked", "statement": statement, "context": context, "guards": guards,
+    context["formula"] = read["typed"]
+    return {"status": "finite-checked", "statement": read["typed"], "context": context, "guards": guards,
             "rows": len(carriers), "observations": observations,
             "round_trips": read, "definition": definition}
 
@@ -145,7 +202,7 @@ def qualified_calls(context, attempts, language):
             require("surface" in answer, "session has no bound qualified call evidence", "open")
             inputs = rows_for(tasks[answer["task"]]["domain"], limits["rows"])
             for site in call_sites(answer["surface"]):
-                terms = [expand(term, language, limits["expanded_nodes"], limits["expanded_depth"])
+                terms = [expanded(term, language, limits)
                          for term in site["actuals"]]
                 arguments, faults = {}, []
                 for ordinal, row in enumerate(inputs):
@@ -165,6 +222,8 @@ def qualified_calls(context, attempts, language):
 
 def check_definitions(context, attempts, value, rung):
     context = {**context, **decode(context["_verdict_inputs"][1])}
+    from problem_language import admit
+    value = admit(decode(canonical(value)), context["profile"], context["limits"], base=context["base"])
     uses = qualified_calls(context, attempts, value)
     limit = context["limits"]["rows"]
     choices = {kind: {} for definition in value["definitions"] for kind in definition["args"]}
@@ -180,7 +239,7 @@ def check_definitions(context, attempts, value, rung):
     for definition in value["definitions"]:
         carriers = [choices[kind] for kind in definition["args"]]
         if math.prod(map(len, carriers)) > limit:
-            definitions.append({"definition": definition, "status": "open", "reason": "reading carrier allocation"})
+            definitions.append({"definition": definition_record(definition), "status": "open", "reason": "reading carrier allocation"})
             continue
         port_rows = dict.fromkeys(product(*carriers))
         rows = port_rows.copy()
@@ -190,7 +249,7 @@ def check_definitions(context, attempts, value, rung):
             rows.update(dict.fromkeys(call["outside_port_carrier"]))
         if not rows or len(rows) > limit:
             reason = "reading carrier allocation" if rows else "unbound reading scope"
-            definitions.append({"definition": definition, "status": "open", "reason": reason})
+            definitions.append({"definition": definition_record(definition), "status": "open", "reason": reason})
             continue
         review = check_reading(definition, rows)
         source = ("issued-joint-port-product" if context["issue"]["adapter"] == "joint"
