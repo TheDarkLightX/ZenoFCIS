@@ -149,7 +149,10 @@ class RegisteredTests(TestCase):
             self.assertEqual(result['status'],'Refuted')
             self.assertEqual(result['witnesses'][0]['bindings'],{'C':1})
             self.assertEqual(verifier.ledger.instances,2-i)
-            self.assertEqual(verifier.ledger.unmeasured,1-i)
+            if i == 0:
+                large_first_work = verifier.ledger.work
+            else:
+                self.assertGreater(large_first_work,verifier.ledger.work)
 
     def test_10_multibyte_id_works_after_plan(self):
         path=self.request([('good',['var','z'])],label='計'*90)
@@ -228,7 +231,6 @@ class RegisteredTests(TestCase):
     def test_f3_work_prediction_is_a_separate_diagnostic(self):
         path=self.request([('good',['var','z'])])
         out=self.root/'out'
-        original=fixed.factor_verdict
         packet=fixed.search_path(path,out=out)
         row=packet['replays'][0]
         binding=next(iter(row['bindings']))

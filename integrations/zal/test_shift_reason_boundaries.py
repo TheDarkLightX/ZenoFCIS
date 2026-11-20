@@ -522,6 +522,13 @@ class ScopeBoundaries(unittest.TestCase):
                     self.assertEqual(reply['reasons'], [])
                     self.assertTrue(any(r['reason'] == 'out of scope: ' + field for r in reply['out_of_scope']))
             if field == 'judge_build':
+                # Also exercise the per-query scope comparison while this session still holds an active row.
+                scoped = spec.scope
+                def other_build(*args):
+                    return dict(scoped(*args),judge_build='different-query-build')
+                with patch.object(spec,'scope',other_build):
+                    self.assertTrue(session.view()['records'])
+                    query()
                 # A new build makes historical rows inert on OPEN, before either query.
                 with patch.object(judge, 'identity', return_value='new-build'):
                     session = store.Session(path, budget_work=BUDGET)

@@ -51,3 +51,28 @@ class ShiftGuideTests(unittest.TestCase):
             for phrase in phrases:
                 with self.subTest(guide=file, claim=phrase):
                     self.assertIn(phrase, source)
+
+class RoundSevenEvidenceTests(unittest.TestCase):
+    def test_example_reports_measured_lazy_paths(self):
+        import json
+        import finite_program as program
+        from shift_literal import size
+        text = (DOCS/'SHIFT_SEARCH.md').read_text()
+        split = json.loads(text.split('The case split is a',1)[1].split('```json',1)[1].split('```')[0])
+        cost = []
+        for pause in (0,1,2):
+            term = program.compile_program(split['program'],{'x'})
+            _,steps = program.evaluate(term,{'x':{'variables':{'pause':pause}}},
+                                       split['semantic_bound']['steps'],program.Work(split['semantic_bound']['steps']))
+            cost.append(steps)
+        self.assertEqual((size(split['program']['expression']),cost),(17,[11,15,15]))
+        self.assertIn('11, 15 and 15',split['semantic_bound']['reason'])
+
+    def test_current_guides_name_the_authority_and_budget(self):
+        for file in ('SHIFT_SEARCH.md','SHIFT_SYNTHESIS.md','SHIFT_JOINT_SEARCH.md'):
+            with self.subTest(file=file):
+                text=(DOCS/file).read_text()
+                self.assertIn('enumeration_work',text)
+                self.assertIn('proposal.json',text)
+                self.assertNotIn('default 16',text.lower())
+                self.assertIn('listed bindings',text)
