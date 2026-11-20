@@ -18,11 +18,17 @@ from behavior import NAME, Refusal, canonical
 
 
 PROFILE = "zal/finite-types/1"
-TYPE_NAME = r"[A-Z][A-Za-z0-9]{0,31}"
+# Keep names within the identifier width of the owning ZAL grammar.
+MAX_TYPE_NAME = 32
+TYPE_NAME = rf"[A-Z][A-Za-z0-9]{{0,{MAX_TYPE_NAME - 1}}}"
 INTEGER = r"-?[0-9]{1,20}"
+# Bound the declaration graph at 64 * 32 direct member slots; memoized
+# validation/counting walks a DAG and separately caps expanded nesting.
 MAX_TYPES = 64
 MAX_MEMBERS = 32
 MAX_DEPTH = 8
+# The finite-types format (docs/zal/EFFECTS.md) bounds one raw byte value to
+# 1 MiB and applies the same element-count ceiling to lists.
 MAX_CAP = 1 << 20
 MAX_MAGNITUDE = (1 << 64) - 1
 # Counts above 2^EXACT_BITS are reported as "more than 2^EXACT_BITS", never rounded.

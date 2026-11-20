@@ -8,9 +8,21 @@ import math
 import re as re  # noqa: PLC0414 - preserve the research module attribute
 from typing import Any
 
-# Existing JSON string profile; naming it does not change the format or allowance.
-MAX_JSON_STRING_CHARACTERS = 16000
+# Exchange profile. The byte cap includes UTF-8 and framing and is shared by
+# writers and replay readers. At the cap a compact object with nearly a million
+# scalar elements was read and validated in 0.83 s and 35,692 KiB (2026-11-20).
 MAX_BYTES = 2_000_000
+# Each string contributes at most 64,000 UTF-8 bytes; a name at most 512.
+# Bound individual label/payload copies independently of the full frame.
+MAX_JSON_STRING_CHARACTERS = 16000
+MAX_NAME_CHARACTERS = 128
+# A JSON integer contributes at most 1,234 decimal digits plus its sign.
+MAX_INTEGER_BITS = 4096
+# CPython's default integer conversion ceiling, applied to both hooks so
+# decimal tokens have the same pre-conversion limit in every reader.
+MAX_NUMBER_CHARACTERS = 4300
+# Notation profile: bound recursive term visits and stack separately. Across a
+# 512-node drawing, permit up to 2,048 edges and 512 * 128 glyph entries.
 MAX_NODES = 512
 MAX_DEPTH = 64
 MAX_EDGES = 2048
@@ -42,7 +54,8 @@ def keys(value: Any, required: set[str], optional: set[str] = frozenset(), where
 
 
 def name(value: Any, where: str = "name") -> None:
-    need(type(value) is str and 0 < len(value) <= 128, f"{where}: expected a nonempty string of at most 128 characters")
+    need(type(value) is str and 0 < len(value) <= MAX_NAME_CHARACTERS,
+         f"{where}: expected a nonempty string of at most {MAX_NAME_CHARACTERS} characters")
     need(all(ord(c) >= 32 and c not in "\x7f" for c in value), f"{where}: control characters forbidden")
 
 
@@ -69,7 +82,7 @@ def _bounded(value: Any, depth: int = 0, counter: list[int] | None = None, *,
     else:
         need(value is None or type(value) in (int, bool), "not JSON data")
         if type(value) is int:
-            need(value.bit_length() <= 4096, "integer size budget exceeded")
+            need(value.bit_length() <= MAX_INTEGER_BITS, "integer size budget exceeded")
 
 
 def canonical(value: Any, *, max_nodes: int = MAX_JSON_NODES, max_depth: int = MAX_JSON_DEPTH) -> str:
@@ -97,12 +110,12 @@ def _number_hooks() -> dict:
     def parse_int(lexeme: str) -> int:
         if lexeme == "-0":
             refuse("json-number-negative-zero-integer", lexeme)
-        if len(lexeme) > 4300:
+        if len(lexeme) > MAX_NUMBER_CHARACTERS:
             refuse("json-number-too-long", lexeme)
         return int(lexeme)
 
     def parse_float(lexeme: str) -> float:
-        if len(lexeme) > 4300:
+        if len(lexeme) > MAX_NUMBER_CHARACTERS:
             refuse("json-number-too-long", lexeme)
         value = float(lexeme)
         if not math.isfinite(value):

@@ -77,7 +77,7 @@ NOT_REPLAYED = 'same function at the judged values; not replayed'
 
 
 from shift_request_syntax import (
-    Refusal, refuse, expression_op, children, free_variables, operations, nodes, hole_key, holes, scopes, constants_of, substitute, fill, check_skeleton, check_obligations, admit_base_programs, compile_term, check_piece_syntax, fixed_syntax, named_value, admit_case_constants, admit_dead_case_stop
+    Refusal, refuse, expression_op, children, free_variables, operations, nodes, hole_key, holes, scopes, constants_of, substitute, fill, check_skeleton, check_obligations, admit_base_programs, compile_term, check_piece_syntax, fixed_syntax, named_value, admit_case_constants, admit_dead_case_stop, admit_fixed_family_id
 )
 
 
@@ -201,14 +201,7 @@ def admit(path, read=read_bytes):
         named_value(request['enumeration_work'], 'enumeration work')
     judge.admit_machine_row_allowance(named_value(request['machine_row_allowance'], 'machine row allowance'))
 
-    if slots == (None,):
-        longest = '-'.join(pieces[None][-1]['id'] for _ in cases)
-    else:
-        probes = max(map(len,pieces.values()))
-        designs = min(named_value(request['replay_allowance'], 'replay allowance'),
-                      math.prod(len(pieces[s]) for _ in cases for s in slots))
-        longest = max(('card'+str(probes-1),'replay'+str(designs-1)),key=len)
-    name(request['id']+'-'+longest, 'generated family identity')
+    admit_fixed_family_id(request, {slot: [piece['id'] for piece in items] for slot, items in pieces.items()})
     return {'path': path, 'raw': raw, 'request': request, 'base_path': base_path, 'base_raw': base_raw,
             'document': document, 'source': source, 'split': split, 'slots': slots, 'field_of': field_of,
             'pieces': pieces, 'files': files, 'snapshots': snapshots, 'required': required, 'constants': constants,

@@ -181,7 +181,8 @@ class FamilyCheckTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);card,dev,held=inputs(root)
             # This native refusal occurs before consuming any verification units.
-            with patch.object(judge,'_interpret_card',side_effect=ValueError('model decision fault; endpoint is not a total decision problem')):
+            refusal = judge.EndpointRefusal('model decision fault; endpoint is not a total decision problem')
+            with patch.object(judge, '_interpret_card', side_effect=refusal):
                 result=self.check(root,card,dev,held)
             self.assertEqual(result['status'],'Unknown')
             self.assertFalse(result['refutations'])

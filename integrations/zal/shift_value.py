@@ -38,13 +38,8 @@ def add_command(sub):
 def main(options):
     try:
         need((options.card is None) != (options.candidates is None), 'give a value card or --candidates')
-        out = Path(options.out)
-        need(
-            not out.exists() and not any(p.is_symlink() for p in (out, *out.parents)),
-            'output directory must be new',
-        )
         result = (check_path if options.card else candidates)(
-            options.card or options.candidates, budget_work=options.budget_work, out=out
+            options.card or options.candidates, budget_work=options.budget_work, out=options.out
         )
         print(canonical(result))
         return {'Found': 0, 'Refuted': 1, 'Unknown': 2}[result['status']]

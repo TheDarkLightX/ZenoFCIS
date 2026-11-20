@@ -59,8 +59,6 @@ TAIL = 'no-table-entry'
 # the key constant and the leaf; plus one tail constant per tree.
 TREE_NODES_PER_KEY = 9
 TREE_TAIL_NODES = 1
-# One or two encoder axes: the arities the registered families need (DESIGN.md, "What the request fixes").
-AXIS_ARITIES = (1, 2)
 SELECTIONS = ('smallest-and-pareto', 'all-survivors')
 # Probe routes: every decoder of G whole (the default), or one probe per branch-local menu index (DESIGN.md, "How 96
 # probes cover #73"), admitted only under the packing premises (admit_packing).
@@ -69,7 +67,7 @@ INTERFACES = {"g: D x Y' -> Y": {'x', 'z'}, "g: Y' -> Y": {'z'}}
 # Obligations the judge reports per case in addition to the required ones (shift_check: encoder and decoder
 # failure sites are always applicable when a decoder is declared).
 SITES = ('encoder', 'decoder')
-from shift_request_syntax import occurrences, fill_shared as fill, parameters_of, admit_axes, admit_menus
+from shift_request_syntax import AXIS_ARITIES, occurrences, fill_shared as fill, parameters_of, admit_axes, admit_menus
 
 refuse = S.refuse
 

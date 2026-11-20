@@ -277,7 +277,7 @@ DEFECTS = (
     {'id': 'omit-probe-publication-guard',
      'obligation': 'Nested probe result files remain pinned.',
      'file': 'shift_verdict.py',
-     'before': 'self._probe_files.check_files()',
+     'before': 'probes.check_files()',
      'after': 'pass',
      'test': 'test_shift_registered.RegisteredTests.test_edit_to_published_probe_is_detected_before_search_publication'},
     {'id': 'candidate-allows-iterators',
@@ -317,9 +317,9 @@ DEFECTS = (
      'after': "shift_check.check(request['request'],base=document.base,budget_work=document.budget_work,witness_mode='first')",
      'test': 'test_shift_literal_verdict.LiteralVerdictTests.test_04_review_and_value'},
     {'id': 'fixed-omit-generated-name',
-     'file': 'shift_search.py',
+     'file': 'shift_request_syntax.py',
      'obligation': 'Planning admits only executable row and generated ID bounds.',
-     'before': "    name(request['id']+'-'+longest, 'generated family identity')",
+     'before': "    name(request['id'] + '-' + suffix, 'generated family identity')",
      'after': '    pass',
      'test': 'test_shift_literal_verdict.LiteralVerdictTests.test_10_plan_bounds'},
     {'id': 'fixed-omit-machine-rows',
@@ -567,6 +567,127 @@ DEFECTS = (
 )
 
 
+# Each test checks an outcome, with no build-identity goldens in the run.
+def round_eight_fault(identity, file, before, after, test, obligation):
+    return dict(id=identity, file=file, before=before, after=after, obligation=obligation,
+                test='test_shift_round8.RoundEightTests.' + test)
+
+
+ROUND_EIGHT = (
+    round_eight_fault(
+        'G1-concrete-list-executed-source-check', 'shift_verdict.py',
+        "{endpoint_identity(problem) for problem in problems} == versions,", "True,",
+        'test_g1_executed_source_identity', 'Compare executed source identities with the registered versions.',
+    ),
+    round_eight_fault(
+        'G2-native-measured-work-check', 'shift_verdict.py',
+        "receipt['evidence']['coverage']['work'] == meter.used", "True",
+        'test_g2_receipt_work_must_equal_meter', 'Refuse an in-budget reported charge that disagrees with the meter.',
+    ),
+    round_eight_fault(
+        'G3-exhaust-promotes-partial-witnesses-to-refuted', 'shift_verdict.py',
+        "len(result['witnesses']) == self._grammar.count", "bool(result['witnesses'])",
+        'test_g3_partial_witnesses_leave_grammar_unknown', 'Every design needs a counterexample for Refuted.',
+    ),
+    round_eight_fault(
+        'G4-value-candidates-different-source-problems', 'shift_verdict.py',
+        "len(versions) == 1, 'value comparison", "True, 'value comparison",
+        'test_g4_value_comparison_rejects_distinct_sources', 'Compare values for one source problem version.',
+    ),
+    round_eight_fault(
+        'G5-value-candidates-incompatible-cost-metrics', 'shift_verdict.py',
+        "len(signatures) <= 1, 'cost comparison", "True, 'cost comparison",
+        'test_g5_value_comparison_rejects_incompatible_costs', 'Compare costs under the same metric and workload.',
+    ),
+    round_eight_fault(
+        'absorb-family-integrity-and-report-refusals', 'shift_verdict.py',
+        'except native.EndpointRefusal as error:', 'except (ValueError, OSError) as error:',
+        'test_family_does_not_absorb_identity_refusal', 'An identity refusal aborts before the family verdict.',
+    ),
+    round_eight_fault(
+        'absorb-family-bind-refusal', 'shift_verdict.py',
+        'except native.EndpointRefusal as error:', 'except ValueError as error:',
+        'test_family_does_not_absorb_bind_refusal', 'A binding integrity refusal aborts before the family verdict.',
+    ),
+    round_eight_fault(
+        'absorb-enumeration-bind-refusal', 'shift_verdict.py',
+        'except native.EndpointRefusal as error:', 'except ValueError as error:',
+        'test_exhaust_does_not_absorb_bind_refusal', 'A binding refusal aborts grammar publication.',
+    ),
+    round_eight_fault(
+        'retain-partial-enumeration-after-refusal', 'shift_verdict.py',
+        "result = dict(self.plan(), status='Unknown', designs_checked=0, witnesses=[])",
+        "result = dict(self.plan(), status='Unknown', designs_checked=0, witnesses=[])\n        self._enum = result",
+        'test_exhaust_does_not_absorb_bind_refusal', 'Publish only the outcome of a completed enumeration.',
+    ),
+    round_eight_fault(
+        'absorb-family-report-refusal', 'shift_verdict.py',
+        'except native.EndpointRefusal as error:',
+        "except (native.EndpointRefusal, __import__('shift_fibres').ReportRefusal) as error:",
+        'test_report_refusal_on_family_and_list', 'A reporting refusal cannot become a family or list verdict.',
+    ),
+    round_eight_fault(
+        'absorb-concrete-list-bind-refusal', 'shift_verdict.py',
+        'except (native.CandidateRefusal, native.EndpointRefusal) as error:', 'except ValueError as error:',
+        'test_concrete_list_does_not_absorb_bind_refusal', 'List aggregation cannot hide failed native binding.',
+    ),
+    round_eight_fault(
+        'absorb-concrete-list-identity-refusal', 'shift_verdict.py',
+        'except (native.CandidateRefusal, native.EndpointRefusal) as error:', 'except ValueError as error:',
+        'test_concrete_list_does_not_absorb_identity_refusal_after_found',
+        'Another Found cannot hide a source-identity refusal.',
+    ),
+    round_eight_fault(
+        'absorb-concrete-list-report-refusal', 'shift_verdict.py',
+        'except (native.CandidateRefusal, native.EndpointRefusal) as error:',
+        'except (native.CandidateRefusal, native.EndpointRefusal, shift_fibres.ReportRefusal) as error:',
+        'test_concrete_list_report_refusal_after_found', 'Another Found cannot hide a reporting refusal.',
+    ),
+    round_eight_fault(
+        'skip-final-probe-recheck', 'shift_verdict.py',
+        'probes=self._probe_files,', '',
+        'test_probe_change_during_exhaust_refuses_publication', 'Probe pins stay live through enumeration.',
+    ),
+    round_eight_fault(
+        'reuse-refuted-value-evidence-for-unknown', 'shift_verdict.py',
+        'representative = selected or (unresolved or results)[0]', 'representative = selected or results[0]',
+        'test_unknown_value_list_has_incomplete_evidence', 'Unknown takes its details from an unresolved member.',
+    ),
+    round_eight_fault(
+        'publish-complete-unknown-value', 'shift_value_cost.py',
+        "if status == 'Unknown':\n        coverage['completed'] = False", 'pass',
+        'test_unknown_value_after_completed_shift_has_incomplete_evidence', 'A stopped cost check is incomplete.',
+    ),
+    round_eight_fault(
+        'duplicate-value-refutation-witnesses', 'shift_value_cost.py',
+        "result['evidence']['witnesses'] = deepcopy(list(failures))",
+        "result['evidence']['witnesses'] += deepcopy(list(failures))",
+        'test_value_refutation_has_each_native_witness_once', 'Carry each shift witness into the value receipt once.',
+    ),
+    round_eight_fault(
+        'allow-invalid-kernel-fixed-name', 'shift_literal.py',
+        'syntax.admit_fixed_family_id(r, {slot: list(items) for slot, items in self.pieces.items()})', 'pass',
+        'test_search_rejects_invalid_fixed_registration', 'The fixed registration admits generated names at plan time.',
+    ),
+    round_eight_fault(
+        'allow-invalid-kernel-dead-case-stop', 'shift_literal.py',
+        "syntax.admit_dead_case_stop(r['dead_case_stop'])", 'pass',
+        'test_search_rejects_invalid_fixed_registration', 'The fixed registration admits the registered stop policy.',
+    ),
+)
+
+for route, text_after_guard in (
+    ('concrete', '    ledger = Replay()\n    options = deepcopy(options)'),
+    ('value', '    ledger = Replay()\n    raw = ledger.read(path)'),
+    ('value-list', '    ledger = Replay()\n    path = Path(path)\n    manifest = ledger.read(path)'),
+):
+    ROUND_EIGHT += (round_eight_fault(
+        'unchecked-destination-' + route, 'shift_verdict.py',
+        '    out = new_destination(out) if out is not None else None\n' + text_after_guard, text_after_guard,
+        'test_python_destinations_match_cli', 'Both call surfaces require a new, nonsymlink destination.',
+    ),)
+
+
 if __name__ == '__main__':
-    driver.DEFECTS = DEFECTS
+    driver.DEFECTS = DEFECTS + ROUND_EIGHT
     raise SystemExit(driver.main())

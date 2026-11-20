@@ -24,8 +24,11 @@ from finite_resources import LEGACY, LEGACY_PARSER, ParserPolicy
 
 PROFILE = "zal/finite-fsm/2"
 PROFILE_3 = "zal/finite-fsm/3"
+# The legacy reader and the profile-2 Limits table in docs/zal/SPECIFICATION.md
+# define these syntax and domain ceilings. Shift uses the same machine language.
 MAX_SOURCE = LEGACY.max_source_bytes
 MAX_STATEMENTS = 96
+# Symmetric signed 16-bit magnitude, shared by bounds and literal syntax.
 MAX_LITERAL = 32767
 MAX_RANGE = 64
 MAX_CONFIGURATIONS = 4096

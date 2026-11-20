@@ -142,10 +142,11 @@ class VerdictTests(unittest.TestCase):
                 report['cases'][0]['case']='unregistered'
             return result
         with patch.object(shift_check,'_interpret_card',wrong):
-            code,packet=self.call(entry,['search',path,'--out',self.root/'missing'])
-            self.assertEqual((code,packet['status']),(0,'Found'))
-            self.assertEqual(packet['enumeration']['status'],'Found')
-            self.assertTrue(all(r['verdict']=='Found' for r in packet['replays'][0]['bindings'].values()))
+            out = self.root / 'missing'
+            code, packet = self.call(entry, ['search', path, '--out', out])
+            self.assertEqual((code, packet['status']), (2, 'refused'))
+            self.assertIn('native case labels differ', packet['reason'])
+            self.assertFalse((out / 'result.json').exists())
 
     def test_reporting_stop_keeps_accounting(self):
         request, base = self.fixture.complementary_stay(passing=False)
@@ -307,13 +308,10 @@ class VerdictTests(unittest.TestCase):
             with patch.object(shift_check, '_interpret_card', deliver):
                 for entry, argv, name in calls:
                     with self.subTest(entry=name, fault=fault):
-                        code, packet = self.call(entry, [*argv, '--out', self.root / (fault + '-' + name)])
-                        if fault=='split' and argv[0]=='search':
-                            self.assertEqual((code,packet['status']),(0,'Found'))
-                            self.assertTrue(all(row['verdict']=='Found' for row in packet['replays'][0]['bindings'].values()))
-                        else:
-                            self.assertEqual(code,2,packet.get('status'))
-                            self.assertIn(packet['status'],('Unknown','refused'))
+                        out = self.root / (fault + '-' + name)
+                        code, packet = self.call(entry, [*argv, '--out', out])
+                        self.assertEqual((code, packet['status']), (2, 'refused'))
+                        self.assertFalse((out / 'result.json').exists())
 
     def test_card_witness_and_budget_are_replayed_before_family_publication(self):
         request,base=self.fixture.complementary_stay()

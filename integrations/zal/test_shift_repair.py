@@ -554,8 +554,13 @@ class RepairReportingFailureTests(unittest.TestCase):
             shift = Path(tmp) / 'shift.json'
             one = manifest(tmp, 'one.json', [('only', shift)], BUDGET)
             first = judge.candidates(one, budget_work=BUDGET, witness_mode='first')
-            result = judge.candidates(one, budget_work=BUDGET, witness_mode='repair', witnesses=MAX_CASES)
             self.assertEqual(first['status'], 'Refuted')
+            code, output = capture_cli(one, 'zal/shift-candidates/1',
+                                       ('--witness-mode', 'repair', '--witnesses', str(MAX_CASES)))
+            reply = json.loads(output['stderr'] if code == 2 else output['stdout'])
+            self.assertEqual((code, reply['status']), (1, 'Refuted'), reply.get('reason'))
+            result = json.loads(output['result.json'])
+            self.assertEqual(result, reply)
             self.assertEqual(result['status'], first['status'])
             child = result['candidates'][0]['result']
             self.assertEqual(child['status'], first['candidates'][0]['result']['status'])

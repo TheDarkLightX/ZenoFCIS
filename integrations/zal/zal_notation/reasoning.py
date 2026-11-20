@@ -14,9 +14,14 @@ from .builtin import fsm_grammar, lambda_grammar, petri_grammar
 from .core import canonical, digest, keys, model_digest, name, need, validate_model
 from .semantics import DisabledTransition, SemanticError, lambda_trace, petri_fire
 
+# Keep the finite-table exchange profile at the measured scale. A table
+# saturated at all three limits fits in 124,503 bytes with compact integer values
+# (0.08 s to validate and encode on 2026-11-20). The frame has its own byte guard.
+# Equal input and output caps permit swapping their roles; the entry cap admits
+# four outcomes on average across a full input domain and bounds the row scan.
 MAX_CASES = 4096
-MAX_OUTCOMES = 4096
-MAX_RELATION_ENTRIES = 16384
+MAX_OUTCOMES = MAX_CASES
+MAX_RELATION_ENTRIES = 4 * MAX_CASES
 
 
 def _finish(report: dict) -> dict:

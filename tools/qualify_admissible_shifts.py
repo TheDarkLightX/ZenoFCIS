@@ -21,8 +21,9 @@ DEFECTS=(
   'after':"        if configurations[key] is not None or json.loads(key)['variables'].get('count') == 1:\n            continue",
   'test':DOMAIN+'test_domain_is_all_admissible_configurations_with_every_input'},
  {'id':'skips-reachable-invariants','obligation':'A reachable invariant violation refuses the source and target by name before filtering.',
-  'file':'shift_check.py','before':"        need(configurations[key] is None, 'reachable-invariants: '",
-  'after':"        need(True, 'reachable-invariants: '",'test':DOMAIN+'test_reachable_invariant_failure_refuses_both_endpoints_by_name'},
+  'file':'shift_check.py','before':"        if configurations[key] is not None:\n            raise EndpointRefusal('reachable-invariants: '",
+  'after':"        if False:\n            raise EndpointRefusal('reachable-invariants: '",
+  'test':DOMAIN+'test_reachable_invariant_failure_refuses_both_endpoints_by_name'},
  {'id':'accepts-inadmissible-encoding','obligation':'An encoded input must belong to the admissible target domain; failure is Refuted with an encoder witness.',
   'file':'shift_check.py','before':'        targets = {x: row for x, row in zip(target.inputs, target.answers)}',
   'after':'        targets = {x: row for x, row in zip(target.inputs, target.answers)}\n        for x, p in zip(source.inputs, source.answers): targets.setdefault(x, p)',
@@ -35,8 +36,8 @@ DEFECTS=(
   'after':"        need(True or type(reference.get('form', 'finite-state-machine')) is str and",
   'test':NAMES+'test_explicit_default_form_means_the_same_and_other_forms_refuse'},
  {'id':'skips-target-preservation','obligation':'Target invariants pass their own invariant-preservation check.',
-  'file':'shift_check.py','before':"        need(preservation_failure is None, 'target: invariant-preservation: '",
-  'after':"        need(True, 'target: invariant-preservation: '",
+  'file':'shift_check.py','before':'        if preservation_failure is not None:',
+  'after':'        if False:',
   'test':DOMAIN+'test_target_invariant_preservation_must_pass_its_own_check'},
 )
 

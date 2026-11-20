@@ -130,6 +130,8 @@ class Grammar:
             self.count = len(unique) * prod(len(a['image']) ** len(a['keys']) for a in self.axes)
         else:
             need(len(parameters) == 1, 'fixed search needs exactly one parameter')
+            if 'dead_case_stop' in r:
+                syntax.admit_dead_case_stop(r['dead_case_stop'])
             _, _, constants, scope, slots, grammars = syntax.fixed_syntax(r, required, parameters)
             self.factors = list(product(d['cases'], slots))
             self.pieces = {}
@@ -138,6 +140,7 @@ class Grammar:
                 syntax.check_piece_syntax(grammars[slot], parameters, contexts)
                 self.pieces[slot] = pieces(grammars[slot], r['card_allowance']['value'])
                 need(self.pieces[slot], 'empty piece grammar: size bound admits no piece')
+            syntax.admit_fixed_family_id(r, {slot: list(items) for slot, items in self.pieces.items()})
             self.count = prod(len(self.pieces[s]) for _, s in self.factors)
 
     def selections(self):

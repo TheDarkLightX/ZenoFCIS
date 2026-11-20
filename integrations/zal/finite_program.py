@@ -13,8 +13,9 @@ from zal_notation.reasoning import MAX_CASES, MAX_RELATION_ENTRIES
 
 PROFILE = 'zal/finite-expression/1'
 # A runtime value may contain no more JSON occurrences than the existing finite
-# relation profile permits entries. Count aliases each time, as serialization
-# does. This bounds intermediate growth even when the final result is scalar.
+# relation profile permits entries. Each value scan can therefore visit at most
+# one full relation's entry count before refusing. Count aliases every time,
+# so a small final scalar cannot hide unbounded intermediate growth.
 MAX_VALUE_NODES = MAX_RELATION_ENTRIES
 # Reuse the notation model's nesting profile for expression values.
 MAX_VALUE_DEPTH = MAX_DEPTH
@@ -260,6 +261,8 @@ The empty graph has a trail. Isolated vertices do not disconnect its edges.
         if op in GRAPH:
             return graph(op, a, b)
         if op == 'range':
+            # Range materializes one value per index before subsequent term visits.
+            # Use the same capacity as one finite input vector.
             if b - a > MAX_CASES:
                 raise Fault('range-exceeds-finite-profile')
             return list(range(a, b))

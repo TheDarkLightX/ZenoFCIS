@@ -175,10 +175,6 @@ def phase(receipt, binding, card_hash, evidence_hash):
     }
 
 
-class DeliveryMismatch(ValueError):
-    """A supplied diagnostic does not describe the registered call."""
-
-
 class Replay:
     """Own immutable input bytes and account for native calls in one invocation."""
 
@@ -263,7 +259,7 @@ class Replay:
                 _report=report,
                 _twin=twin,
             )
-        except (ValueError, OSError):
+        except (native.CandidateRefusal, native.EndpointRefusal):
             self.refusals += 1
             raise
         finally:
@@ -272,16 +268,17 @@ class Replay:
         need(receipt['evidence']['coverage']['work'] == meter.used, 'native receipt differs from measured work')
         return result
 
-    def _finish(self, packet, out=None, *, evidence=False):
+    def _finish(self, packet, out=None, *, evidence=False, probes=None):
+        files = {}
         if out is not None:
-            files = {'result.json': exchange_text(packet)}
+            files['result.json'] = exchange_text(packet)
             if evidence:
                 files['evidence.json'] = exchange_text(packet['evidence_card'])
-            self.check_files()
-            for filename, text in files.items():
-                self.write(Path(out) / filename, text.encode())
-        else:
-            self.check_files()
+        self.check_files()
+        if probes is not None:
+            probes.check_files()
+        for filename, text in files.items():
+            self.write(Path(out) / filename, text.encode())
         return deepcopy(packet)
 
 
@@ -300,6 +297,7 @@ def concrete_path(path, options, out=None, *, listed=False, evidence_path=None, 
     """Register all the files for a concrete CLI check or replay in one invocation."""
     import shift_check as native
 
+    out = new_destination(out) if out is not None else None
     ledger = Replay()
     options = deepcopy(options)
     replay = None
@@ -400,7 +398,7 @@ def _instance(doc, base, binding, out, options, ledger):
     work_before = ledger.work
     try:
         result = ledger._native(card, out, call)
-    except (ValueError, OSError) as error:
+    except native.EndpointRefusal as error:
         refusal = dict(status='refused', reason=str(error), authority='none')
         refusal_hash = ledger.write(out / 'refusal.json', cards.exchange_text(refusal).encode())
         return dict(
@@ -871,12 +869,12 @@ class SearchVerifier:
         import shift_family_card as cards
 
         result = dict(self.plan(), status='Unknown', designs_checked=0, witnesses=[])
-        self._enum = result
         if self._allowance is None:
             result['reason'] = 'kernel-enumeration-work-not-registered'
-            return deepcopy(result)
-        if result['required_work'] > self._allowance:
+        elif result['required_work'] > self._allowance:
             result['reason'] = 'kernel-enumeration-work-exceeded'
+        if 'reason' in result:
+            self._enum = result
             return deepcopy(result)
         for i, choice in enumerate(self._grammar.selections()):
             doc, description = self._compile(choice, 'e')
@@ -921,10 +919,10 @@ class SearchVerifier:
             need(result['designs_checked'] == self._grammar.count, 'incomplete literal enumeration')
             if len(result['witnesses']) == self._grammar.count:
                 result['status'] = 'Refuted'
+        self._enum = result
         return deepcopy(result)
 
     def publish(self, out):
-        self._probe_files.check_files()
         if self._enum is None and not any(row['status'] == 'Found' for row in self._rows):
             self.exhaust(out)
         result = self._enum
@@ -971,6 +969,7 @@ class SearchVerifier:
                 },
             ),
             out,
+            probes=self._probe_files,
         )
 
 
@@ -1132,9 +1131,7 @@ def _concrete_candidates(
                     report=report_meter,
                     twin=twin,
                 )
-            except (ValueError, OSError, KeyError, TypeError) as error:
-                if isinstance(error, (shift_fibres.ReportRefusal, DeliveryMismatch)):
-                    raise
+            except (native.CandidateRefusal, native.EndpointRefusal) as error:
                 # Endpoint/scope admission already succeeded. Candidate refusal
                 # retains measured work and cannot erase another's membership.
                 refusal = str(error)
@@ -1329,6 +1326,7 @@ def _concrete_candidates(
 def value_path(path, *, budget_work, out=None):
     from shift_value_cost import evaluate
 
+    out = new_destination(out) if out is not None else None
     ledger = Replay()
     raw = ledger.read(path)
     packet = evaluate(loads(raw.decode()), base=Path(path).parent, budget_work=budget_work, ledger=ledger)
@@ -1348,6 +1346,7 @@ def value_candidates(path, *, budget_work, out=None):
     import finite_program as P
     from shift_value_cost import evaluate, ratio
 
+    out = new_destination(out) if out is not None else None
     ledger = Replay()
     path = Path(path)
     manifest = ledger.read(path)
@@ -1392,8 +1391,10 @@ def value_candidates(path, *, budget_work, out=None):
     }
     need(len(signatures) <= 1, 'cost comparison requires the same metric, workload and amortisation')
     selected = min(found, key=lambda r: ratio(r['result']['score'])) if found else None
-    unknown = [r['id'] for r in results if r['result']['status'] == 'Unknown']
-    evidence = deepcopy((selected or results[0])['result']['evidence_card'])
+    unresolved = [r for r in results if r['result']['status'] == 'Unknown']
+    unknown = [r['id'] for r in unresolved]
+    representative = selected or (unresolved or results)[0]
+    evidence = deepcopy(representative['result']['evidence_card'])
     status = 'Found' if selected else 'Unknown' if unknown else 'Refuted'
     evidence['candidate_scope'].update(
         scope_sha256=digest(document), admission='only the listed candidates evaluated under this workload'

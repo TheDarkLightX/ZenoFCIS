@@ -34,7 +34,13 @@ MUTATIONS = [
      [(SCHEDULE,'while !steps.is_empty() {','while false && !steps.is_empty() {')]),
     ('fixture-destination', 'fixture_domain', 'left: [6, 0, 0, 0, 5, 119, 114, 111, 110, 103]',
      'The second notification has the wrong destination on a legal counter input.',
-     [(FIXTURE,'                    ordinal: 1,','                    ordinal: 1,\n                    destination: c::Expr::Constant(c::Atom::Text(b"wrong")),')]),
+     [(FIXTURE,
+       '''                    destination: if two_destinations {
+                        c::Expr::Constant(c::Atom::Text(b"other-observer"))
+                    } else {
+                        first.destination
+                    },''',
+       '                    destination: c::Expr::Constant(c::Atom::Text(b"wrong")),')]),
     ('missing-second', 'outbox_exact', 'I1-I5 database mismatch',
      'Commit increment from genesis: two required notifications become one.',
      [(V2, 'for d in ds {\n            let (id, entry) = delivery_commitments',

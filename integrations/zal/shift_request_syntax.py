@@ -1,6 +1,7 @@
 """Structural rules for registered search requests. This module never selects or enumerates a candidate."""
 
 from copy import deepcopy
+from math import prod
 
 import finite_program as program
 import shift_cases
@@ -422,6 +423,18 @@ def admit_dead_case_stop(value):
     return value['enabled']
 
 
+def admit_fixed_family_id(request, piece_ids):
+    # Every generated label in a piece list has the same decimal width.
+    cases = len(request['decoder']['cases'])
+    if 'slots' in request['decoder']:
+        counts = [len(ids) for ids in piece_ids.values()]
+        designs = min(named_value(request['replay_allowance'], 'replay allowance'), prod(counts) ** cases)
+        suffix = max(f'card{max(counts) - 1}', f'replay{designs - 1}', key=len)
+    else:
+        suffix = '-'.join([piece_ids[None][-1]] * cases)
+    name(request['id'] + '-' + suffix, 'generated family identity')
+
+
 def fixed_syntax(request, required, parameters):
     decoder = request['decoder']
     keys(decoder, {'interface', 'skeleton', 'cases'}, {'slots'}, where='search decoder')
@@ -483,6 +496,8 @@ def fixed_syntax(request, required, parameters):
 
 SHARED = 'shared'
 INTERFACES = {"g: D x Y' -> Y": {'x', 'z'}, "g: Y' -> Y": {'z'}}
+# Independent cells need one axis. Conditioning on one full table supports
+# a second axis. A third axis would leave two coupled tables in the slice.
 AXIS_ARITIES = (1, 2)
 
 

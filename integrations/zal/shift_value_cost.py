@@ -134,8 +134,10 @@ def result_card(document, shift_result, status, *, costs=None, evidence=None, un
     result['cost'] = deepcopy(costs) if costs is not None else {'kind': 'none', 'metric': document['metric'], 'units': None,
                                'workload': document['workload'], 'solver_or_oracle': document['target_solver']['name']}
     result['evidence']['measurement'] = deepcopy(evidence or {})
-    result['evidence']['witnesses'] += deepcopy(list(failures))
+    result['evidence']['witnesses'] = deepcopy(list(failures))
     coverage = result['evidence']['coverage']
+    if status == 'Unknown':
+        coverage['completed'] = False
     coverage['shift_work'] = coverage['work']
     coverage['work'] = coverage['work'] if work_used is None else work_used
     measured = (evidence or {}).get('measured')
@@ -275,8 +277,9 @@ def evaluate(document, *, base, budget_work, ledger):
         model.update(units=exact['units'], composition=rational(shifted), incumbent_cost=rational(incumbent),
                      saving=rational(incumbent - shifted))
         return result_card(document, checked, 'Found', costs=model, evidence={'certified_counts': exact, 'measured': None}, work_used=work.used)
-    # Imported relation-entry allowance bounds the repeat/input observation grid.
-    # It is a transport-size guard, not an arbitrary search truncation.
+    # Retain at most one finite relation's worth of timing rows for transport.
+    # Each repeat/input pair contributes one row, and the frame separately
+    # bounds the size of the recorded inputs and timing integers.
     need(metric['repeats'] * len(source.inputs) <= MAX_RELATION_ENTRIES, 'measurement observation grid exceeds finite evidence allowance')
     job = {'document': document, 'shift': shift, 'inputs': [json.loads(t) for t in source.inputs],
            'outputs': outputs, 'baseline_outputs': baseline_outputs, 'budget_work': budget_work - work.used}

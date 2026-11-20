@@ -20,12 +20,22 @@ import shift_cases
 import shift_verdict as verdict
 from finite_evidence import card, read_bytes, read_json, sha
 from workflow import checker_identity
-from zal_notation.core import MAX_BYTES, canonical, digest, keys, loads, name, need
+from zal_notation.core import MAX_BYTES, NotationError, canonical, digest, keys, loads, name, need
 
 PROFILE = 'zal/shift-card/1'
 STRENGTH = {'exact': frozenset({'C1', 'C2'}), 'sound-for-yes': frozenset({'C1'}),
             'sound-for-no': frozenset({'C2'})}
 OBLIGATIONS = frozenset({'C1', 'C2', 'nonvacuity'})
+
+
+class CandidateRefusal(ValueError):
+    """The declared candidate has no executable interpretation."""
+
+
+class EndpointRefusal(ValueError):
+    """An admitted endpoint cannot supply a finite decision relation for this call."""
+
+
 _FILES = [Path(__file__), Path(program.__file__), Path(problem_card.__file__), Path(adt.__file__),
           Path(shift_witness.__file__), Path(shift_repair.__file__), Path(shift_fibres.__file__),
           Path(shift_reasons.__file__), Path(__file__).with_name('shift_reason_spec.py'),
@@ -100,7 +110,8 @@ def _finite_state_machine_relation(reference, problem, snapshots, work, allowanc
     def configuration(state, values):
         return canonical({'state': state, 'variables': values})
     for given, outcome in table_export.decision_rows(model, maximum=MAX_FINITE_STATE_MACHINE_ROWS, work=work):
-        need(len(raw_rows) < allowance, 'machine exceeds caller row allowance')
+        if len(raw_rows) >= allowance:
+            raise EndpointRefusal('machine exceeds caller row allowance')
         key = configuration(given['state'], given.get('variables', {}))
         if key not in configurations:
             # One charge per configuration and per invariant predicate visited.
@@ -117,8 +128,9 @@ def _finite_state_machine_relation(reference, problem, snapshots, work, allowanc
     while queue:
         key = queue.popleft()
         work.charge()
-        need(configurations[key] is None, 'reachable-invariants: ' + str(configurations[key]) +
-             '; admissible states would omit a reachable configuration')
+        if configurations[key] is not None:
+            raise EndpointRefusal('reachable-invariants: ' + str(configurations[key]) +
+                                  '; admissible states would omit a reachable configuration')
         for destination in successors.get(key, ()):
             work.charge()
             if destination not in reachable:
@@ -137,7 +149,8 @@ def _finite_state_machine_relation(reference, problem, snapshots, work, allowanc
         if configurations[key] is not None:
             continue
         work.charge()
-        need('fault' not in outcome, 'model decision fault; endpoint is not a total decision problem')
+        if 'fault' in outcome:
+            raise EndpointRefusal('model decision fault; endpoint is not a total decision problem')
         x, y = canonical(given), canonical(outcome)
         inputs.append(x); universe.setdefault(y, None)
         accepted = True
@@ -145,8 +158,9 @@ def _finite_state_machine_relation(reference, problem, snapshots, work, allowanc
             try:
                 accepted, _ = program.evaluate(predicate, {'x': given, 'y': outcome}, predicate_steps, work)
             except program.Fault as error:
-                raise ValueError('accepting-output predicate fault: ' + str(error)) from error
-            need(type(accepted) is bool, 'accepting-output predicate must return Boolean')
+                raise EndpointRefusal('accepting-output predicate fault: ' + str(error)) from error
+            if type(accepted) is not bool:
+                raise EndpointRefusal('accepting-output predicate must return Boolean')
         answers.append((y,) if accepted else ())
     problem = deepcopy(problem)
     # Admissibility is chosen here, rather than by the raw table generator.
@@ -254,8 +268,13 @@ def _interpret_statement(reference, base, work, verified=None, machine_row_allow
     work.charge()
     if kind == 'problem-card':
         document = loads(snapshots[0][1].decode('utf-8'))
-        relation = problem_card.interpret(problem_card.admit(document), work)
-        need(not relation.faults, 'problem predicate fault: ' + (relation.faults[0] if relation.faults else ''))
+        try:
+            admitted = problem_card.admit(document)
+        except (NotationError, table_export.behavior.Refusal) as error:
+            raise EndpointRefusal(str(error)) from error
+        relation = problem_card.interpret(admitted, work)
+        if relation.faults:
+            raise EndpointRefusal('problem predicate fault: ' + relation.faults[0])
         problem = deepcopy(problem)
         problem['domains'] = {'instances': len(relation.inputs), 'answer_universe': len(relation.universe)}
         return relation, problem
@@ -283,15 +302,17 @@ def _interpret_statement(reference, base, work, verified=None, machine_row_allow
     answers = []
     for x, row in zip(table['inputs'], table['rows']):
         work.charge()
-        need(all('fault' not in table['outputs'][index] for index in row), 'model decision fault; endpoint is not a total decision problem')
+        if any('fault' in table['outputs'][index] for index in row):
+            raise EndpointRefusal('model decision fault; endpoint is not a total decision problem')
         accepted = []
         for index in row:
             if predicate is not None:
                 try:
                     result, _ = program.evaluate(predicate, {'x': x, 'y': table['outputs'][index]}, predicate_steps, work)
                 except program.Fault as error:
-                    raise ValueError('accepting-output predicate fault: ' + str(error)) from error
-                need(type(result) is bool, 'accepting-output predicate must return Boolean')
+                    raise EndpointRefusal('accepting-output predicate fault: ' + str(error)) from error
+                if type(result) is not bool:
+                    raise EndpointRefusal('accepting-output predicate must return Boolean')
                 if not result:
                     continue
             accepted.append(universe[index])
@@ -378,7 +399,10 @@ def _interpret_card(document, *, base='.', budget_work, witness_mode=None, witne
                 else shift_reasons.Feedback(configuration) if witness_mode == 'reasons'
                 else shift_cases.Cases(configuration) if witness_mode == 'cases'
                 else shift_witness.Feedback(configuration))
-    required, steps, encoder, decoder, interface = admit_candidate(document)
+    try:
+        required, steps, encoder, decoder, interface = admit_candidate(document)
+    except NotationError as error:
+        raise CandidateRefusal(str(error)) from error
     checked = {'encoder': {'attempted_inputs': 0}, 'obligations': sorted(required),
                'decoder': {'declared': decoder is not None,
                            'status': 'pending' if decoder is not None else 'no decoder was declared',
@@ -405,18 +429,19 @@ def _interpret_card(document, *, base='.', budget_work, witness_mode=None, witne
     try:
         try:
             source, source_problem = statement(document['source'], base, work, verified['source'], cache, machine_row_allowance)
-        except ValueError as error:
+        except EndpointRefusal as error:
             if document['source']['kind'] == 'zal-model':
-                raise ValueError('source: ' + str(error)) from error
+                raise EndpointRefusal('source: ' + str(error)) from error
             raise
         try:
             target, target_problem = statement(document['target'], base, work, verified['target'], cache, machine_row_allowance)
-        except ValueError as error:
+        except EndpointRefusal as error:
             if document['target']['kind'] == 'zal-model':
-                raise ValueError('target: ' + str(error)) from error
+                raise EndpointRefusal('target: ' + str(error)) from error
             raise
         preservation_failure = target_problem.get('invariant_checks', {}).get('preservation_failure')
-        need(preservation_failure is None, 'target: invariant-preservation: ' + str(preservation_failure))
+        if preservation_failure is not None:
+            raise EndpointRefusal('target: invariant-preservation: ' + str(preservation_failure))
         targets = {x: row for x, row in zip(target.inputs, target.answers)}
         for x_text, p in zip(source.inputs, source.answers):
             work.charge()
@@ -735,9 +760,7 @@ def main(options):
         kwargs = {'budget_work': options.budget_work, 'witness_mode': options.witness_mode,
                   'witness_seed': options.witness_seed, 'witnesses': options.witnesses,
                   'machine_row_allowance': options.machine_row_allowance}
-        out = Path(options.out)
-        need(not out.exists() and not any(p.is_symlink() for p in (out,*out.parents)), 'output directory must be new')
-        result=verdict.concrete_path(options.card or options.candidates,kwargs,out,listed=options.candidates is not None,
+        result=verdict.concrete_path(options.card or options.candidates,kwargs,options.out,listed=options.candidates is not None,
                                      evidence_path=options.replay,cases_path=getattr(options,'cases',None))
         print(json.dumps(result))
         return {'Found': 0, 'Refuted': 1, 'Unknown': 2}[result['status']]

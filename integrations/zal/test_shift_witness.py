@@ -24,8 +24,8 @@ import shift_witness
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 # Round seven also binds the shared request syntax, family instantiation and endpoint export code.
-GOLDEN = HERE / 'test-data/shift-adoption-r7-first-bytes.json'
-PREVIOUS_GOLDEN = HERE / 'test-data/shift-adoption-r6-first-bytes.json'
+GOLDEN = HERE / 'test-data/shift-adoption-r8-first-bytes.json'
+PREVIOUS_GOLDEN = HERE / 'test-data/shift-adoption-r7-first-bytes.json'
 # These are test populations, not production limits. Four unequal positions
 # expose first-only sampling; 256 deterministic seeds give 64 expected per bin.
 PLANTED_INPUTS = 12

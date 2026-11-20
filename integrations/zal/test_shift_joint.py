@@ -29,8 +29,8 @@ JOINT = HERE / 'examples/shift-joint'
 STAY = JOINT / 'stay'
 GRID = JOINT / 'grid'
 ROUND2 = HERE / 'examples/shift-search'
-IDENTITIES = HERE / 'test-data/shift-adoption-r7-plan-identities.json'
-PREVIOUS_IDENTITIES = HERE / 'test-data/shift-adoption-plan-identities.json'
+IDENTITIES = HERE / 'test-data/shift-adoption-r8-plan-identities.json'
+PREVIOUS_IDENTITIES = HERE / 'test-data/shift-adoption-r7-plan-identities.json'
 
 
 def search(request_path, out, judge=None):

@@ -1,0 +1,19 @@
+{
+  "previous_golden_sha256": "87ac3a5038474e186a834439dcb9301c58aa587b459b940590e3c964d5de5399",
+  "reason": "Plans for the same registered requests with fail-closed receipt and publication checks.",
+  "recorded_at": "2.8-shift-adoption-round-8",
+  "requests": {
+    "counter": {
+      "plan_sha256": "28f73a91eddf388fd34c0b1cc0ce8b338f3c683925da7cceb229c8d2b45d72df",
+      "request_sha256": "c49432228be756aea07cf9d4b2a422e8ff5aaf7b53f80ea39f8039dfb14540ce"
+    },
+    "pair": {
+      "plan_sha256": "839fb7f585e39a24f67887b032d2be21c53a1c85e11ded717771f75a6eb6aff4",
+      "request_sha256": "989cc27a231bb656e294bbd0ec05ae560d01fedd87f258a45f9acf6b96676220"
+    },
+    "withdrawal-pause": {
+      "plan_sha256": "bcc6483e128d6ed68e796bfcb1cd28d5a4b826dce5b244bef2134bd91be35652",
+      "request_sha256": "0bc9cf2aff98f6957e2f33967fb657ef950496c45d6a13d46d1b92a202ad7131"
+    }
+  }
+}
