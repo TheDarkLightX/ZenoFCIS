@@ -1156,6 +1156,7 @@ raise SystemExit(code)
                     [d["bindings"][raw({"C": i}).decode()] for i in (1, 2, 3)],
                     ["Found", "Found", "Refuted" if fails else "Found"],
                 )
+            self.assertEqual(reply.pop("exit"), 2)
             self.assertEqual(self.candidate(model, ident="trial", code=2), reply)
             packet = self.shell("packet", "--session", self.session, "--revision", 1)
             self.assertEqual(packet["feedback"], reply["feedback"])
@@ -1660,3 +1661,20 @@ raise SystemExit(code)
         base["results_key"] = digest(results.read_bytes())
         with self.assertRaises(Refusal):
             ledger.checked_rows(self.session, base, ledger.issue_context(issue), base_run=True)
+
+    @unittest.skipUnless(NATIVE, "requires PLG_NATIVE")
+    def test_changed_worker_snapshot_refuses_before_execution(self):
+        import shutil
+
+        task = self.learn_task([["Input", 0]], (INT,), INT)
+        issue = self.issue([task])
+        copy = shutil.copyfile
+
+        def substituted(source, destination):
+            copy(source, destination)
+            with destination.open("ab") as stream:
+                stream.write(b"different executable bytes")
+
+        with patch.object(shutil, "copyfile", substituted):
+            with self.assertRaisesRegex(Refusal, "worker snapshot differs"):
+                ledger.issue_context(issue)
