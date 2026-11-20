@@ -1678,3 +1678,49 @@ raise SystemExit(code)
         with patch.object(shutil, "copyfile", substituted):
             with self.assertRaisesRegex(Refusal, "worker snapshot differs"):
                 ledger.issue_context(issue)
+
+    def test_signature_mismatch_cannot_use_row_fallback(self):
+        from language_verdict import original
+
+        bit = {"kind": "Bool"}
+        number = {"kind": "Int", "min": "0", "max": "1"}
+        task = {
+            "adapter": {"original": {"sha256": "f" * 64}},
+            "domain": [bit],
+            "output": bit,
+            "_table": [False, True],
+            "_rows": [(False,), (True,)],
+        }
+        for inputs, outputs in (([number], [bit]), ([bit], [number]), ([bit, bit], [bit])):
+            detail = {
+                "profile": original.MEANING,
+                "program": {"sha256": "f" * 64, "program": {"inputs": inputs, "outputs": outputs}},
+            }
+            with (
+                self.subTest(inputs=inputs, outputs=outputs),
+                self.assertRaisesRegex(Refusal, "original ABI"),
+            ):
+                original.verify_table(
+                    task, "original", lambda *args: (0, {"status": "keyed", "detail": detail})
+                )
+
+    @unittest.skipUnless(NATIVE, "requires PLG_NATIVE")
+    def test_reissued_bool_table_requires_bool_original(self):
+        bit = {"kind": "Bool"}
+        model = language(size=1, operators=[], start="Bool")
+        task = self.learn_task([["Input", 0]], (bit,), bit)
+        issue = self.issue([task], model)
+        other = self.learn_task([["Input", 0]], (INT,), INT, task_id="numeric")
+        manifest = read(self.root / "tasks.json")
+        adapter = manifest["tasks"][0]["adapter"]
+        adapter["original"] = other["adapter"]["original"]
+        table = self.root / adapter["table"]["path"]
+        table.write_bytes(raw({**read(table), "original_sha256": adapter["original"]["sha256"]}))
+        adapter["table"] = pin(table)
+        self.repin(issue, "dev", manifest)
+        for kind, candidate in (("admission", None), ("scalar", {"task": "task", "rank": 1})):
+            code, doc = self.verdict(kind, issue, model, candidate)
+            self.assertEqual((code, doc["evidence"].get("class")), (2, "different-problem"))
+        self.assertEqual(
+            self.shell("plan", "--issue", issue, code=2)["status"], "different-problem"
+        )
