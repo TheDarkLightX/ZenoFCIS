@@ -1751,3 +1751,31 @@ raise SystemExit(code)
             with self.assertRaises(Refusal) as failure:
                 ledger.dispatch(SimpleNamespace(command="packet", session=self.session))
         self.assertEqual(failure.exception.session_record, {"phase": "development", "revision": 0})
+
+    def test_incomplete_joint_transport_is_a_checked_input_refusal(self):
+        from language_verdict.cli import verdict_document
+
+        for missing in ("base", "source path"):
+            issue = self.joint_issue()
+            manifest = read(self.root / "tasks.json")
+            adapter = manifest["tasks"][0]["adapter"]
+            request_path = self.root / adapter["request_template"]["path"]
+            request = read(request_path)
+            if missing == "base":
+                del request["base"]
+            else:
+                base_path = self.root / request["base"]["path"]
+                base = read(base_path)
+                del base["source"]["path"]
+                base_path.write_bytes(raw(base))
+                request["base"] = pin(base_path)
+                adapter["dependencies"] = [
+                    pin(base_path) if entry["path"] == base_path.name else entry
+                    for entry in adapter["dependencies"]
+                ]
+            request_path.write_bytes(raw(request))
+            adapter["request_template"] = pin(request_path)
+            self.repin(issue, "dev", manifest)
+            with self.subTest(missing=missing):
+                doc, code = verdict_document("admission", issue, raw(language(size=2)), None)
+                self.assertEqual((code, doc["evidence"].get("class")), (2, "malformed"))
