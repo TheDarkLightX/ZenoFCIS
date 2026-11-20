@@ -825,7 +825,11 @@ class ExchangeFallbackTests(unittest.TestCase):
         self.assertEqual(evidence.get('witness_fallback',{}).get('reason'),'report-exceeds-exchange-bound')
         for r,original in zip(result.get('candidates',[]), first.get('candidates',[])):
             self.assertEqual(r['result']['failures'],original['result']['failures'])
-        if not control.listed:
+        if control.listed:
+            self.assertEqual(evidence['coverage'], detail(first)['coverage'])
+            for child, original in zip(result['candidates'], first['candidates'], strict=True):
+                self.assertEqual(detail(child['result'])['coverage'], detail(original['result'])['coverage'])
+        else:
             self.assertEqual(evidence['witnesses'],detail(first)['witnesses'])
         code, outputs = capture_cli(path,control.schema,cli_options(options))
         if shift_repair.fits(result):
