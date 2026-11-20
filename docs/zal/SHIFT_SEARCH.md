@@ -5,9 +5,7 @@ space of decoders for a [family of finite state machine shifts](SHIFT_FAMILIES.m
 [shift judge](FINITE_SHIFTS.md) decides every input:
 
 - **witness mode `cases`** in the judge: per-case provenance over the judge's complete failure set;
-- **`shift_family.py search`**: a per-case decoder search that judges one combined card per piece, folds the
-  judge's per-case verdicts under four algebras and replays one whole card per distinct function in the selected set before reporting
-  any Found. Round 2 (also 2.8) adds slot holes for record-valued cases, per-case constants, `search --plan`,
+- **`shift_family.py search`** uses one initial combined probe per index in the largest slot grammar. It folds the per-case observations and selects whole cards for independent replay. Slot holes separate record fields. Round 2 adds per-case constants, planning,
   dead cases that no piece can repair, and a separate replay budget.
 
 The command line is the supported interface. Python helpers are internal. For encoder lookup tables and a decoder
@@ -24,12 +22,10 @@ kinds of input: for the withdrawal family, one rule when the source pause is 0, 
 larger. They declare the decoder's skeleton with one hole per case, a small grammar of pieces, the values of C and
 the budgets, each with its reason. The tool says whether some decoder in that space passes, how many do, how many
 distinct functions they compute, which are smallest, and which are best for size and verification work. It replays
-one whole card per selected output group through the family judge, and stores each piece that failed on a
-case, at a value of C, as a checker-decided negative.
+one whole card per selected output group. The kernel independently replays each selected program at every listed value. Local piece attribution is a proposer calculation.
 
 When a case's answer is a record with several fields that each need their own rule (for seat holds, `held` and
-`sold`), they declare one slot per field and one grammar per slot, and the search still judges only as many cards as
-the largest slot grammar has pieces. When a piece needs a value that differs per case (a class representative),
+`sold`), they declare one slot per field and one grammar per slot. The initial pass uses the largest grammar’s piece count. Selected-design replay, confirmation and literal enumeration are additional work. When a piece needs a value that differs per case (a class representative),
 they declare it once as a per-case constant. Before spending any judge call they can run `search --plan` to see the
 piece and card counts and the allowances the request needs. When a proposed case split cannot work at all, because
 the encoder or a copied field already fails on some case, the search can stop at the first card that shows it and
@@ -60,14 +56,13 @@ The case split is a `zal/shift-case-split/1` object:
   a case with many inputs no longer refuses an exchangeable result.
 - `fields` (optional, round 2) lists output paths of the decoded answer, such as `[["variables", "held"],
   ["variables", "sold"]]`, none a prefix of another. Each case entry then also carries `fields`: per declared field
-  the `count` and `first` witness of failing inputs whose decoded answer differs from the source answer at or below
+  the `count` and `first` witness of inputs whose decoded answer differs from the unique source answer at or below
   that field, `outside` (at least one difference outside the declared fields, possibly alongside a slot difference), `unattributed` (a decoder fault with no decoded value),
   `source_answers_not_one` (inputs with no or several source answers, never attributed) and `decoded_sha256` per
-  field. Without `fields` the report is byte for byte the round-1 report.
+  field. These differences are recorded even if C1 is optional. A transfer failure requires C1.
   In a family, the program may name the family parameters; they are substituted per instance, like the encoder's.
 - The judge decides exactly as in every other mode. Verdict, `shift_obligations`, `result`, verification `work`,
-  coverage and the first witness of each obligation equal first mode's on the same card (tested on every shipped
-  card and on the withdrawal pilot's control cards). `failure_counts` equal first-k's with a complete K.
+  completed verification counts and the first witness of each obligation match first mode on the shipped cards and withdrawal pilot controls. Case reporting charges a separate meter. On a completed run, `failure_counts` match first-k with a complete K.
 - `evidence.case_report` (`zal/shift-case-report/1`) gives, for each declared case:
   - `inputs`, the number of source inputs of that case, and `failing_inputs`, the distinct failing ones;
   - `failures[o]` for each applicable obligation `o` (the required ones, `encoder`, and `decoder` when declared):
@@ -76,9 +71,7 @@ The case split is a `zal/shift-case-split/1` object:
   - `decoded_sha256`, a digest of the decoder's outputs (or faults) on the inputs of that case.
   `shared_work` is the work spent before the first input (endpoint interpretation). `shared_work` plus every case's
   `work` is the run's verification `work`; the judge checks this before it reports.
-- **Output bound.** One entry per declared case and applicable obligation, each with one count and at most one
-  witness: `case_output.entry_bound` = cases x applicable obligations. `case_output` also records the entries, the
-  witnesses listed and the canonical bytes. Field reports also include per-field, outside and unattributed entries. The framed result, including its newline, must fit the same 2,000,000-byte notation reader that reopens it. A larger result is refused by name,
+- **Output bound.** Multiply the number of cases by the number of applicable obligations. For field reports add the number of field paths plus two to the per-case factor for differences, outside and unattributed entries. A one-case field fixture has bound seven. Each entry holds at most one first witness. The framed file must fit the 2,000,000-byte reader. Larger results refuse by name,
   never truncated. In the withdrawal family at C = 21, the all-zero decoder's complete first-k listing is refused
   (`serialized data budget exceeded`), while the same card in mode `cases` returns: 3 cases x 5 obligations.
 - The case expression runs after verification on a reporting meter whose allowance is the caller's `--budget-work`;
@@ -138,7 +131,7 @@ The command, in order:
    required obligation must be in the judge's per-input set (C1, C2, nonvacuity); an obligation that relates two
    inputs would make factorisation unsound and is refused.
 2. **Enumerates each slot's grammar**: every `leaf | if guard then piece else piece` within the size bound under the
-   declared form rules, ordered by (size, text). It refuses, while enumerating, once a count passes
+   declared form rules, ordered by size, display text and canonical structure, including the expanded expression and labelled derivation. It refuses, while enumerating, once a count passes
    `card_allowance`. A successful plan reports the counts. Empty grammars refuse at admission.
 3. **Judges the combined cards**: card i puts piece i of each slot's grammar in every (case, slot), with each case's
    constants substituted; a slot with fewer pieces repeats its first piece, whose own verdict came from card 0. So
@@ -146,8 +139,7 @@ The command, in order:
    `shift_family.check_path` in mode `cases` at every development and held-out value.
 4. **Decides each piece on each case (and slot) from the judge's report**:
    - wrong by a decoder-independent obligation: a failing input of the case on the encoder, on C2 or nonvacuity (an
-     empty target answer set), or, with declared fields and one source answer per input, a decoded answer that
-     differs at no slot field; every card of the product fails there, whatever fills the case;
+     empty target answer set), or, with C1 required, declared fields and exactly one source answer, a difference outside all slot fields. The same input can also differ inside a slot;
    - wrong: with slots, a failing input of the case whose decoded answer differs at this slot's field; with one hole
      per case, any failing input of the case;
    - correct: every instance completed with a completed case report, no such failing input (with slots, also no
@@ -165,11 +157,7 @@ The command, in order:
    upper bound (below). A probe that stops during verification yields Unknown with the interrupted card and binding pairs under
    `frontier.budget_stops`. A completed probe may expose a dead case, which makes the product cost check unnecessary.
 6. **Folds**, when nothing blocks:
-   - exists (Boolean): every case (and slot) has a correct piece and no case is dead; otherwise replay a decisive native receipt for a dead case, or one receipt per piece of an empty factor. A
-     matching Refuted receipt must reproduce its scoped witness by independently replaying the entire concrete
-     card instantiated at that listed binding. `refutation` names the first confirmed binding,
-     obligation and witness, and `refutations.jsonl` marks the confirmed rows. An unavailable confirmation or an insufficient work cap yields Unknown. A mismatched
-     family, concrete card, value binding or replay receipt yields a refusal.
+   - exists (Boolean): the proposer checks whether every factor has a surviving piece. It can confirm local observations by whole-card replay. Only independent literal enumeration can establish a grammar Refuted. Above the optional reasoned `enumeration_allowance` the verdict is Unknown. The default 16 is the size of each registered census grammar.
    - syntactic count (counting): the product of the per-factor correct counts. Its unit is **labelled grammar
      choices** (`syntactic_count_unit`): two leaf texts with the same expression count twice.
      `decoder_expression_count` counts distinct expanded decoder expressions instead;
@@ -197,11 +185,10 @@ The command, in order:
    `zal/shift-search-refutation/2` record (kind `counterexample`) per wrong piece, case, slot and value, with its
    `cause` (decoder-dependent or decoder-independent, the obligation, the field and the witness), scoped to that case,
    slot, binding, request, base, skeleton, case split and case constants, with the failing counts, the first
-   witnesses and the path of the judge's evidence card. Each is decided by the judge and can be rechecked by
-   replaying that evidence card. `result.json` lists piece texts and sizes next to ids, and for each dead case the
+   witnesses and path of the native evidence card. Reconstruction checks the whole concrete card. Attribution to a piece and case is the proposer’s calculation. The result lists piece texts and sizes next to IDs, and for each dead case the
    obligation, field, binding, witness and card that killed it.
 
-The verdict kernel regenerates the selected family from the admitted grammar. It replays the whole card at every listed binding for Found. For an empty factor it checks the necessary piece IDs and scoped native witnesses. See `kernel_replay` for the extra instances and verification work.
+The kernel independently expands the selected encoder and decoder from the request bytes. Found requires the complete card at every listed value. Refuted for the grammar requires a whole-card counterexample for every enumerated design. At `83b89502` the positive census selections matched the literal encoder and decoder on both positive grammars. Their kernel replays used two native instances and 664 verification units per selection.
 
 Exit codes: 0 Found, 1 Refuted (none in this grammar), 2 Unknown (blocked) or refusal.
 
@@ -214,8 +201,7 @@ grammars (1,465 for the pilot's seats split, against 65 per field). With slots t
 `variables.held` and one with `["hole", CASE, "sold"]` at `variables.sold`, and each slot has its own grammar.
 
 The judge's case report then carries, per case, a `fields` entry (witness mode `cases` with the split's `fields`):
-for each declared field the failing inputs whose decoded answer differs from the source answer at or below that
-field, `outside` for at least one difference outside the declared fields, `unattributed` for decoder faults with no decoded value, the
+the count and first witness of differences against the unique source answer for each declared field, including when C1 is optional. Only a required C1 supports crediting a difference as a transfer failure. The report also counts outside differences and unattributed decoder faults,
 number of inputs with no or several source answers, and a digest of the decoded values at each field. With C1
 required, the inputs with a difference or an unattributed fault are exactly the judge's C1 and decoder failures of the
 case; the report checks this before it is returned.
@@ -225,8 +211,9 @@ and loop-free pieces. The base semantic bound must cover the largest
 expanded decoder's node count. Search returns Unknown/2 with a null evaluation when the first probe report shows
 an input with no or several source answers (`source-not-one-answer-per-input`).
 
-**Why slot attribution works.** The following argument uses the judge's
-finite verdicts and these checked hypotheses:
+### Argument for slot attribution (not machine-checked)
+
+The multi-slot argument uses H1 through H6. A single-hole dispatch can still produce field detail for a C2-only card.
 
 - (H1) every required obligation is decided per input (step 1), and C1 is required;
 - (H2) the source relation has exactly one answer y(x) per input x (the judge's `source_answers_not_one` is 0 at
@@ -246,7 +233,7 @@ skeleton. A witnessed difference outside the slots excludes every filling at tha
 decoder fault can leave a slot unresolved.
 
 No proof assistant checked this argument. The field comparator was tested on a sample of 4,000 generated
-value pairs with seed 20261117. The hypotheses and native witnesses apply at the judged bindings.
+value pairs with seed 20261117. The sample size is a repeatable experimental choice. The generator stops at depth three, uses lists of up to two and records of up to three of four keys. There is no statistical power calculation for this sample or its generator cutoffs. The implementation has four planted defects below.
 See `test_shift_search_round2.py` for the generator and comparisons.
 
 Four planted production defects exercise the attribution implementation
@@ -259,7 +246,7 @@ answers per input (`slot-attribution-with-a-multi-answer-source`); counting a di
 **Budget with slots.** A case's work on a card is a fixed part plus one part per slot (each piece is visited once
 per decoding, one work unit per visited term), and each part is at most that case's largest work on any judged card.
 So every product card's work at a judged value is at most the shared work plus, per case, the number of slots times
-that largest work. The search checks this upper bound; an upper bound above the allowance gives Unknown.
+that largest work. The search checks this upper bound. Exceeding the allowance gives Unknown.
 
 ## Per-case constants
 
@@ -288,9 +275,7 @@ skeleton copies from the target answer. The search names such a case dead in eve
 binding, witness and card that decided it.
 
 With `dead_case_stop: {"enabled": true, "reason": ...}` the search also stops after the first card that shows a dead
-case. A replay-confirmed dead case makes every fold decided (exists false, count 0, no smallest decoder,
-no Pareto point and no positive replay). The pieces of the dead case that were not judged are listed as "wrong by a
-decoder-independent obligation" (`inferred_wrong`), citing that card and witness; the pieces of the other cases that
+case. A dead case yields a proposed empty fold. Only the kernel can exclude the grammar by replaying every design. The pieces of the dead case that were not judged are listed as inferred wrong (`inferred_wrong`), citing that card and witness; the pieces of the other cases that
 were not judged are counted as `not_judged`, and their counts cover the judged cards only. Without the option every
 card is judged and only the label is added. On the case-split pilot's four dead splits the stop takes one card each,
 and the dead cases, their obligations and every inferred verdict equal the full runs' (tested against the pilot's
@@ -312,14 +297,14 @@ frozen phase D results).
 
 The request reproduces the ADP pilot's grammar (leaves `p`, `q`, `C`, `0`, `1`, `p-1`; guards `x.event == tick`
 and `q == k` for k in {0, 1, 2}; S = 10, 126 pieces, the same table as the pilot's), on the admissible-domain judge
-of this revision. Development {1, 2}, held-out {3, 4}, replay {1, 2, 3, 4, 21}.
+at historical commit `e68c836e`. Development {1, 2}, held-out {3, 4}, replay {1, 2, 3, 4, 21}.
 
 Historical measurements at `e68c836e` on 2026-11-17 used CPU 15 at nice 19 and wrote 48 MB.
 The registered time allocation selected S=10 after 126 pieces took 1,729.9 s in the pilot. S=11
 would generate 1,326 pieces, an estimated five hours at that rate.
 [Registered withdrawal request](../../integrations/zal/examples/shift-search/withdrawal-pause/request.json)
 
-| | Pilot (declared-domain judge, `a2e2eb1c`, in-process route) | This command (admissible-domain judge) |
+| | Pilot (declared-domain judge, `a2e2eb1c`, in-process route) | Earlier admissible-domain run (`e68c836e`) |
 |---|---|---|
 | Correct pieces per case (0, 1, 2) | 6, 30, 3 | 6, 30, 3 (case 2: 30 correct on development alone) |
 | Syntactic count | 540 | 540 |
@@ -330,10 +315,10 @@ would generate 1,326 pieces, an estimated five hours at that rate.
 | Judge calls | 126 cards (504 instances) + 1 calibration, 12 replays | 126 cards (504 instances), 12 replays (60 instances) |
 | Wall time | 1,926.7 s + 352.8 s replays | 697.2 s judging + 121.9 s replays = 819.1 s subtotal |
 
-- The work figures differ because this revision's judge covers the admissible states only (804 source inputs at
-  C = 4 rather than 3,600); the verdicts, counts and chosen decoders are the same.
+- The historical admissible-domain measurements in this table cover 804 source inputs at
+  C = 4. The pilot used 3,600 inputs at that binding; the verdicts, counts and chosen decoders are the same.
 - No piece was unresolved. The largest work of any product card was 85,436 at C = 4, under the budget of 1,907,282,
-  so the budget could not bind.
+  derived for C=21 with 15,840 declared rows in the registered withdrawal-pause request. The separate 1,649,162 ceiling for the admissible pause-class check is in its registration. The counter’s allowance.json applies to the counter fixture. [Search request](../../integrations/zal/examples/shift-search/withdrawal-pause/request.json) · [Pause-class registration](../../integrations/zal/examples/shift-families/admissible/registration.json) · [Counter allowance](../../integrations/zal/examples/shift-families/allowance.json)
 - 1,179 per-case refutations were written.
 - Scope: the 12 replayed decoders are finite checked at C in {1, 2, 3, 4, 21}; the folds are over this grammar at
   C in {1, 2, 3, 4}.

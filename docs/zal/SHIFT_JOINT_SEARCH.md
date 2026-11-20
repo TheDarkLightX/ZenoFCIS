@@ -4,9 +4,7 @@ The supported interface is `python3 -B integrations/zal/shift_joint.py search RE
 `--plan` or `--out NEW_DIRECTORY`. Python helpers are internal.
 `zal/shift-joint-search-request/1` searches encoder lookup tables and a decoder grammar together, for a
 [family of finite state machine shifts](SHIFT_FAMILIES.md), while the [shift judge](FINITE_SHIFTS.md)
-(`shift_family.check_path`, witness mode `cases`) decides every input. It builds on the
-[per-case decoder search](SHIFT_SEARCH.md) and keeps its rules: no fold is published while any judged cell is
-unresolved, and nothing is reported Found before a whole-card replay is Found at every judged and replay-only binding for that design.
+supplies per-cell observations. The proposer folds complete cells and selects whole designs. The kernel independently expands each selected program and replays the complete card at every listed binding.
 
 A pass is reported as **finite checked at (A, B) in {…}** for the replayed designs and the listed bindings only.
 Nothing is claimed for other bindings, other grammars, runtime utility or optimality outside the grammar.
@@ -17,10 +15,7 @@ A person, or a model proposing on their behalf, has a source family and a smalle
 shift exists but knows neither the encoding nor the decoding. They name the encoder fields to search (for the dual
 counter, which target delay and backlog each source value should map to), a decoder skeleton whose open places are
 shared holes with small menus (for example "decrement if positive" or "reset to the parameter"), the bindings, and
-every allowance with its reason. The tool says whether some design in that space passes at the judged bindings,
-how many syntactic designs, joint functions and composed functions there are, which designs are smallest and which
-are best for size and measured verification work, replays the selected designs as whole cards, and stores every
-refuted local choice (a table entry with a decoder) as a checker-decided negative.
+every allowance with its reason. The proposer calculates syntactic counts, functions, smallest designs and Pareto ties. Local choices in the evidence log are observations about specific probes. The verdict kernel checks membership and whole-card outcomes.
 
 ## The request
 
@@ -40,12 +35,12 @@ refuted local choice (a table entry with a decoder) as a checker-decided negativ
 | `replay_allowance` | Selected designs to replay; more is a named block. |
 | `replay_selection` | `smallest-and-pareto` or `all-survivors`. |
 | `probe_packing` | Optional: `whole-decoder` (the default) or `branches`, the packed route below. |
+| `enumeration_allowance` | Optional positive number of whole designs with a reason. The default 16 matches the registered literal census size. |
 
 Each table has one integer entry per declared source value of `from` at the bindings of J. The base encoder's field
 `variables.to` is replaced by a lazy tree of `if x.variables.from == k then leaf_k else …` tests, ending in the
 constant `"no-table-entry"`, which no target admits. An input whose key has no entry (a value first declared at a
-replay-only binding) is therefore an encoder failure, never a silent mapping. For a fixed key, lookup takes the same branches through the selected leaf. Search checks shared verification work at runtime (`shared-work-differs-between-probes`) and compares predicted with measured work on each selected replay.
-
+replay-only binding) causes an encoder failure. Search checks shared verification work at runtime (`shared-work-differs-between-probes`). It compares predicted and measured work at judged bindings. Replay-only bindings have a measured verdict and work.
 The decoder grammar G is the product of the menus, filled into the skeleton and deduplicated by emitted AST. Menu
 entries and the skeleton must be loop-free, may read `x` and `z` (or `z` alone) and the names bound at every
 occurrence of their hole, and may use the family parameters through `["param", NAME]`.
@@ -55,8 +50,7 @@ occurrence of their hole, and may use the family parameters through `["param", N
 For each decoder g and each image value (one axis) or pair (two axes), one **uniform probe** fills every leaf of the
 tree with that value and is judged in witness mode `cases`, at every binding of J, with a case split by the key (one
 axis) or by the label `(a - a0) · |keys_b| + (b - b0)` (two axes). Keys with no input at a binding are zero-input
-cases there. For each cell the judge reports its inputs, its exact failing inputs, the first witness of each
-obligation and its verification work.
+cases there. A completed cell records the input count, exact distinct failing-input count, at most one first witness per applicable obligation and verification work.
 
 A cell passes at a binding when the report is complete, coverage completed, and it has no failing input. Every
 obligation is decided for one input at a time, and an input of key v reads the same leaf on a mixed table as on the
@@ -86,8 +80,7 @@ fills every branch with its i-th local choice (a shorter
 branch repeats its first). Only the selected branch can affect an input's result and cost, so a whole decoder's cell
 passes when each of its branch cells passes on the probe of that branch's own choice, and its work is their sum. A
 branch choice judged on several probes (a fixed branch is judged on every probe) must give identical records, or the
-search blocks. For the dual counter this is 16 probes per image pair instead of 256, and both routes write the same
-`whole-cells.jsonl`. On three 16-design grammars at C in {1, 2}, both routes produced byte-identical whole-cell ledgers. The whole and packed routes used eight and four probe cards respectively. Winner counts were 1, 0 and 1, including the guard that reads C.
+search blocks. On the reduced fixture the unit test compares parsed whole-cell values using 96 versus 24 probes. Separately, the `83b89502` three-grammar census compared the bytes of the whole-cell ledgers at C in {1, 2}. Whole and packed used eight and four probe cards on each 16-design grammar, and found 1, 0 and 1 winners.
 
 ## Folds
 
@@ -109,7 +102,7 @@ search blocks. For the dual counter this is 16 probes per image pair instead of 
 Before any fold, the search checks the judge's packets: the card and value-set digests, the case split, the case
 labels, the applicable obligations (the required ones plus encoder and decoder), that the case inputs add up to the
 visited and source inputs, that shared and case work add up to the verification work, that each case has the same
-inputs on every probe, and that the shared work is the same on every probe. Each failure is a named block.
+inputs on every probe and that the shared work is consistent. A displaced card, case policy, label vector or allowance can refuse before the fold.
 
 - `unresolved-cells`: a withheld, partial or budget-stopped report leaves a cell undecided.
 - `vacuous-at-binding`: no probe at that binding was judged without a vacuous claim. A probe whose every input fails
@@ -139,19 +132,14 @@ If a native report fails a consistency check, `blocked` names the count and
 `result.json` (`zal/shift-joint-search-result/1`), `decoders.jsonl`, `case-split.json`, `cells.jsonl` (every probe's
 native cell records), `negatives.jsonl` (`zal/shift-joint-negative/1`: one counterexample per refuted local choice,
 cell and binding, with the first witness and the native evidence file), and the judge's own `runs/` and `replays/`.
-`Refuted` requires both an empty fold and a `refutation` containing a
-binding in J, a case, a witness and its matching whole-card receipt. The kernel regenerates every uniform probe from the admitted grammar, replays its native case report at every judged binding and checks every cited whole-cell verdict and cost. For each decoder it checks that each possible first-axis map has an empty column (one axis requires an empty key). Missing evidence or a compatible assignment gives Unknown. The headline receipt identifies one concrete counterexample. The parent matches every probe and
-design replay to the exact emitted family and its ordered snapshot bindings
-before using the child packet. Before publication it also checks the emitted
-family files and staged values. A displaced confirmation receipt refuses the
-request. Each negative confirmation uses the replay
-ceiling in `budget.confirmation`, and `judge_calls` reports its count and work
-beside the design replays.
+The kernel accepts a grammar Refuted only by literal enumeration. It expands each menu combination and encoder table using its own compiler. A whole-card counterexample at one listed binding excludes that design. `enumeration.witnesses` retains each counterexample. Above the registered bound the result is Unknown. Local rows never exclude a whole grammar. On the old empty 16-design census at `83b89502`, the retired verifier used 16 calls and 5,312 units for whole-decoder search and eight calls and 2,656 units for packed search. Each current kernel call is counted in `kernel_replay`. Final publication rechecks its receipt and input pins.
 `search --plan` compiles the encoder, decoder skeleton, menu expressions, supplied machine acceptance
 predicates and referenced problem-card predicates. It checks required acceptance predicates and duplicate
 obligations, then reports the counts and allowances without judging.
 
 ## First use (2026-11-18)
+
+The first-use table was published at `d2711338` following implementation `1cb8892d` and the packed request `6e333120`. These are historical measurements.
 
 All runs were on one CPU at nice 19. Every count below is folded from the judge's own cell verdicts; every listed
 design was replayed as a whole card. These timings precede the verdict kernel.

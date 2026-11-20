@@ -31,10 +31,7 @@ resolved in one place, `shift_witness.resolve`).
   The review and value checker identities change with this edit; a review workspace saved under the earlier review
   build is refused on load (`review workspace snapshot mismatch`), because its stored freshness `current` is
   recomputed as `stale`.
-- The evidence-card format is unchanged: `witness_policy` records the mode and K that produced the card. When
-  repair mode's own result cannot be exchanged and first mode's own result of the same run comes back (case 3 of
-  the exchange rule below), that card is first-mode evidence and replays as first; it does not record that repair
-  mode was asked for.
+- A repair, first-k-last or reasons fallback records the requested policy, its implementation digest and the cause of fallback. Replay uses that recorded policy.
 - Every non-first mode's `implementation_sha256` binds the actual source bytes, so this edit changed it, as every
   edit of the judge's sources does. Non-first evidence recorded before the edit no longer replays, and reasons
   recorded under the earlier reasons-mode build are out of scope (`judge_build`).
@@ -250,18 +247,9 @@ framing, is within the allowance (the size and framing contract above).
 1. The result with its report (for a list, every candidate's report).
 2. The same result with the report replaced by a named notice: `report-exceeds-exchange-bound` for one card;
    `list-exceeds-exchange-bound` for every report of a list whose reports fit one by one but not together.
-3. First mode's own result of the same run, byte for byte.
+3. The same run’s first-mode witnesses and verification figures, with the requested policy, implementation digest and fallback cause. The fallback records the rejected packet’s framed byte count and transport refusal. The compact fallback drops diagnostic rows.
 
-So whenever first mode's result can be exchanged, the caller of this mode receives a result with first mode's
-status, witnesses and verification figures. In cases 1 and 2 the reporting work spent is recorded
-(`coverage.witness_work`). In case 3 the result carries no feedback field, so the reporting work spent is not
-recorded, and what comes back is first-mode evidence: it replays as first mode. Case 3 arises only on a result
-already at the exchange bound whose added fields outweigh the diagnostic rows this mode drops.
-
-The guarantee is one-way. A first-mode refusal does not imply a refusal in this mode: the result with its report,
-or with its notice, omits first mode's diagnostic rows, so with many inputs it can be the smaller one and is then
-exchanged while first mode's own result cannot be. Only when none of the three can be exchanged is the invocation
-refused.
+A first-mode refusal does not imply a refusal in this mode. A compact report may fit where the diagnostic rows exceed the exchange limit. Conversely, the fallback policy and cause take space. If the marked packet exceeds the reader limit, the writer refuses. Replay checks the requested policy and reproduces the fallback.
 
 A report is also replaced by a notice, in an otherwise complete result, when it cannot be produced:
 

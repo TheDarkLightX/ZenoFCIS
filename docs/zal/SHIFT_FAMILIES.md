@@ -75,10 +75,9 @@ The machine endpoint uses the existing finite-FSM parser so that a template and 
 the same domain. Profile 2 accepts at most 64 values per variable, 4,096 configurations and 16,384 input
 tuples. These bound per-variable enumeration, state enumeration and the decision-row scan respectively.
 The registered withdrawal uses 15,840 rows at C=21 and needs 16,560 at C=22. This brackets the existing
-row ceiling on a shipped family. A round-five endpoint with two 64-value variables and four contexts
-exercised all three profile ceilings in 36,870 verification units (1.87 s, 56,204 KiB process peak).
-Increasing the range, state product or tuple product past its ceiling refused before verification. Each caller may also supply a smaller machine row allowance.
-[Parser](../../integrations/zal/behavior2.py) · [Withdrawal registration](../../integrations/zal/examples/shift-families/admissible/registration.json)
+row ceiling on a shipped family. At `83b89502`, two 64-value variables, two Boolean context names and one event produced four context assignments and 16,384 tuples. The run used 36,870 verification units (1.87 s, 56,204 KiB process peak). Each over-bound control refused before verification. These parser ceilings preserve interoperability. There is no numerical calibration selecting 64, 4,096 or 16,384 as hardware limits. Callers can choose a smaller row allowance.
+
+The machine syntax also inherits the existing replay profiles. Legacy inputs allow 65,536 source bytes, eight states and eight events. Profile 2 admits 96 statements, integer literals with magnitude up to 32,767, four facts, four state variables and two integer input fields. Profile 3 admits three integer input fields. Names and rules are limited to 32, invariants, requirements and unresolved obligations to eight each, fairness and games to four each, combined temporal and game properties to eight and traces to 64 steps. Formula input permits 4,096 characters, 1,024 tokens and depth 64. Internal expressions also have a depth guard of 24 and, where applicable, 128-node, 16-depth and 4,096-character guards. Game syntax supports two players and two through four objectives. These are compatibility limits. The parser documentation gives no comparative measurements selecting the cutoffs.
 
 Instantiation calls `Template.instantiate` on every template endpoint. Its
 ordinary parser enforces all the existing literal, range, configuration and
@@ -112,10 +111,7 @@ Each value file is a `zal/shift-family-values/1` object with `id`, a nonempty
 ```
 
 Duplicate bindings, overlapping development and held-out sets, and malformed
-bindings refuse. Both endpoint instances are admitted for every binding before
-any judge call. Freeze both files before checking: the result records their raw
-SHA-256, paths, reasons and bindings, and refuses a changed input file during the
-run. Held-out means a caller-declared set; the tool cannot authenticate whether a
+bindings refuse. The checker prepares pinned instance files for every binding before native checking. A native endpoint refusal leaves an Unknown row with its reason. Each value source is compared again before publication. Freeze both value files before the run. Held-out means a caller-declared set; the tool cannot authenticate whether a
 person or model previously inspected it. A pilot must freeze larger held-out
 values before choosing or tuning proposals.
 
@@ -138,7 +134,7 @@ the final newline; oversized family results refuse without truncation.
 
 For each value, the tool runs the shift judge and keeps the native
 `result.json` and `evidence.json` for each completed call in an indexed phase directory.
-The family packet separates `development` and `held_out` and records verdicts,
+For the four-binding counter identity at `83b89502`, the independent pass used four calls and 188 verification units. The family packet separates `development` and `held_out` and records verdicts,
 obligations, checked parts, coverage/work, unresolved obligations and witnesses.
 Each completed phase row includes the SHA-256 of its framed concrete card and receipt. The judge's witnesses retain their original form. Family `refutations` pair each
 one with `bindings`; `refuted_values` lists every Refuted binding even if the
@@ -161,8 +157,7 @@ substituted per instance, and each instance record then carries the judge's
 `case_report`. To search a declared grammar of per-case decoder pieces, use
 `shift_family.py search` ([per-case shift search](SHIFT_SEARCH.md)). See
 [the witness contract](../../integrations/zal/SHIFT_WITNESSES.md), including
-incomplete enumeration and exchange fallback. Exit codes are 0 Found, 1 Refuted,
-and 2 Unknown or input/output refusal.
+incomplete enumeration and exchange fallback. A fallback records the requested policy, implementation and cause. Exit codes are 0 Found, 1 Refuted and 2 Unknown or input/output refusal.
 
 ## The proposer slot
 
@@ -193,13 +188,7 @@ every declared binding. The packet names the first such member as
 `selected_candidate` and displays its listed binding scope. List Refuted
 requires an independent replay of a whole concrete card for every member,
 confirming a counterexample at a listed binding. Each excluded member's
-`refutation` names the binding, obligation, witness and receipt. Each witness includes SHA-256 pins for the concrete card and receipt. The headline repeats the first confirmed refutation. A missing confirmation or
-insufficient work allowance can leave the list Unknown. A displaced
-concrete card, result or receipt, including a receipt replaced after its own confirmation, refuses the invocation before it writes
-a list verdict.
-The caller’s `--budget-work` caps each confirmation as it caps each member
-instance. Read the confirmation counts and measured work in `judge_calls` and
-the allowance in `budget.confirmation`.
+`refutation` holds the binding, obligation, witness and receipt. The refutation object pins the concrete card and receipt by SHA-256. Kernel replay checks each reported member and the parent compares the pins again before writing the list packet. Read `judge_calls` for proposer work and `kernel_replay` for the independent whole-card work. At `83b89502` an empty 16-member list used 32 original instances, 16 confirmations and 16 kernel replays. A positive list then used 32 initial instances and two kernel replays.
 
 The shipped counter controls use development C in {1, 2}, held-out C in {5, 6}.
 The identity is a degenerate plumbing control. The two proposed decoder controls
