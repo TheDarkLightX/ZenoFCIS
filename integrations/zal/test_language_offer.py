@@ -176,3 +176,104 @@ class Offer(unittest.TestCase):
         self.f.open(self.f.issue())
         self.refused("automatic completion", fixtures.CLI, "search", "--session", self.f.session,
                      "--revision", 0, "--proposer", "symbolic", "--experimental")
+
+    def test_05_saved_feedback_is_checked_on_packet_and_retry(self):
+        task = self.f.triple_task()
+        issue = self.f.issue([task])
+        self.f.open(issue)
+        model = fixtures.language([fixtures.TRIPLE])
+        first = self.f.candidate(model)
+        state_path = self.f.session/"state.json"
+        state = json.loads(state_path.read_bytes())
+        event, = state["events"]
+        result_path = self.f.session/"runs/first/results.json"
+        rows = json.loads(result_path.read_bytes())
+        rows[0].update(status="unknown", feedback=[{"ordinal":0, "input":[0,0], "required":888}])
+        result_path.write_bytes(fixtures.raw(rows))
+        event["results_key"] = fixtures.pin(result_path)["sha256"]
+        event["result"].update(status="unknown")
+        state["head"] = issuer.key(event)
+        state_path.write_bytes(fixtures.raw(state))
+        for cmd in (("packet","--revision",1),
+                    ("candidate","--revision",0,"--id","first","--file",self.f.root/"candidate.json"),
+                    ("render","--language",first["language_key"],"--rung","plain")):
+            reply = self.f.shell(*cmd, "--session", self.f.session, code=3)
+            self.assertIn("feedback", reply["reason"])
+            self.assertNotIn("888", json.dumps(reply))
+
+    def test_06_joint_award_on_public_retry(self):
+        model, ctx = self.joint()
+        self.f.open(ctx["path"])
+        self.f.candidate(model)
+        state_path = self.f.session/"state.json"
+        state = json.loads(state_path.read_bytes())
+        path = self.f.session/"runs/first/results.json"
+        rows = json.loads(path.read_bytes())
+        rows[0]["credit"] = {"status":"credited","policy":"unissued","reason":"none","work":0,
+                             "collision_pairs":[],"intervention_rows":[]}
+        path.write_bytes(fixtures.raw(rows))
+        state["events"][0]["results_key"] = fixtures.pin(path)["sha256"]
+        state["head"] = issuer.key(state["events"][0])
+        state_path.write_bytes(fixtures.raw(state))
+        reply = self.f.candidate(model, code=2)
+        self.assertEqual(reply["reason"], "scalar credit is not offered in 2.8")
+
+    def test_independent_grammar_order_and_expansion(self):
+        from itertools import product
+        import importlib.util
+        self.assertIsNotNone(importlib.util.find_spec("language_verdict.grammar"))
+        from language_verdict.grammar import IssuedGrammar, expanded
+        word = fixtures.definition("dif", ["sub",fixtures.A,fixtures.B], ("Int","Int"))
+        model = fixtures.language([word], size=3, operators=["sub"], literals=[["Int","1"]])
+        leaves = [fixtures.X,fixtures.Y,["Int","1"]]
+        terms = leaves + [[*head,a,b] for head in (["sub"],["call","dif"]) for a,b in product(leaves,repeat=2)]
+        g = IssuedGrammar(model, ["Int","Int"])
+        self.assertEqual(g.shells, [3,0,18])
+        for n, term in enumerate(terms,1):
+            self.assertEqual(g.term(n),term)
+            self.assertTrue(g.contains(term))
+        out = expanded(["call","dif",["call","dif",fixtures.X,fixtures.Y],fixtures.Y],
+                       model, {"expanded_nodes":5,"expanded_depth":3})
+        self.assertEqual(out, ["sub",["sub",fixtures.X,fixtures.Y],fixtures.Y])
+
+    def test_reading_refuses_mistyped_carriers(self):
+        for kind, wrong in (("Bool",1),("Int",True),("Int",pl.INTEGER_MAX+1)):
+            word = fixtures.definition("identity",fixtures.A,(kind,),kind)
+            with self.subTest(kind=kind, wrong=wrong), self.assertRaisesRegex(pl.Refusal, "typed singleton"):
+                language_verdict.check_reading(word,[(wrong,)])
+
+    def test_python_claim_doors(self):
+        import language_credit, language_confirmation
+        for claim, op, args in (
+                ("scalar credit",language_credit.audit,({},None,[],[],[],0)),
+                ("transfer scoring",language_credit.score_comparison,([],{}, {},[])),
+                ("transfer scoring",language_confirmation.replay,(self.f.root/"missing",self.f.root)),
+                ("transfer scoring",language_trial.freeze,(self.f.root/"freeze",)),
+                ("automatic completion",issuer.symbolic,({}, {},self.f.root)),
+                ("automatic completion",language_trial.develop,(self.f.root,self.f.session,self.f.root))):
+            kw = {"issued_literals":[]} if op is language_credit.audit else {}
+            with self.subTest(op=op.__name__), self.assertRaisesRegex(pl.Refusal, claim+" is not offered in 2.8"):
+                op(*args, **kw)
+
+    def test_every_command_refuses_named_claims(self):
+        from contextlib import redirect_stdout
+        import io
+        from language_offer import GATED
+        # CLI argument parsing, dispatch and exit mapping are exercised together.
+        example = {"issue":"missing","private":"missing","receipt":"missing","session":"missing",
+                   "out":"missing","file":"missing","revision":"0","id":"one","language":"0"*64,
+                   "plan-sha256":"0"*64,"rung":"plain","proposer":"symbolic","frozen":"missing",
+                   "native":"missing","registration-sha256":"0"*64}
+        calls = {"plan":"issue","open":"issue session plan-sha256","packet":"session revision",
+                 "candidate":"session revision id file","search":"session revision proposer","status":"session",
+                 "render":"session language rung","seal":"session revision","confirm":"session private out",
+                 "replay":"receipt private","freeze":"out","develop":"issue session out",
+                 "run":"out native frozen registration-sha256"}
+        for cmd, flags in calls.items():
+            door = language_trial if cmd in ("freeze","develop","run") else issuer
+            args = [v for k in flags.split() for v in ("--"+k,example[k])]
+            for claim in GATED:
+                stream = io.StringIO()
+                with self.subTest(cmd=cmd,claim=claim), patch.object(sys,"argv",[door.__file__,cmd,*args,"--claim",claim]), redirect_stdout(stream):
+                    self.assertEqual(door.main(),2)
+                    self.assertEqual(json.loads(stream.getvalue())["reason"],claim+" is not offered in 2.8")
