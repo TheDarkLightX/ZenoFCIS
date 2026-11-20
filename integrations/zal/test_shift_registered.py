@@ -237,3 +237,70 @@ class RegisteredTests(TestCase):
         expected={binding:row['bindings'][binding]['work']+1}
         self.assertEqual(fixed.prediction_disagreements(row,expected),[binding])
         self.assertEqual(row['status'],'Found')
+
+    def test_registered_sources_are_opened_once_for_the_entire_kernel_call(self):
+        from collections import Counter
+        path=self.request([('good',['var','z'])])
+        request=read_json(path)
+        base_path=path.parent/request['base']['path']
+        source_path=Path(read_json(base_path)['source']['path'])
+        tracked={Path(v).resolve() for v in [path,base_path,source_path,*[path.parent/v for v in request['values'].values()]]}
+        opens=Counter()
+        original=Path.open
+        def count_open(file,*args,**kwargs):
+            if file.resolve() in tracked:
+                opens[file.resolve()]+=1
+            return original(file,*args,**kwargs)
+        out=self.root/'out'; out.mkdir()
+        with patch.object(Path,'open',count_open):
+            v=kernel.prepare_search(path)
+            v.candidate(out,['t000'])
+            self.assertEqual(v.publish(out)['status'],'Found')
+        self.assertEqual(opens,{p:1 for p in tracked})
+
+    def test_kernel_refuses_undeclared_hole_or_unknown_rule(self):
+        for kind in ('case','rule','size','interface'):
+            path=self.request([('good',['var','z'])]); r=read_json(path)
+            if kind=='case': r['decoder']['cases'].append('missing')
+            if kind=='rule': r['grammar']['rules']=['mystery']
+            if kind=='size': r['grammar']['size_bound']['nodes']=True
+            if kind=='interface': r['decoder']['interface']='native callback'
+            self.f.write(path.name,r)
+            with self.subTest(kind=kind), self.assertRaises(ValueError):
+                kernel.prepare_search(path)
+
+    def test_value_manifest_pin_survives_until_publication(self):
+        card=self.f.write('member.json',value_card())
+        manifest=self.f.write('value-list.json',dict(schema='zal/value-candidates/1',candidates=[
+            dict(id='value',path=card.name,sha256=sha(card.read_bytes()),budget_work=1000)]))
+        from shift_value_cost import evaluate
+        def after(*args,**kwargs):
+            result=evaluate(*args,**kwargs)
+            self.f.write(manifest.name,{'changed':True})
+            return result
+        with patch('shift_value_cost.evaluate',after), self.assertRaisesRegex(ValueError,'changed'):
+            value.candidates(manifest,budget_work=1000)
+
+    def test_ordinary_mixed_replays_keep_both_selected_outcomes(self):
+        # The C2-only shift admits two different decoder functions at J.
+        # One faults at the replay-only value while the other remains total.
+        def leaf(n):
+            return ['if',['eq',['param','C'],['const',4]],['const',n],['const',n]]
+        path=self.request([('a',leaf(1)),('b',leaf(2))],replay=[4])
+        base=read_json(self.root/'base.json')
+        base['strength']='sound-for-no'
+        base_raw=self.f.write('base.json',base)
+        r=read_json(path)
+        r['base']['sha256']=sha(base_raw.read_bytes())
+        # Returning the source counter answer on J keeps C2 and nonvacuity true.
+        r['decoder']['skeleton']=['record',{'class':['const','Accept'],'state':['const','ready'],
+              'reason':['const',None],'variables':['record',{'count':['hole','all']}]}]
+        path=self.f.write(path.name,r)
+        out=self.root/'mixed'
+        packet=fixed.search_path(path,out=out)
+        # Compare each proposal with a native family check. Serving the same
+        # output at J does not imply the same answer on the replay-only binding.
+        for i,row in enumerate(packet['replays']):
+            records=[read_json(Path(v['evidence']))['result']['answer'] for v in row['receipts']]
+            self.assertEqual(row['status'],kernel.design(records))
+        self.assertTrue(packet['replays'])
