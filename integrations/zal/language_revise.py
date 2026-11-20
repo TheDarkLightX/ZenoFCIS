@@ -256,6 +256,8 @@ def state_path(session):
 
 def decode_state(data):
     state = decode(data, max_depth=SESSION_DEPTH)
+    require(state["phase"] in ("development", "incomplete", "sealed"),
+            "unissued session phase", "different-problem")
     events = state["events"]
     head = key([state["plan"], state["base"]])
     for revision, event in enumerate(events):
@@ -710,7 +712,7 @@ def session_command(cmd, args, state):
         elif isinstance(last, dict) and "reason" in last:
             reply["reason"] = last["reason"]
         return reply
-    if cmd == "status" and state["phase"] in ("sealed", "completed"):
+    if cmd == "status" and state["phase"] == "sealed":
         return {"status": state["phase"], "revision": state["revision"], "exit": 0}
     context = state_context(args.session, state)
     if cmd == "candidate":

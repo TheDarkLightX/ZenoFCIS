@@ -147,6 +147,13 @@ DEFECTS = (
         PUB + "completed_run_cannot_inherit_producer_status",
     ),
     Fault(
+        "publish-unissued-session-phase",
+        "language_revise.py",
+        'require(state["phase"] in ("development", "incomplete", "sealed"),',
+        "require(True,",
+        PUB + "rehashed_session_phase_cannot_publish_qualification",
+    ),
+    Fault(
         "trust-child-exit",
         "language_revise.py",
         "agree(report.returncode == expected,",
