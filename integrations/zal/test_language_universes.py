@@ -135,6 +135,7 @@ class Universes(unittest.TestCase):
                 )
                 trees = list(scalar_trees(model, [d["kind"] for d in domains]))
                 self.assertEqual(len(trees), count)
+                wins = []
                 for rank, (surface, core) in enumerate(trees, 1):
                     code, doc = self.verdict("scalar", issue, model, {"task": "task", "rank": rank})
                     e = doc["evidence"]
@@ -179,6 +180,12 @@ class Universes(unittest.TestCase):
                     )
                     self.assertEqual(e.get("lowest_failing_row"), mismatch)
                     self.assertEqual(e["confirmed"], labels)
+                    if code == 0:
+                        wins.append(rank)
+                print(
+                    f"scalar fixture {n + 1}: {len(trees)} ranks, {len(wins)} qualified, first {wins[:1]}",
+                    flush=True,
+                )
                 code, doc = self.verdict(
                     "scalar", issue, model, {"task": "task", "rank": len(trees) + 1}
                 )
@@ -260,6 +267,7 @@ class Universes(unittest.TestCase):
         )
         holes = sorted(expressions)
         actual_judge = joint.shift_family.check_path
+        checked_designs = 0
         wins = []
         for selected in itertools.product(*(enumerate(expressions[h], 1) for h in holes)):
             choices = {h: pub.choice(i, e) for h, (i, e) in zip(holes, selected)}
@@ -319,8 +327,12 @@ class Universes(unittest.TestCase):
                     (status, evidence["designs"][0]["agrees"]),
                     ("card-qualified" if agrees else "no-verdict", agrees),
                 )
+                checked_designs += 1
                 if agrees:
                     wins.append(tuple(i for i, _ in selected))
+        print(
+            f"{self._testMethodName}: {checked_designs} designs, {len(wins)} qualified", flush=True
+        )
         return wins
 
     def test_binary_card_universe(self):
