@@ -378,8 +378,9 @@ DEFECTS = (
     # Round 4. Each plant is applied to the production path and must fail a test assertion.
     {'id': 'list-rereads-values-between-members', 'file': 'shift_family.py',
      'obligation': 'The candidate list passes the same immutable value snapshot to each member.',
-     'before': '        result = _check_path(path, development=development, held_out=held_out, _values=snapshots, **options)',
-     'after': '        result = _check_path(path, development=development, held_out=held_out, **options)',
+     'before': 'held_out=held_out, snapshots=snapshots, budget_work=budget_work, out=out / str(index),',
+     'after': 'held_out=held_out, snapshots=tuple(value_set(file, source) for file in (development, held_out)), '
+              'budget_work=budget_work, out=out / str(index),',
      'test': 'test_shift_adoption.AdoptionTests.test_family_list_uses_one_binding_set_even_during_member_delivery'},
     {'id': 'parent-misses-edited-value-source', 'file': 'shift_family.py',
      'obligation': 'A changed source value file prevents parent publication.',
