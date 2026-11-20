@@ -1,0 +1,237 @@
+"""Outcome controls for a candidate-only verifier. No source identity goldens."""
+from copy import deepcopy
+from pathlib import Path
+from unittest import TestCase
+from unittest.mock import patch
+
+import shift_check as native
+import shift_family as family
+import shift_joint as joint
+import shift_literal as literal
+import shift_search as fixed
+import shift_value as value
+import shift_verdict as kernel
+from finite_evidence import read_json, sha
+import test_shift_adoption as fixtures
+from test_shift_adoption import SHIFTS, HERE
+from test_shift_value import value_card
+
+
+class RegisteredTests(TestCase):
+    def setUp(self):
+        self.f = fixtures.AdoptionTests()
+        self.f.setUp()
+        self.addCleanup(self.f.doCleanups)
+        self.root = self.f.root
+
+    def request(self, terms, *, replay=(), development=1, held=2, rows=10, work=None, label='registered'):
+        original = self.f.counter()
+        r = read_json(original)
+        r['id'] = label
+        r['decoder'].update(cases=['all'], skeleton=['hole', 'all'])
+        r['grammar'].update(leaves=[dict(text=k, expression=v) for k, v in terms],
+                            size_bound=dict(nodes=max(literal.size(v) for _, v in terms), reason='Largest test leaf'))
+        for key, number in [('card_allowance',len(terms)), ('replay_allowance',len(terms)), ('machine_row_allowance',rows)]:
+            r[key]['value'] = number
+        for role, values in [('development',[development]),('held_out',[held]),('replay_held_out',[held,*replay])]:
+            base = read_json(self.root/'held_out.json')
+            r['values'][role] = role+'.json'
+            self.f.write(role+'.json',dict(base,id=role.replace('_','-'),values=[{'C':v} for v in values]))
+        units = len(terms)*(2+len(replay))*r['replay_budget_work']['value']
+        r['enumeration_work'] = dict(value=units if work is None else work, reason='Full product of test replay allowances.')
+        return self.f.write(original.name,r)
+
+    def test_01_registered_membership_in_both_directions(self):
+        for i, terms in enumerate(([('bad',['const',0]),('good',['var','z'])],[('bad',['const',0])])):
+            path = self.request(terms)
+            with patch.object(fixed,'admit',side_effect=AssertionError('called proposer')):
+                verifier = kernel.prepare_search(path)
+            out = self.root/str(i)
+            out.mkdir()
+            result = verifier.exhaust(out)
+            self.assertEqual(result['status'], ('Found','Refuted')[i])
+            self.assertEqual(result['designs'],len(terms))
+            if i:
+                with self.assertRaisesRegex(ValueError,'outside|member'):
+                    verifier.candidate(out,['t001'])
+
+    def test_02_common_problem_and_target_are_from_native_members(self):
+        first = read_json(SHIFTS/'T1.json')
+        other = dict(first,source=first['target'])
+        other['source'] = dict(other['source'],path=str(SHIFTS/other['source']['path']))
+        other['target'] = other['source']
+        path = self.f.write('other.json',other)
+        manifest = self.f.write('list.json',dict(schema='zal/shift-candidates/1',candidates=[
+            dict(id='one',path=str(SHIFTS/'T1.json'),budget_work=100),
+            dict(id='two',path=str(path),budget_work=100)]))
+        with self.assertRaisesRegex(ValueError,'same source'):
+            native.candidates(manifest,budget_work=200,witness_mode='first')
+        m = read_json(manifest); m['candidates'].pop(); self.f.write(manifest.name,m)
+        packet = native.candidates(manifest,budget_work=200,witness_mode='first')
+        self.assertEqual(packet['evidence_card']['shift_obligations']['target_relation'][0]['version_sha256'],
+                         first['target']['sha256'])
+
+    def test_03_real_fallback_witness_comes_from_same_run(self):
+        from test_shift_repair import NearBound, BUDGET
+        control = NearBound(self.root, listed=True)
+        path = control.materialize(control.padding_for(0))
+        first = control.run(path,budget_work=BUDGET,witness_mode='first')
+        result = control.run(path,budget_work=BUDGET,witness_mode='first-k-last',witnesses=8)
+        self.assertIn('witness_fallback',result['evidence_card']['evidence'])
+        for p in ('witnesses','exclusions'):
+            self.assertEqual(result['evidence_card']['evidence'][p],first['evidence_card']['evidence'][p])
+
+    def test_04_probe_result_matches_native_phase(self):
+        path = self.request([('bad',['const',0]),('good',['var','z'])])
+        out = self.root/'search'
+        self.assertEqual(fixed.search_path(path,out=out)['status'],'Found')
+        for card in sorted((out/'runs').glob('*/result.json')):
+            child=read_json(card)
+            statuses=[]
+            for row in child['development']+child['held_out']:
+                receipt=read_json(card.parent/row['artifacts']/'evidence.json')
+                statuses.append(receipt['result']['answer'])
+                self.assertEqual(row['verdict'],statuses[-1])
+            self.assertEqual(child['status'],kernel.design(statuses))
+            self.assertEqual(child['kernel_replay']['instances'],len(statuses))
+
+    def test_05_scope_value_identity_and_group(self):
+        path = self.request([('good',['var','z'])])
+        with patch.object(family,'checked_scope',return_value='finite checked at C in {99}'):
+            result = fixed.search_path(path,out=self.root/'out')
+        self.assertEqual(result['scope'],'finite checked at C in {1, 2}')
+        for role,v in result['value_sets'].items():
+            raw=(path.parent / read_json(path)['values'][role]).read_bytes()
+            self.assertEqual((v['sha256'],v['id'],v['reason']),(sha(raw),read_json(Path(v['path']))['id'],read_json(Path(v['path']))['reason']))
+        self.assertNotIn('represents',result['replays'][0])
+
+    def test_06_native_result_and_refusal_files_pinned(self):
+        path=self.request([('bad',['const',0])],rows=2)
+        out=self.root/'out'; out.mkdir()
+        verifier=kernel.prepare_search(path)
+        row=verifier.candidate(out,['t000'])
+        self.assertEqual(row['status'],'Refuted')
+        paths=[out/'replays/0/development/0/result.json',out/'replays/0/held-out/0/refusal.json']
+        for file in paths:
+            saved=file.read_bytes()
+            file.write_bytes(b'{}\n')
+            with self.assertRaisesRegex(ValueError,'changed'):
+                verifier.publish(out)
+            file.write_bytes(saved)
+
+    def test_07_candidate_needs_only_registered_inputs(self):
+        path=self.request([('good',['var','z'])])
+        out=self.root/'out'; out.mkdir()
+        verifier=kernel.prepare_search(path)
+        row=verifier.candidate(out,['t000'])
+        row['status']='Unknown'
+        result=verifier.publish(out)
+        self.assertEqual((result['status'],result['replays'][0]['status']),('Found','Found'))
+        self.assertEqual(result['authority'],'none')
+        self.assertNotIn('predicted',next(iter(result['replays'][0]['bindings'].values())))
+
+    def test_08_try_alias_when_only_replay_separates(self):
+        # Equal size and meaning at J. At C=4 only the second expression returns z.
+        def term(bad):
+            return ['if',['eq',['param','C'],['const',4]],['const',0] if bad else ['var','z'],['var','z']]
+        path=self.request([('a',term(True)),('b',term(False))],replay=[4])
+        out=self.root/'out'
+        packet=fixed.search_path(path,out=out)
+        self.assertEqual(packet['status'],'Found')
+        self.assertEqual([r['status'] for r in packet['replays']],['Refuted','Found'])
+
+    def test_09_binding_order_does_not_drop_counterexample(self):
+        for i,(dev,held) in enumerate(((3,1),(1,3))):
+            path=self.request([('bad',['const',0])],development=dev,held=held,rows=2)
+            verifier=kernel.prepare_search(path)
+            out=self.root/str(i); out.mkdir()
+            result=verifier.exhaust(out)
+            self.assertEqual(result['status'],'Refuted')
+            self.assertEqual(result['witnesses'][0]['bindings'],{'C':1})
+            self.assertEqual(verifier.ledger.instances,2-i)
+            self.assertEqual(verifier.ledger.unmeasured,1-i)
+
+    def test_10_multibyte_id_works_after_plan(self):
+        path=self.request([('good',['var','z'])],label='計'*90)
+        self.assertEqual(fixed.plan_path(path)['status'],'planned')
+        self.assertEqual(fixed.search_path(path,out=self.root/'out')['status'],'Found')
+
+    def test_n1_value_uses_registered_card(self):
+        path=self.f.write('bad.json',value_card('T1'))
+        with patch.object(value,'read_json',return_value=value_card('identity'),create=True):
+            self.assertEqual(value.check_path(path,budget_work=1000)['status'],'Refuted')
+        m=self.f.write('list.json',dict(schema='zal/value-candidates/1',candidates=[
+            dict(id='bad',path=path.name,sha256='0'*64,budget_work=1000)]))
+        with self.assertRaisesRegex(ValueError,'digest'):
+            value.candidates(m,budget_work=1000)
+
+    def test_n4_no_fallback_for_frame_that_fits(self):
+        path=SHIFTS/'T1.json'; doc=read_json(path)
+        opts=dict(budget_work=100,witness_mode='first-k-last',witnesses=1)
+        packet=native.check(doc,base=path.parent,**opts)
+        fall=dict(mode='first',reason='report-exceeds-exchange-bound',exchange_refusal='some error',
+                  framed_bytes=1,exchange_byte_bound=native.MAX_BYTES)
+        for marker in [fall,dict(fall,framed_bytes=native.MAX_BYTES+1,extra=True)]:
+            packet['evidence_card']['evidence']['witness_fallback']=marker
+            with self.assertRaisesRegex(ValueError,'fallback'):
+                kernel.bind(packet,packet['candidate_sha256'],**opts)
+
+    def test_n8_compare_total_work_to_registration(self):
+        for delta in (-1,0,1):
+            r=self.request([('bad',['const',0])],work=2*391+delta)
+            out=self.root/str(delta); out.mkdir()
+            v=kernel.prepare_search(r)
+            answer=v.exhaust(out)
+            self.assertEqual(answer['required_work'],782)
+            self.assertEqual(answer['status'],'Unknown' if delta<0 else 'Refuted')
+            self.assertEqual(v.ledger.instances,int(delta>=0))
+
+    def test_f1_bool_is_not_an_encoder_value(self):
+        grammar=literal.Grammar(joint.admit(HERE/'examples/shift-joint/grid/request.json'))
+        decoder,tables=next(grammar.selections())
+        tables=[list(row) for row in tables]; tables[0][0]=False
+        with self.assertRaisesRegex(ValueError,'outside grammar'):
+            grammar.compile((decoder,tables),'test')
+
+    def test_f2_equal_printed_terms_have_canonical_order(self):
+        guard=['const',True]
+        before=['if',guard,['const',0],['const',1]]
+        after=['if',guard,['const',1],['const',0]]
+        g=dict(leaves=[dict(text='a',expression=['const',0]),dict(text='b',expression=['const',1]),
+                       dict(text='(if g a b)',expression=after)],guards=[dict(text='g',expression=guard)],
+               size_bound=dict(nodes=4),rules=[])
+        pair=[expr for text,expr in literal.pieces(g,7).values() if text=='(if g a b)']
+        self.assertEqual(pair,[before,after])
+
+    def test_n2_concrete_budget_belongs_to_list(self):
+        manifest=self.f.write('list.json',dict(schema='zal/shift-candidates/1',candidates=[
+            dict(id='entry',path=str(SHIFTS/'identity.json'),budget_work=1)]))
+        result=native.candidates(manifest,budget_work=1,witness_mode='first')
+        self.assertEqual(result['status'],'Unknown')
+        self.assertEqual(result['evidence_card']['evidence']['coverage']['work'],1)
+        # The public list API has no preparation, charge, report or twin handles.
+        for key in ('_work','_report','_verified','_twin'):
+            with self.assertRaises(TypeError):
+                native.candidates(manifest,budget_work=1,**{key:object()})
+
+    def test_n3_refutation_at_replay_only_binding(self):
+        path=self.request([('one',['if',['eq',['param','C'],['const',4]],['const',0],['var','z']])],replay=[4])
+        out=self.root/'out'; out.mkdir()
+        v=kernel.prepare_search(path)
+        r=v.exhaust(out); packet=v.publish(out)
+        self.assertEqual(r['status'],'Refuted')
+        self.assertEqual(packet['refutation']['bindings'],{'C':4})
+        self.assertIn('1, 2, 4',packet['scope'])
+        proof=packet['refutation']
+        self.assertEqual(proof['concrete_sha256'],sha(Path(proof['evidence']).with_name('card.json').read_bytes()))
+
+    def test_f3_work_prediction_is_a_separate_diagnostic(self):
+        path=self.request([('good',['var','z'])])
+        out=self.root/'out'
+        original=fixed.factor_verdict
+        packet=fixed.search_path(path,out=out)
+        row=packet['replays'][0]
+        binding=next(iter(row['bindings']))
+        expected={binding:row['bindings'][binding]['work']+1}
+        self.assertEqual(fixed.prediction_disagreements(row,expected),[binding])
+        self.assertEqual(row['status'],'Found')
