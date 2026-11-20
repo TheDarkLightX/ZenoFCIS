@@ -277,3 +277,35 @@ class Offer(unittest.TestCase):
                 with self.subTest(cmd=cmd,claim=claim), patch.object(sys,"argv",[door.__file__,cmd,*args,"--claim",claim]), redirect_stdout(stream):
                     self.assertEqual(door.main(),2)
                     self.assertEqual(json.loads(stream.getvalue())["reason"],claim+" is not offered in 2.8")
+
+    def test_card_judge_must_cover_exact_binding_lists(self):
+        import shift_family
+        model, ctx = self.joint()
+        task, = ctx["tasks"]
+        path = self.f.root/"bindings"
+        row, = issuer.results(ctx, model, [task], path)
+        judge = shift_family.check_path
+        def duplicate(*args, **kwargs):
+            answer = judge(*args, **kwargs)
+            answer["held_out"].append(deepcopy(answer["held_out"][-1]))
+            return answer
+        with patch.object(shift_family, "check_path", duplicate):
+            with self.assertRaisesRegex(pl.Refusal, "issued bindings"):
+                language_verdict.check_task(*task["_issued"], fixtures.raw(model), ctx, path/task["id"], row)
+
+    def test_07_committed_header_and_reason(self):
+        def short(request):
+            request["card_allowance"]["value"] = 1
+        task, profile = self.f.joint_case(STAY, "positive.json", ["p"], short)
+        issue = self.f.issue([task], fixtures.language(size=1), profile, adapter="joint")
+        plan = self.f.shell("plan", "--issue", issue)
+        first = self.f.shell("open", "--issue", issue, "--session", self.f.session,
+                             "--plan-sha256", plan["plan_sha256"], code=2)
+        state_path = self.f.session/"state.json"
+        state = json.loads(state_path.read_bytes())
+        self.assertEqual(state["base"].get("committed_phase"), "incomplete")
+        state["phase"] = "development"
+        state_path.write_bytes(fixtures.raw(state))
+        reply = self.f.shell("status", "--session", self.f.session, code=2)
+        self.assertEqual(reply["reason"], "committed phase differs")
+        self.assertNotEqual(reply["reason"], first["reason"])
