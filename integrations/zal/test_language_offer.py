@@ -402,3 +402,12 @@ class Offer(unittest.TestCase):
         req,choices,origin,template,keys=menu_check(task["_issued"][0],json.loads(task["_issued"][1]),model,directory,ctx["limits"])
         with self.assertRaisesRegex(pl.Refusal, "replay role omits an issued held-out binding"):
             check_cards(req,choices,[],directory,directory,origin,template,keys)
+
+    def test_reading_definition_has_only_typed_issued_fields(self):
+        word = fixtures.definition("next", ["add", fixtures.A, ["Int","1"]])
+        with self.assertRaisesRegex(pl.Refusal, "unexpected fields"):
+            language_verdict.check_reading(dict(word, authority="invented"),[(0,)])
+        with self.assertRaisesRegex(pl.Refusal, "reading body sort"):
+            language_verdict.check_reading(dict(word,result="Bool"),[(0,)])
+        with self.assertRaisesRegex(pl.Refusal, "general integer readings is not offered in 2.8"):
+            language_verdict.check_reading(word,None)
