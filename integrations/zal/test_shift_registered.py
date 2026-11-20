@@ -146,6 +146,17 @@ class RegisteredTests(TestCase):
                 (sha(raw), read_json(Path(v['path']))['id'], read_json(Path(v['path']))['reason']),
             )
         self.assertNotIn('represents', result['replays'][0])
+        self.assertEqual(result['parameters'], ['C'])
+        self.assertEqual(result['cost_binding'], {'C': 2})
+        self.assertEqual(result['authority'], 'none')
+        self.assertEqual(result['request']['sha256'], sha(path.read_bytes()))
+        joint_doc = self.f.joint_request()
+        joint_doc['cost_binding'] = {'C': 1}
+        joint_path = self.f.write('joint-cost.json', joint_doc)
+        joint_verifier = kernel.prepare_search(joint_path)
+        # The registered cost binding can differ from the greatest judged binding.
+        joint_result = joint_verifier.publish(self.root / 'joint-cost')
+        self.assertEqual(joint_result['cost_binding'], {'C': 1})
 
     def test_06_native_result_and_refusal_files_pinned(self):
         path = self.request([('bad', ['const', 0])], rows=2)
@@ -513,3 +524,54 @@ class RegisteredTests(TestCase):
                 self.fail('diagnostic framing prevented a checked result: ' + str(e))
         self.assertEqual(result['status'], 'Found')
         self.assertIn('serialized data budget exceeded', read_json(out / 'proposal.json')['reason'])
+
+    def test_search_uses_the_registered_grammar_under_a_faulty_proposer(self):
+        real_admit = fixed.admit
+        for i, terms in enumerate(([('bad', ['const', 0]), ('good', ['var', 'z'])], [('bad', ['const', 0])])):
+            path = self.request(terms)
+            def wrong_admission(request):
+                proposal = real_admit(request)
+                pieces = proposal['pieces'][None]
+                if i == 0:
+                    del pieces[1:]
+                else:
+                    pieces[0]['expression'] = ['var', 'z']
+                return proposal
+            out = self.root / ('displaced-' + str(i))
+            with self.subTest(terms=terms), patch.object(fixed, 'admit', wrong_admission):
+                result = fixed.search_path(path, out=out)
+                self.assertEqual(result['status'], ('Found', 'Refuted')[i])
+                self.assertEqual(result['enumeration']['designs'], len(terms))
+                if i:
+                    proof = result['refutation']
+                    self.assertEqual(proof['witness']['obligation'], 'decoder')
+                    self.assertIn(proof['witness'], read_json(Path(proof['evidence']))['evidence']['witnesses'])
+                else:
+                    self.assertEqual(result['replays'][0]['decoder'], ['t001'])
+
+    def test_full_routes_open_each_registered_file_once(self):
+        from collections import Counter
+        fixed_path = self.request([('good', ['var', 'z'])])
+        joint_path = self.f.write('joint.json', self.f.joint_request())
+        for route, request in [('fixed', fixed_path), ('joint', joint_path)]:
+            document = read_json(request)
+            base = (request.parent / document['base']['path']).resolve()
+            endpoints = read_json(base)
+            registered = {request.resolve(), base, *[(base.parent / endpoints[k]['path']).resolve()
+                                                     for k in ('source', 'target')],
+                          *[(request.parent / v).resolve() for v in document['values'].values()]}
+            for action in ('plan', 'search'):
+                opened = Counter()
+                original = Path.open
+                def count(path, *args, **kwargs):
+                    if path.resolve() in registered:
+                        opened[path.resolve()] += 1
+                    return original(path, *args, **kwargs)
+                with self.subTest(route=route, action=action), patch.object(Path, 'open', count):
+                    if action == 'plan':
+                        result = fixed.plan_path(request)
+                        self.assertEqual(result['status'], 'planned')
+                    else:
+                        result = fixed.search_path(request, out=self.root/(route+'-full'))
+                        self.assertEqual(result['status'], 'Found')
+                    self.assertEqual(dict(opened), dict.fromkeys(registered, 1))
