@@ -1609,6 +1609,39 @@ raise SystemExit(code)
         view = self.shell("status", "--session", self.session, code=2)
         self.assertEqual(view.get("outcome", {}).get("tasks"), reply["tasks"])
 
+    def test_candidate_for_another_task_preserves_bound_prefix(self):
+        issue = self.joint_issue()
+        manifest = read(self.root / "tasks.json")
+        (task,) = manifest["tasks"]
+        manifest["tasks"] = [dict(task, id=name) for name in ("first", "middle", "last")]
+        self.repin(issue, "dev", manifest)
+        context = ledger.issue_context(issue)
+        with patch.object(ledger, "propose_cards", return_value={
+            "task": "first", "designs": [stay_design()]
+        }):
+            reply = ledger.open_session(context, self.session, context["plan"]["plan_sha256"])
+        self.assertEqual(
+            ([r["status"] for r in reply["tasks"]], reply["exit"]),
+            (["card-qualified", "trusted-disagreement", "not-run"], 3),
+        )
+        view = self.shell("status", "--session", self.session, code=2)
+        self.assertEqual(view.get("outcome", {}).get("tasks"), reply["tasks"])
+
+    def test_null_candidate_publishes_the_standalone_refusal(self):
+        issue = self.joint_issue()
+        context = ledger.issue_context(issue)
+        with patch.object(ledger, "propose_cards", return_value=None):
+            reply = ledger.open_session(context, self.session, context["plan"]["plan_sha256"])
+        self.assertEqual((reply["status"], reply["exit"]), ("opened", 2))
+        (row,) = reply["tasks"]
+        witness = self.session / "runs/base/joint_case/verdict.json"
+        verdict = read(witness)
+        self.assertEqual((row["status"], row["class"], row["verdict_sha256"]),
+                         ("no-verdict", "malformed", digest(witness.read_bytes())))
+        self.assertIsNone(verdict["candidate_sha256"])
+        packet = self.shell("packet", "--session", self.session, "--revision", 0)
+        self.assertEqual(packet["feedback"][0]["status"], "no-verdict")
+
     def test_interrupted_admission_has_a_replayable_stop(self):
         from language_verdict.wire import Stopped
 

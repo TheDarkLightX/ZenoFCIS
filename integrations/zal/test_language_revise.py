@@ -259,6 +259,11 @@ class Production(unittest.TestCase):
         self.assertEqual(self.shell("open", "--issue", issue, "--plan-sha256",
                                     plan["plan_sha256"], "--session", self.session,
                                     code=2)["status"], "different-problem")
+        self.issue()
+        issue.write_bytes(issue.read_bytes().rstrip()[:-1] + b',"adapter":"learn"}\n')
+        duplicate = self.shell("plan", "--issue", issue, code=2)
+        self.assertEqual(duplicate["status"], "malformed")
+        self.assertIn("duplicate JSON key: adapter", duplicate["reason"])
         for bound, reason in ((True, "reason"), (-1, "reason"), (1, "")):
             self.issue()
             limits = self.root / "limits.json"

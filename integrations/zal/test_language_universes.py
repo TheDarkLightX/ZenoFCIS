@@ -191,6 +191,7 @@ class Universes(unittest.TestCase):
                 )
                 self.assertEqual((code, doc["evidence"]["class"]), (2, "open"))
 
+    @unittest.skipUnless(fixture.NATIVE, "requires PLG_NATIVE")
     def test_expansion_cut_and_overflow_at_every_rank(self):
         # The independent expansion of add(x, MAX) faults at x=1. The cut
         # admits its first application, and excludes two nested applications.
