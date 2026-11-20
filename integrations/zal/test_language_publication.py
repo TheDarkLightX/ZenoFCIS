@@ -1629,3 +1629,17 @@ raise SystemExit(code)
         answer = self.candidate(model, code=3)
         self.assertEqual(answer["status"], "trusted-disagreement")
         self.assertNotIn("credited", str(answer))
+
+    @unittest.skipUnless(NATIVE, "requires PLG_NATIVE")
+    def test_unselected_wrong_table_invalidates_the_issue(self):
+        first = self.learn_task([["Input", 0]], (INT,), INT, task_id="first")
+        second = self.learn_task([["Input", 0]], (INT,), INT, task_id="second")
+        issue = self.issue([first, second])
+        manifest = read(self.root / "tasks.json")
+        table = self.root / second["adapter"]["table"]["path"]
+        table.write_bytes(raw({**read(table), "values": [0, 0]}))
+        manifest["tasks"][1]["adapter"]["table"] = pin(table)
+        self.repin(issue, "dev", manifest)
+        code, doc = self.verdict("scalar", issue, language(), {"task": "first", "rank": 1})
+        self.assertEqual((code, doc["status"]), (3, "no-verdict"))
+        self.assertEqual(doc["evidence"].get("table_check", {}).get("task"), "second")
