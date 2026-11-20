@@ -7,9 +7,7 @@ from functools import cache
 from itertools import combinations
 from math import prod
 
-from language_selection import canonical
-from problem_language import require
-from .common import agree
+from .wire import agree, canonical, require
 
 
 OPERATIONS = {"add": (("Int","Int"),"Int"), "sub": (("Int","Int"),"Int"),
@@ -121,7 +119,7 @@ def expanded(term, model, limits):
 def observation(tree, args, domain=None):
     """Strict core semantics, including overflow in intermediates."""
     import operator
-    from problem_language import INTEGER_MIN, INTEGER_MAX, domain_values
+    from .model import INTEGER_MIN, INTEGER_MAX, domain_values
     operations = {"add": operator.add, "sub": operator.sub, "lt": operator.lt, "eq": operator.eq,
                   "not": operator.not_, "and": operator.and_, "or": operator.or_}
     def evaluate(term):

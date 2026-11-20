@@ -1,216 +1,64 @@
-"""Emit only the menus of a pinned native joint request."""
-from pathlib import Path
+"""Emit the menus of a pinned joint request and collect its candidate designs.
+
+The producer stages the issued dependencies, writes a request whose menus are
+the language's terms under the issued projections, and asks the search engine
+for designs. It returns only what the standalone check re-derives and judges
+itself: {"task", "designs"} where each design is {"choices", "tables"}.
+"""
 from copy import deepcopy
+from pathlib import Path
 
-import behavior2
-import shift_family_card as cards
 import shift_joint
-import shift_search
 
-from language_io import pinned_artifact, replay_card, atomic_bytes, decode, path_parts, publish
-from language_selection import canonical, digest
-from problem_language import Refusal, Stopped, domain_values, expand, fields, native_expr, require, terms
-
-
-def binding_sites(tree):
-    sites = {}
-
-    def visit(node, path=(), scope=None):
-        scope = {} if scope is None else scope
-        if node[0] == "shared":
-            sites.setdefault(node[1], []).append(scope)
-        elif node[0] not in {"const", "var", "param"}:
-            for index, child in shift_search.children(node):
-                child_scope = scope
-                if node[0] == "let" and index == 3:
-                    require(node[1] not in scope and node[1] not in ("x", "z"),
-                            "shadowed decoder local", "policy-refused")
-                    child_scope = {**scope, node[1]: (path, node[2])}
-                visit(child, (*path, index), child_scope)
-
-    visit(tree)
-    return sites
-
-
-def projection(entry, scopes, interface, variables, domain):
-    path, kind = entry["path"], entry["kind"]
-    require(type(path) is list and path and all(type(x) is str for x in path),
-            "invalid joint projection", "policy-refused")
-    if path[0] == "local":
-        require(len(path) == 2 and all(path[1] in s for s in scopes),
-                "local projection must resolve at every shared occurrence", "policy-refused")
-        binders = [s[path[1]] for s in scopes]
-        require(all(b[0] == binders[0][0] for b in binders),
-                "shared local resolves to different binders", "policy-refused")
-        term = binders[0][1]
-        expr = ["var", path[1]]
-    else:
-        require(len(path) == 3 and path[1] == "variables", "nonpublic machine projection", "policy-refused")
-        term = expr = ["get", ["get", ["var", path[0]], ["const", "variables"]], ["const", path[2]]]
-
-    if term[:1] == ["const"] and type(term[1]) in (bool, int):
-        actual = "Bool" if type(term[1]) is bool else "Int"
-        low = high = term[1]
-    else:
-        bounds = next((bounds for root in shift_joint.INTERFACES[interface]
-                       for name, bounds in variables[root].items()
-                       if term == ["get", ["get", ["var", root], ["const", "variables"]], ["const", name]]), None)
-        require(bounds is not None, "unissued projection or local initializer", "policy-refused")
-        actual, (low, high) = "Int", bounds
-    require(actual == kind, "wrong joint projection sort", "policy-refused")
-    allowed = domain_values(domain)
-    require(low in allowed and high in allowed,
-            f"joint projection {path} supplies {low}..{high} outside declared {domain}", "outside-profile")
-    return expr
-
-
-def variable_ranges(endpoint, raw, bindings):
-    if endpoint["kind"] == cards.TEMPLATE_KIND:
-        template = behavior2.parse_template(raw.decode("ascii"), endpoint.get("syntax", "symbolic"))
-        models = (cards.bound_bindings(template, binding) for binding in bindings)
-    elif endpoint["kind"] == "zal-model":
-        models = [behavior2.parse_any(raw.decode("ascii"), endpoint.get("syntax", "symbolic"))]
-    else:
-        return {}
-    ranges = {}
-    for model in models:
-        for v in getattr(model, "variables", ()):
-            low, high = ranges.get(v.name, (v.low, v.high))
-            ranges[v.name] = min(low, v.low), max(high, v.high)
-    return ranges
-
-
-def read_task(reader, owner, adapter, ports):
-    fields(adapter, "kind request_template hole_ports dependencies", "joint adapter")
-    request_path, request = reader.get(owner, adapter["request_template"])
-    # Validate the joint judge's named allocations before opening any session.
-    for field in ("fold_allowance", "card_allowance", "replay_allowance", "budget_work",
-                  "replay_budget_work", "machine_row_allowance"):
-        try:
-            shift_search.named_value(request.get(field), field.replace("_", " "))
-        except ValueError as error:
-            raise Refusal(str(error), "malformed") from error
-    _, hole_ports = reader.get(owner, adapter["hole_ports"])
-    fields(hole_ports, "schema holes", "hole ports")
-    require(hole_ports["schema"] == "zal/language-hole-ports/1", "hole-port profile")
-    require(type(adapter["dependencies"]) is list, "joint dependency list")
-    content = {}
-    for pin in adapter["dependencies"]:
-        path, raw = reader.get(request_path, pin, raw=True)
-        relative = path.relative_to(request_path.parent).as_posix()
-        require(relative not in content, "duplicate joint dependency")
-        content[relative] = raw
-    base_path, base = reader.get(request_path, request["base"])
-    require(base_path.relative_to(request_path.parent).as_posix() in content, "missing base dependency")
-    resolved = {}
-    for role in ("source", "target"):
-        endpoint = base[role]
-        relative = (base_path.parent / Path(*path_parts(endpoint["path"]))).relative_to(request_path.parent)
-        require(relative.as_posix() in content and digest(content[relative.as_posix()]) == endpoint["sha256"],
-                f"missing pinned joint {role}", "different-problem")
-        resolved[role] = relative.as_posix()
-    bindings = {}
-    for value in request["values"].values():
-        path_parts(value)
-        require(value in content, "missing pinned joint values", "different-problem")
-        for binding in decode(content[value])["values"]:
-            bindings[canonical(binding)] = binding
-    variables = {root: variable_ranges(base[role], content[resolved[role]], bindings.values())
-                 for root, role in (("x", "source"), ("z", "target"))}
-    decoder = request["decoder"]
-    sites = binding_sites(decoder["skeleton"])
-    holes = hole_ports["holes"]
-    require(set(holes) == set(sites) == set(decoder["menus"]), "incomplete shared-hole projections")
-    require(decoder["interface"] in shift_joint.INTERFACES, "unknown joint decoder interface")
-    projections = {}
-    for hole, entries in holes.items():
-        require(type(entries) is list and len(entries) == len(ports), "incomplete joint port list")
-        projections[hole] = []
-        for entry, port in zip(entries, ports):
-            fields(entry, "kind path", "joint projection")
-            require(entry["kind"] == port["domain"]["kind"],
-                    "joint hole port sorts differ from public interface", "policy-refused")
-            projections[hole].append(projection(entry, sites[hole], decoder["interface"], variables, port["domain"]))
-    return request, projections, content, holes
-
-
-def _archive_joint_view(row, directory, portable):
-    """Check the run files before projecting either live locations or portable identities."""
-    if "plan" not in row:
-        return row
-    request_pin = row["plan"]["request"]
-    recorded = Path(request_pin["path"]).parent
-    directory = directory.absolute()
-    require(recorded.parts[-2:] == directory.parts[-2:] and Path(request_pin["path"]).name == "language-request.json",
-            "joint request outside its run", "trusted-disagreement")
-    request = decode(pinned_artifact(directory, "language-request.json", request_pin["sha256"]))
-    base_path = Path(*path_parts(request["base"]["path"]))
-    base = decode(pinned_artifact(directory, base_path, request["base"]["sha256"]))
-    # Include the base (which pins the relative endpoint names) and each named
-    # value-set's bytes. Older requests kept the same inputs beside the outputs.
-    values = {role: digest((directory / Path(*path_parts(name))).read_bytes())
-              for role, name in request["values"].items()}
-    request_key = digest(canonical({**request, "base": request["base"]["sha256"], "values": values}))
-    endpoints = {role: base_path.parent / Path(*path_parts(base[role]["path"])) for role in ("source", "target")}
-    for role, path in endpoints.items():
-        pinned_artifact(directory, path, base[role]["sha256"])
-    replays = []
-    for replay in row["replays"]:
-        relative, card = replay_card(replay, recorded, directory)
-        for role, endpoint_path in endpoints.items():
-            endpoint = card[role]
-            require(Path(endpoint["path"]) == recorded / endpoint_path and endpoint["sha256"] == base[role]["sha256"],
-                    f"joint {role} differs from pinned base", "trusted-disagreement")
-            card[role] = {**endpoint, "path": base[role]["path"]}
-        if portable:
-            replays.append({**replay, "card": relative.as_posix(), "card_sha256": digest(canonical(card))})
-        else:
-            replays.append({**replay, "card": str(directory / relative)})
-    pin = ({"path": "language-request.json", "sha256": request_key} if portable else
-           {**request_pin, "path": str(directory / "language-request.json")})
-    return {**row, "plan": {**row["plan"], "request": pin}, "replays": replays}
+from language_io import atomic_bytes, publish
+from language_verdict.joint import emitted
+from language_verdict.wire import Refusal, Stopped, canonical, digest, require
+from problem_language import expand, terms
 
 
 def joint(task, language, directory, limits):
-    directory.mkdir()
-    template, projections, content, issued_holes = task["_joint"]
-    request = deepcopy(template)
+    directory.mkdir(exist_ok=True)
+    issued = task["_joint"]
+    request = deepcopy(issued["request"])
     decoder = request["decoder"]
     # Leave the pinned base and its endpoint-relative paths byte-identical.
     inputs = Path("inputs")
-    request["base"]["path"] = str(inputs / template["base"]["path"])
-    request["values"] = {role: str(inputs / name) for role, name in template["values"].items()}
-    for name, data in content.items():
+    request["base"]["path"] = str(inputs / issued["request"]["base"]["path"])
+    request["values"] = {role: str(inputs / name)
+                         for role, name in issued["request"]["values"].items()}
+    for name, data in issued["content"].items():
         path = directory / inputs / name
         path.parent.mkdir(parents=True, exist_ok=True)
         atomic_bytes(path, data)
     kinds = [port["domain"]["kind"] for port in task["ports"]]
-    count, lowerings = 1, {}
-    for hole, ports in sorted(projections.items()):
-        sizes = {i: (cards.expression_nodes({"expression": p}), 1 if p[0] == "var" else 3)
-                 for i, p in enumerate(ports)}
-        emitted, mapping = [], []
+    count = 1
+    for hole, ports in sorted(issued["projections"].items()):
+        menu = []
         for rank, node in enumerate(terms(language, kinds, limits["roots"]), 1):
-            core = expand(node, language, limits["expanded_nodes"], limits["expanded_depth"], sizes)
-            expression = native_expr(core, ports)
-            emitted.append({"text": f"term-{rank}-{digest(canonical(expression))}", "expression": expression})
-            mapping.append({"rank": rank, "surface": node, "core": core})
-        require(bool(emitted), "empty generated joint menu", "outside-profile")
-        count *= len(emitted)
+            core = expand(node, language, limits["expanded_nodes"], limits["expanded_depth"])
+            expression = emitted(core, ports)
+            menu.append({"text": f"term-{rank}-{digest(canonical(expression))}",
+                         "expression": expression})
+        require(bool(menu), "empty generated joint menu", "outside-profile")
+        count *= len(menu)
         if count > limits["roots"] or count > request["fold_allowance"]["value"]:
             raise Stopped("raw joint grammar product exceeds allocation")
-        decoder["menus"][hole] = emitted
-        lowerings[hole] = mapping
-    path = directory / "language-request.json"
-    publish(path, request)
-    publish(directory / "lowering.json", {"schema": "zal/language-lowering/1", "menus": lowerings})
+        decoder["menus"][hole] = menu
+    publish(directory / "language-request.json", request)
 
-def propose_cards(directory):
-    """Ask the joint engine for candidate cards. Keep its claims private."""
+
+def propose_cards(directory, task_id):
+    """Ask the joint engine for designs; keep only what the check re-derives."""
     try:
         path = directory / "language-request.json"
         publish(directory / "plan.json", shift_joint.plan_path(path))
         raw = shift_joint.search_path(path, out=directory / "judge")
     except (ValueError, OSError) as error:
         raise Refusal(str(error), "outside-profile") from error
-    publish(directory / "judge/proposal.json", {k:raw[k] for k in ("request", "value_sets", "replays", "status")})
+    publish(directory / "judge/proposal.json",
+            {k: raw[k] for k in ("request", "value_sets", "replays", "status")})
+    designs = []
+    for replay in raw["replays"]:
+        design = replay["design"]
+        designs.append({"choices": design["choices"], "tables": design["tables"]})
+    return {"task": task_id, "designs": designs}

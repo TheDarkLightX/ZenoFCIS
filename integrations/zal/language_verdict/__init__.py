@@ -1,45 +1,40 @@
-"""Issue scalar, joint and reading verdicts from frozen declarations and proposed witnesses."""
-from language_offer import refuse
+"""The standalone candidate check. Producer modules are never imported here.
 
-from language_io import decode
-from problem_language import Refusal, Stopped, admit
-from .common import agree, artifact
-from .joint import judge_joint, menu_check
-from .reading import check_definitions, check_reading
-from .scalar import scalar_check
+Lazy attribute access keeps `import language_verdict` itself free of every
+submodule; each name loads only the layer that owns it.
+"""
 
-__all__ = ["agree", "artifact", "check_task", "check_reading", "check_definitions"]
+_WIRE = {"Refusal", "Stopped", "require", "agree", "fields", "canonical", "digest",
+         "decode", "Reader", "hash_string", "path_parts", "file_bytes", "read_json",
+         "publish", "DOCUMENT_BYTES", "JSON_DEPTH"}
+_MODEL = {"INTEGER_MIN", "INTEGER_MAX", "KINDS", "SIGNATURES", "SCHEMA", "PROFILE",
+          "THEORY", "ORDER", "RESERVED", "NATIVE_RESERVED", "identifier", "integer",
+          "domain_values", "rows_for", "body_type", "admit", "children", "call_sites",
+          "substitute", "term_size", "term_depth", "native_vocabulary_name"}
+_GRAMMAR = {"IssuedGrammar", "expanded", "observation", "nodes", "OPERATIONS"}
+_SCALAR = {"scalar_check"}
+_JOINT = {"card_check", "card_agrees", "fill", "emitted", "issued_encoder", "read_task"}
+_READING = {"check_reading", "reading_check", "definition_record", "reading_candidate"}
+_CLI = {"check", "main", "KINDS", "POSITIVE", "STATUSES", "VERDICT_SCHEMA",
+        "check_sha256", "loaded_local"}
+
+_EXPORTS = (("wire", _WIRE), ("model", _MODEL), ("grammar", _GRAMMAR),
+            ("scalar", _SCALAR), ("joint", _JOINT), ("reading", _READING),
+            ("cli", _CLI))
 
 
-def joint_menu(owner, issued, language_bytes, context, directory):
-    policy = decode(context["_verdict_inputs"][1])
-    language = admit(decode(language_bytes), policy["profile"], policy["limits"], base=policy["base"])
-    menu_check(owner, decode(issued), language, directory, policy["limits"])
+def load_issue(path):
+    from .issue import load_issue as _load
+    return _load(path)
 
 
-def check_task(owner, issued, language_bytes, context, directory, candidate):
-    """Use a new decoding of the bound task and language for each judgment."""
-    task = decode(issued)
-    try:
-        tool, frozen = context["_verdict_inputs"]
-        policy = decode(frozen)
-        language = admit(decode(language_bytes), policy["profile"], policy["limits"], base=policy["base"])
-        if candidate is not None:
-            agree(candidate["task"] == task["id"], "candidate belongs to another task")
-            if "credit" in candidate:
-                refuse("scalar credit")
-            agree(candidate["status"] in ("found", "certified-empty", "refuted", "unknown", "stopped", "not-offered"),
-                  "unissued task verdict")
-        if policy["credit_enabled"]:
-            refuse("scalar credit")
-        if task["adapter"]["kind"] == "joint":
-            return judge_joint(owner, task, language, directory, policy["limits"], candidate)
-        return scalar_check(owner, task, language, policy["limits"], tool, directory, candidate)
-    except Stopped as error:
-        if context.get("comparison"):
-            raise Refusal(f"private verification incomplete: {error}", "open") from error
-        raise
-    except Refusal:
-        raise
-    except (IndexError, KeyError, TypeError, ValueError, AttributeError) as error:
-        raise Refusal(f"invalid proposed evidence: {error}", "trusted-disagreement") from error
+def __getattr__(name):
+    import importlib
+    for module, names in _EXPORTS:
+        if name in names:
+            return getattr(importlib.import_module(f".{module}", __name__), name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted({name for _, names in _EXPORTS for name in names} | {"load_issue"})
