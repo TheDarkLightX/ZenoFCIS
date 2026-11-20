@@ -11,6 +11,7 @@ import itertools
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -72,7 +73,7 @@ class Production(unittest.TestCase):
 
     def learn_task(self, nodes, domains=(INT, INT), output=None, task_id="task"):
         """A learn task with a draft table pin; `issue` derives the table."""
-        abi = lambda d: {**d, "min": str(d["min"]), "max": str(d["max"])}
+        abi = lambda d: {**d, "min": str(d["min"]), "max": str(d["max"])} if d["kind"] == "Int" else d
         out = output or {**INT, "max": 4}
         source = self.write(f"program-{task_id}.json",
                             {"inputs": list(map(abi, domains)),
@@ -136,7 +137,7 @@ class Production(unittest.TestCase):
         if NATIVE and adapter == "learn":
             target = self.root / "zeno-fcis"
             if not target.exists():
-                os.link(NATIVE, target)
+                shutil.copy2(NATIVE, target)
             data["tools"] = [pin(target)]
         path = self.write(f"{issue_name}.json", data)
         if adapter == "learn" and tasks:

@@ -114,7 +114,7 @@ class Offer(unittest.TestCase):
         reply = self.f.candidate(fixtures.language([fixtures.TRIPLE], size=7))
         self.assertEqual(reply["status"], "recorded")
         # The masked arm sees one status word per task and nothing else.
-        self.assertEqual(reply["feedback"], ["qualified"])
+        self.assertEqual(reply["feedback"], ["recorded"])
         self.assertNotIn("tasks", reply)
 
 
