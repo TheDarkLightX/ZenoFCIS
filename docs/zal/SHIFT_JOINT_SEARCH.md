@@ -28,14 +28,14 @@ every allowance with its reason. The proposer calculates syntactic counts, funct
 | `decoder` | `{interface, skeleton, menus}`: the skeleton holds `["shared", ID]`; `menus[ID]` is a list of `{text, expression}`. Every occurrence of an ID takes the same entry. |
 | `values` | `development`, `held_out`, `replay_held_out` value files. J is development plus held-out; R is the replay-only bindings. Replays cover every held-out binding. |
 | `cost_binding` | One typed binding of J, at which Pareto work is measured. Each parameter must pass the family integer binding validator. The search matches the canonical binding to J. |
-| `budget_work`, `replay_budget_work` | Per-instance verification allowances for the probes and for whole-design replays and negative confirmations, respectively. |
+| `budget_work`, `replay_budget_work` | Per-instance verification allowances for the probes and for selected and enumerated whole designs, respectively. |
 | `machine_row_allowance` | The judge's row allowance. |
 | `card_allowance` | Probe cards: decoders × image tuples in whole-decoder mode, or largest branch menu product × image tuples in packed mode. A refusal names the required count and declared allowance. |
 | `fold_allowance` | Conditioned slices: decoders (one axis), or decoders × whole first-axis maps (two axes). |
 | `replay_allowance` | Selected designs to replay; more is a named block. |
 | `replay_selection` | `smallest-and-pareto` or `all-survivors`. |
 | `probe_packing` | Optional: `whole-decoder` (the default) or `branches`, the packed route below. |
-| `enumeration_allowance` | Optional positive number of whole designs with a reason. The default 16 matches the registered literal census size. |
+| `enumeration_work` | Optional positive number of verification units with a reason. The kernel compares it to designs × listed bindings × replay budget. |
 
 Each table has one integer entry per declared source value of `from` at the bindings of J. The base encoder's field
 `variables.to` is replaced by a lazy tree of `if x.variables.from == k then leaf_k else …` tests, ending in the
@@ -116,30 +116,31 @@ inputs on every probe and that the shared work is consistent. A displaced card, 
   exceeds `budget_work` (this conservative bound covers untested combinations).
 - `cell-work-not-measured`, `shared-work-differs-between-probes`, `native-report-check-failed`.
 - `replay-allowance-below-selected-designs` means the selected set exceeds the caller's replay allowance.
-- `replay-disagrees` means a selected replay failed or its measured work differed from the prediction at a binding of J.
-- `refutation-replay-disagrees`: the empty fold lacks a concrete witness
-  confirmed by an independent whole-card replay at a listed binding.
+- Predicted and observed work disagreements are recorded separately in `proposal.json`.
+- A selected failing or unresolved design retains its native receipts. A passing design can still establish Found.
 
 A replay with an Unknown or Refuted at a replay-only binding records the exact binding and verdict and gets no
 expanded scope. The folds at J stand. Only a replayed design that is Found at every binding of J ∪ R gets the
 scope "finite checked at … J ∪ R". See [the walkthrough and replay commands](SHIFT_SYNTHESIS.md).
 
-If a native report fails a consistency check, `blocked` names the count and
+If a native report fails a proposer consistency check, `proposal.json` names the block and
 `native-report-checks.jsonl` lists every distinct reason.
 
 ## Outputs
 
-`result.json` (`zal/shift-joint-search-result/1`), `decoders.jsonl`, `case-split.json`, `cells.jsonl` (every probe's
+`result.json` (`zal/shift-joint-search-result/2`), `decoders.jsonl`, `case-split.json`, `cells.jsonl` (every probe's
 native cell records), `negatives.jsonl` (`zal/shift-joint-negative/1`: one counterexample per refuted local choice,
 cell and binding, with the first witness and the native evidence file), and the judge's own `runs/` and `replays/`.
-The kernel accepts a grammar Refuted only by literal enumeration. It expands each menu combination and encoder table using its own compiler. A whole-card counterexample at one listed binding excludes that design. `enumeration.witnesses` retains each counterexample. Above the registered bound the result is Unknown. Local rows never exclude a whole grammar. On the old empty 16-design census at `83b89502`, the retired verifier used 16 calls and 5,312 units for whole-decoder search and eight calls and 2,656 units for packed search. Each current kernel call is counted in `kernel_replay`. Final publication rechecks its receipt and input pins.
+The optional `enumeration_work` registration has a positive integer `value` and a nonempty `reason`. The plan gives the product of the number of literal designs, the number of listed bindings (development plus replay-held-out), and `replay_budget_work.value`. A missing registration gives `kernel-enumeration-work-not-registered`. A smaller allowance gives `kernel-enumeration-work-exceeded`. Both stop enumeration before its first native call. A selected candidate can still establish Found.
+
+The kernel accepts a grammar Refuted only by literal enumeration. It expands each menu combination and encoder table using its own compiler. A whole-card counterexample at one listed binding excludes that design. `enumeration.witnesses` retains each counterexample. Above the registered bound the result is Unknown. Local rows never exclude a whole grammar. On the old empty 16-design census at `83b89502`, the retired verifier used 16 calls and 5,312 units for whole-decoder search and eight calls and 2,656 units for packed search. At `d966cd5e` either joint route used 2 calls / 664 units on each positive grammar and 16 / 4,512 on the empty grammar. The three pairs of whole-cell ledgers were byte-identical at C in {1, 2}. Six frozen families stayed finite checked at their listed values (45 relocated positive receipts). Each current kernel call is counted in `kernel_replay`. Final publication rechecks its receipt and input pins.
 `search --plan` compiles the encoder, decoder skeleton, menu expressions, supplied machine acceptance
 predicates and referenced problem-card predicates. It checks required acceptance predicates and duplicate
 obligations, then reports the counts and allowances without judging.
 
 ## First use (2026-11-18)
 
-The first-use table was published at `d2711338` following implementation `1cb8892d` and the packed request `6e333120`. These are historical measurements.
+The first-use table was published at `d2711338` following implementation `1cb8892d` and the packed request `6e333120`. The table records historical measurements. The archived source identifies the implementation and publication commits. It does not give an exact run commit for each row.
 
 All runs were on one CPU at nice 19. Every count below is folded from the judge's own cell verdicts; every listed
 design was replayed as a whole card. These timings precede the verdict kernel.

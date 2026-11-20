@@ -332,9 +332,8 @@ failing input in source order. The keyword interface is
   obligation for the last witness. Like `first-k`, it does not depend on K or on how many inputs fail.
 - When verification stops early, `last_witnesses` and `failure_counts` are null: the last failure of a prefix is not
   the last failure of the domain.
-- The caller receives the richest result that can be exchanged: this result, or else first mode's own result of
-  the same run, byte for byte (the rule of the repair report, without a notice step). Unlike `first-k`, an
-  oversized list is therefore never a refusal while first mode's result can be exchanged.
+- If the rich frame exceeds the exchange allowance, the checker retains first-mode witnesses from the same run, marks the requested policy and implementation digest, records the rejected frame’s byte length and transport error, and clears diagnostic rows. If the marked fallback still exceeds the framed byte limit, the writer refuses it.
+
 - Replay works as for the other modes and refuses `witness-mode mismatch` and `witnesses mismatch` by name.
 
 **Which form to ask for.** Decide by how many bytes of feedback the proposer can use.

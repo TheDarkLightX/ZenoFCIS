@@ -25,7 +25,7 @@ distinct functions they compute, which are smallest, and which are best for size
 one whole card per selected output group. The kernel independently replays each selected program at every listed value. Local piece attribution is a proposer calculation.
 
 When a case's answer is a record with several fields that each need their own rule (for seat holds, `held` and
-`sold`), they declare one slot per field and one grammar per slot. The initial pass uses the largest grammar’s piece count. Selected-design replay, confirmation and literal enumeration are additional work. When a piece needs a value that differs per case (a class representative),
+`sold`), they declare one slot per field and one grammar per slot. The initial pass uses the largest grammar’s piece count. Selected-design replay and literal enumeration are additional work. When a piece needs a value that differs per case (a class representative),
 they declare it once as a per-case constant. Before spending any judge call they can run `search --plan` to see the
 piece and card counts and the allowances the request needs. When a proposed case split cannot work at all, because
 the encoder or a copied field already fails on some case, the search can stop at the first card that shows it and
@@ -47,7 +47,7 @@ The case split is a `zal/shift-case-split/1` object:
  "program": {"schema": "zal/finite-expression/1", "expression": ["let", "p", ["get", ["get", ["var", "x"],
    ["const", "variables"]], ["const", "pause"]], ["if", ["eq", ["var", "p"], ["const", 0]], ["const", "0"],
    ["if", ["eq", ["var", "p"], ["const", 1]], ["const", "1"], ["const", "2"]]]]},
- "semantic_bound": {"steps": 16, "reason": "Loop-free: 16 terms, each visited at most once."}}
+ "semantic_bound": {"steps": 15, "reason": "The 17-term conditional costs 11, 15 and 15 visits for the three pause classes. The largest path uses 15 visits."}}
 ```
 
 - `program` is a finite expression over `x` alone. `cases` is a nonempty list of distinct strings or integers.
@@ -108,7 +108,7 @@ under `budget_work` at values the search never judged.
 | `dead_case_stop` | Optional: `{"enabled": true or false, "reason": TEXT}`; see [dead cases](#dead-cases-that-no-piece-can-repair). |
 | `values` | Development, held-out and replay-held-out value files (`zal/shift-family-values/1`). |
 | `budget_work`, `machine_row_allowance` | The per-instance verification allowance of the search's judge calls and the row allowance, each `{value, reason}`. |
-| `replay_budget_work` | The per-instance verification ceiling for whole-design replays and negative confirmations, `{value, reason}`. |
+| `replay_budget_work` | The per-instance verification ceiling for selected and enumerated whole designs, `{value, reason}`. |
 | `card_allowance`, `replay_allowance` | The most combined cards and replays the caller allows, each `{value, reason}`. |
 
 Pieces may read `x`, `z` and every let-name the skeleton binds on the way to all of their slot's holes, for example
@@ -147,17 +147,17 @@ The command, in order:
      completed enumeration: a claim with no exercised instance at that value holds on every card, so no decoder of
      the product is Found there);
    - otherwise unresolved.
-5. **Blocks** (status Unknown, and the packet publishes no fold: `evaluation` is null) on a verification-budget stop. In the absence of a decisive dead case it also blocks on an unresolved piece, on
+5. **Blocks the proposal fold** (`proposal.json` sets `evaluation` to null) on a verification-budget stop. In the absence of a decisive dead case it also blocks on an unresolved piece, on
    an unresolved obligation of the judge's (`judge-unresolved: vacuous:C2 at {"C":4}`), on shared work that differs
    between cards, on a missing work measurement (`budget-not-measured-for-every-piece`: a card the budget stopped
    leaves its pieces' work unmeasured at that value, even when they are wrong elsewhere) and on a
    **budget that could bind**: for each judged value, the shared work plus the largest work of any piece on each case
    must not exceed `budget_work`. This is measured from the judge's per-case work, so it covers every card of the
    whole product at the judged values. With slots the judge reports work per case, not per slot, so the check uses an
-   upper bound (below). A probe that stops during verification yields Unknown with the interrupted card and binding pairs under
+   upper bound (below). A probe that stops during verification leaves the fold unresolved with the interrupted card and binding pairs under
    `frontier.budget_stops`. A completed probe may expose a dead case, which makes the product cost check unnecessary.
 6. **Folds**, when nothing blocks:
-   - exists (Boolean): the proposer checks whether every factor has a surviving piece. It can confirm local observations by whole-card replay. Only independent literal enumeration can establish a grammar Refuted. Above the optional reasoned `enumeration_allowance` the verdict is Unknown. The default 16 is the size of each registered census grammar.
+   - exists (Boolean): the proposer checks whether every factor has a surviving piece. These observations are recorded in `proposal.json`. Only the kernel’s independent literal enumeration can establish a grammar Refuted.
    - syntactic count (counting): the product of the per-factor correct counts. Its unit is **labelled grammar
      choices** (`syntactic_count_unit`): two leaf texts with the same expression count twice.
      `decoder_expression_count` counts distinct expanded decoder expressions instead;
@@ -169,28 +169,15 @@ The command, in order:
    - Pareto over (decoder nodes, verification work at the largest judged value): per-case fronts, their Minkowski
      sum and one more filter. This is exact because both coordinates are sums over the cases. With slots it is not
      reported (`pareto: null`): work is a sum over cases but the judge does not split a case's work by slot.
-7. **Replays one decoder per selected output group.** The chosen decoders (smallest and Pareto) are grouped by their
-   vector of per-factor output digests at the judged values; the first of each group is replayed as a whole card
-   through a whole-family check (first-k, K = 1, the minimum positive listing that retains the first witness per obligation) at the development and replay-held-out values,
-   under `replay_budget_work`. The replay-held-out values must include every held-out value (refused at admission
-   otherwise: `replay values must cover every judged value`), so every judged value is replayed. The others are listed in `not_replayed` with status "same function at the judged
-   values; not replayed" and are never reported Found: equality of digests holds only at the judged values, never at
-   a replay-only value. `replay_counts` gives how many were chosen, replayed and not replayed; more groups than
-   `replay_allowance` block (`replay-allowance-below-distinct-functions`). Found is reported only when every replay
-   is Found at every judged value and every replay-only value and, with one hole per case, its work equals the
-   factorised prediction at every judged value (a replay-only value has no prediction); otherwise the result is
-   blocked (`replay-disagrees`).
-8. **Writes** `result.json` (`zal/shift-search-result/2`), `pieces.json` (`zal/shift-search-pieces/2`, per slot, with
-   the case constants), `case-split.json`, every card and judge artifact, and `refutations.jsonl`: one
-   `zal/shift-search-refutation/2` record (kind `counterexample`) per wrong piece, case, slot and value, with its
-   `cause` (decoder-dependent or decoder-independent, the obligation, the field and the witness), scoped to that case,
-   slot, binding, request, base, skeleton, case split and case constants, with the failing counts, the first
-   witnesses and path of the native evidence card. Reconstruction checks the whole concrete card. Attribution to a piece and case is the proposer’s calculation. The result lists piece texts and sizes next to IDs, and for each dead case the
-   obligation, field, binding, witness and card that killed it.
+7. Fixed search selects the smallest and Pareto candidates and groups them by outputs observed at the judged bindings. It tries a representative of each group first. When one fails and capacity remains, it tries another member. `not_replayed` in `proposal.json` identifies untried choices. The kernel publishes only attempted designs under `replays`.
+8. The kernel writes `result.json` (schema `zal/shift-search-result/3`). Whole-card success at every listed value establishes Found for one design. A counterexample excludes that design. Refuting the grammar requires a counterexample for every literal choice. A mismatch in a predicted cost appears in `proposal.json` under `work_disagreements`. Its observed and predicted units can be compared without changing the native verdict.
+9. The proposal’s piece table, case split, probe cards and `refutations.jsonl` record the local observations at the judged bindings. Each negative names a case, binding, piece and native evidence. Attribution to a piece is the proposer’s calculation.
 
-The kernel independently expands the selected encoder and decoder from the request bytes. Found requires the complete card at every listed value. Refuted for the grammar requires a whole-card counterexample for every enumerated design. At `83b89502` the positive census selections matched the literal encoder and decoder on both positive grammars. Their kernel replays used two native instances and 664 verification units per selection.
+The optional `enumeration_work` registration has a positive integer `value` and a nonempty `reason`. The plan gives the product of the number of literal designs, the number of listed bindings (development plus replay-held-out), and `replay_budget_work.value`. A missing registration gives `kernel-enumeration-work-not-registered`. A smaller allowance gives `kernel-enumeration-work-exceeded`. Both stop enumeration before its first native call. A selected candidate can still establish Found.
 
-Exit codes: 0 Found, 1 Refuted (none in this grammar), 2 Unknown (blocked) or refusal.
+In the three-grammar census at `d966cd5e`, each positive fixed table replay took two native instances and 664 verification units. Across four fixed tables the positive grammars used 14 kernel calls and 4,048 units each. The empty grammar used 16 calls and 4,512 units.
+
+Exit codes are 0 for Found, 1 for Refuted, and 2 for Unknown or a named refusal.
 
 ## Slot holes
 
@@ -208,7 +195,7 @@ case; the report checks this before it is returned.
 
 Admission requires C1 (strength exact or sound-for-yes), a loop-free skeleton
 and loop-free pieces. The base semantic bound must cover the largest
-expanded decoder's node count. Search returns Unknown/2 with a null evaluation when the first probe report shows
+expanded decoder's node count. The fold has a null evaluation when the first probe report shows
 an input with no or several source answers (`source-not-one-answer-per-input`).
 
 ### Argument for slot attribution (not machine-checked)
@@ -232,7 +219,7 @@ record agrees with the source answer exactly when it agrees at each slot and on 
 skeleton. A witnessed difference outside the slots excludes every filling at that input. An unattributed
 decoder fault can leave a slot unresolved.
 
-No proof assistant checked this argument. The field comparator was tested on a sample of 4,000 generated
+No proof assistant checked this argument. The field comparator agreed on all 4,000 generated
 value pairs with seed 20261117. The sample size is a repeatable experimental choice. The generator stops at depth three, uses lists of up to two and records of up to three of four keys. There is no statistical power calculation for this sample or its generator cutoffs. The implementation has four planted defects below.
 See `test_shift_search_round2.py` for the generator and comparisons.
 
@@ -243,7 +230,7 @@ Four planted production defects exercise the attribution implementation
 answers per input (`slot-attribution-with-a-multi-answer-source`); counting a difference at the wrong field
 (`field-difference-attributed-to-another-field`).
 
-**Budget with slots.** A case's work on a card is a fixed part plus one part per slot (each piece is visited once
+**Budget with slots** (argued in this text, not machine-checked). A case's work on a card is a fixed part plus one part per slot (each piece is visited once
 per decoding, one work unit per visited term), and each part is at most that case's largest work on any judged card.
 So every product card's work at a judged value is at most the shared work plus, per case, the number of slots times
 that largest work. The search checks this upper bound. Exceeding the allowance gives Unknown.
@@ -263,7 +250,7 @@ pilot bound `r0` by a skeleton let over the class dispatch, which added 17 nodes
 slot, the number of cards, the skeleton nodes, the smallest and largest possible decoder sizes, the case split with
 its fields, and the allowances the request needs: `card_allowance` (the cards), the semantic bound (the larger of the
 encoder and the largest decoder), `machine_row_allowance` (the larger declared input-tuple count of the source and target machines at each listed value, including a concrete machine target. A problem-card target consumes zero machine rows), `replay_allowance` (at least 1; with C1 and one source answer per input every
-correct decoder computes the source answer at the judged values, so one selected output group suffices when there is a passing decoder), and `budget_work` and
+correct decoder computes the source answer at the judged values (argued in this text, not machine-checked), so one selected output group suffices when there is a passing decoder), and `budget_work` and
 `replay_budget_work`, which are not known before judging.
 
 ## Dead cases that no piece can repair
@@ -285,13 +272,8 @@ frozen phase D results).
 
 - `budget_work` bounds every combined card's judge call at the development and held-out values. The budget-could-bind
   check covers exactly those values (`budget.judged.values`, with its rule in `budget.judged.check`).
-- `replay_budget_work` caps each design replay at the development and replay-held-out values and each negative
-  confirmation at a judged binding. A confirmation reproduces the probe receipt within this cap. When the cap is
-  lower than the recorded probe allowance, the checker compares the receipt’s other fields against a fresh check
-  under the lower allowance. A case report that exhausts the separate reporting meter blocks with `reporting-allowance-exhausted`. A receipt whose recorded verification work exceeds the cap stops confirmation before a native replay and yields Unknown. `budget.confirmation` gives the cap and its reason. `judge_calls` gives confirmation
-  attempts, native replay calls, measured verification work and confirmed witnesses separately from design replays.
-- At replay-only values (`budget.replay.values_never_judged_in_search`, such as C = 21), each design replay has its
-  own judge run. A replay stopped by the cap is Unknown.
+- `replay_budget_work` caps a whole-card verification at each listed binding. Reporting has its own meter. A missing case report can block the proposer’s fold. The kernel can still enumerate under the caller’s registered work budget and use a native witness at another binding.
+- Replay-held-out must contain the judged held-out values and exclude development. `J` lists judged bindings. `R` lists additional replay-only bindings. A grammar counterexample may come from either set.
 
 ## First use: the withdrawal pause decoder
 
@@ -300,7 +282,7 @@ and `q == k` for k in {0, 1, 2}; S = 10, 126 pieces, the same table as the pilot
 at historical commit `e68c836e`. Development {1, 2}, held-out {3, 4}, replay {1, 2, 3, 4, 21}.
 
 Historical measurements at `e68c836e` on 2026-11-17 used CPU 15 at nice 19 and wrote 48 MB.
-The registered time allocation selected S=10 after 126 pieces took 1,729.9 s in the pilot. S=11
+The registration cites a 1,729.9 s pilot sizing run for 126 pieces. The table separately reports the in-process declared-domain run's 1,926.7 s judging and 352.8 s replay. S=11
 would generate 1,326 pieces, an estimated five hours at that rate.
 [Registered withdrawal request](../../integrations/zal/examples/shift-search/withdrawal-pause/request.json)
 
@@ -317,7 +299,7 @@ would generate 1,326 pieces, an estimated five hours at that rate.
 
 - The historical admissible-domain measurements in this table cover 804 source inputs at
   C = 4. The pilot used 3,600 inputs at that binding; the verdicts, counts and chosen decoders are the same.
-- No piece was unresolved. The largest work of any product card was 85,436 at C = 4, under the budget of 1,907,282,
+- At `e68c836e` no piece was unresolved. The largest work of any product card was 85,436 at C = 4, under the budget of 1,907,282,
   derived for C=21 with 15,840 declared rows in the registered withdrawal-pause request. The separate 1,649,162 ceiling for the admissible pause-class check is in its registration. The counter’s allowance.json applies to the counter fixture. [Search request](../../integrations/zal/examples/shift-search/withdrawal-pause/request.json) · [Pause-class registration](../../integrations/zal/examples/shift-families/admissible/registration.json) · [Counter allowance](../../integrations/zal/examples/shift-families/allowance.json)
 - 1,179 per-case refutations were written.
 - Scope: the 12 replayed decoders are finite checked at C in {1, 2, 3, 4, 21}; the folds are over this grammar at
@@ -352,7 +334,7 @@ slot holes and case constants replace the pilot's record grammar and skeleton le
 
 ## Review fixes (2026-11-18)
 
-An independent review of round 1 (`5dadac51`) graded soundness D. Each finding has a test that failed on `5dadac51`
+An independent review of round 1 (`5dadac51`) identified the following issues. Each finding has a test that failed on `5dadac51`
 (`test_shift_search_soundness.py`) and a planted production defect that the test catches:
 
 | Finding | Fix |

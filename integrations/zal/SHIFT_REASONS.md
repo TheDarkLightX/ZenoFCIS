@@ -121,7 +121,7 @@ population run (D2). Existing output paths are refused. Durable candidate rows
 record store byte boundaries; explicit resume preserves completed rows and
 copies an uncommitted store suffix's checked prefix to another file. Source or
 population changes refuse resume. Exceptions retain command, cwd and traceback.
-The driver calls production tools and supplies no alternative reason judge.
+The corpus driver runs each measured candidate through the public judge with a fresh endpoint cache. On a prefilter miss, a separate first-mode call checks the reasons-mode verdict and verification work. Its elapsed time is recorded under `audit_first_mode`.
 
 The original paragraphs below are **superseded wherever they describe partial
 export binding, quoted verdicts, earlier-refutation counts, split-context

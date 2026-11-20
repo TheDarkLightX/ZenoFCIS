@@ -131,7 +131,7 @@ modes have a new checker identity. Recheck older proposals to generate
 receipts for this build. The [walkthrough](SHIFT_SYNTHESIS.md) lists the
 files and command needed for replay.
 
-Omitting this option retains the historical declared-row capacity cap. Both capacity paths use the same admissible-state semantics. Problem cards still use
+Omitting this option uses the finite-state-machine parser’s own tuple ceiling. Both capacity paths use the same admissible-state semantics. Problem cards still use
 `reasoning.MAX_CASES` for their complete D x Y relation; its allowance is not
 raised here. Exchange tables, relation tools and ZAL export endpoints retain
 their existing limits. The family entry point requires the row allowance with
