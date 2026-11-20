@@ -53,11 +53,11 @@ class FamilyCheckTests(unittest.TestCase):
     def test_all_values_are_checked_development_first_and_judge_bytes_are_preserved(self):
         tool=self.tool()
         with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp); card, dev, held=inputs(root); order=[]; real=judge.check_path
-            def spy(path, **kwargs):
-                order.append((Path(path).parent.parent.name, read_json(path)['source']['path']))
-                return real(path, **kwargs)
-            with patch.object(judge, 'check_path', spy): result=self.check(root, card, dev, held, witness_mode='first')
+            root=Path(tmp); card, dev, held=inputs(root); order=[]; real=judge._interpret_card
+            def spy(document, **kwargs):
+                order.append((Path(kwargs['base']).parent.name,document['source']['path']))
+                return real(document, **kwargs)
+            with patch.object(judge, '_interpret_card', spy): result=self.check(root, card, dev, held, witness_mode='first')
             self.assertEqual([role for role,_ in order], ['development']*len(DEVELOPMENT)+['held-out']*len(HELD_OUT))
             self.assertEqual(result['status'],'Found')
             self.assertEqual(result['scope'], 'finite checked at C in {1, 2, 5, 6}')
@@ -117,13 +117,13 @@ class FamilyCheckTests(unittest.TestCase):
     def test_changed_frozen_file_cannot_emit_a_family_result(self):
         self.tool()
         with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);card,dev,held=inputs(root);real=judge.check_path;calls=[]
+            root=Path(tmp);card,dev,held=inputs(root);real=judge._interpret_card;calls=[]
             def change(path,**kwargs):
                 result=real(path,**kwargs);calls.append(path)
                 if len(calls)==len(DEVELOPMENT+HELD_OUT):
                     changed=read_json(held);changed['reason']='changed during run';write(held,changed)
                 return result
-            with patch.object(judge,'check_path',change), self.assertRaisesRegex(ValueError,'frozen value set changed'):
+            with patch.object(judge,'_interpret_card',change), self.assertRaisesRegex(ValueError,'registered input changed'):
                 self.check(root,card,dev,held)
             self.assertFalse((root/'checked/result.json').exists())
 
@@ -133,8 +133,9 @@ class FamilyCheckTests(unittest.TestCase):
             root=Path(tmp); card,dev,held=inputs(root)
             policies=({}, {'witness_mode':'first'}, {'witness_mode':'random','witness_seed':0}, {'witness_mode':'first-k','witnesses':1}, {'witness_mode':'first-k-last','witnesses':1}, {'witness_mode':'repair','witnesses':1}, {'witness_mode':'fibres'}, {'witness_mode':'reasons'})
             for index, options in enumerate(policies):
-                with self.subTest(options=options), patch.object(judge, 'check_path', wraps=judge.check_path) as spy:
+                with self.subTest(options=options), patch.object(judge, '_interpret_card', wraps=judge._interpret_card) as spy:
                     result=self.tool().check_path(card,development=dev,held_out=held,budget_work=QA_BUDGET, machine_row_allowance=MAX_CASES,out=root/str(index),**options)
+                    self.assertEqual(spy.call_count,len(DEVELOPMENT)+len(HELD_OUT))
                     for call in spy.call_args_list:
                         self.assertEqual(call.kwargs['witness_mode'], options.get('witness_mode'))
                         self.assertEqual(call.kwargs['witnesses'], options.get('witnesses'))
@@ -179,14 +180,14 @@ class FamilyCheckTests(unittest.TestCase):
         self.tool()
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);card,dev,held=inputs(root)
-            # Both the initial judgment and its independent replay encounter this model fault.
-            with patch.object(judge,'interpret_card',side_effect=ValueError('model decision fault; endpoint is not a total decision problem')):
+            # This native refusal occurs before consuming any verification units.
+            with patch.object(judge,'_interpret_card',side_effect=ValueError('model decision fault; endpoint is not a total decision problem')):
                 result=self.check(root,card,dev,held)
             self.assertEqual(result['status'],'Unknown')
             self.assertFalse(result['refutations'])
             for role in ('development','held_out'):
                 for record in result[role]:
-                    self.assertIsNone(record['work'])
+                    self.assertEqual(record['work'], 0)
                     self.assertIn('model decision fault',record['refusal'])
 
 if __name__ == '__main__': unittest.main()

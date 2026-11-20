@@ -76,17 +76,16 @@ DEFECTS = (
               '                                               dict(budget_work=document.budget_work))',
      'test': 'test_shift_default.InternalCallerTests.test_extended_review_replays_first_mode_evidence_in_first_mode'},
     {'id': 'value-checking-left-on-the-default',
-     'file': 'integrations/zal/shift_value.py',
+     'file': 'integrations/zal/shift_value_cost.py',
      'obligation': 'value checking checks its shift in first mode, as before 2.8',
-     'before': '    checked = S.verdict.whole(shift_raw, shift_path.parent, '
-               "dict(budget_work=budget_work,witness_mode='first'))",
-     'after': '    checked = S.verdict.whole(shift_raw, shift_path.parent, dict(budget_work=budget_work))',
+     'before': "dict(budget_work=budget_work,witness_mode='first'),verified=verified",
+     'after': 'dict(budget_work=budget_work),verified=verified',
      'test': 'test_shift_default.InternalCallerTests.test_shift_value_checks_its_shift_in_first_mode'},
     {'id': 'reason-differential-left-on-the-default',
      'file': 'tools/check_shift_reason_differential.py',
      'obligation': 'the reason differential driver checks in first mode, as before 2.8',
-     'before': "full = judge.check(document, base=root, budget_work=BUDGET, _cache=cache, witness_mode='first')",
-     'after': 'full = judge.check(document, base=root, budget_work=BUDGET, _cache=cache)',
+     'before': "full = judge.check(document, base=root, budget_work=BUDGET, witness_mode='first')",
+     'after': 'full = judge.check(document, base=root, budget_work=BUDGET)',
      'test': 'test_shift_default.InternalCallerTests.test_every_production_caller_names_its_mode'},
 )
 

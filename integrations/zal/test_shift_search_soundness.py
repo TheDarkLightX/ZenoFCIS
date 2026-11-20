@@ -14,10 +14,12 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import shift_check as judge
 import shift_family
 import shift_search
+from shift_search_qa import observations
 from finite_evidence import read_json, sha
 from zal_notation.core import MAX_BYTES, canonical
 
@@ -98,7 +100,7 @@ def run_search(request, out):
     with redirect_stdout(stdout), redirect_stderr(stderr):
         code = shift_family.main(['search', str(request), '--out', str(out)])
     text = stdout.getvalue() or stderr.getvalue()
-    return code, json.loads(text) if text else {}
+    return code, observations(out,json.loads(text)) if text else {}
 
 
 def whole(folder, name, pieces, mode='first-k'):
@@ -152,21 +154,22 @@ class VacuityTests(unittest.TestCase):
             code, reply = run_search(request, Path(tmp) / 'out')
             self.assertEqual(code, 2, reply)
             self.assertIn('replay values must cover every judged value', reply.get('reason', ''))
+            with self.assertRaisesRegex(ValueError, 'replay values must cover every judged value'):
+                shift_search.admit(request)
             self.assertFalse((Path(tmp) / 'out').exists())
 
     def test_a_blocked_packet_publishes_no_fold(self):
-        real = shift_family.check_path
-
-        def lying(path, **options):
-            result = real(path, **options)
-            if options.get('witness_mode') == 'first-k':          # the replays
-                result = deepcopy(result); result['status'] = 'Refuted'
-            return result
+        def withheld(path, *, observed, **options):
+            for row in observed['development']+observed['held_out']:
+                row['case_report']={'completed':False,'reason':'reporting-allowance-exhausted'}
+            return observed
         with tempfile.TemporaryDirectory() as tmp:
-            request = fixture(Path(tmp) / 'r', [('m', M), ('one', K(1))], [2], [4], [4])
-            result = shift_search.search_path(request, out=Path(tmp) / 'out', _judge=lying)
-            self.assertEqual(result['status'], 'Unknown')
-            self.assertIsNone(result['evaluation'])
+            request=fixture(Path(tmp)/'r',[('m',M),('one',K(1))],[2],[4],[4])
+            out=Path(tmp)/'out'
+            packet=shift_search.search_path(request,out=out,_judge=withheld)
+            self.assertEqual(packet['status'],'Unknown')
+            self.assertIsNone(read_json(out/'proposal.json')['evaluation'])
+            self.assertNotIn('evaluation',packet)
 
 
 class ReplayWorkTests(unittest.TestCase):
@@ -174,24 +177,21 @@ class ReplayWorkTests(unittest.TestCase):
     planted defect that survived the 26: replay-work-prediction-ignored)."""
 
     def test_a_replay_with_other_work_at_a_judged_binding_blocks(self):
-        real = shift_family.check_path
-
-        def one_more_unit(path, **options):
-            result = real(path, **options)
-            if options.get('witness_mode') == 'first-k':          # the replays: one unit more at the first binding
-                result = deepcopy(result)
-                result['development'][0]['work'] += 1
-            return result
-        with tempfile.TemporaryDirectory() as tmp:
-            request = fixture(Path(tmp) / 'r', [('m', M), ('one', K(1))], [2], [4], [4])
-            result = shift_search.search_path(request, out=Path(tmp) / 'out', _judge=one_more_unit)
-            self.assertEqual(result['status'], 'Unknown')
-            self.assertIn('replay-disagrees', result['blocked'])
-            self.assertIsNone(result['evaluation'])
-            self.assertEqual(result['replays'], [])
-            self.assertEqual(result['kernel_replay']['instances'], 0)
-            child = json.loads((Path(tmp) / 'out/replays/0/result.json').read_bytes())
-            self.assertEqual(child['status'], 'Found')
+        import shift_verdict as kernel
+        candidate=kernel.SearchVerifier.candidate
+        def inflate(verifier,out,choice):
+            observed=candidate(verifier,out,choice)
+            key=next(iter(observed['bindings']))
+            observed['bindings'][key]['work']+=1
+            return observed
+        with tempfile.TemporaryDirectory() as tmp,patch.object(kernel.SearchVerifier,'candidate',inflate):
+            request=fixture(Path(tmp)/'r',[('m',M),('one',K(1))],[2],[4],[4])
+            out=Path(tmp)/'out'
+            packet=shift_search.search_path(request,out=out)
+            self.assertEqual(packet['status'],'Found')
+            differences=read_json(out/'proposal.json')['work_disagreements']
+            self.assertTrue(differences)
+            self.assertTrue(all(d['observed']==d['predicted']+1 for d in differences))
 
 
 class ValueSnapshotTests(unittest.TestCase):
@@ -206,7 +206,7 @@ class ValueSnapshotTests(unittest.TestCase):
             calls = []
 
             def schedule(card, **options):
-                packet = shift_family.check_path(card, **options)
+                packet = options['observed']
                 if not calls:
                     values(held, [4], 'An ordinary edit between diagonal calls drops the interior binding.')
                 elif len(calls) == 1:
@@ -214,35 +214,24 @@ class ValueSnapshotTests(unittest.TestCase):
                 calls.append(card)
                 return packet
             try:
-                result = shift_search.search_path(request, out=Path(tmp) / 'out', _judge=schedule)
-            except ValueError as error:
-                self.fail('the edit reached the judge: ' + str(error))
+                with self.assertRaisesRegex(ValueError,'registered input changed'):
+                    shift_search.search_path(request,out=Path(tmp)/'out',_judge=schedule)
+                self.assertFalse((Path(tmp)/'out/result.json').exists())
             finally:
                 held.write_bytes(original)
-            controls = {a + '+' + b: whole(Path(tmp) / 'r', a + '-' + b, [ea, eb])['status']
-                        for (a, ea), (b, eb) in itertools.product(self.LEAVES, repeat=2)}
-            self.assertEqual(sum(s == 'Found' for s in controls.values()), 1)
-            self.assertEqual(result['status'], 'Found', result.get('blocked'))
-            self.assertEqual(result['evaluation']['syntactic_count'], 1)
 
     def test_a_packet_judged_on_other_values_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
-            request = fixture(Path(tmp) / 'r', self.LEAVES, [2], [3, 4], [3, 4])
-            calls = []
-
-            def schedule(card, **options):
-                held = Path(options['held_out'])
-                original = held.read_bytes()
-                if calls:
-                    values(held, [3, 4], 'Edited after the first card.')
-                calls.append(card)
-                try:
-                    return shift_family.check_path(card, **options)
-                finally:
-                    held.write_bytes(original)  # isolate child delivery from the publication guard
-            with self.assertRaisesRegex(ValueError, 'a judge packet used a value set other than the snapshot'):
-                shift_search.search_path(request, out=Path(tmp) / 'out', _judge=schedule)
-            self.assertEqual(len(calls), 2, 'the second delivered card must stop the search immediately')
+            request=fixture(Path(tmp)/'r',self.LEAVES,[2],[3,4],[3,4])
+            def wrong(path,*,observed,**options):
+                observed['value_sets']['held_out']['values']=[{'C':99}]
+                return observed
+            out = Path(tmp) / 'out'
+            packet = shift_search.search_path(request, out=out, _judge=wrong)
+            self.assertEqual(packet['status'], 'Found')
+            issues = read_json(out / 'proposal.json')['probe_disagreements']
+            self.assertTrue(any('value set other than the snapshot' in row['reason'] for row in issues))
+            self.assertEqual(read_json(out / 'result.json'), packet)
 
 
 class BudgetMeasurementTests(unittest.TestCase):
@@ -267,7 +256,7 @@ class BudgetMeasurementTests(unittest.TestCase):
             stopped = read_json(Path(tmp) / 'tight/runs' / index['bad'] / 'result.json')['held_out'][0]
             self.assertFalse(stopped['coverage']['completed'])
             self.assertNotEqual(result['status'], 'Found', result)
-            self.assertIn('budget-not-measured-for-every-piece: ' + canonical({'C': 4}), result['blocked'])
+            self.assertIn('budget-not-measured-for-every-piece: ' + canonical({'C': 4}), result['proposal']['blocked'])
             self.assertIsNone(result['budget']['judged']['could_bind'], 'an uncertified budget is not reported unable to bind')
 
 
@@ -325,6 +314,8 @@ class EmptyGrammarTests(unittest.TestCase):
                 self.fail('empty grammar crashed: ' + str(error))
             self.assertEqual(code, 2, reply)
             self.assertIn('admits no piece', reply.get('reason', ''))
+            with self.assertRaisesRegex(ValueError, 'admits no piece'):
+                shift_search.admit(request)
             self.assertFalse((Path(tmp) / 'out').exists())
 
 

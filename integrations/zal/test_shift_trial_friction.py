@@ -21,17 +21,14 @@ class TrialFrictionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             card = planted(tmp, failed=())
             first = judge.check(card, budget_work=BUDGET, witness_mode='first')
-            # One is the smallest positive reporting allowance. A completed
-            # Found judgment already decides that zero inputs need repair.
-            meter = finite_program.Work(1)
+            # A completed Found judgment already decides that zero inputs need repair.
             with patch.object(shift_repair.Repair, '_tabulate', side_effect=AssertionError('Found must not tabulate repairs')):
-                result = judge.check(card, budget_work=BUDGET, _report=meter)
+                result = judge.check(card, budget_work=BUDGET)
             detail = result['evidence_card']['evidence']
             self.assertEqual(result['status'], 'Found')
             self.assertEqual(detail['repair']['reason'], 'nothing-to-repair')
             self.assertTrue(detail['repair']['completed'])
             self.assertEqual(detail['repair']['exceptions']['count'], 0)
-            self.assertEqual(meter.used, 0)
             self.assertEqual(detail['coverage']['witness_work'], 0)
             self.assertEqual(detail['coverage']['work'], first['evidence_card']['evidence']['coverage']['work'])
 

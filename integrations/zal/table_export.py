@@ -114,9 +114,9 @@ def generate(source, *, syntax='symbolic', model_source=None, _work=None):
     return result
 
 
-def _export(directory, source, syntax, work=None):
+def _export(directory, source, syntax, work=None, *, read=read_bytes):
     from factory import lower
-    raw = read_bytes(source, behavior.MAX_SOURCE)
+    raw = read(source, behavior.MAX_SOURCE)
     source = source.absolute()
     model = behavior2.parse_any(raw.decode('ascii'), syntax)
     regenerated = lower(model)
@@ -124,7 +124,7 @@ def _export(directory, source, syntax, work=None):
     # A sparse or edited table cannot claim to be the export of this model.
     sources = {'model': sha(raw)}
     for name, expected in regenerated.items():
-        actual = read_bytes(directory / name)
+        actual = read(directory / name)
         need(actual == expected.encode('ascii'), 'export differs from model regeneration: ' + name)
         sources[name] = sha(actual)
     inputs, answers = [], []
@@ -137,7 +137,7 @@ def _export(directory, source, syntax, work=None):
         answers.append({'class': fields[0], 'reason': None if fields[1] == '-' else int(fields[1]),
                         'successor': [int(n) for n in fields[2:]], 'deliveries': []})
     need(len(inputs) <= min(MAX_CASES, MAX_RELATION_ENTRIES), 'export exceeds finite relation domain allowance')
-    need(read_bytes(source, behavior.MAX_SOURCE) == raw, 'source changed during table generation')
+    need(read(source, behavior.MAX_SOURCE) == raw, 'source changed during table generation')
     return _table(inputs, answers, {'source': {'kind': 'zal-export', 'path': str(directory),
                    'model_source': str(source), 'syntax': syntax}, 'source_sha256': digest(sources),
                    'profile': model.data()['profile'],

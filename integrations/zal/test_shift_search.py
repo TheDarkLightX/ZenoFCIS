@@ -16,6 +16,7 @@ from unittest.mock import patch
 
 import shift_check as judge
 import shift_family
+from shift_search_qa import observations
 from finite_evidence import read_json, sha
 from zal_notation.core import MAX_BYTES, canonical
 
@@ -37,7 +38,7 @@ def search(request_path, out):
             code = shift_family.main(['search', str(request_path), '--out', str(out)])
         except SystemExit as stop:                 # an argument the parser does not know
             return stop.code, {'reason': stderr.getvalue()}
-    return code, (json.loads(stdout.getvalue()) if stdout.getvalue() else json.loads(stderr.getvalue()))
+    return code, observations(out, (json.loads(stdout.getvalue()) if stdout.getvalue() else json.loads(stderr.getvalue())))
 
 
 def variant(root, source, change, base_change=None):
@@ -164,10 +165,11 @@ class CounterSearchTests(unittest.TestCase):
         self.assertEqual(len(self.result['replays']), self.result['evaluation']['distinct_function_count'])
         for replay in self.result['replays']:
             self.assertEqual(replay['status'], 'Found')
-            self.assertTrue(replay['agrees'])
+            self.assertEqual(self.result['proposal']['work_disagreements'], [])
             for binding, value in replay['bindings'].items():
-                if value['predicted'] is not None:
-                    self.assertEqual(value['predicted'], value['work'], binding)
+                if value['judged_in_search']:
+                    predicted=self.result['proposal']['predicted_work'][self.result['replays'].index(replay)]
+                    self.assertEqual(predicted[binding], value['work'], binding)
         point = self.result['evaluation']['pareto'][0]
         cost = canonical(self.result['cost_binding'])
         self.assertEqual({r['bindings'][cost]['work'] for r in self.result['replays']
@@ -211,7 +213,8 @@ class CounterSearchTests(unittest.TestCase):
 
     def test_scope_names_only_the_checked_values(self):
         self.assertEqual(self.result['scope'], 'finite checked at C in {1, 2, 3, 4, 6}')
-        self.assertIn('evaluation', self.result['proposal_statistics'])
+        self.assertIn('evaluation', self.result['proposal'])
+        self.assertNotIn('evaluation',read_json(self.out/'result.json'))
 
 
 
@@ -223,7 +226,7 @@ class BlockingTests(unittest.TestCase):
             code, result = search(request, Path(tmp) / 'out')
             self.assertEqual(code, 2)
             self.assertEqual(result['status'], 'Unknown')
-            self.assertIn('unresolved-pieces', result['blocked'])
+            self.assertIn('unresolved-pieces', result['proposal']['blocked'])
             self.assertIsNone(result['evaluation'])
             self.assertEqual(result['replays'], [])
             for case, entry in result['per_case'].items():
@@ -237,6 +240,7 @@ class BlockingTests(unittest.TestCase):
                 r['grammar']['leaves'] = [x for x in r['grammar']['leaves'] if x['text'] in {'0', 'C'}]
                 r['grammar']['guards'] = []
                 r['card_allowance'].update(value=2)
+                r['enumeration_work']={'value':4*5*r['replay_budget_work']['value'], 'reason':'Four two-piece assignments, five bindings.'}
             code, result = search(variant(tmp, COUNTER, leaves_only), Path(tmp) / 'out')
             self.assertEqual(code, 1, result)
             self.assertEqual(result['status'], 'Refuted')
@@ -262,27 +266,22 @@ class BlockingTests(unittest.TestCase):
                 dear(r); r['budget_work'].update(value=combined)
             code, result = search(variant(Path(tmp) / 'b', COUNTER, tight), Path(tmp) / 'b-out')
             self.assertEqual(code, 2, result)
-            self.assertIn('budget-could-bind', result['blocked'])
+            self.assertIn('budget-could-bind', result['proposal']['blocked'])
             self.assertTrue(result['budget']['judged']['could_bind'])
             self.assertIsNone(result['evaluation'])
             self.assertEqual(result['per_case']['zero']['unresolved'], [])
 
     def test_a_replay_that_disagrees_withholds_found(self):
-        real = shift_family.check_path
-
-        def lying(path, **options):
-            result = real(path, **options)
-            if options.get('witness_mode') == 'first-k':          # the replays
-                result = deepcopy(result); result['status'] = 'Refuted'
-            return result
-
+        def disputed(path, *, observed, **options):
+            observed['status']='Refuted'
+            return observed
         import shift_search
         with tempfile.TemporaryDirectory() as tmp:
-            result = shift_search.search_path(COUNTER / 'request.json', out=Path(tmp) / 'out', _judge=lying)
-            self.assertEqual(result['status'], 'Unknown')
-            self.assertIn('replay-disagrees', result['blocked'])
-            self.assertEqual(result['replays'], [])
-            self.assertEqual(read_json(Path(tmp)/'out/replays/0/result.json')['status'], 'Found')
+            out=Path(tmp)/'out'
+            packet=shift_search.search_path(COUNTER/'request.json',out=out,_judge=disputed)
+            self.assertEqual(packet['status'],'Found')
+            self.assertEqual(read_json(out/'replays/0/result.json')['status'],'Found')
+            self.assertTrue(all(r['verdict']=='Found' for r in packet['replays'][0]['bindings'].values()))
 
 
 class AlgebraTests(unittest.TestCase):

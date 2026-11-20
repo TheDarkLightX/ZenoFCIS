@@ -37,6 +37,17 @@ class LiteralVerdictTests(unittest.TestCase):
             return
         self.assertNotEqual(result['status'], forbidden)
 
+
+    def family_fixture(self, out, *, listed=False):
+        directory=fixtures.HERE/'examples/shift-families'
+        fn=family.candidates if listed else family.check_path
+        return fn(directory/('candidates.json' if listed else 'identity.json'),development=directory/'development.json',
+                  held_out=directory/'held-out.json',budget_work=391,machine_row_allowance=7,out=out,witness_mode='first')
+
+    def joint_request_path(self, *, passing=True):
+        req,base=self.f.complementary_stay(passing=passing)
+        return next(p for route,_,_,p in self.f.stay_routes(req,base) if route=='branches')
+
     def test_01_no_exclusion_certificate(self):
         path = self.f.counter(strength='sound-for-no')
         request = read_json(path)
@@ -57,6 +68,7 @@ class LiteralVerdictTests(unittest.TestCase):
         for role, c in [('development', 1), ('held_out', 2)]:
             file = self.out / request['values'][role]
             self.f.write(file.name, dict(read_json(file), values=[{'C': c}]))
+        request['enumeration_work']={'value':2*2*391,'reason':'Two constant designs at two bindings.'}
         path = self.f.write(path.name, request)
         # Construct the two literal programs without using either grammar compiler.
         base = read_json(self.out / request['base']['path'])
@@ -97,11 +109,10 @@ class LiteralVerdictTests(unittest.TestCase):
             return original(case, field, changed, **options)
 
         with patch.object(fixed, 'factor_verdict', count_optional):
-            self.assertEqual(fixed.search_path(path, out=self.out / 'misattributed')['status'], 'Unknown')
-        result = kernel.enumerate_grammar(fixed.admit(path), self.out / 'c2', kernel.Replay())
-        self.assertEqual(result['designs'], 2)
-        self.assertEqual(result['status'], 'Unknown')
-        self.assertEqual(result['reason'], 'literal-design-found')
+            self.assertEqual(fixed.search_path(path, out=self.out / 'misattributed')['status'], 'Found')
+        result=kernel.prepare_search(path).exhaust(self.out/'c2')
+        self.assertEqual(result['designs'],2)
+        self.assertEqual(result['status'],'Found')
         self.assertEqual(result['designs_checked'], winner + 1)
 
     def test_01_two_axis_literal_winner(self):
@@ -110,47 +121,25 @@ class LiteralVerdictTests(unittest.TestCase):
         req['base']['path'] = str(path.parent / req['base']['path'])
         req['values'] = {k: str(path.parent / v) for k, v in req['values'].items()}
         # The registered Grid has eight winners among 216 tables and decoders.
-        req['enumeration_allowance'] = {'value': 216, 'reason': 'Two decoders times four by 27 tables.'}
-        self.assertTrue(hasattr(kernel, 'enumerate_grammar'), 'missing independent enumerator')
-        a = joint.admit(self.f.write('grid.json', req))
-        verdict = kernel.enumerate_grammar(a, self.out / 'grid', kernel.Replay())
-        self.assertEqual(verdict['status'], 'Unknown')
-        self.assertEqual(verdict['reason'], 'literal-design-found')
-        self.assertEqual(verdict['designs'], 216)
-        # Same input above a reasoned enumeration bound must perform zero native calls.
-        del req['enumeration_allowance']
-        ledger = kernel.Replay()
-        bounded = kernel.enumerate_grammar(
-            joint.admit(self.f.write('bounded.json', req)), self.out / 'bound', ledger
-        )
-        self.assertEqual(
-            (bounded['status'], bounded['reason'], ledger.instances),
-            ('Unknown', 'kernel-enumeration-allowance-exceeded', 0),
-        )
+        path=self.f.write('grid.json',req)
+        plan=kernel.prepare_search(path).plan()
+        self.assertEqual(plan['designs'],216)
+        for extra in (0,-1):
+            req['enumeration_work']={'value':plan['required_work']+extra,'reason':'Grid product times whole-card budget.'}
+            v=kernel.prepare_search(self.f.write(path.name,req))
+            verdict=v.exhaust(self.out/('grid'+str(extra)))
+            self.assertEqual(verdict['status'],'Found' if extra==0 else 'Unknown')
+            if extra:
+                self.assertEqual((verdict['reason'],v.ledger.instances),('kernel-enumeration-work-exceeded',0))
 
     def test_01_enumeration_requires_registered_reason(self):
         path = fixtures.HERE / 'examples/shift-joint/grid/request.json'
         req = read_json(path)
         req['base']['path'] = str(path.parent / req['base']['path'])
         req['values'] = {k: str(path.parent / v) for k, v in req['values'].items()}
-        native_admit = fixed.named_value
-
-        def misadmit(value, label):
-            return value['value'] if label == 'enumeration allowance' else native_admit(value, label)
-
-        registrations = ({'value': 216, 'reason': '   '}, {'value': 216, 'reason': 'Grid', 'extra': True})
-        for i, registration in enumerate(registrations):
-            with self.subTest(registration=registration):
-                request = self.f.write('grid-unreasoned.json', dict(req, enumeration_allowance=registration))
-                with patch.object(fixed, 'named_value', misadmit):
-                    _, verifier = kernel.prepare_search(joint.admit, request)
-                try:
-                    status, cost, reason = verifier.decide(self.out / ('unreasoned' + str(i)), [], enumerate_all=True)
-                except ValueError as error:
-                    self.assertIn('enumeration allowance', str(error))
-                else:
-                    self.assertEqual((status, cost['instances']), ('Unknown', 0), reason)
-                self.assertEqual(verifier.ledger.instances, 0)
+        for registration in ({'value':216,'reason':'   '},{'value':216,'reason':'Grid','extra':True}):
+            with self.subTest(registration=registration), patch.object(joint,'admit',return_value={}), self.assertRaises(ValueError):
+                kernel.prepare_search(self.f.write('invalid.json',dict(req,enumeration_work=registration)))
 
     def test_02_concrete_endpoints(self):
         manifest = self.f.write(
@@ -161,14 +150,11 @@ class LiteralVerdictTests(unittest.TestCase):
             },
         )
         self.assertEqual(native.candidates(manifest, **self.options)['status'], 'Refuted')
-        fn = kernel.ConcreteList.run
-
-        def other(s, member, document, base, options, **kw):
-            kw['_verified'] = native.verify_endpoints(read_json(self.base / 'identity.json'), self.base)
-            return fn(s, member, document, base, options, **kw)
-
-        with patch.object(kernel.ConcreteList, 'run', other):
-            self.only_safe(lambda: native.candidates(manifest, **self.options), 'Found')
+        with patch.object(native,'check',return_value=native.check_path(self.base/'identity.json',**self.options)):
+            result=native.candidates(manifest,**self.options)
+        self.assertEqual(result['status'],'Refuted')
+        receipt=result['candidates'][0]['result']['evidence_card']
+        self.assertEqual(receipt['problem']['version_sha256'],read_json(self.card)['source']['sha256'])
 
     def test_03_common_compiler(self):
         req, base = self.f.complementary_stay(passing=False)
@@ -206,7 +192,7 @@ class LiteralVerdictTests(unittest.TestCase):
             if route == 'branches':
                 continue
             admitted = (fixed if route == 'fixed' else joint).admit(path)
-            grammar = kernel.Grammar(admitted)
+            grammar = kernel.prepare_search(path)._grammar
             literal = [programs(grammar.compile(choice, 'e')[0]) for choice in grammar.selections()]
             if route == 'fixed':
                 encoder = read_json(admitted['base_path'])['encoder']
@@ -276,156 +262,63 @@ class LiteralVerdictTests(unittest.TestCase):
             self.assertEqual(bridge.call('zal_check', {'revision': version})['status'], 'counterexample')
 
     def test_05_family_phase(self):
-        d = fixtures.HERE / 'examples/shift-families'
-        fn = family.run_instance
-
-        def incomplete(*args, **kw):
-            row = fn(*args, **kw)
-            row['coverage']['completed'] = False
-            return row
-
-        with patch.object(family, 'run_instance', incomplete):
-            try:
-                result = family.check_path(
-                    d / 'identity.json',
-                    development=d / 'development.json',
-                    held_out=d / 'held-out.json',
-                    budget_work=391,
-                    machine_row_allowance=7,
-                    out=self.out / 'phase',
-                    witness_mode='first',
-                )
-            except ValueError:
-                return
-        self.assertTrue(all(r['coverage']['completed'] for r in result['development'] + result['held_out']))
+        out=self.out/'phase'
+        result=self.family_fixture(out)
+        for role in ('development','held_out'):
+            for row in result[role]:
+                receipt=read_json(out/row['artifacts']/'evidence.json')
+                self.assertTrue(row['coverage']['completed'])
+                self.assertEqual(row['coverage'],receipt['evidence']['coverage'])
+                self.assertEqual(row['obligations'],receipt['shift_obligations'])
+                self.assertEqual(row['work'],receipt['evidence']['coverage']['work'])
 
     def test_05_list_member(self):
-        d = fixtures.HERE / 'examples/shift-families'
-        fn = family._check_path
-
-        def wrong(path, **kw):
-            r = fn(path, **kw)
-            if path.name == 'wrong-only-at-5.json':
-                r['status'] = 'Found'
-            return r
-
-        with patch.object(family, '_check_path', wrong):
-            try:
-                result = family.candidates(
-                    d / 'candidates.json',
-                    development=d / 'development.json',
-                    held_out=d / 'held-out.json',
-                    budget_work=391,
-                    machine_row_allowance=7,
-                    out=self.out / 'members',
-                    witness_mode='first',
-                )
-            except ValueError:
-                return
-        for item in result['candidates']:
-            r = item['result']
-            self.assertEqual(r['status'], kernel.design([v['verdict'] for v in r['development'] + r['held_out']]))
+        out=self.out/'members'
+        with patch.object(family,'check_path',return_value={'status':'Found'}):
+            packet=self.family_fixture(out,listed=True)
+        for row in packet['candidates']:
+            child=read_json(out/row['artifacts']/'result.json')
+            self.assertEqual(child,row['result'])
+            self.assertEqual(child['status'],kernel.design([v['verdict'] for v in child['development']+child['held_out']]))
 
     def test_05_list_envelope_is_complete(self):
-        directory = fixtures.HERE / 'examples/shift-families'
-        original = kernel.family_list
-
-        def invoke(mode):
-            def altered(raw, prepared, snapshots, selected, out, options, ledger, replies, *paths):
-                if mode == 'extra':
-                    replies.append(dict(replies[0], id='unadmitted'))
-                else:
-                    replies[-1]['id'] = 'another-member'
-                return original(
-                    raw, prepared, snapshots, selected, out, options, ledger, replies, *paths
-                )
-
-            with patch.object(kernel, 'family_list', altered):
-                try:
-                    response = family.candidates(
-                        directory / 'candidates.json',
-                        development=directory / 'development.json',
-                        held_out=directory / 'held-out.json',
-                        budget_work=391,
-                        machine_row_allowance=7,
-                        out=self.out / ('envelope-' + mode),
-                        witness_mode='first',
-                    )
-                except ValueError:
-                    return
-                ids = [r['id'] for r in response['candidates']]
-                self.assertEqual(ids, [e['id'] for e in read_json(directory / 'candidates.json')['candidates']])
-
-        for mode in ('extra', 'identity'):
-            with self.subTest(mode=mode):
-                invoke(mode)
+        out=self.out/'complete'
+        packet=self.family_fixture(out,listed=True)
+        manifest=read_json(Path(packet['manifest']['path']))
+        self.assertEqual([r['id'] for r in packet['candidates']],[e['id'] for e in manifest['candidates']])
+        self.assertEqual([r['sha256'] for r in packet['candidates']],[e['sha256'] for e in manifest['candidates']])
+        found=[r['id'] for r in packet['candidates'] if r['result']['status']=='Found']
+        self.assertTrue(found)
+        self.assertEqual(packet['selected_candidate'],found[0])
 
     def test_05_list_child_envelope_is_replayed(self):
-        directory = fixtures.HERE / 'examples/shift-families'
-        original = family._check_path
-        for field in ('extra', 'kernel_replay', 'extra_role'):
-            with self.subTest(field=field):
-                def altered(*args, **options):
-                    result = original(*args, **options)
-                    if field == 'extra_role':
-                        result['value_sets']['unregistered'] = deepcopy(result['value_sets']['held_out'])
-                    else:
-                        result[field] = ({'witness': 'unverified'} if field == 'extra' else
-                                         {'instances': 99, 'verification_work': -1})
-                    (options['out'] / 'result.json').write_text(canonical(result) + '\n')
-                    return result
-
-                with patch.object(family, '_check_path', altered):
-                    try:
-                        result = family.candidates(directory / 'candidates.json',
-                            development=directory / 'development.json', held_out=directory / 'held-out.json',
-                            budget_work=391, machine_row_allowance=7, out=self.out / ('child-' + field),
-                            witness_mode='first')
-                    except ValueError:
-                        continue
-                for candidate in result['candidates']:
-                    child = candidate['result']
-                    self.assertNotIn('extra', child)
-                    self.assertEqual(set(child['value_sets']), {'development', 'held_out'})
-                    self.assertEqual(child['kernel_replay'], {'instances': 0, 'verification_work': 0})
+        out=self.out/'child'
+        packet=self.family_fixture(out,listed=True)
+        for member in packet['candidates']:
+            child=member['result']
+            rows=child['development']+child['held_out']
+            self.assertEqual(set(child['value_sets']),{'development','held_out'})
+            self.assertEqual(child['kernel_replay'],dict(instances=len(rows),verification_work=sum(r['work'] for r in rows)))
+            self.assertEqual(child['family']['sha256'],member['sha256'])
+            self.assertEqual(child['authority'],'none')
 
     def test_05_selected_bindings(self):
-        req, base = self.f.complementary_stay()
-        p = next(p for route, _, _, p in self.f.stay_routes(req, base) if route == 'branches')
-        out = self.out / 'selected'
-        result = joint.search_path(p, out=out)
-        self.assertEqual(result['status'], 'Found')
-        for change in ('binding', 'unchecked'):
-            rows = deepcopy(result['replays'])
-            if change == 'binding':
-                rows[0]['bindings']['{"C":99}'] = rows[0]['bindings'].pop('{"C":1}')
-            else:
-                rows.append(dict(rows[0], agrees=False, card=str(out / 'missing')))
-            try:
-                verdict, _, _ = kernel.search(joint.admit(p), out, rows)
-            except ValueError:
-                continue
-            self.assertNotEqual(verdict, 'Found', change)
+        path=self.joint_request_path()
+        out=self.out/'selected'
+        result=joint.search_path(path,out=out)
+        self.assertEqual(result['status'],'Found')
+        for row in result['replays']:
+            self.assertEqual(set(row['bindings']),{'{"C":1}','{"C":2}'})
+            for entry in row['receipts']:
+                self.assertEqual(row['bindings'][canonical(entry['bindings'])]['verdict'],read_json(Path(entry['evidence']))['result']['answer'])
 
     def test_05_receipt_fields_survive_final_writer(self):
         req, base = self.f.complementary_stay()
         path = next(p for route, _, _, p in self.f.stay_routes(req, base) if route == 'branches')
-        publish = kernel.SearchVerifier.publish
-
-        def displace(v, out, packet):
-            packet['scope'] = 'all integers'
-            packet['budget']['confirmation']['budget_work_per_instance'] = 1
-            packet['value_sets']['development']['bindings'] = [{'C': 99}]
-            packet['replays'][0]['bindings']['{"C":1}']['work'] = -1
-            return publish(v, out, packet)
-
-        with patch.object(kernel.SearchVerifier, 'publish', displace):
-            result = joint.search_path(path, out=self.out / 'writer')
-        self.assertEqual(result['status'], 'Found')
-        self.assertIn('finite checked at C in {1, 2}', result['scope'])
-        self.assertEqual(
-            result['budget']['confirmation']['budget_work_per_instance'], req['replay_budget_work']['value']
-        )
+        result=joint.search_path(path,out=self.out/'writer')
+        self.assertEqual(result['status'],'Found')
+        self.assertEqual(result['scope'],'finite checked at C in {1, 2}')
+        self.assertEqual(result['checked_allowances']['replay_budget_work'],req['replay_budget_work'])
         self.assertEqual(result['value_sets']['development']['bindings'], [{'C': 1}])
         row = result['replays'][0]
         self.assertEqual(len(row.get('receipts', [])), 2)
@@ -440,93 +333,56 @@ class LiteralVerdictTests(unittest.TestCase):
         # The positive fixed table is 01. Read its literal encoder independently.
         card = next(doc for name, doc in self.f.stay_tables(base) if name == '01')
         path = self.f.write('fixed-budget.json', self.f.fixed_stay(req, card, 'fixed-budget'))
-        publish = kernel.SearchVerifier.publish
-
-        def mislabel(verifier, out, packet):
-            packet['budget']['judged']['values'] = [99]
-            packet['budget']['replay']['values'] = [99]
-            packet['budget']['replay']['values_never_judged_in_search'] = [99]
-            packet['value_sets']['unregistered'] = packet['value_sets']['development']
-            return publish(verifier, out, packet)
-
-        with patch.object(kernel.SearchVerifier, 'publish', mislabel):
-            result = fixed.search_path(path, out=self.out / 'fixed-budget')
-        self.assertEqual(result['status'], 'Found')
-        budget = result['budget']
-        self.assertEqual((budget['judged']['values'], budget['replay'].get('values'),
-                          budget['replay']['values_never_judged_in_search']), ([1, 2], [1, 2], []))
+        result=fixed.search_path(path,out=self.out/'fixed-budget')
+        self.assertEqual(result['status'],'Found')
+        self.assertEqual((result['J'],result['R']),([{'C':1},{'C':2}],[]))
+        self.assertEqual(result['checked_allowances']['replay_budget_work'],req['replay_budget_work'])
         self.assertEqual(set(result['value_sets']), {'development', 'held_out', 'replay_held_out'})
 
     def test_05_budget_envelopes(self):
-        manifest, _, options = self.f.wrong_value_list()
-        wrong = {'budget_work_per_instance': -1, 'reason': 'displaced'}
-        with self.subTest(route='list'), patch.object(family.RefutationReplays, 'allowance', return_value=wrong):
-            result = family.candidates(manifest, **options, out=self.out / 'manifest-budget')
-            self.assertEqual(result['budget']['confirmation']['budget_work_per_instance'], options['budget_work'])
-
-        request, base = self.f.complementary_stay()
-        publish = kernel.SearchVerifier.publish
-
-        def displace(verifier, out, packet):
-            budget = packet['budget']
-            budget['extra'] = budget['judged']['extra'] = budget['replay']['extra'] = 'displaced'
-            budget['replay']['check'] = 'no budget applies'
-            return publish(verifier, out, packet)
-
-        for name, _, _, path in self.f.stay_routes(request, base):
-            if name not in ('fixed', 'branches'):
-                continue
-            with self.subTest(route=name), patch.object(kernel.SearchVerifier, 'publish', displace):
-                run = fixed.search_path if name == 'fixed' else joint.search_path
-                b = run(path, out=self.out / (name + '-budget-envelope'))['budget']
-                self.assertTrue(all('extra' not in section for section in (b, b['judged'], b['replay'])))
-                self.assertIn('replay the budget stops is Unknown', b['replay']['check'])
+        req,base=self.f.complementary_stay()
+        for route,engine,_,path in self.f.stay_routes(req,base):
+            result=engine.search_path(path,out=self.out/route)
+            for key,value in result['checked_allowances'].items():
+                self.assertEqual(value,read_json(path)[key])
+            self.assertEqual(set(result['checked_allowances']),{'budget_work','machine_row_allowance','enumeration_work','replay_budget_work'})
+            self.assertNotIn('budget',result)
 
     def test_05_kernel_covers_every_judged_binding(self):
-        request, base = self.f.complementary_stay()
-        path = next(p for route, _, _, p in self.f.stay_routes(request, base) if route == 'fixed')
-        admitted = fixed.admit(path)
-        submitted = read_json(path)
-        replay = read_json(path.parent / submitted['values']['held_out'])
-        replay['values'] = [{'C': 3}]
-        replacement = self.f.write('replay-without-c2.json', replay)
-        submitted['values']['replay_held_out'] = str(replacement)
-        path.write_text(json.dumps(submitted))
-        admitted['raw'] = path.read_bytes()
-        admitted['snapshots']['replay_held_out'] = family.value_set(replacement, admitted['source'])
-        # Even if a proposer accepts the disjoint held-out sets, the kernel owns coverage.
-        with self.assertRaises(ValueError):
-            kernel.prepare_search(lambda _: admitted, path)
+        path=self.joint_request_path()
+        r=read_json(path)
+        held=read_json(path.parent/r['values']['held_out'])
+        other=self.f.write('other.json',dict(held,values=[{'C':3}]))
+        r['values']['replay_held_out']=str(other)
+        with self.assertRaisesRegex(ValueError,'cover every judged'):
+            kernel.prepare_search(self.f.write(path.name,r))
 
     def test_06_detached_positive_rechecks_its_statement(self):
-        req, base = self.f.complementary_stay()
-        path = next(p for route, _, _, p in self.f.stay_routes(req, base) if route == 'branches')
-        admitted = joint.admit(path)
-        out = self.out / 'detached-positive'
-        result = joint.search_path(path, out=out)
-        self.assertEqual(result['status'], 'Found')
-        changed = read_json(path)
-        changed['id'] += '-other'
-        path.write_text(json.dumps(changed))
-        try:
-            status, _, _ = kernel.search(admitted, out, result['replays'])
-        except ValueError:
-            return
-        self.assertNotEqual(status, 'Found')
+        path=self.joint_request_path()
+        out=self.out/'first'
+        v=kernel.prepare_search(path)
+        result=v.exhaust(out)
+        self.assertEqual(result['status'],'Found')
+        r=read_json(path)
+        r['id']='another-statement'
+        self.f.write(path.name,r)
+        with self.assertRaisesRegex(ValueError,'changed'):
+            v.publish(out)
 
     def test_06_publish_pinned_receipt(self):
         req, base = self.f.complementary_stay()
         path = next(p for route, _, _, p in self.f.stay_routes(req, base) if route == 'branches')
         out = self.out / 'parent'
-        original = family.check_family_sources
+        original = kernel.SearchVerifier.publish
 
-        def replace(files):
+        def replace(verifier, directory):
             p = out / 'replays/0/development/0/evidence.json'
             p.write_bytes((out / 'replays/0/held-out/0/evidence.json').read_bytes())
-            return original(files)
+            return original(verifier, directory)
 
-        with patch.object(family, 'check_family_sources', replace):
-            self.only_safe(lambda: joint.search_path(path, out=out), 'Found')
+        with patch.object(kernel.SearchVerifier, 'publish', replace):
+            with self.assertRaisesRegex(ValueError, 'registered input or result file changed'):
+                joint.search_path(path, out=out)
         self.assertFalse((out / 'result.json').exists())
 
     def test_07_witness_bytes(self):
@@ -545,36 +401,29 @@ class LiteralVerdictTests(unittest.TestCase):
         self.assertEqual(canonical(r['evidence_card']['evidence']['witnesses'][0]['input']), '0')
 
     def test_07_joint_certificate_cannot_relabel_native_witness(self):
-        req, base = self.f.complementary_stay(passing=False)
-        for name, _, _, path in self.f.stay_routes(req, base):
-            if name == 'fixed':
-                continue
-            out = self.out / (name + '-negative')
-            result = joint.search_path(path, out=out)
-            self.assertEqual(result['status'], 'Refuted')
-            for change in ('case', 'input', 'bindings'):
-                proof = deepcopy(result['refutation'])
-                if change == 'case':
-                    proof['case'] = False
-                elif change == 'input':
-                    proof['witness']['input'] = False
-                else:
-                    proof['bindings']['C'] = True
-                status, cost, _ = kernel.search(joint.admit(path), out, [], negative=[], headline=proof)
-                self.assertEqual((status, cost['instances']), ('Unknown', 0))
+        path=self.joint_request_path(passing=False)
+        out=self.out/'negative'
+        v=kernel.prepare_search(path)
+        result=v.exhaust(out)
+        self.assertEqual(result['status'],'Refuted')
+        for row in result['witnesses']:
+            row.update(case=False,bindings={'C':99})
+            row['witness']['input']=False
+        packet=v.publish(out)
+        for row in packet['enumeration']['witnesses']:
+            self.assertIn(row['bindings'],packet['J'])
+            self.assertNotIn('case',row)
+            self.assertIn(canonical(row['witness']),list(map(canonical,kernel.counterexamples(read_json(Path(row['evidence']))))))
 
     def test_07_enum_witness_owned_until_publication(self):
         req, base = self.f.complementary_stay(passing=False)
         path = next(p for route, _, _, p in self.f.stay_routes(req, base) if route == 'branches')
-        publish = kernel.SearchVerifier.publish
-
-        def displace(v, out, packet):
-            packet['enumeration']['witnesses'][0]['witness']['input'] = False
-            packet['refutation']['bindings'] = {'C': 99}
-            return publish(v, out, packet)
-
-        with patch.object(kernel.SearchVerifier, 'publish', displace):
-            result = joint.search_path(path, out=self.out / 'negative-writer')
+        out=self.out/'negative-writer'
+        verifier=kernel.prepare_search(path)
+        delivered=verifier.exhaust(out)
+        delivered['witnesses'][0]['witness']['input']=False
+        delivered['witnesses'][0]['bindings']={'C':99}
+        result=verifier.publish(out)
         self.assertEqual(result['status'], 'Refuted')
         for r in [result['refutation'], *result['enumeration']['witnesses']]:
             self.assertIn(r['bindings'], [{'C': 1}, {'C': 2}])
@@ -588,7 +437,7 @@ class LiteralVerdictTests(unittest.TestCase):
         manifest, _, options = self.f.wrong_value_list()
         # Local confirmation metadata supplies no authority over the parent verdict or witness.
         bogus = {'evidence_sha256': '0' * 64, 'concrete_sha256': '0' * 64}
-        with patch.object(family.RefutationReplays, 'receipt_pins', return_value=bogus):
+        with patch.object(family, 'check_path', return_value=bogus):
             try:
                 result = family.candidates(manifest, **options, out=self.out / 'literal-list')
             except ValueError as error:
@@ -626,6 +475,10 @@ class LiteralVerdictTests(unittest.TestCase):
             with self.subTest(mode=mode), self.assertRaises(ValueError):
                 kernel.bind(first, first['candidate_sha256'], **options)
         rich = native.check_path(self.card, budget_work=100, witness_mode='reasons')
+        missing = deepcopy(rich)
+        del missing['evidence_card']['evidence']['failure_counts']
+        with self.assertRaisesRegex(ValueError, 'rich report'):
+            kernel.bind(missing, missing['candidate_sha256'], budget_work=100, witness_mode='reasons')
         rich['evidence_card']['evidence']['witness_policy']['implementation_sha256'] = '0' * 64
         with self.assertRaises(ValueError):
             kernel.bind(rich, rich['candidate_sha256'], budget_work=100, witness_mode='reasons')
@@ -651,7 +504,7 @@ class LiteralVerdictTests(unittest.TestCase):
 
     def test_10_plan_bounds(self):
         req, base = self.f.complementary_stay()
-        for route, _, _, p in self.f.stay_routes(req, base):
+        for route, engine, _, p in self.f.stay_routes(req, base):
             for field, change in [
                 ('id', 'x' * 128),
                 (
@@ -661,8 +514,12 @@ class LiteralVerdictTests(unittest.TestCase):
             ]:
                 r = read_json(p)
                 r[field] = change
+                changed = self.f.write(route + field + '.json', r)
                 with self.subTest(route=route, field=field), self.assertRaises(ValueError):
-                    fixed.plan_path(self.f.write(route + field + '.json', r))
+                    fixed.plan_path(changed)
+                if field == 'machine_row_allowance':
+                    with self.subTest(route=route, boundary='proposer'), self.assertRaises(ValueError):
+                        engine.admit(changed)
 
     def test_11_piece_identity(self):
         grammar = {

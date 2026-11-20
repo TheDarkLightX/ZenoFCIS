@@ -69,50 +69,17 @@ INTERFACES = {"g: D x Y' -> Y": {'x', 'z'}, "g: Y' -> Y": {'z'}}
 # Obligations the judge reports per case in addition to the required ones (shift_check: encoder and decoder
 # failure sites are always applicable when a decoder is declared).
 SITES = ('encoder', 'decoder')
+from shift_request_syntax import occurrences, fill_shared as fill, parameters_of, admit_axes, admit_menus
+
 refuse = S.refuse
 
 
 # --- expressions with shared holes -------------------------------------------------------------------------------
 
-def occurrences(term, bound=frozenset()):
-    """(ID, names bound there) for every ["shared", ID] in the term."""
-    if type(term) is not list or not term or type(term[0]) is not str:
-        refuse(False, 'expressions are tagged arrays')
-    if term[0] == SHARED:
-        refuse(len(term) == 2 and type(term[1]) is str and bool(term[1]), 'a shared hole is ["shared", ID]')
-        return [(term[1], bound)]
-    if term[0] in {'const', 'var', 'param'}:
-        return []
-    out = []
-    for index, child in S.children(term):
-        inner = bound | {term[1]} if term[0] in {'let', 'all', 'any', 'sum'} and index == 3 else bound
-        out.extend(occurrences(child, inner))
-    return out
 
 
-def fill(term, choice):
-    """Every ["shared", ID] replaced by the chosen expression of ID."""
-    op = term[0]
-    if op == SHARED:
-        return deepcopy(choice[term[1]])
-    if op in {'const', 'var', 'param'}:
-        return deepcopy(term)
-    if op == 'record':
-        return [op, {k: fill(v, choice) for k, v in term[1].items()}]
-    if op in {'all', 'any', 'sum', 'let'}:
-        return [op, term[1], fill(term[2], choice), fill(term[3], choice)]
-    return [op, *[fill(v, choice) for v in term[1:]]]
 
 
-def parameters_of(term):
-    if term[0] == 'param':
-        return {term[1]}
-    if term[0] in {'const', 'var'}:
-        return set()
-    out = set()
-    for _, child in S.children(term):
-        out |= parameters_of(child)
-    return out
 
 
 def source_lookup(variable):
@@ -194,37 +161,6 @@ def binding_key(parameters, bindings):
     return tuple(bindings[p] for p in parameters)
 
 
-def admit_axes(axes, encoder, source_models):
-    refuse(type(axes) is list and len(axes) in AXIS_ARITIES, 'joint search admits one or two encoder axes')
-    body = encoder.get('expression')
-    refuse(type(body) is list and len(body) == 2 and body[0] == 'record' and type(body[1]) is dict
-           and type(body[1].get('variables')) is list and len(body[1]['variables']) == 2
-           and body[1]['variables'][0] == 'record' and type(body[1]['variables'][1]) is dict,
-           'the base encoder must be a record whose variables field is a record (the encoder field of each axis)')
-    fields = body[1]['variables'][1]
-    out = []
-    for axis in axes:
-        keys(axis, {'from', 'to', 'image'}, where='encoder axis')
-        refuse(type(axis['from']) is str and all(any(v.name == axis['from'] for v in m.variables)
-                                                 for m in source_models),
-               'axis from is not a source variable at every judged binding: ' + str(axis['from']))
-        refuse(type(axis['to']) is str and axis['to'] in fields,
-               'axis to must name an encoder field variables.' + str(axis['to']))
-        image = axis['image']
-        refuse(type(image) is list and bool(image) and all(type(v) is int for v in image)
-               and len(set(image)) == len(image), 'axis image values must be distinct integers')
-        ranges = set()
-        for m in source_models:
-            item = next(v for v in m.variables if v.name == axis['from'])
-            ranges |= set(range(item.low, item.high + 1))
-        key_list = sorted(ranges)
-        refuse(key_list == list(range(key_list[0], key_list[-1] + 1)),
-               'the declared source values of ' + axis['from'] + ' over J must be one integer interval: the case '
-               'expression maps a key to its position by subtraction')
-        out.append({'from': axis['from'], 'to': axis['to'], 'image': list(image), 'keys': key_list})
-    refuse(len({a['to'] for a in out}) == len(out) and len({a['from'] for a in out}) == len(out),
-           'encoder axes need distinct source variables and distinct destinations')
-    return out
 
 
 def position(axis):
@@ -252,42 +188,6 @@ def case_split(axes):
     return split, dict(zip(cases, cells))
 
 
-def admit_menus(decoder, parameters):
-    keys(decoder, {'interface', 'skeleton', 'menus'}, where='joint decoder')
-    refuse(decoder['interface'] in INTERFACES, 'unsupported decoder interface')
-    allowed = INTERFACES[decoder['interface']]
-    skeleton, menus = decoder['skeleton'], decoder['menus']
-    found = occurrences(skeleton)
-    ids = sorted({i for i, _ in found})
-    refuse(type(menus) is dict and set(menus) == set(ids) and bool(ids),
-           'every shared hole needs a menu and every menu ID must occur in the skeleton')
-    plain = fill(skeleton, {i: ['const', 0] for i in ids})
-    refuse(S.operations(plain) <= S.LOOP_FREE - {S.CASE_CONSTANT}, 'the decoder skeleton must be loop-free')
-    refuse(S.free_variables(plain) <= allowed, 'the decoder skeleton reads a name outside ' + str(sorted(allowed)))
-    refuse(parameters_of(plain) <= parameters.keys(), 'the decoder skeleton reads an undeclared parameter')
-    S.compile_term(plain, parameters, allowed)
-    for i in ids:
-        entries = menus[i]
-        refuse(type(entries) is list and bool(entries), 'menu ' + i + ' needs entries')
-        scopes = {scope for hole, scope in found if hole == i}
-        bound = set.intersection(*map(set, scopes))
-        texts = set()
-        for entry in entries:
-            keys(entry, {'text', 'expression'}, where='menu entry')
-            refuse(type(entry['text']) is str and bool(entry['text']) and entry['text'] not in texts,
-                   'menu entry texts must be distinct and nonempty within menu ' + i)
-            texts.add(entry['text'])
-            refuse(not occurrences(entry['expression']), 'a menu entry may not hold a shared hole: ' + entry['text'])
-            refuse(S.operations(entry['expression']) <= S.LOOP_FREE - {S.CASE_CONSTANT},
-                   'menu entries must be loop-free: ' + entry['text'])
-            missing = sorted(S.free_variables(entry['expression']) - allowed - bound)
-            refuse(not missing, 'menu entry ' + entry['text'] + ' reads a name not bound at its holes: ' +
-                   ', '.join(missing))
-            refuse(parameters_of(entry['expression']) <= parameters.keys(),
-                   'menu entry ' + entry['text'] + ' reads an undeclared parameter')
-            for scope in scopes:
-                S.compile_term(entry['expression'], parameters, allowed | scope)
-    return ids
 
 
 def hole_paths(term, path=()):
@@ -414,18 +314,18 @@ def check_probe_allowance(needed, declared):
                                 'adjust card_allowance.value')
 
 
-def admit(path):
+def admit(path, read=read_bytes):
     path = Path(path)
-    raw = read_bytes(path)
+    raw = read(path)
     request = loads(raw.decode('utf-8'))
     refuse(type(request) is dict and request.get('schema') == REQUEST, 'unsupported joint search request schema')
     keys(request, {'schema', 'id', 'base', 'encoder_axes', 'decoder', 'values', 'cost_binding', 'budget_work',
                    'replay_budget_work', 'machine_row_allowance', 'card_allowance', 'fold_allowance',
-                   'replay_allowance', 'replay_selection'}, {'probe_packing', 'enumeration_allowance'}, where='joint search request')
+                   'replay_allowance', 'replay_selection'}, {'probe_packing', 'enumeration_work'}, where='joint search request')
     name(request['id'], 'search identity')
     keys(request['base'], {'path', 'sha256'}, where='base family card')
     base_path = path.parent / request['base']['path']
-    base_raw = read_bytes(base_path)
+    base_raw = read(base_path)
     refuse(sha(base_raw) == request['base']['sha256'], 'base family card digest mismatch')
     base = loads(base_raw.decode('utf-8'))
     refuse(type(base) is dict and 'decoder' not in base, 'the base family card must declare no decoder')
@@ -434,12 +334,12 @@ def admit(path):
                              'the source answer, so equal tables decode equally')
     refuse('nonvacuity' in required, 'joint search needs nonvacuity required: every passing input then has a target '
                                      'answer, so no assembly of passing cells is vacuous')
-    document, source = cards.admit(base, base_path.parent)
+    document, source = cards.admit(base, base_path.parent, read)
     parameter_bounds = dict(source.parameters)
     parameters = list(parameter_bounds)
-    S.admit_base_programs(document, parameter_bounds, base_path.parent)
+    S.admit_base_programs(document, parameter_bounds, base_path.parent, read)
     refuse(request['replay_selection'] in SELECTIONS, 'replay_selection must be one of ' + ', '.join(SELECTIONS))
-    files, snapshots = S.snapshot_values(path, request['values'], source)
+    files, snapshots = S.snapshot_values(path, request['values'], source, read)
     development, held = (snapshots[role].values() for role in shift_family.VALUE_ROLES)
     judged = development + held
     judged_bindings = snapshots['development'].bindings + snapshots['held_out'].bindings
@@ -477,8 +377,8 @@ def admit(path):
            'encoder with its lookup trees (' + str(encoder_nodes) + ' nodes) and the largest decoder of the grammar ('
            + str(largest) + ' nodes); loop-free terms take at most one step per node')
 
-    if 'enumeration_allowance' in request:
-        S.named_value(request['enumeration_allowance'], 'enumeration allowance')
+    if 'enumeration_work' in request:
+        S.named_value(request['enumeration_work'], 'enumeration work')
     S.judge.admit_machine_row_allowance(S.named_value(request['machine_row_allowance'], 'machine row allowance'))
 
     probes = packing['probes'] if packing else decoders
@@ -528,7 +428,7 @@ def write_card(admitted, decoder, tables, directory, label):
     document = card_document(admitted, decoder, tables, label)
     data = (canonical(document) + '\n').encode('utf-8')
     directory.mkdir(parents=True, exist_ok=True)
-    target = directory / (document['id'] + '.json')
+    target = directory / (label + '.json')
     need(not target.exists(), 'search card exists already: ' + str(target))
     target.write_bytes(data)
     need(cards.expression_nodes(document['decoder']['program']) == decoder['nodes'],
@@ -593,9 +493,13 @@ def design_entry(admitted, g, tables, size):
 
 
 def search_path(path, *, out, _judge=None):
+    return _search(path, kernel.prepare_search(path), out=out, _judge=_judge)
+
+
+def _search(path, verifier, *, out, _judge):
     started = time.monotonic()
-    admitted, verifier = kernel.prepare_search(admit, path)
-    out = shift_family.new_destination(out)
+    admitted = admit(path, verifier.ledger.registered_bytes)
+    out = kernel.new_destination(out)
     request, axes, decoders, images = admitted['request'], admitted['axes'], admitted['decoders'], admitted['images']
     parameters, split = admitted['parameters'], admitted['split']
     cells_of = admitted['cells_of']
@@ -613,13 +517,10 @@ def search_path(path, *, out, _judge=None):
     applicable = set(admitted['required']) | set(SITES)
     out.mkdir(parents=True)
     snapshots = admitted['snapshots']
-    published = {}
+    probe_disagreements = []
     files = shift_family.stage_values(out, snapshots)
     dev_snapshot, held_snapshot, replay_snapshot = (snapshots[role] for role in
                                                      ('development', 'held_out', 'replay_held_out'))
-    confirmation = shift_family.RefutationReplays(
-        dev_snapshot.bindings + held_snapshot.bindings, admitted['replay_budget_work'], request['replay_budget_work']['reason'],
-        admitted['machine_row_allowance'])
     (out / 'case-split.json').write_text(cards.exchange_text(probe_split), encoding='utf-8')
     with (out / 'decoders.jsonl').open('w', encoding='utf-8') as stream:
         for g in decoders:
@@ -645,8 +546,8 @@ def search_path(path, *, out, _judge=None):
                 card_path, card_sha = write_card(admitted, g, tables, out / 'probes', label)
                 t0 = time.monotonic()
                 result = shift_family.checked_family(
-                    _judge, card_path, card_sha, development=files['development'], held_out=files['held_out'],
-                    published=published, snapshots=(dev_snapshot, held_snapshot), budget_work=admitted['budget_work'],
+                    verifier.probe, _judge, card_path, card_sha, development=files['development'], held_out=files['held_out'],
+                    disagreements=probe_disagreements, snapshots=(dev_snapshot, held_snapshot), budget_work=admitted['budget_work'],
                     machine_row_allowance=admitted['machine_row_allowance'], out=out / 'runs' / label,
                     witness_mode='cases', case_split=probe_split)
                 judge_seconds += time.monotonic() - t0
@@ -951,103 +852,30 @@ def search_path(path, *, out, _judge=None):
                                   if canonical([g, tables]) not in seen)
                     not_replayed = list(itertools.islice(unselected, listing))
 
-    agreeing = []
-    if not blocked and selected:
-        for number, (g, tables) in enumerate(selected):
-            card_path, card_sha = write_card(admitted, g, tables, out / 'replay-cards', 'design' + str(number))
-            t0 = time.monotonic()
-            result = shift_family.checked_family(
-                _judge, card_path, card_sha, development=files['development'], held_out=files['replay_held_out'],
-                published=published, snapshots=(dev_snapshot, replay_snapshot), budget_work=admitted['replay_budget_work'],
-                machine_row_allowance=admitted['machine_row_allowance'], out=out / 'replays' / str(number),
-                witness_mode='first-k', witnesses=S.REPLAY_WITNESSES)
-            replay_seconds += time.monotonic() - t0
-            judged = {}
-            at_j, at_r = True, True
-            for instance in result['development'] + result['held_out']:
-                theta = binding_key(parameters, instance['bindings'])
-                predicted = None
-                if theta in J:
-                    predicted = next(iter(shared[theta])) + sum(
-                        work[(theta, g['id'], c, tuple(tables[i][axes[i]['keys'].index(cells_of[c][i])]
-                                                       for i in range(len(axes))))] for c in labels)
-                found = instance['verdict'] == 'Found' and (instance.get('coverage') or {}).get('completed') is True
-                judged[canonical(instance['bindings'])] = {'verdict': instance['verdict'], 'work': instance['work'],
-                                                           'predicted': predicted, 'judged_in_search': theta in J}
-                if theta in J:
-                    at_j = at_j and found and predicted == instance['work']
-                else:
-                    at_r = at_r and found
-            covered = {binding_key(parameters, loads(b)) for b in judged} >= set(J)
-            agrees = at_j and covered
-            entry = {'design': design_entry(admitted, g, tables, admitted['encoder_nodes'] + g['nodes']),
-                     'card': str(card_path), 'card_sha256': card_sha, 'status': result['status'],
-                     'bindings': judged, 'agrees': agrees and at_r, 'agrees_at_J': agrees,
-                     'scope': (shift_family.checked_scope(admitted['source'].parameters,
-                                                          result['development'] + result['held_out'])
-                               if agrees and at_r and result['status'] == 'Found' else
-                               'no expanded scope: not Found at every replay binding')}
-            replays.append(entry)
-            if agrees and at_r:
-                agreeing.append(entry)
-            elif agrees:
-                for binding, row in judged.items():
-                    if not row['judged_in_search'] and row['verdict'] != 'Found':
-                        notices.append(f"replay-only binding {binding}: {row['verdict']} "
-                                       f"for design{number} ({g['id']})")
-        if not all(r['agrees_at_J'] for r in replays):
-            blocked.append('replay-disagrees')
-
-    refutation = None
-    if not blocked and not evaluation['exists']:
-        # An empty fold accounts for the grammar. Independently replay one of
-        # its concrete uniform probes and match the claimed case witness.
-        if negatives:
-            negative = negatives[0]
-            case, bindings = negative['scope']['case'], negative['scope']['bindings']
-            evidence = confirmation.replay(negative['card']['path'], negative['card']['sha256'], bindings,
-                                           negative['evidence'], case_split=probe_split)
-            obligation = negative['obligation']
-            witness = negative['failures'][obligation]['first']
-            if evidence is not None and witness is not None:
-                report = evidence['evidence'].get('case_report') or {}
-                cell = next((e for e in report.get('cases') or [] if e['case'] == case), None)
-                if cell is not None and cell['failures'].get(obligation, {}).get('first') == witness:
-                    refutation = {'bindings': bindings, 'case': case, 'obligation': obligation, 'witness': witness,
-                                  'evidence': negative['evidence'], **confirmation.receipt_pins(negative['evidence'])}
-        if refutation is None:
-            blocked.append(confirmation.blocked)
-
-    # Check the staged values before independent replay spends its allowance.
-    shift_family.check_value_sources(files, snapshots)
-    status, kernel_cost, problem = ('Unknown', kernel.Replay().costs(), None)
-    confirmed_probe = refutation is not None
-    disputed = 'replay-disagrees' in blocked and any(row['status'] == 'Found' for row in replays)
-    if not disputed and (replays or (not blocked and confirmed_probe)):
-        status, kernel_cost, problem = verifier.decide(out, replays, enumerate_all=refutation is not None)
-    if verifier.enumeration is not None:
-        refutation = verifier.enumeration['witnesses'][0] if status == 'Refuted' else None
-    proposed_evaluation = evaluation if problem == 'kernel-enumeration-allowance-exceeded' else None
-    if problem:
-        blocked.append(problem)
-        refutation = None
-    if blocked:
-        status, answer = 'Unknown', 'blocked: ' + ', '.join(blocked)
-        evaluation = None
-    elif refutation is not None:
-        answer = 'none in this grammar: each of '+str(verifier.enumeration['designs_checked'])+' whole designs has a listed counterexample'
-    elif agreeing:
-        answer = 'found and replayed'
-    else:
-        status, answer = 'Unknown', 'no selected design is Found at every replay binding'
+    disagreements = []
+    predictions = []
+    for g,tables in selected:
+        t0 = time.monotonic()
+        checked = verifier.candidate(out,(g['id'],tables))
+        replay_seconds += time.monotonic() - t0
+        replays.append(checked)
+        expected = {
+            canonical(dict(zip(parameters,theta))): next(iter(shared[theta])) + sum(
+                work[(theta,g['id'],c,tuple(tables[i][axes[i]['keys'].index(cells_of[c][i])]
+                      for i in range(len(axes))))] for c in labels)
+            for theta in J}
+        predictions.append(expected)
+        for binding in S.prediction_disagreements(checked,expected):
+            disagreements.append(dict(design=checked['design'],bindings=loads(binding),predicted=expected[binding],
+                                      observed=checked['bindings'][binding]['work']))
     values_text = shift_family.checked_scope(admitted['source'].parameters, [{'bindings': b} for b in
                                                                              admitted['judged']])
     values_text = values_text.replace('finite checked at ', '')
     for design in not_replayed:
         # Only an actually replayed card gets its expanded scope; a survivor that was not replayed keeps the folds'.
         design['scope'] = 'survives the folds at ' + values_text + ' only; not replayed'
-    result = {
-        'schema': RESULT, 'status': status, 'answer': answer, 'authority': 'none', 'blocked': blocked,
+    diagnostics = {
+        'schema':'zal/shift-joint-search-diagnostics/1', 'blocked':blocked, 'work_disagreements':disagreements, 'predicted_work':predictions,
         'notices': notices,
         'request': {'path': str(admitted['path'].absolute()), 'sha256': sha(admitted['raw'])},
         'parameters': parameters,
@@ -1063,13 +891,11 @@ def search_path(path, *, out, _judge=None):
         'encoder_nodes': admitted['encoder_nodes'],
         'probe_packing': 'whole-decoder' if packing is None else 'branches',
         'judge_calls': {'probe_cards': calls, 'probe_instances': calls * len(J), 'replay_cards': len(replays),
-                        'replay_instances': sum(len(r['bindings']) for r in replays), **confirmation.calls(),
-                        'confirmed_witnesses': int(confirmed_probe)},
-        'kernel_replay': kernel_cost,
-        'enumeration': verifier.enumeration,
+                        'replay_instances': sum(len(r['bindings']) for r in replays),
+                        'confirmed_witnesses': 0},
         'seconds': {'probes': round(judge_seconds, 3), 'replays': round(replay_seconds, 3),
                     'total': round(time.monotonic() - started, 3)},
-        'budget': {'confirmation': confirmation.allowance(),
+        'budget': {
                    'judged': {'budget_work': admitted['budget_work'],
                               'largest_probe_work': {text_of[t]: max(probe_work[t], default=None) for t in J},
                               'product_bound': {text_of[t]: bound.get(t) for t in J},
@@ -1079,37 +905,34 @@ def search_path(path, *, out, _judge=None):
                    'replay': {'replay_budget_work': admitted['replay_budget_work'],
                               'check': None}},
         'evaluation': evaluation,
-        'proposed_evaluation': proposed_evaluation,
         'designs': {'selection': request['replay_selection'],
                     'selected': [design_entry(admitted, g, t, admitted['encoder_nodes'] + g['nodes'])
                                  for g, t in selected],
                     'not_replayed': not_replayed},
-        'replays': replays,
-        'refutation': refutation,
         'negatives': {'path': str(out / 'negatives.jsonl'), 'records': len(negatives)},
         'cells': {'path': str(out / 'cells.jsonl')},
     }
-    need(read_bytes(admitted['path']) == admitted['raw'], 'search request changed during the search')
-    need(read_bytes(admitted['base_path']) == admitted['base_raw'], 'base card changed during the search')
-    shift_family.check_value_sources(admitted['files'], snapshots)
-    confirmation.check_files()
-    shift_family.check_family_sources(published)
-    return verifier.publish(out, result)
+    if probe_disagreements:
+        diagnostics['probe_disagreements'] = probe_disagreements
+    shift_family.write_proposal(out, diagnostics)
+    return verifier.publish(out)
 
-
-# --- the plan (no judge calls) ---------------------------------------------------------------------------------------
 
 def plan_path(path):
-    admitted = admit(path)
+    return _plan(path, kernel.prepare_search(path))
+
+
+def _plan(path, verifier):
+    admitted = admit(path, verifier.ledger.registered_bytes)
     axes, decoders, images = admitted['axes'], admitted['decoders'], admitted['images']
     every = admitted['judged'] + admitted['replay_only']
-    rows = S.endpoint_rows(admitted, every)
+    rows = S.endpoint_rows(admitted, every, verifier.ledger.registered_bytes)
     probes = len(decoders if admitted['packing'] is None else admitted['packing']['probes']) * len(images)
     flat = len(decoders)
     for axis in axes:
         flat *= len(axis['image']) ** len(axis['keys'])
     return {
-        'schema': PLAN, 'status': 'planned', 'authority': 'none', 'judged': 'nothing',
+        'schema': PLAN, 'enumeration': verifier.plan(), 'status': 'planned', 'authority': 'none', 'judged': 'nothing',
         'request': {'path': str(admitted['path'].absolute()), 'sha256': sha(admitted['raw'])},
         'parameters': admitted['parameters'], 'J': admitted['judged'], 'R': admitted['replay_only'],
         'cost_binding': admitted['cost'], 'axes': axes, 'case_split': admitted['split'],

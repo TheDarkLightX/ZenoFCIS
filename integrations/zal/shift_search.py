@@ -76,298 +76,13 @@ REPLAY_WITNESSES = 1
 NOT_REPLAYED = 'same function at the judged values; not replayed'
 
 
-class Refusal(ValueError):
-    """The request cannot be searched exactly; nothing was judged."""
-
-
-def refuse(condition, message):
-    if not condition:
-        raise Refusal('shift search: ' + message)
-
-
-# --- expressions -------------------------------------------------------------------------------------------------
-
-def expression_op(term):
-    refuse(type(term) is list and bool(term) and type(term[0]) is str, 'expressions are tagged arrays')
-    return term[0]
-
-
-def children(term):
-    """(index, child) pairs of an expression term, in evaluation order of their positions."""
-    op, args = expression_op(term), term[1:]
-    if op in {'param', CASE_CONSTANT}:
-        refuse(len(args) == 1 and type(args[0]) is str, op + ' needs one name')
-    if op in {'const', 'var', 'param', HOLE, CASE_CONSTANT}:
-        return []
-    if op == 'record':
-        refuse(len(args) == 1 and type(args[0]) is dict, 'record fields required')
-        return [(key, value) for key, value in sorted(args[0].items())]
-    if op in {'all', 'any', 'sum', 'let'}:
-        refuse(len(args) == 3 and type(args[0]) is str, op + ' needs a binder and two expressions')
-        return [(2, args[1]), (3, args[2])]
-    if op == 'if':
-        refuse(len(args) == 3, 'if needs a guard and two branches')
-    return [(i + 1, value) for i, value in enumerate(args)]
-
-
-def free_variables(term, bound=frozenset()):
-    op = expression_op(term)
-    if op == 'var':
-        refuse(len(term) == 2 and type(term[1]) is str, 'var needs one variable name')
-        return set() if term[1] in bound else {term[1]}
-    if op in {'all', 'any', 'sum', 'let'}:
-        (_, value), (_, body) = children(term)
-        return free_variables(value, bound) | free_variables(body, bound | {term[1]})
-    out = set()
-    for _, child in children(term):
-        out |= free_variables(child, bound)
-    return out
-
-
-def operations(term):
-    out = {expression_op(term)}
-    for _, child in children(term):
-        out |= operations(child)
-    return out
-
-
-def nodes(term):
-    """AST node count with holes counted as zero (shift_family_card.expression_nodes for hole-free terms); a
-    per-case constant counts one, the constant term it becomes."""
-    if term[0] == HOLE:
-        return 0
-    if term[0] in {'const', 'var', 'param', CASE_CONSTANT}:
-        return 1
-    return 1 + sum(nodes(child) for _, child in children(term))
-
-
-def hole_key(term):
-    """(case, slot) of a hole; the slot is None for the one-slot form ["hole", CASE]."""
-    refuse(len(term) in (2, 3), 'a hole is ["hole", CASE] or ["hole", CASE, SLOT]')
-    return term[1], (term[2] if len(term) == 3 else None)
-
-
-def holes(term, path=()):
-    if expression_op(term) == HOLE:
-        return [(*hole_key(term), path)]
-    out = []
-    for index, child in children(term):
-        out.extend(holes(child, path + (index,)))
-    return out
-
-
-def scopes(term, bound=frozenset()):
-    """{(case, slot): names bound at that hole}: let and quantifier names on the way to it."""
-    if term[0] == HOLE:
-        return {hole_key(term): set(bound)}
-    out = {}
-    for index, child in children(term):
-        inner = bound | {term[1]} if term[0] in {'let', 'all', 'any', 'sum'} and index == 3 else bound
-        out.update(scopes(child, inner))
-    return out
-
-
-def constants_of(term):
-    parts = children(term)
-    if term[0] == CASE_CONSTANT:
-        return {term[1]}
-    out = set()
-    for _, child in parts:
-        out |= constants_of(child)
-    return out
-
-
-def substitute(term, constants):
-    """Replace every ["case-const", NAME] by the constant of this hole's case."""
-    op, args = term[0], term[1:]
-    if op == CASE_CONSTANT:
-        return ['const', deepcopy(constants[args[0]])]
-    if op in {'const', 'var', 'param'}:
-        return deepcopy(term)
-    if op == 'record':
-        return [op, {key: substitute(value, constants) for key, value in args[0].items()}]
-    if op in {'all', 'any', 'sum', 'let'}:
-        return [op, args[0], substitute(args[1], constants), substitute(args[2], constants)]
-    return [op, *[substitute(value, constants) for value in args]]
-
-
-def fill(term, pieces, constants=None):
-    """Replace every hole by its (case, slot) piece expression, with the per-case constants of that hole's case."""
-    if term[0] == HOLE:
-        case, slot = hole_key(term)
-        return substitute(pieces[(case, slot)], (constants or {}).get(case, {}))
-    op, args = term[0], term[1:]
-    if op in {'const', 'var', 'param'}:
-        return deepcopy(term)
-    if op == 'record':
-        return [op, {key: fill(value, pieces, constants) for key, value in args[0].items()}]
-    if op in {'all', 'any', 'sum', 'let'}:
-        return [op, args[0], fill(args[1], pieces, constants), fill(args[2], pieces, constants)]
-    return [op, *[fill(value, pieces, constants) for value in args]]
-
-
-# --- the syntactic factorisation checks --------------------------------------------------------------------------
-
-def check_skeleton(skeleton, cases, slots=(None,)):
-    """Check that each hole is reached only by inputs of its own case, and derive the case expression over x.
-
-    Rules (all syntactic):
-    - each declared (case, slot) has exactly one hole, and there is no other hole; with one slot a hole is
-      ["hole", CASE], with declared slots ["hole", CASE, SLOT];
-    - for each slot, the smallest subterm holding every hole of that slot (its dispatch) is a tree of conditionals
-      whose branches are holes or further dispatch conditionals, and whose guards hold no hole;
-    - every guard reads only x and let-names, bound on the way to the dispatch, whose values read only x (and earlier
-      such names); quantifier-bound names are not readable by guards;
-    - guards and those let values are loop-free, so the derived case expression's node count bounds its steps;
-    - with declared slots, every dispatch sits at an output field: the way from the root to it passes only let
-      bodies and record fields, those field paths are distinct and none is a prefix of another, and every slot's
-      dispatch derives the same case expression.
-    Then, at any input x, every evaluation of a dispatch selects the hole of x's case; a piece can therefore affect
-    the decoder's output only on the inputs of its own case, and with slots only at its own slot's field.
-    Returns the case split for mode `cases` (with `fields` when every dispatch sits at a field) and the field of
-    each slot (None when its dispatch is not at an output field).
-    """
-    found = holes(skeleton)
-    refuse(all(type(case) is str for case, _, _ in found), 'hole names must be strings')
-    refuse(all(slot in slots for _, slot, _ in found),
-           'every hole names a declared slot' if slots != (None,) else
-           'a hole is ["hole", CASE] when the decoder declares no slots')
-    labels = [(case, slot) for case, slot, _ in found]
-    refuse(sorted(labels, key=lambda t: canonical(list(t))) ==
-           sorted(((c, s) for c in cases for s in slots), key=lambda t: canonical(list(t)))
-           and len(set(labels)) == len(labels),
-           'the skeleton needs exactly one hole per declared case' + (' and slot' if slots != (None,) else '') +
-           ' and no other hole')
-    expressions, field_of = {}, {}
-    for slot in slots:
-        paths = [p for _, s, p in found if s == slot]
-        common = []
-        for step in zip(*paths):
-            if len(set(step)) != 1:
-                break
-            common.append(step[0])
-        if len(paths) > 1:
-            common = common[:min(len(p) for p in paths)]
-        common = tuple(common)
-        # The way to the dispatch: collect let-names in scope and whether their values read only x, and the output
-        # field the dispatch sits at (record fields and let bodies only).
-        x_only, term, lets, field = set(), skeleton, [], []
-        for index in common:
-            if term[0] == 'let' and index == 3:
-                value = term[2]
-                if free_variables(value) <= {'x'} | x_only and operations(value) <= LOOP_FREE - {CASE_CONSTANT}:
-                    x_only.add(term[1])
-                    lets.append((term[1], value))
-            elif term[0] == 'record' and field is not None:
-                field.append(index)
-            else:
-                field = None
-            term = dict(children(term))[index]
-        dispatch = term
-
-        def derive(term):
-            if term[0] == HOLE:
-                return ['const', term[1]]
-            refuse(term[0] == 'if', 'every branch of the dispatch must be a case hole or a further conditional'
-                   + ('' if slots != (None,) else '; for a record-valued case, declare slots and put one hole per '
-                      '(case, slot) at each slot field, ["hole", CASE, SLOT]'))
-            guard, then, other = term[1], term[2], term[3]
-            refuse(not holes(guard), 'a hole may not sit in a guard')
-            refuse(free_variables(guard) <= {'x'} | x_only,
-                   'a dispatch guard may read only x and let-names bound to expressions over x')
-            refuse(operations(guard) <= LOOP_FREE - {CASE_CONSTANT}, 'a dispatch guard must be loop-free')
-            return ['if', deepcopy(guard), derive(then), derive(other)]
-
-        expression = derive(dispatch)
-        used = free_variables(expression)
-        for let_name, value in reversed(lets):
-            if let_name in used:
-                expression = ['let', let_name, deepcopy(value), expression]
-                used = free_variables(expression)
-        refuse(used <= {'x'}, 'the derived case expression must read only x')
-        expressions[slot] = expression
-        field_of[slot] = field
-    refuse(len({canonical(e) for e in expressions.values()}) == 1, 'every slot dispatch must derive the same case '
-                                                                    'expression')
-    expression = expressions[slots[0]]
-    if slots != (None,):
-        refuse(all(field_of[s] for s in slots), "a slot's dispatch must sit at an output record field, reached from "
-                                                 'the root through let bodies and record fields only')
-        texts = [canonical(field_of[s]) for s in slots]
-        refuse(len(set(texts)) == len(texts), 'slot fields must be distinct')
-        refuse(all(i == j or field_of[a][:len(field_of[b])] != field_of[b]
-                   for i, a in enumerate(slots) for j, b in enumerate(slots)), 'no slot field may contain another')
-    split = {'schema': shift_cases.PROFILE, 'cases': list(cases),
-             'program': {'schema': program.PROFILE, 'expression': expression},
-             'semantic_bound': {'steps': cards.expression_nodes({'expression': expression}),
-                                'reason': 'Derived from the skeleton dispatch. Loop-free: every term is visited at '
-                                          'most once, so the node count bounds the steps.'}}
-    if all(field_of[s] for s in slots):
-        split['fields'] = [field_of[s] for s in slots]
-    return split, field_of
-
-
-def check_obligations(card):
-    """Every required obligation must be decided for one input at a time (PER_INPUT_OBLIGATIONS)."""
-    required = card.get('required')
-    refuse(type(required) is list and all(type(o) is str for o in required), 'base card needs a required list')
-    refuse(len(set(required)) == len(required), 'duplicate shift obligation')
-    strength = card.get('strength')
-    refuse(type(strength) is str and strength in judge.STRENGTH, 'unknown shift strength')
-    for obligation in sorted(set(required) | judge.STRENGTH[strength]):
-        refuse(obligation in PER_INPUT_OBLIGATIONS, 'obligation is not decided per input: ' + obligation +
-               '; per-case factorisation would be unsound')
-    return set(required) | judge.STRENGTH[strength]
-
-
-# --- the piece grammar -------------------------------------------------------------------------------------------
-
-def admit_base_programs(document, parameters, base):
-    program.compile_program(cards.bind_program(document['encoder'], parameters), {'x'})
-    program.bound(document['semantic_bound'])
-    for side in ('source', 'target'):
-        endpoint = document[side]
-        if 'accepting_output' in endpoint:
-            cards.accepting(endpoint, parameters if endpoint['kind'] == cards.TEMPLATE_KIND else {})
-        elif endpoint['kind'] == 'zal-model':
-            need(not (check_obligations(document) & {'C2', 'nonvacuity'}),
-                 side + ': functional existence claim requires an accepting-output predicate')
-        if endpoint['kind'] == 'problem-card':
-            _, snapshots = judge.verify_statement(endpoint, base)
-            judge.problem_card.admit(loads(snapshots[0][1].decode()))
-
-
-def compile_term(term, parameters, variables):
-    return program.compile_program(
-        cards.bind_program({'schema': program.PROFILE, 'expression': term}, parameters), variables)
+from shift_request_syntax import (
+    Refusal, refuse, expression_op, children, free_variables, operations, nodes, hole_key, holes, scopes, constants_of, substitute, fill, check_skeleton, check_obligations, admit_base_programs, compile_term, check_piece_syntax, fixed_syntax, named_value, admit_case_constants, admit_dead_case_stop
+)
 
 
 def admit_grammar(grammar, allowance, parameters, contexts):
-    keys(grammar, {'leaves', 'guards', 'rules', 'size_bound'}, where='piece grammar')
-    refuse(type(grammar['leaves']) is list and bool(grammar['leaves']), 'grammar needs leaves')
-    refuse(type(grammar['guards']) is list, 'grammar guards must be a list')
-    texts = set()
-    for item in grammar['leaves'] + grammar['guards']:
-        keys(item, {'text', 'expression'}, where='grammar item')
-        refuse(type(item['text']) is str and bool(item['text']) and item['text'] not in texts,
-               'grammar item texts must be distinct and nonempty')
-        texts.add(item['text'])
-        refuse(not holes(item['expression']), 'a grammar item may not hold a hole')
-        refuse(operations(item['expression']) <= LOOP_FREE, 'grammar items must be loop-free: ' + item['text'])
-        term = item['expression']
-        missing = free_variables(term)
-        for allowed, constants in contexts:
-            refuse(not (missing - allowed), 'grammar item ' + item['text'] + ' reads a name not bound at its holes: ' +
-                   ', '.join(sorted(missing - allowed)))
-            refuse(constants_of(term) <= constants.keys(),
-                   'a grammar item reads an undeclared per-case constant: ' + item['text'])
-            compile_term(substitute(term, constants), parameters, allowed)
-    refuse(type(grammar['rules']) is list and set(grammar['rules']) <= FORM_RULES
-           and len(set(grammar['rules'])) == len(grammar['rules']), 'unknown or duplicate form rule')
-    bound = grammar['size_bound']
-    keys(bound, {'nodes', 'reason'}, where='size bound')
-    refuse(type(bound['nodes']) is int and bound['nodes'] > 0, 'positive size bound required')
-    refuse(type(bound['reason']) is str and bool(bound['reason'].strip()), 'the size bound needs its reason')
+    check_piece_syntax(grammar,parameters,contexts)
     return enumerate_pieces(grammar, allowance)
 
 
@@ -430,38 +145,6 @@ def enumerate_pieces(grammar, allowance):
 
 # --- admission ---------------------------------------------------------------------------------------------------
 
-def named_value(value, label):
-    keys(value, {'value', 'reason'}, where=label)
-    refuse(type(value['value']) is int and value['value'] > 0, label + ' must be a positive integer')
-    refuse(type(value['reason']) is str and bool(value['reason'].strip()), label + ' needs its reason')
-    return value['value']
-
-
-def admit_case_constants(value, cases):
-    """{"NAME": {CASE: value for every case}, ..., "reason": TEXT}: one constant per case for each name."""
-    refuse(type(value) is dict and 'reason' in value, 'case_constants needs its reason')
-    refuse(type(value['reason']) is str and bool(value['reason'].strip()), 'case_constants needs its reason')
-    constants = {k: {} for k in cases}
-    for constant, table in sorted(value.items()):
-        if constant == 'reason':
-            continue
-        name(constant, 'case constant name')
-        refuse(type(table) is dict and set(table) == set(cases),
-               'case constant ' + constant + ' needs one value for every declared case and no other')
-        for case in cases:
-            canonical(table[case])
-            constants[case][constant] = deepcopy(table[case])
-    refuse(any(k != 'reason' for k in value), 'case_constants declares no constant')
-    return constants
-
-
-def admit_dead_case_stop(value):
-    keys(value, {'enabled', 'reason'}, where='dead_case_stop')
-    refuse(type(value['enabled']) is bool, 'dead_case_stop.enabled must be true or false')
-    refuse(type(value['reason']) is str and bool(value['reason'].strip()), 'dead_case_stop needs its reason')
-    return value['enabled']
-
-
 def slot_label(slot):
     """The slot's name in results; the one-slot form has no name."""
     return slot
@@ -471,9 +154,9 @@ def factor_text(case, slot):
     return case if slot is None else case + '/' + slot
 
 
-def admit(path):
+def admit(path, read=read_bytes):
     path = Path(path)
-    raw = read_bytes(path)
+    raw = read(path)
     request = loads(raw.decode('utf-8'))
     refuse(type(request) is dict and request.get('schema') in {REQUEST, PREVIOUS_REQUEST},
            'unsupported search request schema')
@@ -482,62 +165,28 @@ def admit(path):
            'replay_budget_work {value, reason} (docs/zal/SHIFT_SEARCH.md)')
     keys(request, {'schema', 'id', 'base', 'decoder', 'grammar', 'values', 'budget_work', 'replay_budget_work',
                    'machine_row_allowance', 'card_allowance', 'replay_allowance'},
-         {'case_constants', 'dead_case_stop', 'enumeration_allowance'}, where='shift search request')
+         {'case_constants', 'dead_case_stop', 'enumeration_work'}, where='shift search request')
     name(request['id'], 'search identity')
     keys(request['base'], {'path', 'sha256'}, where='base family card')
     base_path = path.parent / request['base']['path']
-    base_raw = read_bytes(base_path)
+    base_raw = read(base_path)
     refuse(sha(base_raw) == request['base']['sha256'], 'base family card digest mismatch')
     base = loads(base_raw.decode('utf-8'))
     refuse(type(base) is dict and 'decoder' not in base, 'the base family card must declare no decoder')
     required = check_obligations(base)                 # before any admission that could accept other obligations
-    document, source = cards.admit(base, base_path.parent)
+    document, source = cards.admit(base, base_path.parent, read)
     parameters = dict(source.parameters)
-    admit_base_programs(document, parameters, base_path.parent)
+    admit_base_programs(document, parameters, base_path.parent, read)
     refuse(len(source.parameters) == 1, 'search needs a family with exactly one parameter (the cost binding is its '
                                         'largest judged value)')
     decoder = request['decoder']
-    keys(decoder, {'interface', 'skeleton', 'cases'}, {'slots'}, where='search decoder')
-    refuse(decoder['interface'] in {"g: D x Y' -> Y", "g: Y' -> Y"}, 'unsupported decoder interface')
-    refuse(decoder['interface'] == "g: D x Y' -> Y", 'the case split reads x, so the decoder must read x')
+    split,field_of,constants,bound,slots,slot_grammars = fixed_syntax(request,required,parameters)
     cases = decoder['cases']
-    refuse(type(cases) is list and bool(cases) and all(type(c) is str and c for c in cases)
-           and len(set(cases)) == len(cases), 'cases must be distinct nonempty strings')
-    if 'slots' in decoder:
-        slots = decoder['slots']
-        refuse(type(slots) is list and bool(slots) and all(type(s) is str and s for s in slots)
-               and len(set(slots)) == len(slots), 'slots must be distinct nonempty strings')
-        slots = tuple(slots)
-        # Slot attribution compares each field of the decoded answer with the source answer, which is sound only
-        # when every decoded answer must equal it (C1) and is decided per input (SHIFT_SEARCH.md, the proof).
-        refuse('C1' in required, 'slot holes need C1 (strength exact or sound-for-yes): a slot is judged by '
-                                 'comparing its field of the decoded answer with the source answer')
-        refuse(operations(decoder['skeleton']) <= LOOP_FREE | {HOLE}, 'the slot skeleton must be loop-free')
-    else:
-        slots = (None,)
-    refuse(not constants_of(decoder['skeleton']), 'the skeleton may not read a per-case constant; pieces do')
-    split, field_of = check_skeleton(decoder['skeleton'], cases, slots)
-    constants = (admit_case_constants(request['case_constants'], cases) if 'case_constants' in request else
-                 {k: {} for k in cases})
-    bound = scopes(decoder['skeleton'])
-    plain = fill(decoder['skeleton'], {hole: ['const', None] for hole in bound})
-    free_variables(plain)  # Retain the named malformed-variable diagnostic of the search surface.
-    compile_term(plain, parameters, {'x', 'z'})
-    shift_cases.admit(shift_family.bind_case_split(split, parameters))
-    card_allowance = named_value(request['card_allowance'], 'card allowance')
-    grammar = request['grammar']
-    slot_grammars = {slot: grammar for slot in slots}
-    if slots != (None,):
-        refuse(type(grammar) is dict, 'piece grammar must be an object')
-        if 'slots' in grammar:
-            keys(grammar, {'slots'}, where='slot grammars')
-            refuse(type(grammar['slots']) is dict and set(grammar['slots']) == set(slots),
-                   'slot grammars need one grammar for every declared slot and no other')
-            slot_grammars = grammar['slots']
+    card_allowance = named_value(request['card_allowance'],'card allowance')
     pieces = {slot: admit_grammar(slot_grammars[slot], card_allowance, parameters,
                                   [({'x', 'z'} | bound[k, slot], constants[k]) for k in cases])
               for slot in slots}
-    files, snapshots = snapshot_values(path, request['values'], source)
+    files, snapshots = snapshot_values(path, request['values'], source, read)
     skeleton_nodes = nodes(decoder['skeleton'])
     largest = skeleton_nodes + len(cases) * sum(max(p['size'] for p in pieces[s]) for s in slots)
     bound = base['semantic_bound']['steps']
@@ -548,8 +197,8 @@ def admit(path):
                'largest decoder of the grammars (' + str(largest) + ' nodes)')
     dead_stop = admit_dead_case_stop(request['dead_case_stop']) if 'dead_case_stop' in request else False
 
-    if 'enumeration_allowance' in request:
-        named_value(request['enumeration_allowance'], 'enumeration allowance')
+    if 'enumeration_work' in request:
+        named_value(request['enumeration_work'], 'enumeration work')
     judge.admit_machine_row_allowance(named_value(request['machine_row_allowance'], 'machine row allowance'))
 
     if slots == (None,):
@@ -571,13 +220,13 @@ def admit(path):
             'replay_allowance': named_value(request['replay_allowance'], 'replay allowance')}
 
 
-def snapshot_values(path, values, source):
+def snapshot_values(path, values, source, read=read_bytes):
     """Admit the three value files and take one snapshot of each for the whole search: every card and replay is
     judged on these bytes, and every packet is checked against them (a file edited between cards would otherwise
     change what is judged). Replays must cover every judged held-out value."""
     keys(values, {'development', 'held_out', 'replay_held_out'}, where='search values')
     files = {role: Path(path).parent / values[role] for role in values}
-    snapshots = shift_family.read_value_snapshots(files, source)
+    snapshots = shift_family.read_value_snapshots(files, source, read)
     development, held, replay_held = (snapshots[role].bindings for role in ('development', 'held_out', 'replay_held_out'))
     # A Found and its work agreement are claimed at each judged value.
     missing = [b for b in held if b not in replay_held]
@@ -585,15 +234,6 @@ def snapshot_values(path, values, source):
            ' not in replay_held_out')
     refuse(not set(development).intersection(held + replay_held), 'development and held-out parameter bindings overlap')
     return files, snapshots
-
-
-def joint(path):
-    """True when the request names the joint encoder-decoder schema (shift_joint.py), dispatched before admission."""
-    try:
-        value = loads(read_bytes(Path(path)).decode('utf-8'))
-    except (ValueError, OSError, UnicodeDecodeError):
-        return False                                   # admit() refuses it by name
-    return type(value) is dict and value.get('schema') == JOINT_REQUEST
 
 
 def factors(admitted):
@@ -618,7 +258,7 @@ def card(admitted, chosen, card_dir, label=None):
     document = card_document(admitted, chosen, label)
     data = (canonical(document) + '\n').encode('utf-8')
     card_dir.mkdir(parents=True, exist_ok=True)
-    target = card_dir / (document['id'] + '.json')
+    target = card_dir / ((label or '-'.join(chosen[f]['id'] for f in factors(admitted))) + '.json')
     need(not target.exists(), 'search card exists already: ' + str(target))
     target.write_bytes(data)
     need(cards.expression_nodes(document['decoder']['program'])
@@ -769,16 +409,16 @@ def declared_rows(model):
     return tuples
 
 
-def endpoint_rows(admitted, bindings_list):
+def endpoint_rows(admitted, bindings_list, read=read_bytes):
     """Count declared rows using the same pinned endpoint forms as the family judge."""
     document, base = admitted['document'], admitted['base_path'].parent
     target = document['target']
     target_template = None
     concrete_rows = 0  # problem-card targets do not consume a machine-row allowance
     if target['kind'] == cards.TEMPLATE_KIND:
-        target_template = cards.template(target, base)
+        target_template = cards.template(target, base, read)
     elif target['kind'] == 'zal-model':
-        _, snapshots = judge.verify_statement(target, base)
+        _, snapshots = judge.verify_statement(target, base, read=read)
         concrete_rows = declared_rows(judge.parse_machine(target, snapshots[0][1]))
     return {
         canonical(bindings): max(
@@ -790,22 +430,24 @@ def endpoint_rows(admitted, bindings_list):
 
 def plan_path(path):
     """Admit the request, enumerate each slot's grammar and derive the case split; judge nothing."""
-    if joint(path):
+    verifier = kernel.prepare_search(path)
+    if verifier.joint:
         import shift_joint
-        return shift_joint.plan_path(path)
-    admitted = admit(path)
+        return shift_joint._plan(path, verifier)
+    admitted = admit(path, verifier.ledger.registered_bytes)
     request, pieces, slots = admitted['request'], admitted['pieces'], admitted['slots']
     count = {slot_label(s) if s is not None else '': len(pieces[s]) for s in slots}
     values = {role: snapshot.values() for role, snapshot in admitted['snapshots'].items()}
     document = admitted['document']
-    rows = endpoint_rows(admitted, (b for bindings_list in values.values() for b in bindings_list))
+    rows = endpoint_rows(admitted, (b for bindings_list in values.values() for b in bindings_list),
+                         verifier.ledger.registered_bytes)
     encoder_nodes = cards.expression_nodes(document['encoder'])
     smallest_possible = admitted['skeleton_nodes'] + len(admitted['split']['cases']) * sum(
         min(p['size'] for p in pieces[s]) for s in slots)
     needed_rows = max(rows.values())
     needed_bound = max(encoder_nodes, admitted['largest_decoder_nodes'])
     return {
-        'schema': PLAN, 'status': 'planned', 'authority': 'none', 'judged': 'nothing',
+        'schema': PLAN, 'enumeration': verifier.plan(), 'status': 'planned', 'authority': 'none', 'judged': 'nothing',
         'request': {'path': str(admitted['path'].absolute()), 'sha256': sha(admitted['raw'])},
         'case_split': admitted['split'],
         'cases': admitted['split']['cases'], 'slots': [s for s in slots if s is not None],
@@ -848,12 +490,13 @@ def plan_path(path):
 # --- the search --------------------------------------------------------------------------------------------------
 
 def search_path(path, *, out, _judge=None):
-    if joint(path):
+    verifier = kernel.prepare_search(path)
+    if verifier.joint:
         import shift_joint
-        return shift_joint.search_path(path, out=out, _judge=_judge)
+        return shift_joint._search(path, verifier, out=out, _judge=_judge)
     started = time.monotonic()
-    admitted, verifier = kernel.prepare_search(admit, path)
-    out = shift_family.new_destination(out)
+    admitted = admit(path, verifier.ledger.registered_bytes)
+    out = kernel.new_destination(out)
     request, split, pieces, slots = admitted['request'], admitted['split'], admitted['pieces'], admitted['slots']
     cases = split['cases']
     order = factors(admitted)
@@ -863,13 +506,10 @@ def search_path(path, *, out, _judge=None):
     field_of = admitted['field_of']
     out.mkdir(parents=True)
     snapshots = admitted['snapshots']
-    published = {}
+    probe_disagreements = []
     files = shift_family.stage_values(out, snapshots)
     dev_snapshot, held_snapshot, replay_snapshot = (snapshots[role] for role in
                                                      ('development', 'held_out', 'replay_held_out'))
-    confirmation = shift_family.RefutationReplays(
-        dev_snapshot.bindings + held_snapshot.bindings, admitted['replay_budget_work'], request['replay_budget_work']['reason'],
-        allowance)
     (out / 'pieces.json').write_text(cards.exchange_text({
         'schema': PIECES, 'slots': [{'slot': s, 'pieces': pieces[s]} for s in slots],
         'case_constants': admitted['constants']}), encoding='utf-8')
@@ -892,8 +532,8 @@ def search_path(path, *, out, _judge=None):
         target, card_sha = card(admitted, chosen, out / 'cards', label)
         t0 = time.monotonic()
         result = shift_family.checked_family(
-            _judge, target, card_sha, development=files['development'], held_out=files['held_out'],
-            published=published, snapshots=(dev_snapshot, held_snapshot), budget_work=budget, machine_row_allowance=allowance,
+            verifier.probe, _judge, target, card_sha, development=files['development'], held_out=files['held_out'],
+            disagreements=probe_disagreements, snapshots=(dev_snapshot, held_snapshot), budget_work=budget, machine_row_allowance=allowance,
             out=out / 'runs' / str(index), witness_mode='cases', case_split=split)
         judge_seconds += time.monotonic() - t0
         instances = result['development'] + result['held_out']
@@ -1053,45 +693,31 @@ def search_path(path, *, out, _judge=None):
                 if tuple(decoder) not in seen:
                     seen.add(tuple(decoder)); chosen_set.append(decoder)
             groups = function_groups(chosen_set, lambda d: tuple(digests[f][p] for f, p in zip(order, d)))
-            if len(groups) > admitted['replay_allowance']:
-                blocked.append('replay-allowance-below-distinct-functions')
-    if not blocked and chosen_set:
-        replay_budget = admitted['replay_budget_work']
-        for number, group in enumerate(groups):
-            decoder = group[0]
-            selection = {f: by_id[f[1]][p] for f, p in zip(order, decoder)}
-            target, card_sha = card(admitted, selection, out / 'replay-cards',
-                                    None if not attributed else 'replay' + str(number))
+    disagreements = []
+    predictions = []
+    if chosen_set:
+        # Give each distinct function one attempt before any group receives another.
+        pending = [list(g) for g in groups]
+        while pending and len(replays) < admitted['replay_allowance']:
+            group = pending.pop(0)
+            decoder = group.pop(0)
             t0 = time.monotonic()
-            result = shift_family.checked_family(
-                _judge, target, card_sha, development=files['development'], held_out=files['replay_held_out'],
-                published=published, snapshots=(dev_snapshot, replay_snapshot), budget_work=replay_budget, machine_row_allowance=allowance,
-                out=out / 'replays' / str(number), witness_mode='first-k', witnesses=REPLAY_WITNESSES)
+            checked = verifier.candidate(out, decoder)
             replay_seconds += time.monotonic() - t0
-            judged = {}
-            for instance in result['development'] + result['held_out']:
-                binding = canonical(instance['bindings'])
-                predicted = None
-                if binding in work and binding in shared and not attributed:
-                    predicted = next(iter(shared[binding])) + sum(
-                        work[binding][k][position[s][p]] for (k, s), p in zip(order, decoder))
-                judged[binding] = {'verdict': instance['verdict'], 'work': instance['work'], 'predicted': predicted,
-                                   'judged_in_search': binding in work}
-            # Found needs a Found replay at every judged binding (and, with one hole per case, work equal to the
-            # factorised prediction there); replay-only bindings need a Found replay.
-            agrees = result['status'] == 'Found' and all(b in judged for b in bindings) and all(
-                v['verdict'] == 'Found' and (attributed or not v['judged_in_search'] or v['predicted'] == v['work'])
-                for v in judged.values())
-            replays.append({'decoder': decoder, 'pieces': texts(order, decoder, by_id),
-                            'nodes': skeleton + sum(size[f][p] for f, p in zip(order, decoder)),
-                            'card': str(target), 'card_sha256': card_sha, 'status': result['status'],
-                            'scope': result['scope'], 'bindings': judged, 'agrees': agrees,
-                            'represents': len(group)})
-            for other in group[1:]:
-                not_replayed.append({'decoder': other, 'pieces': texts(order, other, by_id),
-                                     'status': NOT_REPLAYED, 'same_function_as': decoder})
-        if not all(r['agrees'] for r in replays):
-            blocked.append('replay-disagrees')
+            replays.append(checked)
+            expected = {} if attributed else {
+                b: next(iter(shared[b])) + sum(work[b][k][position[s][piece]]
+                                                for (k,s),piece in zip(order,decoder))
+                for b in bindings}
+            predictions.append(expected)
+            for binding in prediction_disagreements(checked,expected):
+                disagreements.append(dict(decoder=decoder,bindings=loads(binding),predicted=expected[binding],
+                                           observed=checked['bindings'][binding]['work']))
+            if group and checked['status'] != 'Found':
+                pending.append(group)
+        attempted = {tuple(r['decoder']) for r in replays}
+        not_replayed = [dict(decoder=d,pieces=texts(order,d,by_id),status=NOT_REPLAYED)
+                        for d in chosen_set if tuple(d) not in attempted]
     # Per-case refutations: checker-decided negatives scoped to the case, the slot and the binding.
     refutations = []
     for record in records:
@@ -1131,58 +757,11 @@ def search_path(path, *, out, _judge=None):
                                          'at this slot field' if cause['kind'] == DEPENDENT else
                                          'the judge found a failing input of this case on an obligation that does '
                                          'not depend on the decoder')})
-    refutation = None
-    if not blocked and not evaluation['exists']:
-        if dead:
-            case, cause = next(iter(dead.items()))
-            decisive = [r for r in refutations
-                        if r['scope']['case'] == case and r['scope']['slot'] == cause['slot']
-                        and r['cause']['bindings'] == cause['bindings'] and r['cause']['kind'] == INDEPENDENT
-                        and r['card']['path'] == cause['card_path']][:1]  # one independent failure rules out every piece
-        else:
-            case, slot = next(f for f in order if not correct[f])
-            # An empty factor rules out the product only when every piece of the factor has a witness.
-            by_piece = {}
-            for r in refutations:
-                if r['scope']['case'] == case and r['scope']['slot'] == slot:
-                    by_piece.setdefault(r['piece']['id'], r)
-            decisive = list(by_piece.values()) if by_piece.keys() == by_id[slot].keys() else []
-        if not decisive or not confirm_refutation(
-                decisive, confirmation=confirmation, split=split, attributed=attributed, field_of=field_of):
-            blocked.append(confirmation.blocked)
-        else:
-            first = decisive[0]
-            refutation = {'case': first['scope']['case'], 'slot': first['scope']['slot'],
-                          'bindings': first['scope']['bindings'], 'obligation': first['cause']['obligation'],
-                          'witness': first['cause']['witness'], 'evidence': first['evidence'],
-                          'confirmed_witnesses': len(decisive), **confirmation.receipt_pins(first['evidence'])}
     with (out / 'refutations.jsonl').open('w', encoding='utf-8') as stream:
         for row in refutations:
             line = canonical(row)
             need(len(line.encode('utf-8')) + 1 <= MAX_BYTES, 'refutation exceeds the exchange bound')
             stream.write(line + '\n')
-    # Check the staged values before independent replay spends its allowance.
-    shift_family.check_value_sources(files, snapshots)
-    status, kernel_cost, problem = 'Unknown', verifier.ledger.costs(), None
-    disputed = 'replay-disagrees' in blocked and any(row['status'] == 'Found' for row in replays)
-    if not disputed and (replays or not blocked):
-        status, kernel_cost, problem = verifier.decide(out, replays, enumerate_all=refutation is not None)
-    if verifier.enumeration is not None:
-        refutation = verifier.enumeration['witnesses'][0] if status == 'Refuted' else None
-    proposed_evaluation = evaluation if problem == 'kernel-enumeration-allowance-exceeded' else None
-    if problem:
-        blocked.append(problem)
-        refutation = None
-    if blocked:
-        status, answer = 'Unknown', 'blocked: ' + ', '.join(blocked)
-        # No fold is a claim unless every check passed: a blocked packet publishes none.
-        evaluation = None
-        if refused:
-            answer = 'refused: ' + refused['reason']
-    elif refutation is not None:
-        answer = 'none in this grammar: each of '+str(verifier.enumeration['designs_checked'])+' whole designs has a listed counterexample'
-    else:
-        answer = 'found and replayed'
     values = sorted({loads(b)[parameter] for b in bindings})
     replay_values = sorted({loads(b)[parameter] for r in replays for b in r['bindings']})
     replay_only = sorted({loads(b)[parameter] for r in replays for b, v in r['bindings'].items()
@@ -1213,8 +792,8 @@ def search_path(path, *, out, _judge=None):
             per_case[k] = {**factor_entry(k, None), 'dead': dead_entry}
     if evaluation is not None and evaluation.get('smallest'):
         evaluation['smallest']['pieces'] = [texts(order, d, by_id) for d in evaluation['smallest']['decoders']]
-    result = {
-        'schema': RESULT, 'status': status, 'answer': answer, 'authority': 'none', 'blocked': blocked,
+    diagnostics = {
+        'schema':'zal/shift-search-diagnostics/1', 'blocked':blocked, 'work_disagreements':disagreements, 'predicted_work':predictions,
         'not_blocking': not_blocking,
         'frontier': {'budget_stops': budget_stops, 'combined_cards_visited': judged_cards,
                      'combined_cards_planned': total_cards},
@@ -1238,18 +817,15 @@ def search_path(path, *, out, _judge=None):
         'judge_calls': {'combined_cards': judged_cards, 'cards_in_full_run': total_cards,
                         'combined_instances': sum(len(r['instances']) for r in records),
                         'replay_cards': len(replays),
-                        'replay_instances': sum(len(r['bindings']) for r in replays), **confirmation.calls(),
+                        'replay_instances': sum(len(r['bindings']) for r in replays),
                         'confirmed_witnesses': sum(row.get('replay_confirmed', False) for row in refutations)},
         'dead_case_stop': {'enabled': admitted['dead_case_stop'], 'stopped_after_card': stopped,
                            'reason': request['dead_case_stop']['reason'] if 'dead_case_stop' in request else None},
-        'kernel_replay': kernel_cost,
-        'enumeration': verifier.enumeration,
         'seconds': {'judging': round(judged_seconds, 3), 'replays': round(replay_seconds, 3),
                     'total': round(time.monotonic() - started, 3)},
         'per_case': per_case,
         'cost_binding': loads(cost_binding),
         'budget': {
-            'confirmation': confirmation.allowance(),
             'judged': {'budget_work': budget, 'values': values, 'largest_product_work': need_by_binding,
                        'largest_combined_work': combined_work,
                        # null when the check did not run (blocked earlier, unmeasured work or a dead case)
@@ -1259,38 +835,18 @@ def search_path(path, *, out, _judge=None):
                        'values_never_judged_in_search': replay_only,
                        'check': None}},
         'evaluation': evaluation,
-        'proposed_evaluation': proposed_evaluation,
-        'replays': replays,
         'not_replayed': not_replayed,
         'replay_counts': {'chosen': len(chosen_set), 'replayed': len(replays), 'not_replayed': len(not_replayed)},
         'refutations': {'path': str(out / 'refutations.jsonl'), 'records': len(refutations)},
-        'refutation': refutation,
     }
-    need(read_bytes(admitted['path']) == admitted['raw'], 'search request changed during the search')
-    need(read_bytes(admitted['base_path']) == admitted['base_raw'], 'base card changed during the search')
-    shift_family.check_value_sources(admitted['files'], snapshots)
-    confirmation.check_files()
-    shift_family.check_family_sources(published)
-    return verifier.publish(out, result)
+    if probe_disagreements:
+        diagnostics['probe_disagreements'] = probe_disagreements
+    shift_family.write_proposal(out, diagnostics)
+    return verifier.publish(out)
 
 
-def confirm_refutation(rows, *, confirmation, split, attributed, field_of):
-    """Recompute the concrete receipts and re-identify the decisive case witnesses."""
-    for row in rows:
-        binding = row['scope']['bindings']
-        evidence = confirmation.replay(row['card']['path'], row['card']['sha256'], binding,
-                                       row['evidence'], case_split=split)
-        if evidence is None:
-            return False
-        case, slot = row['scope']['case'], row['scope']['slot']
-        _, cause = factor_verdict(case, field_of[slot] if attributed else None, [{
-            'bindings': binding, 'verdict': 'Refuted', 'obligations': evidence['shift_obligations'],
-            'case_report': evidence['evidence']['case_report'],
-        }], attributed=attributed)
-        if canonical(cause) != canonical(row['cause']):
-            return False
-        row['replay_confirmed'] = True
-    return True
+def prediction_disagreements(row, expected):
+    return [b for b,v in expected.items() if row['bindings'][b]['work'] != v]
 
 
 def digest_of(instance, case, field):

@@ -11,7 +11,8 @@ import finite_program as program
 import shift_check as judge
 from factory import write_new
 from finite_evidence import read_bytes, sha
-from zal_notation.core import MAX_BYTES, canonical, keys, loads, name, need
+from shift_verdict import exchange_text
+from zal_notation.core import canonical, keys, loads, name, need
 
 PROFILE = 'zal/shift-family-card/1'
 TEMPLATE_KIND = 'zal-template'
@@ -52,16 +53,16 @@ def expression_nodes(document):
     return count(document['expression'])
 
 
-def template(reference, base):
+def template(reference, base, read=read_bytes):
     keys(reference, {'kind', 'path', 'sha256', 'accepting_output'}, {'syntax'}, 'family template reference')
     need(reference['kind'] == TEMPLATE_KIND, 'family source must be a finite-state-machine template')
     need(type(reference['path']) is str, 'template path required')
-    raw = read_bytes(Path(base)/reference['path'], B.MAX_SOURCE)
+    raw = read(Path(base)/reference['path'], B.MAX_SOURCE)
     need(sha(raw) == reference['sha256'], 'template source digest mismatch: ' + reference['path'])
     return B.parse_template(raw.decode('ascii'), reference.get('syntax', 'symbolic'))
 
 
-def admit(document, base):
+def admit(document, base, read=read_bytes):
     # Own every supplied JSON value before preparation, retaining no caller alias.
     document = loads(canonical(document))
     need(type(document) is dict, 'family card must be an object')
@@ -69,10 +70,10 @@ def admit(document, base):
     keys(document, {'schema', 'source', 'target', 'encoder', 'strength', 'required', 'semantic_bound'},
          {'id', 'decoder'}, 'shift family card')
     if 'id' in document: name(document['id'], 'family identity')
-    source = template(document['source'], base)
+    source = template(document['source'], base, read)
     need(type(document['target']) is dict, 'family target must be an object')
     if document['target'].get('kind') == TEMPLATE_KIND:
-        target = template(document['target'], base)
+        target = template(document['target'], base, read)
         need(target.parameters == source.parameters, 'source and target must declare the same parameters and lower bounds')
     else:
         judge.admit_reference(document['target'])
@@ -104,22 +105,22 @@ def accepting(reference, bindings):
     return specification
 
 
-def instance_files(document, bindings, *, base):
-    document, source = admit(document, base)
+def instance_files(document, bindings, *, base, read=read_bytes):
+    document, source = admit(document, base, read)
     model = bound_bindings(source, bindings)
     card = deepcopy(document); card['schema'] = judge.PROFILE
     files = {}
     for side in ('source', 'target'):
         reference = document[side]
         if reference['kind'] == TEMPLATE_KIND:
-            model = model if side == 'source' else bound_bindings(template(reference, base), bindings)
+            model = model if side == 'source' else bound_bindings(template(reference, base, read), bindings)
             text = model.render(); path = side + '.zal'
             files[path] = text
             card[side] = {'kind': 'zal-model', 'form': 'finite-state-machine', 'path': path, 'sha256': sha(text.encode('ascii')),
                           'syntax': 'symbolic', 'accepting_output': accepting(reference, bindings)}
         else:
             # Concrete targets are copied byte for byte, without expression substitution.
-            _, snapshots = judge.verify_statement(reference, base)
+            _, snapshots = judge.verify_statement(reference, base, read=read)
             raw = snapshots[0][1]
             path = 'target.json' if reference['kind'] == 'problem-card' else 'target.zal'
             files[path] = raw.decode('utf-8')
@@ -130,12 +131,6 @@ def instance_files(document, bindings, *, base):
     judge.admit_candidate(card)
     files['card.json'] = exchange_text(card)
     return files, card
-
-
-def exchange_text(value):
-    text = canonical(value) + '\n'
-    need(len(text.encode('utf-8')) <= MAX_BYTES, 'family output exceeds framed exchange byte allowance')
-    return text
 
 
 def instantiate(document, bindings, *, base, out):

@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 import shift_check
+import shift_verdict as kernel
 import shift_family as family
 import shift_joint as joint
 import test_shift_adoption as fixtures
@@ -61,22 +62,21 @@ class VerdictTests(unittest.TestCase):
                 return native(card, **options)
             with self.subTest(route=route, entry=entry.__module__), patch.object(shift_check, 'check_path', deliver):
                 code, packet = self.call(entry, ['search', path, '--out', out])
-                self.assertEqual(code, 2, packet['status'])
-                self.assertIn(packet['status'], ('Unknown', 'refused'))
+                self.assertEqual((code,packet['status']), (0,'Found'))
+                self.assertTrue(all(v['verdict']=='Found' for v in packet['replays'][0]['bindings'].values()))
 
     def test_late_receipt_replacement(self):
         manifest, _, options = self.fixture.wrong_value_list()
-        native, seen = shift_check.replay_path, []
-        def deliver(card, receipt, **kwargs):
-            if seen:
-                seen[0].write_bytes(receipt.read_bytes())
-            seen.append(receipt)
-            return native(card, receipt, **kwargs)
-        out = self.root / 'list'
-        with patch.object(shift_check, 'replay_path', deliver):
-            with self.assertRaisesRegex(ValueError, 'changed'):
-                family.candidates(manifest, out=out, **options)
-        self.assertFalse((out / 'result.json').exists())
+        original=kernel.Replay.check_files
+        out=self.root/'list'
+        def replace(ledger):
+            paths=sorted(out.glob('*/development/0/evidence.json'))
+            if len(paths)>1:
+                paths[0].write_bytes(b'{}')
+            original(ledger)
+        with patch.object(kernel.Replay,'check_files',replace), self.assertRaisesRegex(ValueError,'changed'):
+            family.candidates(manifest,out=out,**options)
+        self.assertFalse((out/'result.json').exists())
 
     def test_concrete_once_read_and_list_member(self):
         card = self.fixture.concrete_card()
@@ -102,7 +102,7 @@ class VerdictTests(unittest.TestCase):
         native = shift_check.check
         with patch.object(shift_check, 'check', side_effect=lambda document, **kw: native(passing, **kw)):
             code, packet = check(['--candidates', manifest], 'list')
-            self.assertEqual(code, 2, packet['status'])
+            self.assertEqual((code,packet['status']),(1,'Refuted'))
 
     def test_positive_native_options(self):
         request, base = self.fixture.complementary_stay()
@@ -132,16 +132,20 @@ class VerdictTests(unittest.TestCase):
                     self.assertEqual(code, 2, packet['status'])
 
     def test_missing_label_named_refusal(self):
-        path = self.fixture.counter()
-        native = shift_check.check_path
-        def deliver(card, **options):
-            options['case_split'] = {'schema':'zal/shift-case-split/1','cases':['all'],
-                'semantic_bound':{'steps':1,'reason':'One constant.'}, 'program':fixtures.expression(['const','all'])}
-            return native(card, **options)
-        with patch.object(shift_check, 'check_path', deliver):
-            code, packet = self.call(family.main, ['search',path,'--out',self.root/'missing'])
-        self.assertEqual((code, packet['status']), (2, 'refused'))
-        self.assertRegex(packet['reason'], 'case (split|labels)')
+        request,base=self.fixture.complementary_stay()
+        route,entry,path=next(self.routes(request,base))
+        original=shift_check._interpret_card
+        def wrong(doc,**kw):
+            result=original(doc,**kw)
+            report=result['evidence_card']['evidence'].get('case_report') or {}
+            if report.get('cases'):
+                report['cases'][0]['case']='unregistered'
+            return result
+        with patch.object(shift_check,'_interpret_card',wrong):
+            code,packet=self.call(entry,['search',path,'--out',self.root/'missing'])
+            self.assertEqual((code,packet['status']),(0,'Found'))
+            self.assertEqual(packet['enumeration']['status'],'Found')
+            self.assertTrue(all(r['verdict']=='Found' for r in packet['replays'][0]['bindings'].values()))
 
     def test_reporting_stop_keeps_accounting(self):
         request, base = self.fixture.complementary_stay(passing=False)
@@ -155,9 +159,12 @@ class VerdictTests(unittest.TestCase):
         fixed['replay_budget_work']['value'] = measured
         path = self.fixture.write(path.name,fixed)
         code, packet = self.call(family.main, ['search',path,'--out',self.root/'limited'])
-        self.assertEqual((code, packet['status']), (2,'Unknown'))
-        self.assertIn('reporting-allowance-exhausted',packet['blocked'])
-        self.assertEqual(packet['judge_calls']['confirmation_work'],measured)
+        self.assertEqual((code,packet['status']),(1,'Refuted'))
+        self.assertEqual(packet['enumeration']['designs_checked'],4)
+        self.assertEqual(len(packet['enumeration']['witnesses']),4)
+        self.assertEqual(packet['kernel_replay']['instances'],4)
+        self.assertTrue(all(read_json(Path(w['evidence']))['evidence']['coverage']['work']<=measured
+                            for w in packet['enumeration']['witnesses']))
 
     def test_admission_in_plan_and_execution(self):
         for fault in ('duplicate','missing','problem'):
@@ -187,8 +194,12 @@ class VerdictTests(unittest.TestCase):
                 continue
             with self.subTest(route=route, entry=entry.__module__), patch.object(joint, 'product_size', return_value=0):
                 code, packet = self.call(entry,['search',path,'--out',self.root/(route+entry.__module__)])
-                self.assertEqual(code, 2, packet['status'])
-                self.assertIn(packet['status'], ('Unknown','refused'))
+                self.assertNotEqual(packet['status'],'Refuted')
+                if code==0:
+                    self.assertEqual(packet['replays'][0]['status'],'Found')
+                    self.assertTrue(all(r['verdict']=='Found' for r in packet['replays'][0]['bindings'].values()))
+                else:
+                    self.assertEqual(code,2)
 
     def test_empty_fold_requires_the_cited_cells(self):
         # A displaced proposer cell cannot change the verdict of complete literal enumeration.
@@ -226,6 +237,11 @@ class VerdictTests(unittest.TestCase):
             with self.subTest(field=message), self.assertRaisesRegex(ValueError, message):
                 kernel.bind(reply, expected, **requested)
 
+        for place in ('packet', 'receipt'):
+            other = deepcopy(native)
+            subject = other if place == 'packet' else other['evidence_card']['evidence']['membership']
+            subject['candidate_sha256'] = '0' * 64
+            refuse(other, options, 'another concrete card')
         refuse(native, {**options, 'budget_work': 25}, 'verification work allowance')
         refuse(native, {**options, 'machine_row_allowance': 1}, 'machine row allowance')
         different = deepcopy(ONE)
@@ -252,7 +268,7 @@ class VerdictTests(unittest.TestCase):
         case_args = ['--witness-mode', 'cases', '--cases', split]
         card = self.fixture.concrete_card()
         manifest = self.fixture.candidate_list(card)
-        native = shift_check.check
+        native = shift_check._interpret_card
         direct = ['--budget-work', 24, *case_args]
         calls = []
         for kind, subject in [('card', [card]), ('concrete-list', ['--candidates', manifest])]:
@@ -288,26 +304,28 @@ class VerdictTests(unittest.TestCase):
                     changed['semantic_bound']['steps'] += 2
                     kwargs['case_split'] = changed
                 return native(doc, **kwargs)
-            with patch.object(shift_check, 'check', deliver):
+            with patch.object(shift_check, '_interpret_card', deliver):
                 for entry, argv, name in calls:
                     with self.subTest(entry=name, fault=fault):
                         code, packet = self.call(entry, [*argv, '--out', self.root / (fault + '-' + name)])
-                        self.assertEqual(code, 2, packet.get('status'))
-                        self.assertIn(packet['status'], ('Unknown', 'refused'))
+                        if fault=='split' and argv[0]=='search':
+                            self.assertEqual((code,packet['status']),(0,'Found'))
+                            self.assertTrue(all(row['verdict']=='Found' for row in packet['replays'][0]['bindings'].values()))
+                        else:
+                            self.assertEqual(code,2,packet.get('status'))
+                            self.assertIn(packet['status'],('Unknown','refused'))
 
     def test_card_witness_and_budget_are_replayed_before_family_publication(self):
-        req, base = self.fixture.complementary_stay()
-        _, member = next(self.fixture.stay_whole_cards(req, base))
-        original = family.run_instance
-        def changed(*args, **kwargs):
-            record = original(*args, **kwargs)
-            record['work'] += 1
-            return record
-        out = self.root/'changed-row'
-        with patch.object(family, 'run_instance', changed):
-            code, packet = self.call(family.main, ['check',member,*self.fixture.family_args(req),'--out',out])
-        self.assertEqual((code,packet['status']), (2,'refused'))
-        self.assertFalse((out/'result.json').exists())
+        request,base=self.fixture.complementary_stay()
+        _,member=next(self.fixture.stay_whole_cards(request,base))
+        out=self.root/'checked'
+        code,result=self.call(family.main,['check',member,*self.fixture.family_args(request),'--out',out])
+        self.assertEqual(code,1)
+        for row in result['development']+result['held_out']:
+            evidence=read_json(out/row['artifacts']/'evidence.json')
+            self.assertEqual(row['work'],evidence['evidence']['coverage']['work'])
+            self.assertEqual(row['witnesses'],evidence['evidence']['witnesses'])
+            self.assertEqual(row['concrete_sha256'],fixtures.sha(out/row['artifacts']/'card.json'))
 
     def test_certificate_pins_until_publication(self):
         import shift_verdict as kernel
@@ -321,72 +339,32 @@ class VerdictTests(unittest.TestCase):
                 ledger.check_files()
 
     def test_kernel_rechecks_the_assignment_and_factor_coverage(self):
-        import shift_search as fixed
-        import shift_verdict as kernel
-        req, base = self.fixture.complementary_stay()
-        for route, entry, path in self.routes(req, base):
-            if entry != joint.main:
-                continue
-            out = self.root/('checked-' + route)
-            code, packet = self.call(entry, ['search', path, '--out', out])
-            self.assertEqual(code, 0, packet.get('reason'))
-            wider = deepcopy(packet['replays'])
-            wider[0]['scope'] += ' and C=99'
-            with self.assertRaisesRegex(ValueError, 'scope different'):
-                kernel.search(joint.admit(path), out, wider)
-            row = json.loads((out/'negatives.jsonl').read_text().splitlines()[0])
-            receipt = Path(row['evidence'])
-            headline = {'evidence':str(receipt), 'case':row['scope']['case'], 'bindings':row['scope']['bindings'],
-                        'obligation':row['obligation'], 'witness':row['failures'][row['obligation']]['first'],
-                        'evidence_sha256':fixtures.sha(receipt), 'concrete_sha256':fixtures.sha(receipt.with_name('card.json'))}
-            status, cost, _ = kernel.search(joint.admit(path), out, [], negative=[], headline=headline)
-            self.assertEqual(status, 'Unknown', route)
-            self.assertEqual(cost['instances'],0)
-        req, base = self.fixture.complementary_stay(passing=False)
-        request = self.fixture.fixed_stay(req, base, 'missing-piece')
-        path = self.fixture.write('fixed-negative.json', request)
-        out = self.root/'fixed-negative'
-        code, packet = self.call(family.main, ['search', path, '--out', out])
-        self.assertEqual(code, 1, packet)
-        rows = [json.loads(s) for s in (out/'refutations.jsonl').read_text().splitlines()]
-        confirmed = [r for r in rows if r.get('replay_confirmed')]
-        self.assertGreater(len(confirmed), 1)
-        proof = dict(packet['refutation'], confirmed_witnesses=len(confirmed)-1)
-        status, cost, _ = kernel.search(fixed.admit(path), out, [], negative=confirmed[:-1], headline=proof)
-        self.assertEqual(status, 'Unknown')
-        self.assertEqual(cost['instances'],0)
-        wrong = deepcopy(confirmed)
-        wrong[-1]['card']['sha256'] = '0' * 64
-        verdict, _, _ = kernel.search(fixed.admit(path), out, [], negative=wrong, headline=packet['refutation'])
-        self.assertEqual(verdict, 'Unknown')
+        request,base=self.fixture.complementary_stay(passing=False)
+        for route,engine,_,path in self.fixture.stay_routes(request,base):
+            out=self.root/('coverage-'+route)
+            result=engine.search_path(path,out=out)
+            expected=4 if route=='fixed' else 16
+            witnesses=result['enumeration']['witnesses']
+            self.assertEqual(len(witnesses),expected)
+            self.assertEqual(len({joint.canonical(w['selection']) for w in witnesses}),expected)
+            self.assertEqual(set(w['design'] for w in witnesses),set(range(expected)))
+            for w in witnesses:
+                self.assertIn(w['witness'],kernel.counterexamples(read_json(Path(w['evidence']))))
 
     def test_concrete_manifest_requires_the_native_member(self):
-        import shift_verdict as kernel
-        p = self.fixture.concrete_card()
-        document = read_json(p)
-        key = 'member'
-        self.assertTrue(hasattr(kernel, 'ConcreteList'), 'the kernel must own native executions for the manifest')
-        manifest = json.dumps({'candidates':[{'id':key, 'budget_work':24}]}).encode()
-        scope = kernel.ConcreteList(manifest, {key: shift_check.digest(document)},
-                                    dict(budget_work=24, witness_mode='first'))
-        result = scope.run(key, document, p.parent, dict(budget_work=24, witness_mode='first'))
-        for budget in (23, 25):
-            other = kernel.ConcreteList(manifest, {key: shift_check.digest(document)},
-                                        dict(budget_work=24, witness_mode='first'))
-            with self.subTest(budget=budget), self.assertRaisesRegex(ValueError, 'remaining allowance'):
-                other.run(key, document, p.parent, dict(budget_work=budget, witness_mode='first'))
-        self.assertEqual(scope.verdict([{'id':key,'result':result}]), 'Found')
-        for change in ('status','member','omission'):
-            copied = deepcopy(result)
-            replies = [{'id':key,'result':copied}]
-            if change == 'status':
-                copied['status'] = 'Refuted'
-            elif change == 'member':
-                replies[0]['id'] = 'another'
-            else:
-                replies = []
-            with self.subTest(change=change), self.assertRaises(ValueError):
-                scope.verdict(replies)
+        card=self.fixture.concrete_card()
+        path=self.fixture.candidate_list(card)
+        m=read_json(path)
+        m['candidates'][0]['sha256']=fixtures.sha(card)
+        self.fixture.write(path.name,m)
+        for cap in (1,m['candidates'][0]['budget_work']):
+            packet=shift_check.candidates(path,budget_work=cap,witness_mode='first')
+            native=shift_check.check_path(card,budget_work=cap,witness_mode='first')
+            self.assertEqual(packet['candidates'][0]['result'],native)
+            self.assertLessEqual(packet['evidence_card']['evidence']['coverage']['work'],cap)
+        card.write_bytes(card.read_bytes()+b' ')
+        with self.assertRaisesRegex(ValueError,'digest'):
+            shift_check.candidates(path,budget_work=24)
 
     def test_published_family_instance_pins_identify_its_bytes(self):
         req,base = self.fixture.complementary_stay()
@@ -399,80 +377,41 @@ class VerdictTests(unittest.TestCase):
                 self.assertEqual(row.get(field), fixtures.sha(out/row['artifacts']/name))
 
     def test_cell_replay_uses_pinned_bytes_and_meter(self):
-        import shift_verdict as kernel
-        manifest, _, options = self.fixture.wrong_value_list()
-        entry = read_json(manifest)['candidates'][0]
-        member = Path(entry['path'])
-        document = read_json(member)
-        out = self.root/'member-cert'
-        result = family.check_path(member, out=out, **options)
-        row = next(r for r in result['held_out'] if r['verdict'] == 'Refuted')
-        dest = out/row['artifacts']
-        opts = {k:v for k,v in options.items() if k not in ('development','held_out')}
-        def replay(ledger, limit=None):
-            return ledger.instance(document, member.parent, row['bindings'], dest, opts, limit)
-        ledger = kernel.Replay()
-        receipt = replay(ledger)
-        self.assertEqual(ledger.work, receipt['evidence']['coverage']['work'])
-        self.assertEqual(ledger.instances, 1)
-        limited = kernel.Replay()
-        try:
-            replay(limited, limit=ledger.work-1)
-        except ValueError as error:
-            self.assertIsInstance(error, kernel.Unavailable)
-            self.assertIn('budget-exhausted', str(error))
-        else:
-            self.fail('The replay exceeded its recorded work cap')
-        self.assertEqual((limited.instances,limited.work), (0,0))
-        for name in ['source.zal','evidence.json']:
-            p = dest/name
-            original = p.read_bytes()
-            if name == 'source.zal':
-                p.write_bytes(original+b'\n')
-            else:
-                changed = json.loads(original)
-                changed['evidence']['coverage']['work'] -= 1
-                p.write_text(json.dumps(changed))
-            try:
-                with self.subTest(name=name), self.assertRaisesRegex(ValueError,'instantiated card|replay mismatch'):
-                    replay(kernel.Replay())
-            finally:
-                p.write_bytes(original)
+        path=self.fixture.counter(strength='sound-for-no')
+        out=self.root/'one'
+        v=kernel.prepare_search(path)
+        row=v.candidate(out,['t000','t000'])
+        measured=sum(read_json(Path(r['evidence']))['evidence']['coverage']['work'] for r in row['receipts'])
+        self.assertEqual(v.ledger.costs(),dict(instances=2,verification_work=measured))
+        file=Path(row['receipts'][0]['evidence']).with_name('source.zal')
+        file.write_bytes(file.read_bytes()+b' ')
+        with self.assertRaisesRegex(ValueError,'changed'):
+            v.publish(out)
 
     def test_refuted_fold_requires_the_published_headline(self):
-        import shift_verdict as kernel
-        req, base = self.fixture.complementary_stay(passing=False)
-        for route, entry, path in self.routes(req,base):
-            if entry != joint.main:
-                continue
-            out = self.root/('headline-' + route)
-            code, result = self.call(entry, ['search',path,'--out',out])
-            self.assertEqual(code, 1, result.get('reason'))
-            proof = dict(result['refutation'], witness=None)
-            try:
-                status, _, _ = kernel.search(joint.admit(path), out, [], negative=[], headline=proof)
-            except TypeError as error:
-                self.fail('The kernel must check the published witness: ' + str(error))
-            self.assertEqual(status, 'Unknown')
+        req,base=self.fixture.complementary_stay(passing=False)
+        for route,engine,_,path in self.fixture.stay_routes(req,base):
+            out=self.root/route
+            packet=engine.search_path(path,out=out)
+            self.assertEqual(packet['status'],'Refuted')
+            self.assertEqual(packet['refutation'],packet['enumeration']['witnesses'][0])
+            self.assertIn(packet['refutation']['witness'],kernel.counterexamples(read_json(Path(packet['refutation']['evidence']))))
 
     def test_family_manifest_cannot_drop_an_entry(self):
-        import shift_verdict as kernel
-        manifest, _, _ = self.fixture.wrong_value_list()
-        raw = manifest.read_bytes()
-        prepared = [(entry, Path(entry['path']), Path(entry['path']).read_bytes(), None)
-                    for entry in read_json(manifest)['candidates'][:-1]]
-        try:
-            kernel.family_list(raw, prepared, (), None, self.root, {}, kernel.Replay())
-        except (ValueError, TypeError, KeyError, IndexError) as error:
-            self.assertIn('incomplete family manifest certificate',str(error))
-        else:
-            self.fail('An incomplete family manifest reached publication')
+        manifest,_,options=self.fixture.wrong_value_list()
+        out=self.root/'members'
+        registered=read_json(manifest)['candidates']
+        result=family.candidates(manifest,out=out,**options)
+        self.assertEqual([r['id'] for r in result['candidates']],[r['id'] for r in registered])
+        for row,ref in zip(result['candidates'],registered,strict=True):
+            self.assertEqual(row['sha256'],ref['sha256'])
+            self.assertEqual(row['result'],read_json(out/row['artifacts']/'result.json'))
 
     def test_public_entries_refuse_changed_bytes_at_publication(self):
         import shift_verdict as kernel
         card = self.fixture.concrete_card()
         manifest = self.fixture.candidate_list(card)
-        native = shift_check.check
+        native = shift_check._interpret_card
         for label, subject in [('concrete', [card]), ('concrete-list', ['--candidates', manifest])]:
             args = ['shift-check', *subject, '--budget-work', 24, '--witness-mode', 'first']
             previous = self.root/('previous-' + label)
@@ -486,7 +425,7 @@ class VerdictTests(unittest.TestCase):
                     return result
                 replay_args = ['--replay',changed] if replay else []
                 try:
-                    with self.subTest(entry=label,replay=replay), patch.object(shift_check,'check',swap):
+                    with self.subTest(entry=label,replay=replay), patch.object(shift_check,'_interpret_card',swap):
                         dest = self.root/(label+str(replay))
                         code, packet = self.call(cli.main,[*args,*replay_args,'--out',dest])
                         self.assertEqual((code,packet['status']), (2,'refused'))

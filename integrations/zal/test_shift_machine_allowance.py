@@ -51,11 +51,12 @@ class MachineAllowanceTests(unittest.TestCase):
             self.assertEqual(explicit['evidence_card']['execution_semantics'].pop('machine_row_allowance'),720*2)
             self.assertEqual(explicit,plain)
 
-    def test_no_allowance_keeps_legacy_capacity(self):
+    def test_no_allowance_uses_machine_profile_capacity(self):
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/'five.zal';path.write_text(B.parse_template(TEMPLATE.read_text()).instantiate({'C':5}).render())
-            with self.assertRaisesRegex(ValueError,'row allowance'):
-                judge.check(identity(path),budget_work=BUDGET)
+            result=judge.check(identity(path),budget_work=BUDGET,witness_mode='first')
+            self.assertEqual(result['status'],'Found')
+            self.assertGreater(720*6,MAX_CASES)
 
     def test_problem_card_capacity_does_not_use_machine_allowance(self):
         self.api()
@@ -110,7 +111,7 @@ class MachineAllowanceTests(unittest.TestCase):
         self.assertIs(inspect.signature(family.check_path).parameters['machine_row_allowance'].default,inspect.Parameter.empty)
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);card,dev,held=inputs(root)
-            with patch.object(judge,'check_path',wraps=judge.check_path) as spy:
+            with patch.object(judge,'_interpret_card',wraps=judge._interpret_card) as spy:
                 result=family.check_path(card,development=dev,held_out=held,budget_work=QA_BUDGET,
                                          machine_row_allowance=MAX_CASES,out=root/'result')
             self.assertEqual(result['status'],'Found')

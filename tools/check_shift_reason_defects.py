@@ -223,16 +223,14 @@ DEFECTS += ({'id': 'private-remember-without-admission',
   'after': "                if spec.mismatch({k: v for k, v in current.items() if k != 'judge_build'}, {k: v "
            "for k, v in row['scope'].items() if k != 'judge_build'}) is not None:",
   'test': 'test_shift_reason_boundaries.ScopeBoundaries.test_prefilter_judge_build',
-  'inert': True,
-  'layer': 'Historical builds are excluded on store open, before either consumer comparison'},
+  'layer': 'Query build changes after opening the ledger. Each consumer must reject it.'},
  {'id': 'retrieve-ignores-judge_build',
   'file': 'shift_reason_store.py',
   'before': "            field = spec.mismatch(current, row['scope'])",
   'after': "            field = spec.mismatch({k: v for k, v in current.items() if k != 'judge_build'}, {k: "
            "v for k, v in row['scope'].items() if k != 'judge_build'})",
   'test': 'test_shift_reason_boundaries.ScopeBoundaries.test_retrieve_judge_build',
-  'inert': True,
-  'layer': 'Historical builds are excluded on store open, before either consumer comparison'},
+  'layer': 'Query build changes after opening the ledger. Each consumer must reject it.'},
  {'id': 'K2-recorded-answer-set-unchecked',
   'file': 'shift_reason_check.py',
   'before': "            need(canonical(member) == canonical(expected), 'K2-acceptable-answer-set')",
@@ -377,8 +375,7 @@ def main():
         results.append(record)
         (args.out / 'summary.json').write_text(json.dumps(results, indent=2) + '\n')
         print(json.dumps({k: record[k] for k in ('id', 'compiled', 'caught', 'restored_byte_for_byte', 'restored_test_exit')}), flush=True)
-        expected = failed.returncode == 0 if row.get('inert') else caught
-        require(expected and restored and passing.returncode == 0, 'defect control failed: ' + row['id'])
+        require(caught and restored and passing.returncode == 0, 'defect control failed: ' + row['id'])
     require(all((ZAL / name).read_bytes() == raw for name, raw in originals.items()), 'production restoration mismatch')
     return 0
 

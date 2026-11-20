@@ -117,7 +117,6 @@ with (OUT / 'progress.jsonl').open('w') as progress:
                 session = store.Session(root / ('rules-' + str(decoder_index) + '-' + str(obligation_index) + '.jsonl'),
                                         budget_work=BUDGET)
                 session.admit_many(rules)
-                cache = {}  # Filled solely by the production judge with interpreted immutable tables.
                 for target_index, target_text in enumerate(target_texts):
                     (root / 'target.json').write_text(target_text)
                     document['target']['sha256'] = sha(target_text.encode())
@@ -125,7 +124,7 @@ with (OUT / 'progress.jsonl').open('w') as progress:
                         document['encoder'] = expr(encoder_term(encoding))
                         hit = session.prefilter(document, base=root, budget_work=BUDGET, enabled=True)
                         # First mode, named: this differential must not follow the judge's 2.8 default.
-                        full = judge.check(document, base=root, budget_work=BUDGET, _cache=cache, witness_mode='first')
+                        full = judge.check(document, base=root, budget_work=BUDGET, witness_mode='first')
                         counts['application_candidates'] += 1
                         counts['full_' + full['status']] += 1
                         if hit is not None:

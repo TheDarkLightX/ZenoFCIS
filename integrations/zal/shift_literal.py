@@ -3,16 +3,9 @@
 from copy import deepcopy
 from itertools import product
 from math import prod
-from pathlib import Path
 
-from finite_evidence import read_bytes, sha
 from finite_program import PROFILE
-from zal_notation.core import canonical, loads, need
-
-
-# Round-five literal census at 83b89502: one native pass over 16 designs at two values
-# used 32 executions per grammar. Larger exhaustive jobs require a caller's reasoned allowance.
-DEFAULT_ENUMERATION_DESIGNS = 16
+from zal_notation.core import canonical, need
 
 
 def expand(term, replacement):
@@ -58,7 +51,7 @@ def pieces(grammar, allowance):
     def insert(n, text, expression, guards, derivation):
         nonlocal count
         count += 1
-        need(count <= allowance, 'literal piece count exceeds card allowance')
+        need(count <= allowance, 'piece grammar exceeds the card allowance')
         levels.setdefault(n, []).append((text, expression, guards, derivation))
 
     for leaf in grammar['leaves']:
@@ -94,54 +87,57 @@ def pieces(grammar, allowance):
 
 
 class Grammar:
-    def __init__(self, admitted):
+    def __init__(self, request, document, base, source, judged, read):
         import shift_family_card as cards
+        import shift_request_syntax as syntax
 
-        self.request = r = loads(admitted['raw'].decode())
-        self.base = (admitted['path'].parent / r['base']['path']).absolute()
-        raw = admitted['base_raw']
-        need(sha(raw) == r['base']['sha256'], 'literal base family digest mismatch')
-        self.document = loads(raw.decode())
+        self.request = r = request
+        self.base = base
+        self.document = deepcopy(document)
         for side in ('source', 'target'):
             ref = self.document[side]
             ref['path'] = str((self.base.parent / ref['path']).absolute())
         d = self.decoder = r['decoder']
         self.axes = []
+        parameters = dict(source.parameters)
+        required = syntax.check_obligations(self.document)
+        syntax.admit_base_programs(self.document, parameters, self.base.parent, read)
         if 'encoder_axes' in r:
-            source = cards.template(self.document['source'], self.base.parent)
-            models = [
-                cards.bound_bindings(source, b)
-                for role in ('development', 'held_out')
-                for b in admitted['snapshots'][role].values()
-            ]
-            for axis in r['encoder_axes']:
-                keys = sorted(
-                    {
-                        key
-                        for m in models
-                        for var in m.variables
-                        if var.name == axis['from']
-                        for key in range(var.low, var.high + 1)
-                    }
-                )
-                self.axes.append(dict(axis, keys=keys))
+            need({'C1', 'nonvacuity'} <= required, 'joint search needs C1 and nonvacuity')
+            need(
+                r['replay_selection'] in ('smallest-and-pareto', 'all-survivors'),
+                'replay_selection must be smallest-and-pareto or all-survivors',
+            )
+            need(
+                r.get('probe_packing', 'whole-decoder') in ('whole-decoder', 'branches'),
+                'unsupported probe packing',
+            )
+            models = [cards.bound_bindings(source, b) for b in judged]
+            self.axes = syntax.admit_axes(r['encoder_axes'], self.document['encoder'], models)
+            ids = syntax.admit_menus(d, parameters)
             menus = d['menus']
-            ids = sorted(menus)
             unique = {}
             for pick in product(*(menus[k] for k in ids)):
                 choices = dict(zip(ids, pick))
-                expr = expand(d['skeleton'], lambda t: choices[t[1]]['expression'] if t[0] == 'shared' else None)
+                expr = expand(
+                    d['skeleton'], lambda t: choices[t[1]]['expression'] if t[0] == 'shared' else None
+                )
                 unique.setdefault(canonical(expr), ({k: v['text'] for k, v in choices.items()}, expr))
-                need(len(unique) <= r['fold_allowance']['value'], 'literal decoder count exceeds fold allowance')
+                need(
+                    len(unique) <= r['fold_allowance']['value'], 'literal decoder count exceeds fold allowance'
+                )
             self.decoders = numbered('g', list(unique.values()))
             self.count = len(unique) * prod(len(a['image']) ** len(a['keys']) for a in self.axes)
         else:
-            slots = d.get('slots', [None])
+            need(len(parameters) == 1, 'fixed search needs exactly one parameter')
+            _, _, constants, scope, slots, grammars = syntax.fixed_syntax(r, required, parameters)
             self.factors = list(product(d['cases'], slots))
-            self.pieces = {
-                s: pieces(r['grammar'].get('slots', {}).get(s, r['grammar']), r['card_allowance']['value'])
-                for s in slots
-            }
+            self.pieces = {}
+            for slot in slots:
+                contexts = [({'x', 'z'} | scope[case, slot], constants[case]) for case in d['cases']]
+                syntax.check_piece_syntax(grammars[slot], parameters, contexts)
+                self.pieces[slot] = pieces(grammars[slot], r['card_allowance']['value'])
+                need(self.pieces[slot], 'empty piece grammar: size bound admits no piece')
             self.count = prod(len(self.pieces[s]) for _, s in self.factors)
 
     def selections(self):
@@ -201,20 +197,3 @@ class Grammar:
             'program': {'schema': PROFILE, 'expression': expr},
         }
         return doc, description
-
-    def selected(self, row, index):
-        if self.axes:
-            d = row['design']
-            tables = [[d['tables'][a['from']][str(k)] for k in a['keys']] for a in self.axes]
-            doc, description = self.compile((d['decoder'], tables), 'design' + str(index))
-            need(canonical(d) == canonical(description), 'selected design differs from literal grammar')
-        else:
-            label = 'replay' + str(index) if 'slots' in self.decoder else None
-            doc, description = self.compile(row['decoder'], label)
-            need(
-                canonical(row['pieces']) == canonical(description)
-                and type(row['nodes']) is int
-                and row['nodes'] == size(doc['decoder']['program']['expression']),
-                'selected piece names or size differ from literal grammar',
-            )
-        return doc

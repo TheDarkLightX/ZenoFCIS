@@ -23,9 +23,9 @@ import shift_witness
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-# Round six binds the literal compiler and the verdict kernel in the checker identity.
-GOLDEN = HERE / 'test-data/shift-adoption-r6-first-bytes.json'
-PREVIOUS_GOLDEN = HERE / 'test-data/shift-adoption-r5-first-bytes.json'
+# Round seven also binds the shared request syntax, family instantiation and endpoint export code.
+GOLDEN = HERE / 'test-data/shift-adoption-r7-first-bytes.json'
+PREVIOUS_GOLDEN = HERE / 'test-data/shift-adoption-r6-first-bytes.json'
 # These are test populations, not production limits. Four unequal positions
 # expose first-only sampling; 256 deterministic seeds give 64 expected per bin.
 PLANTED_INPUTS = 12
@@ -66,7 +66,7 @@ def capture_cli(path, schema, extra=()):
 # The first-mode closure policy is this explicit six-file inventory. Feedback
 # implementations are outside it. Derive from actual file bytes, independently
 # of identity()'s exclusion filter, so normalization cannot conceal a bad filter.
-FIRST_CORE_FILES = ('shift_check.py', 'shift_verdict.py', 'shift_literal.py', 'finite_program.py', 'problem_card.py', 'adt.py')
+FIRST_CORE_FILES = ('shift_check.py', 'shift_verdict.py', 'shift_literal.py', 'shift_request_syntax.py', 'shift_family_card.py', 'table_export.py', 'finite_program.py', 'problem_card.py', 'adt.py')
 
 
 def expected_first_identity():
@@ -114,7 +114,7 @@ def planted(root, failed=PLANTED_FAILURES, inputs=PLANTED_INPUTS):
 class FirstCompatibilityTests(unittest.TestCase):
     def test_first_bytes_match_admissible_revision(self):
         self.assertEqual(judge.identity(), expected_first_identity(),
-                         'first identity must bind exactly the six declared core files')
+                         'first identity must bind exactly the declared core files')
         golden = read_json(GOLDEN)
         actual_paths = {str(p.relative_to(ROOT)) for p, _ in shipped_shifts()}
         self.assertEqual(actual_paths, set(golden['cases']))

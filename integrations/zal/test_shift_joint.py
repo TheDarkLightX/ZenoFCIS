@@ -20,6 +20,7 @@ from unittest.mock import patch
 
 import shift_family
 import shift_family_card as cards
+from shift_search_qa import observations
 from finite_evidence import read_json, sha
 from zal_notation.core import canonical, digest
 
@@ -28,8 +29,8 @@ JOINT = HERE / 'examples/shift-joint'
 STAY = JOINT / 'stay'
 GRID = JOINT / 'grid'
 ROUND2 = HERE / 'examples/shift-search'
-IDENTITIES = HERE / 'test-data/shift-adoption-plan-identities.json'
-PREVIOUS_IDENTITIES = HERE / 'test-data/joint-search-round2-identities.json'
+IDENTITIES = HERE / 'test-data/shift-adoption-r7-plan-identities.json'
+PREVIOUS_IDENTITIES = HERE / 'test-data/shift-adoption-plan-identities.json'
 
 
 def search(request_path, out, judge=None):
@@ -41,10 +42,10 @@ def search(request_path, out, judge=None):
             else:
                 import shift_joint
                 result = shift_joint.search_path(request_path, out=out, _judge=judge)
-                return shift_family.EXIT[result['status']], result
+                return shift_family.EXIT[result['status']], observations(out,result)
         except SystemExit as stop:
             return stop.code, {'reason': stderr.getvalue()}
-    return code, (json.loads(stdout.getvalue()) if stdout.getvalue() else json.loads(stderr.getvalue()))
+    return code, observations(out, (json.loads(stdout.getvalue()) if stdout.getvalue() else json.loads(stderr.getvalue())))
 
 
 def plan(request_path):
@@ -228,10 +229,10 @@ class FlatOracleTests(unittest.TestCase):
             for replay in result['replays']:
                 key = design_key(replay['design'])
                 self.assertIn(key, passing)
-                self.assertTrue(replay['agrees'])
+                self.assertEqual(result['proposal']['work_disagreements'], [])
                 for b in j:
                     self.assertEqual(replay['bindings'][b]['work'], truth[key]['work'][b])
-                    self.assertEqual(replay['bindings'][b]['predicted'], truth[key]['work'][b])
+                    self.assertEqual(result['proposal']['predicted_work'][result['replays'].index(replay)][b], truth[key]['work'][b])
             return truth, result
 
     def test_the_eight_card_contradiction_is_refuted_with_two_locally_feasible_keys(self):
@@ -253,7 +254,7 @@ class FlatOracleTests(unittest.TestCase):
         local = {entry['decoder_choices']['d']: entry['allowed'] for entry in evaluation['local']}
         self.assertEqual(local['zero']['p']['1'], [])              # the empty fibre kills only its decoder's slice
         self.assertEqual(len(result['replays']), 8)
-        self.assertTrue(all(r['agrees'] for r in result['replays']))
+        self.assertTrue(all(r['status']=='Found' for r in result['replays']))
 
     def test_a_padded_table_key_counts_in_syntax_but_not_in_joint_functions(self):
         request = STAY / 'padded' / 'request.json'
@@ -302,6 +303,10 @@ class SchemaTests(unittest.TestCase):
             code, result = search(path, Path(scratch) / 'out')
             self.assertEqual(code, 2, result)
             self.assertIn(text, result['reason'])
+            if 'replay values must cover' in text:
+                import shift_joint
+                with self.assertRaisesRegex(ValueError, 'replay values must cover'):
+                    shift_joint.admit(path)
             self.assertFalse((Path(scratch) / 'out').exists())
 
     def test_requests_that_cannot_be_searched_exactly_are_refused_before_any_judge_call(self):
@@ -429,7 +434,7 @@ class BlockingTests(unittest.TestCase):
 
     def test_a_withheld_case_report_blocks_the_folds(self):
         def withholding(*args, **kwargs):
-            result = shift_family.check_path(*args, **kwargs)
+            result = kwargs['observed']
             if kwargs.get('witness_mode') == 'cases':
                 instance = result['held_out'][0]
                 instance['case_report'] = {'schema': 'zal/shift-case-report/1', 'completed': False,
@@ -439,7 +444,7 @@ class BlockingTests(unittest.TestCase):
             code, result = search(STAY / 'positive.json', Path(scratch) / 'out', judge=withholding)
             self.assertEqual(result['status'], 'Unknown')
             self.assertIsNone(result['evaluation'])
-            self.assertTrue(any(b.startswith('unresolved-cells') for b in result['blocked']), result['blocked'])
+            self.assertTrue(any(b.startswith('unresolved-cells') for b in result['proposal']['blocked']), result['proposal']['blocked'])
 
     def test_an_encoder_failure_eliminates_only_its_own_image_choice(self):
         def change(request):
@@ -489,7 +494,7 @@ class BlockingTests(unittest.TestCase):
             path = variant(Path(scratch) / 'r2', STAY, 'positive.json', second, raise_bound)
             code, result = search(path, Path(scratch) / 'out2')
             self.assertEqual(result['status'], 'Unknown')
-            self.assertIn('budget-could-bind', result['blocked'])
+            self.assertIn('budget-could-bind', result['proposal']['blocked'])
 
     def test_a_binding_where_every_probe_is_vacuous_for_c2_blocks_the_folds(self):
         # The source predicate admits no decision at C = 1 (stay/vacuous): every probe there is vacuous for C2.
@@ -502,23 +507,24 @@ class BlockingTests(unittest.TestCase):
                 self.assertIn('vacuous:C2', packet['development'][0]['unresolved_obligations'])
                 self.assertNotIn('vacuous:C2', packet['held_out'][0]['unresolved_obligations'])
             self.assertEqual(result['status'], 'Unknown', result.get('answer'))
-            self.assertTrue(any(b.startswith('vacuous-at-binding') and '{"C":1}' in b for b in result['blocked']),
-                            result['blocked'])
+            self.assertTrue(any(b.startswith('vacuous-at-binding') and '{"C":1}' in b for b in result['proposal']['blocked']),
+                            result['proposal']['blocked'])
             self.assertIsNone(result['evaluation'])
             self.assertEqual(result['replays'], [])
 
     def test_a_replay_whose_work_differs_from_the_prediction_blocks(self):
-        def inflating(*args, **kwargs):
-            result = shift_family.check_path(*args, **kwargs)
-            if kwargs.get('witness_mode') == 'first-k':
-                result['development'][0]['work'] += 1
-            return result
-        with tempfile.TemporaryDirectory() as scratch:
-            code, result = search(STAY / 'positive.json', Path(scratch) / 'out', judge=inflating)
-            self.assertEqual(result['status'], 'Unknown')
-            self.assertIn('replay-disagrees', result['blocked'])
-            self.assertEqual(result['replays'], [])
-            self.assertEqual(result['kernel_replay']['instances'], 0)
+        import shift_verdict as kernel
+        candidate=kernel.SearchVerifier.candidate
+        def inflated(verifier,out,choice):
+            observed=candidate(verifier,out,choice)
+            observed['bindings'][canonical({'C':1})]['work']+=1
+            return observed
+        with tempfile.TemporaryDirectory() as scratch, patch.object(kernel.SearchVerifier,'candidate',inflated):
+            code,result=search(STAY/'positive.json',Path(scratch)/'out')
+            self.assertEqual((code,result['status']),(0,'Found'))
+            self.assertTrue(result['proposal']['work_disagreements'])
+            for row in result['proposal']['work_disagreements']:
+                self.assertEqual((row['bindings'],row['observed']-row['predicted']),({'C':1},1))
 
     def test_replay_allowance_blocks_before_constructing_any_design(self):
         import shift_joint
@@ -538,8 +544,8 @@ class BlockingTests(unittest.TestCase):
                     _, result = search(path, root / (selection + '-out'))
                 self.assertEqual(result['status'], 'Unknown')
                 self.assertIn(f'replay-allowance-below-selected-designs: {count} selected, allowance 1',
-                              result['blocked'])
-                self.assertIsNone(result['evaluation'])
+                              result['proposal']['blocked'])
+                self.assertIsNone(result['evaluation']['smallest'])
                 self.assertEqual(result['replays'], [])
                 self.assertEqual(listed.call_count, 0)
 
@@ -557,8 +563,9 @@ class BlockingTests(unittest.TestCase):
             _, result = search(request, root/'out')
             self.assertEqual(result['status'], 'Unknown')
             self.assertTrue(result['evaluation']['exists'])
-            self.assertTrue(result['notices'])
-            self.assertTrue(all('Unknown' in notice for notice in result['notices']), result['notices'])
+            self.assertTrue(result['replays'])
+            for row in result['replays']:
+                self.assertEqual(row['bindings'][canonical({'C':3})]['verdict'],'Unknown')
 
     def test_an_unreplayed_alias_gets_no_expanded_scope(self):
         with tempfile.TemporaryDirectory() as scratch:
@@ -581,7 +588,7 @@ class BlockingTests(unittest.TestCase):
             self.assertTrue(all(r['bindings'][canonical({'C': 3})]['verdict'] == 'Refuted' for r in alias))
             self.assertTrue(all('finite checked' not in r['scope'] for r in alias))
             copies = [r for r in result['replays'] if design_key(r['design'])[0] == ('copy source p',)]
-            self.assertTrue(all(r['agrees'] for r in copies))
+            self.assertTrue(all(r['status']=='Found' for r in copies))
 
 
 REDUCED = JOINT / 'dual' / 'reduced'

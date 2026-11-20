@@ -306,12 +306,12 @@ class InternalCallerTests(unittest.TestCase):
 
     def spied(self, call):
         """The witness_mode argument of every judge.check made while `call` runs."""
-        modes, real = [], judge.interpret_card
+        modes, real = [], judge._interpret_card
 
         def spy(*args, **kwargs):
             modes.append(kwargs.get('witness_mode', 'NOT NAMED'))
             return real(*args, **kwargs)
-        with patch.object(judge, 'interpret_card', spy):
+        with patch.object(judge, '_interpret_card', spy):
             value = call()
         return modes, value
 

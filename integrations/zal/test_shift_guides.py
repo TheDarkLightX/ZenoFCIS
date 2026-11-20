@@ -66,6 +66,7 @@ class RoundSevenEvidenceTests(unittest.TestCase):
                                        split['semantic_bound']['steps'],program.Work(split['semantic_bound']['steps']))
             cost.append(steps)
         self.assertEqual((size(split['program']['expression']),cost),(17,[11,15,15]))
+        self.assertEqual(split['semantic_bound']['steps'], max(cost))
         self.assertIn('11, 15 and 15',split['semantic_bound']['reason'])
 
     def test_current_guides_name_the_authority_and_budget(self):

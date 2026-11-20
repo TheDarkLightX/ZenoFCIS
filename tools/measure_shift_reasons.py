@@ -244,19 +244,9 @@ def main(argv=None):
         with stages.production(), stages.stage('store_open'):
             session = store.Session(store_path, budget_work=args.budget_work)
         opening = dict(stages.seconds); stages.seconds.clear()
-        cache, seen = {}, set()
+        seen = set()
         for old_row in committed:
             seen.update(old_row['learned_facts'])
-        # Warm only completed earlier endpoints via the production interpreter.
-        if committed:
-            with stages.stage('resume_preparation'):
-                for trace in traces[:len(committed)]:
-                    meter = __import__('finite_program').Work(args.budget_work)
-                    (work / 'target.json').write_text(trace['target_text'])
-                    doc = json.loads(trace['shift_text'])
-                    verified_endpoints = judge.verify_endpoints(doc, work)
-                    for side in ('source', 'target'):
-                        judge.statement(doc[side], work, meter, verified_endpoints[side], cache)
         for trace in traces[len(committed):]:
             candidate_start = time.monotonic()
             ordinal = trace['ordinal']
@@ -266,17 +256,22 @@ def main(argv=None):
                 doc = json.loads(trace['shift_text'])
                 if before and (card, ordinal) in before and before[(card, ordinal)]['candidate_sha256'] != digest(doc):
                     raise ValueError('baseline-candidate-digest-mismatch')
-                prior = dict(cache)
                 with stages.production():
                     admission_before = session._check.work()
                     with stages.stage('prefilter'):
                         hit = session.prefilter(doc, base=work, budget_work=args.budget_work, enabled=True)
                     prefilter_work = session.last_prefilter_work
-                    twin = []
                     with stages.stage('audit_full_judge' if hit else 'full_judge'):
-                        result = judge.check(doc, base=work, budget_work=args.budget_work, _cache=cache,
-                                             witness_mode='first' if hit else 'reasons', _twin=twin)
-                    first = result if hit else twin[0]
+                        result = judge.check(doc, base=work, budget_work=args.budget_work,
+                                             witness_mode='first' if hit else 'reasons')
+                    first = result
+                    if not hit:
+                        with stages.stage('audit_first_mode'):
+                            first = judge.check(doc, base=work, budget_work=args.budget_work, witness_mode='first')
+                        if (first['status'] != result['status'] or
+                            first['evidence_card']['evidence']['coverage']['work'] !=
+                            result['evidence_card']['evidence']['coverage']['work']):
+                            raise RuntimeError('REASONS/FIRST VERIFICATION DISAGREEMENT')
                     if hit and first['status'] != 'Refuted':
                         write_json(work / 'DISAGREEMENT.json', dict(ordinal=ordinal, hit=hit, full=first))
                         raise RuntimeError('PRE-FILTER/FULL-JUDGE DISAGREEMENT')
@@ -304,7 +299,7 @@ def main(argv=None):
                     for mode in ('repair', 'fibres'):
                         with stages.stage('audit_' + mode):
                             alternative = judge.check(doc, base=work, budget_work=args.budget_work,
-                                witness_mode=mode, _cache=dict(prior), **({'witnesses':1} if mode=='repair' else {}))
+                                witness_mode=mode, **({'witnesses':1} if mode=='repair' else {}))
                             if alternative['status'] != first['status']:
                                 raise RuntimeError('MODE VERDICT DISAGREEMENT')
                             if alternative['evidence_card']['evidence']['coverage']['work'] != first['evidence_card']['evidence']['coverage']['work']:

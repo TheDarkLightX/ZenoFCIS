@@ -21,6 +21,7 @@ import shift_check as judge
 import shift_family
 import shift_family_card as cards
 import shift_witness
+from shift_search_qa import observations
 from finite_evidence import read_json, sha
 from test_shift_witness import ROOT, capture_cli, shipped_shifts
 from zal_notation.core import canonical
@@ -36,8 +37,8 @@ PILOT_DEAD = ('retry-guard', 'wallet-guard', 'seats-single-held', 'seats-single-
 PILOT_KILLS = {'retry-guard': {'0': ('encoder', 4)}, 'wallet-guard': {'1': ('C1', 4)},
                'seats-single-held': {k: ('encoder', 5) for k in '012'},
                'seats-single-sold': {k: ('encoder', 5) for k in '012'}}
-GOLDEN = HERE / 'test-data/shift-adoption-r6-feedback-bytes.json'
-PREVIOUS_GOLDEN = HERE / 'test-data/shift-adoption-r5-feedback-bytes.json'
+GOLDEN = HERE / 'test-data/shift-adoption-r7-feedback-bytes.json'
+PREVIOUS_GOLDEN = HERE / 'test-data/shift-adoption-r6-feedback-bytes.json'
 # One case holding every input: the split every card admits (test_shift_cases.ONE).
 ONE = {'schema': 'zal/shift-case-split/1', 'cases': ['all'],
        'program': {'schema': 'zal/finite-expression/1', 'expression': ['const', 'all']},
@@ -71,7 +72,8 @@ def run(argv):
 
 
 def search(request, out):
-    return run(['search', str(request), '--out', str(out)])
+    code, result = run(['search', str(request), '--out', str(out)])
+    return code, observations(out,result)
 
 
 def variant(root, source, change, base_change=None, values_from=None):
@@ -270,8 +272,8 @@ class SlotRefusalTests(unittest.TestCase):
             code, result = search(request, Path(tmp) / 'out')
             self.assertEqual(code, 2, result)
             self.assertEqual(result['status'], 'Unknown')
-            self.assertIn('source-not-one-answer-per-input', result['blocked'])
-            self.assertIn('one answer per input', result['answer'])
+            self.assertIn('source-not-one-answer-per-input', result['proposal']['blocked'])
+            self.assertIn('one answer per input', result['proposal']['refusal']['reason'])
             self.assertIsNone(result['evaluation'])
             self.assertEqual(result['judge_calls']['combined_cards'], 1)
 
@@ -333,9 +335,10 @@ class OutsideFieldTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             code, result = search(variant(Path(tmp) / 'r', PAIR, accept_class), Path(tmp) / 'out')
             self.assertEqual((code,result['status']), (2,'Unknown'))
-            self.assertIn('kernel-enumeration-allowance-exceeded',result['blocked'])
+            self.assertIn('kernel-enumeration-work-not-registered',result['blocked'])
             for case in ('left', 'right'):
                 entry = result['per_case'][case]
+                self.assertIsNotNone(entry['dead'])
                 self.assertEqual(entry['dead']['obligation'], 'C1')
                 self.assertEqual(entry['dead']['field'], 'outside every slot')
                 for slot in ('a', 'b'):
@@ -357,7 +360,9 @@ class CaseConstantTests(unittest.TestCase):
             self.assertEqual(code, 0, result)
             self.assertIn('k', pieces_of(result, 'zero'))
             self.assertNotIn('k', pieces_of(result, 'more'))
-            card = next((Path(tmp) / 'out/cards').glob('*-t003-t003.json'))
+            piece = next(i for i,p in enumerate(read_json(Path(tmp)/'out/pieces.json')['slots'][0]['pieces']) if p['text']=='k')
+            piece_id=read_json(Path(tmp)/'out/pieces.json')['slots'][0]['pieces'][piece]['id']
+            card = Path(tmp)/'out/cards'/(piece_id+'-'+piece_id+'.json')
             self.assertIn(['const', 1], read_json(card)['decoder']['program']['expression'][3][3][1]['variables'][1]
                           ['count'][2:3])
 
@@ -396,7 +401,7 @@ class DeadCaseTests(unittest.TestCase):
                     full = frozen[name]
                     self.assertEqual((code,result['status']), (2,'Unknown'))
                     self.assertEqual(result['enumeration']['designs_checked'],0)
-                    self.assertIn('kernel-enumeration-allowance-exceeded',result['blocked'])
+                    self.assertIn('kernel-enumeration-work-not-registered',result['blocked'])
                     self.assertEqual(result['judge_calls']['combined_cards'], 1)
                     dead = {k for k, v in result['per_case'].items() if v['dead']}
                     self.assertEqual(dead, {k for k, ids in full['correct'].items() if not ids})
@@ -425,14 +430,14 @@ class DeadCaseTests(unittest.TestCase):
             code, result = search(variant(Path(tmp) / 'r', request, full), Path(tmp) / 'out')
             frozen = read_json(PILOT / 'full-runs.json')['runs']['retry-guard']
             self.assertEqual((code,result['status']), (2,'Unknown'))
-            self.assertIn('kernel-enumeration-allowance-exceeded',result['blocked'])
+            self.assertIn('kernel-enumeration-work-not-registered',result['blocked'])
             self.assertEqual(result['kernel_replay']['instances'],0)
             self.assertEqual(result['judge_calls']['combined_cards'], frozen['cards'])
             self.assertEqual({k: sorted(p['id'] for p in v['correct']) for k, v in result['per_case'].items()},
                              {k: sorted(v) for k, v in frozen['correct'].items()})
             self.assertEqual(result['per_case']['0']['dead']['obligation'], 'encoder')
             self.assertEqual(result['per_case']['0']['inferred_wrong'], 0)
-            self.assertIn('kernel-enumeration-allowance-exceeded', result['answer'])
+            self.assertIn('kernel-enumeration-work-not-registered', result['answer'])
 
 
 class ReplayTests(unittest.TestCase):
@@ -458,7 +463,7 @@ class ReplayTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             code, result = search(variant(Path(tmp) / 'r', COUNTER, tight), Path(tmp) / 'out')
             self.assertEqual((code, result.get('status')), (2, 'Unknown'), result)
-            self.assertIn('replay-disagrees', result['blocked'])
+            self.assertTrue(any(r['verdict']=='Unknown' for r in result['replays'][0]['bindings'].values()))
             self.assertEqual(result['replays'][0]['status'], 'Unknown')
             self.assertEqual(result['budget']['replay']['replay_budget_work'], 50)
             self.assertEqual(result['budget']['judged']['budget_work'], 391)

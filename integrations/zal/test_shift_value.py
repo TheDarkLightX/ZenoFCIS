@@ -1,6 +1,7 @@
 """Offline QA: complete composition charging, checked solvers, empirical limits."""
 from copy import deepcopy
 from fractions import Fraction
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -8,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+import shift_value_cost as costs
 
 import shift_value as V
 from finite_evidence import sha
@@ -67,7 +69,7 @@ class ValueTests(unittest.TestCase):
 
     def test_T1_T2_require_replayed_passing_shift(self):
         for fixture in ('T1', 'T2'):
-            with patch.object(V, 'measurement', side_effect=AssertionError('timed invalid shift')):
+            with patch.object(costs, 'measurement', side_effect=AssertionError('timed invalid shift')):
                 result = V.check(value_card(fixture, 'estimated'), budget_work=BUDGET)
                 self.assertEqual(result['status'], 'Refuted')
                 self.assertIsNone(result['score'])
@@ -75,7 +77,7 @@ class ValueTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'unknown keys'): V.check(document, budget_work=BUDGET)
 
     def test_T3_decoder_and_solver_semantic_failures_are_not_timed(self):
-        with patch.object(V, 'measurement', side_effect=AssertionError('timed invalid program')):
+        with patch.object(costs, 'measurement', side_effect=AssertionError('timed invalid program')):
             result = V.check(value_card('T3', 'estimated'), budget_work=BUDGET)
             self.assertEqual(result['status'], 'Refuted')
             self.assertTrue(any(f['reason'] == 'semantic-bound-exceeded' for f in result['failures']))
@@ -157,7 +159,7 @@ class ValueTests(unittest.TestCase):
         self.assertEqual(measured['evidence_card']['evidence']['coverage']['work'], total + 1)
 
     def test_child_timeout_is_unknown_not_a_zero_cost(self):
-        with patch.object(V.subprocess, 'run', side_effect=subprocess.TimeoutExpired('measure', 1)):
+        with patch.object(costs.subprocess, 'run', side_effect=subprocess.TimeoutExpired('measure', 1)):
             result = V.check(value_card(kind='estimated'), budget_work=BUDGET)
         self.assertEqual(result['status'], 'Unknown')
         self.assertIsNone(result['score'])
@@ -171,7 +173,9 @@ class ValueTests(unittest.TestCase):
         call = subprocess.run([sys.executable, '-B', str(Path(V.__file__).with_name('run.py')), 'shift-value', str(path),
                                '--budget-work', str(BUDGET), '--out', str(self.root / 'out')], capture_output=True, text=True)
         self.assertEqual(call.returncode, 0, call.stderr)
-        self.assertEqual(json.loads(call.stdout), result)
+        packet=json.loads(call.stdout)
+        self.assertEqual(packet.pop('value_sha256'), hashlib.sha256(path.read_bytes()).hexdigest())
+        self.assertEqual(packet, result)
         result['evidence_card']['cost']['amortisation']['queries'] = 99
         self.assertEqual(document, before)
 

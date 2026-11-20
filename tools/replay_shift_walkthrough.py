@@ -100,35 +100,36 @@ def replay_instance(out, name, path, verdict, budget, binding):
 def joint(out, label, request, archived):
     plan = invoke(out, label + '-plan', 'shift_joint.py', ['search', request, '--plan'], 'planned')
     destination = out / label
-    # These two frozen scopes and the separate 81-table control exceed the registered
-    # default literal census. Preserve the archived fold for comparison with the proposal.
+    # The archival negative requests registered no grammar-enumeration work.
     large_negative = label in {'h2-race','h6-laps','h6-census-fold'}
     expected = 'Unknown' if large_negative else archived['status']
     fresh = invoke(out, label, 'shift_joint.py', ['search', request, '--out', destination],
                    expected, destination, sorted(archived['J'] + archived['R'], key=lambda b: b['C']))
     # Search receipts and timings have new source/path identities. Compare the
     # frozen semantic results, bounded counts, choices and binding work.
+    proposal = read(destination / 'proposal.json')
     if large_negative:
         enum = fresh['enumeration']
-        require(archived['status']=='Refuted' and enum['allowance'] < enum['designs'] == plan['flat_designs']
-                and enum['designs_checked']==0 and fresh['refutation'] is None
-                and fresh['blocked']==['kernel-enumeration-allowance-exceeded'], 'unexpected negative scope')
-    for field in ('J', 'R', 'evaluation', 'designs'):
-        observed = fresh['proposed_evaluation'] if large_negative and field=='evaluation' else fresh[field]
-        require(observed == archived[field], f'{label}: archived {field} differs')
-    calls = fresh['judge_calls']
-    require(all(calls[key] == count for key, count in archived['judge_calls'].items()),
-            f'{label}: archived probe and design-replay counts differ')
-    confirmed = int(archived['status'] == 'Refuted')
-    require(calls['confirmation_attempts'] == calls['confirmation_instances'] == confirmed and calls['confirmed_witnesses']
-            == confirmed and calls['unmeasured_confirmation_instances'] == 0,
-            f'{label}: confirmation counts differ')
-    allowance = fresh['budget']['confirmation']['budget_work_per_instance']
-    require(0 <= calls['confirmation_work'] <= confirmed * allowance, f'{label}: confirmation exceeded its allowance')
-    replay_fields = ('design', 'status', 'bindings', 'scope', 'agrees', 'agrees_at_J')
-    require(len(fresh['replays']) == len(archived['replays']), f'{label}: replay count differs')
-    for index, (old, new) in enumerate(zip(archived['replays'], fresh['replays'])):
-        require(all(old[field] == new[field] for field in replay_fields), f'{label}: replay {index} differs')
+        require(archived['status']=='Refuted' and enum['allowance'] is None
+                and enum['designs']==plan['flat_designs'] and enum['designs_checked']==0
+                and fresh['refutation'] is None and fresh['blocked']==['kernel-enumeration-work-not-registered'],
+                f'{label}: unexpected grammar exclusion or work registration')
+    for field in ('J','R'):
+        require(fresh[field]==archived[field],f'{label}: registered {field} differs')
+    for field in ('evaluation','designs'):
+        require(proposal[field]==archived[field],f'{label}: archived {field} differs')
+    for field in ('probe_cards','probe_instances','replay_cards','replay_instances'):
+        require(proposal['judge_calls'][field]==archived['judge_calls'][field],f'{label}: {field} differs')
+    require(fresh['kernel_replay']['instances']==proposal['judge_calls']['replay_instances'],
+            f'{label}: extra or missing native verification')
+    require(len(fresh['replays'])==len(archived['replays']),f'{label}: replay count differs')
+    for index,(old,new) in enumerate(zip(archived['replays'],fresh['replays'],strict=True)):
+        for field in ('design','status','scope'):
+            require(old[field]==new[field],f'{label}: replay {index} {field} differs')
+        require(set(old['bindings'])==set(new['bindings']),f'{label}: replay {index} binding set differs')
+        for binding,row in new['bindings'].items():
+            require(all(old['bindings'][binding][field]==row[field] for field in ('verdict','work')),
+                    f'{label}: replay {index} changed at {binding}')
         if new['status'] == 'Found':
             replay_family(out, f'{label}-design{index}', destination / 'replays' / str(index), verdicts={'Found'})
     if fresh['status'] == 'Refuted':
@@ -209,7 +210,7 @@ def rows(path):
 def check_decoder_controls(search, result, controls):
     decoders = {row['id']: row for row in rows(search / 'decoders.jsonl')}
     negatives = rows(search / 'negatives.jsonl')
-    archived_selection = result['designs']['selected']
+    archived_selection = read(search/'proposal.json')['designs']['selected']
     for control in controls:
         decoder = control['decoder']
         first = control['first']
@@ -240,8 +241,9 @@ def census(packet, out):
     expected = read(root / 'native81-rows.json')
     require(len(controls) == expected['tables'], 'native census card count differs')
     definitions = read(request)
-    axis = fresh['axes'][0]['from']
-    fold_counts = fresh['proposed_evaluation']['syntactic_count_by_binding']
+    proposal=read(out/'h6-census-fold/proposal.json')
+    axis=proposal['axes'][0]['from']
+    fold_counts=proposal['evaluation']['syntactic_count_by_binding']
     active_positions = {row['bindings']['C']: [expected['keys'].index(key) for key in row['active_keys'][axis]]
                         for row in fold_counts}
     flat_passed = {str(b['C']): 0 for b in expected['J']}
@@ -292,7 +294,9 @@ def shipped(out):
     result = invoke(out, label, 'shift_joint.py', ['search', request, '--out', target],
                     'Found', target, binding_set)
     require(result['J'] == plan['J'] and result['R'] == plan['R'], 'withdrawal-wide: search bindings differ')
-    require(len(result['replays']) == 1 and result['replays'][0]['agrees'],
+    require(len(result['replays'])==1 and result['replays'][0]['status']=='Found'
+            and len(result['replays'][0]['bindings'])==len(binding_set)
+            and all(v['verdict']=='Found' for v in result['replays'][0]['bindings'].values()),
             'withdrawal-wide: expected one selected design to replay at every listed binding')
     replay_family(out, label + '-design0', target / 'replays/0', verdicts={'Found'})
 

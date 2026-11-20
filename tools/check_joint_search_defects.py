@@ -86,11 +86,12 @@ DEFECTS = (
      'before': "    return tuple(bindings[p] for p in parameters)",
      'after': "    return tuple(bindings[p] for p in parameters[:1])",
      'test': T + 'FlatOracleTests.test_the_two_axis_join_equals_the_native_flat_enumeration'},
-    {'id': 'unreplayed-alias-credited', 'file': 'shift_joint.py',
+    {'id': 'unreplayed-alias-credited',
+     'file': 'shift_joint.py',
      'obligation': 'only an actually replayed card gets its expanded scope',
      'before': "        design['scope'] = 'survives the folds at ' + values_text + ' only; not replayed'",
-     'after': "        design['scope'] = agreeing[0]['scope'] if agreeing else 'not replayed'",
-     'test': T + 'BlockingTests.test_an_unreplayed_alias_gets_no_expanded_scope'},
+     'after': "        design['scope'] = 'finite checked at ' + values_text",
+     'test': 'test_shift_joint.BlockingTests.test_an_unreplayed_alias_gets_no_expanded_scope'},
     {'id': 'packing-shared-hole-admitted', 'file': 'shift_joint.py',
      'obligation': 'packing is refused unless each shared hole occurs exclusively in one branch (a hole shared by '
                    'tick and reset would be read with two different probe indices)',
@@ -113,11 +114,13 @@ DEFECTS = (
      'before': "    vacuous = sorted(text_of[t] for t in J if not clean[t])",
      'after': "    vacuous = []",
      'test': T + 'BlockingTests.test_a_binding_where_every_probe_is_vacuous_for_c2_blocks_the_folds'},
-    {'id': 'replay-work-prediction-ignored', 'file': 'shift_joint.py',
-     'obligation': 'a replay agrees only when its measured work equals the predicted sum at every judged binding',
-     'before': "                    at_j = at_j and found and predicted == instance['work']",
-     'after': "                    at_j = at_j and found",
-     'test': T + 'BlockingTests.test_a_replay_whose_work_differs_from_the_prediction_blocks'},
+    {'id': 'replay-work-prediction-ignored',
+     'file': 'shift_joint.py',
+     'obligation': 'a replay agrees only when its measured work equals the predicted sum at every judged '
+                   'binding',
+     'before': 'for binding in S.prediction_disagreements(checked,expected):',
+     'after': 'for binding in (): ',
+     'test': 'test_shift_joint.BlockingTests.test_a_replay_whose_work_differs_from_the_prediction_blocks'},
 )
 
 
