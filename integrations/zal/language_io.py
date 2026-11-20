@@ -8,7 +8,7 @@ from pathlib import Path
 import subprocess
 
 from language_verdict.wire import (  # noqa: F401  (re-exported for producers)
-    DOCUMENT_BYTES, JSON_DEPTH, Reader, Refusal, Stopped, atomic_bytes,
+    Deadline, DOCUMENT_BYTES, JSON_DEPTH, Reader, Refusal, Stopped, atomic_bytes,
     canonical, decode, digest, fields, file_bytes, hash_string, path_parts,
     publish, read_json, require, sync_directory)
 
@@ -27,7 +27,7 @@ class Native:
         self.executable = executable
         self.directory = Path(directory)
         self.directory.mkdir(exist_ok=True)
-        self.deadline = deadline
+        self.deadline = deadline if isinstance(deadline, Deadline) else Deadline(deadline)
         self.commands = []
 
     def run(self, *args):
@@ -36,7 +36,7 @@ class Native:
         publish(self.directory / "commands.json", self.commands)
         try:
             report = subprocess.run([str(self.executable), *map(str, args)], check=False,
-                                    capture_output=True, timeout=self.deadline)
+                                    capture_output=True, timeout=self.deadline.remaining())
         except subprocess.TimeoutExpired as error:
             atomic_bytes(self.directory / f"{index}.stdout", error.stdout or b"")
             atomic_bytes(self.directory / f"{index}.stderr", error.stderr or b"")
@@ -51,21 +51,3 @@ class Native:
         except Refusal as error:
             raise Refusal(f"unreadable native receipt: {index}",
                           "trusted-disagreement") from error
-
-    def label(self, original, key, row, kind):
-        flags = ["--original", str(original), "--original-values",
-                 "--input=" + ",".join(str(int(v)) for v in row)]
-        code, report = self.run("loop", "evaluate", *flags)
-        if report["status"] == "inconclusive":
-            raise Stopped(report.get("reason") or report.get("detail", {}).get("reason")
-                          or "native label stopped")
-        detail = report.get("detail", {})
-        require(code == 0 and report["status"] == "evaluated"
-                and detail.get("original_sha256") == key
-                and len(detail.get("values", [])) == 1, "native original label refused",
-                "trusted-disagreement")
-        from problem_language import integer
-        value = integer(detail["values"][0])
-        require(kind != "Bool" or value in (0, 1), "invalid native Bool label",
-                "trusted-disagreement")
-        return bool(value) if kind == "Bool" else value

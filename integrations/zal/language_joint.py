@@ -53,6 +53,8 @@ def propose_cards(directory, task_id):
         path = directory / "language-request.json"
         publish(directory / "plan.json", shift_joint.plan_path(path))
         raw = shift_joint.search_path(path, out=directory / "judge")
+    except Stopped:
+        raise
     except (ValueError, OSError) as error:
         raise Refusal(str(error), "outside-profile") from error
     publish(directory / "judge/proposal.json",

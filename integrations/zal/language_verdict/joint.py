@@ -1,9 +1,8 @@
 """Decide a card candidate: build each card from ranks and tables, judge it.
 
-The only delegated step is the named family judge, shift_family.check_path,
-whose module digest the verdict reports. Everything else - menu decoding,
-skeleton filling, encoder construction, staging - is derived here from the
-issued pins and the candidate.
+The named joint profile admits the pinned request. The checker decodes the
+selected ranks, fills the skeleton with the joint profile's literal-preserving
+constructor, builds each encoder and invokes the named family judge.
 """
 from copy import deepcopy
 from pathlib import Path
@@ -14,6 +13,7 @@ import finite_program
 import shift_family
 import shift_family_card as cards
 import shift_joint
+from shift_joint import fill
 import shift_search
 
 from .grammar import IssuedGrammar, expanded
@@ -101,6 +101,8 @@ def read_task(reader, owner, adapter, ports):
     """Load and validate every pin a joint task binds, returning closed data."""
     fields(adapter, "kind request_template hole_ports dependencies", "joint adapter")
     request_path, request = reader.get(owner, adapter["request_template"])
+    require(type(request) is dict and request.get("schema") == shift_joint.REQUEST,
+            "unsupported joint search request schema", "outside-profile")
     # Validate the joint judge's named allocations before opening any session.
     for field in ("fold_allowance", "card_allowance", "replay_allowance", "budget_work",
                   "replay_budget_work", "machine_row_allowance"):
@@ -118,19 +120,21 @@ def read_task(reader, owner, adapter, ports):
         relative = path.relative_to(request_path.parent).as_posix()
         require(relative not in content, "duplicate joint dependency")
         content[relative] = raw
-    base_path, base = reader.get(request_path, request["base"])
+    fields(request.get("values"), "development held_out replay_held_out", "joint binding roles")
+    base_path, base = reader.get(request_path, request.get("base"))
+    require(type(base) is dict, "joint base must be an object")
     require(base_path.relative_to(request_path.parent).as_posix() in content,
             "missing base dependency")
-    resolved = {}
     endpoints = {}
     for role in ("source", "target"):
-        endpoint = base[role]
+        endpoint = base.get(role)
+        require(type(endpoint) is dict and {"path", "sha256"} <= endpoint.keys(),
+                f"missing joint {role} endpoint pin")
         relative = (base_path.parent / Path(*path_parts(endpoint["path"]))) \
             .relative_to(request_path.parent)
         require(relative.as_posix() in content
                 and digest(content[relative.as_posix()]) == endpoint["sha256"],
                 f"missing pinned joint {role}", "different-problem")
-        resolved[role] = relative.as_posix()
         endpoints[role] = content[relative.as_posix()]
     sets = {}
     set_docs = {}
@@ -141,11 +145,25 @@ def read_task(reader, owner, adapter, ports):
         fields(document, "id reason schema values", "joint value set")
         set_docs[role] = document
         sets[role] = document["values"]
-    require({"development", "held_out", "replay_held_out"} <= set(sets),
-            "joint request omits an issued binding role", "different-problem")
-    replay_bindings = {canonical(binding) for binding in sets["replay_held_out"]}
-    require(all(canonical(binding) in replay_bindings for binding in sets["held_out"]),
-            "replay role omits an issued held-out binding", "different-problem")
+    # shift_joint.admit checks that replay covers the issued held-out bindings.
+    with TemporaryDirectory() as name:
+        stage = Path(name)
+        inputs = stage / "inputs"
+        for relative, data in content.items():
+            target = inputs / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        staged = dict(request, base=dict(request["base"], path="inputs/" + request["base"]["path"]),
+                      values={role: "inputs/" + path for role, path in request["values"].items()})
+        admission = stage / "request.json"
+        admission.write_bytes(canonical(staged))
+        try:
+            admitted = shift_joint.admit(admission)
+        except Refusal:
+            raise
+        except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
+            # Third-party parser diagnostics may include absolute staging paths.
+            raise Refusal(str(error).replace(str(stage), "<issue>"), "outside-profile") from error
     flat = [binding for role in sets.values() for binding in role]
     variables = {root: variable_ranges(base[role], endpoints[role], flat)
                  for root, role in (("x", "source"), ("z", "target"))}
@@ -167,35 +185,9 @@ def read_task(reader, owner, adapter, ports):
             projections[hole].append(
                 projection(entry, sites[hole], decoder["interface"], variables,
                            port["domain"]))
-    source = base["source"]
-    if source["kind"] == cards.TEMPLATE_KIND:
-        parsed = behavior2.parse_template(endpoints["source"].decode("ascii"),
-                                          source.get("syntax", "symbolic"))
-        models = [cards.bound_bindings(parsed, bindings)
-                  for bindings in sets["development"] + sets["held_out"]]
-    else:
-        models = [behavior2.parse_any(endpoints["source"].decode("ascii"),
-                                      source.get("syntax", "symbolic"))]
-    axes = []
-    for axis in request["encoder_axes"]:
-        values = {k for m in models for v in m.variables if v.name == axis["from"]
-                  for k in range(v.low, v.high + 1)}
-        require(bool(values), "missing issued encoder keys", "different-problem")
-        axes.append(dict(axis, keys=sorted(values)))
     return {"request": request, "projections": projections, "content": content,
             "holes": holes, "base": base, "endpoints": endpoints, "sets": sets,
-            "set_docs": set_docs, "axes": axes, "base_path": base_path}
-
-
-def fill(skeleton, choices):
-    """Instantiate the issued skeleton with independently emitted expressions."""
-    if isinstance(skeleton, list):
-        if skeleton[:1] == ["shared"]:
-            return choices[skeleton[1]]
-        return [fill(element, choices) for element in skeleton]
-    if isinstance(skeleton, dict):
-        return {key: fill(value, choices) for key, value in skeleton.items()}
-    return skeleton
+            "set_docs": set_docs, "axes": admitted["axes"]}
 
 
 def shape(term):
@@ -221,7 +213,7 @@ def issued_encoder(base, axes, tables):
     for axis in axes:
         name = axis["from"]
         values = tables[name]
-        require(set(values) == {str(k) for k in axis["keys"]} and
+        require(type(values) is dict and set(values) == {str(k) for k in axis["keys"]} and
                 all(type(v) is int and v in axis["image"] for v in values.values()),
                 "unissued encoder table", "malformed")
         selector = ["get", ["get", ["var", "x"], ["const", "variables"]], ["const", name]]
@@ -261,15 +253,23 @@ def card_check(context, task, language, candidate):
             "joint replay allowance", "outside-profile")
     sets, endpoints, base, axes = joint["sets"], joint["endpoints"], joint["base"], joint["axes"]
     judged = []
-    for index, design in enumerate(designs):
+    seen = set()
+    for design in designs:
         fields(design, "choices tables", "card design")
-        require(set(design["choices"]) == set(holes), "card design holes differ from issue")
+        require(type(design["choices"]) is dict and set(design["choices"]) == set(holes),
+                "card design holes differ from issue")
+        require(type(design["tables"]) is dict and set(design["tables"]) == {a["from"] for a in axes},
+                "card table axes differ from issue")
+        encoded = canonical(design)
+        require(encoded not in seen, "duplicate card design")
+        seen.add(encoded)
         choices = {}
         for hole, label in design["choices"].items():
             require(type(label) is str and label.startswith("term-"),
                     f"card design label is not a menu entry at hole {hole}")
             rank, _, checksum = label[5:].rpartition("-")
-            require(rank.isdecimal() and 1 <= int(rank) <= total,
+            require(rank.isascii() and rank.isdecimal() and not rank.startswith("0")
+                    and len(rank) <= len(str(total)) and 1 <= int(rank) <= total,
                     f"card design rank outside menu at hole {hole}")
             term = grammar.term(int(rank))
             expression = emitted(expanded(term, language, limits), joint["projections"][hole])
@@ -285,7 +285,7 @@ def card_check(context, task, language, candidate):
         with TemporaryDirectory() as scratch:
             scratch = Path(scratch)
             card = deepcopy(base)
-            card["id"] = f"verdict-card-{index}"
+            card["id"] = "verdict-card"
             card["encoder"] = encoder
             card["decoder"] = {"interface": decoder["interface"],
                                "program": {"schema": finite_program.PROFILE,
@@ -293,7 +293,7 @@ def card_check(context, task, language, candidate):
             for role, raw in endpoints.items():
                 path = scratch / role
                 path.write_bytes(raw)
-                card[role]["path"] = str(path)
+                card[role]["path"] = role
             card_path = scratch / "card.json"
             card_path.write_bytes(canonical(card))
             for role, raw_doc in joint["set_docs"].items():

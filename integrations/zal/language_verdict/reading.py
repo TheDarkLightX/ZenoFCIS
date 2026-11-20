@@ -3,8 +3,7 @@
 The candidate names one admitted word; the carrier is the product of the
 issued port values for its formal sorts. No producer record can extend or
 shrink that carrier, and the guards reported are exactly the definedness
-conditions the generated statement carries - they are not recovered by
-walking a parse of prose.
+conditions extracted from the parsed statement.
 """
 from itertools import product
 import math
@@ -154,7 +153,7 @@ def check_reading(definition, carriers):
             else kind == "Int" and type(v) is int and INTEGER_MIN <= v <= INTEGER_MAX
             for kind, v in zip(definition["args"], row)) for row in carriers),
         "reading requires typed singleton argument tuples", "outside-profile")
-    statement, generated = reading_candidate(decode(canonical(definition)), carriers)
+    statement, _ = reading_candidate(decode(canonical(definition)), carriers)
     symbols = {"D": {"kind": "predicate", "arity": 1, "args": ["T"],
                      "clause": "{0} is defined"}}
 
@@ -180,6 +179,22 @@ def check_reading(definition, carriers):
     try:
         ctx = ladder.Context.from_data(context)
         parsed = ladder.parse(statement, "typed", ctx)
+        def guards_in(node):
+            # The reverse implication states precisely which conjunction suffices
+            # for definedness. Read its clauses directly from the checked graph.
+            if node[0] == "=>" and node[2][:2] == ("call", "D"):
+                def clauses(term):
+                    if term[0] == "and":
+                        for child in term[1:]:
+                            yield from clauses(child)
+                    else:
+                        yield ladder.body_text(term, "typed", ctx)
+                yield from clauses(node[1])
+            else:
+                for child in ladder.children(node):
+                    yield from guards_in(child)
+
+        guards = list(guards_in(parsed))
         normal = ladder.normal(parsed, ctx)
         for rung in ladder.RUNGS:
             text = ladder.render(parsed, rung, ctx)
@@ -240,7 +255,7 @@ def check_reading(definition, carriers):
                 "definition": definition}
     context["formula"] = read["typed"]
     return {"status": "reading-checked", "statement": read["typed"], "context": context,
-            "guards": [text for _, text in generated], "rows": len(carriers),
+            "guards": guards, "rows": len(carriers),
             "observations": observations, "round_trips": read, "definition": definition}
 
 
@@ -254,7 +269,12 @@ def reading_check(context, language, candidate):
     choices = {}
     for port in context["profile"]["ports"]:
         domain = port["domain"]
-        choices.setdefault(domain["kind"], set()).update(domain_values(domain))
+        if domain["kind"] not in definition["args"]:
+            continue
+        values = domain_values(domain)
+        size = values.stop - values.start if isinstance(values, range) else len(values)
+        require(size <= context["limits"]["reading_rows"], "reading carrier allocation", "outside-profile")
+        choices.setdefault(domain["kind"], set()).update(values)
         require(len(choices[domain["kind"]]) <= context["limits"]["reading_rows"],
                 "reading carrier allocation", "outside-profile")
     carriers = []
@@ -262,10 +282,9 @@ def reading_check(context, language, candidate):
         values = choices.get(kind)
         require(values, "unbound reading scope", "open")
         carriers.append(sorted(values))
-    rows = list(product(*carriers))
-    require(0 < len(rows) <= context["limits"]["reading_rows"],
+    require(0 < math.prod(map(len, carriers)) <= context["limits"]["reading_rows"],
             "reading carrier allocation", "outside-profile")
-    review = check_reading(definition, rows)
+    review = check_reading(definition, product(*carriers))
     if review["status"] != "reading-checked":
         return "no-verdict", {"word": word, "reason": review["reason"],
                               "definition": review["definition"]}

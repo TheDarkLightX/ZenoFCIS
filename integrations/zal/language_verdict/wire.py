@@ -3,12 +3,16 @@
 Standard library only. Producer modules in this directory may import this
 file; it must never import one of them.
 """
+from contextlib import contextmanager
 import hashlib
 import json
 import os
 from pathlib import Path
 import secrets
+import signal
 import stat
+import threading
+import time
 
 
 # The enclosing native door's default request/document byte ceiling.
@@ -26,6 +30,48 @@ class Refusal(ValueError):
 class Stopped(Refusal):
     def __init__(self, reason):
         super().__init__(reason, "stopped")
+
+
+class Deadline:
+    """One monotonic work interval shared by each operation in an invocation."""
+    def __init__(self, seconds, started=None):
+        self.end = (time.monotonic() if started is None else started) + seconds
+
+    def remaining(self):
+        left = self.end - time.monotonic()
+        if left <= 0:
+            raise Stopped("issued deadline")
+        return left
+
+    @contextmanager
+    def checking(self):
+        """Interrupt synchronous CLI judge work; keep an outer timer's earlier limit."""
+        remaining = self.remaining()
+        if threading.current_thread() is not threading.main_thread():
+            # Library callers on other threads cannot install process signals.
+            yield
+            self.remaining()
+            return
+        prior, period = signal.getitimer(signal.ITIMER_REAL)
+        if prior and prior <= remaining:
+            yield
+            self.remaining()
+            return
+
+        def expired(*_):
+            raise Stopped("issued deadline")
+
+        start = time.monotonic()
+        handler = signal.signal(signal.SIGALRM, expired)
+        try:
+            signal.setitimer(signal.ITIMER_REAL, remaining)
+            yield
+            self.remaining()
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGALRM, handler)
+            if prior:
+                signal.setitimer(signal.ITIMER_REAL, max(0, prior - (time.monotonic() - start)), period)
 
 
 def require(condition, reason, status="malformed"):

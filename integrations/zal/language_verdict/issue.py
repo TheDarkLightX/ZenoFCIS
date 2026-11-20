@@ -5,21 +5,24 @@ adapter's validation imports the family judge; scalar issues load nothing
 outside this package.
 """
 import math
+import time
 
-from .wire import (DOCUMENT_BYTES, Reader, Refusal, canonical, decode, digest,
+from .wire import (Deadline, DOCUMENT_BYTES, Reader, Refusal, canonical, decode, digest,
                    fields, file_bytes, hash_string, read_json, require)
 from .model import (INTEGER_MIN, INTEGER_MAX, MAX_ARITY, MAX_EXPANDED_DEPTH,
-                    MAX_EXPANDED_NODES, MAX_SURFACE, PROFILE, THEORY, SIGNATURES, admit,
-                    domain_values, identifier, integer)
+                    MAX_EXPANDED_NODES, MAX_NAME_BYTES, MAX_SURFACE,
+                    NATIVE_INPUT_RESERVED, PROFILE, SIGNATURES, THEORY, admit,
+                    domain_values, identifier, integer, native_vocabulary_name)
 
 
 ISSUE = "zal/language-issue/2"
 TABLE_SCHEMA = "zal/language-table/1"
-# 41 bytes per row (the 40-character smallest signed i128 decimal plus one
-# separator) at the worker's 4,096-row label ceiling, plus two JSON frame bytes.
-TABLE_BYTES = 41 * 4096 + 2
-# The worker's label ceiling; every scalar task's issued domain must fit it.
+# The native worker admits at most this many tuples. The table envelope has a
+# bounded task identifier, a SHA-256 and one comma per adjacent pair of i128s.
 ROW_LIMIT = 4_096
+_TABLE_FRAME = canonical({"schema": TABLE_SCHEMA, "task": "x" * MAX_NAME_BYTES,
+                          "original_sha256": "f" * 64, "values": []})
+TABLE_BYTES = len(_TABLE_FRAME) + ROW_LIMIT * len(str(INTEGER_MIN)) + ROW_LIMIT - 1
 # The pinned worker's own learn reservations; issues may only tighten them.
 NATIVE_MAX_WORK = 2_000_000
 NATIVE_MAX_CELLS = 1_000_000
@@ -37,7 +40,7 @@ def domain_rows(domains):
     return list(product(*carriers))
 
 
-def port_list(ports):
+def port_list(ports, *, learn=False):
     require(type(ports) is list and 0 < len(ports) <= MAX_ARITY, "invalid ports")
     names = []
     for entry in ports:
@@ -45,6 +48,10 @@ def port_list(ports):
         require(identifier(entry["name"]) and entry["name"] not in names,
                 "invalid or duplicate port")
         domain_values(entry["domain"])
+        if learn:
+            name = entry["name"]
+            require(native_vocabulary_name(name) and name not in NATIVE_INPUT_RESERVED,
+                    f"reserved native input name: {name}", "outside-profile")
         names.append(entry["name"])
     return [p["domain"]["kind"] for p in ports]
 
@@ -91,12 +98,13 @@ def load_tasks(reader, path, manifest, context, *, tables=True):
         require(type(task["lineage"]) is dict and identifier(task["lineage"].get("template_id")),
                 "task lineage")
         issued = (path, canonical(task))
+        require(type(task["adapter"]) is dict and "kind" in task["adapter"], "task adapter")
         task_kind = task["adapter"]["kind"]
         require(task_kind == context["issue"]["adapter"], "task adapter differs from issue",
                 "different-problem")
         _, test = reader.get(path, task["test"])
         test_record(test, task_kind)
-        port_list(task["ports"])
+        port_list(task["ports"], learn=task_kind == "learn")
         require(task["domain"] == [p["domain"] for p in task["ports"]],
                 "task domain disagrees with ports", "different-problem")
         require(task["ports"] == context["profile"]["ports"],
@@ -127,12 +135,25 @@ def load_tasks(reader, path, manifest, context, *, tables=True):
     return tasks
 
 
-def load_issue(path, *, tables=True):
-    """Read the pinned issue and every bound input the check can name.
+def load_issue(path):
+    """Return an admitted issue only after verifying every scalar task."""
+    return _read_issue(path, tables=True)
 
-    tables=False exists for `language_table derive`, the one-purpose command
-    that produces the pinned file; every checking path keeps the default.
-    """
+
+def derive_table(path, task_id):
+    """The draft path only emits a table derived from the executable original."""
+    context = _read_issue(path, tables=False)
+    task = next((t for t in context["tasks"] if t["id"] == task_id
+                 and t["adapter"]["kind"] == "learn"), None)
+    require(task is not None, "issue names no such learn task")
+    from .original import evaluate_originals
+    evaluate_originals(context, [task], compare=False)
+    return {"schema": TABLE_SCHEMA, "task": task_id,
+            "original_sha256": task["adapter"]["original"]["sha256"], "values": task["_table"]}
+
+
+def _read_issue(path, *, tables):
+    started = time.monotonic()
     path = path.absolute()
     reader = Reader(path.parent)
     raw = file_bytes(path)
@@ -150,7 +171,7 @@ def load_issue(path, *, tables=True):
     fields(profile, "schema ports operators literals theory", "scalar profile")
     require(profile["schema"] == PROFILE and profile["theory"] == THEORY,
             "unsupported scalar theory", "outside-profile")
-    kinds = port_list(profile["ports"])
+    port_list(profile["ports"], learn=issue["adapter"] == "learn")
     ops = profile["operators"]
     require(type(ops) is list and ops == [op for op in SIGNATURES if op in ops],
             "profile operator registry")
@@ -193,5 +214,12 @@ def load_issue(path, *, tables=True):
     context = {"issue": issue, "issue_sha256": digest(raw), "path": path, "reader": reader,
                "profile": profile, "base": base, "limits": limits, "arms": arm, "tool": tool,
                "test_key": issue["test"]["sha256"]}
-    context["tasks"] = load_tasks(reader, *pinned["dev"], context, tables=tables)
+    context["deadline"] = Deadline(limits["deadline"], started)
+    with context["deadline"].checking():
+        context["tasks"] = load_tasks(reader, *pinned["dev"], context, tables=tables)
+    context["tables"] = []
+    if tables and issue["adapter"] == "learn" and context["tasks"]:
+        from .original import evaluate_originals
+        context["tables"] = evaluate_originals(context, context["tasks"], compare=True)
+    context["deadline"].remaining()
     return context

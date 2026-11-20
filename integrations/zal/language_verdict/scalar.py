@@ -11,7 +11,12 @@ def scalar_check(context, task, language, candidate):
     rows, table, output = task["_rows"], task["_table"], task["output"]
     kinds = [d["kind"] for d in task["domain"]]
     rank = candidate.get("rank")
-    require(rank is not None, "no checked scalar witness", "open")
+    def confirmed(ordinals):
+        return [{"ordinal": i, "input": list(rows[i]), "required": table[i]} for i in ordinals]
+
+    if rank is None:
+        return "no-verdict", {"task": task["id"], "class": "open", "reason": "no checked scalar witness",
+                              "confirmed": confirmed(task["adapter"]["initial_ordinals"])}
     require(type(rank) is int and not isinstance(rank, bool) and 1 <= rank,
             "candidate rank is not a positive ordinal")
     grammar = IssuedGrammar(language, kinds)
@@ -32,6 +37,7 @@ def scalar_check(context, task, language, candidate):
     evidence = {"task": task["id"], "rank": rank, "surface": root,
                 "surface_size": nodes(root), "expanded": core,
                 "expanded_nodes": nodes(core), "rows": len(rows)}
+    evidence["confirmed"] = confirmed(range(lowest["ordinal"] if lowest is not None else len(rows)))
     if lowest is not None:
         return "candidate-term-refuted", {**evidence, "lowest_failing_row": lowest}
     return "qualified", evidence

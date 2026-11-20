@@ -37,7 +37,7 @@ def loaded_local():
         if file is None:
             continue
         path = Path(file).resolve()
-        if path.is_relative_to(ZAL) and not path.is_relative_to(PACKAGE):
+        if path.is_relative_to(ZAL.parents[1]) and name != "__main__":
             loads[name] = digest(path.read_bytes())
     return dict(sorted(loads.items()))
 
@@ -50,6 +50,7 @@ def run_kind(kind, context, language, candidate):
                                 p["domain"]["kind"] for p in
                                 context["profile"]["ports"]]).shells}
     require(candidate is not None, "candidate required", "malformed")
+    require(type(candidate) is dict, "candidate must be an object", "malformed")
     if kind == "scalar":
         require(context["issue"]["adapter"] == "learn", "issue names no learn tasks",
                 "different-problem")
@@ -72,10 +73,15 @@ def run_kind(kind, context, language, candidate):
 
 def check(kind, issue_path, language_bytes, candidate):
     """Return the closed verdict document for (kind, issue, language, candidate)."""
+    candidate = decode(canonical(candidate))
     context = issue.load_issue(Path(issue_path))
-    language = model.admit(decode(language_bytes), context["profile"],
-                           context["limits"], base=context["base"])
-    status, evidence = run_kind(kind, context, language, candidate)
+    with context["deadline"].checking():
+        language = model.admit(decode(language_bytes), context["profile"],
+                               context["limits"], base=context["base"])
+        status, evidence = run_kind(kind, context, language, candidate)
+    if context["tables"]:
+        evidence = {**evidence, "tables": context["tables"]}
+    context["deadline"].remaining()
     return {"schema": VERDICT_SCHEMA, "kind": kind, "status": status,
             "issue_sha256": context["issue_sha256"],
             "language_sha256": digest(language_bytes),
@@ -112,6 +118,8 @@ def verdict_document(kind, issue_path, language_bytes, candidate):
                     if candidate is not None else None,
                     "check_sha256": check_sha256(), "loads": loaded_local(),
                     "evidence": {"class": cls, "reason": reason}}
+        if hasattr(error, "table_check"):
+            document["evidence"]["table_check"] = error.table_check
         code = 3 if inside else 2
     return document, code
 

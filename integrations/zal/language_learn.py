@@ -13,12 +13,6 @@ from problem_language import (declaration, expand, integer, observe,
                               syntax_rank, term_size)
 
 
-# The pinned worker's own learn reservations; issues may only tighten them.
-NATIVE_MAX_WORK = 2_000_000
-NATIVE_MAX_CELLS = 1_000_000
-NATIVE_MAX_ROWS = 4_096
-
-
 def check_declaration(task, language, executable, limits):
     """Exercise the native vocabulary constructor and parse the actual printed bodies.
 
