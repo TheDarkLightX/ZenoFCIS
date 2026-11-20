@@ -1453,6 +1453,18 @@ raise SystemExit(code)
             ("trusted-disagreement", "trusted-disagreement"),
         )
 
+    def test_rehashed_session_phase_cannot_publish_qualification(self):
+        self.open(self.issue())
+        state_path = self.session / "state.json"
+        state = read(state_path)
+        state["phase"] = state["base"]["committed_phase"] = "qualified"
+        state["head"] = ledger.key([state["plan"], state["base"]])
+        state_path.write_bytes(raw(state))
+        for door, flags in (("status", ()), ("packet", ("--revision", 0))):
+            with self.subTest(door=door):
+                reply = self.shell(door, "--session", self.session, *flags, code=2)
+                self.assertEqual(reply["status"], "different-problem")
+
     def test_checked_receipt_exit_must_match_bytes(self):
         issue = self.issue()
         ctx = ledger.issue_context(issue)
