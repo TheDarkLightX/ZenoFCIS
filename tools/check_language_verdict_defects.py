@@ -389,7 +389,7 @@ DEFECTS = (
         VERDICT + "scalar.py",
         '"surface_size": nodes(root)',
         '"surface_size": 0',
-        "test_language_universes.Universes.test_all_scalar_ranks_and_first_unissued",
+        GATE + "scalar_qualified_refuted_and_minimal",
     ),
     Fault(
         "skip-candidate-shape",

@@ -1307,18 +1307,18 @@ raise SystemExit(code)
         )
         issue = self.issue([task], language(size=1))
         code, doc = self.verdict("scalar", issue, language(size=1), {"task": "task", "rank": 1})
-        self.assertEqual(
-            (code, doc["status"], doc["evidence"]["lowest_failing_row"]["ordinal"]),
-            (2, "candidate-term-refuted", 1),
-        )
+        self.assertEqual((code, doc["status"]), (2, "candidate-term-refuted"))
+        self.assertEqual(doc["evidence"].get("lowest_failing_row"), {
+            "ordinal": 1, "inputs": {"x": 1}, "required": 0, "observed": {"tag": "value", "value": 1},
+        })
         task = self.learn_task([["Input", 0]], (INT,), INT, task_id="identity")
         model = language(size=1, literals=[["Int", "0"]])
         issue = self.issue([task], model)
         code, doc = self.verdict("scalar", issue, model, {"task": "identity", "rank": 2})
-        self.assertEqual(
-            (code, doc["status"], doc["evidence"]["lowest_failing_row"]["ordinal"]),
-            (2, "candidate-term-refuted", 1),
-        )
+        self.assertEqual((code, doc["status"]), (2, "candidate-term-refuted"))
+        self.assertEqual(doc["evidence"].get("lowest_failing_row"), {
+            "ordinal": 1, "inputs": {"x": 1}, "required": 1, "observed": {"tag": "value", "value": 0},
+        })
 
     def test_table_envelope_fits_largest_issued_task(self):
         from language_verdict.issue import ROW_LIMIT, TABLE_BYTES, TABLE_SCHEMA

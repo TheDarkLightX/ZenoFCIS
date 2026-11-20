@@ -296,6 +296,7 @@ class Gate(unittest.TestCase):
         code, doc = self.check("scalar", issue, base, {"task": "task", "rank": good})
         self.assertEqual((code, doc["status"]), (0, "qualified"))
         self.assertEqual(doc["evidence"]["rank"], good)
+        self.assertEqual(doc["evidence"]["surface_size"], 7)  # Three additions and four inputs.
         self.assertEqual(doc["evidence"]["rows"], 4)
         # The term x + y fits rows (0,0) and (0,1) but not (1,0): lowest
         # failing ordinal is 2 with the required and observed values named.
