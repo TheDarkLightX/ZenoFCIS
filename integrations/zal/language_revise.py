@@ -757,11 +757,22 @@ def parser():
             from ladder import RUNGS
             q.add_argument("--language", required=True)
             q.add_argument("--rung", choices=RUNGS, required=True)
+    q = sub.add_parser("measure", help="Offline scalar behavior census")
+    claim_argument(q)
+    q.add_argument("--issue", type=Path, required=True)
+    q.add_argument("--language", type=Path, required=True)
+    q.add_argument("--task", required=True)
+    q.add_argument("--census-engine", type=Path, required=True)
+    q.add_argument("--census-bytes", type=int, required=True)
     return p
 
 
 def dispatch(args):
     cmd = args.command
+    if cmd == "measure":
+        from language_census import measure
+        return measure(load_issue(args.issue), args.language, args.task, args.census_engine,
+                       args.census_bytes, checked, bound_verdict)
     if cmd in ("plan", "open"):
         context = issue_context(args.issue)
         return context["plan"] if cmd == "plan" else open_session(

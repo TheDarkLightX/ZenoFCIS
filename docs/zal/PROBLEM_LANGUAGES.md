@@ -56,7 +56,7 @@ Each command accepts `--claim` followed by one of these exact names and returns 
 
 ## Allocations and external profiles
 
-Every issue supplies positive integer limits with unit, basis, reason and evidence. The planner checks their form and the bounds imposed by the pinned worker. The caller chooses the work, cells, rows, expansion, roots, attempts and deadline for the question. A parser refusal or incomplete run leaves the obligation open. The following quantitative limits also apply to the tools used by PLG.
+Every issue supplies positive integer limits with unit, basis, reason and evidence. The planner checks their form and the bounds imposed by the pinned worker. The caller chooses the work, cells, rows, expansion, roots, attempts and call budget for the question. A parser refusal or incomplete run leaves the obligation open. The following quantitative limits also apply to the tools used by PLG.
 
 | Limit | Basis and scope |
 |---|---|
@@ -64,7 +64,7 @@ Every issue supplies positive integer limits with unit, basis, reason and eviden
 | Scalar syntax and width | PLG must produce a declaration accepted by the installed parser. Its ABI admits eight ports or formals, 32-byte names, 12 surface nodes, 20 operators including definitions, 32 literals and 256 expanded nodes. The pinned expression profile bounds text at 8,192 bytes, parse trees at 512 nodes and returned depth at 128. Hole syntax permits 16 dimensions, 16 choices per hole and range width 65,536. PLG emits closed words without holes. These are external worker acceptance conditions. Signed-i128 is the arithmetic representation. [Expression profile](../../crates/zeno-fcis-loop-doors/src/expr.rs) · [PLG syntax](../../integrations/zal/problem_language.py) |
 | Task output table | Each scalar task's pinned table carries at most the native worker's 4,096-tuple ingress maximum, the ceiling `loop learn --help` advertises for meanings and rows. The canonical byte bound includes the longest task identifier, the document frame, the separators and 4,096 minimum signed-i128 values. [Table command](../../integrations/zal/language_table.py) |
 | Parser and transport depth | The pre-descent guard counts three descents to an atom plus four per nested printed negation. 47 fit under 192 and 48 exceed it. That measurement in `expr.rs` names rustc 1.97.1. The round-9 suite ran rustc 1.87.0 on 1 and 2 MiB test threads, with peak stack unmeasured. At `9d84c515` depth 123 qualified with 245 nodes, and each depth from 124 through 128 reached the contained JSON boundary. The JSON envelope follows serde_json's depth 128. The session event envelope adds four levels. [Transport](../../integrations/zal/language_revise.py) |
-| Worker and supervisor | The versioned finite-data and group-resources contracts prescribe 64 MiB memory, 25 CPU seconds, 16 MiB file size, 64 open files and 64 group tasks. At `9d84c515` the pinned optimized worker's 41,216,969-byte text section fit at 64 MiB and the worker exited on signal 11 before printing at 32 MiB. The supervisor defines a 1 MiB output buffer, 16 staged entries and highest CPU index 8,191. The native loop supervisor's 25-second bound includes 20 seconds for the session and five for startup, grace and teardown. That five-second allowance has no measured least-sufficient value. PLG starts the issue clock at loading. Each native or standalone child gets the remaining time. Synchronous judge work runs under a timer in the CLI main thread. Other Python threads check elapsed time on return. The historical trial is refused in 2.8. [Containment policies](../../crates/zeno-fcis-cli/src/containment_policy.rs) · [Supervisor](../../crates/zeno-fcis-cli/src/checker_process.rs) |
+| Worker and supervisor | The versioned finite-data and group-resources contracts prescribe 64 MiB memory, 25 CPU seconds, 16 MiB file size, 64 open files and 64 group tasks. At `9d84c515` the pinned optimized worker's 41,216,969-byte text section fit at 64 MiB and the worker exited on signal 11 before printing at 32 MiB. The supervisor defines a 1 MiB output buffer, 16 staged entries and highest CPU index 8,191. The native loop supervisor's 25-second bound includes 20 seconds for the session and five for startup, grace and teardown. That five-second allowance has no measured least-sufficient value. An issued `check_calls` allocation counts native and standalone calls per invocation. A standalone call charges one decision and any native calls it makes to verify the issue. An optional legacy `deadline` enables a watchdog, shared with children. The pinned native binary also enforces its own process safeguards. The historical trial is refused in 2.8. [Containment policies](../../crates/zeno-fcis-cli/src/containment_policy.rs) · [Supervisor](../../crates/zeno-fcis-cli/src/checker_process.rs) |
 | Ladder | Defaults of 2,000 characters, 400 tokens, 1,024 nodes and 250,000 chart items have no numerical derivation; they are kept because all 105 shipped parses fit, reaching 434 characters, 97 tokens, 45 expanded nodes and 2,803 items. Depth 80 leaves a measured frame margin on the tested Python callers. [Measurements and overrides](ladder/LIMITS.md) |
 | Joint and machine profiles | The registered product or conditioned join implements one or two axes. One diagnostic witness is the smallest positive sample. Each issue supplies positive fold, probe, replay, row and work allowances. The bounded-machine parser defines 64 KiB source, eight states, eight events, 96 statements, integer magnitude 32,767, 64 values per variable, 4,096 configurations, 16,384 tuples and 64 within/trace steps. Those are constraints of the external machine judge. [Family judge](../../integrations/zal/shift_family.py) · [Machine profile](../../integrations/zal/behavior2.py) |
 | Common notation | The external notation validator admits 16,000 characters per string, 2,000,000 bytes per document, 512 term nodes, depth 64, 2,048 edges and 128 primitives. JSON containers add at most two levels per term level, and the document byte allowance bounds the number of JSON nodes. [Notation profile](../../integrations/zal/zal_notation/core.py) |
@@ -74,6 +74,11 @@ At `9d84c515` the binary regression used six choices, six slices, twelve probes 
 The ordinary regression requests depth 32, 2,048 roots and 22 seconds. These inherited fixture values have no recorded least-sufficient derivation. The issue specifies its own allocations. [Fixture settings](../../integrations/zal/test_language_revise.py)
 
 SHA-256 pins occupy 64 hexadecimal digits. The archived commitment format uses a 64-digit hexadecimal nonce, filled by 32 random bytes. The seven rungs and the signed 128-bit arithmetic domain are fixed by their respective formats. [Issue loader](../../integrations/zal/language_verdict/issue.py) · [Reading profiles](ladder/README.md)
+
+An interruption returns `incomplete` with exit 2. The caller can repeat an interrupted
+`open` with the same plan and session path, or an interrupted `candidate` with the same
+attempt ID, revision and bytes. Completed task verdicts are replayed before the producer
+continues. A reservation consumes one attempt across its exact retries.
 
 ## Finite gates
 
@@ -97,3 +102,17 @@ These are historical results. In the round-8 review of `9d84c515`, fresh qualifi
 | Historical builds | The round-9 builder ran 108 PLG tests at `e85fc4a8` and 20 standalone joint tests at `bc79f3f6`. The review ran all 128 at `9d84c515` and compared 60 source-copy pairs. The trial inventory grew from 613 paths at `ba67c729` and `1f44f878` to 618 at `9d84c515`. The historical scorer bound 85 Python/data paths. The delivery checkout held zero of 46 registered executable originals and zero of 46 program documents. |
 
 The review of `1f44f878` exercised two false-award controls. At `9d84c515` a versioned archive under the false-award edit refused its scorer digest at exit 3, and restoring the scorer recovered replay at exit 0. The credit-refused program separately qualified against its original. A changed shared declaration printer nevertheless awarded the same program credit. These controls motivated the current release's refusal of credit and transfer scoring. [Regression fixtures](../../integrations/zal/test_language_revise.py)
+
+
+## Optional scalar census
+
+`language_revise.py measure --issue ISSUE --language LANGUAGE --task TASK --census-engine ENGINE --census-bytes BYTES`
+runs an installed private ADP stage-1 analyzer offline. The issue must name a scalar
+learn task and allow full feedback. The byte allowance goes to the analyzer's
+preflight. It reports the covered rank prefix, behaviour vectors by surface size,
+the number of in-domain programs and classes, and the first target rank for each
+size. Redundancy is the exact programs/classes ratio. Empty denominators have no
+ratio. The standalone check replays the first reported witness across all sizes.
+
+The measure uses its own invocation. It carries no qualification authority and
+writes no session state.
