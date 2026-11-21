@@ -70,7 +70,7 @@ class Decisions(unittest.TestCase):
         self.write(issue.name, root)
 
     def test_watchdog_leaves_exact_retry_open(self):
-        from language_verdict.wire import Stopped
+        from language_verdict.wire import Interrupted
 
         issue = self.issue(base=language(size=2), adapter="joint")
         self.open(issue)
@@ -81,7 +81,7 @@ class Decisions(unittest.TestCase):
 
         def stop(kind, context, path, candidate=None):
             if path.parent.name == "paused":
-                raise Stopped("injected check watchdog")
+                raise Interrupted("injected check watchdog")
             return actual(kind, context, path, candidate)
 
         with patch.object(ledger, "checked", stop):
@@ -93,16 +93,46 @@ class Decisions(unittest.TestCase):
                          "recorded")
 
     def test_replay_watchdog_leaves_completed_evidence_intact(self):
-        from language_verdict.wire import Stopped
+        from language_verdict.wire import Interrupted
 
         issue = self.joint_issue()
         self.open(issue)
         args = ("packet", "--session", self.session, "--revision", 0)
         expected = self.shell(*args)
         code, document = self.in_process(*args, fault=patch.object(
-            ledger, "checked", side_effect=Stopped("watchdog during replay")))
+            ledger, "checked", side_effect=Interrupted("watchdog during replay")))
         self.assertEqual((code, document["status"]), (2, "incomplete"))
         self.assertEqual(self.shell(*args), expected)
+
+    def test_watchdog_during_open_retains_prefix_for_retry(self):
+        from language_verdict.wire import Interrupted
+
+        issue = self.joint_issue()
+        manifest = read(self.root / "tasks.json")
+        (task,) = manifest["tasks"]
+        manifest["tasks"] = [dict(task, id=i) for i in ("first", "middle", "last")]
+        self.repin(issue, "dev", manifest)
+        plan = self.shell("plan", "--issue", issue)
+        args = ("open", "--issue", issue, "--session", self.session,
+                "--plan-sha256", plan["plan_sha256"])
+        original = ledger.checked
+
+        def stop(kind, context, path, candidate=None):
+            if candidate and candidate.parent.name == "middle":
+                raise Interrupted("watchdog during middle check")
+            return original(kind, context, path, candidate)
+
+        with patch.object(ledger, "checked", stop):
+            code, reply = self.in_process(*args)
+        self.assertEqual((code, reply["status"]), (2, "incomplete"))
+        self.assertEqual([row["status"] for row in reply.get("tasks", [])],
+                         ["card-qualified", "incomplete", "not-run"])
+        prefix = self.session / "runs/base/first/verdict.json"
+        first = prefix.read_bytes()
+        self.assertEqual(self.shell("status", "--session", self.session, code=2)["status"],
+                         "incomplete")
+        self.assertEqual(self.shell(*args)["status"], "opened")
+        self.assertEqual(prefix.read_bytes(), first)
 
     def test_exact_retry_recovers_io_failure_with_checked_prefix(self):
         import language_joint
@@ -1200,7 +1230,7 @@ raise SystemExit(code)
         issue = self.issue([self.triple_task()])
         ctx = ledger.issue_context(issue)
         for reason, cells, status in [
-            ("interrupted", 0, "stopped"),
+            ("interrupted", 0, "incomplete"),
             ("learn-work-budget", 1, "trusted-disagreement"),
         ]:
             report = {
@@ -1746,37 +1776,50 @@ raise SystemExit(code)
         with self.assertRaisesRegex(Refusal, "result binding"):
             ledger.submission_reply(self.session, event, "blind", ledger.issue_context(path))
 
-    def test_declared_deadline_is_shared_by_native_calls(self):
+    def test_declared_call_budget_is_shared_by_native_calls(self):
         from language_io import Native
-        from language_verdict.wire import Deadline, Stopped
+        from language_verdict.wire import CallBudget, Interrupted
 
-        clock = [10.0]
-        budgets = []
-
-        def elapsed(*args, **kw):
-            budgets.append(kw["timeout"])
-            clock[0] += 2
-            return subprocess.CompletedProcess([], 0, b'{"status":"tested"}', b"")
-
-        with (
-            patch("time.monotonic", side_effect=lambda: clock[0]),
-            patch.object(subprocess, "run", elapsed),
-        ):
-            native = Native("unused", self.root / "commands", Deadline(3))
+        done = subprocess.CompletedProcess([], 0, b'{"status":"tested"}', b"")
+        with patch.object(subprocess, "run", return_value=done) as worker:
+            calls = CallBudget(2)  # Two launches are issued and a third must not start.
+            native = Native("unused", self.root / "first-commands", None, calls)
+            other = Native("unused", self.root / "second-commands", None, calls)
             native.run("first")
-            native.run("second")
-            with self.assertRaises(Stopped):
+            other.run("second")
+            with self.assertRaisesRegex(Interrupted, "check call allocation"):
                 native.run("third")
-        self.assertEqual(budgets, [3.0, 1.0])
+        self.assertEqual(worker.call_count, 2)
+        self.assertTrue(all(call.kwargs["timeout"] is None for call in worker.call_args_list))
+
+    @unittest.skipUnless(NATIVE, "requires PLG_NATIVE")
+    def test_check_call_budget_counts_original_verification_and_decision(self):
+        task = self.learn_task([["Input", 0]], (INT,), INT)
+        model = language(size=1)
+        issue = self.issue([task], model)
+        expected = {"task": "task", "rank": 1}
+        self.limits(issue, "One complete-domain meaning call and one decision", check_calls=2)
+        code, doc = self.verdict("scalar", issue, model, expected)
+        self.assertEqual((code, doc["status"]), (0, "qualified"))
+        self.limits(issue, "Run the meaning call but stop before the decision", check_calls=1)
+        code, doc = self.verdict("scalar", issue, model, expected)
+        self.assertEqual((code, doc["status"], doc["evidence"]["class"]),
+                         (2, "incomplete", "incomplete"))
 
     def test_direct_check_interrupts_overdue_judge_work(self):
         import signal
         from language_verdict.cli import verdict_document
 
         issue = self.joint_issue()
+        caps = read(self.root / "limits.json")
+        caps["deadline"] = {
+            "value": 60, "unit": "seconds", "basis": "watchdog control",
+            "reason": "Install a watchdog, then raise its signal explicitly inside the judge.",
+            "evidence": self.id(),
+        }
+        self.repin(issue, "limits", caps)
 
         def slow(*args, **kwargs):
-            # A pending real timer is required while the synchronous judge runs.
             if signal.getitimer(signal.ITIMER_REAL)[0]:
                 signal.raise_signal(signal.SIGALRM)
             raise AssertionError("unchecked judge work")
@@ -1784,7 +1827,8 @@ raise SystemExit(code)
         candidate = {"task": "joint_case", "designs": [stay_design()]}
         with patch.object(joint.shift_family, "check_path", slow):
             doc, code = verdict_document("card", issue, raw(language(size=2)), candidate)
-        self.assertEqual((code, doc["evidence"]["class"]), (2, "stopped"))
+        self.assertEqual((code, doc["status"], doc["evidence"]["class"]),
+                         (2, "incomplete", "incomplete"))
 
     def test_selected_rung_projects_the_unchanged_reading(self):
         issue = self.issue()

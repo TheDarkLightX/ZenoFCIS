@@ -18,6 +18,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from language_test_support import fixture_allocations
+
 HERE = Path(__file__).resolve().parent
 CLI = HERE / "language_revise.py"
 TABLE = HERE / "language_table.py"
@@ -103,14 +105,7 @@ class Production(unittest.TestCase):
     def issue(self, tasks=(), base=None, profile=None, sealed_commitment="f" * 64,
               adapter="learn", *, allocations=None, arms=None, issue_name="issue"):
         base = base or language()
-        caps = {"surface_nodes": base["grammar"]["surface_nodes"], "body_nodes": 7,
-                "definitions": 2, "expanded_nodes": 256, "expanded_depth": 32,
-                "rows": 8, "roots": 2048, "attempts": 2, "native_work": 2000000,
-                "native_cells": 1000000, "reading_rows": 16, "deadline": 22}
-        entries = {key: {"value": value, "unit": key, "basis": "fixture",
-                         "reason": f"{key} fixture bound",
-                         "evidence": "test_language_revise.py"}
-                   for key, value in caps.items()}
+        entries = fixture_allocations(base["grammar"]["surface_nodes"])
         if allocations:
             self.assertTrue(allocations.keys() <= entries.keys())
             entries.update(allocations)

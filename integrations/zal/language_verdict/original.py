@@ -5,7 +5,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from .model import integer
-from .wire import Refusal, Stopped, agree, canonical, decode, digest, require
+from .wire import Interrupted, Refusal, agree, canonical, decode, digest, require
 
 
 # Wire format of loop_doors_command.rs::meaning_key. Each successful single
@@ -92,14 +92,17 @@ def evaluate_originals(context, tasks, *, compare):
         original = Path(scratch) / "original.zcve"
 
         def run(command, *args):
+            context["calls"].charge()
             try:
                 reply = subprocess.run([worker, "loop", command, *args], capture_output=True,
                                        timeout=context["deadline"].remaining())
             except subprocess.TimeoutExpired as exc:
-                raise Stopped("original evaluation deadline") from exc
+                raise Interrupted("original evaluation watchdog expired") from exc
+            if reply.returncode < 0:
+                raise Interrupted(f"original worker interrupted by signal {-reply.returncode}")
             report = decode(reply.stdout)
             if report.get("status") == "inconclusive":
-                raise Stopped("original evaluation stopped")
+                raise Interrupted("original evaluation incomplete")
             return reply.returncode, report
 
         for task in tasks:

@@ -12,12 +12,12 @@ import sys
 
 from . import model, issue
 from .grammar import IssuedGrammar
-from .wire import Refusal, canonical, decode, digest, file_bytes, require
+from .wire import Interrupted, Refusal, canonical, decode, digest, file_bytes, require
 
 
 KINDS = ("admission", "scalar", "card", "reading")
 POSITIVE = ("admitted", "qualified", "card-qualified", "reading-checked")
-STATUSES = POSITIVE + ("candidate-term-refuted", "no-verdict")
+STATUSES = POSITIVE + ("candidate-term-refuted", "no-verdict", "incomplete")
 VERDICT_SCHEMA = "zal/language-verdict/2"
 PACKAGE = Path(__file__).resolve().parent
 ZAL = PACKAGE.parent
@@ -75,6 +75,7 @@ def check(kind, issue_path, language_bytes, candidate):
     """Return the closed verdict document for (kind, issue, language, candidate)."""
     candidate = decode(canonical(candidate))
     context = issue.load_issue(Path(issue_path))
+    context["calls"].charge()
     with context["deadline"].checking():
         language = model.admit(decode(language_bytes), context["profile"],
                                context["limits"], base=context["base"])
@@ -111,7 +112,8 @@ def verdict_document(kind, issue_path, language_bytes, candidate):
         else:
             reason, cls, inside = f"{type(error).__name__}: {error}", \
                 "trusted-disagreement", True
-        document = {"schema": VERDICT_SCHEMA, "kind": kind, "status": "no-verdict",
+        status = "incomplete" if isinstance(error, Interrupted) else "no-verdict"
+        document = {"schema": VERDICT_SCHEMA, "kind": kind, "status": status,
                     "issue_sha256": issue_sha256,
                     "language_sha256": digest(language_bytes),
                     "candidate_sha256": digest(canonical(candidate))

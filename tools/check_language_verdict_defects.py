@@ -336,11 +336,11 @@ DEFECTS = (
         READ + "reading_budget_precedes_generating_tuples",
     ),
     Fault(
-        "restart-native-clock",
+        "skip-native-call-debit",
         "language_io.py",
-        "timeout=self.deadline.remaining()",
-        "timeout=3",
-        PUB + "declared_deadline_is_shared_by_native_calls",
+        "self.calls.charge()",
+        "pass",
+        PUB + "declared_call_budget_is_shared_by_native_calls",
     ),
     Fault(
         "ignore-direct-judge-deadline",
@@ -394,9 +394,9 @@ DEFECTS = (
     Fault(
         "lose-interrupted-prefix",
         "language_revise.py",
-        'except Refusal as error:\n            raise TaskRefusal(rows, task["id"], producer_refusal(error)) from error\n        atomic_bytes(path / "verdict.json"',
-        'except Refusal as error:\n            raise error\n        atomic_bytes(path / "verdict.json"',
-        PUB + "interrupted_check_preserves_bound_prefix",
+        'return RunInterrupted(str(error), ordered_rows(tasks, prefix, str(error)))',
+        'return RunInterrupted(str(error), ordered_rows(tasks, [], str(error)))',
+        PUB + "watchdog_during_open_retains_prefix_for_retry",
     ),
     Fault(
         "publish-verdict-for-another-task",

@@ -13,7 +13,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, mkdtemp
 
 from language_io import atomic_bytes, decode, file_bytes, hash_string, publish
 from language_joint import joint, propose_cards
@@ -22,7 +22,7 @@ from language_offer import claim_argument
 from language_verdict.cli import POSITIVE, VERDICT_SCHEMA
 from language_verdict.grammar import IssuedGrammar
 from language_verdict.issue import load_issue
-from language_verdict.wire import (JSON_DEPTH, Refusal, Stopped, agree, canonical,
+from language_verdict.wire import (Interrupted, JSON_DEPTH, Refusal, Stopped, agree, canonical,
                                    digest, require)
 from problem_language import PROFILE, identifier
 
@@ -49,11 +49,16 @@ def checked(kind, context, language_path, candidate_path=None):
     try:
         # The parent owns child scratch, including after a timed-out check.
         with TemporaryDirectory() as scratch:
+            context["calls"].charge()
             report = subprocess.run(command, capture_output=True, timeout=context["deadline"].remaining(),
                                     env={**os.environ, "TMPDIR": scratch})
     except subprocess.TimeoutExpired as error:
-        raise Stopped("standalone check deadline") from error
+        raise Interrupted("standalone check watchdog expired") from error
+    if report.returncode < 0:
+        raise Interrupted(f"standalone check interrupted by signal {-report.returncode}")
     doc = decode(report.stdout)
+    if report.returncode == 2 and doc["status"] == "incomplete":
+        raise Interrupted(doc["evidence"]["reason"])
     expected = 0 if doc["status"] in POSITIVE else (
         3 if doc["evidence"].get("class") == "trusted-disagreement" else 2)
     agree(report.returncode == expected, "check document and process exit differ")
@@ -168,11 +173,23 @@ def verdict_row(task_id, doc, stdout):
     return row
 
 
+class RunInterrupted(Interrupted):
+    def __init__(self, reason, rows):
+        super().__init__(reason)
+        self.rows = rows
+
+
 class TaskRefusal(Refusal):
     """The checked prefix of an ordered evaluation, including the refusing task."""
     def __init__(self, completed, task, error):
         super().__init__(str(error), error.status)
         self.rows = [*completed, {"task": task, "status": error.status, "reason": str(error)}]
+
+
+def archive_partial(path, directory):
+    archive = directory.parent.parent / "interrupted"
+    archive.mkdir(exist_ok=True)
+    path.rename(Path(mkdtemp(prefix=f"{directory.name}-", dir=archive)) / path.name)
 
 
 def run_checks(context, model, directory):
@@ -181,24 +198,40 @@ def run_checks(context, model, directory):
     adapter = context["issue"]["adapter"]
     kind = "scalar" if adapter == "learn" else "card"
     language_bytes = canonical(model)
-    directory.mkdir()
-    atomic_bytes(directory / "language.json", language_bytes)
-    stdout, _ = checked("admission", context, directory / "language.json")
-    atomic_bytes(directory / "admission.json", stdout)
+    directory.mkdir(exist_ok=True)
+    language_path = directory / "language.json"
+    if language_path.exists():
+        agree(language_path.read_bytes() == language_bytes, "reserved run language differs")
+    else:
+        atomic_bytes(language_path, language_bytes)
+    failure = directory / "failure.json"
+    if failure.exists():
+        archive_partial(failure, directory)
+    stdout, _ = checked("admission", context, language_path)
+    admission = directory / "admission.json"
+    if admission.exists():
+        agree(admission.read_bytes() == stdout, "reserved admission differs")
+    else:
+        atomic_bytes(admission, stdout)
     doc = bound_verdict(stdout, context, language_bytes, None)
     if doc["status"] != "admitted":
         evidence = doc.get("evidence", {})
         raise Refusal(evidence.get("reason", "admission refused"),
                       evidence.get("class", "no-verdict"))
-    limits = dict(context["limits"], deadline=context["deadline"])
-    if adapter == "learn" and tasks:
+    limits = dict(context["limits"], deadline=context["deadline"], calls=context["calls"])
+    if adapter == "learn" and tasks and not (directory / tasks[0]["id"] / "verdict.json").exists():
         check_declaration(deepcopy(tasks[0]), deepcopy(model), context["tool"],
                           limits)
     rows = []
     for task in tasks:
         path = directory / task["id"]
-        path.mkdir()
         try:
+            if (path / "verdict.json").exists():
+                rows.append(recheck_task(context, kind, language_path, language_bytes, path))
+                continue
+            if path.exists():
+                archive_partial(path, directory)
+            path.mkdir()
             if adapter == "learn":
                 candidate = learns(deepcopy(task), deepcopy(model), path, context["tool"],
                                    dict(limits))
@@ -206,6 +239,8 @@ def run_checks(context, model, directory):
                 with context["deadline"].checking():
                     joint(deepcopy(task), deepcopy(model), path, dict(limits))
                     candidate = propose_cards(path, task["id"])
+        except (Interrupted, OSError) as error:
+            raise task_interrupted(tasks, rows, task["id"], error) from error
         except Stopped as error:
             disposition = {"task": task["id"], "status": "stopped", "reason": str(error)}
             publish(path / "stop.json", disposition)
@@ -213,15 +248,17 @@ def run_checks(context, model, directory):
             continue
         except Refusal as error:
             raise TaskRefusal(rows, task["id"], producer_refusal(error)) from error
-        candidate_bytes = canonical(candidate)
-        atomic_bytes(path / "candidate.json", candidate_bytes)
         try:
-            stdout, _ = checked(kind, context, directory / "language.json", path / "candidate.json")
+            candidate_bytes = canonical(candidate)
+            atomic_bytes(path / "candidate.json", candidate_bytes)
+            stdout, _ = checked(kind, context, language_path, path / "candidate.json")
             doc = bound_verdict(stdout, context, language_bytes, candidate_bytes)
             row = verdict_row(task["id"], doc, stdout)
+            atomic_bytes(path / "verdict.json", stdout)
+        except (Interrupted, OSError) as error:
+            raise task_interrupted(tasks, rows, task["id"], error) from error
         except Refusal as error:
             raise TaskRefusal(rows, task["id"], producer_refusal(error)) from error
-        atomic_bytes(path / "verdict.json", stdout)
         rows.append(row)
     return rows
 
@@ -229,6 +266,20 @@ def run_checks(context, model, directory):
 def ordered_rows(tasks, completed, reason):
     return [*completed, *({"task": task["id"], "status": "not-run", "reason": reason}
                           for task in tasks[len(completed):])]
+
+
+def task_interrupted(tasks, completed, task, error):
+    prefix = [*completed, {"task": task, "status": "incomplete", "reason": str(error)}]
+    return RunInterrupted(str(error), ordered_rows(tasks, prefix, str(error)))
+
+
+def interrupted_reply(error, revision, mode):
+    reply = {"status": "incomplete", "revision": revision, "exit": 2}
+    if mode == "full":
+        reply["reason"] = str(error)
+        if isinstance(error, RunInterrupted):
+            reply["tasks"] = error.rows
+    return reply
 
 
 def store_outcome(tasks, directory, completed, error=None):
@@ -249,6 +300,8 @@ def store_outcome(tasks, directory, completed, error=None):
 def evaluate_run(context, model, directory):
     try:
         rows = run_checks(context, model, directory)
+    except Interrupted:
+        raise
     except Refusal as error:
         completed = error.rows if isinstance(error, TaskRefusal) else []
         return store_outcome(context["tasks"], directory, completed, error)
@@ -372,13 +425,30 @@ def commit_state(session, state, event):
 def open_session(context, session, planned):
     require(planned == context["plan"]["plan_sha256"], "plan digest differs",
             "different-problem")
-    require(not session.exists(), "session directory must be new", "conflict")
-    session.mkdir(mode=0o700)
-    (session / "blobs").mkdir()
-    (session / "runs").mkdir()
-    publish(session / "opening.json", {"plan": planned, "phase": "base-running"})
-    base, answers = evaluate_run(context, context["base"], session / "runs" / BASE_RUN_ID)
+    require(not session.exists() or (session / "opening.json").is_file(),
+            "session directory must be new", "conflict")
+    session.mkdir(mode=0o700, exist_ok=True)
+    with (session / "lock").open("ab") as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        require(not state_path(session).exists(), "session directory must be new", "conflict")
+        opening = session / "opening.json"
+        identity = {"plan": planned, "issue": str(context["path"])}
+        if opening.exists():
+            require(decode(file_bytes(opening)) == identity,
+                    "pending opening has different inputs", "conflict")
+        else:
+            publish(opening, identity)
+        (session / "blobs").mkdir(exist_ok=True)
+        (session / "runs").mkdir(exist_ok=True)
+        return finish_open(context, session, planned)
+
+
+def finish_open(context, session, planned):
     mode = context["arms"]["feedback"]
+    try:
+        base, answers = evaluate_run(context, context["base"], session / "runs" / BASE_RUN_ID)
+    except (Interrupted, OSError) as error:
+        return interrupted_reply(error, 0, mode)
     failed = mode == "full" and "reason" in base["result"]
     base["committed_phase"] = "incomplete" if failed else "development"
     state = {"schema": "zal/language-session/1", "phase": base["committed_phase"],
@@ -406,17 +476,24 @@ def submit(session, state, context, revision, attempt, raw):
             return submission_reply(session, event, context["arms"]["feedback"], context)
     require(state["phase"] == "development", f"session is {state['phase']}", state["phase"])
     require(revision == state["revision"], "fetch current packet", "stale")
-    require(state["pending"] is None, "prior attempt reserved with incomplete evidence",
-            "stopped")
-    require(state["remaining"] > 0, "proposal allocation exhausted", "stopped")
+    reservation = {"id": attempt, "hash": payload, "revision": revision}
+    pending = state["pending"]
+    if pending is not None:
+        require(pending == reservation, "retry the reserved request", "incomplete")
+    else:
+        require(state["remaining"] > 0, "proposal allocation exhausted", "stopped")
     prior_feedback = current_feedback(context, state, session)
-    packet_hash = key(packet(context, state, session, checked_feedback=prior_feedback))
+    packet_state = state if pending is None else {**state, "remaining": state["remaining"] + 1}
+    packet_hash = key(packet(context, packet_state, session, checked_feedback=prior_feedback))
     raw_path = session / "blobs" / payload
-    if not raw_path.exists():
+    if raw_path.exists():
+        agree(raw_path.read_bytes() == raw, "reserved submission bytes differ")
+    else:
         atomic_bytes(raw_path, raw)
-    state["remaining"] -= 1
-    state["pending"] = {"id": attempt, "hash": payload, "revision": revision}
-    save_state(session, state)
+    if pending is None:
+        state["remaining"] -= 1
+        state["pending"] = reservation
+        save_state(session, state)
     event = {"id": attempt, "raw_payload_hash": payload, "packet_hash": packet_hash,
              "plan_hash": state["plan"], "proposer_kind": "external",
              "split": "development",
@@ -439,7 +516,10 @@ def submit(session, state, context, revision, attempt, raw):
         event["language_key"] = lang_key
         event["phase"] = "checking"
         event["artifacts"].append(f"blobs/{lang_key}")
-        run, answers = evaluate_run(context, model, directory)
+        try:
+            run, answers = evaluate_run(context, model, directory)
+        except (Interrupted, OSError) as error:
+            return interrupted_reply(error, revision, mode)
     event["artifacts"].append(f"runs/{attempt}/results.json")
     event["results_key"] = run["results_key"]
     result = run["result"]
@@ -501,19 +581,20 @@ def checked_rows(session, event, context, *, base_run=False):
         failure = None
         agree(result["status"] == "recorded" and "reason" not in result, "unissued run disposition")
     admission_path = directory / "admission.json"
-    fresh, _ = checked("admission", context, language_path)
-    admission = bound_verdict(fresh, context, language_bytes, None)
-    if base_run or "language_key" in event:
+    admission = None
+    if not (base_run or "language_key" in event) or admission_path.is_file():
+        fresh, _ = checked("admission", context, language_path)
+        admission = bound_verdict(fresh, context, language_bytes, None)
         if admission_path.is_file():
             agree(admission_path.read_bytes() == fresh, "stored admission differs")
-        else:
-            require(failure is not None and failure["status"] == "stopped"
-                    and all(row.get("status") == "not-run" for row in rows),
-                    "missing admission evidence", "open")
-    if admission["status"] != "admitted":
-        error = admission["evidence"]
-        agree(failure == {"status": error["class"], "reason": error["reason"]},
-              "admission refusal differs")
+        if admission["status"] != "admitted":
+            error = admission["evidence"]
+            agree(failure == {"status": error["class"], "reason": error["reason"]},
+                  "admission refusal differs")
+    else:
+        require(failure is not None and failure["status"] == "stopped"
+                and all(row.get("status") == "not-run" for row in rows),
+                "missing admission evidence", "open")
 
     out = []
     for row in rows:
@@ -529,22 +610,31 @@ def checked_rows(session, event, context, *, base_run=False):
                   and (stopped or failed), "unbound task disposition")
             out.append({k: row[k] for k in ("task", "status", "reason")})
             continue
-        agree(admission["status"] == "admitted", "task decision without admission")
+        agree(admission is not None and admission["status"] == "admitted",
+              "task decision without admission")
         require(verdict_path.is_file(), "missing verdict evidence", "open")
         verdict_bytes = verdict_path.read_bytes()
         require(digest(verdict_bytes) == row["verdict_sha256"], "verdict bytes changed",
                 "different-problem")
-        candidate_bytes = file_bytes(path / "candidate.json")
-        doc = bound_verdict(verdict_bytes, context, language_bytes, candidate_bytes)
-        fresh, _ = checked(kind, context, language_path, path / "candidate.json")
-        agree(fresh == verdict_bytes, "check re-run differs from the stored verdict")
-        candidate = decode(candidate_bytes)
-        if doc["status"] in POSITIVE or doc["status"] == "candidate-term-refuted":
-            agree(candidate["task"] == row["task"], "task candidate differs")
-        projected = verdict_row(row["task"], doc, fresh)
+        projected = recheck_task(context, kind, language_path, language_bytes, path,
+                                 verdict_bytes=verdict_bytes)
         agree(canonical(row) == canonical(projected), "stored projection differs from verdict")
         out.append(projected)
     return out
+
+
+def recheck_task(context, kind, language_path, language_bytes, path, *, verdict_bytes=None):
+    if verdict_bytes is None:
+        verdict_bytes = file_bytes(path / "verdict.json")
+    candidate_path = path / "candidate.json"
+    candidate_bytes = file_bytes(candidate_path)
+    doc = bound_verdict(verdict_bytes, context, language_bytes, candidate_bytes)
+    fresh, _ = checked(kind, context, language_path, candidate_path)
+    agree(fresh == verdict_bytes, "check re-run differs from the stored verdict")
+    candidate = decode(candidate_bytes)
+    if doc["status"] in POSITIVE or doc["status"] == "candidate-term-refuted":
+        agree(candidate["task"] == path.name, "task candidate differs")
+    return verdict_row(path.name, doc, fresh)
 
 
 def run_exit(result, rows):
@@ -571,6 +661,8 @@ def project_run(event, rows, mode, prior=()):
              "exit": run_exit(result, rows) if full else 0}
     if full and "reason" in result:
         reply["reason"] = result["reason"]
+        if "prior_revision" in event and event["committed_phase"] == "incomplete":
+            reply.update(phase="incomplete", phase_reason=result["reason"])
     if "language_key" in event:
         reply["language_key"] = event["language_key"]
     if "prior_revision" in event:
@@ -674,6 +766,9 @@ def dispatch(args):
         context = issue_context(args.issue)
         return context["plan"] if cmd == "plan" else open_session(
             context, args.session, args.plan_sha256)
+    if cmd == "status" and not state_path(args.session).exists() and (
+            args.session / "opening.json").is_file():
+        return {"status": "incomplete", "revision": 0, "exit": 2}
     with locked(args.session) as state:
         try:
             return session_command(cmd, args, state)
@@ -704,10 +799,8 @@ def session_command(cmd, args, state):
             else:
                 if cmd == "candidate" and args.id == last.get("id") \
                         and args.id != BASE_RUN_ID:
-                    response = submit(args.session, state, context, args.revision,
-                                      args.id, file_bytes(args.file))
-                    return {**response, "phase": "incomplete",
-                            "phase_reason": reply["reason"]}
+                    return submit(args.session, state, context, args.revision,
+                                  args.id, file_bytes(args.file))
                 mode = context["arms"]["feedback"]
                 try:
                     reply["outcome"] = submission_reply(args.session, last, mode, context)
@@ -724,6 +817,9 @@ def session_command(cmd, args, state):
         return submit(args.session, state, context, args.revision, args.id,
                       file_bytes(args.file))
     if cmd == "status":
+        if state["pending"] is not None:
+            return {"status": "incomplete", "revision": state["revision"],
+                    "pending": state["pending"]["id"], "exit": 2}
         base = project_feedback(context["arms"]["feedback"],
                                 task_feedback(base_rows(args.session, state, context)))
         return {"status": state["phase"], "revision": state["revision"], "base": base,
@@ -736,7 +832,7 @@ def session_command(cmd, args, state):
         require(state["phase"] == "development", f"session is {state['phase']}",
                 state["phase"])
         require(args.revision == state["revision"], "fetch current packet", "stale")
-        require(state["pending"] is None, "incomplete reserved attempt", "stopped")
+        require(state["pending"] is None, "incomplete reserved attempt", "incomplete")
     if cmd == "packet":
         return {**packet(context, state), "exit": 0}
     if cmd == "seal":

@@ -18,6 +18,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from language_test_support import fixture_allocations
+
 HERE = Path(__file__).resolve().parent
 CHECK = HERE / "language_verdict" / "__main__.py"
 TABLE = HERE / "language_table.py"
@@ -121,13 +123,7 @@ class Gate(unittest.TestCase):
 
     def issue(self, tasks=(), base=None, profile=None, adapter="learn", *, allocations=None):
         base = base or language()
-        caps = {"surface_nodes": base["grammar"]["surface_nodes"], "body_nodes": 7,
-                "definitions": 2, "expanded_nodes": 256, "expanded_depth": 32,
-                "rows": 8, "roots": 2048, "attempts": 2, "native_work": 2000000,
-                "native_cells": 1000000, "reading_rows": 16, "deadline": 22}
-        entries = {key: {"value": value, "unit": key, "basis": "fixture",
-                         "reason": f"{key} fixture bound", "evidence": "test_language_verdict"}
-                   for key, value in caps.items()}
+        entries = fixture_allocations(base["grammar"]["surface_nodes"])
         if allocations:
             entries.update(allocations)
         ports = tasks[0]["ports"] if tasks else [{"name": "x", "domain": INT},

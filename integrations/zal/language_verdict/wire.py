@@ -32,21 +32,45 @@ class Stopped(Refusal):
         super().__init__(reason, "stopped")
 
 
+class Interrupted(Stopped):
+    """An invocation without a completed decision, eligible for exact retry."""
+    def __init__(self, reason):
+        Refusal.__init__(self, reason, "incomplete")
+
+
+class CallBudget:
+    """One debit for each native or standalone process launched by this invocation."""
+    def __init__(self, allowance):
+        self.remaining = allowance
+
+    def charge(self):
+        if self.remaining is not None:
+            if self.remaining == 0:
+                raise Interrupted("issued check call allocation exhausted")
+            self.remaining -= 1
+
+
 class Deadline:
-    """One monotonic work interval shared by each operation in an invocation."""
+    """Optional wall-clock watchdog shared by an invocation's operations."""
     def __init__(self, seconds, started=None):
-        self.end = (time.monotonic() if started is None else started) + seconds
+        self.end = None if seconds is None else (
+            (time.monotonic() if started is None else started) + seconds)
 
     def remaining(self):
+        if self.end is None:
+            return None
         left = self.end - time.monotonic()
         if left <= 0:
-            raise Stopped("issued deadline")
+            raise Interrupted("issued watchdog expired")
         return left
 
     @contextmanager
     def checking(self):
         """Interrupt synchronous CLI judge work; keep an outer timer's earlier limit."""
         remaining = self.remaining()
+        if remaining is None:
+            yield
+            return
         if threading.current_thread() is not threading.main_thread():
             # Library callers on other threads cannot install process signals.
             yield
@@ -59,7 +83,7 @@ class Deadline:
             return
 
         def expired(*_):
-            raise Stopped("issued deadline")
+            raise Interrupted("issued watchdog expired")
 
         start = time.monotonic()
         handler = signal.signal(signal.SIGALRM, expired)

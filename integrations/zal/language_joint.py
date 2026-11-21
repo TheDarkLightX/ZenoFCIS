@@ -55,7 +55,7 @@ def propose_cards(directory, task_id):
         raw = shift_joint.search_path(path, out=directory / "judge")
     except Stopped:
         raise
-    except (ValueError, OSError) as error:
+    except ValueError as error:
         raise Refusal(str(error), "outside-profile") from error
     publish(directory / "judge/proposal.json",
             {k: raw[k] for k in ("request", "value_sets", "replays", "status")})

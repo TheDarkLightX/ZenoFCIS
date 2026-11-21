@@ -7,7 +7,7 @@ outside this package.
 import math
 import time
 
-from .wire import (Deadline, DOCUMENT_BYTES, Reader, Refusal, canonical, decode, digest,
+from .wire import (CallBudget, Deadline, DOCUMENT_BYTES, Reader, Refusal, canonical, decode, digest,
                    fields, file_bytes, hash_string, read_json, require)
 from .model import (INTEGER_MIN, INTEGER_MAX, MAX_ARITY, MAX_EXPANDED_DEPTH,
                     MAX_EXPANDED_NODES, MAX_NAME_BYTES, MAX_SURFACE,
@@ -28,7 +28,8 @@ NATIVE_MAX_WORK = 2_000_000
 NATIVE_MAX_CELLS = 1_000_000
 
 CAPS = ("surface_nodes", "body_nodes", "definitions", "expanded_nodes", "expanded_depth",
-        "rows", "roots", "attempts", "native_work", "native_cells", "reading_rows", "deadline")
+        "rows", "roots", "attempts", "native_work", "native_cells", "reading_rows")
+OPERATION_LIMITS = frozenset({"check_calls", "deadline"})
 
 
 def domain_size(carriers):
@@ -187,7 +188,9 @@ def _read_issue(path, *, tables):
     for literal in literals:
         integer(literal[1])
     allocations = pinned["limits"][1]
-    fields(allocations, " ".join(CAPS), "allocations")
+    require(type(allocations) is dict and set(CAPS) <= allocations.keys()
+            and allocations.keys() - set(CAPS) <= OPERATION_LIMITS
+            and not OPERATION_LIMITS.isdisjoint(allocations), "allocations: unexpected fields")
     limits = {}
     for name, entry in allocations.items():
         fields(entry, "value unit basis reason evidence", name)
@@ -218,7 +221,8 @@ def _read_issue(path, *, tables):
     context = {"issue": issue, "issue_sha256": digest(raw), "path": path, "reader": reader,
                "profile": profile, "base": base, "limits": limits, "arms": arm, "tool": tool,
                "test_key": issue["test"]["sha256"]}
-    context["deadline"] = Deadline(limits["deadline"], started)
+    context["deadline"] = Deadline(limits.get("deadline"), started)
+    context["calls"] = CallBudget(limits.get("check_calls"))
     with context["deadline"].checking():
         context["tasks"] = load_tasks(reader, *pinned["dev"], context, tables=tables)
     context["tables"] = []

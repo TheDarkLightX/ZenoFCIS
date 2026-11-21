@@ -7,10 +7,14 @@ standalone check decides whether that rank is a witness.
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from language_io import Native, atomic_bytes, publish
-from language_verdict.wire import Refusal, Stopped, require
+from language_io import CallBudget, Native, atomic_bytes, publish
+from language_verdict.wire import Interrupted, Refusal, Stopped, require
 from problem_language import (declaration, expand, integer, observe,
                               syntax_rank, term_size)
+
+
+def native_calls(limits):
+    return limits["calls"] if "calls" in limits else CallBudget(limits.get("check_calls"))
 
 
 def check_declaration(task, language, executable, limits):
@@ -22,7 +26,7 @@ def check_declaration(task, language, executable, limits):
     with TemporaryDirectory() as scratch:
         path = Path(scratch) / "declaration.json"
         publish(path, declaration(task, language, []))
-        native = Native(executable, path.parent / "native", limits["deadline"])
+        native = Native(executable, path.parent / "native", limits.get("deadline"), native_calls(limits))
         code, report = native.run("loop", "learn", "--spec", path, "--max-work", 0,
                                   "--max-cells", 0)
     detail = report.get("detail", {})
@@ -31,7 +35,7 @@ def check_declaration(task, language, executable, limits):
     if code == 1 and status == "refused":
         raise Refusal(f"native declaration refused: {reason}", "outside-profile")
     if code == 2 and status == "inconclusive" and reason != "learn-work-budget":
-        raise Stopped(f"native declaration check: {reason}")
+        raise Interrupted(f"native declaration check: {reason}")
     usage = detail.get("usage", {})
     require((code, status, reason, usage.get("work"), usage.get("cells")) ==
             (2, "inconclusive", "learn-work-budget", 0, 0),
@@ -41,7 +45,7 @@ def check_declaration(task, language, executable, limits):
 def learns(task, language, task_dir, executable, limits):
     """Return the rank of the worker's determined representative, or no candidate."""
     task_dir.mkdir(exist_ok=True)
-    native = Native(executable, task_dir / "native", limits["deadline"])
+    native = Native(executable, task_dir / "native", limits.get("deadline"), native_calls(limits))
     rows, table, output = task["_rows"], task["_table"], task["output"]
     kinds = [d["kind"] for d in task["domain"]]
     confirmed = {}
@@ -81,7 +85,7 @@ def learns(task, language, task_dir, executable, limits):
             attempts.append({"exit": code, "status": "stopped", "reason": reason})
             work += remaining_work
             cells += remaining_cells
-            raise Stopped(reason)
+            raise Interrupted(reason)
         usage = detail.get("usage", {})
         work += usage.get("work", 0)
         cells += usage.get("cells", 0)
@@ -89,7 +93,10 @@ def learns(task, language, task_dir, executable, limits):
                 "native aggregate usage exceeds reservation", "trusted-disagreement")
         attempts.append({"exit": code, "status": report["status"], "usage": usage})
         if report["status"] == "inconclusive":
-            raise Stopped(detail.get("reason") or "native-inconclusive")
+            reason = detail.get("reason") or "native-inconclusive"
+            if reason.startswith("learn-") and reason.endswith("-budget"):
+                raise Stopped(reason)
+            raise Interrupted(reason)
         # A worker refusal means the declaration sits outside the worker's own
         # profile: a language-level refusal, never a disagreement.
         require(report["status"] != "refused", detail.get("reason") or "native refusal",
