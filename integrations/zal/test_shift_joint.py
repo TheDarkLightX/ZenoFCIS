@@ -112,8 +112,8 @@ def source_keys(request_path, variable):
     return sorted(keys)
 
 
-def flat(request_path, scratch):
-    """Every (decoder, tables) design, judged as a whole card by the native judge at J (first-k, K = 1)."""
+def flat(request_path, scratch, *, replay=False):
+    """Every (decoder, tables) design, judged as a whole card at J or J and R."""
     request = read_json(request_path)
     folder = request_path.parent
     base = read_json(folder / request['base']['path'])
@@ -144,9 +144,11 @@ def flat(request_path, scratch):
             path = Path(scratch) / 'cards' / (card['id'] + '.json')
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(card))
+            held_role = 'replay_held_out' if replay else 'held_out'
+            work_limit = 'replay_budget_work' if replay else 'budget_work'
             result = shift_family.check_path(path, development=folder / request['values']['development'],
-                                             held_out=folder / request['values']['held_out'],
-                                             budget_work=request['budget_work']['value'],
+                                             held_out=folder / request['values'][held_role],
+                                             budget_work=request[work_limit]['value'],
                                              machine_row_allowance=request['machine_row_allowance']['value'],
                                              out=Path(scratch) / 'runs' / card['id'], witness_mode='first-k',
                                              witnesses=1)
