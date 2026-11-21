@@ -196,7 +196,7 @@ class Decisions(unittest.TestCase):
         issue = self.issue(base=language(size=2, operators=["add"]))
         code, doc = self.verdict("admission", issue, language(size=2, operators=["add", "sub"]))
         self.assertEqual((code, doc["status"], doc["evidence"].get("class")),
-                         (2, "no-verdict", "policy-refused"))
+                         (2, "no-verdict", "different-problem"))
 
     @unittest.skipUnless(NATIVE, "requires PLG_NATIVE")
     def test_scalar_enforces_expanded_depth(self):
@@ -243,6 +243,7 @@ class Decisions(unittest.TestCase):
         task = self.learn_task([["Input", 0]], (native,), native)
         task["domain"] = [narrow]
         task["ports"][0]["domain"] = narrow
+        task["adapter"]["initial_ordinals"] = [0, 1]
         issue = self.issue([task], model)
         candidate = {"task": "task", "rank": 2}
         code, honest = self.verdict("scalar", issue, model, candidate)

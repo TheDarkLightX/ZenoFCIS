@@ -29,7 +29,7 @@ class Fault:
     test: str
 
 
-GEMINI = (
+GEMINI_10 = (
     Fault(
         "joint-incomplete-coverage",
         VERDICT + "joint.py",
@@ -57,6 +57,55 @@ GEMINI = (
         "if type(value) is int and not INTEGER_MIN <= value <= INTEGER_MAX:",
         "if False:",
         GATE + "intermediate_i128_overflow_is_arithmetic_not_a_value",
+    ),
+)
+
+GEMINI_12 = (
+    Fault(
+        "verdict-skip-base-grammar-lock",
+        VERDICT + "model.py",
+        "    if base is not None:",
+        "    if False:",
+        PUB + "admission_locks_base_operators",
+    ),
+    Fault(
+        "verdict-skip-expanded-depth",
+        VERDICT + "grammar.py",
+        'require(depth <= limits["expanded_depth"] and remaining > 0, "issued expansion allowance", "outside-profile")',
+        'require(remaining > 0, "issued expansion allowance", "outside-profile")',
+        PUB + "scalar_enforces_expanded_depth",
+    ),
+    Fault(
+        "verdict-joint-skip-fold-cap",
+        VERDICT + "joint.py",
+        'require(total > 0 and total ** len(holes)\n'
+        '            <= min(limits["roots"], request["fold_allowance"]["value"]),',
+        "require(total > 0,",
+        PUB + "card_enforces_issued_menu_product",
+    ),
+    Fault(
+        "verdict-wire-allow-dotdot",
+        VERDICT + "wire.py",
+        'require(all(p not in ("", ".", "..") for p in pieces), "pin path escapes its owner")',
+        'require(all(p not in ("", ".") for p in pieces), "pin path escapes its owner")',
+        PUB + "pin_cannot_read_parent_file_even_with_correct_digest",
+    ),
+)
+
+ASTRA_12 = (
+    Fault(
+        "trust-proper-subdomain-table",
+        VERDICT + "original.py",
+        "values = evaluate_rows(task, original, run)",
+        'values = task["_table"] if compare else evaluate_rows(task, original, run)',
+        PUB + "wrong_table_on_proper_subdomain_cannot_qualify",
+    ),
+    Fault(
+        "accept-any-found-binding",
+        VERDICT + "joint.py",
+        'return bool(instances) and all(i["verdict"] == "Found"',
+        'return bool(instances) and any(i["verdict"] == "Found"',
+        PUB + "replay_only_refutation_and_later_task_refusal",
     ),
 )
 
@@ -451,13 +500,17 @@ def run_case(zal, case, log):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--seeds", action="store_true")
+    parser.add_argument("--seeds", action="store_true", help="Gemini rounds 10 and 12")
+    parser.add_argument("--astra-seeds", action="store_true", help="Astra round 12")
     parser.add_argument("--only", nargs="+")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     if not os.environ.get("PLG_NATIVE"):
         parser.error("set PLG_NATIVE to the executable used by the qualification suite")
-    faults = GEMINI if args.seeds else DEFECTS
+    if args.seeds and args.astra_seeds:
+        parser.error("select one seed family")
+    faults = (GEMINI_10 + GEMINI_12 if args.seeds else ASTRA_12
+              if args.astra_seeds else DEFECTS)
     if args.only:
         faults = [f for f in faults if f.name in args.only]
         if len(faults) != len(set(args.only)):
