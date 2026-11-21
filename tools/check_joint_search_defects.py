@@ -22,6 +22,7 @@ from shift_witness_qa import check_machine
 ROOT = Path(__file__).resolve().parents[1]
 ZAL = ROOT / 'integrations/zal'
 T = 'test_shift_joint.'
+BAND = 'test_shift_joint_band.CostBandTests.'
 DEFECTS = (
     {'id': 'shared-decoder-multiplied-unfixed', 'file': 'shift_joint.py',
      'obligation': 'a shared decoder is fixed before the per-key product (multiplying fibres with an unfixed shared '
@@ -121,6 +122,26 @@ DEFECTS = (
      'before': 'for binding in S.prediction_disagreements(checked,expected):',
      'after': 'for binding in (): ',
      'test': 'test_shift_joint.BlockingTests.test_a_replay_whose_work_differs_from_the_prediction_blocks'},
+    {'id': 'cost-band-order-reversed', 'file': 'shift_joint.py',
+     'obligation': 'visit the verified band in declared grammar order, preserving ties',
+     'before': "        for g, u, columns, costs in scored_slices:",
+     'after': "        for g, u, columns, costs in reversed(scored_slices):",
+     'test': BAND + 'test_padded_band_preserves_all_boundary_ties_in_grammar_order'},
+    {'id': 'cost-band-failed-replay-accepted', 'file': 'shift_verdict.py',
+     'obligation': 'a design refuted at any listed binding cannot establish Found',
+     'before': "        success = next((r for r in self._rows if r['status'] == 'Found'), None)",
+     'after': "        success = next((r for r in self._rows if r['status'] in ('Found', 'Refuted')), None)",
+     'test': BAND + 'test_failed_replay_at_a_claimed_binding_never_establishes_found'},
+    {'id': 'cost-band-unverified-ledger-rows-admitted', 'file': 'shift_joint.py',
+     'obligation': 'alternative scores come only from verified native probe rows',
+     'before': "    if band is not None and probe_disagreements:",
+     'after': "    if band is None and probe_disagreements:",
+     'test': BAND + 'test_band_never_uses_unverified_probe_rows'},
+    {'id': 'cost-band-clipped-by-one', 'file': 'shift_joint.py',
+     'obligation': 'retain designs whose work equals the minimum plus the declared width',
+     'before': "                band_rows = band_designs(scored_slices, s_cost, band['minimum_work'] + band['delta'])",
+     'after': "                band_rows = band_designs(scored_slices, s_cost, band['minimum_work'] + band['delta'] - 1)",
+     'test': BAND + 'test_inclusive_band_recovers_dominated_card_with_exact_replays'},
 )
 
 
@@ -149,7 +170,7 @@ def main():
     rows = [row for row in DEFECTS if not args.only or row['id'] in args.only]
     require(rows, 'no defect selected')
     originals = {row['file']: (ZAL / row['file']).read_bytes() for row in DEFECTS}
-    sources = [ZAL / 'test_shift_joint.py', Path(__file__)]
+    sources = [ZAL / 'test_shift_joint.py', ZAL / 'test_shift_joint_band.py', Path(__file__)]
     (args.out / 'manifest.json').write_text(json.dumps({
         'command': sys.argv, 'qa_source_sha256': {p.name: sha(p.read_bytes()) for p in sources},
         'production_source_sha256': {name: sha(raw) for name, raw in originals.items()}}, indent=2) + '\n')

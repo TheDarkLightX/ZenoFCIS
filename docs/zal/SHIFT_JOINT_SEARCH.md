@@ -99,6 +99,32 @@ search blocks. On the reduced fixture the unit test compares parsed whole-cell v
 - **Negative control**: `split_decoder_unsound_count`, PR #73's deliberately unsound count, recomputed from the
   native cells: the product over cells of the locally passing (decoder, image) choices.
 
+### Cost-band alternatives
+
+Give `search REQUEST --out NEW_DIRECTORY --cost-band DELTA --band-reason REASON`
+to keep alternatives within an inclusive verification-work band. Choose a
+nonnegative integer width in native verification units at the request's
+`cost_binding` and give the reason for that width. The ceiling is the least
+work of any J survivor plus DELTA. At zero, the band keeps every minimum-work
+tie. The query filters the same verified survivor products that supply the
+folds and issues no additional probes.
+
+- With `smallest-and-pareto`, replay the usual selection first. If none of
+  those designs qualifies, try previously untried band members until a card
+  qualifies, the band ends, or the request's replay allowance runs out.
+- With `all-survivors`, replay every member of the band. If the band contains
+  more members than the replay allowance permits, the selection is blocked
+  before replay.
+
+The order within the band is the decoder menu product (holes ordered by name,
+first canonical AST occurrence kept), then the encoder table product (axes in
+request order, source keys in increasing order, images in request order).
+The result records the width, reason, minimum work when available, selection
+mode and any blocks in `cost_band`. Each attempt appears in `replays` with its
+binding outcomes and native receipts. A design qualifies only after whole-card
+replay returns Found at every binding in J and R. Kernel enumeration retains its
+separate work registration and is the authority for a grammar refutation.
+
 ## Blocks and checks
 
 Before any fold, the search checks the judge's packets: the card and value-set digests, the case split, the case
