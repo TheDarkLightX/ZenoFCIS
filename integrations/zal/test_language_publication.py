@@ -1813,19 +1813,31 @@ raise SystemExit(code)
         issue = self.joint_issue()
         caps = read(self.root / "limits.json")
         caps["deadline"] = {
-            "value": 60, "unit": "seconds", "basis": "watchdog control",
-            "reason": "Install a watchdog, then raise its signal explicitly inside the judge.",
+            "value": 1, "unit": "seconds", "basis": "simulated watchdog",
+            "reason": "The fixed logical clock permits installation of the watchdog handler.",
             "evidence": self.id(),
         }
         self.repin(issue, "limits", caps)
+        timer = (0.0, 0.0)
 
-        def slow(*args, **kwargs):
-            if signal.getitimer(signal.ITIMER_REAL)[0]:
+        def set_timer(_kind, seconds, interval=0.0):
+            nonlocal timer
+            timer = seconds, interval
+
+        def judge(*args, **kwargs):
+            self.assertGreater(timer[0], 0, "judge must install its watchdog")
+            try:
                 signal.raise_signal(signal.SIGALRM)
-            raise AssertionError("unchecked judge work")
+            except Exception as error:
+                raise Refusal("judge translated an ordinary exception",
+                              "trusted-disagreement") from error
+            self.fail("synchronous watchdog was not delivered")
 
         candidate = {"task": "joint_case", "designs": [stay_design()]}
-        with patch.object(joint.shift_family, "check_path", slow):
+        with (patch("time.monotonic", return_value=0.0),
+              patch("signal.getitimer", side_effect=lambda _: timer),
+              patch("signal.setitimer", side_effect=set_timer),
+              patch.object(joint.shift_family, "check_path", judge)):
             doc, code = verdict_document("card", issue, raw(language(size=2)), candidate)
         self.assertEqual((code, doc["status"], doc["evidence"]["class"]),
                          (2, "incomplete", "incomplete"))
