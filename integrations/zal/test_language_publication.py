@@ -69,6 +69,215 @@ class Decisions(unittest.TestCase):
         root[field] = pin(path)
         self.write(issue.name, root)
 
+    def test_watchdog_leaves_exact_retry_open(self):
+        from language_verdict.wire import Stopped
+
+        issue = self.issue(base=language(size=2), adapter="joint")
+        self.open(issue)
+        model = language(size=2, operators=["div"])
+        args = ("candidate", "--session", self.session, "--revision", 0,
+                "--id", "paused", "--file", self.write("invalid.json", model))
+        actual = ledger.checked
+
+        def stop(kind, context, path, candidate=None):
+            if path.parent.name == "paused":
+                raise Stopped("injected check watchdog")
+            return actual(kind, context, path, candidate)
+
+        with patch.object(ledger, "checked", stop):
+            code, response = self.in_process(*args)
+        self.assertEqual((code, response["status"], response["revision"]),
+                         (2, "incomplete", 0))
+        self.assertEqual(self.shell(*args, code=2)["status"], "policy-refused")
+        self.assertEqual(self.candidate(language(size=2), rev=1, ident="fresh")["status"],
+                         "recorded")
+
+    def test_replay_watchdog_leaves_completed_evidence_intact(self):
+        from language_verdict.wire import Stopped
+
+        issue = self.joint_issue()
+        self.open(issue)
+        args = ("packet", "--session", self.session, "--revision", 0)
+        expected = self.shell(*args)
+        code, document = self.in_process(*args, fault=patch.object(
+            ledger, "checked", side_effect=Stopped("watchdog during replay")))
+        self.assertEqual((code, document["status"]), (2, "incomplete"))
+        self.assertEqual(self.shell(*args), expected)
+
+    def test_exact_retry_recovers_io_failure_with_checked_prefix(self):
+        import language_joint
+
+        issue = self.joint_issue()
+        (task,) = read(self.root / "tasks.json")["tasks"]
+        self.repin(issue, "dev", {"schema": "zal/language-tasks/1",
+                                  "tasks": [dict(task, id=i) for i in ("one", "two")]})
+        self.open(issue)
+        args = ("candidate", "--session", self.session, "--revision", 0,
+                "--id", "trial", "--file", self.write("valid.json", language(size=2)))
+        real = language_joint.publish
+
+        def write(path, doc):
+            if path.parent.name == "two" and path.name == "language-request.json":
+                raise OSError("injected request write error")
+            return real(path, doc)
+
+        with patch.object(language_joint, "publish", write):
+            code, response = self.in_process(*args)
+        self.assertEqual((code, response["status"]), (2, "incomplete"))
+        prefix = self.session / "runs/trial/one/verdict.json"
+        before = prefix.read_bytes()
+        self.assertEqual(json.loads(before)["status"], "card-qualified")
+        producer = ledger.joint
+
+        def require_resume(task, *args):
+            self.assertEqual(task["id"], "two", "the checked prefix was produced again")
+            return producer(task, *args)
+
+        with patch.object(ledger, "joint", require_resume):
+            code, response = self.in_process(*args)
+        self.assertEqual((code, response["revision"]), (0, 1))
+        self.assertEqual([r["status"] for r in response["tasks"]], ["card-qualified"] * 2)
+        self.assertEqual(prefix.read_bytes(), before)
+        self.assertEqual(self.shell(*args), response)
+
+    def test_joint_identity_ignores_replaced_encoder_slot(self):
+        from itertools import product
+
+        task, profile = self.joint_case(STAY, "positive.json", ["p"])
+        twin = deepcopy(task)
+        twin["id"] = "twin"
+        request = read(self.root / "positive.json")
+        base = read(self.root / "base.json")
+        base["encoder"]["expression"][1]["variables"][1]["p"] = ["const", 0]
+        request["base"] = pin(self.write("twin-base.json", base))
+        twin["adapter"]["request_template"] = pin(self.write("twin-request.json", request))
+        twin["adapter"]["dependencies"] = [
+            request["base"] if p["path"] == "base.json" else p
+            for p in twin["adapter"]["dependencies"]
+        ]
+        model = language(size=2)
+        issue = self.issue([task, twin], model, profile, adapter="joint")
+        designs = []
+        for zero, one in product((0, 1), repeat=2):
+            design = stay_design()
+            design["tables"]["p"] = {"0": zero, "1": one}
+            designs.append(design)
+        checked = [self.verdict("card", issue, model, {"task": t["id"], "designs": designs})
+                   for t in (task, twin)]
+        self.assertEqual([(c, d["status"]) for c, d in checked], [(0, "card-qualified")] * 2)
+        self.assertEqual(checked[0][1]["evidence"]["designs"], checked[1][1]["evidence"]["designs"])
+        self.assertEqual(self.shell("plan", "--issue", issue)["development_tasks"], 1)
+
+    def test_joint_row_allowance_is_independent_of_native_ceiling(self):
+        from language_verdict.issue import ROW_LIMIT
+
+        issue = self.joint_issue()
+        candidate = {"task": "joint_case", "designs": [stay_design()]}
+        for rows in (ROW_LIMIT, ROW_LIMIT + 1):
+            self.limits(issue, "Allocation for joint work", rows=rows)
+            self.assertEqual(self.shell("plan", "--issue", issue)["development_tasks"], 1)
+            code, doc = self.verdict("card", issue, language(size=2), candidate)
+            self.assertEqual((code, doc["status"]), (0, "card-qualified"))
+
+    def test_first_disagreement_matches_exact_retry(self):
+        issue = self.joint_issue()
+        self.open(issue)
+        args = ("candidate", "--session", self.session, "--revision", 0,
+                "--id", "trial", "--file", self.write("valid.json", language(size=2)))
+        with patch.object(ledger, "propose_cards", side_effect=Refusal(
+                "injected producer disagreement", "trusted-disagreement")):
+            code, first = self.in_process(*args)
+        self.assertEqual((code, first["status"]), (3, "trusted-disagreement"))
+        second = self.shell(*args, code=3)
+        self.assertEqual(raw(first), raw(second))
+        self.assertEqual(first["phase"], "incomplete")
+
+    def test_admission_locks_base_operators(self):
+        issue = self.issue(base=language(size=2, operators=["add"]))
+        code, doc = self.verdict("admission", issue, language(size=2, operators=["add", "sub"]))
+        self.assertEqual((code, doc["status"], doc["evidence"].get("class")),
+                         (2, "no-verdict", "policy-refused"))
+
+    @unittest.skipUnless(NATIVE, "requires PLG_NATIVE")
+    def test_scalar_enforces_expanded_depth(self):
+        task = self.learn_task([["Input", 0], ["Add", 0, 0], ["Add", 1, 0]], (INT,))
+        issue = self.issue([task], language(size=2, operators=[]))
+        model = language([TRIPLE], size=2, operators=[])
+        candidate = {"task": "task", "rank": 2}
+        self.limits(issue, "Triple expands to depth three with five nodes",
+                    expanded_depth=3, expanded_nodes=5)
+        code, doc = self.verdict("scalar", issue, model, candidate)
+        self.assertEqual((code, doc["status"]), (0, "qualified"))
+        self.limits(issue, "One level below the expanded term", expanded_depth=2)
+        code, doc = self.verdict("scalar", issue, model, candidate)
+        self.assertEqual((code, doc["status"], doc["evidence"].get("class")),
+                         (2, "no-verdict", "outside-profile"))
+
+    def test_card_enforces_issued_menu_product(self):
+        issue = self.joint_issue()
+        model = language([definition("identity", A)], size=2)
+        candidate = {"task": "joint_case", "designs": [stay_design()]}
+        self.limits(issue, "Two terms for the sole hole", roots=2)
+        code, doc = self.verdict("card", issue, model, candidate)
+        self.assertEqual((code, doc["status"]), (0, "card-qualified"))
+        self.limits(issue, "One fewer term than the menu requires", roots=1)
+        code, doc = self.verdict("card", issue, model, candidate)
+        self.assertEqual((code, doc["status"], doc["evidence"].get("class")),
+                         (2, "no-verdict", "outside-profile"))
+
+    def test_pin_cannot_read_parent_file_even_with_correct_digest(self):
+        from language_verdict.wire import Reader
+
+        issuer = self.root / "issuer"
+        issuer.mkdir()
+        outside = self.write("outside.json", {"proof": "outside"})
+        pinned = {**pin(outside), "path": "../outside.json"}
+        with self.assertRaisesRegex(Refusal, "pin path escapes its owner"):
+            Reader(issuer).get(issuer / "issue.json", pinned)
+
+    @unittest.skipUnless(NATIVE, "requires PLG_NATIVE")
+    def test_wrong_table_on_proper_subdomain_cannot_qualify(self):
+        native = {**INT, "max": 3}
+        narrow = {"kind": "Int", "min": 1, "max": 2}
+        model = language(size=1, operators=[], literals=[["Int", "1"]])
+        task = self.learn_task([["Input", 0]], (native,), native)
+        task["domain"] = [narrow]
+        task["ports"][0]["domain"] = narrow
+        issue = self.issue([task], model)
+        candidate = {"task": "task", "rank": 2}
+        code, honest = self.verdict("scalar", issue, model, candidate)
+        self.assertEqual((code, honest["status"]), (2, "candidate-term-refuted"))
+        self.assertEqual(honest["evidence"]["lowest_failing_row"]["required"], 2)
+        table = self.root / task["adapter"]["table"]["path"]
+        table.write_bytes(raw({**read(table), "values": [1, 1]}))
+        manifest = read(self.root / "tasks.json")
+        manifest["tasks"][0]["adapter"]["table"] = pin(table)
+        self.repin(issue, "dev", manifest)
+        code, forged = self.verdict("scalar", issue, model, candidate)
+        self.assertEqual((code, forged["status"], forged["evidence"].get("class")),
+                         (3, "no-verdict", "trusted-disagreement"))
+
+    def test_standalone_uses_counted_calls_without_clock(self):
+        issue = self.issue(base=language(size=2), adapter="joint")
+        caps = read(self.root / "limits.json")
+        caps.pop("deadline", None)
+        caps["check_calls"] = {"value": 1, "unit": "calls", "basis": "test",
+                               "reason": "One child admission", "evidence": __name__}
+        self.repin(issue, "limits", caps)
+        code, doc = self.verdict("admission", issue, language(size=2))
+        self.assertEqual((code, doc["status"]), (0, "admitted"))
+
+    def in_process(self, *args, fault=None):
+        from contextlib import nullcontext, redirect_stdout
+        from io import StringIO
+
+        out = StringIO()
+        with (fault or nullcontext(),
+              patch.object(sys, "argv", [str(fixtures.CLI), *map(str, args)]),
+              redirect_stdout(out)):
+            code = ledger.main()
+        return code, json.loads(out.getvalue())
+
     def test_literal_card_matches_flat_judge(self):
         def with_literal(request):
             body = request["decoder"]["skeleton"][1]["variables"][1]
