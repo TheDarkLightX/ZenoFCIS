@@ -922,7 +922,7 @@ class SearchVerifier:
         self._enum = result
         return deepcopy(result)
 
-    def publish(self, out):
+    def publish(self, out, *, cost_band=None):
         if self._enum is None and not any(row['status'] == 'Found' for row in self._rows):
             self.exhaust(out)
         result = self._enum
@@ -958,6 +958,7 @@ class SearchVerifier:
                 J=self._judged,
                 R=[b for b in self._listed if b not in self._judged],
                 cost_binding=r.get('cost_binding', max(self._judged, key=lambda b: tuple(b.values()))),
+                **({'cost_band': cost_band} if cost_band is not None else {}),
                 replays=self._rows,
                 kernel_replay=self.ledger.costs(),
                 enumeration=result,

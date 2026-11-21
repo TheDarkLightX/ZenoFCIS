@@ -490,11 +490,39 @@ def design_entry(admitted, g, tables, size):
             'tables': table_text(admitted, tables), 'size': size}
 
 
-def search_path(path, *, out, _judge=None):
-    return _search(path, kernel.prepare_search(path), out=out, _judge=_judge)
+def band_tables(columns, costs, allowance):
+    """Filter one verified survivor product in its declared order."""
+    # A prefix can be skipped exactly when even its cheapest remaining suffix
+    # exceeds the ceiling. Nonempty columns come from the verified live slices.
+    suffix = list(reversed(list(itertools.accumulate(
+        (min(costs_at_key) for costs_at_key in reversed(costs)), initial=0))))
+
+    def extend(index, room, prefix):
+        if room < suffix[index]:
+            return
+        if index == len(columns):
+            yield list(prefix)
+            return
+        for image, work in zip(columns[index], costs[index], strict=True):
+            yield from extend(index + 1, room - work, (*prefix, image))
+
+    yield from extend(0, allowance, ())
 
 
-def _search(path, verifier, *, out, _judge):
+def band_option(delta, reason):
+    if delta is None and reason is None:
+        return None
+    refuse(type(delta) is int and delta >= 0 and type(reason) is str and reason.strip(),
+           'cost band requires a nonnegative --cost-band and a nonblank --band-reason')
+    return {'delta': delta, 'reason': reason, 'order': 'declared-grammar', 'minimum_work': None}
+
+
+def search_path(path, *, out, _judge=None, cost_band=None, band_reason=None):
+    band = band_option(cost_band, band_reason)
+    return _search(path, kernel.prepare_search(path), out=out, _judge=_judge, band=band)
+
+
+def _search(path, verifier, *, out, _judge, band=None):
     started = time.monotonic()
     admitted = admit(path, verifier.ledger.registered_bytes)
     out = kernel.new_destination(out)
@@ -680,6 +708,8 @@ def _search(path, verifier, *, out, _judge):
             for reason in reasons:
                 stream.write(canonical(reason) + '\n')
         blocked.append(f'native-report-check-failed: {len(reasons)} reason(s) in {diagnostics.name}')
+    if band is not None and probe_disagreements:
+        blocked.append('unverified-probe-observation')
     unresolved = sorted({text_of[k[0]] for k, v in verdict.items() if v == 'unresolved'})
     if unresolved:
         blocked.append('unresolved-cells: ' + str(sum(1 for v in verdict.values() if v == 'unresolved')) +
@@ -713,6 +743,9 @@ def _search(path, verifier, *, out, _judge):
             blocked.append('budget-could-bind')
 
     evaluation, replays, selected, not_replayed = None, [], [], []
+    live, band_rows = [], None
+    listing = admitted['replay_allowance']
+    all_survivors = request['replay_selection'] == 'all-survivors'
     replay_seconds = 0.0
     gid = [g['id'] for g in decoders]
     by_id = {g['id']: g for g in decoders}
@@ -746,6 +779,11 @@ def _search(path, verifier, *, out, _judge):
                 yield [list(pick)]
             else:
                 yield [list(u), list(pick)]
+
+    def band_designs(scored_slices, shared_cost, ceiling):
+        for g, u, columns, costs in scored_slices:
+            for pick in band_tables(columns, costs, ceiling - shared_cost):
+                yield by_id[g], [pick] if u is None else [list(u), pick]
 
     if not blocked:
         all_keys = [a['keys'] for a in axes]
@@ -804,7 +842,7 @@ def _search(path, verifier, *, out, _judge):
             least = min(size_of[g] for g, *_ in live)
             smallest_slices = [(g, u, columns) for g, u, columns, n in live if size_of[g] == least]
             s_cost = next(iter(shared[cost]))
-            points = []
+            points, scored_slices = [], []
             for g, u, columns, n in live:
                 if len(axes) == 1:
                     costs = [[cell_work(cost, g, (k,), (q,)) for q in columns[i]]
@@ -815,19 +853,29 @@ def _search(path, verifier, *, out, _judge):
                 minima = [min(c) for c in costs]
                 ties = [[v for v, c in zip(columns[i], costs[i]) if c == minima[i]] for i in range(len(columns))]
                 points.append(((size_of[g], s_cost + sum(minima)), (g, u, ties)))
+                if band is not None:
+                    scored_slices.append((g, u, columns, costs))
             unique_points = {p for p, _ in points}
             kept = sorted(p for p in unique_points if not dominated(p, unique_points))
-            listing = admitted['replay_allowance']
-            if request['replay_selection'] == 'all-survivors':
+            if band is not None:
+                band['minimum_work'] = min(work for _, work in unique_points)
+                band_rows = band_designs(scored_slices, s_cost, band['minimum_work'] + band['delta'])
+            if all_survivors:
                 pool = [(g, u, columns) for g, u, columns, n in live]
             else:
                 # A slice is unique by (decoder, fixed first-axis map). Any Pareto ties in a smallest slice
                 # already belong to its full product, so the replay pool is a disjoint union of products.
                 pool = smallest_slices + [s for q, s in points if q in kept and q[0] != least]
             total = sum(product_size(columns) for _, _, columns in pool)
+            if band_rows is not None and all_survivors:
+                # One extra witness detects an over-cap band before any replay.
+                selected = list(itertools.islice(band_rows, listing + 1))
+                total = len(selected)
             if total > listing:
-                blocked.append('replay-allowance-below-selected-designs: ' + str(total) + ' selected, allowance ' +
+                count = 'at least ' if band_rows is not None and all_survivors else ''
+                blocked.append('replay-allowance-below-selected-designs: ' + count + str(total) + ' selected, allowance ' +
                                str(listing))
+                selected = []
             else:
                 def listed(slice_list):
                     return [design_entry(admitted, by_id[g], tables, size_of[g])
@@ -842,17 +890,13 @@ def _search(path, verifier, *, out, _judge):
                     pareto.append({'size': p[0], 'work': p[1],
                                    'count': sum(product_size(c) for _, _, c in ties), 'designs': listed(ties)})
                 evaluation['pareto'] = pareto
-                selected = [(by_id[g], tables) for g, u, columns in pool for tables in designs_of(g, u, columns)]
-                if total < syntactic:
-                    seen = {canonical([g['id'], tables]) for g, tables in selected}
-                    unselected = (design_entry(admitted, by_id[g], tables, size_of[g])
-                                  for g, u, columns, _ in live for tables in designs_of(g, u, columns)
-                                  if canonical([g, tables]) not in seen)
-                    not_replayed = list(itertools.islice(unselected, listing))
+                if band_rows is None or not all_survivors:
+                    selected = [(by_id[g], tables) for g, u, columns in pool for tables in designs_of(g, u, columns)]
 
     disagreements = []
     predictions = []
-    for g,tables in selected:
+    def replay(g, tables):
+        nonlocal replay_seconds
         t0 = time.monotonic()
         checked = verifier.candidate(out,(g['id'],tables))
         replay_seconds += time.monotonic() - t0
@@ -866,6 +910,28 @@ def _search(path, verifier, *, out, _judge):
         for binding in S.prediction_disagreements(checked,expected):
             disagreements.append(dict(design=checked['design'],bindings=loads(binding),predicted=expected[binding],
                                       observed=checked['bindings'][binding]['work']))
+        return checked['status']
+
+    for g, tables in selected:
+        replay(g, tables)
+    seen = {canonical([g['id'], tables]) for g, tables in selected}
+    if band_rows is not None and not all_survivors and not blocked and not any(r['status'] == 'Found' for r in replays):
+        for g, tables in band_rows:
+            identity = canonical([g['id'], tables])
+            if identity in seen:
+                continue
+            if len(selected) == listing:
+                blocked.append('replay-allowance-exhausted-in-cost-band')
+                break
+            selected.append((g, tables))
+            seen.add(identity)
+            if replay(g, tables) == 'Found':
+                break
+    if live and not blocked and len(selected) < syntactic:
+        unselected = (design_entry(admitted, by_id[g], tables, size_of[g])
+                      for g, u, columns, _ in live for tables in designs_of(g, u, columns)
+                      if canonical([g, tables]) not in seen)
+        not_replayed = list(itertools.islice(unselected, listing))
     values_text = shift_family.checked_scope(admitted['source'].parameters, [{'bindings': b} for b in
                                                                              admitted['judged']])
     values_text = values_text.replace('finite checked at ', '')
@@ -913,6 +979,9 @@ def _search(path, verifier, *, out, _judge):
     if probe_disagreements:
         diagnostics['probe_disagreements'] = probe_disagreements
     shift_family.write_proposal(out, diagnostics)
+    if band is not None:
+        return verifier.publish(out, cost_band={**band, 'mode': 'band' if all_survivors else 'fallback',
+                                                'blocked': blocked})
     return verifier.publish(out)
 
 
@@ -966,12 +1035,22 @@ def _plan(path, verifier):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Search encoder lookup tables and decoder menus together.')
-    shift_family.add_search_parser(parser.add_subparsers(dest='command', required=True),
+    commands = parser.add_subparsers(dest='command', required=True)
+    shift_family.add_search_parser(commands,
                                    help='Joint search over a declared target, encoder axes and decoder menus',
                                    schema=REQUEST)
+    search = commands.choices['search']
+    search.add_argument('--cost-band', type=int, metavar='DELTA',
+                        help='Inclusive excess verification work at the request cost binding')
+    search.add_argument('--band-reason', help='Required reason for the chosen cost-band width')
     options = parser.parse_args(argv)
     try:
-        result, code = shift_family.search_command(options, plan_path=plan_path, search_path=search_path)
+        refuse(not options.plan or (options.cost_band is None and options.band_reason is None),
+               'a cost band needs a judged search, so give --out instead of --plan')
+        result, code = shift_family.search_command(
+            options, plan_path=plan_path,
+            search_path=lambda path, out: search_path(path, out=out, cost_band=options.cost_band,
+                                                      band_reason=options.band_reason))
         print(json.dumps(result))
         return code
     except (ValueError, OSError, KeyError, TypeError) as error:
