@@ -13,6 +13,18 @@ from problem_language import (declaration, expand, integer, observe,
                               syntax_rank, term_size)
 
 
+# The pinned supervisor emits this after a completed child result fails JSON
+# decoding. The max-depth fixture hits the same transport boundary on retry.
+NATIVE_RESULT_JSON_STOP = "contained-result-json"
+
+
+def native_stop(reason):
+    if reason == NATIVE_RESULT_JSON_STOP or (
+            isinstance(reason, str) and reason.startswith("learn-") and reason.endswith("-budget")):
+        return Stopped(reason)
+    return Interrupted(reason)
+
+
 def native_calls(limits):
     return limits["calls"] if "calls" in limits else CallBudget(limits.get("check_calls"))
 
@@ -85,7 +97,7 @@ def learns(task, language, task_dir, executable, limits):
             attempts.append({"exit": code, "status": "stopped", "reason": reason})
             work += remaining_work
             cells += remaining_cells
-            raise Interrupted(reason)
+            raise native_stop(reason)
         usage = detail.get("usage", {})
         work += usage.get("work", 0)
         cells += usage.get("cells", 0)
@@ -93,10 +105,7 @@ def learns(task, language, task_dir, executable, limits):
                 "native aggregate usage exceeds reservation", "trusted-disagreement")
         attempts.append({"exit": code, "status": report["status"], "usage": usage})
         if report["status"] == "inconclusive":
-            reason = detail.get("reason") or "native-inconclusive"
-            if reason.startswith("learn-") and reason.endswith("-budget"):
-                raise Stopped(reason)
-            raise Interrupted(reason)
+            raise native_stop(detail.get("reason") or "native-inconclusive")
         # A worker refusal means the declaration sits outside the worker's own
         # profile: a language-level refusal, never a disagreement.
         require(report["status"] != "refused", detail.get("reason") or "native refusal",
