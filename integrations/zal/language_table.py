@@ -47,7 +47,12 @@ def main():
     try:
         result = dispatch(parser().parse_args())
     except Exception as error:
-        status = error.status if isinstance(error, Refusal) else "trusted-disagreement"
+        if isinstance(error, Refusal):
+            status = error.status
+        elif isinstance(error, OSError):
+            status = "unavailable"
+        else:
+            status = "trusted-disagreement"
         result = {"status": status, "reason": str(error)}
         print(canonical(result).decode("ascii"), end="")
         return 3 if status == "trusted-disagreement" else 2

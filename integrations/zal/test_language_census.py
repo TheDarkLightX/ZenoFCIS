@@ -1,6 +1,7 @@
 """Observable contract of the optional scalar census client."""
 
 import json
+import mmap
 import unittest
 
 import test_language_publication as pub
@@ -42,7 +43,8 @@ class Census(unittest.TestCase):
                               f"print({json.dumps(output)!r})\n")
             engine.chmod(0o700)
 
-        allowance = 4096  # The fake child emits a two-program shell of less than one page.
+        # The fake child emits one two-program shell within a page.
+        allowance = mmap.PAGESIZE
         args = ("measure", "--issue", issue, "--language", language_path, "--task", task["id"],
                 "--census-engine", engine, "--census-bytes", allowance)
         write_analyzer(answer)

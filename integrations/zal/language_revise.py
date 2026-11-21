@@ -625,7 +625,7 @@ def checked_rows(session, event, context, *, base_run=False):
 
 def recheck_task(context, kind, language_path, language_bytes, path, *, verdict_bytes=None):
     if verdict_bytes is None:
-        verdict_bytes = file_bytes(path / "verdict.json")
+        verdict_bytes = (path / "verdict.json").read_bytes()
     candidate_path = path / "candidate.json"
     candidate_bytes = file_bytes(candidate_path)
     doc = bound_verdict(verdict_bytes, context, language_bytes, candidate_bytes)

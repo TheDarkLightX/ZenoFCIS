@@ -3,8 +3,8 @@
 `python3 -I -B -m language_verdict KIND --issue I --language L [--candidate C]`
 
 One closed output document on stdout; nothing else is written. Exits 0 for
-the four positive statements, 2 for any other checked verdict, 3 for an
-internal disagreement. It never exits 1.
+the four positive statements, 2 for ordinary refusal or incomplete work,
+and 3 for an internal disagreement. It never exits 1.
 """
 import argparse
 from pathlib import Path
@@ -91,7 +91,7 @@ def check(kind, issue_path, language_bytes, candidate):
 
 
 def verdict_document(kind, issue_path, language_bytes, candidate):
-    """The closed verdict and its exit code; every exception becomes no-verdict.
+    """Return the closed verdict or an explicit incomplete outcome and its exit code.
 
     A refused check still binds the inputs it read: the envelope digests are
     computed from the raw bytes, which exist independently of the refusal.
