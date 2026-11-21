@@ -207,9 +207,13 @@ def emitted(core, ports):
     return [tag, *(emitted(child, ports) for child in core[1:])]
 
 
+def encoder_slots(encoder):
+    return encoder["expression"][1]["variables"][1]
+
+
 def issued_encoder(base, axes, tables):
     encoder = deepcopy(base["encoder"])
-    slots = encoder["expression"][1]["variables"][1]
+    slots = encoder_slots(encoder)
     for axis in axes:
         name = axis["from"]
         values = tables[name]

@@ -94,12 +94,17 @@ def executable_key(context, task):
     else:
         joint_data = task["_joint"]
         request = joint_data["request"]
+        from language_verdict.joint import encoder_slots
         # Erase only metadata at known schema positions. A literal record can
         # itself contain keys named "reason", "path" or "id".
         card = deepcopy(joint_data["base"])
         card.pop("id", None)
         card["required"] = sorted(card["required"])
         card["semantic_bound"].pop("reason", None)
+        # Every issued table replaces these slots before the judge sees the card.
+        slots = encoder_slots(card["encoder"])
+        for axis in joint_data["axes"]:
+            slots.pop(axis["to"], None)
         for role in ("source", "target"):
             endpoint = card[role]
             endpoint.pop("path")

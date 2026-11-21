@@ -31,11 +31,15 @@ CAPS = ("surface_nodes", "body_nodes", "definitions", "expanded_nodes", "expande
         "rows", "roots", "attempts", "native_work", "native_cells", "reading_rows", "deadline")
 
 
+def domain_size(carriers):
+    return math.prod(c.stop - c.start if isinstance(c, range) else len(c) for c in carriers)
+
+
 def domain_rows(domains):
-    """The issued row order: the product of each declared domain, in order."""
+    """The native row order: the product of each declared domain, in order."""
     carriers = [domain_values(d) for d in domains]
-    require(math.prod(c.stop - c.start if isinstance(c, range) else len(c) for c in carriers)
-            <= ROW_LIMIT, "domain exceeds the worker row ceiling", "outside-profile")
+    require(domain_size(carriers) <= ROW_LIMIT, "domain exceeds the worker row ceiling",
+            "outside-profile")
     from itertools import product
     return list(product(*carriers))
 
@@ -112,11 +116,11 @@ def load_tasks(reader, path, manifest, context, *, tables=True):
         domain_values(task["output"])
         require(task["output"]["kind"] == context["base"]["grammar"]["start"],
                 "task output sort differs from grammar", "different-problem")
-        rows = domain_rows(task["domain"])
-        require(len(rows) <= context["limits"]["rows"], "domain exceeds issued row allocation",
-                "outside-profile")
+        require(domain_size(map(domain_values, task["domain"])) <= context["limits"]["rows"],
+                "domain exceeds issued row allocation", "outside-profile")
         adapter = task["adapter"]
         if task_kind == "learn":
+            rows = domain_rows(task["domain"])
             fields(adapter, "kind original width initial_ordinals table", "learn adapter")
             require(adapter["width"] == "i128", "native width not issued", "outside-profile")
             require(type(adapter["initial_ordinals"]) is list and
@@ -130,7 +134,7 @@ def load_tasks(reader, path, manifest, context, *, tables=True):
                           "_table": table})
         else:
             from .joint import read_task
-            tasks.append({**task, "_issued": issued, "_rows": rows,
+            tasks.append({**task, "_issued": issued,
                           "_joint": read_task(reader, path, adapter, task["ports"])})
     return tasks
 
@@ -196,9 +200,9 @@ def _read_issue(path, *, tables):
             and limits["expanded_nodes"] <= MAX_EXPANDED_NODES
             and limits["expanded_depth"] <= MAX_EXPANDED_DEPTH,
             "native expression ceiling", "outside-profile")
-    require(limits["rows"] <= ROW_LIMIT, "issued row allocation exceeds the worker ceiling",
-            "outside-profile")
     if issue["adapter"] == "learn":
+        require(limits["rows"] <= ROW_LIMIT, "issued row allocation exceeds the worker ceiling",
+                "outside-profile")
         require(limits["native_work"] <= NATIVE_MAX_WORK
                 and limits["native_cells"] <= NATIVE_MAX_CELLS,
                 "native learn allocation exceeds inherited ceilings", "outside-profile")
