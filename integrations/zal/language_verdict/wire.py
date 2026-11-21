@@ -50,6 +50,10 @@ class CallBudget:
             self.remaining -= 1
 
 
+class _WatchdogAlarm(BaseException):
+    """Unwind through judge error handlers before classifying the interruption."""
+
+
 class Deadline:
     """Optional wall-clock watchdog shared by an invocation's operations."""
     def __init__(self, seconds, started=None):
@@ -83,7 +87,7 @@ class Deadline:
             return
 
         def expired(*_):
-            raise Interrupted("issued watchdog expired")
+            raise _WatchdogAlarm
 
         start = time.monotonic()
         handler = signal.signal(signal.SIGALRM, expired)
@@ -91,6 +95,8 @@ class Deadline:
             signal.setitimer(signal.ITIMER_REAL, remaining)
             yield
             self.remaining()
+        except _WatchdogAlarm as error:
+            raise Interrupted("issued watchdog expired") from error
         finally:
             signal.setitimer(signal.ITIMER_REAL, 0)
             signal.signal(signal.SIGALRM, handler)
