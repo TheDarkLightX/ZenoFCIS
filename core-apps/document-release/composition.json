@@ -12,7 +12,7 @@
     {
       "family": "versioned-register",
       "instance": "components/register/core-instance.json",
-      "instance_sha256": "9e671b047f9fd40411712aa1375123863ce7c13e267ea6a305ae7b54854e3367",
+      "instance_sha256": "c216c553883032d317b5493270170c887f97d1a8d62e743b5efe39eb8dcca9c5",
       "local_evidence": "Identified; actual component/app replay required",
       "name": "register",
       "owns_fields": [
@@ -40,7 +40,7 @@
     {
       "family": "approval-queue",
       "instance": "components/review/core-instance.json",
-      "instance_sha256": "ce52c37bf509249f8fac43e066c7757391773963559e14ad7c7f6871dcaaaa48",
+      "instance_sha256": "ca8ae8e09132b44f066fa801a51a06ffaa84862d8943daeaa3033846182b143c",
       "local_evidence": "Identified; actual component/app replay required",
       "name": "review",
       "owns_fields": [
