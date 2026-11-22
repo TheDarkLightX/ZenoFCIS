@@ -978,10 +978,9 @@ def _search(path, verifier, *, out, _judge, band=None):
     }
     if probe_disagreements:
         diagnostics['probe_disagreements'] = probe_disagreements
-    shift_family.write_proposal(out, diagnostics)
     if band is not None:
-        return verifier.publish(out, cost_band={**band, 'mode': 'band' if all_survivors else 'fallback',
-                                                'blocked': blocked})
+        diagnostics['cost_band'] = {**band, 'mode': 'band' if all_survivors else 'fallback'}
+    shift_family.write_proposal(out, diagnostics)
     return verifier.publish(out)
 
 

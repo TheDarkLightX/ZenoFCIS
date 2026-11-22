@@ -98,8 +98,9 @@ class CostBandTests(unittest.TestCase):
             path = dominance_request(root / 'input')
             code, result = self.invoke(path, root / 'band', STAGE4_WORK_GAP, BAND_REASON)
             self.assertEqual((code, result.get('status')), (0, 'Found'), result.get('reason'))
-            self.assertEqual(result['cost_band']['reason'], BAND_REASON)
-            self.assertEqual(result['cost_band']['delta'], STAGE4_WORK_GAP)
+            proposal = json.loads((root / 'band' / 'proposal.json').read_bytes())
+            self.assertEqual(proposal['cost_band']['reason'], BAND_REASON)
+            self.assertEqual(proposal['cost_band']['delta'], STAGE4_WORK_GAP)
             fast, slow = result['replays']
             self.assertEqual([design_key(r['design'])[0] for r in (fast, slow)], [('fast',), ('slow',)])
             self.assertEqual(fast['status'], 'Refuted')

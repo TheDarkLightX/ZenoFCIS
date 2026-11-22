@@ -119,9 +119,10 @@ folds and issues no additional probes.
 The order within the band is the decoder menu product (holes ordered by name,
 first canonical AST occurrence kept), then the encoder table product (axes in
 request order, source keys in increasing order, images in request order).
-The result records the width, reason, minimum work when available, selection
-mode and any blocks in `cost_band`. Each attempt appears in `replays` with its
-binding outcomes and native receipts. A design qualifies only after whole-card
+The `cost_band` entry in `proposal.json` records the width, reason, minimum work
+when available and selection mode. The proposal also records any selection
+blocks. Each attempt appears in the result's `replays` with its binding
+outcomes and native receipts. A design qualifies only after whole-card
 replay returns Found at every binding in J and R. Kernel enumeration retains its
 separate work registration and is the authority for a grammar refutation.
 
