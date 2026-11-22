@@ -36,5 +36,5 @@ law 541 acceptance_eligibility on accept = (((true) && !(context.102.131 == 0)) 
 law 542 no_committed_failure on failure = false;
 // Core seed rate-limiter/1; parameters {"N": 3, "W": 1}.
 // Instance source-set SHA256 8e0f3c3b0912e7a82f6c6532920f068f4120f148fb86d4e7470b12a52df8447a.
-// Family proof reference: Identified finite certificate in bound source tree core-components/proofs/rate-limiter.json SHA256 65637f5b06d876fe3134d1af4891bef2c4cce6437dab6bacf22a22708fd0366f; replay required; no KernelChecked claim.
+// Family proof reference: Identified finite certificate in bound source tree core-components/proofs/rate-limiter.json SHA256 4c9490af850bdd2111e8731e44353c85fe801c4c5c59512fb763ea6eb96775eb; replay required; no KernelChecked claim.
 // Qualification procedure: tools/check_core_components.py in the source tree.
