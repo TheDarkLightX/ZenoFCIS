@@ -425,8 +425,10 @@ The judge reads the compiled law to find the fields that can affect its
 evaluation, including guarded reads and eager operations that can refuse
 or consume budget. It evaluates one original frame for each group with the
 same retained observations. The gap judge keeps the ordered law set and
-shared meter for each decision class and reason. Lemmas and probes obtain
-every transition from the original Authority before grouping predicate
+shared meter for each decision class and reason. If later laws require every
+field, an exact refusal from a narrower leading sequence can exclude a
+candidate. Candidates that pass that sequence still run the complete law
+check. Lemmas and probes obtain every transition from the original Authority before grouping predicate
 frames.
 
 Each representative has a completion in the declared domain. The judge
