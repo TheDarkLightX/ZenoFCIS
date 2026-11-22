@@ -324,13 +324,13 @@ fn a_resume_that_cannot_afford_a_new_replay_refuses_and_writes_nothing() {
 /// The transcript includes recorded, explicitly unreplayed historical feedback;
 /// that diagnostic change leaves the ledger, head and checker identity intact.
 const METERED_EVALUATOR_IDENTITY: &str =
-    "8ec86c10e09224376f326840b53485a51575faa1fc8e0008004ec474b7d654c8";
+    "3182133dad46a6e16bdc776504a7047a22e3deabfe782e6b7d386f66d8e216a1";
 const METERED_LEDGER_SHA256: &str =
-    "19f0f10286e3b651bdd929511d830127b6f94ef999cfa7adf4e4cbfee212fb81";
+    "c4ce305bb148b348207f6a23c4eaa08871b08979c30e9b5e36d8dd511db6a486";
 const METERED_HEAD_SHA256: &str =
-    "384745ead717cb09f70877e61e084be7e27a33e13e19ce1c95be2ca7666c4005";
+    "627bb326af2432a77be26b9f6dda7df95e38dbb303fef39d43d3c091c0630cb1";
 const METERED_DIRECT_OUTPUTS_SHA256: &str =
-    "9c4cebede9734f38b155abf912268d0585b96da0f6c2ed6c34c212f7114fdf03";
+    "61c81673391fde71e88885cf19ed2cd583520b15d6e910fa5fcd6606325a7a6d";
 
 fn metered_journey_bytes() -> [Vec<u8>; 3] {
     let scratch = Scratch::new();

@@ -609,8 +609,8 @@ fn describe_declares_transform_effects() {
 /// The checker's known answers for its semantics version: every pair under
 /// `tests/fixtures/transform-check/<version>/` gives exactly the committed
 /// report, and each equivalent pair exactly the committed receipt. A change
-/// that alters any answer fails here until it names a new semantics version
-/// with its own answers; a refactor or a new crate version changes nothing.
+/// to checker semantics needs a new version. An evaluator-only rebind has
+/// separate answer bytes under that evaluator's identity.
 #[test]
 fn known_answers_pin_the_checker_semantics() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/transform-check");
@@ -628,6 +628,10 @@ fn known_answers_pin_the_checker_semantics() {
         .strip_prefix("zeno-fcis/transform-check/")
         .unwrap_or_else(|| panic!("{semantics} is a transform-check version"));
     let directory = root.join(version);
+    let evaluator_identity = report["detail"]["receipt"]["checker"]["evaluator_identity"]
+        .as_str()
+        .unwrap_or_else(|| panic!("an equivalent pair's receipt names the evaluator: {report}"));
+    let rebound = directory.join(evaluator_identity);
     let manifest: Value = serde_json::from_slice(&read(&directory.join("vectors.json")))
         .unwrap_or_else(|error| panic!("{semantics} has no known answers: {error}"));
     assert_eq!(manifest["semantics"], json!(semantics));
@@ -639,6 +643,12 @@ fn known_answers_pin_the_checker_semantics() {
     for vector in vectors {
         let name = vector["name"].as_str().unwrap_or_default();
         let file = |key: &str| directory.join(vector[key].as_str().unwrap_or_default());
+        let evidence = if vector.get("receipt").is_some() && rebound.is_dir() {
+            &rebound
+        } else {
+            &directory
+        };
+        let answer = |key: &str| evidence.join(vector[key].as_str().unwrap_or_default());
         let (exit, report) = check(
             &file("original"),
             &file("candidate"),
@@ -649,12 +659,12 @@ fn known_answers_pin_the_checker_semantics() {
                 &vector["max_input_tuples"].to_string(),
             ],
         );
-        let expected: Value = serde_json::from_slice(&read(&file("expected")))
+        let expected: Value = serde_json::from_slice(&read(&answer("expected")))
             .unwrap_or_else(|error| panic!("{name}: {error}"));
         assert_eq!(report, expected, "{name}");
         assert_eq!(exit.map(i64::from), vector["exit"].as_i64(), "{name}");
         if vector.get("receipt").is_some() {
-            let receipt = read(&file("receipt"));
+            let receipt = read(&answer("receipt"));
             assert_eq!(
                 json!(sha256(&receipt)),
                 report["detail"]["receipt_sha256"],

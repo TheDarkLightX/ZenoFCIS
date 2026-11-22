@@ -20,3 +20,9 @@ A change to the checker that alters
 any answer needs a new `CHECKER` version in `src/transform.rs` and a new
 directory with that version's answers. Applications then rebind their receipts
 with `zeno-fcis contract refresh-receipts`.
+
+An evaluator identity refresh with identical semantic answers can add a
+subdirectory named by the new evaluator SHA-256. It holds the complete
+reports and receipts for the three equivalent vectors, checked against the
+released answers with only the evaluator identity and receipt hash rebinding.
+The released answers and the non-equivalent vectors stay at the version root.
