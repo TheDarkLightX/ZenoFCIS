@@ -902,6 +902,8 @@ rustc body, with helpers and relocations in [copy provenance](../test-data/machi
 For `and_legacy` it names the new standalone Rust reference used for its timing.
 Explicit scratch word counts, initially arbitrary and returned zero, remain in
 [the coverage record](../test-data/machine-code/operator-coverage.json).
+The provenance record uses portable path labels for the repository, LLVM tool
+directory and checker checkout. It identifies the source and checker by revision.
 
 All 26 retained x86 kernels now have rustc comparisons: 22 first-run pairs and
 four continuation pairs measured with `run bench`, each after artifact replay.
@@ -1021,7 +1023,10 @@ All additional copies compute unsigned 64-bit word functions. The x86 GCC
 copies containing `ENDBR64`, and the RV64 byte-swap/population-count copies with
 stack frames and unresolved helper calls, remain refused. No bytes were stripped.
 [Compiler-copy provenance](../test-data/machine-code/compiler-copy-provenance.json)
-retains all 18 original attempts. POPCNT requires the declared CPU feature.
+retains all 18 original attempts. `${COMPILER_COPY_ROOT}` labels the original
+build directory in command arguments and relocation listings, and `~/` marks
+compiler paths relative to the original user's home. POPCNT requires the
+declared CPU feature.
 
 | Operation | Target | Source | Bytes | Checked | Minimal | Ratio L/T |
 | --- | --- | --- | ---: | --- | --- | --- |

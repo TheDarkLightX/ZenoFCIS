@@ -185,7 +185,7 @@ class NegativeTests(unittest.TestCase):
         exports = json.loads(run.stdout)
         for exported, record in zip(exports, records):
             self.assertEqual(exported, NM.export_nm(record))
-        helper = Path('/home/trevormoc/.claude/skills/negative-memory/nm.py')
+        helper = Path.home() / '.claude/skills/negative-memory/nm.py'
         if not helper.is_file(): self.skipTest('owner helper unavailable; ZAL export checked above')
         source = self.f.dir / 'export.json'; source.write_text(json.dumps(exports))
         env = {**os.environ, 'NM_STORE': str(self.f.dir / 'nm.jsonl')}

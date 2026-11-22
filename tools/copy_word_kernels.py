@@ -16,7 +16,6 @@ import sys
 from build_operator_library import Commands, ROOT, admission, sha, write
 from tools.machine_code import profile4
 
-RV_BIN = Path("/home/trevormoc/.risc0/toolchains/v2024.1.5-cpp-x86_64-unknown-linux-gnu/riscv32im-linux-x86_64/bin")
 # These fixed one-function inputs are small. Bound a hung compiler while
 # allowing startup delays on the shared machine.
 COMPILER_TIMEOUT_SECONDS = 120
@@ -50,9 +49,13 @@ def main():
     out, library = args.out.resolve(), args.library.resolve()
     out.mkdir(); library.mkdir()
     commands = Commands(out)
+    home = Path.home()
+    rustc = home / ".rustup/toolchains/1.97.1-x86_64-unknown-linux-gnu/bin/rustc"
+    rv_bin = (home / ".risc0/toolchains/v2024.1.5-cpp-x86_64-unknown-linux-gnu"
+              / "riscv32im-linux-x86_64/bin")
     compiler_records = {}
-    for label, binary in [("gcc", Path("/usr/bin/gcc")), ("rustc", Path("/home/trevormoc/.rustup/toolchains/1.97.1-x86_64-unknown-linux-gnu/bin/rustc")),
-                          ("rv-gcc", RV_BIN / "riscv32-unknown-elf-gcc")]:
+    for label, binary in [("gcc", Path("/usr/bin/gcc")), ("rustc", rustc),
+                          ("rv-gcc", rv_bin / "riscv32-unknown-elf-gcc")]:
         compiler_records[label] = {"path": str(binary), "sha256": sha(binary.resolve().read_bytes()),
                                    "version": subprocess.check_output([str(binary), "--version"], text=True).splitlines()[0]}
     report = {"schema": "compiler-word-copies/1", "compilers": compiler_records, "cases": [], "authority": "none",
@@ -103,7 +106,7 @@ def main():
                 write(directory / "compile.json", {"command": cmd, "exit": done.returncode, "stdout": done.stdout, "stderr": done.stderr})
                 if done.returncode:
                     raise ValueError("compiler failed; see compile.json")
-                prefix = str(RV_BIN / "riscv32-unknown-elf-") if arch == "rv64" else ""
+                prefix = str(rv_bin / "riscv32-unknown-elf-") if arch == "rv64" else ""
                 relocations = subprocess.check_output([prefix + "objdump", "-r", "-j", ".text.kernel", str(obj)], text=True)
                 (directory / "relocations.txt").write_text(relocations)
                 (directory / "disassembly.txt").write_text(subprocess.check_output([prefix + "objdump", "-dr", "-j", ".text.kernel", str(obj)], text=True))

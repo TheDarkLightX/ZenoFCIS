@@ -16,9 +16,9 @@
        "-fno-lto",
        "-fno-stack-protector",
        "-c",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/bswap-u64-x86/source.c",
+       "${COMPILER_COPY_ROOT}/bswap-u64-x86/source.c",
        "-o",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/bswap-u64-x86/gcc-O2/kernel.o"
+       "${COMPILER_COPY_ROOT}/bswap-u64-x86/gcc-O2/kernel.o"
       ],
       "exit": 0,
       "stderr": "",
@@ -28,7 +28,7 @@
      "object_sha256": "3d0d7dc049853742592acb8101b3ef01653119b31e06b0e0f5fa178ad9729b1d",
      "optimization": "O2",
      "reason": "UnsupportedPrefixOrOpcode",
-     "relocations": "\n/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/bswap-u64-x86/gcc-O2/kernel.o:     file format elf64-x86-64\n\n",
+     "relocations": "\n${COMPILER_COPY_ROOT}/bswap-u64-x86/gcc-O2/kernel.o:     file format elf64-x86-64\n\n",
      "status": "refused"
     },
     {
@@ -42,9 +42,9 @@
        "-fno-lto",
        "-fno-stack-protector",
        "-c",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/bswap-u64-x86/source.c",
+       "${COMPILER_COPY_ROOT}/bswap-u64-x86/source.c",
        "-o",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/bswap-u64-x86/gcc-Os/kernel.o"
+       "${COMPILER_COPY_ROOT}/bswap-u64-x86/gcc-Os/kernel.o"
       ],
       "exit": 0,
       "stderr": "",
@@ -54,7 +54,7 @@
      "object_sha256": "16fbc291e2937cd86b9bac201055fb985cf309274d6c21de3d2c9cf930bb8591",
      "optimization": "Os",
      "reason": "UnsupportedPrefixOrOpcode",
-     "relocations": "\n/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/bswap-u64-x86/gcc-Os/kernel.o:     file format elf64-x86-64\n\n",
+     "relocations": "\n${COMPILER_COPY_ROOT}/bswap-u64-x86/gcc-Os/kernel.o:     file format elf64-x86-64\n\n",
      "status": "refused"
     },
     {
@@ -62,7 +62,7 @@
      "code_sha256": "820d1213081405be87dedc4efa4f8eecb95d22f65e290dbe5642db4251becdde",
      "compilation": {
       "command": [
-       "/home/trevormoc/.rustup/toolchains/1.97.1-x86_64-unknown-linux-gnu/bin/rustc",
+       "~/.rustup/toolchains/1.97.1-x86_64-unknown-linux-gnu/bin/rustc",
        "--edition=2021",
        "--crate-type=lib",
        "--emit=obj",
@@ -70,9 +70,9 @@
        "panic=abort",
        "-C",
        "opt-level=2",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/bswap-u64-x86/source.rs",
+       "${COMPILER_COPY_ROOT}/bswap-u64-x86/source.rs",
        "-o",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/bswap-u64-x86/rustc-O2/kernel.o"
+       "${COMPILER_COPY_ROOT}/bswap-u64-x86/rustc-O2/kernel.o"
       ],
       "exit": 0,
       "stderr": "",
@@ -85,7 +85,7 @@
      },
      "object_sha256": "fb1d67cd084845bc7f7ee50481c8ecff2cf4406bb8c58643d4b48dc4a184c1f2",
      "optimization": "O2",
-     "relocations": "\n/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/bswap-u64-x86/rustc-O2/kernel.o:     file format elf64-x86-64\n\n",
+     "relocations": "\n${COMPILER_COPY_ROOT}/bswap-u64-x86/rustc-O2/kernel.o:     file format elf64-x86-64\n\n",
      "status": "equivalent",
      "verdict_command": "commands/0002.json",
      "verification": {
@@ -155,7 +155,7 @@
      "code_sha256": "820d1213081405be87dedc4efa4f8eecb95d22f65e290dbe5642db4251becdde",
      "compilation": {
       "command": [
-       "/home/trevormoc/.rustup/toolchains/1.97.1-x86_64-unknown-linux-gnu/bin/rustc",
+       "~/.rustup/toolchains/1.97.1-x86_64-unknown-linux-gnu/bin/rustc",
        "--edition=2021",
        "--crate-type=lib",
        "--emit=obj",
@@ -163,9 +163,9 @@
        "panic=abort",
        "-C",
        "opt-level=s",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/bswap-u64-x86/source.rs",
+       "${COMPILER_COPY_ROOT}/bswap-u64-x86/source.rs",
        "-o",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/bswap-u64-x86/rustc-Os/kernel.o"
+       "${COMPILER_COPY_ROOT}/bswap-u64-x86/rustc-Os/kernel.o"
       ],
       "exit": 0,
       "stderr": "",
@@ -178,7 +178,7 @@
      },
      "object_sha256": "115cc1639fc91bb71e597a558ac53bc93dbecb4ea93051bd2bfd189f73ab5a4d",
      "optimization": "Os",
-     "relocations": "\n/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/bswap-u64-x86/rustc-Os/kernel.o:     file format elf64-x86-64\n\n",
+     "relocations": "\n${COMPILER_COPY_ROOT}/bswap-u64-x86/rustc-Os/kernel.o:     file format elf64-x86-64\n\n",
      "status": "equivalent",
      "verdict_command": "commands/0004.json",
      "verification": {
@@ -273,15 +273,15 @@
      "code_sha256": "490c173eb9163e9b1b6aa84c834d7690011b316b26512e80fcee41212e0f3ff0",
      "compilation": {
       "command": [
-       "/home/trevormoc/.risc0/toolchains/v2024.1.5-cpp-x86_64-unknown-linux-gnu/riscv32im-linux-x86_64/bin/riscv32-unknown-elf-gcc",
+       "~/.risc0/toolchains/v2024.1.5-cpp-x86_64-unknown-linux-gnu/riscv32im-linux-x86_64/bin/riscv32-unknown-elf-gcc",
        "-O2",
        "-ffunction-sections",
        "-fno-lto",
        "-fno-stack-protector",
        "-c",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/bswap-u64-rv64/source.c",
+       "${COMPILER_COPY_ROOT}/bswap-u64-rv64/source.c",
        "-o",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/bswap-u64-rv64/rv-gcc-O2/kernel.o",
+       "${COMPILER_COPY_ROOT}/bswap-u64-rv64/rv-gcc-O2/kernel.o",
        "-march=rv64im",
        "-mabi=lp64"
       ],
@@ -297,7 +297,7 @@
      "object_sha256": "fbe4fa8fd0a6cea697c45417845c8e373cd4a1ee4565f87ee848c498f88c8caf",
      "optimization": "O2",
      "reason": "UnresolvedRelocations",
-     "relocations": "\n/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/bswap-u64-rv64/rv-gcc-O2/kernel.o:     file format elf64-littleriscv\n\nRELOCATION RECORDS FOR [.text.kernel]:\nOFFSET           TYPE              VALUE\n0000000000000008 R_RISCV_CALL_PLT  __bswapdi2\n0000000000000008 R_RISCV_RELAX     *ABS*\n\n\n",
+     "relocations": "\n${COMPILER_COPY_ROOT}/bswap-u64-rv64/rv-gcc-O2/kernel.o:     file format elf64-littleriscv\n\nRELOCATION RECORDS FOR [.text.kernel]:\nOFFSET           TYPE              VALUE\n0000000000000008 R_RISCV_CALL_PLT  __bswapdi2\n0000000000000008 R_RISCV_RELAX     *ABS*\n\n\n",
      "status": "refused"
     },
     {
@@ -305,15 +305,15 @@
      "code_sha256": "490c173eb9163e9b1b6aa84c834d7690011b316b26512e80fcee41212e0f3ff0",
      "compilation": {
       "command": [
-       "/home/trevormoc/.risc0/toolchains/v2024.1.5-cpp-x86_64-unknown-linux-gnu/riscv32im-linux-x86_64/bin/riscv32-unknown-elf-gcc",
+       "~/.risc0/toolchains/v2024.1.5-cpp-x86_64-unknown-linux-gnu/riscv32im-linux-x86_64/bin/riscv32-unknown-elf-gcc",
        "-Os",
        "-ffunction-sections",
        "-fno-lto",
        "-fno-stack-protector",
        "-c",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/bswap-u64-rv64/source.c",
+       "${COMPILER_COPY_ROOT}/bswap-u64-rv64/source.c",
        "-o",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/bswap-u64-rv64/rv-gcc-Os/kernel.o",
+       "${COMPILER_COPY_ROOT}/bswap-u64-rv64/rv-gcc-Os/kernel.o",
        "-march=rv64im",
        "-mabi=lp64"
       ],
@@ -329,7 +329,7 @@
      "object_sha256": "fbe4fa8fd0a6cea697c45417845c8e373cd4a1ee4565f87ee848c498f88c8caf",
      "optimization": "Os",
      "reason": "UnresolvedRelocations",
-     "relocations": "\n/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/bswap-u64-rv64/rv-gcc-Os/kernel.o:     file format elf64-littleriscv\n\nRELOCATION RECORDS FOR [.text.kernel]:\nOFFSET           TYPE              VALUE\n0000000000000008 R_RISCV_CALL_PLT  __bswapdi2\n0000000000000008 R_RISCV_RELAX     *ABS*\n\n\n",
+     "relocations": "\n${COMPILER_COPY_ROOT}/bswap-u64-rv64/rv-gcc-Os/kernel.o:     file format elf64-littleriscv\n\nRELOCATION RECORDS FOR [.text.kernel]:\nOFFSET           TYPE              VALUE\n0000000000000008 R_RISCV_CALL_PLT  __bswapdi2\n0000000000000008 R_RISCV_RELAX     *ABS*\n\n\n",
      "status": "refused"
     }
    ],
@@ -362,9 +362,9 @@
        "-fno-lto",
        "-fno-stack-protector",
        "-c",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/popcount-u64-x86/source.c",
+       "${COMPILER_COPY_ROOT}/popcount-u64-x86/source.c",
        "-o",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/popcount-u64-x86/gcc-O2/kernel.o",
+       "${COMPILER_COPY_ROOT}/popcount-u64-x86/gcc-O2/kernel.o",
        "-mpopcnt"
       ],
       "exit": 0,
@@ -375,7 +375,7 @@
      "object_sha256": "02c51c89a26ebce9293312d50a002afa88bbdaab182fa2f09efef086e293ddd5",
      "optimization": "O2",
      "reason": "UnsupportedPrefixOrOpcode",
-     "relocations": "\n/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/popcount-u64-x86/gcc-O2/kernel.o:     file format elf64-x86-64\n\n",
+     "relocations": "\n${COMPILER_COPY_ROOT}/popcount-u64-x86/gcc-O2/kernel.o:     file format elf64-x86-64\n\n",
      "status": "refused"
     },
     {
@@ -389,9 +389,9 @@
        "-fno-lto",
        "-fno-stack-protector",
        "-c",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/popcount-u64-x86/source.c",
+       "${COMPILER_COPY_ROOT}/popcount-u64-x86/source.c",
        "-o",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/popcount-u64-x86/gcc-Os/kernel.o",
+       "${COMPILER_COPY_ROOT}/popcount-u64-x86/gcc-Os/kernel.o",
        "-mpopcnt"
       ],
       "exit": 0,
@@ -402,7 +402,7 @@
      "object_sha256": "750087472d90282b6ee494fbe6fae863228db3230dfe08385cf9d97cea915565",
      "optimization": "Os",
      "reason": "UnsupportedPrefixOrOpcode",
-     "relocations": "\n/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/popcount-u64-x86/gcc-Os/kernel.o:     file format elf64-x86-64\n\n",
+     "relocations": "\n${COMPILER_COPY_ROOT}/popcount-u64-x86/gcc-Os/kernel.o:     file format elf64-x86-64\n\n",
      "status": "refused"
     },
     {
@@ -410,7 +410,7 @@
      "code_sha256": "2faa72b2d757588383b3065398169353112f0ecda8d49becf74c6dbccf6021fd",
      "compilation": {
       "command": [
-       "/home/trevormoc/.rustup/toolchains/1.97.1-x86_64-unknown-linux-gnu/bin/rustc",
+       "~/.rustup/toolchains/1.97.1-x86_64-unknown-linux-gnu/bin/rustc",
        "--edition=2021",
        "--crate-type=lib",
        "--emit=obj",
@@ -418,9 +418,9 @@
        "panic=abort",
        "-C",
        "opt-level=2",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/popcount-u64-x86/source.rs",
+       "${COMPILER_COPY_ROOT}/popcount-u64-x86/source.rs",
        "-o",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/popcount-u64-x86/rustc-O2/kernel.o",
+       "${COMPILER_COPY_ROOT}/popcount-u64-x86/rustc-O2/kernel.o",
        "-C",
        "target-feature=+popcnt"
       ],
@@ -435,7 +435,7 @@
      },
      "object_sha256": "b871a75c630bca086950bf4f295ba7db9dda6ca59bba57fe6863119d0ffd399e",
      "optimization": "O2",
-     "relocations": "\n/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/popcount-u64-x86/rustc-O2/kernel.o:     file format elf64-x86-64\n\n",
+     "relocations": "\n${COMPILER_COPY_ROOT}/popcount-u64-x86/rustc-O2/kernel.o:     file format elf64-x86-64\n\n",
      "status": "equivalent",
      "verdict_command": "commands/0009.json",
      "verification": {
@@ -508,7 +508,7 @@
      "code_sha256": "2faa72b2d757588383b3065398169353112f0ecda8d49becf74c6dbccf6021fd",
      "compilation": {
       "command": [
-       "/home/trevormoc/.rustup/toolchains/1.97.1-x86_64-unknown-linux-gnu/bin/rustc",
+       "~/.rustup/toolchains/1.97.1-x86_64-unknown-linux-gnu/bin/rustc",
        "--edition=2021",
        "--crate-type=lib",
        "--emit=obj",
@@ -516,9 +516,9 @@
        "panic=abort",
        "-C",
        "opt-level=s",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/popcount-u64-x86/source.rs",
+       "${COMPILER_COPY_ROOT}/popcount-u64-x86/source.rs",
        "-o",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/popcount-u64-x86/rustc-Os/kernel.o",
+       "${COMPILER_COPY_ROOT}/popcount-u64-x86/rustc-Os/kernel.o",
        "-C",
        "target-feature=+popcnt"
       ],
@@ -533,7 +533,7 @@
      },
      "object_sha256": "271b743359e04875874d85fd9270cf9efea00c11dff6ccc52b17b1405e1acf2b",
      "optimization": "Os",
-     "relocations": "\n/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/popcount-u64-x86/rustc-Os/kernel.o:     file format elf64-x86-64\n\n",
+     "relocations": "\n${COMPILER_COPY_ROOT}/popcount-u64-x86/rustc-Os/kernel.o:     file format elf64-x86-64\n\n",
      "status": "equivalent",
      "verdict_command": "commands/0011.json",
      "verification": {
@@ -631,15 +631,15 @@
      "code_sha256": "0f827c0c468fb2343ceb1bc07146cd7c5531a37095a3604d281e18db1064b342",
      "compilation": {
       "command": [
-       "/home/trevormoc/.risc0/toolchains/v2024.1.5-cpp-x86_64-unknown-linux-gnu/riscv32im-linux-x86_64/bin/riscv32-unknown-elf-gcc",
+       "~/.risc0/toolchains/v2024.1.5-cpp-x86_64-unknown-linux-gnu/riscv32im-linux-x86_64/bin/riscv32-unknown-elf-gcc",
        "-O2",
        "-ffunction-sections",
        "-fno-lto",
        "-fno-stack-protector",
        "-c",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/popcount-u64-rv64/source.c",
+       "${COMPILER_COPY_ROOT}/popcount-u64-rv64/source.c",
        "-o",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/popcount-u64-rv64/rv-gcc-O2/kernel.o",
+       "${COMPILER_COPY_ROOT}/popcount-u64-rv64/rv-gcc-O2/kernel.o",
        "-march=rv64im",
        "-mabi=lp64"
       ],
@@ -655,7 +655,7 @@
      "object_sha256": "18cfae2ee915ad427118b5994093903e0289d3674736f96d8307e09010b729fa",
      "optimization": "O2",
      "reason": "UnresolvedRelocations",
-     "relocations": "\n/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/popcount-u64-rv64/rv-gcc-O2/kernel.o:     file format elf64-littleriscv\n\nRELOCATION RECORDS FOR [.text.kernel]:\nOFFSET           TYPE              VALUE\n0000000000000008 R_RISCV_CALL_PLT  __popcountdi2\n0000000000000008 R_RISCV_RELAX     *ABS*\n\n\n",
+     "relocations": "\n${COMPILER_COPY_ROOT}/popcount-u64-rv64/rv-gcc-O2/kernel.o:     file format elf64-littleriscv\n\nRELOCATION RECORDS FOR [.text.kernel]:\nOFFSET           TYPE              VALUE\n0000000000000008 R_RISCV_CALL_PLT  __popcountdi2\n0000000000000008 R_RISCV_RELAX     *ABS*\n\n\n",
      "status": "refused"
     },
     {
@@ -663,15 +663,15 @@
      "code_sha256": "0f827c0c468fb2343ceb1bc07146cd7c5531a37095a3604d281e18db1064b342",
      "compilation": {
       "command": [
-       "/home/trevormoc/.risc0/toolchains/v2024.1.5-cpp-x86_64-unknown-linux-gnu/riscv32im-linux-x86_64/bin/riscv32-unknown-elf-gcc",
+       "~/.risc0/toolchains/v2024.1.5-cpp-x86_64-unknown-linux-gnu/riscv32im-linux-x86_64/bin/riscv32-unknown-elf-gcc",
        "-Os",
        "-ffunction-sections",
        "-fno-lto",
        "-fno-stack-protector",
        "-c",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/popcount-u64-rv64/source.c",
+       "${COMPILER_COPY_ROOT}/popcount-u64-rv64/source.c",
        "-o",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/popcount-u64-rv64/rv-gcc-Os/kernel.o",
+       "${COMPILER_COPY_ROOT}/popcount-u64-rv64/rv-gcc-Os/kernel.o",
        "-march=rv64im",
        "-mabi=lp64"
       ],
@@ -687,7 +687,7 @@
      "object_sha256": "18cfae2ee915ad427118b5994093903e0289d3674736f96d8307e09010b729fa",
      "optimization": "Os",
      "reason": "UnresolvedRelocations",
-     "relocations": "\n/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/popcount-u64-rv64/rv-gcc-Os/kernel.o:     file format elf64-littleriscv\n\nRELOCATION RECORDS FOR [.text.kernel]:\nOFFSET           TYPE              VALUE\n0000000000000008 R_RISCV_CALL_PLT  __popcountdi2\n0000000000000008 R_RISCV_RELAX     *ABS*\n\n\n",
+     "relocations": "\n${COMPILER_COPY_ROOT}/popcount-u64-rv64/rv-gcc-Os/kernel.o:     file format elf64-littleriscv\n\nRELOCATION RECORDS FOR [.text.kernel]:\nOFFSET           TYPE              VALUE\n0000000000000008 R_RISCV_CALL_PLT  __popcountdi2\n0000000000000008 R_RISCV_RELAX     *ABS*\n\n\n",
      "status": "refused"
     }
    ],
@@ -720,9 +720,9 @@
        "-fno-lto",
        "-fno-stack-protector",
        "-c",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/rotl13-u64-x86/source.c",
+       "${COMPILER_COPY_ROOT}/rotl13-u64-x86/source.c",
        "-o",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/rotl13-u64-x86/gcc-O2/kernel.o"
+       "${COMPILER_COPY_ROOT}/rotl13-u64-x86/gcc-O2/kernel.o"
       ],
       "exit": 0,
       "stderr": "",
@@ -732,7 +732,7 @@
      "object_sha256": "d132a8f909ce5b3b095b4cefb25507d4ed7d4c5d9789828c7973a6aa1f12b490",
      "optimization": "O2",
      "reason": "UnsupportedPrefixOrOpcode",
-     "relocations": "\n/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/rotl13-u64-x86/gcc-O2/kernel.o:     file format elf64-x86-64\n\n",
+     "relocations": "\n${COMPILER_COPY_ROOT}/rotl13-u64-x86/gcc-O2/kernel.o:     file format elf64-x86-64\n\n",
      "status": "refused"
     },
     {
@@ -746,9 +746,9 @@
        "-fno-lto",
        "-fno-stack-protector",
        "-c",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/rotl13-u64-x86/source.c",
+       "${COMPILER_COPY_ROOT}/rotl13-u64-x86/source.c",
        "-o",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/rotl13-u64-x86/gcc-Os/kernel.o"
+       "${COMPILER_COPY_ROOT}/rotl13-u64-x86/gcc-Os/kernel.o"
       ],
       "exit": 0,
       "stderr": "",
@@ -758,7 +758,7 @@
      "object_sha256": "44b7ff2b7e70c3159eee92e5c8fcec88eb4a83098ba4366b11d6c4b60cf2480c",
      "optimization": "Os",
      "reason": "UnsupportedPrefixOrOpcode",
-     "relocations": "\n/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/rotl13-u64-x86/gcc-Os/kernel.o:     file format elf64-x86-64\n\n",
+     "relocations": "\n${COMPILER_COPY_ROOT}/rotl13-u64-x86/gcc-Os/kernel.o:     file format elf64-x86-64\n\n",
      "status": "refused"
     },
     {
@@ -766,7 +766,7 @@
      "code_sha256": "c1fc1035d8d8f9a8036f1e54dae35832f207eabc76256754389faf6bf5b587c5",
      "compilation": {
       "command": [
-       "/home/trevormoc/.rustup/toolchains/1.97.1-x86_64-unknown-linux-gnu/bin/rustc",
+       "~/.rustup/toolchains/1.97.1-x86_64-unknown-linux-gnu/bin/rustc",
        "--edition=2021",
        "--crate-type=lib",
        "--emit=obj",
@@ -774,9 +774,9 @@
        "panic=abort",
        "-C",
        "opt-level=2",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/rotl13-u64-x86/source.rs",
+       "${COMPILER_COPY_ROOT}/rotl13-u64-x86/source.rs",
        "-o",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/rotl13-u64-x86/rustc-O2/kernel.o"
+       "${COMPILER_COPY_ROOT}/rotl13-u64-x86/rustc-O2/kernel.o"
       ],
       "exit": 0,
       "stderr": "",
@@ -789,7 +789,7 @@
      },
      "object_sha256": "2daed93f831d0c53239f297f82ab3afe178dc137365321dbf2c94cbbfbb90fd0",
      "optimization": "O2",
-     "relocations": "\n/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/rotl13-u64-x86/rustc-O2/kernel.o:     file format elf64-x86-64\n\n",
+     "relocations": "\n${COMPILER_COPY_ROOT}/rotl13-u64-x86/rustc-O2/kernel.o:     file format elf64-x86-64\n\n",
      "status": "equivalent",
      "verdict_command": "commands/0016.json",
      "verification": {
@@ -859,7 +859,7 @@
      "code_sha256": "c1fc1035d8d8f9a8036f1e54dae35832f207eabc76256754389faf6bf5b587c5",
      "compilation": {
       "command": [
-       "/home/trevormoc/.rustup/toolchains/1.97.1-x86_64-unknown-linux-gnu/bin/rustc",
+       "~/.rustup/toolchains/1.97.1-x86_64-unknown-linux-gnu/bin/rustc",
        "--edition=2021",
        "--crate-type=lib",
        "--emit=obj",
@@ -867,9 +867,9 @@
        "panic=abort",
        "-C",
        "opt-level=s",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/rotl13-u64-x86/source.rs",
+       "${COMPILER_COPY_ROOT}/rotl13-u64-x86/source.rs",
        "-o",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/rotl13-u64-x86/rustc-Os/kernel.o"
+       "${COMPILER_COPY_ROOT}/rotl13-u64-x86/rustc-Os/kernel.o"
       ],
       "exit": 0,
       "stderr": "",
@@ -882,7 +882,7 @@
      },
      "object_sha256": "901b337dec39dd334e5f827bba67f419d5c3fae65aed7b9a08ef7dcfa925308b",
      "optimization": "Os",
-     "relocations": "\n/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/rotl13-u64-x86/rustc-Os/kernel.o:     file format elf64-x86-64\n\n",
+     "relocations": "\n${COMPILER_COPY_ROOT}/rotl13-u64-x86/rustc-Os/kernel.o:     file format elf64-x86-64\n\n",
      "status": "equivalent",
      "verdict_command": "commands/0018.json",
      "verification": {
@@ -978,15 +978,15 @@
      "code_sha256": "5b2bfb895252ab7e1b633a0ed2634037ed9bf9ba61b73160304f674f52a8fd45",
      "compilation": {
       "command": [
-       "/home/trevormoc/.risc0/toolchains/v2024.1.5-cpp-x86_64-unknown-linux-gnu/riscv32im-linux-x86_64/bin/riscv32-unknown-elf-gcc",
+       "~/.risc0/toolchains/v2024.1.5-cpp-x86_64-unknown-linux-gnu/riscv32im-linux-x86_64/bin/riscv32-unknown-elf-gcc",
        "-O2",
        "-ffunction-sections",
        "-fno-lto",
        "-fno-stack-protector",
        "-c",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/rotl13-u64-rv64/source.c",
+       "${COMPILER_COPY_ROOT}/rotl13-u64-rv64/source.c",
        "-o",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/rotl13-u64-rv64/rv-gcc-O2/kernel.o",
+       "${COMPILER_COPY_ROOT}/rotl13-u64-rv64/rv-gcc-O2/kernel.o",
        "-march=rv64im",
        "-mabi=lp64"
       ],
@@ -1001,7 +1001,7 @@
      },
      "object_sha256": "95920e86bb40b73d95813c8a9f1a75b25b6dfc6d90583d71ddc9f4b1ce933d23",
      "optimization": "O2",
-     "relocations": "\n/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/rotl13-u64-rv64/rv-gcc-O2/kernel.o:     file format elf64-littleriscv\n\n",
+     "relocations": "\n${COMPILER_COPY_ROOT}/rotl13-u64-rv64/rv-gcc-O2/kernel.o:     file format elf64-littleriscv\n\n",
      "status": "equivalent",
      "verdict_command": "commands/0023.json",
      "verification": {
@@ -1074,15 +1074,15 @@
      "code_sha256": "5b2bfb895252ab7e1b633a0ed2634037ed9bf9ba61b73160304f674f52a8fd45",
      "compilation": {
       "command": [
-       "/home/trevormoc/.risc0/toolchains/v2024.1.5-cpp-x86_64-unknown-linux-gnu/riscv32im-linux-x86_64/bin/riscv32-unknown-elf-gcc",
+       "~/.risc0/toolchains/v2024.1.5-cpp-x86_64-unknown-linux-gnu/riscv32im-linux-x86_64/bin/riscv32-unknown-elf-gcc",
        "-Os",
        "-ffunction-sections",
        "-fno-lto",
        "-fno-stack-protector",
        "-c",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/rotl13-u64-rv64/source.c",
+       "${COMPILER_COPY_ROOT}/rotl13-u64-rv64/source.c",
        "-o",
-       "/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/rotl13-u64-rv64/rv-gcc-Os/kernel.o",
+       "${COMPILER_COPY_ROOT}/rotl13-u64-rv64/rv-gcc-Os/kernel.o",
        "-march=rv64im",
        "-mabi=lp64"
       ],
@@ -1097,7 +1097,7 @@
      },
      "object_sha256": "95920e86bb40b73d95813c8a9f1a75b25b6dfc6d90583d71ddc9f4b1ce933d23",
      "optimization": "Os",
-     "relocations": "\n/media/trevormoc/4986929f-65e6-4021-94a2-943a5e427718/tmp/astra-28-algorithm-library/packet/operator-build-evidence/compiler-copies/rotl13-u64-rv64/rv-gcc-Os/kernel.o:     file format elf64-littleriscv\n\n",
+     "relocations": "\n${COMPILER_COPY_ROOT}/rotl13-u64-rv64/rv-gcc-Os/kernel.o:     file format elf64-littleriscv\n\n",
      "status": "equivalent",
      "verdict_command": "commands/0025.json",
      "verification": {
@@ -1195,12 +1195,12 @@
    "version": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0"
   },
   "rustc": {
-   "path": "/home/trevormoc/.rustup/toolchains/1.97.1-x86_64-unknown-linux-gnu/bin/rustc",
+   "path": "~/.rustup/toolchains/1.97.1-x86_64-unknown-linux-gnu/bin/rustc",
    "sha256": "d3a664c970a9fd8361b64194861bebc1ae37b9054e5ee3400dc1c9e691797eea",
    "version": "rustc 1.97.1 (8bab26f4f 2026-07-14)"
   },
   "rv-gcc": {
-   "path": "/home/trevormoc/.risc0/toolchains/v2024.1.5-cpp-x86_64-unknown-linux-gnu/riscv32im-linux-x86_64/bin/riscv32-unknown-elf-gcc",
+   "path": "~/.risc0/toolchains/v2024.1.5-cpp-x86_64-unknown-linux-gnu/riscv32im-linux-x86_64/bin/riscv32-unknown-elf-gcc",
    "sha256": "9d12f26cebfc7ecc6397f8321f6bf56e180a825fa68f1b0860f5eed7c0559712",
    "version": "riscv32-unknown-elf-gcc (gc891d8dc23e) 13.2.0"
   }
