@@ -1,6 +1,6 @@
 # Zeno Tic Tac Toe
 
-A tic-tac-toe player that provably cannot lose, compiled by ZenoFCIS into one straight-line WebAssembly function.
+A tic-tac-toe player compiled by ZenoFCIS into one straight-line WebAssembly function. Finite checks cover both machine sides and all reachable boards.
 
 ## The journey
 
@@ -25,10 +25,10 @@ draws what it returns.
   shared and unused tables dropped; 28,109 operations for this model. The same list is emitted as WebAssembly
   (453 KiB) and as x86-64 code for the profile-4 checker, and is evaluated on big integers for the checks.
 
-## The claim and its proof
+## Finite checks
 
 The player never loses, as X or as O, and every move it makes keeps the best result still available against perfect
-play. The game is finite, so the proof checks every case:
+play. The checks use the full reachable game domain below.
 
 | Check | Command | Result |
 |---|---|---|

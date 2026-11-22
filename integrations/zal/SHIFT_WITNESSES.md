@@ -6,9 +6,7 @@ The supported interfaces are the `run.py shift-check` and
 ## Default mode (behaviour change of the 2.8 line, 2026-11-17)
 
 `run.py shift-check CARD --budget-work B --out DIR` with no `--witness-mode` runs **repair mode with K = 4**
-(`shift_witness.DEFAULT_MODE`, `shift_witness.DEFAULT_REPAIR_WITNESSES`). The owner decided this on 2026-11-17,
-after the held-out live test H1e: "Repair mode shouldbe the default. It seems to work well." K = 4 is the K
-registered and measured in the live test H1d and in H1e. The same default applies to `--candidates` and to the
+(`shift_witness.DEFAULT_MODE`, `shift_witness.DEFAULT_REPAIR_WITNESSES`). The same default applies to `--candidates` and to the
 Python entry points `shift_check.check`, `check_path` and `candidates` (a mode or K that is not given is `None`,
 resolved in one place, `shift_witness.resolve`).
 
@@ -19,9 +17,7 @@ resolved in one place, `shift_witness.resolve`).
   semantics identity. Before 2.8 this was the default.
 - `first-k` and `first-k-last` still require `--witnesses`. `--witnesses` with `first`, `random` or `fibres` is
   still refused, and so is `--witness-seed` without `random`.
-- `first-k-last` stays opt-in. [Fibre mode](SHIFT_FIBRES.md) stays opt-in until it has a compactness measure or a
-  cap on what one refuted round can reveal: in H1e one refuted fibre-mode round on a rule card revealed the whole
-  hidden table (median 943 of 943 hidden rows).
+- `first-k-last` and [fibre mode](SHIFT_FIBRES.md) are opt-in. A fibre report can expose a whole witness table in one round.
 - `--replay` with no `--witness-mode` replays the policy recorded in the evidence card, so evidence recorded under
   the old default (no `witness_policy`, which means first) still replays. A given mode that differs from the
   recorded one is refused (`witness-mode mismatch`); a given seed or K must agree with the record.

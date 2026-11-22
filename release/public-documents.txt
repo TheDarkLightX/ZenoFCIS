@@ -530,3 +530,24 @@ examples/shell-factory/sqlite-host/README.md
 docs/EVALUATOR_IDENTITY_V2_28.md
 docs/zal/SHIFT_FAMILIES.md
 docs/zal/SHIFT_SEARCH.md
+
+# Reviewed 2.8 user references and examples.
+docs/INPUT_LIMITS.md
+docs/MACHINE_CODE_LIMITS.md
+docs/zal/CHOICE.md
+docs/zal/FINITE_SHIFTS.md
+docs/zal/MACHINE_LENSES.md
+docs/zal/NEGATIVE_MEMORY.md
+docs/zal/PARAMETER_TEMPLATES.md
+docs/zal/SHIFT_JOINT_SEARCH.md
+docs/zal/SHIFT_SYNTHESIS.md
+docs/zal/SIMULATION.md
+docs/zal/ladder/COLLECTIONS_DESIGN.md
+docs/zal/ladder/LIMITS.md
+examples/checked-abstractions/README.md
+examples/zeno-tic-tac-toe/README.md
+integrations/zal/SHIFT_FIBRES.md
+integrations/zal/SHIFT_REASONS.md
+integrations/zal/SHIFT_WITNESSES.md
+integrations/zal/examples/shifts/README.md
+integrations/zal/examples/shifts/signed-isqrt/README.md

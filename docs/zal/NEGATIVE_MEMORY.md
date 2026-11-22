@@ -76,7 +76,7 @@ only when its equivalence verdict and receipt replay both match. None of these
 statuses accepts a requirement or prunes a candidate.
 
 
-## Scoped replay and cross-session transport (lane A2)
+## Scoped replay and cross-session transport
 
 `terminal.py loop init --contract DIR --workspace W --import-negatives OLD_W`
 imports an ordinary, source-pinned earlier workspace. Retrieval itself prunes
@@ -102,7 +102,6 @@ reading reuse also requires the current scope and a fresh native verdict.
 Hard artifacts carry the eight shared skill fields and native provenance as
 pending outputs. Certified facts and KB candidates remain empty: the release
 certifier has no ZAL adapter, and serialization cannot grant pruning authority.
-This lane adds the ZAL exporter, not the out-of-scope native `kb certify` adapters.
 All transport artifacts require replay; tool-identity changes leave them pending.
 No soft or budget-stopped record is exported as a hard artifact. Source imports
 are one hop and checked against their original workspace and journal on reuse.

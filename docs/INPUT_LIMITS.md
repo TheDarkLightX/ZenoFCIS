@@ -2,7 +2,7 @@
 
 The starting source is `7bd341534d33b08acaa2dc72dd0f6642c5de9a8b`. This audit distinguishes a finite input tuple from a serialized value node, a continuation item, a table entry, a byte of file intake, and a selector sentinel. Equal numeric defaults do not make these the same resource. No proof precondition or serialized receipt/ABI layout is changed.
 
-The raw occurrence inventory in `packet/INPUT-LIMIT-OCCURRENCES.tsv` includes test values and arithmetic constants so an omitted match can be inspected. The tables below group repeated uses of the same bound. Existing default wrappers remain source compatible; the explicit APIs and flags select their own positive costs. Exhaustion remains refusal or inconclusive, never partial acceptance.
+The tables below group repeated uses of the same bound. Existing default wrappers remain source compatible. The explicit APIs and flags select their own positive costs. Exhausting an allowance yields a refusal or an inconclusive result.
 
 ## Operational costs
 
@@ -75,6 +75,6 @@ Other literal matches are canonical arithmetic coefficients, Unicode surrogate c
 
 ## Reproduction and evidence
 
-`tools/measure_input_limits.py --crate NAME --out NEW.json --logs NEW_DIRECTORY` runs the selected crate's narrow ignored scale tests at 2^16, 2^18 and 2^20. Run the driver through the owner's heavy lock, affinity, nice level and timeout. It invokes Cargo offline, sets the local target, caps each process's address space at exactly 8,000,000,000 bytes, records complete logs/RSS and hashes every modified Rust source. It refuses a source change during measurement. The generated examples and tests retain full enumeration and positive/refusal assertions; no benchmark result authorizes runtime publication.
+`tools/measure_input_limits.py --crate NAME --out NEW.json --logs NEW_DIRECTORY` runs the selected crate's narrow ignored scale tests at 2^16, 2^18 and 2^20. It invokes Cargo offline, sets the local target, caps each process's address space at exactly 8,000,000,000 bytes, records logs and peak RSS, and hashes every modified Rust source. It refuses a source change during measurement. The generated examples and tests retain full enumeration and positive and refusal assertions.
 
-Raw timing results and final validation commands are in `packet/` and `tmp/`. The build report gives the completed measurement range and any failure boundary. The figures should be read with their specific scopes above, rather than as a promise that every program on that many inputs will finish under the same resource allowance.
+The figures apply to the measured workloads listed above.

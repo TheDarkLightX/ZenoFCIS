@@ -98,8 +98,7 @@ The exact gate delivered for `nm.py add` is:
 
 Feed one object on stdin, require exit 0, and consume normalized stdout. An
 impossibility without `zal_record` is refused as
-`negative-memory-zal-record-required`. D1 leaves wiring into `nm.py` to the
-owner; that skill and archive are unchanged. Without `--negative-memory`, the
+`negative-memory-zal-record-required`. Without `--negative-memory`, the
 checker also checks raw hard records and returns finite-check receipts.
 
 Statuses are 0 for completed checking/NoHit/export, 1 **only** for a checked
@@ -108,16 +107,15 @@ malformed values and admission allowance exhaustion), and 3 for an unexpected
 exception. Streaming sessions exit 0 at clean EOF; each reply carries its
 outcome. External timeout/termination is not a refutation.
 
-Repository corpus commands (apply the brief's serial machine wrapper):
+Corpus commands for callers with retained input traces:
 
     python3 -B tools/measure_shift_reasons.py --out NEW --population selected --traces TRACES --baseline BASELINE --budget-work 10000000 --cards h9
     python3 -B tools/measure_shift_reasons.py --out NEW --population all --traces TRACES --budget-work 10000000 --cards h9 --stop-after-candidates 1
     python3 -B tools/measure_shift_reasons.py --resume NEW --population all --traces TRACES --budget-work 10000000 --cards h9
 
-TRACES is retained ME1 `logs/traces`; BASELINE is the original reason lane's
-`logs/corpus`. Selected means exactly its main-table ordinals after SHA-256
-verification against retained manifests. All is for the lead's later per-card
-population run (D2). Existing output paths are refused. Durable candidate rows
+`TRACES` supplies the input traces. `BASELINE` supplies the selected candidate
+ordinals, checked against the retained SHA-256 manifests. Existing output paths
+are refused. Durable candidate rows
 record store byte boundaries; explicit resume preserves completed rows and
 copies an uncommitted store suffix's checked prefix to another file. Source or
 population changes refuse resume. Exceptions retain command, cwd and traceback.

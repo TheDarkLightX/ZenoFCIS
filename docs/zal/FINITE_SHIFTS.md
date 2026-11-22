@@ -50,9 +50,8 @@ python3 -B integrations/zal/run.py shift-check integrations/zal/examples/shifts/
 python3 -B integrations/zal/run.py shift-check --candidates integrations/zal/examples/shifts/T4.json --budget-work 1000 --out /tmp/shift-T4
 ```
 
-Since 2.8 a command with no `--witness-mode` reports in repair mode with K = 4
-(the owner's decision of 2026-11-17; see
-[SHIFT_WITNESSES.md](../../integrations/zal/SHIFT_WITNESSES.md), "Default mode").
+Since 2.8 a command with no `--witness-mode` reports in repair mode with K = 4.
+See [the witness mode reference](../../integrations/zal/SHIFT_WITNESSES.md) for the default and other modes.
 Add `--witness-mode first` for the historical first-mode output with its
 diagnostic rows. The endpoint revisions below intentionally refresh
 source-bound identities. The admissible-domain revision intentionally changes model endpoint results.
@@ -284,8 +283,7 @@ be regenerated.
 
 The ladder repairs of [the ladder guide](ladder/README.md#controlled-english-repairs-28) change `ladder.py` and
 `ladder_en.json`, both in the interpreter closure (`workflow._disk_checker_identity`). Every identity that binds the
-interpreter moves; no shift decision changes. Measured in-process on 2026-11-18 at `7e16921e` and at this revision
-(this lane is a sibling of RW2 on `7e16921e`, so its identities are not RW2's):
+interpreter moves. Shift decisions remain the same. The table compares the ladder repair with `7e16921e` in-process on 2026-11-18.
 
 | Checker | Before (`7e16921e`) | After |
 |---|---|---|
@@ -299,7 +297,7 @@ interpreter moves; no shift decision changes. Measured in-process on 2026-11-18 
 so the identity strings are the only bytes that change. The 57 digests of `test-data/shift-cases-first-bytes.json`
 that contain the first identity were regenerated, header unchanged; `test_shift_search_round2.IdentityMappingTests`
 also projects the first identity (the same change RW2 made). Evidence recorded before this revision must be
-regenerated. Merging this lane with RW2 moves the identities again; both goldens are then regenerated once.
+regenerated. The following integration refreshes both goldens.
 
 ### Merge of RW2, the any construct and the ladder repairs (2.8)
 
