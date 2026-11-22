@@ -100,9 +100,11 @@ def main():
     # invocation-specific subtree for these mutation specimens.
     target_root = Path(os.environ.get('CARGO_TARGET_DIR', logs / 'target')).resolve()
     environment = dict(os.environ, CARGO_PROFILE_DEV_DEBUG='0', CARGO_PROFILE_TEST_DEBUG='0',
-        CARGO_INCREMENTAL='0', CARGO_BUILD_JOBS='2',
+        CARGO_INCREMENTAL='0',
         CARGO_TARGET_DIR=str(target_root / 'composed-domain-controls' / logs.name))
-    command = ['cargo', '+1.97.1', 'test', '-p', 'zeno-fcis-contract', '--locked', '--offline', '-j', '2', '--lib']
+    # Retain the existing two-job default while honoring an assigned build slot.
+    environment.setdefault('CARGO_BUILD_JOBS', '2')
+    command = ['cargo', '+1.97.1', 'test', '-p', 'zeno-fcis-contract', '--locked', '--offline', '--lib']
     results = []
 
     def run(label, args):
@@ -135,7 +137,7 @@ def main():
                     'test_exit': tested.returncode, 'killed': True}
                 if name == 'own_successor_only':
                     built_cli = run(name + '-cli-build', ['cargo', '+1.97.1', 'build', '-p',
-                        'zeno-fcis-cli', '--locked', '--offline', '-j', '2'])
+                        'zeno-fcis-cli', '--locked', '--offline'])
                     if built_cli.returncode != 0:
                         raise RuntimeError('mutated runtime CLI did not build')
                     target_dir = Path(environment.get('CARGO_TARGET_DIR', specimen / 'target'))
