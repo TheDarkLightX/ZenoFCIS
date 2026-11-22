@@ -1614,7 +1614,7 @@ mod slicing_tests {
                 set.on_transition(framer, &tuple, &Proposed { class, reason, post }).0
             };
             let sliced = GapSlices::build(
-                &slicing::Run::new(true), &loaded, descriptor.laws, &ids, &space,
+                &slicing::Run::new(true), &loaded, descriptor, &ids, &space,
                 &decisions, check,
             ).unwrap_or_else(|reason| panic!("{reason}"));
             let mut reused = 0;
