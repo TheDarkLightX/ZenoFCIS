@@ -3639,7 +3639,7 @@ pub mod v1;
 /// `k + 1`'s. `zeno-fcis generate contract` replayed every one before writing
 /// this list, and a program-successor store upgrade binds the ones it spans.
 pub const ADOPTION_RECEIPTS: &[&str] =
-    &["efe3b09de76444290f8ff0ecae64624cbd2631554986e3147498ce7e85c6e719"];
+    &["fe3debc98fb3672d479eda3671fa94d4aa3b305f5842982d6b541491f061dab8"];
 /// Every contract version's checked catalog, oldest first and this one last,
 /// and `ADOPTION_RECEIPTS`, for a store upgrade or a lineage open. Each
 /// binding checks that version's complete retained schema and policy bytes.
