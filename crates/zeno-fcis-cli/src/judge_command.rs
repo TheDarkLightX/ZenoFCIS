@@ -152,11 +152,11 @@ pub(super) enum Command {
         /// Exit 0 means checked on the finite domain, 1 refuted, 2 undefined or vacuous.
         #[arg(long)]
         transition: bool,
+        #[command(flatten)]
+        common: Common,
         /// Evaluate every original law frame.
         #[arg(long)]
         no_slicing: bool,
-        #[command(flatten)]
-        common: Common,
     },
     /// Replay scalar decision examples under `# scenario NAME` headers, or collection-scenarios/1 JSON with concrete keys and expected map entries. Map scenarios start at empty genesis and receive no view-mutant score. Exit 1 for a mismatch, 65 for malformed input. Advisory.
     Scenario {
