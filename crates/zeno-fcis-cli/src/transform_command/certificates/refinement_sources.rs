@@ -214,7 +214,7 @@ pub(super) const HARNESS_INCLUDE_SOURCES: &[(&str, &str)] = &[
     ),
     (
         "crates/zeno-fcis-synthesis/src/finite/execution_v2/authority/evaluator.rs",
-        "5503b8cbee449da878c57b651ff2003be639e7bc803e6115ac9a85b2fb2f02ec",
+        "fd8075e5cac032cea7142b2376ff09aa900e02cd5088d79efb47866557d0f5d2",
     ),
     (
         "crates/zeno-fcis-synthesis/src/finite/execution_v2/authority/family_spec.rs",

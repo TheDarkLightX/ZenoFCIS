@@ -23,7 +23,7 @@
         "participates": "true",
         "path": "keydir",
         "policy_sha256": "6bcc51fb4d5a65b84504b16b56b72a1e8448b6475d9196419a23fbec799163f9",
-        "program_sha256": "05580f83e400d1eab99a869de2342880310621992dc1ddb248dcb17225316b4b",
+        "program_sha256": "2def43a74afb2f344ae88434af00085a1033cdd435694d72ac533fa8eec9c1ae",
         "project_sha256": "75d82315960c6986f060921194c9335b594a7a214ac570b230b441e111ee07cf"
       },
       {
@@ -46,7 +46,7 @@
         "participates": "true",
         "path": "mailbox-keyed",
         "policy_sha256": "645d334d9e358bcb37da876fea6ab52f670f39b48b89b7844b5768093c875aad",
-        "program_sha256": "a19cb0be3c5762c4aae12de85432f8f575b5cb014a8b49091eb15d1809125cca",
+        "program_sha256": "8b5a9f2428c4df2fee6c74971a3dfd7130b3f2b755653b75bc86d1fb74049d42",
         "project_sha256": "fbb8b8cf178d0bab7a9d6170a31fc93d4449c2dae60d03cfa449566f08099355"
       }
     ],
