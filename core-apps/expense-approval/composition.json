@@ -11,7 +11,7 @@
     {
       "family": "consumable-budget",
       "instance": "components/budget/core-instance.json",
-      "instance_sha256": "fff6cfc601bf529d2b7cf44e09e11487da502f603d6e211ba207f01400580ee8",
+      "instance_sha256": "1c108f00e3ba3f9d3a64b7aa203a6bd1d74efac3ee6b666558c72587102adb01",
       "local_evidence": "Identified; actual component/app replay required",
       "name": "budget",
       "owns_fields": [
@@ -36,7 +36,7 @@
     {
       "family": "approval-queue",
       "instance": "components/queue/core-instance.json",
-      "instance_sha256": "dc95ce7a39a1d6889d2196bf0a76cf00a4f5f92ab1015599232f448ca13be46c",
+      "instance_sha256": "67953321078b2898c32517671bb2f107b383e5beba152a81fe72ad831f584012",
       "local_evidence": "Identified; actual component/app replay required",
       "name": "queue",
       "owns_fields": [
@@ -68,7 +68,7 @@
     {
       "family": "idempotency-slot",
       "instance": "components/memo/core-instance.json",
-      "instance_sha256": "ea0a2ae53673df71094aa95b32067fe195cb4243abf94460cde3b543f1f33ae7",
+      "instance_sha256": "1da51ec930a0827d7a58b03feb47ad5a486cc77cd49b03272d8286f2fc439b56",
       "local_evidence": "Identified; actual component/app replay required",
       "name": "memo",
       "owns_fields": [],

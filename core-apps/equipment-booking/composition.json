@@ -11,7 +11,7 @@
     {
       "family": "reservation-pool",
       "instance": "components/pool/core-instance.json",
-      "instance_sha256": "527258d26b14a3b959292da00a5b7c1fb2dd9b6713999e8ef0392eb22c2d7435",
+      "instance_sha256": "904af1adcb1dcf58ecda6c643439546f9d40c892a75bf0565f5df78c922f73ff",
       "local_evidence": "Identified; actual component/app replay required",
       "name": "pool",
       "owns_fields": [
@@ -40,7 +40,7 @@
     {
       "family": "versioned-register",
       "instance": "components/register/core-instance.json",
-      "instance_sha256": "e321dd06c34645151dd7e8916e7c2f1027a97da9e9814a4e75b731f5eb04ccd0",
+      "instance_sha256": "0119f3cf2fbb3ab6c374fd3b9d5a2b500f7a88a24f3b29dadb56d0d8184ef53d",
       "local_evidence": "Identified; actual component/app replay required",
       "name": "register",
       "owns_fields": [
@@ -68,7 +68,7 @@
     {
       "family": "logical-deadline",
       "instance": "components/deadline/core-instance.json",
-      "instance_sha256": "c01f112c44da5a862a5d06cc4a6a2d31d3b69c3498fb0e344210d597a3815377",
+      "instance_sha256": "d1b40edfd688560122757206738022ebc9ed8d51187b725d53faf4569b24ed13",
       "local_evidence": "Identified; actual component/app replay required",
       "name": "deadline",
       "owns_fields": [
@@ -95,7 +95,7 @@
     {
       "family": "bounded-counter",
       "instance": "components/counter/core-instance.json",
-      "instance_sha256": "7f448d3f91047d917c53629efc9c8d46962b8f2ac86ccba57b0335df27314721",
+      "instance_sha256": "aab01b875f2a94f88af36d3ae99a382b2d736748531cf703801105b5afb03136",
       "local_evidence": "Identified; actual component/app replay required",
       "name": "counter",
       "owns_fields": [],

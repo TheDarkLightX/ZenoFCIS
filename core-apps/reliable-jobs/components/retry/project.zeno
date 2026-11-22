@@ -35,5 +35,5 @@ law 541 acceptance_eligibility on accept = (((true) && !(context.102.130 == 0)) 
 law 542 no_committed_failure on failure = false;
 // Core seed retry-budget/1; parameters {"C": 3}.
 // Instance source-set SHA256 2177a9bca22d53a84b17f40e57a12f615cc03dddae6ec3815a7c06d4422c1184.
-// Family proof reference: Identified finite certificate in bound source tree core-components/proofs/retry-budget.json SHA256 359e4f1d2a57dddde0c7688d4d8431e9f23782819aea131909e103af6fb32096; replay required; no KernelChecked claim.
+// Family proof reference: Identified finite certificate in bound source tree core-components/proofs/retry-budget.json SHA256 9a24c450e46d047ad2ce858a9d3d82db3dcb1497876e230bf4746c0228b5ecde; replay required; no KernelChecked claim.
 // Qualification procedure: tools/check_core_components.py in the source tree.
