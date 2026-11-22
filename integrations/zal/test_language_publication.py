@@ -499,8 +499,9 @@ class Decisions(unittest.TestCase):
             (
                 "adt behavior behavior2 constructs diagnostics effects factory finite_evidence "
                 "finite_program finite_resources param_templates problem_card resource_policy shift_cases "
-                "shift_check shift_family shift_family_card shift_fibres shift_joint shift_reason_spec "
-                "shift_reasons shift_repair shift_search shift_witness symmetry2 table_export typed2 workflow "
+                "shift_check shift_family shift_family_card shift_fibres shift_joint shift_literal "
+                "shift_reason_spec shift_reasons shift_repair shift_request_syntax shift_search shift_verdict "
+                "shift_witness symmetry2 table_export typed2 workflow "
                 "zal_notation"
             ).split()
         ) | {
