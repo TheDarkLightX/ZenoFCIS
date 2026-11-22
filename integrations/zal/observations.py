@@ -12,7 +12,8 @@ import observation_game
 import relational_observation
 import json_numbers
 from finite_resources import LEGACY, ResourcePolicy, parser_policy
-from resource_policy import READ_ALLOWANCE_MAX, read_bounded
+from arena_spec import read_bounded
+from resource_policy import READ_ALLOWANCE_MAX
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]

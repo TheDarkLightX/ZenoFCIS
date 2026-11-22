@@ -74,7 +74,25 @@ class Certificate(unittest.TestCase):
             tree=ast.parse(Path(__file__).with_name(name).read_text())
             imports={node.names[0].name.split('.')[0] if isinstance(node,ast.Import) else node.module.split('.')[0]
                      for node in ast.walk(tree) if isinstance(node,(ast.Import,ast.ImportFrom))}
-            self.assertLessEqual(imports,{'hashlib','itertools','json','pathlib','resource','subprocess','time','game_spec','arena_spec','dataclasses'})
+            allowed = {'hashlib','itertools','json','pathlib','resource','subprocess','time','game_spec','arena_spec','dataclasses'}
+            if name in ('arena_check.py', 'arena_spec.py'):
+                allowed.add('resource_policy')
+            if name == 'arena_spec.py':
+                allowed.add('io')
+            self.assertLessEqual(imports, allowed)
+
+    def test_resource_policy_imports_only_reviewed_standard_library_modules(self):
+        import ast
+        from pathlib import Path
+        tree = ast.parse(Path(__file__).with_name('resource_policy.py').read_text())
+        imports = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imports.update(alias.name for alias in node.names)
+            elif isinstance(node, ast.ImportFrom):
+                self.assertEqual(node.level, 0, 'resource policy imports must be absolute')
+                imports.add(node.module)
+        self.assertLessEqual(imports, {'dataclasses', 'math', 'sys'})
 
     def test_standalone_checker_does_not_require_optional_helpers(self):
         import os

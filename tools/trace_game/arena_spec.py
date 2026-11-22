@@ -1,8 +1,9 @@
 """Immutable explicit finite arenas; input preparation has no runtime authority."""
 from dataclasses import dataclass
+import io
 from game_spec import need
 from resource_policy import (LEGACY, ResourcePolicy, LEGACY_ARENA_LABEL_CHARS,
-                             LEGACY_ARENA_BYTES, PARITY_PRIORITY_MAX, READ_ALLOWANCE_MAX, read_bounded)
+                             LEGACY_ARENA_BYTES, PARITY_PRIORITY_MAX, READ_ALLOWANCE_MAX)
 
 
 @dataclass(frozen=True)
@@ -75,6 +76,26 @@ def parse(value, *, policy=None, budget=None):
     if budget is not None: budget.charge(0)
     return Arena(tuple(owners), tuple(observations), tuple(edges), tuple(value['roots']), kind,
                  tuple(marks), value['observation'] == 'partial', value['schema'])
+
+
+def read_bounded(stream, maximum, message):
+    """Count actual bytes, stopping at allowance + 1, with a standard IO buffer.
+
+    The fixed buffer is an IO batching choice, never an input-size ceiling.
+    Neither the buffer allocation nor readinto's request grows with the allowance.
+    """
+    buffer = bytearray(io.DEFAULT_BUFFER_SIZE)
+    view = memoryview(buffer)
+    raw = bytearray()
+    total = 0
+    while True:
+        count = stream.readinto(view[:min(len(buffer), maximum + 1 - total)])
+        if not count:
+            return bytes(raw)
+        total += count
+        if total > maximum:
+            raise ValueError(message)
+        raw.extend(view[:count])
 
 
 def load(path, *, max_bytes=None, policy=None):

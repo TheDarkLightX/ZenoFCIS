@@ -215,7 +215,7 @@ def reader_cases(out):
             return super().readinto(buffer)
     for maximum in (4096, 1 << 40, sys.maxsize - 1):
         def bounded_requests(maximum=maximum):
-            from resource_policy import read_bounded
+            from arena_spec import read_bounded
             return read_bounded(ObservedIO(b'x' * 20000), maximum, 'over') == b'x' * 20000 if maximum > 20000 else refused(
                 lambda: read_bounded(ObservedIO(b'x' * 20000), maximum, 'over'), 'over')
         rows.append(row('B812-buffer-' + str(maximum), True, bounded_requests))
