@@ -1497,6 +1497,59 @@ fn check_proposals(
 mod slicing_tests {
     use super::*;
 
+    fn core_contracts(
+        dir: &std::path::Path,
+        all: &mut Vec<std::path::PathBuf>,
+    ) -> std::io::Result<()> {
+        if dir.join("project.zeno").is_file() && dir.join("v2/policy.json").is_file() {
+            all.push(dir.to_owned());
+        }
+        for entry in std::fs::read_dir(dir)? {
+            let entry = entry?;
+            if entry.file_type()?.is_dir() && entry.file_name() != "target" {
+                core_contracts(&entry.path(), all)?;
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn every_core_app_gap_verdict_and_witness_is_identical()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../core-apps");
+        let mut contracts = Vec::new();
+        core_contracts(&root, &mut contracts)?;
+        contracts.sort();
+        assert!(!contracts.is_empty());
+        let mut reduced = false;
+        for contract in contracts {
+            let project = std::fs::read_to_string(contract.join("project.zeno"))?;
+            let rules = std::fs::read_to_string(contract.join("v2/policy.json"))?;
+            let options = Options {
+                max_tuples: super::super::DEFAULT_MAX_TUPLES,
+                max_work: DEFAULT_MAX_WORK,
+                proposals: None,
+                // Candidate checking is the same. Avoid repeating the separate
+                // catalog sweep in this comparison of the law judge.
+                mutants: false,
+            };
+            let check = |enabled| {
+                let mut run = slicing::Run::new(enabled);
+                let verdict = judge_with_current(&project, &rules, options, None, &mut run)?;
+                Ok::<_, ContractError>((
+                    crate::transform::canonical_json(&verdict.json()),
+                    run.receipt("judge"),
+                ))
+            };
+            let (optimized, receipt) = check(true)?;
+            let (original, _) = check(false)?;
+            assert_eq!(optimized, original, "{}", contract.display());
+            reduced |= receipt["mode"] == "sliced";
+        }
+        assert!(reduced, "at least one shipped contract must use a slice");
+        Ok(())
+    }
+
     #[test]
     fn lifted_hypothetical_frames_match_native_admission() -> Result<(), ContractError> {
         let loaded = Loaded::read(
@@ -1526,16 +1579,22 @@ mod slicing_tests {
                 (&states, &decisions), check,
             ).unwrap_or_else(|reason| panic!("{reason}"));
             let mut reused = 0;
+            let mut early_accept_refusals = 0;
             for ordinal in 0..space.tuples() {
                 for candidate @ (class, reason, successor) in decisions.candidates(space.states) {
                     if let Some(verdict) = sliced.admitted(ordinal, candidate) {
                         assert_eq!(verdict, check(ordinal, class, reason, successor),
                             "lifted_hypothetical_frames_match_native_admission on {ordinal}/{candidate:?}");
                         reused += 1;
+                        early_accept_refusals += usize::from(class == Class::Accept && !verdict);
                     }
                 }
             }
             assert!(reused > 0);
+            assert!(
+                early_accept_refusals > 0,
+                "the leading laws must exclude some accept candidates even though the complete criterion reads every field"
+            );
             Ok(())
         })
     }

@@ -729,32 +729,6 @@ fn compare_slicing(args: &[&str]) -> (Value, Value) {
 }
 
 #[test]
-fn slicing_preserves_every_core_app_gap_verdict() {
-    fn visit(dir: &Path, contracts: &mut Vec<PathBuf>) {
-        if dir.join("project.zeno").is_file() && dir.join("v2/policy.json").is_file() {
-            contracts.push(dir.to_path_buf());
-        }
-        for entry in fs::read_dir(dir).unwrap_or_else(|error| panic!("{dir:?}: {error}")) {
-            let entry = entry.unwrap_or_else(|error| panic!("{error}"));
-            if entry.file_type().is_ok_and(|kind| kind.is_dir()) && entry.file_name() != "target" {
-                visit(&entry.path(), contracts);
-            }
-        }
-    }
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../core-apps");
-    let mut contracts = Vec::new();
-    visit(&root, &mut contracts);
-    contracts.sort();
-    assert!(!contracts.is_empty());
-    let mut reduced = false;
-    for contract in contracts {
-        let (_, receipt) = compare_slicing(&["contract", "review", text(&contract), "--gaps"]);
-        reduced |= receipt["mode"] == "sliced";
-    }
-    assert!(reduced, "at least one shipped contract must use a slice");
-}
-
-#[test]
 fn slicing_preserves_native_lemma_and_probe_witnesses() {
     let root = TempRoot::new("slicing");
     let app = counter(&root);
@@ -792,4 +766,20 @@ fn slicing_preserves_native_lemma_and_probe_witnesses() {
     ]);
     assert_eq!(packet["result"]["answer"], "no");
     assert_eq!(receipt["mode"], "sliced");
+    for (question, args) in [
+        ("count", vec!["--where", "true"]),
+        ("decisions", vec!["--where", "true"]),
+        ("reachable", vec!["--state", "true"]),
+        (
+            "depends",
+            vec!["--position", "command.101.120", "--where", "true"],
+        ),
+    ] {
+        let command = [&["contract", "probe", question, app][..], args.as_slice()].concat();
+        let (_, receipt) = compare_slicing(&command);
+        assert_eq!(receipt["mode"], "sliced", "{question}");
+    }
+    let (_, receipt) =
+        compare_slicing(&["contract", "probe", "explain", app, "--input", "0 150 1"]);
+    assert_eq!(receipt["checks"][0]["reason"], "single-input");
 }
