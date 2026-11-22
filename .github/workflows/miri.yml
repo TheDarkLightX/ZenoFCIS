@@ -85,6 +85,7 @@ jobs:
           {"group": "synthesis-library-law-count", "packages": "-p zeno-fcis-synthesis", "target": "--lib", "test": "finite::execution_v2::laws::tests::no_law_count_cap_and_structural_frame_refusals"},
           {"group": "synthesis-documentation", "packages": "-p zeno-fcis-synthesis", "target": "--doc"},
           {"group": "synthesis-example-checked-continuation", "packages": "-p zeno-fcis-synthesis", "target": "--example checked_continuation", "command": "run"},
+          {"group": "synthesis-example-system-input-cost", "packages": "-p zeno-fcis-synthesis", "target": "--example system_input_cost", "command": "run", "example_args": "-- 2"},
           {"group": "generated-code-tests-example-withdrawal-queue-decisions", "packages": "-p zeno-fcis-generated-code-tests", "target": "--example withdrawal_queue_decisions", "command": "run"},
           {"group": "synthesis-finite", "packages": "-p zeno-fcis-synthesis", "target": "--test finite", "miri_skip": ["a_trapped_candidate_does_not_disturb_the_next_candidate", "distinguishes_unrealizable_contract_from_insufficient_grammar", "synthesizes_a_generic_relation_and_refutes_identity"], "part": 1, "parts": 2},
           {"group": "synthesis-finite", "packages": "-p zeno-fcis-synthesis", "target": "--test finite", "miri_skip": ["a_trapped_candidate_does_not_disturb_the_next_candidate", "distinguishes_unrealizable_contract_from_insufficient_grammar", "synthesizes_a_generic_relation_and_refutes_identity"], "part": 2, "parts": 2},
@@ -92,6 +93,7 @@ jobs:
           {"group": "synthesis-oracle-arithmetic", "packages": "-p zeno-fcis-synthesis", "target": "--test oracle_arithmetic"},
           {"group": "synthesis-oracle-prices", "packages": "-p zeno-fcis-synthesis", "target": "--test oracle_prices"},
           {"group": "synthesis-historical-copy", "packages": "-p zeno-fcis-synthesis", "target": "--test historical_copy"},
+          {"group": "synthesis-checked-macros", "packages": "-p zeno-fcis-synthesis", "target": "--test checked_macros"},
           {"group": "synthesis-historical-i64", "packages": "-p zeno-fcis-synthesis", "target": "--test historical_i64"},
           {"group": "synthesis-historical-context", "packages": "-p zeno-fcis-synthesis", "target": "--test historical_context", "miri_skip": ["every_retained_publication_field_is_bound"]},
           {"group": "synthesis-scalar-arithmetic", "packages": "-p zeno-fcis-synthesis", "target": "--test scalar_arithmetic"},
@@ -160,7 +162,8 @@ jobs:
         -Zmiri-strict-provenance
         ${{ (contains(fromJSON('["publication","values","values-docs","specification","specification-docs","synthesis-library","synthesis-finite","synthesis-v2-template-contracts","synthesis-v2-template-focused-treasury-replay","synthesis-historical-context","synthesis-historical-runtime-separation","synthesis-historical-publication-replay","synthesis-v2-template-retained-inventory-reservation","synthesis-v2-template-retained-examples-and-replay-withdrawal-queue-25-25","synthesis-library-long-publication-time","synthesis-library-long-missed-opening","synthesis-library-long-held-claim","synthesis-library-long-legacy-genesis","synthesis-library-long-legacy-replay"]'), matrix.group) || startsWith(matrix.group, 'synthesis-library-long-') || startsWith(matrix.group, 'synthesis-v2-template-retained-examples-and-replay-order-fulfillment-')) && '-Zmiri-tree-borrows' || '' }}
         ${{ (matrix.group == 'specification' || matrix.group == 'specification-docs' || matrix.group == 'publication') && '-Zmiri-disable-isolation' || '' }}
-      MIRI_TEST_ARGS: ""
+      # Two inputs are the smallest interval with distinct first and last tuples.
+      MIRI_TEST_ARGS: ${{ matrix.example_args || '' }}
     steps:
       - name: Checkout exact source
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
