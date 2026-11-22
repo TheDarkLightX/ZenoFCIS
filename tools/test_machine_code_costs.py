@@ -13,7 +13,8 @@ from unittest import mock
 from machine_code import bench, costs, rewrites, session, tables
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("hardcoded_limits", ROOT / "tools/check_hardcoded_limits.py")
+TOOLS = ROOT / "tools"
+spec = importlib.util.spec_from_file_location("hardcoded_limits", TOOLS / "check_hardcoded_limits.py")
 ratchet = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ratchet)
 
@@ -33,10 +34,12 @@ class Costs(unittest.TestCase):
     def test_new_process_uses_the_callers_costs_and_refuses_unknown_profile_knobs(self):
         env = dict(os.environ, ZENO_FCIS_MACHINE_SESSION_EVENTS="300", ZENO_FCIS_MACHINE_NATIVE_RANDOM_STATES="7")
         source = "from machine_code import session,native; print(session.MAX_EVENTS,native.RANDOM_VECTORS)"
-        result = subprocess.run([sys.executable, "-B", "-c", source], env=env, capture_output=True, text=True)
+        result = subprocess.run([sys.executable, "-B", "-c", source], cwd=TOOLS, env=env,
+                                capture_output=True, text=True)
         self.assertEqual((result.returncode, result.stdout.strip()), (0, "300 7"), result.stderr)
         env["ZENO_FCIS_MACHINE_MAX_BODY_INSTRUCTIONS"] = "17"
-        result = subprocess.run([sys.executable, "-B", "-c", source], env=env, capture_output=True, text=True)
+        result = subprocess.run([sys.executable, "-B", "-c", source], cwd=TOOLS, env=env,
+                                capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("unknown machine-code cost setting", result.stderr)
 
@@ -67,7 +70,8 @@ class Costs(unittest.TestCase):
         selected = [costs.DEFAULTS[name][0] + 1 for name in names]
         env = dict(os.environ, **{"ZENO_FCIS_MACHINE_" + n: str(v) for n, v in zip(names, selected)})
         source = "from machine_code import rewrites as r; print(r.LIMIT, r.WINDOW, r.SOURCE_LIMIT, r.STORE_BYTES)"
-        result = subprocess.run([sys.executable, "-B", "-c", source], env=env, capture_output=True, text=True)
+        result = subprocess.run([sys.executable, "-B", "-c", source], cwd=TOOLS, env=env,
+                                capture_output=True, text=True)
         self.assertEqual((result.returncode, result.stdout.strip()), (0, " ".join(map(str, selected))), result.stderr)
 
     def test_rewrite_query_cost_refuses_before_problem_or_donor_intake(self):
