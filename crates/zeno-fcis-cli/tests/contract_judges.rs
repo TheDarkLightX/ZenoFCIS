@@ -659,3 +659,96 @@ fn describe_exit_inventory_includes_the_actual_invalid_judge_input_exit() {
         "{description}"
     );
 }
+
+/// The receipt describes execution. The remaining packet, including digests,
+/// concrete counters and witnesses, is the canonical verdict.
+fn compare_slicing(args: &[&str]) -> (Value, Value) {
+    let call = |disabled| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_zeno-fcis"));
+        command
+            .args(args)
+            .env_remove("ZENO_FCIS_NO_SLICING")
+            .env_remove("ZENO_FCIS_Z3")
+            .env_remove("ZENO_FCIS_CVC5")
+            .env_remove("ZENO_FCIS_SYMBOLIC_QUERIES");
+        if disabled {
+            command.arg("--no-slicing");
+        }
+        command.output().unwrap_or_else(|error| panic!("{args:?}: {error}"))
+    };
+    let sliced = call(false);
+    let full = call(true);
+    let mut sliced_packet: Value = serde_json::from_slice(&sliced.stdout)
+        .unwrap_or_else(|error| panic!("{args:?}: {error}: {:?}", sliced.stderr));
+    let mut full_packet: Value = serde_json::from_slice(&full.stdout)
+        .unwrap_or_else(|error| panic!("{args:?}: {error}: {}", String::from_utf8_lossy(&full.stderr)));
+    assert_eq!(sliced.status.code(), full.status.code(), "{args:?}");
+    assert!(matches!(sliced.status.code(), Some(0..=2)), "{args:?}");
+    let sliced_receipt = sliced_packet
+        .as_object_mut()
+        .and_then(|packet| packet.remove("slicing"))
+        .unwrap_or_else(|| panic!("{args:?}: default route must issue a slicing receipt"));
+    let full_receipt = full_packet
+        .as_object_mut()
+        .and_then(|packet| packet.remove("slicing"))
+        .unwrap_or_else(|| panic!("{args:?}: full route must issue a slicing receipt"));
+    assert_eq!(full_receipt["mode"], "full", "{args:?}");
+    assert_eq!(
+        serde_json::to_vec(&sliced_packet).ok(),
+        serde_json::to_vec(&full_packet).ok(),
+        "{args:?}: full verdict bytes and witness replay differ"
+    );
+    (sliced_packet, sliced_receipt)
+}
+
+#[test]
+fn slicing_preserves_every_core_app_gap_verdict() {
+    fn visit(dir: &Path, contracts: &mut Vec<PathBuf>) {
+        if dir.join("project.zeno").is_file() && dir.join("v2/policy.json").is_file() {
+            contracts.push(dir.to_path_buf());
+        }
+        for entry in fs::read_dir(dir).unwrap_or_else(|error| panic!("{dir:?}: {error}")) {
+            let entry = entry.unwrap_or_else(|error| panic!("{error}"));
+            if entry.file_type().is_ok_and(|kind| kind.is_dir())
+                && entry.file_name() != "target"
+            {
+                visit(&entry.path(), contracts);
+            }
+        }
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../core-apps");
+    let mut contracts = Vec::new();
+    visit(&root, &mut contracts);
+    contracts.sort();
+    assert!(!contracts.is_empty());
+    let mut reduced = false;
+    for contract in contracts {
+        let (_, receipt) = compare_slicing(&["contract", "review", text(&contract), "--gaps"]);
+        reduced |= receipt["mode"] == "sliced";
+    }
+    assert!(reduced, "at least one shipped contract must use a slice");
+}
+
+#[test]
+fn slicing_preserves_native_lemma_and_probe_witnesses() {
+    let root = TempRoot::new("slicing");
+    let app = counter(&root);
+    let app = text(&app);
+    let (packet, receipt) = compare_slicing(&[
+        "contract", "lemma", app, "--lemma", "post.100.110 <= 1",
+        "--lemma", "true",
+    ]);
+    assert_eq!(packet["lemmas"][0]["verdict"], "false");
+    assert_eq!(receipt["mode"], "sliced");
+    let (packet, receipt) = compare_slicing(&[
+        "contract", "lemma", app, "--transition", "--lemma", "post.100.110 == 0",
+    ]);
+    assert_eq!(packet["lemmas"][0]["verdict"], "false");
+    assert_eq!(receipt["mode"], "sliced");
+    let (packet, receipt) = compare_slicing(&[
+        "contract", "probe", "implies", app, "--if", "true", "--then",
+        "context.102.130 == 1 -> post.100.110 == 0",
+    ]);
+    assert_eq!(packet["result"]["answer"], "no");
+    assert_eq!(receipt["mode"], "sliced");
+}
