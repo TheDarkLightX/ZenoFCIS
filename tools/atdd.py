@@ -260,7 +260,7 @@ SCENARIOS: dict[str, AcceptanceScenario] = {
          ("python3", "-B", "tools/test_machine_code_profile4_rv64.py"),
          ("python3", "-B", "tools/test_machine_code_profile4_loop.py"),
          ("python3", "-O", "-B", "tools/test_machine_code_profile4_loop.py"),
-         ("python3", "-B", "tools/test_machine_bench_rust.py"),
+         ("python3", "-B", "-m", "unittest", "discover", "-s", "tools", "-p", "test_machine_bench_rust.py"),
          ("python3", "-B", "tools/test_machine_code_costs.py"),
          ("python3", "-B", "tools/test_machine_code_explicit_profiles.py"),
          ("python3", "-B", "tools/test_machine_code_index.py"),
