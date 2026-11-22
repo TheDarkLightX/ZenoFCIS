@@ -53,13 +53,19 @@ fn hash(bytes: &[u8]) -> String {
         .collect()
 }
 
-fn cli(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_zeno-fcis"))
+fn command() -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_zeno-fcis"));
+    command
         .arg("--no-kb")
-        .args(args)
         .env_remove("ZENO_FCIS_Z3")
         .env_remove("ZENO_FCIS_CVC5")
-        .env_remove("ZENO_FCIS_SYMBOLIC_QUERIES")
+        .env_remove("ZENO_FCIS_SYMBOLIC_QUERIES");
+    command
+}
+
+fn cli(args: &[&str]) -> Output {
+    command()
+        .args(args)
         .output()
         .unwrap_or_else(|e| panic!("run CLI: {e}"))
 }
@@ -249,6 +255,27 @@ fn owner_judges_bind_replayed_current_authority_and_refuse_stale_lineage() {
     assert_eq!(before["inputs"]["count"], 128);
     let before_identity = before["tool"]["library_identity_sha256"].clone();
     assert!(before["sources"].get("current_authority").is_none());
+    let count = || {
+        let output = command()
+            .args([
+                "contract",
+                "probe",
+                "count",
+                text(&app),
+                "--where",
+                "context.102.130 == 1",
+            ])
+            .env_remove("ZENO_FCIS_NO_SLICING")
+            .output()
+            .unwrap_or_else(|error| panic!("run count: {error}"));
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        packet(&output)
+    };
+    let before_count = count();
     let before_profile = succeeds(&["contract", "profile", text(&app)]);
     let before_lemma = succeeds(&[
         "contract",
@@ -272,6 +299,7 @@ fn owner_judges_bind_replayed_current_authority_and_refuse_stale_lineage() {
     assert_eq!(before_false["status"], "refuted");
 
     let (original_sha, candidate_sha) = optimize_and_adopt(&root.0, &app);
+    let after_count = count();
     assert_ne!(original_sha, candidate_sha);
     let after = succeeds(&["contract", "review", text(&app)]);
     let subject = &after["sources"]["current_authority"];
@@ -297,6 +325,32 @@ fn owner_judges_bind_replayed_current_authority_and_refuse_stale_lineage() {
         after["tool"]["library_identity_sha256"]
     );
     assert_ne!(after["tool"]["library_identity_sha256"], before_identity);
+    let before_slice = &before_count["slicing"]["checks"][0];
+    let after_slice = &after_count["slicing"]["checks"][0];
+    assert_eq!(before_slice["mode"], "sliced");
+    assert_eq!(after_slice["mode"], "sliced");
+    assert_eq!(before_count["result"], after_count["result"]);
+    assert_ne!(before_slice["slice_sha256"], after_slice["slice_sha256"]);
+    assert_eq!(before_slice["observed_authority_sha256"], before_identity);
+    assert_eq!(
+        after_slice["observed_authority_sha256"],
+        after["tool"]["library_identity_sha256"]
+    );
+    assert!(before_slice["predicate_authority_sha256"].is_string());
+    assert_eq!(
+        before_slice["predicate_authority_sha256"],
+        after_slice["predicate_authority_sha256"]
+    );
+    assert_ne!(
+        after_slice["predicate_authority_sha256"],
+        after_slice["observed_authority_sha256"]
+    );
+    assert!(before_slice["slice_build_sha256"].is_string());
+    assert_eq!(
+        before_slice["slice_build_sha256"],
+        after_slice["slice_build_sha256"]
+    );
+
     assert_eq!(
         before["decision_table"]["rows_digest"],
         after["decision_table"]["rows_digest"]

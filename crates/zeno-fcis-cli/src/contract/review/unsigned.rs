@@ -379,6 +379,7 @@ pub(super) fn review(
     sources: ReviewSources<'_>,
     max: u64,
     options: Option<gaps::Options<'_>>,
+    slicing: &mut super::slicing::Run,
 ) -> Result<Review, ContractError> {
     let rules = Rules::read_for_project(sources.project, sources.rules)?;
     let declarations = Declarations::read(sources.project, &rules.leaf_bindings)?;
@@ -465,13 +466,13 @@ pub(super) fn review(
         let gaps = options
             .map(|o| {
                 gap_measure(
-                    (sources.project, &schema),
+                    (sources.project, &schema, &rules),
                     &contract,
                     authority,
                     &space,
-                    &rules,
                     &observed,
                     o,
+                    slicing,
                 )
             })
             .transpose()?;
@@ -639,13 +640,13 @@ impl GapCounts {
     }
 }
 fn gap_measure(
-    (project, schema): (&str, &[u8]),
+    (project, schema, rules): (&str, &[u8], &Rules),
     c: &Contract<'_>,
     a: &NumericAuthority<'_>,
     space: &Space,
-    rules: &Rules,
     observed: &[Outcome],
     options: gaps::Options<'_>,
+    slicing: &mut super::slicing::Run,
 ) -> Result<gaps::Gaps, ContractError> {
     if !space.full {
         return Ok(gaps::Gaps::Inconclusive(Inconclusive {
@@ -751,6 +752,7 @@ fn gap_measure(
             .iter()
             .map(|id| LawSet::new_numeric(pa.descriptor(), &[*id]))
             .collect();
+        let mut calls = 0;
         if decl
             .laws
             .iter()
@@ -758,13 +760,16 @@ fn gap_measure(
         {
             let genesis = genesis_state(c, rules, space.state_width)?;
             let fs = fields(c, &genesis, Source::State);
-            if let Some(alarm) = gaps::proposal_genesis_alarm(
+            let (alarm, genesis_calls) = gaps::proposal_genesis_alarm(
                 &decl,
                 &ids,
                 &sets,
                 view(c, 0, &fs),
                 json!(genesis.iter().copied().map(atom_json).collect::<Vec<_>>()),
-            ) {
+            );
+            calls += genesis_calls;
+            if let Some(alarm) = alarm {
+                slicing.proposal_check(calls, true);
                 return Ok(gaps::Gaps::FalseAlarm(json!({
                     "status": "proposal-false-alarm",
                     "false_alarm": alarm,
@@ -777,12 +782,14 @@ fn gap_measure(
             let mut active = 0;
             for (i, row) in space.rows.iter().enumerate() {
                 if let Some((ok, ds)) = actual_laws(c, a, row, laws)? {
+                    calls += 1;
                     if let Some(diag) = ds.iter().find(|diag| diag.id == *id)
                         && !matches!(diag.verdict, l::Verdict::Skipped)
                     {
                         active += 1;
                     }
                     if !ok {
+                        slicing.proposal_check(calls, true);
                         return Ok(gaps::Gaps::FalseAlarm(
                             json!({"status":"proposal-false-alarm","law":id,"row":i,"actual":normalized(&observed[i])}),
                         ));
@@ -791,16 +798,17 @@ fn gap_measure(
             }
             activation.push(json!({"id":id,"active":active}));
         }
+        slicing.proposal_check(calls, false);
         let mut after_options = options;
         after_options.proposals = None;
         let after = gap_measure(
-            (&source, &bytes),
+            (&source, &bytes, &r),
             &probe,
             pa,
             space,
-            &r,
             observed,
             after_options,
+            slicing,
         )?;
         if !matches!(after, gaps::Gaps::Measured(_)) {
             return Ok(after);

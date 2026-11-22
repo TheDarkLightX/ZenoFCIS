@@ -1,0 +1,2 @@
+law 9000 reason_value on reject = context.102.120 == 0 -> decision_reason == 200;
+law 9001 preserves_unwritten_spare on accept = pre.100.112 == post.100.112;

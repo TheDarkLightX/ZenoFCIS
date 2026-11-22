@@ -457,11 +457,11 @@ pub(super) fn state_check<T>(
                     .collect();
                 run.sliced(
                     what,
+                    machine,
                     authority.identity(),
                     cone.identity(&[id], &sizes),
                     space.states,
                     axis.count,
-                    0,
                 );
                 (holds, true)
             }
@@ -477,7 +477,7 @@ pub(super) fn state_check<T>(
         let (result, witnesses) = decide(&holds);
         if sliced {
             for state in witnesses {
-                run.replay(what, evaluate(state) == holds[state]);
+                run.replay(what, 1, evaluate(state) == holds[state]);
             }
         }
         Ok(result)

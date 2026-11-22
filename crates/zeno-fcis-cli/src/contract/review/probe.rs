@@ -382,7 +382,7 @@ pub(super) fn conditions(
             &super::observations::names(loaded),
             true,
         )?;
-        run.full(what, "scalar-observation-interpreter", full_calls);
+        run.scalar_condition(what, full_calls);
         return Ok((
             parallel(machine.space.tuples(), |ordinal| {
                 if matches!(machine.observed[ordinal], Observed::Refused { .. }) {
@@ -413,11 +413,11 @@ pub(super) fn conditions(
                 if sliced {
                     run.sliced(
                         what,
+                        machine,
                         authority.identity(),
                         cone.identity(&[id], &space.sizes()),
                         full_calls,
                         calls,
-                        0,
                     );
                 } else {
                     run.full(what, "identity-projection", full_calls);
@@ -463,6 +463,7 @@ pub(super) fn replay_condition(
         let laws = LawSet::new(authority.descriptor(), &[id]);
         run.replay(
             what,
+            1,
             condition_at(&laws, framer, machine, ordinal) == expected,
         );
         Ok(())

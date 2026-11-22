@@ -1,0 +1,14 @@
+{
+  "schema":"zeno-fcis/template-declarative-policy/2",
+  "template":"scalar-roots",
+  "roots":{"state":100,"command":101,"context":102},
+  "leaf_bindings":{"106":["Bool"]},
+  "variables":{"cmd":"command.101","enabled":"context.102.120"},
+  "cases":[
+    {"when":"!enabled","class":"Reject","reason":200,"post":{},"outbox":[]},
+    {"when":"cmd == 140","class":"Accept","reason":null,"post":{"110":"2"},"outbox":[]},
+    {"when":"true","class":"Accept","reason":null,"post":{"110":"pre.100.110"},"outbox":[]}
+  ],
+  "genesis":{"110":1},
+  "law_kinds":{"500":"StateInvariant","501":"AuthoritySubjectRecipient","502":"AuthoritySubjectRecipient"}
+}

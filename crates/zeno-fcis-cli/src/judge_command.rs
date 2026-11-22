@@ -699,13 +699,10 @@ enum Judged {
 
 fn with_slicing(
     disabled: bool,
-    mut judge: impl FnMut(&mut slicing::Run) -> Result<Judged, zeno_fcis_contract::ContractError>,
+    judge: impl FnMut(&mut slicing::Run) -> Result<Judged, zeno_fcis_contract::ContractError>,
 ) -> Result<Judged, zeno_fcis_contract::ContractError> {
     let mut run = slicing::Run::for_cli(disabled);
-    let mut result = judge(&mut run)?;
-    if run.retry_full() {
-        result = judge(&mut run)?;
-    }
+    let result = run.with_full_retry(judge)?;
     let (mut body, exit, status, reason) = match result {
         Judged::Done(body, exit, status) => (body, exit, status, status),
         Judged::Inconclusive(stop) => (stop.json(), BLOCKED, "inconclusive", stop.reason),
