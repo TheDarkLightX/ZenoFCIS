@@ -1,6 +1,12 @@
 //! Operational admission only. These values never grant checker authority.
 use serde::{Deserialize, Serialize};
 
+// Both version-1 contracts below pin 67,108,864 bytes: Linux address space
+// for finite-data workers, physical group memory for group-resources.
+// The optimized PLG fixture (41,216,969 text bytes) starts at the contract
+// cap on x86-64 Linux. Its text alone exceeds the next smaller power of two.
+pub(crate) const WORKER_MEMORY_BYTES: u64 = 64 * 1024 * 1024;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub(crate) enum Profile {
     #[serde(rename = "finite-data/1")]
@@ -198,7 +204,7 @@ pub(crate) fn requirements(profile: Profile, linux: bool) -> Vec<Guarantee> {
                 out.push(requirement(
                     AddressSpace,
                     TrustedWorker,
-                    Some((64 * 1024 * 1024, Bytes)),
+                    Some((WORKER_MEMORY_BYTES, Bytes)),
                 ));
             }
         }
@@ -231,7 +237,7 @@ pub(crate) fn requirements(profile: Profile, linux: bool) -> Vec<Guarantee> {
         }
         Profile::GroupResources => {
             out.extend([
-                requirement(GroupMemory, Group, Some((64 * 1024 * 1024, Bytes))),
+                requirement(GroupMemory, Group, Some((WORKER_MEMORY_BYTES, Bytes))),
                 requirement(GroupSwap, Group, Some((0, Bytes))),
                 requirement(GroupTasks, Group, Some((64, Count))),
                 requirement(CpuPolicy, Group, None),

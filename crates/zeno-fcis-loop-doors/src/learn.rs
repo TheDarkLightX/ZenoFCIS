@@ -16,7 +16,13 @@ use crate::expr::{self, Expr, Function, Kind, Op, Vocabulary};
 use crate::lower::lower_outputs;
 use crate::subject::{columns, domain_size, tuples};
 
-/// Fixed operations evaluated by admitted library programs; no user primitives.
+// Existing declaration ceilings, shared by v1 and the versioned v2 extension.
+const LEARN_MAX_OPERATIONS: usize = 20;
+const LEARN_MAX_NAME_BYTES: usize = 32;
+// Primitive probes use the same at-most-eight-input interface as learn tasks.
+const PRIMITIVE_MAX_PARAMETERS: usize = 8;
+
+/// Fixed operations evaluated by admitted library programs.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub enum Operation {
     /// Checked integer addition.
@@ -195,6 +201,250 @@ fn full_domain(kind: Kind) -> Domain {
     }
 }
 
+/// An owned, nonrecursive v2 definition. No mutable body or probe alias escapes.
+#[derive(Clone, Debug)]
+pub struct Primitive {
+    name: String,
+    parameters: Vec<String>,
+    arguments: Vec<Kind>,
+    kind: Kind,
+    body: Expr,
+    probe: Program,
+}
+
+fn primitive_name(name: &str) -> bool {
+    name.len() <= LEARN_MAX_NAME_BYTES
+        && name.bytes().next().is_some_and(|b| b.is_ascii_lowercase())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        && !expr::RESERVED.contains(&name)
+        && ![
+            "min",
+            "max",
+            "abs",
+            "div_floor",
+            "div_ceil",
+            "mul_div_floor",
+            "mul_div_ceil",
+            "products_ge",
+        ]
+        .contains(&name)
+}
+
+impl Primitive {
+    /// Parse and type-check a fixed-operation body. Arity inherits the eight-input
+    /// interface ceiling; a body must fit the unchanged emitted-program profile.
+    /// Every parameter must occur, preserving eager argument failure on expansion.
+    pub fn new(
+        name: String,
+        parameters: Vec<(String, Kind)>,
+        kind: Kind,
+        text: &str,
+    ) -> Result<Self, Stop> {
+        let refuse = |reason: &str| Stop::Refused(format!("learn-primitive:{name}:{reason}"));
+        if !primitive_name(&name) {
+            return Err(refuse("name"));
+        }
+        if !(1..=PRIMITIVE_MAX_PARAMETERS).contains(&parameters.len()) {
+            return Err(refuse("arity"));
+        }
+        if parameters.iter().any(|(n, _)| !primitive_name(n)) {
+            return Err(refuse("parameter-name"));
+        }
+        let (parameters, arguments): (Vec<_>, Vec<_>) = parameters.into_iter().unzip();
+        let inputs = arguments
+            .iter()
+            .map(|k| full_domain(*k))
+            .collect::<Vec<_>>();
+        let outputs = vec![full_domain(kind)];
+        let vocabulary = Vocabulary::new(
+            parameters.clone(),
+            inputs.clone(),
+            outputs.clone(),
+            &BTreeMap::new(),
+        )
+        .map_err(|e| refuse(&e.0))?;
+        // PLAIN admits only fixed syntax: no user calls, holes, keep or parameters.
+        let body = expr::parse(text, 0, expr::Allow::PLAIN).map_err(|e| refuse(&e.0))?;
+        if expr::size(&body) > zeno_fcis_synthesis::finite::MAX_NODES {
+            return Err(refuse("body-size"));
+        }
+        vocabulary.check_names(&body).map_err(|e| refuse(&e.0))?;
+        fn strict_kind(node: &Expr, vocabulary: &Vocabulary) -> Option<Kind> {
+            match node {
+                Expr::Int(_) => Some(Kind::Int),
+                Expr::Var(name) => vocabulary.kind(name).ok(),
+                Expr::Not(child) if strict_kind(child, vocabulary) == Some(Kind::Bool) => {
+                    Some(Kind::Bool)
+                }
+                Expr::Bin(op, left, right) => {
+                    let (argument, result) = match op {
+                        Op::Add | Op::Sub => (Kind::Int, Kind::Int),
+                        Op::Eq | Op::Lt => (Kind::Int, Kind::Bool),
+                        Op::And | Op::Or => (Kind::Bool, Kind::Bool),
+                        _ => return None,
+                    };
+                    (strict_kind(left, vocabulary) == Some(argument)
+                        && strict_kind(right, vocabulary) == Some(argument))
+                        .then_some(result)
+                }
+                _ => None,
+            }
+        }
+        if strict_kind(&body, &vocabulary) != Some(kind) {
+            return Err(refuse("strict-scalar-type"));
+        }
+        let used = expr::names_of(&body);
+        if parameters.iter().any(|p| !used.contains(p)) {
+            return Err(refuse("unused-parameter"));
+        }
+        let zero = if kind == Kind::Bool {
+            Instruction::Bool(false)
+        } else {
+            Instruction::Int(0)
+        };
+        let seed = Program::try_new(inputs, outputs, vec![zero], vec![0])
+            .map_err(|e| refuse(&format!("probe:{e}")))?;
+        let probe = lower_outputs(&[body.clone()], &vocabulary, &seed).map_err(|e| refuse(&e.0))?;
+        Ok(Self {
+            name,
+            parameters,
+            arguments,
+            kind,
+            body,
+            probe,
+        })
+    }
+
+    /// Declared stable name; this borrows immutable data only.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Read-only parse-back witness in parameter order.
+    pub fn body(&self) -> &Expr {
+        &self.body
+    }
+
+    /// Formal names in binding order.
+    pub fn parameters(&self) -> &[String] {
+        &self.parameters
+    }
+
+    /// Description length: nodes in the fixed-expression body, including leaves.
+    #[must_use]
+    pub fn description_len(&self) -> usize {
+        expr::size(&self.body)
+    }
+
+    fn expand(&self, arguments: &[Expr], budget: &mut Budget) -> Result<Expr, Stop> {
+        if arguments.len() != self.arguments.len() {
+            return Err(Stop::Refused(format!(
+                "learn-primitive:{}:argument-arity",
+                self.name
+            )));
+        }
+        // Count first; nested repeated parameters must never allocate a huge tree.
+        fn expanded_size(node: &Expr, names: &[String], arguments: &[Expr]) -> usize {
+            match node {
+                Expr::Var(name) => names
+                    .iter()
+                    .position(|n| n == name)
+                    .map_or(expr::MAX_NODES + 1, |k| expr::size(&arguments[k])),
+                Expr::Not(a) => 1 + expanded_size(a, names, arguments),
+                Expr::Bin(_, a, b) => {
+                    1 + expanded_size(a, names, arguments) + expanded_size(b, names, arguments)
+                }
+                Expr::If(c, a, b) => {
+                    1 + expanded_size(c, names, arguments)
+                        + expanded_size(a, names, arguments)
+                        + expanded_size(b, names, arguments)
+                }
+                Expr::Call(_, a) => {
+                    1 + a
+                        .iter()
+                        .map(|n| expanded_size(n, names, arguments))
+                        .sum::<usize>()
+                }
+                _ => 1,
+            }
+        }
+        let size = expanded_size(&self.body, &self.parameters, arguments);
+        if size > zeno_fcis_synthesis::finite::MAX_NODES {
+            return Err(Stop::Inconclusive(format!(
+                "learn-primitive:{}:expanded-expression-budget",
+                self.name
+            )));
+        }
+        fn depth(node: &Expr, names: &[String], arguments: &[Expr]) -> usize {
+            match node {
+                Expr::Var(name) => names.iter().position(|n| n == name)
+                    .map_or(expr::MAX_DEPTH + 1, |k| expr::depth(&arguments[k])),
+                Expr::Not(a) => 1 + depth(a, names, arguments),
+                Expr::Bin(_, a, b) => 1 + depth(a, names, arguments).max(depth(b, names, arguments)),
+                _ => 1, // Other constructors cannot pass the strict body check.
+            }
+        }
+        if depth(&self.body, &self.parameters, arguments) > expr::MAX_DEPTH {
+            return Err(Stop::Inconclusive(format!(
+                "learn-primitive:{}:expanded-depth-budget",
+                self.name
+            )));
+        }
+        budget.spend(size as u64)?;
+        let expanded = expr::substitute(&self.body, &mut |node| {
+            if let Expr::Var(name) = node {
+                let index = self
+                    .parameters
+                    .iter()
+                    .position(|p| p == name)
+                    .ok_or_else(|| Refusal(format!("learn-primitive:{}:parameter", self.name)))?;
+                Ok(Some(arguments[index].clone()))
+            } else {
+                Ok(None)
+            }
+        })?;
+        if expr::depth(&expanded) > expr::MAX_DEPTH {
+            return Err(Stop::Inconclusive(format!(
+                "learn-primitive:{}:expanded-depth-budget",
+                self.name
+            )));
+        }
+        Ok(expanded)
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Application {
+    Fixed(Operation),
+    Primitive(usize),
+}
+impl Application {
+    fn arguments(self, primitives: &[Primitive]) -> &[Kind] {
+        match self {
+            Self::Fixed(op) => op.arguments(),
+            Self::Primitive(k) => &primitives[k].arguments,
+        }
+    }
+    fn kind(self, primitives: &[Primitive]) -> Kind {
+        match self {
+            Self::Fixed(op) => op.kind(),
+            Self::Primitive(k) => primitives[k].kind,
+        }
+    }
+    fn commutative(self) -> bool {
+        matches!(self, Self::Fixed(op) if op.commutative())
+    }
+    fn probe(self, primitives: &[Primitive]) -> Result<Program, Stop> {
+        match self {
+            Self::Fixed(op) => op.probe(),
+            Self::Primitive(k) => Ok(primitives[k].probe.clone()),
+        }
+    }
+}
+
 /// One exact observation. Failure tags cannot collide with integer values.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub enum Observation {
@@ -243,7 +493,7 @@ impl Specification {
             || !(1..=12).contains(&self.max_size)
             || self.constants.len() > 32
             || self.examples.len() > 64
-            || self.operations.len() > 20
+            || self.operations.len() > LEARN_MAX_OPERATIONS
         {
             return Err(Stop::Refused("learn-declaration-bounds".into()));
         }
@@ -253,7 +503,7 @@ impl Specification {
             return Err(Stop::Refused("learn-vocabulary-duplicate".into()));
         }
         for name in &self.names {
-            if name.len() > 32
+            if name.len() > LEARN_MAX_NAME_BYTES
                 || !name.bytes().next().is_some_and(|b| b.is_ascii_lowercase())
                 || !name
                     .bytes()
@@ -405,14 +655,15 @@ impl Budget {
 enum Term {
     Input(usize),
     Constant(i128),
-    Apply(Operation, Vec<usize>),
+    Apply(Application, Vec<usize>),
 }
 struct Meaning {
     term: Term,
     size: usize,
     table: Vec<Observation>,
 }
-struct Pool {
+struct Pool<'p> {
+    primitives: &'p [Primitive],
     entries: Vec<Meaning>,
     seen: [BTreeMap<Vec<Observation>, usize>; 2],
     sizes: [Vec<Vec<usize>>; 2],
@@ -421,13 +672,13 @@ fn kind_index(k: Kind) -> usize {
     if k == Kind::Int { 0 } else { 1 }
 }
 
-impl Pool {
+impl<'p> Pool<'p> {
     // Positive size compositions for the new four/six-argument operations.
     // Prefix storage is exclusively owned, at most six cells; charge visits
     // before branching. Existing one/two/three-argument traversal is unchanged.
     fn emit_partitions(
         &mut self,
-        op: Operation,
+        op: Application,
         size: usize,
         cells: usize,
         budget: &mut Budget,
@@ -435,7 +686,7 @@ impl Pool {
         sizes: &mut Vec<usize>,
     ) -> Result<(), Stop> {
         budget.spend(1)?;
-        let slots = op.arguments().len() - sizes.len();
+        let slots = op.arguments(self.primitives).len() - sizes.len();
         if remaining < slots {
             return Ok(());
         }
@@ -454,8 +705,9 @@ impl Pool {
         Ok(())
     }
 
-    fn new(max_size: usize) -> Self {
+    fn new(max_size: usize, primitives: &'p [Primitive]) -> Self {
         Self {
+            primitives,
             entries: Vec::new(),
             seen: [BTreeMap::new(), BTreeMap::new()],
             sizes: [
@@ -490,14 +742,14 @@ impl Pool {
 
     fn emit(
         &mut self,
-        op: Operation,
+        op: Application,
         sizes: &[usize],
         size: usize,
         cells: usize,
         budget: &mut Budget,
     ) -> Result<(), Stop> {
         let choices: Vec<Vec<usize>> = op
-            .arguments()
+            .arguments(self.primitives)
             .iter()
             .zip(sizes)
             .map(|(k, s)| self.sizes[kind_index(*k)][*s].clone())
@@ -505,7 +757,7 @@ impl Pool {
         if choices.iter().any(Vec::is_empty) {
             return Ok(());
         }
-        let probe = op.probe()?;
+        let probe = op.probe(self.primitives)?;
         let mut positions = vec![0; choices.len()];
         loop {
             budget.spend(1)?;
@@ -537,7 +789,13 @@ impl Pool {
                     };
                     table.push(observation);
                 }
-                self.add(op.kind(), size, Term::Apply(op, args), table, budget)?;
+                self.add(
+                    op.kind(self.primitives),
+                    size,
+                    Term::Apply(op, args),
+                    table,
+                    budget,
+                )?;
             }
             let Some(k) = (0..positions.len())
                 .rev()
@@ -553,6 +811,22 @@ impl Pool {
         Ok(())
     }
 
+    fn surface(&self, id: usize) -> Surface {
+        match &self.entries[id].term {
+            Term::Input(port) => Surface::Port(*port),
+            Term::Constant(value) => Surface::Int(*value),
+            Term::Apply(application, args) => {
+                let actuals = args.iter().map(|id| self.surface(*id)).collect();
+                match application {
+                    Application::Fixed(op) => Surface::Fixed(*op, actuals),
+                    Application::Primitive(index) => {
+                        Surface::Call(self.primitives[*index].name.clone(), actuals)
+                    }
+                }
+            }
+        }
+    }
+
     fn expression(
         &self,
         id: usize,
@@ -563,7 +837,26 @@ impl Pool {
         let (node, text) = match &self.entries[id].term {
             Term::Input(k) => (Expr::Var(names[*k].clone()), names[*k].clone()),
             Term::Constant(v) => (Expr::Int(*v), v.to_string()),
-            Term::Apply(op, args) => {
+            Term::Apply(Application::Primitive(k), args) => {
+                let parts = args
+                    .iter()
+                    .map(|k| self.expression(*k, names, budget))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let arguments = parts.iter().map(|p| p.0.clone()).collect::<Vec<_>>();
+                let primitive = &self.primitives[*k];
+                let node = primitive.expand(&arguments, budget)?;
+                let text = format!(
+                    "{}({})",
+                    primitive.name,
+                    parts
+                        .iter()
+                        .map(|p| p.1.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+                (node, text)
+            }
+            Term::Apply(Application::Fixed(op), args) => {
                 let parts = args
                     .iter()
                     .map(|k| self.expression(*k, names, budget))
@@ -693,6 +986,18 @@ pub struct Question {
     /// Sum of squared joint buckets.
     pub squares: u128,
 }
+/// Ordered syntax before expanding generated calls.
+#[derive(Clone, Debug)]
+pub enum Surface {
+    /// Input position in the declared ABI.
+    Port(usize),
+    /// Issued signed integer.
+    Int(i128),
+    /// Native operation with actual arguments in evaluation order.
+    Fixed(Operation, Vec<Surface>),
+    /// Generated definition and its actual arguments in formal order.
+    Call(String, Vec<Surface>),
+}
 /// A smallest representative under the declared vocabulary cost.
 #[derive(Clone, Debug)]
 pub struct Representative {
@@ -702,6 +1007,8 @@ pub struct Representative {
     pub text: String,
     /// Expanded, checked-IR expression, still a proposal.
     pub expression: Expr,
+    /// Ordered native back-pointer, populated by the v2 door.
+    pub surface: Option<Surface>,
 }
 /// Fully owned result. No table pool, mutable alias or authority handle escapes.
 #[derive(Clone, Debug)]
@@ -798,14 +1105,25 @@ pub struct StrategyTermsV1 {
 }
 
 // Invocation-owned enumeration data; consumers move the pool and columns.
-struct Enumeration {
+struct Enumeration<'p> {
     vocab: Vocabulary,
     cells: usize,
-    pool: Pool,
+    pool: Pool<'p>,
     columns: Vec<Vec<i128>>,
 }
 
-fn enumerate_for_analysis(spec: &Specification, budget: &mut Budget) -> Result<Enumeration, Stop> {
+fn enumerate_for_analysis(
+    spec: &Specification,
+    budget: &mut Budget,
+) -> Result<Enumeration<'static>, Stop> {
+    enumerate_with_primitives(spec, &[], budget)
+}
+
+fn enumerate_with_primitives<'p>(
+    spec: &Specification,
+    primitives: &'p [Primitive],
+    budget: &mut Budget,
+) -> Result<Enumeration<'p>, Stop> {
     budget.spend(
         1 + spec.names.len() as u64
             + spec.inputs.len() as u64
@@ -819,6 +1137,26 @@ fn enumerate_for_analysis(spec: &Specification, budget: &mut Budget) -> Result<E
                 .sum::<u64>(),
     )?;
     let vocab = spec.vocabulary()?;
+    // V1 spends no additional work and keeps its exact traversal when empty.
+    if spec.operations.len() + primitives.len() > LEARN_MAX_OPERATIONS {
+        let index = LEARN_MAX_OPERATIONS.saturating_sub(spec.operations.len());
+        let name = primitives.get(index).map_or("section", |p| p.name());
+        return Err(Stop::Refused(format!(
+            "learn-primitive:{name}:operation-ceiling"
+        )));
+    }
+    let mut primitive_names = BTreeSet::new();
+    for primitive in primitives {
+        if !primitive_names.insert(primitive.name())
+            || spec.names.iter().any(|n| n == primitive.name())
+        {
+            return Err(Stop::Refused(format!(
+                "learn-primitive:{}:duplicate-name",
+                primitive.name()
+            )));
+        }
+        budget.spend((primitive.description_len() + primitive.arguments.len() + 1) as u64)?;
+    }
     let total = tuples(&spec.inputs);
     if total > u128::from(budget.limits.tuples) {
         return Err(Stop::Inconclusive("learn-domain-budget".into()));
@@ -828,7 +1166,7 @@ fn enumerate_for_analysis(spec: &Specification, budget: &mut Budget) -> Result<E
     budget.spend((cells as u64).saturating_mul(spec.inputs.len() as u64))?;
     budget.allocate((cells as u64).saturating_mul(spec.inputs.len() as u64))?;
     let columns = columns(&spec.inputs, budget.limits.tuples)?;
-    let mut pool = Pool::new(spec.max_size);
+    let mut pool = Pool::new(spec.max_size, primitives);
     for (k, d) in spec.inputs.iter().enumerate() {
         budget.allocate(cells as u64)?;
         pool.add(
@@ -850,15 +1188,20 @@ fn enumerate_for_analysis(spec: &Specification, budget: &mut Budget) -> Result<E
         )?;
     }
     for size in 2..=spec.max_size {
-        for op in &spec.operations {
+        for index in 0..spec.operations.len() + primitives.len() {
+            let op = if index < spec.operations.len() {
+                Application::Fixed(spec.operations[index])
+            } else {
+                Application::Primitive(index - spec.operations.len())
+            };
             budget.spend(1)?;
-            match op.arguments().len() {
-                1 => pool.emit(*op, &[size - 1], size, cells, budget)?,
+            match op.arguments(primitives).len() {
+                1 => pool.emit(op, &[size - 1], size, cells, budget)?,
                 2 => {
                     for a in 1..size - 1 {
                         let b = size - 1 - a;
                         if !op.commutative() || a <= b {
-                            pool.emit(*op, &[a, b], size, cells, budget)?;
+                            pool.emit(op, &[a, b], size, cells, budget)?;
                         }
                     }
                 }
@@ -866,12 +1209,12 @@ fn enumerate_for_analysis(spec: &Specification, budget: &mut Budget) -> Result<E
                     for c in 1..size.saturating_sub(2) {
                         for a in 1..size - 1 - c {
                             let b = size - 1 - c - a;
-                            pool.emit(*op, &[c, a, b], size, cells, budget)?;
+                            pool.emit(op, &[c, a, b], size, cells, budget)?;
                         }
                     }
                 }
-                4 | 6 => {
-                    pool.emit_partitions(*op, size, cells, budget, size - 1, &mut Vec::new())?
+                4..=8 => {
+                    pool.emit_partitions(op, size, cells, budget, size - 1, &mut Vec::new())?
                 }
                 _ => return Err(Stop::Refused("learn-operation-arity".into())),
             }
@@ -956,12 +1299,31 @@ impl From<StrategyTermsV1> for crate::strategy_split::LearnTermsV1 {
 /// budget. Errors return no partial count, program or conflict. Uses the common
 /// product enumerator and existing evaluator; it does not enumerate sketch holes.
 pub fn analyze(spec: &Specification, budget: &mut Budget) -> Result<Analysis, Stop> {
+    analyze_inner(spec, &[], false, budget)
+}
+
+/// V2 enumeration shares the v1 pools, budgets, lowering and independent example
+/// check. Definitions are borrowed immutable scratch; only owned fixed IR escapes.
+pub fn analyze_with_primitives(
+    spec: &Specification,
+    primitives: &[Primitive],
+    budget: &mut Budget,
+) -> Result<Analysis, Stop> {
+    analyze_inner(spec, primitives, true, budget)
+}
+
+fn analyze_inner(
+    spec: &Specification,
+    primitives: &[Primitive],
+    surface: bool,
+    budget: &mut Budget,
+) -> Result<Analysis, Stop> {
     let Enumeration {
         vocab,
         cells,
         pool,
         columns,
-    } = enumerate_for_analysis(spec, budget)?;
+    } = enumerate_with_primitives(spec, primitives, budget)?;
     let mut tables = Vec::new();
     let mut representatives = Vec::new();
     let mut fits = Vec::new();
@@ -1102,6 +1464,7 @@ pub fn analyze(spec: &Specification, budget: &mut Budget) -> Result<Analysis, St
                 size: pool.entries[*id].size,
                 text,
                 expression,
+                surface: surface.then(|| pool.surface(*id)),
             })
         })
         .collect::<Result<Vec<_>, Stop>>()?;
@@ -1216,6 +1579,10 @@ pub fn check_examples(
 #[cfg(test)]
 #[path = "learn_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "learn_primitive_tests.rs"]
+mod primitive_tests;
 
 // BEGIN strategy corpus producer regressions (merge dependency).
 #[cfg(test)]

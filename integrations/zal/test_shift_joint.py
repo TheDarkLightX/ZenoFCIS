@@ -102,8 +102,9 @@ def source_keys(request_path, variable):
     """Declared values of a source variable at every binding of J, from the instantiated templates."""
     request = read_json(request_path)
     folder = request_path.parent
-    base = read_json(folder / request['base']['path'])
-    template = cards.template(base['source'], folder)
+    base_path = folder / request['base']['path']
+    base = read_json(base_path)
+    template = cards.template(base['source'], base_path.parent)
     keys = set()
     for role in ('development', 'held_out'):
         for bindings in read_json(folder / request['values'][role])['values']:
@@ -116,9 +117,10 @@ def flat(request_path, scratch, *, replay=False):
     """Every (decoder, tables) design, judged as a whole card at J or J and R."""
     request = read_json(request_path)
     folder = request_path.parent
-    base = read_json(folder / request['base']['path'])
+    base_path = folder / request['base']['path']
+    base = read_json(base_path)
     for side in ('source', 'target'):
-        base[side]['path'] = str((folder / base[side]['path']).resolve())
+        base[side]['path'] = str((base_path.parent / base[side]['path']).resolve())
     ids = sorted(request['decoder']['menus'])
     axes = request['encoder_axes']
     keys = [source_keys(request_path, axis['from']) for axis in axes]
@@ -162,8 +164,9 @@ def flat(request_path, scratch, *, replay=False):
 
 def declared(request_path, axis, bindings_text):
     request = read_json(request_path)
-    base = read_json(request_path.parent / request['base']['path'])
-    template = cards.template(base['source'], request_path.parent)
+    base_path = request_path.parent / request['base']['path']
+    base = read_json(base_path)
+    template = cards.template(base['source'], base_path.parent)
     item = next(v for v in template.instantiate(json.loads(bindings_text)).variables if v.name == axis['from'])
     return set(range(item.low, item.high + 1))
 

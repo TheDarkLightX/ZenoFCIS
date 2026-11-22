@@ -346,7 +346,7 @@ Returns both digests and same_as_original. Digest equality is a meaning key, sub
     },
     #[command(
         about = "Evaluate one expression at one supplied input; produce values without an equivalence verdict.",
-        long_about = r#"Read --original for input domains and --expressions as zeno-fcis/loop-expressions/1 with vocabulary and exactly one plain output expression, no parameters or holes. Pass --input as comma-separated signed-i128 values in the original input order (use --input=-1,0 for negatives). The original domain must fit --door-max-tuples (default 131,072 tuples) even though this operation evaluates only one point. Files are within --door-document-bytes (default 65,536 bytes).
+        long_about = r#"Read --original for input domains and --expressions as zeno-fcis/loop-expressions/1 with vocabulary and exactly one plain output expression, no parameters or holes. Use --original-values to evaluate the original outputs directly. Pass --input as comma-separated signed-i128 values in the original input order (use --input=-1,0 for negatives). The original domain must fit --door-max-tuples (default 131,072 tuples) even though this operation evaluates only one point. Files are within --door-document-bytes (default 65,536 bytes).
 
 Lower the expression and use the library evaluator with a full signed-i128 or Boolean output domain. JSON: zeno-fcis/transform-loop/1, evaluated values are decimal strings. Exit 0 evaluated; 1 refused (including invalid input or arithmetic failure); 2 containment inconclusive; 3 I/O error. No session, attempts, equivalence verdict or receipt."#
     )]
@@ -355,8 +355,14 @@ Lower the expression and use the library evaluator with a full signed-i128 or Bo
         #[arg(long)]
         original: PathBuf,
         /// One plain output expression and its input vocabulary.
+        #[arg(long, required_unless_present = "original_values", conflicts_with = "original_values")]
+        expressions: Option<PathBuf>,
+        /// Evaluate the original's declared outputs directly.
         #[arg(long)]
-        expressions: PathBuf,
+        original_values: bool,
+        /// Use the released i64 evaluator and include the structural current program.
+        #[arg(long, requires = "original_values")]
+        historical: bool,
         /// Input values in the original's ABI order.
         #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
         input: Vec<i128>,
@@ -490,8 +496,18 @@ pub(crate) fn run_with_policy(
         DoorCommand::Evaluate {
             original,
             expressions,
+            original_values,
+            historical,
             input,
-        } => evaluate_command(&original, &expressions, &input),
+        } => {
+            if original_values {
+                evaluate_original_command(&original, &input, historical)
+            } else if let Some(expressions) = expressions {
+                evaluate_command(&original, &expressions, &input)
+            } else {
+                refused("evaluate-source-required")
+            }
+        }
         // END black-box capture dispatch
         // BEGIN composable program loop dispatch (qualification uses check + replay).
         DoorCommand::Pipeline {
@@ -2222,6 +2238,61 @@ fn form_json(form: Option<&Form>) -> Value {
 }
 
 // --- the meaning key ---------------------------------------------------------------
+
+fn evaluate_original_command(original: &Path, input: &[i128], historical: bool) -> (u8, Value) {
+    let bytes = match crate::transform_command::read_bounded(original, program_limit()) {
+        Ok(bytes) if !crate::transform_command::over(&bytes, program_limit()) => bytes,
+        Ok(_) => return refused("program-too-large"),
+        Err(error) => return super::io_failure(&error),
+    };
+    if historical {
+        use zeno_fcis_synthesis::finite_runtime::{import_i64_program, import_i64_program_data};
+        let Ok(data) = import_i64_program_data(&bytes) else {
+            return refused("historical-data-not-admitted");
+        };
+        if tuples(data.inputs()) > u128::from(door_max_tuples()) {
+            return refused("domain-over-budget");
+        }
+        let Ok(legacy) = import_i64_program(&bytes) else {
+            return refused("historical-executable-not-admitted");
+        };
+        let Ok(input) = input.iter().copied().map(i64::try_from).collect::<Result<Vec<_>, _>>() else {
+            return refused("input-outside-i64");
+        };
+        return match legacy.evaluate(&input) {
+            Ok(values) => super::result(
+                crate::OK,
+                "evaluated",
+                json!({
+                    "values": values.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                    "source": "historical-original-outputs",
+                    "original_sha256": sha256_hex(&bytes),
+                    "current_program": program_to_json(&data)
+                }),
+            ),
+            Err(error) => refused(&format!("evaluation-refused:{error:?}")),
+        };
+    }
+    let program = match import_program(&bytes) {
+        Ok(program) => program,
+        Err(error) => return refused(&format!("original-not-admitted:{error:?}")),
+    };
+    if tuples(program.inputs()) > u128::from(door_max_tuples()) {
+        return refused("domain-over-budget");
+    }
+    match program.evaluate(input) {
+        Ok(values) => super::result(
+            crate::OK,
+            "evaluated",
+            json!({
+                "values": values.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                "source": "original-outputs",
+                "original_sha256": sha256_hex(&bytes)
+            }),
+        ),
+        Err(error) => refused(&format!("evaluation-refused:{error:?}")),
+    }
+}
 
 fn evaluate_command(original: &Path, expressions: &Path, input: &[i128]) -> (u8, Value) {
     use zeno_fcis_loop_doors::expr::kind_of;

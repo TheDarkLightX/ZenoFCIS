@@ -67,6 +67,8 @@ pub mod arithmetic;
 mod diagram;
 mod fold;
 mod ir;
+/// Bounded discovery of exact ordered representation macros.
+pub mod macros;
 mod pool;
 mod resub;
 mod space;

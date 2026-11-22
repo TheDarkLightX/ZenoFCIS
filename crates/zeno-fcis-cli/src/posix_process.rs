@@ -20,7 +20,7 @@ fn limits() -> Vec<(Control, Resource, u64, Unit)> {
     limits.push((
         Control::AddressSpace,
         Resource::RLIMIT_AS,
-        64 * 1024 * 1024,
+        crate::containment_policy::WORKER_MEMORY_BYTES,
         Unit::Bytes,
     ));
     limits
