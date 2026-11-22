@@ -396,7 +396,7 @@ fn review_with(
         if gap_options.is_some() {
             slicing.full("gap candidates", "unsigned-contract", 0);
         }
-        return unsigned::review(sources, max_tuples, gap_options);
+        return unsigned::review(sources, max_tuples, gap_options, slicing);
     }
     let declarations = Declarations::read(sources.project, &rules.leaf_bindings)?;
     let schema = schema::encode(&declarations)?;

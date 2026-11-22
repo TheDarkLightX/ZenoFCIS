@@ -342,6 +342,8 @@ impl Observed {
 #[derive(Debug)]
 pub(super) struct Machine {
     pub(super) space: Space,
+    /// Identity of the Authority whose actual outcomes filled this table.
+    pub(super) authority_sha256: [u8; 32],
     /// The outcome of each ordinal.
     pub(super) observed: Vec<Observed>,
     /// SHA-256 of each decision's outbox, as the review digests it; zero for
@@ -394,6 +396,7 @@ impl Machine {
         }
         Ok(Self {
             space,
+            authority_sha256: evaluate::digest(authority.identity()),
             observed,
             outboxes,
             deliveries,

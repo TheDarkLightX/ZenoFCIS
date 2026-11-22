@@ -662,7 +662,7 @@ fn describe_exit_inventory_includes_the_actual_invalid_judge_input_exit() {
 
 /// The receipt describes execution. The remaining packet, including digests,
 /// concrete counters and witnesses, is the canonical verdict.
-fn compare_slicing(args: &[&str]) -> (Value, Value) {
+fn compare_slicing(args: &[&str]) -> (Value, Value, i32) {
     let call = |disabled| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_zeno-fcis"));
         command
@@ -688,8 +688,13 @@ fn compare_slicing(args: &[&str]) -> (Value, Value) {
             String::from_utf8_lossy(&full.stderr)
         )
     });
-    assert_eq!(sliced.status.code(), full.status.code(), "{args:?}");
-    assert!(matches!(sliced.status.code(), Some(0..=2)), "{args:?}");
+    let exit = sliced
+        .status
+        .code()
+        .unwrap_or_else(|| panic!("{args:?}: interrupted"));
+    assert_eq!(Some(exit), full.status.code(), "{args:?}");
+    assert!((0..=2).contains(&exit), "{args:?}");
+    assert_eq!(sliced.stderr, full.stderr, "{args:?}");
     let sliced_receipt = sliced_packet
         .as_object_mut()
         .and_then(|packet| packet.remove("slicing"))
@@ -720,12 +725,18 @@ fn compare_slicing(args: &[&str]) -> (Value, Value) {
         }
     }
 
-    assert_eq!(
-        serde_json::to_vec(&sliced_packet).ok(),
-        serde_json::to_vec(&full_packet).ok(),
-        "{args:?}: full verdict bytes and witness replay differ"
+    assert!(
+        serde_json::to_vec(&sliced_packet)
+            .unwrap_or_else(|error| panic!("serialize default verdict: {error}"))
+            == serde_json::to_vec(&full_packet)
+                .unwrap_or_else(|error| panic!("serialize full verdict: {error}")),
+        "{args:?}: verdict bytes differ, selected result: {}, reference result: {}, selected gap class freedom: {}, reference gap class freedom: {}",
+        sliced_packet["result"],
+        full_packet["result"],
+        sliced_packet["gaps"]["proposals"]["after"]["admissible"]["full"]["freedom"]["class"],
+        full_packet["gaps"]["proposals"]["after"]["admissible"]["full"]["freedom"]["class"],
     );
-    (sliced_packet, sliced_receipt)
+    (sliced_packet, sliced_receipt, exit)
 }
 
 #[test]
@@ -733,7 +744,7 @@ fn slicing_preserves_native_lemma_and_probe_witnesses() {
     let root = TempRoot::new("slicing");
     let app = counter(&root);
     let app = text(&app);
-    let (packet, receipt) = compare_slicing(&[
+    let (packet, receipt, _) = compare_slicing(&[
         "contract",
         "lemma",
         app,
@@ -744,7 +755,7 @@ fn slicing_preserves_native_lemma_and_probe_witnesses() {
     ]);
     assert_eq!(packet["lemmas"][0]["verdict"], "false");
     assert_eq!(receipt["mode"], "sliced");
-    let (packet, receipt) = compare_slicing(&[
+    let (packet, receipt, _) = compare_slicing(&[
         "contract",
         "lemma",
         app,
@@ -754,7 +765,7 @@ fn slicing_preserves_native_lemma_and_probe_witnesses() {
     ]);
     assert_eq!(packet["lemmas"][0]["verdict"], "false");
     assert_eq!(receipt["mode"], "sliced");
-    let (packet, receipt) = compare_slicing(&[
+    let (packet, receipt, _) = compare_slicing(&[
         "contract",
         "probe",
         "implies",
@@ -776,10 +787,284 @@ fn slicing_preserves_native_lemma_and_probe_witnesses() {
         ),
     ] {
         let command = [&["contract", "probe", question, app][..], args.as_slice()].concat();
-        let (_, receipt) = compare_slicing(&command);
+        let (_, receipt, _) = compare_slicing(&command);
         assert_eq!(receipt["mode"], "sliced", "{question}");
     }
-    let (_, receipt) =
+    let (_, receipt, _) =
         compare_slicing(&["contract", "probe", "explain", app, "--input", "0 150 1"]);
     assert_eq!(receipt["checks"][0]["reason"], "single-input");
+}
+
+fn slicing_fixture(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(name)
+}
+
+// Test each edge on its own so the mutation matrix names the failed input.
+#[test]
+fn slicing_preserves_scalar_command_root_counts_and_witnesses() {
+    compare_scalar_root("scalar-roots", "command.101 == 140", 36, 18);
+}
+
+#[test]
+fn slicing_preserves_scalar_context_root_counts_and_witnesses() {
+    compare_scalar_root("scalar-context", "context.102 == 1", 12, 6);
+}
+
+fn compare_scalar_root(fixture: &str, predicate: &str, tuples: usize, matching: usize) {
+    let app = slicing_fixture(fixture);
+    let (packet, receipt, exit) = compare_slicing(&[
+        "contract",
+        "probe",
+        "count",
+        text(&app),
+        "--where",
+        predicate,
+    ]);
+    assert_eq!(exit, 0);
+    assert_eq!(packet["question"], "count");
+    assert_eq!(packet["status"], "answered");
+    assert_eq!(
+        packet["result"],
+        serde_json::json!({
+            "answer": matching, "fails": tuples - matching, "of": tuples,
+            "refused": 0, "undefined": 0,
+        })
+    );
+    assert_eq!(receipt["mode"], "sliced");
+    let checks = receipt["checks"]
+        .as_array()
+        .unwrap_or_else(|| panic!("count checks"));
+    assert_eq!(checks.len(), 1);
+    assert_eq!(checks[0]["criterion"], "--where");
+    assert_eq!(checks[0]["mode"], "sliced");
+    assert_eq!(checks[0]["full_calls"], tuples);
+    assert_eq!(checks[0]["replay_calls"], 0);
+
+    let (witness, receipt, exit) = compare_slicing(&[
+        "contract",
+        "probe",
+        "implies",
+        text(&app),
+        "--if",
+        predicate,
+        "--then",
+        "false",
+    ]);
+    assert_eq!(exit, 1);
+    assert_eq!(witness["result"]["answer"], "no");
+    assert_eq!(witness["result"]["count"], matching);
+    assert!(witness["result"]["input"].is_array());
+    assert_eq!(receipt["mode"], "sliced");
+    assert_eq!(receipt["checks"][0]["replay_calls"], 1);
+}
+
+#[test]
+fn slicing_names_the_full_check_that_refutes_a_proposal() {
+    let app = slicing_fixture("guarded-tick");
+    let (packet, receipt, exit) = compare_slicing(&[
+        "contract",
+        "review",
+        text(&app),
+        "--gaps",
+        "--gaps-laws",
+        text(&app.join("false-alarm.zeno")),
+        "--format",
+        "json",
+    ]);
+    assert_eq!(exit, 1);
+    assert_eq!(packet["gaps"]["status"], "proposal-false-alarm");
+    assert_eq!(packet["gaps"]["false_alarm"]["law"], 9000);
+    assert!(packet["gaps"]["false_alarm"]["input"].is_array());
+    let checks = receipt["checks"]
+        .as_array()
+        .unwrap_or_else(|| panic!("proposal checks"));
+    assert_eq!(checks.len(), 2);
+    assert_eq!(checks[0]["criterion"], "gap candidates");
+    assert_eq!(checks[0]["mode"], "sliced");
+    assert_eq!(checks[1]["criterion"], "proposal check");
+    assert_eq!(checks[1]["mode"], "full");
+    assert_eq!(checks[1]["reason"], "full-proposal-check");
+    assert_eq!(checks[1]["calls"], 216);
+    assert_eq!(checks[1]["full_calls"], 216);
+    assert_eq!(checks[1]["replay_calls"], 0);
+    assert_eq!(receipt["verdict_criterion"], "proposal check");
+}
+
+#[test]
+fn slicing_names_the_unsigned_proposal_check_that_refutes_genesis() {
+    let app = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/test-data/genesis-proposals/u128-zero-one");
+    let root = TempRoot::new("unsigned-proposal");
+    let proposal = root.path().join("proposal.zeno");
+    fs::write(
+        &proposal,
+        "law 9000 bad_genesis on commit, genesis = post.100.110 == u128(1);\n",
+    )
+    .unwrap_or_else(|error| panic!("write genesis proposal: {error}"));
+    let (packet, receipt, exit) = compare_slicing(&[
+        "contract",
+        "review",
+        text(&app),
+        "--gaps",
+        "--gaps-laws",
+        text(&proposal),
+        "--format",
+        "json",
+    ]);
+    assert_eq!(exit, 1);
+    assert_eq!(packet["gaps"]["status"], "proposal-false-alarm");
+    assert_eq!(packet["gaps"]["false_alarm"]["at"], "genesis");
+    assert_eq!(receipt["mode"], "full");
+    assert_eq!(receipt["verdict_criterion"], "proposal check");
+    let checks = receipt["checks"]
+        .as_array()
+        .unwrap_or_else(|| panic!("proposal checks"));
+    assert_eq!(checks.len(), 2);
+    assert_eq!(checks[0]["criterion"], "gap candidates");
+    assert_eq!(checks[0]["reason"], "unsigned-contract");
+    assert_eq!(checks[1]["criterion"], "proposal check");
+    assert_eq!(checks[1]["engine"], "native-law-evaluator");
+    assert_eq!(checks[1]["unit"], "law-frame-call");
+    assert_eq!(checks[1]["calls"], 1);
+}
+
+#[test]
+fn slicing_labels_counter_engines_and_units() {
+    let app = slicing_fixture("guarded-tick");
+    let count = |predicate| {
+        compare_slicing(&[
+            "contract",
+            "probe",
+            "count",
+            text(&app),
+            "--where",
+            predicate,
+        ])
+    };
+    let (packet, receipt, exit) = count("verdict.accept");
+    assert_eq!(exit, 0);
+    assert_eq!(packet["result"]["answer"], 56);
+    let check = &receipt["checks"][0];
+    assert_eq!(check["mode"], "full");
+    assert_eq!(check["reason"], "scalar-observation-interpreter");
+    assert_eq!(check["calls"], 216);
+    assert_eq!(check["engine"], "scalar-observation-interpreter");
+    assert_eq!(check["unit"], "condition-attempt");
+
+    let (_, receipt, exit) = count("context.102.120 == 1");
+    assert_eq!(exit, 0);
+    let check = &receipt["checks"][0];
+    assert_eq!(check["mode"], "sliced");
+    assert_eq!(check["engine"], "native-law-evaluator");
+    assert_eq!(check["unit"], "law-frame-call");
+}
+
+// Run with the adoption review's omission enabled in the production binary.
+// The source patch and launch command live with the review evidence.
+#[test]
+#[ignore = "requires the adoption review's planted slicer omission"]
+fn slicing_retries_all_gap_measures_after_replay_mismatch() {
+    let app = slicing_fixture("guarded-tick");
+    assert_full_gap_retry(&app, &app.join("reasons.zeno"), &["gap candidates"]);
+}
+
+#[test]
+#[ignore = "requires the adoption review's planted slicer omission"]
+fn slicing_discards_an_earlier_measure_after_a_late_replay_mismatch() {
+    let fixture = slicing_fixture("guarded-tick");
+    let root = TempRoot::new("late-gap-replay");
+    let app = root.path();
+    fs::create_dir(app.join("v2"))
+        .unwrap_or_else(|error| panic!("create policy directory: {error}"));
+    // Move the reason-scoped laws into the proposed criterion. The same
+    // omission can now first affect the second measure.
+    let source = fs::read_to_string(fixture.join("project.zeno"))
+        .unwrap_or_else(|error| panic!("read project: {error}"));
+    let (proposed, baseline): (Vec<_>, Vec<_>) = source
+        .lines()
+        .partition(|line| line.contains(" on reject:"));
+    fs::write(app.join("project.zeno"), baseline.join("\n"))
+        .unwrap_or_else(|error| panic!("write project: {error}"));
+    let policy = fs::read(fixture.join("v2/policy.json"))
+        .unwrap_or_else(|error| panic!("read policy: {error}"));
+    let mut policy: Value =
+        serde_json::from_slice(&policy).unwrap_or_else(|error| panic!("parse policy: {error}"));
+    let kinds = policy["law_kinds"]
+        .as_object_mut()
+        .unwrap_or_else(|| panic!("law kinds"));
+    for law in &proposed {
+        let id = law
+            .split_whitespace()
+            .nth(1)
+            .unwrap_or_else(|| panic!("scoped law ID"));
+        assert!(kinds.remove(id).is_some());
+    }
+    fs::write(app.join("v2/policy.json"), policy.to_string())
+        .unwrap_or_else(|error| panic!("write policy: {error}"));
+    let proposal = app.join("reasons.zeno");
+    fs::write(&proposal, proposed.join("\n"))
+        .unwrap_or_else(|error| panic!("write proposed law scopes: {error}"));
+    assert_full_gap_retry(
+        app,
+        &proposal,
+        &["gap candidates", "gap candidates with proposals"],
+    );
+}
+
+fn assert_full_gap_retry(app: &Path, proposal: &Path, expected_attempts: &[&str]) {
+    let (packet, receipt, exit) = compare_slicing(&[
+        "contract",
+        "review",
+        text(app),
+        "--gaps",
+        "--gaps-laws",
+        text(proposal),
+        "--format",
+        "json",
+    ]);
+    assert_eq!(exit, 0);
+    assert_eq!(packet["gaps"]["status"], "measured");
+    assert_eq!(
+        packet["gaps"]["proposals"]["after"]["admissible"]["full"]["freedom"]["class"],
+        160
+    );
+    assert_eq!(receipt["mode"], "full");
+    let checks = receipt["checks"]
+        .as_array()
+        .unwrap_or_else(|| panic!("retried checks"));
+    for criterion in ["gap candidates", "gap candidates with proposals"] {
+        let check = checks
+            .iter()
+            .find(|check| check["criterion"] == criterion)
+            .unwrap_or_else(|| panic!("missing full retry for {criterion}"));
+        assert_eq!(check["mode"], "full");
+        assert_eq!(check["reason"], "witness-replay-mismatch");
+        assert_eq!(check["calls"], check["full_calls"]);
+        assert_eq!(check["full_calls"], 4536);
+    }
+    let attempts = receipt["discarded_checks"]
+        .as_array()
+        .unwrap_or_else(|| panic!("discarded attempts"));
+    assert_eq!(receipt["retry_reason"], "witness-replay-mismatch");
+    let attempted: Vec<_> = attempts
+        .iter()
+        .filter(|check| check["mode"] == "sliced")
+        .collect();
+    assert_eq!(attempted.len(), expected_attempts.len());
+    for (check, criterion) in attempted.iter().zip(expected_attempts) {
+        assert_eq!(check["criterion"], *criterion);
+        assert!(
+            check["slice_sha256"]
+                .as_str()
+                .is_some_and(|id| !id.is_empty())
+        );
+    }
+    assert_eq!(
+        attempted
+            .last()
+            .unwrap_or_else(|| panic!("mismatching attempt"))["reason"],
+        "witness-replay-mismatch"
+    );
 }

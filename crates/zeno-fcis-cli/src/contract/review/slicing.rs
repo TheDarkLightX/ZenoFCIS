@@ -2,7 +2,9 @@
 //! law programs, scope, metering and authority decisions remain in use.
 
 use std::collections::{BTreeSet, HashMap};
+use std::sync::LazyLock;
 
+use serde::Serialize;
 use serde_json::{Value, json};
 use zeno_fcis_synthesis::finite::v2_authority::EVALUATOR;
 use zeno_fcis_synthesis::finite::v2_laws::{Kind, Law, Observation, Op, Scope};
@@ -14,15 +16,90 @@ use super::evaluate::{digest, hex};
 use super::machine::{Loaded, Machine, Observed};
 use super::parallel;
 
-const SCHEMA: &str = "zeno-fcis/contract-judge-slicing/1";
+const SCHEMA: &str = "zeno-fcis/contract-judge-slicing/2";
+const REPLAY_MISMATCH: &str = "witness-replay-mismatch";
+const PROPOSAL_CHECK: &str = "proposal check";
 
-/// An execution receipt belongs to one judge invocation. Its counters are
-/// native evaluator frame calls in the named checks, including witness replay.
+// Compile the reviewed CLI projection, enumeration and lift source set into
+// the build. The native evaluator is bound separately by its generated tag.
+static SLICE_BUILD_SHA256: LazyLock<String> = LazyLock::new(|| {
+    let sources: &[(&str, &[u8])] = &[
+        ("slicing.rs", include_bytes!("slicing.rs")),
+        ("machine.rs", include_bytes!("machine.rs")),
+        ("decision_space.rs", include_bytes!("decision_space.rs")),
+        ("gaps.rs", include_bytes!("gaps.rs")),
+        ("probe.rs", include_bytes!("probe.rs")),
+        ("lemma.rs", include_bytes!("lemma.rs")),
+    ];
+    let manifest: serde_json::Map<_, _> = sources
+        .iter()
+        .map(|(name, source)| ((*name).to_owned(), json!(hex(&digest(source)))))
+        .collect();
+    hex(&digest(
+        crate::transform::canonical_json(&json!(manifest)).as_bytes(),
+    ))
+});
+
+#[derive(Serialize)]
+struct SliceBinding {
+    observed_authority_sha256: String,
+    predicate_authority_sha256: String,
+    evaluator_sha256: String,
+    slice_build_sha256: &'static str,
+    projection: Value,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "mode", rename_all = "snake_case")]
+enum Execution {
+    Full {
+        reason: &'static str,
+    },
+    Sliced {
+        slice_sha256: String,
+        #[serde(flatten)]
+        binding: SliceBinding,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        reason: Option<&'static str>,
+    },
+}
+
+#[derive(Serialize)]
+struct Check {
+    criterion: String,
+    #[serde(flatten)]
+    execution: Execution,
+    engine: &'static str,
+    unit: &'static str,
+    full_calls: usize,
+    calls: usize,
+    replay_calls: usize,
+}
+
+#[derive(Clone, Copy)]
+enum Engine {
+    NativeLaws,
+    ScalarInterpreter,
+    Uncounted,
+}
+
+impl Engine {
+    fn counter(self) -> (&'static str, &'static str) {
+        match self {
+            Self::NativeLaws => ("native-law-evaluator", "law-frame-call"),
+            Self::ScalarInterpreter => ("scalar-observation-interpreter", "condition-attempt"),
+            Self::Uncounted => ("none", "none"),
+        }
+    }
+}
+
+/// All checks and any discarded work belong to one judge invocation.
 pub(crate) struct Run {
     enabled: bool,
-    checks: Vec<Value>,
+    checks: Vec<Check>,
     replay_failed: bool,
-    discarded: Option<Vec<Value>>,
+    discarded: Option<Vec<Check>>,
+    verdict_criterion: Option<&'static str>,
 }
 
 impl Run {
@@ -32,6 +109,7 @@ impl Run {
             checks: Vec::new(),
             replay_failed: false,
             discarded: None,
+            verdict_criterion: None,
         }
     }
 
@@ -39,27 +117,68 @@ impl Run {
         Self::new(!disabled && std::env::var_os("ZENO_FCIS_NO_SLICING").is_none())
     }
 
-    pub(crate) fn full(&mut self, criterion: &str, reason: &str, calls: usize) {
-        self.checks.push(json!({
-            "criterion": criterion, "mode": "full",
-            "reason": if self.discarded.is_some() { "witness-replay-mismatch" } else if self.enabled { reason } else { "disabled" },
-            "full_calls": calls, "calls": calls, "replay_calls": 0,
-        }));
+    pub(crate) fn full(&mut self, criterion: &str, reason: &'static str, calls: usize) {
+        let reason = if self.discarded.is_some() {
+            REPLAY_MISMATCH
+        } else if self.enabled {
+            reason
+        } else {
+            "disabled"
+        };
+        let engine = if calls == 0 {
+            Engine::Uncounted
+        } else {
+            Engine::NativeLaws
+        };
+        self.record_full(criterion, reason, engine, calls, 0);
     }
 
-    pub(super) fn full_with_attempts(
+    pub(super) fn scalar_condition(&mut self, criterion: &str, calls: usize) {
+        let engine = Engine::ScalarInterpreter;
+        self.record_full(criterion, engine.counter().0, engine, calls, 0);
+    }
+
+    pub(super) fn proposal_check(&mut self, calls: usize, false_alarm: bool) {
+        self.record_full(
+            PROPOSAL_CHECK,
+            "full-proposal-check",
+            Engine::NativeLaws,
+            calls,
+            0,
+        );
+        if false_alarm {
+            self.verdict_criterion = Some(PROPOSAL_CHECK);
+        }
+    }
+
+    pub(super) fn full_after_prefilter(&mut self, criterion: &str, calls: usize, prefilter: usize) {
+        self.record_full(
+            criterion,
+            "prefilter-excluded-no-candidates",
+            Engine::NativeLaws,
+            calls,
+            prefilter,
+        );
+    }
+
+    fn record_full(
         &mut self,
         criterion: &str,
-        reason: &str,
+        reason: &'static str,
+        engine: Engine,
         full_calls: usize,
-        attempted: usize,
-        replay_calls: usize,
+        prefilter_calls: usize,
     ) {
-        self.checks.push(json!({
-            "criterion": criterion, "mode": "full", "reason": reason,
-            "full_calls": full_calls, "calls": full_calls + attempted + replay_calls,
-            "replay_calls": replay_calls,
-        }));
+        let (engine, unit) = engine.counter();
+        self.checks.push(Check {
+            criterion: criterion.to_owned(),
+            execution: Execution::Full { reason },
+            engine,
+            unit,
+            full_calls,
+            calls: full_calls + prefilter_calls,
+            replay_calls: 0,
+        });
     }
 
     pub(super) fn eligibility(&self, loaded: &Loaded) -> Result<(), &'static str> {
@@ -82,60 +201,89 @@ impl Run {
     pub(super) fn sliced(
         &mut self,
         criterion: &str,
-        binding: &[u8],
+        machine: &Machine,
+        predicate_authority: &[u8],
         projection: Value,
         full_calls: usize,
         calls: usize,
-        replay_calls: usize,
     ) {
-        let identity = json!({
-            "schema": SCHEMA, "authority_sha256": hex(&digest(binding)),
-            "evaluator_sha256": hex(&EVALUATOR),
-            "projection_source_sha256": hex(&digest(include_bytes!("slicing.rs"))),
-            "criterion": criterion, "projection": projection,
+        let binding = SliceBinding {
+            observed_authority_sha256: hex(&machine.authority_sha256),
+            predicate_authority_sha256: hex(&digest(predicate_authority)),
+            evaluator_sha256: hex(&EVALUATOR),
+            slice_build_sha256: &SLICE_BUILD_SHA256,
+            projection,
+        };
+        let identity = json!({"schema": SCHEMA, "criterion": criterion, "binding": &binding});
+        let slice_sha256 = hex(&digest(
+            crate::transform::canonical_json(&identity).as_bytes(),
+        ));
+        let (engine, unit) = Engine::NativeLaws.counter();
+        self.checks.push(Check {
+            criterion: criterion.to_owned(),
+            execution: Execution::Sliced {
+                slice_sha256,
+                binding,
+                reason: None,
+            },
+            engine,
+            unit,
+            full_calls,
+            calls,
+            replay_calls: 0,
         });
-        self.checks.push(json!({
-            "criterion": criterion, "mode": "sliced",
-            "slice_sha256": hex(&digest(crate::transform::canonical_json(&identity).as_bytes())),
-            "full_calls": full_calls, "calls": calls + replay_calls, "replay_calls": replay_calls,
-        }));
     }
 
-    pub(super) fn replay(&mut self, criterion: &str, agrees: bool) {
-        let Some(check) = self
-            .checks
-            .iter_mut()
-            .rev()
-            .find(|check| check["criterion"] == criterion && check["mode"] == "sliced")
-        else {
+    pub(super) fn replay(&mut self, criterion: &str, calls: usize, agrees: bool) {
+        let Some(check) = self.checks.iter_mut().rev().find(|check| {
+            check.criterion == criterion && matches!(check.execution, Execution::Sliced { .. })
+        }) else {
             self.replay_failed = true;
             return;
         };
-        for field in ["calls", "replay_calls"] {
-            check[field] = json!(check[field].as_u64().unwrap_or_default() + 1);
+        check.calls += calls;
+        check.replay_calls += calls;
+        if !agrees {
+            if let Execution::Sliced { reason, .. } = &mut check.execution {
+                *reason = Some(REPLAY_MISMATCH);
+            }
+            self.replay_failed = true;
         }
-        self.replay_failed |= !agrees;
     }
 
-    pub(crate) fn retry_full(&mut self) -> bool {
+    /// A replay mismatch invalidates every check in the first pass. Retry once,
+    /// because disabling slicing leaves no projected witness to replay.
+    pub(crate) fn with_full_retry<T>(&mut self, mut judge: impl FnMut(&mut Self) -> T) -> T {
+        let result = judge(self);
         if !self.replay_failed {
-            return false;
+            return result;
         }
+        drop(result);
         self.enabled = false;
         self.discarded = Some(core::mem::take(&mut self.checks));
         self.replay_failed = false;
-        true
+        self.verdict_criterion = None;
+        judge(self)
     }
 
-    pub(crate) fn receipt(mut self, reason: &str) -> Value {
+    pub(crate) fn receipt(mut self, reason: &'static str) -> Value {
         if self.checks.is_empty() {
             self.full("judge", reason, 0);
         }
-        let sliced = self.checks.iter().any(|check| check["mode"] == "sliced");
-        let mut receipt = json!({"schema": SCHEMA, "mode": if sliced { "sliced" } else { "full" },
-            "checks": self.checks});
+        let sliced = self
+            .checks
+            .iter()
+            .any(|check| matches!(check.execution, Execution::Sliced { .. }));
+        let mut receipt = json!({
+            "schema": SCHEMA, "mode": if sliced { "sliced" } else { "full" },
+            "checks": self.checks,
+        });
         if let Some(discarded) = self.discarded {
+            receipt["retry_reason"] = json!(REPLAY_MISMATCH);
             receipt["discarded_checks"] = json!(discarded);
+        }
+        if let Some(criterion) = self.verdict_criterion {
+            receipt["verdict_criterion"] = json!(criterion);
         }
         receipt
     }

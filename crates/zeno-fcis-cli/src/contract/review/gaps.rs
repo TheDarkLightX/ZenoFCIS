@@ -180,7 +180,26 @@ pub(super) fn judge_with_current(
         Some(current) => Loaded::read_current(current)?,
         None => Loaded::read(project, rules)?,
     };
-    if let Some(reason) = out_of_scope(&loaded) {
+    let result = slicing.with_full_retry(|run| judge_once(project, &loaded, current, options, run));
+    match result {
+        Ok(gaps) => Ok(gaps),
+        Err(Stop::Contract(error)) => Err(error),
+        Err(Stop::Withheld(reason)) => Ok(Gaps::Withheld(reason)),
+        Err(Stop::OutOfScope(reason)) => Ok(Gaps::OutOfScope(reason)),
+        Err(Stop::ReplayMismatch) => Ok(Gaps::Withheld(
+            "gap replay mismatch after slicing was disabled".to_owned(),
+        )),
+    }
+}
+
+fn judge_once(
+    project: &str,
+    loaded: &Loaded,
+    current: Option<&Current<'_>>,
+    options: Options<'_>,
+    slicing: &mut slicing::Run,
+) -> Result<Gaps, Stop> {
+    if let Some(reason) = out_of_scope(loaded) {
         slicing.full("gap candidates", "delivery-universe-unavailable", 0);
         return Ok(Gaps::OutOfScope(reason));
     }
@@ -191,17 +210,12 @@ pub(super) fn judge_with_current(
             return Ok(Gaps::Inconclusive(inconclusive));
         }
     };
-    let work = work_of(&loaded, &space)?;
+    let work = work_of(loaded, &space)?;
     if let Some(over) = over_limit(work, options.max_work, "work-over-limit") {
         slicing.full("gap candidates", "work-over-limit", 0);
         return Ok(over);
     }
-    let before = match measure(&loaded, current, space, options, "gap candidates", slicing) {
-        Ok(measured) => measured,
-        Err(Stop::Contract(error)) => return Err(error),
-        Err(Stop::Withheld(reason)) => return Ok(Gaps::Withheld(reason)),
-        Err(Stop::OutOfScope(reason)) => return Ok(Gaps::OutOfScope(reason)),
-    };
+    let before = measure(loaded, current, space, options, "gap candidates", slicing)?;
     let Some(text) = options.proposals else {
         return Ok(Gaps::Measured(before.json(work, options.max_work, None)));
     };
@@ -214,7 +228,7 @@ pub(super) fn judge_with_current(
             });
         }
     };
-    let checked = check_proposals(&extended, &ids, texts, &before.machine)?;
+    let checked = check_proposals(&extended, &ids, texts, &before.machine, slicing)?;
     if let Some(alarm) = &checked.false_alarm {
         return Ok(Gaps::FalseAlarm(json!({
             "status": "proposal-false-alarm",
@@ -240,19 +254,14 @@ pub(super) fn judge_with_current(
     }
     // Proposed laws form a hypothetical rules-compiled model, not the
     // already-bound current Authority.
-    let after = match measure(
+    let after = measure(
         &extended,
         None,
         space,
         options,
         "gap candidates with proposals",
         slicing,
-    ) {
-        Ok(measured) => measured,
-        Err(Stop::Contract(error)) => return Err(error),
-        Err(Stop::Withheld(reason)) => return Ok(Gaps::Withheld(reason)),
-        Err(Stop::OutOfScope(reason)) => return Ok(Gaps::OutOfScope(reason)),
-    };
+    )?;
     let (admitted, killed) = match (&before.mutation, &after.mutation) {
         (Some(earlier), Some(later)) => (
             json!({
@@ -298,6 +307,7 @@ fn over_limit(work: u128, max_work: u64, reason: &'static str) -> Option<Gaps> {
 
 /// Why a measure stopped.
 enum Stop {
+    ReplayMismatch,
     OutOfScope(String),
     Contract(ContractError),
     Withheld(String),
@@ -539,7 +549,7 @@ fn measure(
     let delivery_universe = DeliveryUniverse::new(&loaded.declarations, &loaded.rules);
     let declared = loaded.declared_laws();
     let decisions = DecisionSpace::new(&loaded.rules);
-    let Some((machine, valid, state_laws, gaps)) =
+    let (machine, valid, state_laws, gaps) =
         loaded.bind_current(current, |authority, framer| {
             let descriptor = authority.descriptor();
             let machine =
@@ -569,7 +579,9 @@ fn measure(
             let laws = LawSet::new(descriptor, &selected);
             if delivery_universe.is_some() && !laws.delivery_independent() {
                 slicing.full(criterion, "delivery-observing-laws", 0);
-                return Ok(None);
+                return Ok(Err(Stop::OutOfScope(
+                    "delivery-observing laws require a complete delivery decision universe".into(),
+                )));
             }
 
             let states: Vec<Vec<i128>> =
@@ -621,35 +633,22 @@ fn measure(
                             .sum::<usize>();
                     let (agreed, replays) =
                         replay_gap_examples(&projected, &valid, space, &states, &laws, framer);
-                    if agreed {
-                        slicing.sliced(
-                            criterion,
-                            authority.identity(),
-                            json!(slices.projections),
-                            full_calls,
-                            calls,
-                            replays,
-                        );
-                        projected
-                    } else {
-                        slicing.full_with_attempts(
-                            criterion,
-                            "witness-replay-mismatch",
-                            full_calls,
-                            calls,
-                            replays,
-                        );
-                        scan(None)
+                    slicing.sliced(
+                        criterion,
+                        &machine,
+                        authority.identity(),
+                        json!(slices.projections),
+                        full_calls,
+                        calls,
+                    );
+                    slicing.replay(criterion, replays, agreed);
+                    if !agreed {
+                        return Ok(Err(Stop::ReplayMismatch));
                     }
+                    projected
                 }
                 Ok(slices) => {
-                    slicing.full_with_attempts(
-                        criterion,
-                        "prefilter-excluded-no-candidates",
-                        full_calls,
-                        slices.calls,
-                        0,
-                    );
+                    slicing.full_after_prefilter(criterion, full_calls, slices.calls);
                     scan(None)
                 }
                 Err(reason) => {
@@ -659,13 +658,8 @@ fn measure(
                     full
                 }
             };
-            Ok(Some((machine, valid, state_laws, gaps)))
-        })?
-    else {
-        return Err(Stop::OutOfScope(
-            "delivery-observing laws require a complete delivery decision universe".into(),
-        ));
-    };
+            Ok(Ok((machine, valid, state_laws, gaps)))
+        })??;
     let space = &machine.space;
     let mut admissible = [Admissible::default(), Admissible::default()];
     let mut activation = [vec![0; declared.len()], vec![0; declared.len()]];
@@ -1416,9 +1410,10 @@ pub(super) fn proposal_genesis_alarm(
     sets: &[LawSet<'_>],
     initial: zeno_fcis_synthesis::finite::v2_laws::RootView<'_, '_>,
     state: Value,
-) -> Option<Value> {
+) -> (Option<Value>, usize) {
     use zeno_fcis_synthesis::finite::v2_laws::{Frame, Verdict};
     let frame = Frame::Genesis { initial };
+    let mut calls = 0;
     for (id, set) in ids.iter().zip(sets) {
         if declarations
             .laws
@@ -1427,17 +1422,21 @@ pub(super) fn proposal_genesis_alarm(
         {
             // The library's own genesis-frame evaluator supplies the verdict.
             // Skipped, undefined or missing diagnostics cannot satisfy initiation.
+            calls += 1;
             let (ok, diagnostics) = set.on_frame(&frame);
             if !ok
                 || !diagnostics
                     .iter()
                     .any(|d| d.id == *id && d.verdict == Verdict::Satisfied)
             {
-                return Some(json!({"law": id, "at": "genesis", "state": state}));
+                return (
+                    Some(json!({"law": id, "at": "genesis", "state": state})),
+                    calls,
+                );
             }
         }
     }
-    None
+    (None, calls)
 }
 
 /// Check initiation, then each proposal on every actual decided transition.
@@ -1446,6 +1445,7 @@ fn check_proposals(
     ids: &[u32],
     texts: Vec<String>,
     machine: &Machine,
+    slicing: &mut slicing::Run,
 ) -> Result<Checked, ContractError> {
     use zeno_fcis_synthesis::finite::v2_laws::Verdict;
     extended.bind(&extended.rules, |authority, framer| {
@@ -1457,13 +1457,15 @@ fn check_proposals(
         let genesis = space.at(machine.genesis * space.inputs);
         let root = &framer.roots[0];
         let fields = framer.fields(root, &genesis);
-        if let Some(alarm) = proposal_genesis_alarm(
+        let (genesis_alarm, genesis_calls) = proposal_genesis_alarm(
             &extended.declarations,
             ids,
             &sets,
             framer.view(root, &genesis, &fields),
             crate::report_numbers::integers(&space.state(machine.genesis)),
-        ) {
+        );
+        if let Some(alarm) = genesis_alarm {
+            slicing.proposal_check(genesis_calls, true);
             return Ok(Checked {
                 ids: ids.to_vec(),
                 texts,
@@ -1523,6 +1525,8 @@ fn check_proposals(
                 }
             }
         }
+        let transition_calls = verdicts.iter().map(Vec::len).sum::<usize>();
+        slicing.proposal_check(genesis_calls + transition_calls, false_alarm.is_some());
         Ok(Checked {
             ids: ids.to_vec(),
             texts,

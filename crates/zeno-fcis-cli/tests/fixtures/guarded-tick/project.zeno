@@ -1,0 +1,33 @@
+zeno 1;
+project 1 guarded_tick;
+namespace 2 review;
+type 100 state Timer;
+type 101 command Tick;
+type 102 context Gate;
+type 103 int Clock in 0..=2;
+type 104 int Bit in 0..=1;
+type 105 bool Flag;
+field 110 100 deadline 103;
+field 111 100 seen 103;
+field 112 100 spare 104;
+field 130 101 tick 103;
+field 120 102 gate 105;
+field 121 102 divisor 104;
+const table 160 seeded_clock 103 size 3 [2,0,1];
+reason 200 closed precedence 0;
+reason 201 backwards precedence 1;
+reason 202 too_early precedence 2;
+component 400 timer {
+  owns 100;
+  reads pre.100;
+  writes post.100;
+  contexts context.102;
+  budget steps 128;
+}
+merge [400];
+law 500 state_bounds on commit, genesis = post.100.111 <= 2;
+law 501 closed_only on reject:200 = context.102.120 == 0;
+law 502 backwards_only on reject:201 = context.102.120 == 1 && command.101.130 < pre.100.111;
+law 503 early_only on reject:202 = context.102.120 == 1 && command.101.130 >= pre.100.111 && command.101.130 < pre.100.110;
+law 504 keep_deadline on accept = post.100.110 == pre.100.110;
+law 505 write_derived_tick on accept = post.100.111 == seeded_clock[command.101.130];

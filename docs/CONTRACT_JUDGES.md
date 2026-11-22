@@ -446,10 +446,30 @@ zeno-fcis contract review examples/guide-counter --gaps --no-slicing --out revie
 ```
 
 Set `ZENO_FCIS_NO_SLICING=1` to force the full route across these commands.
-The packet's `slicing` field records the mode and the digest of each slice
-used, or the reason a check used the full route. Its frame-call counts cover
-the named criteria, including witness replay. The verdict and the original
-witnesses have the same canonical representation in both modes. The receipt
+The packet includes a `zeno-fcis/contract-judge-slicing/2` receipt in
+`slicing`. Each criterion records its executed mode and its work counters.
+`engine` and `unit` identify native law frame calls or scalar interpreter
+condition attempts. A criterion outside these counters records `none`.
+`full_calls` gives the full-route count for the criterion. `calls` includes
+any prefilter or witness replay work, and `replay_calls` counts that replay
+work separately.
+
+Each sliced criterion binds `observed_authority_sha256` for the actual
+decision table and `predicate_authority_sha256` for the descriptor checked by
+the predicate or gap laws. `evaluator_sha256` identifies the native evaluator.
+`slice_build_sha256` fingerprints the compiled CLI source files responsible
+for projection, enumeration and lifting. `slice_sha256` hashes canonical JSON
+containing the receipt schema, criterion and these bindings, including the
+recorded `projection`.
+
+A replay mismatch discards the first pass and reruns the invocation's checks
+with slicing disabled. `discarded_checks` preserves the first pass, including
+each attempted slice digest and the reason on any failed replay.
+`retry_reason` names the cause of the retry. Gap reviews record the full
+proposal check separately from the baseline and the candidate scan with
+proposals. A false alarm names `proposal check` as its `verdict_criterion`.
+The verdict and the original witnesses have the same canonical representation
+in both modes. The receipt
 is advisory and grants no execution or publication authority.
 
 ## What the judges establish, and what they do not

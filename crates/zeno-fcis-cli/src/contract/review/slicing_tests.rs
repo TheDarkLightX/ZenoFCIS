@@ -121,3 +121,199 @@ fn retained_guard_field() -> Result<(), Box<dyn std::error::Error>> {
         },
     )
 }
+
+// These selectors are native law operations. The signed CLI compiler cannot
+// supply scalar state roots, and does not select generated guarded, patch or
+// initial-field laws for slicing. Exercise their actual frames at that boundary.
+fn audit_native_edge(
+    stage: Stage,
+    observation: Op<'static>,
+    expected: zeno_fcis_synthesis::finite::v2_laws::Atom<'static>,
+    state_field: Option<u16>,
+) {
+    use zeno_fcis_synthesis::finite::v2_laws::{
+        self as laws, Atom, Candidate, Failure, Field, Frame, Patch, Program, RootView,
+    };
+    use zeno_fcis_synthesis::finite::{V2Resource, v2_zero_limits};
+
+    let genesis = matches!(stage, Stage::Genesis);
+    let trivial = [Op::Literal(Atom::Bool(true))];
+    let selected = [trivial[0], observation, Op::Literal(expected), Op::Eq(1, 2)];
+    fn law<'a>(id: u32, kind: Kind, scope: Scope, genesis: bool, nodes: &'a [Op<'a>]) -> Law<'a> {
+        Law {
+            id,
+            kind,
+            scope,
+            genesis,
+            program: Program {
+                nodes,
+                root: nodes.len() - 1,
+            },
+        }
+    }
+    let laws = [
+        law(1, Kind::StateInvariant, Scope::Committing, true, &trivial),
+        law(2, Kind::RejectNoAuthority, Scope::Reject, false, &trivial),
+        law(
+            3,
+            Kind::CommittedFailureEffects,
+            Scope::CommittedFailure,
+            false,
+            &trivial,
+        ),
+        law(4, Kind::DecisionConformance, Scope::Always, false, &trivial),
+        law(5, Kind::InitialCondition, Scope::Always, true, &trivial),
+        law(
+            6,
+            Kind::AuthoritySubjectRecipient,
+            Scope::Always,
+            genesis,
+            &selected,
+        ),
+    ];
+    let position = |source, field| Position {
+        source,
+        field,
+        name: String::new(),
+        type_id: 0,
+        domain: super::super::domain::LeafDomain::Bool,
+    };
+    let positions = [
+        position(Source::State, state_field),
+        position(Source::Context, None),
+    ];
+    let before_sizes = if genesis { &[2][..] } else { &[2, 2][..] };
+    let after_sizes = if genesis { &[][..] } else { &[2][..] };
+    let cone = Cone::for_laws(&laws, &[6], &positions, stage)
+        .unwrap_or_else(|error| panic!("native law cone: {error}"));
+    let before = cone.before(before_sizes);
+    let after = cone.after(after_sizes);
+    // Only the selected law makes an observation, once per frame.
+    const READS_PER_FRAME: u64 = 1;
+    let steps = laws.iter().map(|law| law.program.nodes.len() as u64).sum();
+    let limits = v2_zero_limits()
+        .with_limit(V2Resource::Step, steps)
+        .with_limit(V2Resource::Read, READS_PER_FRAME);
+    let evaluate = |input, output| {
+        let before = if genesis { input != 0 } else { input / 2 != 0 };
+        let after = output != 0;
+        let before_fields = [Field {
+            id: state_field.unwrap_or_default(),
+            value: Atom::Bool(before),
+        }];
+        let after_fields = [Field {
+            id: state_field.unwrap_or_default(),
+            value: Atom::Bool(after),
+        }];
+        let pre = state_field.map_or(RootView::Leaf(Atom::Bool(before)), |_| {
+            RootView::Record(&before_fields)
+        });
+        let post = state_field.map_or(RootView::Leaf(Atom::Bool(after)), |_| {
+            RootView::Record(&after_fields)
+        });
+        let patch = [Patch {
+            field: before_fields[0].id,
+            before: Atom::Bool(before),
+            after: Atom::Bool(after),
+        }];
+        let initial = Frame::Genesis { initial: pre };
+        let usage = laws::evaluate(&[], &[], &initial, v2_zero_limits())
+            .into_parts()
+            .1;
+        let candidate = Candidate {
+            class: laws::Class::Accept,
+            reason: None,
+            post,
+            patch: if state_field.is_some() && before != after {
+                &patch
+            } else {
+                &[]
+            },
+            effects: &[],
+            outbox: &[],
+            reads: &[],
+            attempts: &[],
+            usage,
+        };
+        let transition = Frame::Transition {
+            pre,
+            command: RootView::Leaf(Atom::Bool(false)),
+            context: RootView::Leaf(Atom::Bool(input % 2 != 0)),
+            candidate: &candidate,
+        };
+        let frame = if genesis { &initial } else { &transition };
+        laws::evaluate(&laws, &[1, 2, 3, 4, 5, 6], frame, limits)
+            .into_parts()
+            .0
+    };
+
+    let mut held = false;
+    let mut refused = false;
+    for input in 0..before_sizes.iter().product() {
+        for output in 0..after_sizes.iter().product() {
+            let full = evaluate(input, output);
+            held |= full == Ok(());
+            refused |= full == Err(Failure::Violated);
+            let representative = evaluate(
+                before.representative(before.key(input)),
+                after.representative(after.key(output)),
+            );
+            assert_eq!(representative, full, "{observation:?} on {input}/{output}");
+        }
+    }
+    assert!(
+        held && refused,
+        "{observation:?}: both native verdicts must occur"
+    );
+}
+
+#[test]
+fn retained_native_scalar_state_roots() {
+    use zeno_fcis_synthesis::finite::v2_laws::Atom;
+
+    for (stage, observation) in [
+        (Stage::Transition, Observation::PreRoot),
+        (Stage::Transition, Observation::PostRoot),
+        (Stage::Genesis, Observation::PostRoot),
+        (Stage::Genesis, Observation::InitialRoot),
+    ] {
+        audit_native_edge(stage, Op::Observe(observation), Atom::Bool(true), None);
+    }
+}
+
+#[test]
+fn retained_native_initial_field() {
+    use zeno_fcis_synthesis::finite::v2_laws::Atom;
+
+    audit_native_edge(
+        Stage::Genesis,
+        Op::Observe(Observation::Initial(110)),
+        Atom::Bool(true),
+        Some(110),
+    );
+}
+
+#[test]
+fn retained_native_patch_state_axes() {
+    use zeno_fcis_synthesis::finite::v2_laws::Atom;
+
+    // On the two-state record a patch contains one field exactly when it changes.
+    audit_native_edge(
+        Stage::Transition,
+        Op::Observe(Observation::PatchLength),
+        Atom::U128(1),
+        Some(110),
+    );
+}
+
+#[test]
+fn retained_native_guarded_observation() {
+    use zeno_fcis_synthesis::finite::v2_laws::Atom;
+
+    audit_native_edge(
+        Stage::Transition,
+        Op::ObserveWhen(0, Observation::ContextRoot, Atom::Bool(false)),
+        Atom::Bool(true),
+        None,
+    );
+}

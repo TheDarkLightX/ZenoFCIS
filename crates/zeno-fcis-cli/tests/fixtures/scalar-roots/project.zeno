@@ -1,0 +1,26 @@
+zeno 1;
+project 1 scalar_roots;
+namespace 2 review;
+type 100 state State;
+type 101 command Command;
+type 102 context Gate;
+variant 140 101 Advance none;
+variant 141 101 Hold none;
+type 105 int Amount in 0..=2;
+type 107 int Noise in -1..=1;
+field 110 100 amount 105;
+type 106 bool Enabled;
+field 120 102 enabled 106;
+field 121 102 noise 107;
+reason 200 closed precedence 0;
+component 400 toggle {
+  owns 100;
+  reads pre.100.110;
+  writes post.100.110;
+  contexts context.102;
+  budget steps 64;
+}
+merge [400];
+law 500 state_domain on commit, genesis = 0 <= post.100.110 && post.100.110 <= 2;
+law 501 only_advance on accept = command.101 == 140 -> post.100.110 == 2;
+law 502 only_hold on accept = command.101 == 141 -> post.100.110 == pre.100.110;

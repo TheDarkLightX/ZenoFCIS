@@ -1,0 +1,22 @@
+{
+  "schema":"zeno-fcis/template-declarative-policy/2",
+  "template":"guarded-tick",
+  "roots":{"state":100,"command":101,"context":102},
+  "leaf_bindings":{"105":["Bool"]},
+  "variables":{"gate":"context.102.120","tick":"command.101.130","seen":"pre.100.111","deadline":"pre.100.110"},
+  "cases":[
+    {"when":"!gate","class":"Reject","reason":200,"post":{},"outbox":[]},
+    {"when":"tick < seen","class":"Reject","reason":201,"post":{},"outbox":[]},
+    {"when":"tick < deadline","class":"Reject","reason":202,"post":{},"outbox":[]},
+    {"when":"true","class":"Accept","reason":null,"post":{"111":"seeded_clock[command.101.130]"},"outbox":[]}
+  ],
+  "genesis":{"110":1,"111":0,"112":1},
+  "law_kinds":{
+    "500":"StateInvariant",
+    "501":"AuthoritySubjectRecipient",
+    "502":"AuthoritySubjectRecipient",
+    "503":"AuthoritySubjectRecipient",
+    "504":"AuthoritySubjectRecipient",
+    "505":"AuthoritySubjectRecipient"
+  }
+}
