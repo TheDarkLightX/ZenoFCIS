@@ -414,6 +414,42 @@ count the inputs where a condition holds, test an implication, list the
 distinct decisions, and find two inputs that differ in one position and are
 decided differently.
 
+## Exact slicing
+
+`contract review --gaps` (including `--gaps-laws`), `contract lemma`
+(including `--transition`), and the predicate checks in `contract probe
+reachable`, `count`, `implies`, `decisions --where`, and `depends --where`
+use slicing on eligible finite scalar frames.
+
+The judge reads the compiled law to find the fields that can affect its
+evaluation, including guarded reads and eager operations that can refuse
+or consume budget. It evaluates one original frame for each group with the
+same retained observations. The gap judge keeps the ordered law set and
+shared meter for each decision class and reason. Lemmas and probes obtain
+every transition from the original Authority before grouping predicate
+frames.
+
+Each representative has a completion in the declared domain. The judge
+expands the verdicts in native order and rechecks each reported witness
+on its original frame. Domain and work limits still apply to the full
+domain and candidate set. Contracts with delivery channels and checks
+outside the modeled scalar fragment use their existing full route. Where
+the existing judge cannot complete the domain, its original inconclusive,
+out-of-scope or symbolic result applies.
+
+Add `--no-slicing` to force the full route, for example:
+
+```text
+zeno-fcis contract review examples/guide-counter --gaps --no-slicing --out review.json
+```
+
+Set `ZENO_FCIS_NO_SLICING=1` to force the full route across these commands.
+The packet's `slicing` field records the mode and the digest of each slice
+used, or the reason a check used the full route. Its frame-call counts cover
+the named criteria, including witness replay. The verdict and the original
+witnesses have the same canonical representation in both modes. The receipt
+is advisory and grants no execution or publication authority.
+
 ## What the judges establish, and what they do not
 
 - Every answer is exact over the declared domain and nothing beyond it. A
