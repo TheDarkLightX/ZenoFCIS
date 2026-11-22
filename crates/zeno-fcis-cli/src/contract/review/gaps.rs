@@ -48,6 +48,7 @@ use super::mutants::{self, Mutant};
 use super::parallel;
 use super::slicing::{self, Axis, Cone, Stage};
 use zeno_fcis_synthesis::finite::v2_authority::Authority;
+use zeno_fcis_synthesis::finite::v2_composition::Descriptor;
 use zeno_fcis_synthesis::finite::v2_laws::{Kind, Law, Scope};
 
 /// The default limit on law checks: tuples times candidate decisions times
@@ -524,6 +525,7 @@ struct TupleGap {
     active: Vec<bool>,
     mismatch: bool,
     delivery_checks: usize,
+    candidate_checks: usize,
 }
 
 fn measure(
@@ -590,27 +592,33 @@ fn measure(
             let slices = GapSlices::build(
                 slicing,
                 loaded,
-                descriptor.laws,
+                descriptor,
                 &selected,
                 space,
-                domains,
-                |ordinal, class, reason, successor| {
+                &decisions,
+                |leading, ordinal, class, reason, successor| {
                     let (tuple, post) = candidate_frame(space, &states, ordinal, successor);
-                    laws.on_transition(
-                        framer,
-                        &tuple,
-                        &Proposed {
-                            class,
-                            reason,
-                            post,
-                        },
-                    )
-                    .0
+                    leading
+                        .on_transition(
+                            framer,
+                            &tuple,
+                            &Proposed {
+                                class,
+                                reason,
+                                post,
+                            },
+                        )
+                        .0
                 },
             );
             let gaps = match slices {
-                Ok(slices) => {
+                Ok(slices) if !slices.by_outcome.is_empty() => {
                     let projected = scan(Some(&slices));
+                    let calls = slices.calls
+                        + projected
+                            .iter()
+                            .map(|row| row.candidate_checks)
+                            .sum::<usize>();
                     let (agreed, replays) =
                         replay_gap_examples(&projected, &valid, space, &states, &laws, framer);
                     if agreed {
@@ -619,19 +627,30 @@ fn measure(
                             authority.identity(),
                             json!(slices.projections),
                             full_calls,
-                            slices.calls,
+                            calls,
                             replays,
                         );
                         projected
                     } else {
-                        slicing.full_after_replay_failure(
+                        slicing.full_with_attempts(
                             criterion,
+                            "witness-replay-mismatch",
                             full_calls,
-                            slices.calls,
+                            calls,
                             replays,
                         );
                         scan(None)
                     }
+                }
+                Ok(slices) => {
+                    slicing.full_with_attempts(
+                        criterion,
+                        "prefilter-excluded-no-candidates",
+                        full_calls,
+                        slices.calls,
+                        0,
+                    );
+                    scan(None)
                 }
                 Err(reason) => {
                     let full = scan(None);
@@ -729,6 +748,7 @@ struct GapSlice {
     before: Axis,
     after: Option<Axis>,
     admits: Vec<bool>,
+    complete: bool,
 }
 
 struct GapSlices {
@@ -741,61 +761,66 @@ impl GapSlices {
     fn build(
         run: &slicing::Run,
         loaded: &Loaded,
-        laws: &[Law<'_>],
+        descriptor: &Descriptor<'_>,
         ids: &[u32],
         space: &Space,
-        (_, decisions): (&[Vec<i128>], &DecisionSpace),
-        evaluate: impl Fn(usize, Class, Option<u32>, Option<usize>) -> bool + Sync,
+        decisions: &DecisionSpace,
+        evaluate: impl Fn(&LawSet<'_>, usize, Class, Option<u32>, Option<usize>) -> bool + Sync,
     ) -> Result<Self, &'static str> {
         run.eligibility(loaded)?;
         let definitions = ids
             .iter()
-            .map(|id| laws.iter().find(|law| law.id == *id).ok_or("unknown-law"))
+            .map(|id| {
+                descriptor
+                    .laws
+                    .iter()
+                    .find(|law| law.id == *id)
+                    .ok_or("unknown-law")
+            })
             .collect::<Result<Vec<_>, _>>()?;
-        for law in &definitions {
-            Cone::validate_kind(law)?;
-        }
+        let dependencies = ids
+            .iter()
+            .map(|id| {
+                Cone::for_laws(
+                    descriptor.laws,
+                    &[*id],
+                    &loaded.positions,
+                    Stage::Transition,
+                )
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         let before_sizes = space.sizes();
         let after_sizes = space.state_sizes();
-        let mut plans = Vec::new();
-        for (class, reason, successor) in decisions.candidates(1) {
-            let mut applicable = Vec::new();
-            for law in &definitions {
-                if law_may_apply(law, class, reason)? {
-                    applicable.push(law.id);
-                }
-            }
-            let cone = Cone::for_laws(laws, &applicable, &loaded.positions, Stage::Transition)?;
-            let before = cone.before(&before_sizes);
-            let after = successor.map(|_| cone.after(&after_sizes));
-            let after_count = after.as_ref().map_or(1, |axis| axis.count);
-            let original = space.tuples() * successor.map_or(1, |_| space.states);
-            let projected = before.count * after_count;
-            plans.push((
-                class,
-                reason,
-                applicable,
-                cone,
-                before,
-                after,
-                after_count,
-                original,
-                projected,
-            ));
-        }
-        // Finish admission for every partition before invoking any predicate.
         let mut by_outcome = BTreeMap::new();
         let mut projections = Vec::new();
         let mut calls = 0;
-        for (class, reason, applicable, cone, before, after, after_count, original, projected) in
-            plans
-        {
-            calls += projected;
-            if projected == original {
-                continue;
+        for (class, reason, successor) in decisions.candidates(1) {
+            let original = space.tuples() * successor.map_or(1, |_| space.states);
+            let mut cone = Cone::empty();
+            let mut plan = None;
+            // The union only grows as laws are appended. Stop at the first
+            // prefix that would require every original candidate frame.
+            for (index, (law, dependency)) in definitions.iter().zip(&dependencies).enumerate() {
+                if law_may_apply(law, class, reason)? {
+                    cone.include(dependency);
+                }
+                let before = cone.before(&before_sizes);
+                let after = successor.map(|_| cone.after(&after_sizes));
+                let after_count = after.as_ref().map_or(1, |axis| axis.count);
+                if before.count * after_count == original {
+                    break;
+                }
+                plan = Some((&ids[..=index], before, after, after_count, cone.clone()));
             }
+            let Some((prefix, before, after, after_count, cone)) = plan else {
+                continue;
+            };
+            let complete = prefix.len() == ids.len();
+            let prefix_set = LawSet::new(descriptor, prefix);
+            let projected = before.count * after_count;
             let admits = parallel(projected, |row| {
                 evaluate(
+                    &prefix_set,
                     before.representative(row / after_count),
                     class,
                     reason,
@@ -804,9 +829,13 @@ impl GapSlices {
                         .map(|axis| axis.representative(row % after_count)),
                 )
             });
+            calls += projected;
+            if !complete && admits.iter().all(|admitted| *admitted) {
+                continue;
+            }
             projections.push(json!({
-                "class": class.code(), "reason": reason,
-                "projection": cone.identity(&applicable, &before_sizes),
+                "class": class.code(), "reason": reason, "complete": complete,
+                "projection": cone.identity(prefix, &before_sizes),
             }));
             by_outcome.insert(
                 (class.code(), reason),
@@ -814,10 +843,11 @@ impl GapSlices {
                     before,
                     after,
                     admits,
+                    complete,
                 },
             );
         }
-        if by_outcome.is_empty() {
+        if calls == 0 {
             return Err("identity-projection");
         }
         Ok(Self {
@@ -835,7 +865,11 @@ impl GapSlices {
             .as_ref()
             .zip(successor)
             .map_or(0, |(axis, successor)| axis.key(successor));
-        Some(slice.admits[slice.before.key(ordinal) * after_count + after])
+        let admitted = slice.admits[slice.before.key(ordinal) * after_count + after];
+        // The prefix uses the original law order and starts with the same
+        // meter. A refusal settles the full check. A passing prefix leaves
+        // the suffix obligations to the original complete evaluator.
+        (slice.complete || !admitted).then_some(admitted)
     }
 }
 
@@ -964,6 +998,7 @@ fn tuple_gap(
         .map(|(class, reason, next)| (class, reason, (class != Class::Reject).then_some(next)));
     let mut witness_mismatch = false;
     let mut delivery_checks = 0;
+    let mut candidate_checks = 0;
     let mut classes = BTreeSet::new();
     let mut reject_reasons = BTreeSet::new();
     let mut successors = BTreeSet::new();
@@ -972,7 +1007,10 @@ fn tuple_gap(
         let (class, reason, successor) = candidate;
         let post = successor.map_or(&states[state][..], |successor| &states[successor][..]);
         let projected = slices.and_then(|slices| slices.admitted(ordinal, candidate));
-        if !projected.unwrap_or_else(|| check(class, reason, post, &[]).0) {
+        if !projected.unwrap_or_else(|| {
+            candidate_checks += 1;
+            check(class, reason, post, &[]).0
+        }) {
             return None;
         }
         if class != Class::Reject
@@ -1020,6 +1058,7 @@ fn tuple_gap(
         also,
         active,
         delivery_checks,
+        candidate_checks,
         mismatch: witness_mismatch
             || !admitted
             || universe.is_some_and(|u| !u.allows(machine.outbox_at(ordinal))),
@@ -1570,20 +1609,20 @@ mod slicing_tests {
             let descriptor = authority.descriptor();
             let ids = loaded.declared_laws();
             let laws = LawSet::new(descriptor, &ids);
-            let check = |ordinal, class, reason, successor| {
+            let check = |set: &LawSet<'_>, ordinal, class, reason, successor| {
                 let (tuple, post) = candidate_frame(&space, &states, ordinal, successor);
-                laws.on_transition(framer, &tuple, &Proposed { class, reason, post }).0
+                set.on_transition(framer, &tuple, &Proposed { class, reason, post }).0
             };
             let sliced = GapSlices::build(
                 &slicing::Run::new(true), &loaded, descriptor.laws, &ids, &space,
-                (&states, &decisions), check,
+                &decisions, check,
             ).unwrap_or_else(|reason| panic!("{reason}"));
             let mut reused = 0;
             let mut early_accept_refusals = 0;
             for ordinal in 0..space.tuples() {
                 for candidate @ (class, reason, successor) in decisions.candidates(space.states) {
                     if let Some(verdict) = sliced.admitted(ordinal, candidate) {
-                        assert_eq!(verdict, check(ordinal, class, reason, successor),
+                        assert_eq!(verdict, check(&laws, ordinal, class, reason, successor),
                             "lifted_hypothetical_frames_match_native_admission on {ordinal}/{candidate:?}");
                         reused += 1;
                         early_accept_refusals += usize::from(class == Class::Accept && !verdict);

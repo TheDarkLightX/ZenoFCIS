@@ -47,15 +47,16 @@ impl Run {
         }));
     }
 
-    pub(super) fn full_after_replay_failure(
+    pub(super) fn full_with_attempts(
         &mut self,
         criterion: &str,
+        reason: &str,
         full_calls: usize,
         attempted: usize,
         replay_calls: usize,
     ) {
         self.checks.push(json!({
-            "criterion": criterion, "mode": "full", "reason": "witness-replay-mismatch",
+            "criterion": criterion, "mode": "full", "reason": reason,
             "full_calls": full_calls, "calls": full_calls + attempted + replay_calls,
             "replay_calls": replay_calls,
         }));
@@ -149,6 +150,7 @@ pub(super) enum Stage {
 /// Backward dependencies of all eager observations of the selected laws.
 /// An unused node can still refuse or charge the shared meter. ObserveWhen
 /// retains its observation and the earlier nodes that determine its guard.
+#[derive(Clone)]
 pub(super) struct Cone {
     before: BTreeSet<usize>,
     after: BTreeSet<usize>,
@@ -156,17 +158,26 @@ pub(super) struct Cone {
 }
 
 impl Cone {
+    pub(super) fn empty() -> Self {
+        Self {
+            before: BTreeSet::new(),
+            after: BTreeSet::new(),
+            outcome: true,
+        }
+    }
+
+    pub(super) fn include(&mut self, other: &Self) {
+        self.before.extend(&other.before);
+        self.after.extend(&other.after);
+    }
+
     pub(super) fn for_laws(
         laws: &[Law<'_>],
         ids: &[u32],
         positions: &[Position],
         stage: Stage,
     ) -> Result<Self, &'static str> {
-        let mut cone = Self {
-            before: BTreeSet::new(),
-            after: BTreeSet::new(),
-            outcome: true,
-        };
+        let mut cone = Self::empty();
         for id in ids {
             let law = laws.iter().find(|law| law.id == *id).ok_or("unknown-law")?;
             Self::validate_kind(law)?;
@@ -198,7 +209,7 @@ impl Cone {
         Ok(cone)
     }
 
-    pub(super) fn validate_kind(law: &Law<'_>) -> Result<(), &'static str> {
+    fn validate_kind(law: &Law<'_>) -> Result<(), &'static str> {
         if !matches!(
             law.kind,
             Kind::StateInvariant
