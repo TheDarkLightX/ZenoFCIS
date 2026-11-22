@@ -551,10 +551,10 @@ fn describe_declares_transform_effects() {
         group["subcommands"][0]["effects"],
         json!({
             "classification": "declared", "executes_tools": true, "read_only_flag": null,
-            "reads": ["original-program", "candidate-program", "optional-tools-manifest", "optional-toolchain-files",
-                      "optional-caller-cpu-limits"],
-            "writes": ["optional-equivalence-receipt", "optional-symbolic-receipt", "optional-query-directory",
-                       "temporary-files", "optional-transient-user-unit"]
+            "reads": ["original-program", "candidate-program", "optional-macro-package",
+                      "optional-tools-manifest", "optional-toolchain-files", "optional-caller-cpu-limits"],
+            "writes": ["optional-equivalence-receipt", "optional-macro-receipt", "optional-symbolic-receipt",
+                       "optional-query-directory", "temporary-files", "optional-transient-user-unit"]
         })
     );
     // Both certificate commands run CVC5, optionally Z3, and the pinned
@@ -596,7 +596,14 @@ fn describe_declares_transform_effects() {
         })
     );
     let replay = &group["subcommands"][3];
-    assert_eq!(replay["effects"]["writes"], json!([]));
+    assert_eq!(
+        replay["effects"],
+        json!({
+            "classification": "declared", "executes_tools": false, "read_only_flag": null,
+            "reads": ["equivalence-receipt", "original-program", "candidate-program", "optional-macro-package"],
+            "writes": []
+        })
+    );
     let cap = replay["arguments"]
         .as_array()
         .unwrap_or_else(|| panic!("replay arguments"))
