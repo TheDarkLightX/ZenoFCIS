@@ -492,7 +492,7 @@ fn an_adopted_contract_scaffolds_an_application_with_its_lineage() {
             assert!(files.get(name) == Some(bytes), "{name} differs");
         }
     }
-    for name in [
+    let app_files = [
         "Cargo.toml",
         "Cargo.lock",
         "rust-toolchain.toml",
@@ -502,13 +502,15 @@ fn an_adopted_contract_scaffolds_an_application_with_its_lineage() {
         "src/examples.rs",
         "src/session.rs",
         "src/relay.rs",
+        "tools/operations.py",
         "tools/relay.py",
         "src/main.rs",
         "tests/decisions.rs",
-    ] {
+    ];
+    for name in app_files {
         assert!(files.contains_key(name), "{name} missing");
     }
-    assert_eq!(files.len(), fixture_files.len() - 1 + 12);
+    assert_eq!(files.len(), fixture_files.len() - 1 + app_files.len());
     let check = zeno(&[
         "generate".as_ref(),
         "contract".as_ref(),
