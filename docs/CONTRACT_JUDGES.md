@@ -439,7 +439,7 @@ outside the modeled scalar fragment use their existing full route. Where
 the existing judge cannot complete the domain, its original inconclusive,
 out-of-scope or symbolic result applies.
 
-Add `--no-slicing` to force the full route, for example:
+Add `--no-slicing` to force the full route.
 
 ```text
 zeno-fcis contract review examples/guide-counter --gaps --no-slicing --out review.json
