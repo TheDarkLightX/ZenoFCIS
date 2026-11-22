@@ -542,6 +542,7 @@ fn describe_declares_transform_effects() {
         [
             json!("check"),
             json!("check-certificates"),
+            json!("discover"),
             json!("replay"),
             json!("replay-certificates")
         ]
@@ -580,14 +581,21 @@ fn describe_declares_transform_effects() {
     let mut replay_reads = vec!["certificate-receipt"];
     replay_reads.extend(certificate_reads);
     assert_eq!(
-        group["subcommands"][3]["effects"],
+        group["subcommands"][4]["effects"],
         json!({
             "classification": "declared", "executes_tools": true, "read_only_flag": null,
             "reads": replay_reads,
             "writes": ["temporary-files"]
         })
     );
-    let replay = &group["subcommands"][2];
+    assert_eq!(
+        group["subcommands"][2]["effects"],
+        json!({
+            "classification": "declared", "executes_tools": false, "read_only_flag": null,
+            "reads": ["development-programs"], "writes": ["macro-artifact-directory"]
+        })
+    );
+    let replay = &group["subcommands"][3];
     assert_eq!(replay["effects"]["writes"], json!([]));
     let cap = replay["arguments"]
         .as_array()
