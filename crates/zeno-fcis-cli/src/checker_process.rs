@@ -1639,11 +1639,7 @@ mod linux {
                     }
                     if !connected {
                         let _ = stderr.read_available(Instant::now() + Duration::from_millis(100));
-                        return Err(if is_posix {
-                            format!("containment-unavailable:posix:startup:{}", stderr.excerpt())
-                        } else {
-                            startup_failure(&stderr.excerpt(), status)
-                        });
+                        return Err(startup_failure(&stderr.excerpt(), status, is_posix));
                     }
                     // Non-checking loop commands may finish with no stage.
                     if offline && !terminal {
@@ -1869,8 +1865,10 @@ mod linux {
         Ok(code)
     }
 
-    fn startup_failure(stderr: &str, status: std::process::ExitStatus) -> String {
-        let prerequisite = if stderr.contains("Failed to connect to bus") {
+    fn startup_failure(stderr: &str, status: std::process::ExitStatus, is_posix: bool) -> String {
+        let prerequisite = if is_posix {
+            "posix:startup"
+        } else if stderr.contains("Failed to connect to bus") {
             "systemd-user-manager"
         } else {
             "systemd-run"
@@ -1886,6 +1884,23 @@ mod linux {
     mod control_tests {
         use super::*;
         use crate::checker_process::{test_err, test_ok};
+
+        #[test]
+        fn posix_startup_failure_reports_exit_status_when_stderr_is_empty() {
+            use std::os::unix::process::ExitStatusExt;
+            let exited = std::process::ExitStatus::from_raw(2 << 8);
+            let killed = std::process::ExitStatus::from_raw(nix::libc::SIGSYS);
+            for status in [exited, killed] {
+                assert_eq!(
+                    startup_failure("", status, true),
+                    format!("containment-unavailable:posix:startup:exit:{status}"),
+                );
+            }
+            assert_eq!(
+                startup_failure("fd-allowlist: Operation not permitted", exited, true),
+                "containment-unavailable:posix:startup:fd-allowlist: Operation not permitted",
+            );
+        }
 
         #[test]
         fn systemd_command_carries_every_limit_and_the_same_snapshot() {
@@ -1905,6 +1920,7 @@ mod linux {
             let primary = startup_failure(
                 "Failed to connect to bus: Operation not permitted",
                 std::process::ExitStatus::from_raw(256),
+                false,
             );
             assert!(primary.starts_with("containment-unavailable:systemd-user-manager:"));
             let failure = super::super::SupervisorFailure::cleanup(
