@@ -31,13 +31,14 @@ use super::super::model::Contract;
 use super::super::rules::LawKind;
 use super::super::{ContractError, Current};
 use super::domain::LeafDomain;
-use super::evaluate::{self, LawSet, Outcome, Proposed};
+use super::evaluate::{self, Framer, LawSet, Outcome, Proposed};
 use super::examples;
 use super::lemma;
 use super::machine::{self, Inconclusive, Loaded, Machine, Observed};
 use super::mutants;
 use super::parallel;
 use super::probe_kernel;
+use super::slicing::{self, Cone, Stage};
 use zeno_fcis_synthesis::finite::v2_laws::{Failure, Verdict};
 
 /// A question.
@@ -102,13 +103,21 @@ pub(super) enum Truth {
 /// # Errors
 /// A malformed input or formula, a declaration or rule with no contract
 /// form, or the library's refusal of the contract.
+#[cfg(test)]
 pub(crate) fn probe(
     project: &str,
     rules: &str,
     question: &Question,
     max_tuples: u64,
 ) -> Result<Answer, ContractError> {
-    probe_with_current(project, rules, question, max_tuples, None)
+    probe_with_current(
+        project,
+        rules,
+        question,
+        max_tuples,
+        None,
+        &mut slicing::Run::new(false),
+    )
 }
 
 /// Probe the final Authority of an already validated lineage.
@@ -116,6 +125,7 @@ pub(crate) fn probe_current(
     current: &Current<'_>,
     question: &Question,
     max_tuples: u64,
+    slicing: &mut slicing::Run,
 ) -> Result<Answer, ContractError> {
     probe_with_current(
         current.project,
@@ -123,15 +133,17 @@ pub(crate) fn probe_current(
         question,
         max_tuples,
         Some(current),
+        slicing,
     )
 }
 
-fn probe_with_current(
+pub(crate) fn probe_with_current(
     project: &str,
     rules: &str,
     question: &Question,
     max_tuples: u64,
     current: Option<&Current<'_>>,
+    slicing: &mut slicing::Run,
 ) -> Result<Answer, ContractError> {
     if let Question::Count { condition } = question
         && super::super::rules::Rules::read_for_project(project, rules)?.unsigned
@@ -142,6 +154,7 @@ fn probe_with_current(
                 "unsigned probes with retained lineage are unsupported",
             ));
         }
+        slicing.full("--where", "unsigned-contract", 0);
         return super::unsigned::count_probe(project, rules, condition, max_tuples);
     }
     let loaded = match current {
@@ -149,6 +162,7 @@ fn probe_with_current(
         None => Loaded::read(project, rules)?,
     };
     if let Question::Explain { input } = question {
+        slicing.full("explain", "single-input", 0);
         return explain(&loaded, input, current).map(Answer::Answered);
     }
     let observation = match machine::observe_current(&loaded, current, max_tuples)? {
@@ -162,51 +176,37 @@ fn probe_with_current(
         return Ok(Answer::NoStartingState(refusal.packet()));
     }
     let space = &machine.space;
-    let condition =
-        |what: &str, formula: &str| conditions(project, &loaded, machine, what, formula);
     let answer = match question {
         Question::Explain { .. } => unreachable!("answered above"),
         Question::Reachable { state } => {
-            let holds = lemma::state_holds(project, &loaded, machine, "--state", state)?;
-            let (after, commits) = machine.kernel_tables();
-            let result = probe_kernel::decide_reachable(
-                space.inputs,
-                machine.genesis,
-                &after,
-                &commits,
-                &holds,
-                max_tuples,
-            )
-            .unwrap_or_else(|| unreachable!("observed machine tables are bounded and complete"));
-            let probe_kernel::Answer::Known {
-                target,
-                trace,
-                reachable_count,
-            } = result
-            else {
-                return Ok(Answer::Inconclusive(Inconclusive {
-                    reason: "domain-over-limit",
-                    size: Some(after.len() as u128),
-                    limit: max_tuples,
-                }));
-            };
-            match target {
-                None => json!({
-                    "answer": "no",
-                    "proof": format!("exhaustive over the {reachable_count} reachable states"),
-                }),
-                Some(found) => json!({
-                    "answer": "yes",
-                    "state": crate::report_numbers::integers(&space.state(found)),
-                    "trace_from_genesis": trace
-                        .into_iter()
-                        .map(|input| crate::report_numbers::integers(&space.input(input)))
-                        .collect::<Vec<_>>(),
-                }),
-            }
+            return lemma::state_check(project, &loaded, machine, ("--state", state), slicing, |holds| {
+                let (after, commits) = machine.kernel_tables();
+                let result = probe_kernel::decide_reachable(
+                    space.inputs, machine.genesis, &after, &commits, holds, max_tuples,
+                )
+                .unwrap_or_else(|| unreachable!("observed machine tables are bounded and complete"));
+                match result {
+                    probe_kernel::Answer::Known { target: None, reachable_count, .. } => (Ok(json!({
+                        "answer": "no",
+                        "proof": format!("exhaustive over the {reachable_count} reachable states"),
+                    })), vec![]),
+                    probe_kernel::Answer::Known { target: Some(found), trace, .. } => (Ok(json!({
+                        "answer": "yes",
+                        "state": crate::report_numbers::integers(&space.state(found)),
+                        "trace_from_genesis": trace.into_iter()
+                            .map(|input| crate::report_numbers::integers(&space.input(input)))
+                            .collect::<Vec<_>>(),
+                    })), vec![found]),
+                    _ => (Err(Inconclusive {
+                        reason: "domain-over-limit",
+                        size: Some(after.len() as u128),
+                        limit: max_tuples,
+                    }), vec![]),
+                }
+            }).map(|result| result.map_or_else(Answer::Inconclusive, Answer::Answered));
         }
         Question::Count { condition: formula } => {
-            let truths = condition("--where", formula)?;
+            let (truths, _) = conditions(project, &loaded, machine, "--where", formula, slicing)?;
             let count = |wanted: Truth| truths.iter().filter(|truth| **truth == wanted).count();
             json!({
                 "answer": count(Truth::Holds),
@@ -220,8 +220,10 @@ fn probe_with_current(
             premise,
             conclusion,
         } => {
-            let premises = condition("--if", premise)?;
-            let conclusions = condition("--then", conclusion)?;
+            let (premises, sliced_premise) =
+                conditions(project, &loaded, machine, "--if", premise, slicing)?;
+            let (conclusions, sliced_conclusion) =
+                conditions(project, &loaded, machine, "--then", conclusion, slicing)?;
             let broken: Vec<usize> = (0..space.tuples())
                 .filter(|ordinal| {
                     premises[*ordinal] == Truth::Holds && conclusions[*ordinal] != Truth::Holds
@@ -242,19 +244,41 @@ fn probe_with_current(
                         "exhaustive over the {holding} decided tuples where the first condition holds"
                     ),
                 }),
-                Some(ordinal) => json!({
-                    "answer": "no",
-                    "count": broken.len(),
-                    "input": crate::report_numbers::integers(&space.at(*ordinal)),
-                    "contract": machine.observed[*ordinal].json(space),
-                    "conclusion": truth_name(conclusions[*ordinal]),
-                }),
+                Some(&ordinal) => {
+                    if sliced_premise {
+                        replay_condition(
+                            project,
+                            &loaded,
+                            machine,
+                            ("--if", premise),
+                            ordinal,
+                            premises[ordinal],
+                            slicing,
+                        )?;
+                    }
+                    if sliced_conclusion {
+                        replay_condition(
+                            project,
+                            &loaded,
+                            machine,
+                            ("--then", conclusion),
+                            ordinal,
+                            conclusions[ordinal],
+                            slicing,
+                        )?;
+                    }
+                    json!({
+                        "answer": "no",
+                        "count": broken.len(),
+                        "input": crate::report_numbers::integers(&space.at(ordinal)),
+                        "contract": machine.observed[ordinal].json(space),
+                        "conclusion": truth_name(conclusions[ordinal]),
+                    })
+                }
             }
         }
         Question::Decisions { condition: formula } => {
-            let selected = select(formula.as_deref(), space.tuples(), |formula| {
-                condition("--where", formula)
-            })?;
+            let (selected, _) = select(project, &loaded, machine, formula.as_deref(), slicing)?;
             let mut counts: BTreeMap<String, usize> = BTreeMap::new();
             let mut inputs = 0;
             for ordinal in (0..space.tuples()).filter(|ordinal| selected[*ordinal]) {
@@ -269,10 +293,23 @@ fn probe_with_current(
             position,
             condition: formula,
         } => {
-            let selected = select(formula.as_deref(), space.tuples(), |formula| {
-                condition("--where", formula)
-            })?;
-            depends(&loaded, machine, position, &selected)?
+            let (selected, sliced) =
+                select(project, &loaded, machine, formula.as_deref(), slicing)?;
+            let (answer, witnesses) = depends(&loaded, machine, position, &selected)?;
+            if let Some(formula) = formula.as_deref().filter(|_| sliced) {
+                for ordinal in witnesses {
+                    replay_condition(
+                        project,
+                        &loaded,
+                        machine,
+                        ("--where", formula),
+                        ordinal,
+                        Truth::Holds,
+                        slicing,
+                    )?;
+                }
+            }
+            answer
         }
     };
     Ok(Answer::Answered(answer))
@@ -281,17 +318,24 @@ fn probe_with_current(
 /// Which tuples a condition selects: every tuple without one, else those
 /// where it holds.
 fn select(
+    project: &str,
+    loaded: &Loaded,
+    machine: &Machine,
     formula: Option<&str>,
-    tuples: usize,
-    truths: impl Fn(&str) -> Result<Vec<Truth>, ContractError>,
-) -> Result<Vec<bool>, ContractError> {
-    Ok(match formula {
-        None => vec![true; tuples],
-        Some(formula) => truths(formula)?
+    run: &mut slicing::Run,
+) -> Result<(Vec<bool>, bool), ContractError> {
+    let Some(formula) = formula else {
+        run.full("--where", "no-condition", 0);
+        return Ok((vec![true; machine.space.tuples()], false));
+    };
+    let (truths, sliced) = conditions(project, loaded, machine, "--where", formula, run)?;
+    Ok((
+        truths
             .into_iter()
             .map(|truth| truth == Truth::Holds)
             .collect(),
-    })
+        sliced,
+    ))
 }
 
 fn truth_name(truth: Truth) -> &'static str {
@@ -324,7 +368,13 @@ pub(super) fn conditions(
     machine: &Machine,
     what: &str,
     formula: &str,
-) -> Result<Vec<Truth>, ContractError> {
+    run: &mut slicing::Run,
+) -> Result<(Vec<Truth>, bool), ContractError> {
+    let full_calls = machine
+        .observed
+        .iter()
+        .filter(|decision| matches!(decision, Observed::Decided { .. }))
+        .count();
     if formula.contains("outbox.") || formula.contains("verdict.") || formula.contains("delivery.")
     {
         let expression = super::observations::Expression::compile(
@@ -332,57 +382,121 @@ pub(super) fn conditions(
             &super::observations::names(loaded),
             true,
         )?;
-        return Ok(parallel(machine.space.tuples(), |ordinal| {
-            if matches!(machine.observed[ordinal], Observed::Refused { .. }) {
-                return Truth::Refused;
-            }
-            match super::observations::values(loaded, machine, ordinal)
-                .and_then(|v| expression.evaluate(&v))
-            {
-                Some(1) => Truth::Holds,
-                Some(0) => Truth::Fails,
-                _ => Truth::Undefined,
-            }
-        }));
+        run.full(what, "scalar-observation-interpreter", full_calls);
+        return Ok((
+            parallel(machine.space.tuples(), |ordinal| {
+                if matches!(machine.observed[ordinal], Observed::Refused { .. }) {
+                    return Truth::Refused;
+                }
+                match super::observations::values(loaded, machine, ordinal)
+                    .and_then(|v| expression.evaluate(&v))
+                {
+                    Some(1) => Truth::Holds,
+                    Some(0) => Truth::Fails,
+                    _ => Truth::Undefined,
+                }
+            }),
+            false,
+        ));
     }
-    let (extended, id) = machine::with_law(
+    let (extended, id) = condition_law(project, loaded, what, formula)?;
+    let truths = extended.bind(&extended.rules, |authority, framer| {
+        let descriptor = authority.descriptor();
+        let laws = LawSet::new(descriptor, &[id]);
+        let space = &machine.space;
+        let evaluate = |ordinal| condition_at(&laws, framer, machine, ordinal);
+        match Cone::selected(run, loaded, descriptor.laws, &[id], Stage::Transition) {
+            Ok(cone) => {
+                let (values, calls) =
+                    slicing::observed_rows(machine, &cone, Truth::Refused, evaluate);
+                let sliced = calls < full_calls;
+                if sliced {
+                    run.sliced(
+                        what,
+                        authority.identity(),
+                        cone.identity(&[id], &space.sizes()),
+                        full_calls,
+                        calls,
+                        0,
+                    );
+                } else {
+                    run.full(what, "identity-projection", full_calls);
+                }
+                Ok((values, sliced))
+            }
+            Err(reason) => {
+                run.full(what, reason, full_calls);
+                Ok((parallel(space.tuples(), evaluate), false))
+            }
+        }
+    });
+    truths.map_err(|error| machine::judged_formula_error(error, id, what))
+}
+
+fn condition_law(
+    project: &str,
+    loaded: &Loaded,
+    what: &str,
+    formula: &str,
+) -> Result<(Loaded, u32), ContractError> {
+    machine::with_law(
         project,
         &loaded.rules,
         what,
         "any",
         formula,
         LawKind::AuthoritySubjectRecipient,
-    )?;
-    let space = &machine.space;
-    let truths = extended.bind(&extended.rules, |authority, framer| {
+    )
+}
+
+pub(super) fn replay_condition(
+    project: &str,
+    loaded: &Loaded,
+    machine: &Machine,
+    (what, formula): (&str, &str),
+    ordinal: usize,
+    expected: Truth,
+    run: &mut slicing::Run,
+) -> Result<(), ContractError> {
+    let (extended, id) = condition_law(project, loaded, what, formula)?;
+    extended.bind(&extended.rules, |authority, framer| {
         let laws = LawSet::new(authority.descriptor(), &[id]);
-        let states: Vec<Vec<i128>> = (0..space.states).map(|state| space.state(state)).collect();
-        Ok(parallel(space.tuples(), |ordinal| {
-            let Observed::Decided {
-                class,
-                reason,
-                next,
-            } = machine.observed[ordinal]
-            else {
-                return Truth::Refused;
-            };
-            let (_, diagnostics) = laws.on_transition(
-                framer,
-                &space.at(ordinal),
-                &Proposed {
-                    class,
-                    reason,
-                    post: &states[next],
-                },
-            );
-            match diagnostics.first().map(|diagnostic| diagnostic.verdict) {
-                Some(Verdict::Satisfied) => Truth::Holds,
-                Some(Verdict::Refused(Failure::Violated)) => Truth::Fails,
-                _ => Truth::Undefined,
-            }
-        }))
-    });
-    truths.map_err(|error| machine::judged_formula_error(error, id, what))
+        run.replay(
+            what,
+            condition_at(&laws, framer, machine, ordinal) == expected,
+        );
+        Ok(())
+    })
+}
+
+pub(super) fn condition_at(
+    laws: &LawSet<'_>,
+    framer: &Framer,
+    machine: &Machine,
+    ordinal: usize,
+) -> Truth {
+    let Observed::Decided {
+        class,
+        reason,
+        next,
+    } = machine.observed[ordinal]
+    else {
+        return Truth::Refused;
+    };
+    let (_, diagnostics) = laws.on_transition(
+        framer,
+        &machine.space.at(ordinal),
+        &Proposed {
+            class,
+            reason,
+            post: &machine.space.state(next),
+        },
+    );
+    match diagnostics.first().map(|diagnostic| diagnostic.verdict) {
+        Some(Verdict::Satisfied) => Truth::Holds,
+        Some(Verdict::Refused(Failure::Violated)) => Truth::Fails,
+        _ => Truth::Undefined,
+    }
 }
 
 /// Two inputs that differ only in `position` and are decided differently.
@@ -391,7 +505,7 @@ fn depends(
     machine: &Machine,
     position: &str,
     selected: &[bool],
-) -> Result<Value, ContractError> {
+) -> Result<(Value, Vec<usize>), ContractError> {
     let index = loaded
         .positions
         .iter()
@@ -446,19 +560,28 @@ fn depends(
                     })
                 })
                 .collect();
-            return Ok(json!({"answer": "yes", "witness": witness}));
+            return Ok((
+                json!({"answer": "yes", "witness": witness}),
+                vec![*first, *other],
+            ));
         }
     }
     if pairs == 0 {
-        return Ok(json!({
-            "answer": "vacuous",
-            "proof": "no two selected inputs differ only in this position",
-        }));
+        return Ok((
+            json!({
+                "answer": "vacuous",
+                "proof": "no two selected inputs differ only in this position",
+            }),
+            vec![],
+        ));
     }
-    Ok(json!({
-        "answer": "no",
-        "proof": format!("exhaustive over {pairs} pairs of inputs that differ only in this position"),
-    }))
+    Ok((
+        json!({
+            "answer": "no",
+            "proof": format!("exhaustive over {pairs} pairs of inputs that differ only in this position"),
+        }),
+        vec![],
+    ))
 }
 
 /// The case that decides `input` and what the Authority does with it.

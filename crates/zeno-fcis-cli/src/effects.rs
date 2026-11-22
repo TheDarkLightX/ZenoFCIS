@@ -899,7 +899,7 @@ effects! { crate::judge_command::Command {
             ));
     }
     groups {
-        "probe" => Self::Probe { question } => question: crate::judge_command::ProbeCommand;
+        "probe" => Self::Probe { question, .. } => question: crate::judge_command::ProbeCommand;
     }
     flat {
 

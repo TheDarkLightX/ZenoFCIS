@@ -1,0 +1,406 @@
+//! Invocation-local projection of native law frames. The original layouts,
+//! law programs, scope, metering and authority decisions remain in use.
+
+use std::collections::{BTreeSet, HashMap};
+
+use serde_json::{Value, json};
+use zeno_fcis_synthesis::finite::v2_authority::EVALUATOR;
+use zeno_fcis_synthesis::finite::v2_laws::{Kind, Law, Observation, Op, Scope};
+
+use super::super::declarations::Source;
+use super::super::rules::Class;
+use super::domain::Position;
+use super::evaluate::{digest, hex};
+use super::machine::{Loaded, Machine, Observed};
+use super::parallel;
+
+const SCHEMA: &str = "zeno-fcis/contract-judge-slicing/1";
+
+/// An execution receipt belongs to one judge invocation. Its counters are
+/// native evaluator frame calls in the named checks, including witness replay.
+pub(crate) struct Run {
+    enabled: bool,
+    checks: Vec<Value>,
+    replay_failed: bool,
+    discarded: Option<Vec<Value>>,
+}
+
+impl Run {
+    pub(crate) fn new(enabled: bool) -> Self {
+        Self {
+            enabled,
+            checks: Vec::new(),
+            replay_failed: false,
+            discarded: None,
+        }
+    }
+
+    pub(crate) fn for_cli(disabled: bool) -> Self {
+        Self::new(!disabled && std::env::var_os("ZENO_FCIS_NO_SLICING").is_none())
+    }
+
+    pub(crate) fn full(&mut self, criterion: &str, reason: &str, calls: usize) {
+        self.checks.push(json!({
+            "criterion": criterion, "mode": "full",
+            "reason": if self.discarded.is_some() { "witness-replay-mismatch" } else if self.enabled { reason } else { "disabled" },
+            "full_calls": calls, "calls": calls, "replay_calls": 0,
+        }));
+    }
+
+    pub(super) fn full_after_replay_failure(
+        &mut self,
+        criterion: &str,
+        full_calls: usize,
+        attempted: usize,
+        replay_calls: usize,
+    ) {
+        self.checks.push(json!({
+            "criterion": criterion, "mode": "full", "reason": "witness-replay-mismatch",
+            "full_calls": full_calls, "calls": full_calls + attempted + replay_calls,
+            "replay_calls": replay_calls,
+        }));
+    }
+
+    pub(super) fn eligibility(&self, loaded: &Loaded) -> Result<(), &'static str> {
+        if !self.enabled {
+            return Err("disabled");
+        }
+        if !loaded.declarations.channels.is_empty()
+            || !loaded.rules.delivery_laws.is_empty()
+            || loaded
+                .rules
+                .cases
+                .iter()
+                .any(|case| !case.outbox.is_empty())
+        {
+            return Err("delivery-contract");
+        }
+        Ok(())
+    }
+
+    pub(super) fn sliced(
+        &mut self,
+        criterion: &str,
+        binding: &[u8],
+        projection: Value,
+        full_calls: usize,
+        calls: usize,
+        replay_calls: usize,
+    ) {
+        let identity = json!({
+            "schema": SCHEMA, "authority_sha256": hex(&digest(binding)),
+            "evaluator_sha256": hex(&EVALUATOR),
+            "projection_source_sha256": hex(&digest(include_bytes!("slicing.rs"))),
+            "criterion": criterion, "projection": projection,
+        });
+        self.checks.push(json!({
+            "criterion": criterion, "mode": "sliced",
+            "slice_sha256": hex(&digest(crate::transform::canonical_json(&identity).as_bytes())),
+            "full_calls": full_calls, "calls": calls + replay_calls, "replay_calls": replay_calls,
+        }));
+    }
+
+    pub(super) fn replay(&mut self, criterion: &str, agrees: bool) {
+        let Some(check) = self
+            .checks
+            .iter_mut()
+            .rev()
+            .find(|check| check["criterion"] == criterion && check["mode"] == "sliced")
+        else {
+            self.replay_failed = true;
+            return;
+        };
+        for field in ["calls", "replay_calls"] {
+            check[field] = json!(check[field].as_u64().unwrap_or_default() + 1);
+        }
+        self.replay_failed |= !agrees;
+    }
+
+    pub(crate) fn retry_full(&mut self) -> bool {
+        if !self.replay_failed {
+            return false;
+        }
+        self.enabled = false;
+        self.discarded = Some(core::mem::take(&mut self.checks));
+        self.replay_failed = false;
+        true
+    }
+
+    pub(crate) fn receipt(mut self, reason: &str) -> Value {
+        if self.checks.is_empty() {
+            self.full("judge", reason, 0);
+        }
+        let sliced = self.checks.iter().any(|check| check["mode"] == "sliced");
+        let mut receipt = json!({"schema": SCHEMA, "mode": if sliced { "sliced" } else { "full" },
+            "checks": self.checks});
+        if let Some(discarded) = self.discarded {
+            receipt["discarded_checks"] = json!(discarded);
+        }
+        receipt
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Stage {
+    Genesis,
+    Transition,
+}
+
+/// Backward dependencies of all eager observations of the selected laws.
+/// An unused node can still refuse or charge the shared meter. ObserveWhen
+/// retains its observation and the earlier nodes that determine its guard.
+pub(super) struct Cone {
+    before: BTreeSet<usize>,
+    after: BTreeSet<usize>,
+    outcome: bool,
+}
+
+impl Cone {
+    pub(super) fn for_laws(
+        laws: &[Law<'_>],
+        ids: &[u32],
+        positions: &[Position],
+        stage: Stage,
+    ) -> Result<Self, &'static str> {
+        let mut cone = Self {
+            before: BTreeSet::new(),
+            after: BTreeSet::new(),
+            outcome: true,
+        };
+        for id in ids {
+            let law = laws.iter().find(|law| law.id == *id).ok_or("unknown-law")?;
+            Self::validate_kind(law)?;
+            for op in law.program.nodes {
+                match op {
+                    Op::Observe(observation) | Op::ObserveWhen(_, observation, _) => {
+                        cone.add(*observation, positions, stage)?;
+                    }
+                    Op::Literal(_)
+                    | Op::Add(..)
+                    | Op::Sub(..)
+                    | Op::Mul(..)
+                    | Op::Div(..)
+                    | Op::ToI128(_)
+                    | Op::ToU128(_)
+                    | Op::MulDivFloor(..)
+                    | Op::MulDivCeil(..)
+                    | Op::SignedMulDivFloor(..)
+                    | Op::ProductsGe(..)
+                    | Op::Eq(..)
+                    | Op::Lt(..)
+                    | Op::And(..)
+                    | Op::Not(_)
+                    | Op::Select(..) => {}
+                    _ => return Err("unsupported-law-operation"),
+                }
+            }
+        }
+        Ok(cone)
+    }
+
+    pub(super) fn validate_kind(law: &Law<'_>) -> Result<(), &'static str> {
+        if !matches!(
+            law.kind,
+            Kind::StateInvariant
+                | Kind::AssetConservation
+                | Kind::MintBurnAuthorization
+                | Kind::DebitCreditEffectEquality
+                | Kind::FeeAndRounding
+                | Kind::AuthoritySubjectRecipient
+                | Kind::RejectNoAuthority
+                | Kind::CommittedFailureEffects
+                | Kind::DecisionConformance
+                | Kind::InitialCondition
+        ) {
+            return Err("unsupported-law-kind");
+        }
+        if !matches!(
+            law.scope,
+            Scope::Always
+                | Scope::Accept
+                | Scope::Reject
+                | Scope::CommittedFailure
+                | Scope::Committing
+                | Scope::RejectReason(_)
+        ) {
+            return Err("unsupported-law-scope");
+        }
+        Ok(())
+    }
+
+    fn add(
+        &mut self,
+        observation: Observation,
+        positions: &[Position],
+        stage: Stage,
+    ) -> Result<(), &'static str> {
+        use Observation as O;
+        let add = |columns: &mut BTreeSet<usize>, source, field: Option<u16>| {
+            columns.extend(positions.iter().enumerate().filter_map(|(index, pos)| {
+                (pos.source == source && (field.is_none() || pos.field == field)).then_some(index)
+            }));
+        };
+        match (stage, observation) {
+            (Stage::Genesis, O::InitialRoot | O::PostRoot) => {
+                add(&mut self.before, Source::State, None);
+            }
+            (Stage::Genesis, O::Initial(id) | O::Post(id)) => {
+                add(&mut self.before, Source::State, Some(id));
+            }
+            (_, O::PreRoot) => add(&mut self.before, Source::State, None),
+            (_, O::Pre(id)) => add(&mut self.before, Source::State, Some(id)),
+            (_, O::CommandRoot) => add(&mut self.before, Source::Command, None),
+            (_, O::Command(id)) => add(&mut self.before, Source::Command, Some(id)),
+            (_, O::ContextRoot) => add(&mut self.before, Source::Context, None),
+            (_, O::Context(id)) => add(&mut self.before, Source::Context, Some(id)),
+            (Stage::Transition, O::PostRoot) => add(&mut self.after, Source::State, None),
+            (Stage::Transition, O::Post(id)) => add(&mut self.after, Source::State, Some(id)),
+            (
+                Stage::Transition,
+                O::PatchLength | O::PatchField(_) | O::PatchBefore(_) | O::PatchAfter(_),
+            ) => {
+                add(&mut self.before, Source::State, None);
+                add(&mut self.after, Source::State, None);
+            }
+            // Layout and committing status fix PostLength. Genesis has no
+            // patch, and the admitted projection covers empty delivery frames.
+            (
+                _,
+                O::Class
+                | O::HasReason
+                | O::Reason
+                | O::PostLength
+                | O::EffectLength
+                | O::OutboxLength
+                | O::PatchLength
+                | O::PatchField(_)
+                | O::PatchBefore(_)
+                | O::PatchAfter(_)
+                | O::Initial(_)
+                | O::InitialRoot,
+            ) => {}
+            _ => return Err("unsupported-law-observation"),
+        }
+        Ok(())
+    }
+
+    pub(super) fn selected(
+        run: &Run,
+        loaded: &Loaded,
+        laws: &[Law<'_>],
+        ids: &[u32],
+        stage: Stage,
+    ) -> Result<Self, &'static str> {
+        run.eligibility(loaded)?;
+        Self::for_laws(laws, ids, &loaded.positions, stage)
+    }
+
+    pub(super) fn before(&self, sizes: &[usize]) -> Axis {
+        Axis::new(sizes, &self.before)
+    }
+
+    pub(super) fn after(&self, sizes: &[usize]) -> Axis {
+        Axis::new(sizes, &self.after)
+    }
+
+    pub(super) fn identity(&self, ids: &[u32], sizes: &[usize]) -> Value {
+        json!({"laws": ids, "axis_sizes": sizes, "before": self.before, "after": self.after,
+            "keep_outcome": self.outcome})
+    }
+}
+
+/// Mixed radix projection keeps the original order and has an original
+/// completion (all omitted digits zero) by construction.
+pub(super) struct Axis {
+    digits: Vec<(usize, usize)>,
+    pub(super) count: usize,
+}
+
+impl Axis {
+    fn new(sizes: &[usize], kept: &BTreeSet<usize>) -> Self {
+        let mut stride = 1;
+        let mut count = 1;
+        let mut digits = Vec::new();
+        for (index, &radix) in sizes.iter().enumerate().rev() {
+            if kept.contains(&index) && radix > 1 {
+                digits.push((stride, radix));
+                count *= radix;
+            }
+            stride *= radix;
+        }
+        Self { digits, count }
+    }
+
+    pub(super) fn key(&self, ordinal: usize) -> usize {
+        self.digits.iter().rev().fold(0, |key, &(stride, radix)| {
+            key * radix + ordinal / stride % radix
+        })
+    }
+
+    pub(super) fn representative(&self, mut key: usize) -> usize {
+        let mut ordinal = 0;
+        for &(stride, radix) in &self.digits {
+            ordinal += (key % radix) * stride;
+            key /= radix;
+        }
+        ordinal
+    }
+}
+
+/// Actual transitions are never projected before executing the Authority.
+/// Group already observed decisions by their native law-frame dependencies.
+pub(super) fn observed_rows<T: Copy + Send + Sync>(
+    machine: &Machine,
+    cone: &Cone,
+    refused: T,
+    evaluate: impl Fn(usize) -> T + Sync,
+) -> (Vec<T>, usize) {
+    let before = cone.before(&machine.space.sizes());
+    if cone.outcome && before.count == machine.space.tuples() {
+        let calls = machine
+            .observed
+            .iter()
+            .filter(|o| matches!(o, Observed::Decided { .. }))
+            .count();
+        return (parallel(machine.space.tuples(), evaluate), calls);
+    }
+    let after = cone.after(&machine.space.state_sizes());
+    let mut seen = HashMap::new();
+    let mut representatives = Vec::new();
+    let mut lift = Vec::with_capacity(machine.space.tuples());
+    for (ordinal, observed) in machine.observed.iter().enumerate() {
+        let Observed::Decided {
+            class,
+            reason,
+            next,
+        } = *observed
+        else {
+            lift.push(None);
+            continue;
+        };
+        let outcome = cone.outcome.then_some((class.code(), reason));
+        let post = if class == Class::Reject {
+            0
+        } else {
+            after.key(next)
+        };
+        let key = (before.key(ordinal), outcome, post);
+        let index = *seen.entry(key).or_insert_with(|| {
+            representatives.push(ordinal);
+            representatives.len() - 1
+        });
+        lift.push(Some(index));
+    }
+    let calls = representatives.len();
+    let values = parallel(calls, |index| evaluate(representatives[index]));
+    (
+        lift.into_iter()
+            .map(|index| index.map_or(refused, |i| values[i]))
+            .collect(),
+        calls,
+    )
+}
+
+#[cfg(test)]
+#[path = "slicing_tests.rs"]
+mod tests;

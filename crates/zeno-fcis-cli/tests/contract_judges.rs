@@ -674,14 +674,20 @@ fn compare_slicing(args: &[&str]) -> (Value, Value) {
         if disabled {
             command.arg("--no-slicing");
         }
-        command.output().unwrap_or_else(|error| panic!("{args:?}: {error}"))
+        command
+            .output()
+            .unwrap_or_else(|error| panic!("{args:?}: {error}"))
     };
     let sliced = call(false);
     let full = call(true);
     let mut sliced_packet: Value = serde_json::from_slice(&sliced.stdout)
         .unwrap_or_else(|error| panic!("{args:?}: {error}: {:?}", sliced.stderr));
-    let mut full_packet: Value = serde_json::from_slice(&full.stdout)
-        .unwrap_or_else(|error| panic!("{args:?}: {error}: {}", String::from_utf8_lossy(&full.stderr)));
+    let mut full_packet: Value = serde_json::from_slice(&full.stdout).unwrap_or_else(|error| {
+        panic!(
+            "{args:?}: {error}: {}",
+            String::from_utf8_lossy(&full.stderr)
+        )
+    });
     assert_eq!(sliced.status.code(), full.status.code(), "{args:?}");
     assert!(matches!(sliced.status.code(), Some(0..=2)), "{args:?}");
     let sliced_receipt = sliced_packet
@@ -693,6 +699,27 @@ fn compare_slicing(args: &[&str]) -> (Value, Value) {
         .and_then(|packet| packet.remove("slicing"))
         .unwrap_or_else(|| panic!("{args:?}: full route must issue a slicing receipt"));
     assert_eq!(full_receipt["mode"], "full", "{args:?}");
+    for check in sliced_receipt["checks"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{args:?}: missing checks"))
+    {
+        if check["mode"] == "sliced" {
+            assert!(
+                check["slice_sha256"].as_str().is_some_and(
+                    |id| id.len() == 2 * 32 && id.bytes().all(|c| c.is_ascii_hexdigit())
+                ),
+                "{args:?}: {check}"
+            );
+        } else {
+            assert!(
+                check["reason"]
+                    .as_str()
+                    .is_some_and(|reason| !reason.is_empty()),
+                "{args:?}: full-route check must explain fallback"
+            );
+        }
+    }
+
     assert_eq!(
         serde_json::to_vec(&sliced_packet).ok(),
         serde_json::to_vec(&full_packet).ok(),
@@ -709,9 +736,7 @@ fn slicing_preserves_every_core_app_gap_verdict() {
         }
         for entry in fs::read_dir(dir).unwrap_or_else(|error| panic!("{dir:?}: {error}")) {
             let entry = entry.unwrap_or_else(|error| panic!("{error}"));
-            if entry.file_type().is_ok_and(|kind| kind.is_dir())
-                && entry.file_name() != "target"
-            {
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) && entry.file_name() != "target" {
                 visit(&entry.path(), contracts);
             }
         }
@@ -735,18 +760,34 @@ fn slicing_preserves_native_lemma_and_probe_witnesses() {
     let app = counter(&root);
     let app = text(&app);
     let (packet, receipt) = compare_slicing(&[
-        "contract", "lemma", app, "--lemma", "post.100.110 <= 1",
-        "--lemma", "true",
+        "contract",
+        "lemma",
+        app,
+        "--lemma",
+        "post.100.110 <= 1",
+        "--lemma",
+        "true",
     ]);
     assert_eq!(packet["lemmas"][0]["verdict"], "false");
     assert_eq!(receipt["mode"], "sliced");
     let (packet, receipt) = compare_slicing(&[
-        "contract", "lemma", app, "--transition", "--lemma", "post.100.110 == 0",
+        "contract",
+        "lemma",
+        app,
+        "--transition",
+        "--lemma",
+        "post.100.110 == 0",
     ]);
     assert_eq!(packet["lemmas"][0]["verdict"], "false");
     assert_eq!(receipt["mode"], "sliced");
     let (packet, receipt) = compare_slicing(&[
-        "contract", "probe", "implies", app, "--if", "true", "--then",
+        "contract",
+        "probe",
+        "implies",
+        app,
+        "--if",
+        "true",
+        "--then",
         "context.102.130 == 1 -> post.100.110 == 0",
     ]);
     assert_eq!(packet["result"]["answer"], "no");

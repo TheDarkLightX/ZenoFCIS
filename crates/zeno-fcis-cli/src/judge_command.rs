@@ -13,6 +13,7 @@ use zeno_fcis_contract::internals::review::evaluate::{digest, hex};
 
 use crate::contract::review::{
     self, DEFAULT_MAX_TUPLES, Inconclusive, lemma, probe, profile, run_properties, scenario,
+    slicing,
 };
 use crate::contract_files::read_input;
 use crate::{
@@ -151,6 +152,9 @@ pub(super) enum Command {
         /// Exit 0 means checked on the finite domain, 1 refuted, 2 undefined or vacuous.
         #[arg(long)]
         transition: bool,
+        /// Evaluate every original law frame.
+        #[arg(long)]
+        no_slicing: bool,
         #[command(flatten)]
         common: Common,
     },
@@ -167,6 +171,9 @@ pub(super) enum Command {
         after_help = "Example (exit 1, with a counterexample):\nzeno-fcis contract probe implies examples/guide-counter --if true --then false"
     )]
     Probe {
+        /// Evaluate every original law frame.
+        #[arg(long, global = true)]
+        no_slicing: bool,
         #[command(subcommand)]
         question: ProbeCommand,
     },
@@ -444,6 +451,7 @@ pub(super) fn run(command: Command) -> u8 {
         Command::Lemma {
             lemmas,
             transition,
+            no_slicing,
             common,
         } => judge(
             &common,
@@ -455,82 +463,92 @@ pub(super) fn run(command: Command) -> u8 {
             None,
             true,
             |sources| {
-                if review::numeric_symbolic::over_cap(
-                    sources.project,
-                    sources.rules,
-                    common.max_tuples,
-                )? {
-                    let report = if sources.current.is_some() {
-                        json!({"mode":"symbolic","status":"UNKNOWN","authority":"none","reason":"symbolic numeric lemmas require a standalone contract; retained lineage replay is unsupported"})
-                    } else {
-                        match crate::symbolic_command::Solvers::from_environment() {
-                            Ok(solvers) => {
-                                let mut result = review::numeric_symbolic::lemma::check(
-                                    sources.project,
-                                    sources.rules,
-                                    &lemmas,
-                                    transition,
-                                    &mut |q| solvers.solve(q),
-                                )?;
-                                result["solver_identities"] = solvers.identities();
-                                if let Some(reason) = solvers.retention_failure() {
-                                    result["status"] = json!("UNKNOWN");
-                                    result["evidence"] = json!("none");
-                                    result["reason"] = json!(reason);
+                with_slicing(no_slicing, |slicing| {
+                    if review::numeric_symbolic::over_cap(
+                        sources.project,
+                        sources.rules,
+                        common.max_tuples,
+                    )? {
+                        slicing.full("lemmas", "domain-over-limit", 0);
+                        let report = if sources.current.is_some() {
+                            json!({"mode":"symbolic","status":"UNKNOWN","authority":"none","reason":"symbolic numeric lemmas require a standalone contract; retained lineage replay is unsupported"})
+                        } else {
+                            match crate::symbolic_command::Solvers::from_environment() {
+                                Ok(solvers) => {
+                                    let mut result = review::numeric_symbolic::lemma::check(
+                                        sources.project,
+                                        sources.rules,
+                                        &lemmas,
+                                        transition,
+                                        &mut |q| solvers.solve(q),
+                                    )?;
+                                    result["solver_identities"] = solvers.identities();
+                                    if let Some(reason) = solvers.retention_failure() {
+                                        result["status"] = json!("UNKNOWN");
+                                        result["evidence"] = json!("none");
+                                        result["reason"] = json!(reason);
+                                    }
+                                    result
                                 }
-                                result
+                                Err(reason) => {
+                                    json!({"mode":"symbolic","status":"UNKNOWN","reason":reason,"authority":"none"})
+                                }
                             }
-                            Err(reason) => {
-                                json!({"mode":"symbolic","status":"UNKNOWN","reason":reason,"authority":"none"})
+                        };
+                        let (exit, status) = match report["status"].as_str() {
+                            Some("solver-checked") => (OK, "solver-checked"),
+                            Some("refuted") => (INVALID, "refuted"),
+                            Some("not-inductive") => (BLOCKED, "not-inductive"),
+                            _ => (BLOCKED, "UNKNOWN"),
+                        };
+                        return Ok(Judged::Done(report, exit, status));
+                    }
+                    Ok(
+                        match if let Some(current) = sources.current {
+                            lemma::judge_current(
+                                current,
+                                &lemmas,
+                                common.max_tuples,
+                                transition,
+                                slicing,
+                            )?
+                        } else {
+                            lemma::judge_slicing(
+                                sources.project,
+                                sources.rules,
+                                &lemmas,
+                                common.max_tuples,
+                                transition,
+                                slicing,
+                            )?
+                        } {
+                            lemma::Lemmas::Inconclusive(inconclusive) => {
+                                Judged::Inconclusive(inconclusive)
                             }
-                        }
-                    };
-                    let (exit, status) = match report["status"].as_str() {
-                        Some("solver-checked") => (OK, "solver-checked"),
-                        Some("refuted") => (INVALID, "refuted"),
-                        Some("not-inductive") => (BLOCKED, "not-inductive"),
-                        _ => (BLOCKED, "UNKNOWN"),
-                    };
-                    return Ok(Judged::Done(report, exit, status));
-                }
-                Ok(
-                    match if let Some(current) = sources.current {
-                        lemma::judge_current(current, &lemmas, common.max_tuples, transition)?
-                    } else if transition {
-                        lemma::judge_transitions(
-                            sources.project,
-                            sources.rules,
-                            &lemmas,
-                            common.max_tuples,
-                        )?
-                    } else {
-                        lemma::judge(sources.project, sources.rules, &lemmas, common.max_tuples)?
-                    } {
-                        lemma::Lemmas::Inconclusive(inconclusive) => {
-                            Judged::Inconclusive(inconclusive)
-                        }
-                        lemma::Lemmas::NoStartingState(value) => {
-                            Judged::Done(value, INVALID, "no-admissible-starting-state")
-                        }
-                        lemma::Lemmas::Judged(verdicts) => {
-                            let any = |name: &str| {
-                                verdicts.iter().any(|verdict| verdict["verdict"] == name)
-                            };
-                            let (exit, status) = if any(lemma::Verdict::False.name()) {
-                                (INVALID, "refuted")
-                            } else if transition && (any("undefined") || any("vacuous")) {
-                                (BLOCKED, "inconclusive")
-                            } else if transition {
-                                (OK, "checked")
-                            } else if any(lemma::Verdict::NotInductive.name()) {
-                                (BLOCKED, "not-inductive")
-                            } else {
-                                (OK, "inductive")
-                            };
-                            Judged::Done(json!({"lemmas": verdicts}), exit, status)
-                        }
-                    },
-                )
+                            lemma::Lemmas::NoStartingState(value) => {
+                                slicing.full("lemmas", "no-admissible-starting-state", 0);
+                                Judged::Done(value, INVALID, "no-admissible-starting-state")
+                            }
+                            lemma::Lemmas::Judged(verdicts) => {
+                                let any = |name: &str| {
+                                    verdicts.iter().any(|verdict| verdict["verdict"] == name)
+                                };
+                                let (exit, status) = if any(lemma::Verdict::False.name()) {
+                                    (INVALID, "refuted")
+                                } else if transition && (any("undefined") || any("vacuous")) {
+                                    (BLOCKED, "inconclusive")
+                                } else if transition {
+                                    (OK, "checked")
+                                } else if any(lemma::Verdict::NotInductive.name()) {
+                                    (BLOCKED, "not-inductive")
+                                } else {
+                                    (OK, "inductive")
+                                };
+                                Judged::Done(json!({"lemmas": verdicts}), exit, status)
+                            }
+                        },
+                    )
+                })
             },
         ),
         Command::Scenario { file, common } => {
@@ -555,7 +573,10 @@ pub(super) fn run(command: Command) -> u8 {
                 },
             )
         }
-        Command::Probe { question } => {
+        Command::Probe {
+            question,
+            no_slicing,
+        } => {
             let (common, question) = match parse_question(question) {
                 Ok(parsed) => parsed,
                 Err(message) => {
@@ -570,41 +591,49 @@ pub(super) fn run(command: Command) -> u8 {
                 None,
                 enumerates,
                 |sources| {
-                    Ok(
-                        match match sources.current {
-                            Some(current) => {
-                                probe::probe_current(current, &question, common.max_tuples)?
-                            }
-                            None => probe::probe(
-                                sources.project,
-                                sources.rules,
-                                &question,
-                                common.max_tuples,
-                            )?,
-                        } {
-                            probe::Answer::Answered(value) if value["answer"] == "vacuous" => {
-                                Judged::Done(
-                                    json!({"question": question.name(), "result": value}),
-                                    BLOCKED,
-                                    "vacuous",
-                                )
-                            }
-                            probe::Answer::Answered(value) => {
-                                let exit = if value["answer"] == "no" { INVALID } else { OK };
-                                Judged::Done(
-                                    json!({"question": question.name(), "result": value}),
-                                    exit,
-                                    "answered",
-                                )
-                            }
-                            probe::Answer::NoStartingState(value) => {
-                                Judged::Done(value, INVALID, "no-admissible-starting-state")
-                            }
-                            probe::Answer::Inconclusive(inconclusive) => {
-                                Judged::Inconclusive(inconclusive)
-                            }
-                        },
-                    )
+                    with_slicing(no_slicing, |slicing| {
+                        Ok(
+                            match match sources.current {
+                                Some(current) => probe::probe_current(
+                                    current,
+                                    &question,
+                                    common.max_tuples,
+                                    slicing,
+                                )?,
+                                None => probe::probe_with_current(
+                                    sources.project,
+                                    sources.rules,
+                                    &question,
+                                    common.max_tuples,
+                                    None,
+                                    slicing,
+                                )?,
+                            } {
+                                probe::Answer::Answered(value) if value["answer"] == "vacuous" => {
+                                    Judged::Done(
+                                        json!({"question": question.name(), "result": value}),
+                                        BLOCKED,
+                                        "vacuous",
+                                    )
+                                }
+                                probe::Answer::Answered(value) => {
+                                    let exit = if value["answer"] == "no" { INVALID } else { OK };
+                                    Judged::Done(
+                                        json!({"question": question.name(), "result": value}),
+                                        exit,
+                                        "answered",
+                                    )
+                                }
+                                probe::Answer::NoStartingState(value) => {
+                                    slicing.full("reachable", "no-admissible-starting-state", 0);
+                                    Judged::Done(value, INVALID, "no-admissible-starting-state")
+                                }
+                                probe::Answer::Inconclusive(inconclusive) => {
+                                    Judged::Inconclusive(inconclusive)
+                                }
+                            },
+                        )
+                    })
                 },
             )
         }
@@ -666,6 +695,23 @@ struct Sources<'a> {
 enum Judged {
     Done(Value, u8, &'static str),
     Inconclusive(Inconclusive),
+}
+
+fn with_slicing(
+    disabled: bool,
+    mut judge: impl FnMut(&mut slicing::Run) -> Result<Judged, zeno_fcis_contract::ContractError>,
+) -> Result<Judged, zeno_fcis_contract::ContractError> {
+    let mut run = slicing::Run::for_cli(disabled);
+    let mut result = judge(&mut run)?;
+    if run.retry_full() {
+        result = judge(&mut run)?;
+    }
+    let (mut body, exit, status, reason) = match result {
+        Judged::Done(body, exit, status) => (body, exit, status, status),
+        Judged::Inconclusive(stop) => (stop.json(), BLOCKED, "inconclusive", stop.reason),
+    };
+    body["slicing"] = run.receipt(reason);
+    Ok(Judged::Done(body, exit, status))
 }
 
 /// Why a judge did not run.

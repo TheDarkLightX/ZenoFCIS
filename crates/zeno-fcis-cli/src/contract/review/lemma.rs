@@ -34,6 +34,7 @@ use super::super::{ContractError, Current};
 use super::evaluate::LawSet;
 use super::machine::{self, Inconclusive, Loaded, Machine, Observation};
 use super::probe::{self, Truth};
+use super::slicing::{self, Cone, Stage};
 
 /// Shared initiation and reachable consecution check. Breadth-first parents
 /// make the first failed obligation a shortest run, including a zero-step
@@ -119,13 +120,21 @@ impl Verdict {
 /// # Errors
 /// A declaration, rule or lemma with no contract form, or the library's
 /// refusal of the contract.
+#[cfg(test)]
 pub(crate) fn judge(
     project: &str,
     rules: &str,
     lemmas: &[String],
     max_tuples: u64,
 ) -> Result<Lemmas, ContractError> {
-    judge_with_current(project, rules, lemmas, max_tuples, None)
+    judge_with_current(
+        project,
+        rules,
+        lemmas,
+        max_tuples,
+        None,
+        &mut slicing::Run::new(false),
+    )
 }
 
 /// Judge state or transition lemmas on the verified current scalar Authority.
@@ -134,6 +143,7 @@ pub(crate) fn judge_current(
     lemmas: &[String],
     max_tuples: u64,
     transition: bool,
+    slicing: &mut slicing::Run,
 ) -> Result<Lemmas, ContractError> {
     if transition {
         judge_transitions_with_current(
@@ -142,6 +152,7 @@ pub(crate) fn judge_current(
             lemmas,
             max_tuples,
             Some(current),
+            slicing,
         )
     } else {
         judge_with_current(
@@ -150,7 +161,23 @@ pub(crate) fn judge_current(
             lemmas,
             max_tuples,
             Some(current),
+            slicing,
         )
+    }
+}
+
+pub(crate) fn judge_slicing(
+    project: &str,
+    rules: &str,
+    lemmas: &[String],
+    max_tuples: u64,
+    transition: bool,
+    slicing: &mut slicing::Run,
+) -> Result<Lemmas, ContractError> {
+    if transition {
+        judge_transitions_with_current(project, rules, lemmas, max_tuples, None, slicing)
+    } else {
+        judge_with_current(project, rules, lemmas, max_tuples, None, slicing)
     }
 }
 
@@ -160,6 +187,7 @@ fn judge_with_current(
     lemmas: &[String],
     max_tuples: u64,
     current: Option<&Current<'_>>,
+    slicing: &mut slicing::Run,
 ) -> Result<Lemmas, ContractError> {
     if zeno_fcis_contract::collections::judges::has_maps(project)? {
         if current.is_some() {
@@ -168,6 +196,7 @@ fn judge_with_current(
                 "current map lemmas are unsupported",
             ));
         }
+        slicing.full("lemmas", "map-contract", 0);
         return map_lemmas(project, rules, lemmas, max_tuples, false);
     }
     if super::super::rules::Rules::read_for_project(project, rules)?.unsigned {
@@ -177,6 +206,7 @@ fn judge_with_current(
                 "current unsigned lemmas are unsupported",
             ));
         }
+        slicing.full("lemmas", "unsigned-contract", 0);
         return super::unsigned::lemmas(project, rules, lemmas, max_tuples, false);
     }
     let loaded = match current {
@@ -193,8 +223,14 @@ fn judge_with_current(
     let mut judged = Vec::new();
     for (index, formula) in lemmas.iter().enumerate() {
         let what = format!("lemma {}", index + 1);
-        let holds = state_holds(project, &loaded, &observation.machine, &what, formula)?;
-        judged.push(verdict(&observation, &holds, formula));
+        judged.push(state_check(
+            project,
+            &loaded,
+            &observation.machine,
+            (&what, formula),
+            slicing,
+            |holds| verdict(&observation, holds, formula),
+        )?);
     }
     Ok(Lemmas::Judged(judged))
 }
@@ -210,7 +246,14 @@ pub(crate) fn judge_transitions(
     lemmas: &[String],
     max_tuples: u64,
 ) -> Result<Lemmas, ContractError> {
-    judge_transitions_with_current(project, rules, lemmas, max_tuples, None)
+    judge_transitions_with_current(
+        project,
+        rules,
+        lemmas,
+        max_tuples,
+        None,
+        &mut slicing::Run::new(false),
+    )
 }
 
 fn judge_transitions_with_current(
@@ -219,6 +262,7 @@ fn judge_transitions_with_current(
     lemmas: &[String],
     max_tuples: u64,
     current: Option<&Current<'_>>,
+    slicing: &mut slicing::Run,
 ) -> Result<Lemmas, ContractError> {
     if zeno_fcis_contract::collections::judges::has_maps(project)? {
         if current.is_some() {
@@ -227,6 +271,7 @@ fn judge_transitions_with_current(
                 "current map lemmas are unsupported",
             ));
         }
+        slicing.full("lemmas", "map-contract", 0);
         return map_lemmas(project, rules, lemmas, max_tuples, true);
     }
     if lemmas.is_empty() {
@@ -242,6 +287,7 @@ fn judge_transitions_with_current(
                 "current unsigned lemmas are unsupported",
             ));
         }
+        slicing.full("lemmas", "unsigned-contract", 0);
         return super::unsigned::lemmas(project, rules, lemmas, max_tuples, true);
     }
     let loaded = match current {
@@ -259,13 +305,9 @@ fn judge_transitions_with_current(
         // The probe's shared law path reads actual Authority decisions. The
         // proposed relation is never installed as an admission law of that
         // Authority, which would hide the very counterexamples being sought.
-        let truths = probe::conditions(
-            project,
-            &loaded,
-            machine,
-            &format!("transition lemma {}", index + 1),
-            formula,
-        )?;
+        let what = format!("transition lemma {}", index + 1);
+        let (truths, sliced) =
+            probe::conditions(project, &loaded, machine, &what, formula, slicing)?;
         let in_scope = |ordinal: usize| {
             PreStates::TRANSITION.predicate(true, || observation.valid[ordinal / space.inputs])
                 && machine.observed[ordinal].commits()
@@ -318,6 +360,17 @@ fn judge_transitions_with_current(
             .enumerate()
             .position(|(ordinal, truth)| in_scope(ordinal) && *truth == witness)
         {
+            if sliced {
+                probe::replay_condition(
+                    project,
+                    &loaded,
+                    machine,
+                    (&what, formula),
+                    ordinal,
+                    truths[ordinal],
+                    slicing,
+                )?;
+            }
             result["counterexample"] = json!({
                 "ordinal": ordinal,
                 "state": crate::report_numbers::integers(&space.state(ordinal / space.inputs)),
@@ -372,13 +425,14 @@ mod transition_tests;
 ///
 /// # Errors
 /// A formula with no contract form, named as `what`.
-pub(super) fn state_holds(
+pub(super) fn state_check<T>(
     project: &str,
     loaded: &Loaded,
     machine: &Machine,
-    what: &str,
-    formula: &str,
-) -> Result<Vec<bool>, ContractError> {
+    (what, formula): (&str, &str),
+    run: &mut slicing::Run,
+    decide: impl FnOnce(&[bool]) -> (T, Vec<usize>),
+) -> Result<T, ContractError> {
     let (extended, id) = machine::with_law(
         project,
         &loaded.rules,
@@ -387,17 +441,52 @@ pub(super) fn state_holds(
         formula,
         LawKind::StateInvariant,
     )?;
-    let holds = extended.bind(&extended.rules, |authority, framer| {
-        let laws = LawSet::new(authority.descriptor(), &[id]);
-        Ok(machine::valid_states(&machine.space, |tuple| {
-            laws.on_state(framer, tuple)
-        }))
+    let result = extended.bind(&extended.rules, |authority, framer| {
+        let descriptor = authority.descriptor();
+        let laws = LawSet::new(descriptor, &[id]);
+        let space = &machine.space;
+        let evaluate = |state| laws.on_state(framer, &space.state(state));
+        let sizes = space.state_sizes();
+        let cone = Cone::selected(run, loaded, descriptor.laws, &[id], Stage::Genesis);
+        let (holds, sliced): (Vec<bool>, _) = match cone {
+            Ok(cone) if cone.before(&sizes).count < space.states => {
+                let axis = cone.before(&sizes);
+                let values = super::parallel(axis.count, |row| evaluate(axis.representative(row)));
+                let holds = (0..space.states)
+                    .map(|state| values[axis.key(state)])
+                    .collect();
+                run.sliced(
+                    what,
+                    authority.identity(),
+                    cone.identity(&[id], &sizes),
+                    space.states,
+                    axis.count,
+                    0,
+                );
+                (holds, true)
+            }
+            other => {
+                run.full(
+                    what,
+                    other.err().unwrap_or("identity-projection"),
+                    space.states,
+                );
+                (super::parallel(space.states, evaluate), false)
+            }
+        };
+        let (result, witnesses) = decide(&holds);
+        if sliced {
+            for state in witnesses {
+                run.replay(what, evaluate(state) == holds[state]);
+            }
+        }
+        Ok(result)
     });
-    holds.map_err(|error| machine::judged_formula_error(error, id, what))
+    result.map_err(|error| machine::judged_formula_error(error, id, what))
 }
 
 /// The verdict of one lemma.
-fn verdict(observation: &Observation, holds: &[bool], formula: &str) -> Value {
+fn verdict(observation: &Observation, holds: &[bool], formula: &str) -> (Value, Vec<usize>) {
     let machine = &observation.machine;
     let space = &machine.space;
     let (after, commits) = machine.kernel_tables();
@@ -427,13 +516,16 @@ fn verdict(observation: &Observation, holds: &[bool], formula: &str) -> Value {
     } else {
         None
     };
+    let mut witnesses = Vec::new();
     let verdict = if !decision.initiation {
+        witnesses.push(machine.genesis);
         out["reason"] = json!("genesis does not satisfy the lemma");
         out["genesis"] = crate::report_numbers::integers(&space.state(machine.genesis));
         Verdict::False
     } else if let Some((trace, state)) = violation {
         let last = *trace.last().unwrap_or(&0);
         let before = first.map_or(machine.genesis, |(before, _)| before);
+        witnesses.extend([before, state]);
         out["reason"] = json!("a reachable state lies outside the lemma");
         out["counterexample_to_induction"] = json!({
             "state": crate::report_numbers::integers(&space.state(before)),
@@ -449,6 +541,7 @@ fn verdict(observation: &Observation, holds: &[bool], formula: &str) -> Value {
         );
         Verdict::False
     } else if let Some((state, input)) = first {
+        witnesses.extend([state, machine.of(state, input).after(state)]);
         out["reason"] = json!(
             "every reachable state satisfies the lemma, but an unreachable state it admits steps outside it: strengthen the lemma to exclude that state"
         );
@@ -472,5 +565,5 @@ fn verdict(observation: &Observation, holds: &[bool], formula: &str) -> Value {
         Verdict::Inductive
     };
     out["verdict"] = json!(verdict.name());
-    out
+    (out, witnesses)
 }

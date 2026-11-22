@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 
 use crate::contract::review::{
     self, DEFAULT_MAX_TUPLES, PACKET_SCHEMA, PACKET_SCHEMA_GAPS, Review, ReviewSources, gaps,
+    slicing,
 };
 use crate::contract_files::read_input;
 use crate::transform::sha256_hex;
@@ -53,6 +54,9 @@ pub(super) enum Command {
         /// With --gaps: the largest number of law checks, tuples times candidate decisions times declared laws.
         #[arg(long, requires = "gaps", default_value_t = gaps::DEFAULT_MAX_WORK)]
         max_work: u64,
+        /// With --gaps: evaluate every original law frame.
+        #[arg(long, requires = "gaps")]
+        no_slicing: bool,
     },
 }
 
@@ -67,10 +71,12 @@ pub(super) fn run(command: Command) -> u8 {
             gaps,
             gaps_laws,
             max_work,
+            no_slicing,
         } => {
             let gaps = gaps.then_some(Gaps {
                 laws: gaps_laws,
                 max_work,
+                no_slicing,
             });
             review_directory(
                 &dir,
@@ -108,6 +114,7 @@ fn lineage_failure(error: crate::contract_files::Failure) -> Failure {
 struct Gaps {
     laws: Option<PathBuf>,
     max_work: u64,
+    no_slicing: bool,
 }
 
 fn review_directory(
@@ -158,6 +165,7 @@ fn review_directory_with_reader(
         Ok(rules) => rules,
         Err(error) => return report_failure(dir, error, format),
     };
+    let mut slicing = slicing::Run::for_cli(gap_settings.is_some_and(|g| g.no_slicing));
     if zeno_fcis_contract::internals::tables::recognizes(&rules).unwrap_or(false) {
         if mutant_programs.is_some()
             || gap_settings.is_some_and(|g| g.laws.is_some())
@@ -171,7 +179,7 @@ fn review_directory_with_reader(
                     place: e.place().into(),
                     reason: e.reason().into(),
                 })?;
-            let report = zeno_fcis_contract::internals::tables_review::review(
+            let mut report = zeno_fcis_contract::internals::tables_review::review(
                 &compiled,
                 max_tuples,
                 gap_settings.map_or(0, |g| g.max_work),
@@ -181,6 +189,9 @@ fn review_directory_with_reader(
                 place: e.place().into(),
                 reason: e.reason().into(),
             })?;
+            if gap_settings.is_some() {
+                report["slicing"] = slicing.receipt("table-contract");
+            }
             if let Some(path) = out {
                 if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
                     fs::create_dir_all(parent).map_err(|e| Failure::Read(e.to_string()))?;
@@ -249,6 +260,7 @@ fn review_directory_with_reader(
                         &inputs.rules,
                         mutant_programs.is_some() || gap_settings.is_some(),
                         true,
+                        gap_settings.map(|_| slicing.receipt("domain-over-limit")),
                     );
                 }
                 Ok(false) => lineage_inputs = Some(inputs),
@@ -274,6 +286,7 @@ fn review_directory_with_reader(
                         &rules,
                         mutant_programs.is_some() || gap_settings.is_some(),
                         false,
+                        gap_settings.map(|_| slicing.receipt("domain-over-limit")),
                     );
                 }
                 Ok(false) => {}
@@ -310,15 +323,20 @@ fn review_directory_with_reader(
                 .with_current(|current| {
                     let reviewed = match gap_settings {
                         None => review::review_current(&current, examples.as_deref(), max_tuples)?,
-                        Some(settings) => review::review_current_with_gaps(
-                            &current,
-                            examples.as_deref(),
+                        Some(settings) => review::review_with_gaps_slicing(
+                            ReviewSources {
+                                project: current.project(),
+                                rules: current.rules_source(),
+                                examples: examples.as_deref(),
+                            },
                             gaps::Options {
                                 max_tuples,
                                 max_work: settings.max_work,
                                 proposals: laws.as_deref(),
                                 mutants: true,
                             },
+                            Some(&current),
+                            &mut slicing,
                         )?,
                     };
                     let candidates = if mutant_programs.is_some() {
@@ -368,7 +386,7 @@ fn review_directory_with_reader(
                         Some(text(&path.display().to_string(), bytes)?)
                     }
                 };
-                review::review_with_gaps(
+                review::review_with_gaps_slicing(
                     sources,
                     gaps::Options {
                         max_tuples,
@@ -376,6 +394,8 @@ fn review_directory_with_reader(
                         proposals: laws.as_deref(),
                         mutants: true,
                     },
+                    None,
+                    &mut slicing,
                 )
             }
         };
@@ -410,9 +430,18 @@ fn review_directory_with_reader(
     } else {
         PACKET_SCHEMA
     };
+    let mut packet = std::borrow::Cow::Borrowed(review.packet());
+    if gap_settings.is_some() {
+        let mut value: Value = match serde_json::from_str(&packet) {
+            Ok(value) => value,
+            Err(error) => return report_failure(dir, Failure::Read(error.to_string()), format),
+        };
+        value["slicing"] = slicing.receipt("no-candidate-check");
+        packet = std::borrow::Cow::Owned(crate::transform::canonical_json(&value));
+    }
     // Observe the completed measure before an optional packet write can fail.
     if std::env::var_os("ZENO_FCIS_TELEMETRY").is_some()
-        && let Ok(packet) = serde_json::from_str(review.packet())
+        && let Ok(packet) = serde_json::from_str(&packet)
     {
         crate::telemetry::observe(&packet);
     }
@@ -422,7 +451,7 @@ fn review_directory_with_reader(
                 .parent()
                 .filter(|parent| !parent.as_os_str().is_empty())
                 .map_or(Ok(()), fs::create_dir_all)
-                .and_then(|()| atomic_replace(path, review.packet().as_bytes()));
+                .and_then(|()| atomic_replace(path, packet.as_bytes()));
             if let Err(error) = written {
                 let message = format!("write {}: {error}", path.display());
                 return report_failure(dir, Failure::Read(message), format);
@@ -452,7 +481,7 @@ fn review_directory_with_reader(
             }
         }
         None => {
-            print!("{}", review.packet());
+            print!("{packet}");
             for line in lines(&review, status)
                 .into_iter()
                 .chain(seed_lines(seeds.as_ref()))
@@ -481,6 +510,7 @@ fn symbolic_directory(
     rules: &str,
     unsupported_options: bool,
     bound_lineage: bool,
+    slicing: Option<Value>,
 ) -> u8 {
     let result = (|| {
         let application =
@@ -532,6 +562,9 @@ fn symbolic_directory(
                 }
             }
         };
+        if let Some(slicing) = slicing {
+            report["slicing"] = slicing;
+        }
         report["case_coverage"] = json!({"status": "not checked", "reason": "domain not fully enumerated; symbolic path", "cases": null});
         report["application"] = json!(application);
         if let Some(path) = out {

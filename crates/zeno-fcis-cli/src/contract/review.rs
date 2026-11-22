@@ -51,6 +51,7 @@ mod refusals;
 pub(crate) mod run_properties;
 pub(crate) mod scenario;
 pub(crate) mod seeds;
+pub(crate) mod slicing;
 mod table;
 #[cfg(test)]
 mod tests;
@@ -326,7 +327,13 @@ impl LawRefusal {
 /// Returns the first declaration, rule or example with no contract form, or
 /// the library's refusal of the contract itself.
 pub(crate) fn review(sources: ReviewSources<'_>, max_tuples: u64) -> Result<Review, ContractError> {
-    review_with(sources, max_tuples, None, None)
+    review_with(
+        sources,
+        max_tuples,
+        None,
+        None,
+        &mut slicing::Run::new(false),
+    )
 }
 
 /// Review the final Authority of a replay-validated lineage.
@@ -344,6 +351,7 @@ pub(crate) fn review_current(
         max_tuples,
         None,
         Some(current),
+        &mut slicing::Run::new(false),
     )
 }
 
@@ -352,29 +360,22 @@ pub(crate) fn review_current(
 ///
 /// # Errors
 /// As [`review`], and a proposed law with no contract form.
+#[cfg(test)]
 pub(crate) fn review_with_gaps(
     sources: ReviewSources<'_>,
     options: gaps::Options<'_>,
 ) -> Result<Review, ContractError> {
-    review_with(sources, options.max_tuples, Some(options), None)
+    review_with_gaps_slicing(sources, options, None, &mut slicing::Run::new(false))
 }
 
-/// Measure gaps against the final replay-validated Authority.
-pub(crate) fn review_current_with_gaps(
-    current: &Current<'_>,
-    examples: Option<&str>,
+/// Measure gaps against the selected, replay-validated Authority.
+pub(crate) fn review_with_gaps_slicing(
+    sources: ReviewSources<'_>,
     options: gaps::Options<'_>,
+    current: Option<&Current<'_>>,
+    slicing: &mut slicing::Run,
 ) -> Result<Review, ContractError> {
-    review_with(
-        ReviewSources {
-            project: current.project,
-            rules: current.rules_source,
-            examples,
-        },
-        options.max_tuples,
-        Some(options),
-        Some(current),
-    )
+    review_with(sources, options.max_tuples, Some(options), current, slicing)
 }
 
 fn review_with(
@@ -382,6 +383,7 @@ fn review_with(
     max_tuples: u64,
     gap_options: Option<gaps::Options<'_>>,
     current: Option<&Current<'_>>,
+    slicing: &mut slicing::Run,
 ) -> Result<Review, ContractError> {
     let rules = Rules::read_for_project(sources.project, sources.rules)?;
     if rules.unsigned {
@@ -390,6 +392,9 @@ fn review_with(
                 "lineage binding",
                 "unsigned review with retained lineage is unsupported",
             ));
+        }
+        if gap_options.is_some() {
+            slicing.full("gap candidates", "unsigned-contract", 0);
         }
         return unsigned::review(sources, max_tuples, gap_options);
     }
@@ -517,9 +522,8 @@ fn review_with(
         mutants::catalog(&rules, &declarations)
     };
     let gap_result = gap_options
-        .map(|options| match current {
-            Some(current) => gaps::judge_current(current, options),
-            None => gaps::judge(sources.project, sources.rules, options),
+        .map(|options| {
+            gaps::judge_with_current(sources.project, sources.rules, options, current, slicing)
         })
         .transpose()?;
     let context = Context {

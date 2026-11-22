@@ -17,6 +17,7 @@ type 104 bool Flag;
 field 110 100 hidden 103;
 field 111 100 out 103;
 field 112 100 idle 103;
+field 130 101 unused 103;
 field 120 102 alarm 104;
 field 121 102 guard 104;
 reason 200 closed precedence 0;
@@ -55,7 +56,12 @@ fn audit(
         .unwrap_or_else(|stop| panic!("{stop:?}"));
     let machine = &observation.machine;
     let (extended, id) = machine::with_law(
-        PROJECT, &loaded.rules, name, "any", formula, LawKind::AuthoritySubjectRecipient,
+        PROJECT,
+        &loaded.rules,
+        name,
+        "any",
+        formula,
+        LawKind::AuthoritySubjectRecipient,
     )?;
     extended.bind(&extended.rules, |authority, framer| {
         let descriptor = authority.descriptor();
@@ -65,12 +71,18 @@ fn audit(
         let evaluate = |row| super::super::probe::condition_at(&laws, framer, machine, row);
         let full = super::super::parallel(machine.space.tuples(), evaluate);
         let (sliced, calls) = observed_rows(machine, &cone, Truth::Refused, evaluate);
-        assert!(calls < full.len(), "{name}: fixture must exercise a projection");
+        assert!(
+            calls < full.len(),
+            "{name}: fixture must exercise a projection"
+        );
         assert_eq!(sliced, full, "{name}");
         mutate(&mut cone, &loaded);
         let (mutant, _) = observed_rows(machine, &cone, Truth::Refused, evaluate);
         let failed_assertion = std::panic::catch_unwind(|| assert_eq!(mutant, full, "{name}"));
-        assert!(failed_assertion.is_err(), "{name}: planted omission escaped");
+        assert!(
+            failed_assertion.is_err(),
+            "{name}: planted omission escaped"
+        );
         Ok(())
     })?;
     Ok(())
@@ -78,22 +90,34 @@ fn audit(
 
 #[test]
 fn retained_control_dependence() -> Result<(), Box<dyn std::error::Error>> {
-    audit("retained_control_dependence", "post.100.111 == post.100.111", |cone, _| {
-        cone.outcome = false;
-        cone.after.clear();
-    })
+    audit(
+        "retained_control_dependence",
+        "post.100.111 == post.100.111",
+        |cone, _| {
+            cone.outcome = false;
+        },
+    )
 }
 
 #[test]
 fn retained_data_dependence_through_one_branch_write() -> Result<(), Box<dyn std::error::Error>> {
-    audit("retained_data_dependence_through_one_branch_write", "post.100.111 == 0", |cone, _| {
-        cone.after.clear();
-    })
+    audit(
+        "retained_data_dependence_through_one_branch_write",
+        "post.100.111 == 0",
+        |cone, _| {
+            cone.after.clear();
+        },
+    )
 }
 
 #[test]
 fn retained_guard_field() -> Result<(), Box<dyn std::error::Error>> {
-    audit("retained_guard_field", "context.102.121 == 1 -> post.100.111 == 0", |cone, loaded| {
-        cone.before.retain(|index| loaded.positions[*index].field != Some(121));
-    })
+    audit(
+        "retained_guard_field",
+        "context.102.121 == 1 -> post.100.111 == 0",
+        |cone, loaded| {
+            cone.before
+                .retain(|index| loaded.positions[*index].field != Some(121));
+        },
+    )
 }

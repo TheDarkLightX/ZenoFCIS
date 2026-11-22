@@ -33,20 +33,22 @@
 //! would be determined. Every decision and every law verdict is the
 //! library's; this module only proposes decisions and counts.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
 use super::super::declarations::Declarations;
 use super::super::rules::{Class, LawKind, Rules};
 use super::super::{ContractError, Current};
-use super::decision_space::{DeliveryChoices, determination, determination_scope};
+use super::decision_space::{DecisionSpace, DeliveryChoices, determination, determination_scope};
 use super::deliveries::{self, DeliveryUniverse};
 use super::evaluate::{self, Framer, LawSet, Proposed};
 use super::machine::{self, Inconclusive, Loaded, Machine, Observed, Space};
 use super::mutants::{self, Mutant};
 use super::parallel;
+use super::slicing::{self, Axis, Cone, Stage};
 use zeno_fcis_synthesis::finite::v2_authority::Authority;
+use zeno_fcis_synthesis::finite::v2_laws::{Kind, Law, Scope};
 
 /// The default limit on law checks: tuples times candidate decisions times
 /// declared laws.
@@ -163,44 +165,37 @@ pub(crate) fn judge(
     rules: &str,
     options: Options<'_>,
 ) -> Result<Gaps, ContractError> {
-    judge_with_current(project, rules, options, None)
+    judge_with_current(project, rules, options, None, &mut slicing::Run::new(false))
 }
 
-/// Measure the replay-validated current baseline, retaining separate proposals.
-pub(crate) fn judge_current(
-    current: &Current<'_>,
-    options: Options<'_>,
-) -> Result<Gaps, ContractError> {
-    judge_with_current(
-        current.project,
-        current.rules_source,
-        options,
-        Some(current),
-    )
-}
-
-fn judge_with_current(
+pub(super) fn judge_with_current(
     project: &str,
     rules: &str,
     options: Options<'_>,
     current: Option<&Current<'_>>,
+    slicing: &mut slicing::Run,
 ) -> Result<Gaps, ContractError> {
     let loaded = match current {
         Some(current) => Loaded::read_current(current)?,
         None => Loaded::read(project, rules)?,
     };
     if let Some(reason) = out_of_scope(&loaded) {
+        slicing.full("gap candidates", "delivery-universe-unavailable", 0);
         return Ok(Gaps::OutOfScope(reason));
     }
     let space = match Space::new(&loaded.positions, loaded.state_width, options.max_tuples) {
         Ok(space) => space,
-        Err(inconclusive) => return Ok(Gaps::Inconclusive(inconclusive)),
+        Err(inconclusive) => {
+            slicing.full("gap candidates", inconclusive.reason, 0);
+            return Ok(Gaps::Inconclusive(inconclusive));
+        }
     };
     let work = work_of(&loaded, &space)?;
     if let Some(over) = over_limit(work, options.max_work, "work-over-limit") {
+        slicing.full("gap candidates", "work-over-limit", 0);
         return Ok(over);
     }
-    let before = match measure(&loaded, current, space, options.max_tuples, options.mutants) {
+    let before = match measure(&loaded, current, space, options, "gap candidates", slicing) {
         Ok(measured) => measured,
         Err(Stop::Contract(error)) => return Err(error),
         Err(Stop::Withheld(reason)) => return Ok(Gaps::Withheld(reason)),
@@ -239,11 +234,19 @@ fn judge_with_current(
         options.max_work,
         "work-with-proposals-over-limit",
     ) {
+        slicing.full("gap candidates with proposals", "work-over-limit", 0);
         return Ok(over);
     }
     // Proposed laws form a hypothetical rules-compiled model, not the
     // already-bound current Authority.
-    let after = match measure(&extended, None, space, options.max_tuples, options.mutants) {
+    let after = match measure(
+        &extended,
+        None,
+        space,
+        options,
+        "gap candidates with proposals",
+        slicing,
+    ) {
         Ok(measured) => measured,
         Err(Stop::Contract(error)) => return Err(error),
         Err(Stop::Withheld(reason)) => return Ok(Gaps::Withheld(reason)),
@@ -520,18 +523,20 @@ struct TupleGap {
     /// Laws that applied to the contract's decision.
     active: Vec<bool>,
     mismatch: bool,
+    delivery_checks: usize,
 }
 
 fn measure(
     loaded: &Loaded,
     current: Option<&Current<'_>>,
     space: Space,
-    max_tuples: u64,
-    mutants: bool,
+    options: Options<'_>,
+    criterion: &str,
+    slicing: &mut slicing::Run,
 ) -> Result<Measured, Stop> {
     let delivery_universe = DeliveryUniverse::new(&loaded.declarations, &loaded.rules);
     let declared = loaded.declared_laws();
-    let decisions = super::decision_space::DecisionSpace::new(&loaded.rules);
+    let decisions = DecisionSpace::new(&loaded.rules);
     let Some((machine, valid, state_laws, gaps)) =
         loaded.bind_current(current, |authority, framer| {
             let descriptor = authority.descriptor();
@@ -561,21 +566,80 @@ fn measure(
             }
             let laws = LawSet::new(descriptor, &selected);
             if delivery_universe.is_some() && !laws.delivery_independent() {
+                slicing.full(criterion, "delivery-observing-laws", 0);
                 return Ok(None);
             }
 
             let states: Vec<Vec<i128>> =
                 (0..space.states).map(|state| space.state(state)).collect();
-            let gaps = parallel(space.tuples(), |ordinal| {
-                tuple_gap(
-                    &laws,
-                    framer,
-                    &machine,
-                    (&states, &decisions),
-                    ordinal,
-                    delivery_universe.as_ref(),
-                )
-            });
+            let domains = (&states[..], &decisions);
+            let scan = |slices| {
+                parallel(space.tuples(), |ordinal| {
+                    tuple_gap(
+                        &laws,
+                        framer,
+                        &machine,
+                        domains,
+                        ordinal,
+                        delivery_universe.as_ref(),
+                        slices,
+                    )
+                })
+            };
+            let full_calls = space.tuples() * decisions.candidates(space.states).count();
+            let slices = GapSlices::build(
+                slicing,
+                loaded,
+                descriptor.laws,
+                &selected,
+                space,
+                domains,
+                |ordinal, class, reason, successor| {
+                    let (tuple, post) = candidate_frame(space, &states, ordinal, successor);
+                    laws.on_transition(
+                        framer,
+                        &tuple,
+                        &Proposed {
+                            class,
+                            reason,
+                            post,
+                        },
+                    )
+                    .0
+                },
+            );
+            let gaps = match slices {
+                Ok(slices) => {
+                    let projected = scan(Some(&slices));
+                    let (agreed, replays) =
+                        replay_gap_examples(&projected, &valid, space, &states, &laws, framer);
+                    if agreed {
+                        slicing.sliced(
+                            criterion,
+                            authority.identity(),
+                            json!(slices.projections),
+                            full_calls,
+                            slices.calls,
+                            replays,
+                        );
+                        projected
+                    } else {
+                        slicing.full_after_replay_failure(
+                            criterion,
+                            full_calls,
+                            slices.calls,
+                            replays,
+                        );
+                        scan(None)
+                    }
+                }
+                Err(reason) => {
+                    let full = scan(None);
+                    let delivery_checks = full.iter().map(|row| row.delivery_checks).sum::<usize>();
+                    slicing.full(criterion, reason, full_calls + delivery_checks);
+                    full
+                }
+            };
             Ok(Some((machine, valid, state_laws, gaps)))
         })?
     else {
@@ -635,9 +699,9 @@ fn measure(
             gap.admissible.to_string()
         }
     }));
-    let (reject_everything, mutation) = if mutants {
+    let (reject_everything, mutation) = if options.mutants {
         (
-            Some(reject_everything(loaded, &machine, max_tuples)?),
+            Some(reject_everything(loaded, &machine, options.max_tuples)?),
             Some(mutation(loaded, &machine, &valid)?),
         )
     } else {
@@ -658,14 +722,204 @@ fn measure(
     })
 }
 
+/// A decision class and reason partition has a fixed set of applicable laws.
+type Candidate = (Class, Option<u32>, Option<usize>);
+
+struct GapSlice {
+    before: Axis,
+    after: Option<Axis>,
+    admits: Vec<bool>,
+}
+
+struct GapSlices {
+    by_outcome: BTreeMap<(i128, Option<u32>), GapSlice>,
+    projections: Vec<Value>,
+    calls: usize,
+}
+
+impl GapSlices {
+    fn build(
+        run: &slicing::Run,
+        loaded: &Loaded,
+        laws: &[Law<'_>],
+        ids: &[u32],
+        space: &Space,
+        (_, decisions): (&[Vec<i128>], &DecisionSpace),
+        evaluate: impl Fn(usize, Class, Option<u32>, Option<usize>) -> bool + Sync,
+    ) -> Result<Self, &'static str> {
+        run.eligibility(loaded)?;
+        let definitions = ids
+            .iter()
+            .map(|id| laws.iter().find(|law| law.id == *id).ok_or("unknown-law"))
+            .collect::<Result<Vec<_>, _>>()?;
+        for law in &definitions {
+            Cone::validate_kind(law)?;
+        }
+        let before_sizes = space.sizes();
+        let after_sizes = space.state_sizes();
+        let mut plans = Vec::new();
+        for (class, reason, successor) in decisions.candidates(1) {
+            let mut applicable = Vec::new();
+            for law in &definitions {
+                if law_may_apply(law, class, reason)? {
+                    applicable.push(law.id);
+                }
+            }
+            let cone = Cone::for_laws(laws, &applicable, &loaded.positions, Stage::Transition)?;
+            let before = cone.before(&before_sizes);
+            let after = successor.map(|_| cone.after(&after_sizes));
+            let after_count = after.as_ref().map_or(1, |axis| axis.count);
+            let original = space.tuples() * successor.map_or(1, |_| space.states);
+            let projected = before.count * after_count;
+            plans.push((
+                class,
+                reason,
+                applicable,
+                cone,
+                before,
+                after,
+                after_count,
+                original,
+                projected,
+            ));
+        }
+        // Finish admission for every partition before invoking any predicate.
+        let mut by_outcome = BTreeMap::new();
+        let mut projections = Vec::new();
+        let mut calls = 0;
+        for (class, reason, applicable, cone, before, after, after_count, original, projected) in
+            plans
+        {
+            calls += projected;
+            if projected == original {
+                continue;
+            }
+            let admits = parallel(projected, |row| {
+                evaluate(
+                    before.representative(row / after_count),
+                    class,
+                    reason,
+                    after
+                        .as_ref()
+                        .map(|axis| axis.representative(row % after_count)),
+                )
+            });
+            projections.push(json!({
+                "class": class.code(), "reason": reason,
+                "projection": cone.identity(&applicable, &before_sizes),
+            }));
+            by_outcome.insert(
+                (class.code(), reason),
+                GapSlice {
+                    before,
+                    after,
+                    admits,
+                },
+            );
+        }
+        if by_outcome.is_empty() {
+            return Err("identity-projection");
+        }
+        Ok(Self {
+            by_outcome,
+            projections,
+            calls,
+        })
+    }
+
+    fn admitted(&self, ordinal: usize, (class, reason, successor): Candidate) -> Option<bool> {
+        let slice = self.by_outcome.get(&(class.code(), reason))?;
+        let after_count = slice.after.as_ref().map_or(1, |axis| axis.count);
+        let after = slice
+            .after
+            .as_ref()
+            .zip(successor)
+            .map_or(0, |(axis, successor)| axis.key(successor));
+        Some(slice.admits[slice.before.key(ordinal) * after_count + after])
+    }
+}
+
+/// Ignore only known inapplicable scopes. The native law set still evaluates
+/// every frame and owns the order, scope, refusal and shared meter.
+fn law_may_apply(law: &Law<'_>, class: Class, reason: Option<u32>) -> Result<bool, &'static str> {
+    if law.kind == Kind::InitialCondition {
+        return Ok(false);
+    }
+    Ok(match law.scope {
+        Scope::Always => true,
+        Scope::Accept => class == Class::Accept,
+        Scope::Reject => class == Class::Reject,
+        Scope::RejectReason(id) => class == Class::Reject && reason == Some(id),
+        Scope::CommittedFailure => class == Class::CommittedFailure,
+        Scope::Committing => class != Class::Reject,
+        _ => return Err("unsupported-law-scope"),
+    })
+}
+
+fn candidate_frame<'a>(
+    space: &Space,
+    states: &'a [Vec<i128>],
+    ordinal: usize,
+    successor: Option<usize>,
+) -> (Vec<i128>, &'a [i128]) {
+    let post = successor.unwrap_or(ordinal / space.inputs);
+    (space.at(ordinal), &states[post])
+}
+
+/// Replay the actual examples retained by the two report scopes.
+fn replay_gap_examples(
+    gaps: &[TupleGap],
+    valid: &[bool],
+    space: &Space,
+    states: &[Vec<i128>],
+    laws: &LawSet<'_>,
+    framer: &Framer,
+) -> (bool, usize) {
+    let undetermined = gaps.iter().enumerate().filter(|(_, gap)| !gap.determined);
+    let ordinals: BTreeSet<_> = undetermined
+        .clone()
+        .take(EXAMPLES)
+        .map(|(ordinal, _)| ordinal)
+        .chain(
+            undetermined
+                .filter(|(ordinal, _)| valid[*ordinal / space.inputs])
+                .take(EXAMPLES)
+                .map(|(ordinal, _)| ordinal),
+        )
+        .collect();
+    let mut count = 0;
+    for ordinal in ordinals {
+        for &(class, reason, successor) in &gaps[ordinal].also {
+            let (tuple, post) = candidate_frame(space, states, ordinal, successor);
+            count += 1;
+            if !laws
+                .on_transition(
+                    framer,
+                    &tuple,
+                    &Proposed {
+                        class,
+                        reason,
+                        post,
+                    },
+                )
+                .0
+            {
+                return (false, count);
+            }
+        }
+    }
+    (true, count)
+}
+
 /// Every candidate decision of one tuple through the declared laws.
 fn tuple_gap(
     laws: &LawSet<'_>,
     framer: &Framer,
     machine: &Machine,
-    domains: (&[Vec<i128>], &super::decision_space::DecisionSpace),
+    domains: (&[Vec<i128>], &DecisionSpace),
     ordinal: usize,
     universe: Option<&DeliveryUniverse>,
+    slices: Option<&GapSlices>,
 ) -> TupleGap {
     let (states, decisions) = domains;
     let space = &machine.space;
@@ -709,6 +963,7 @@ fn tuple_gap(
     let own = decided
         .map(|(class, reason, next)| (class, reason, (class != Class::Reject).then_some(next)));
     let mut witness_mismatch = false;
+    let mut delivery_checks = 0;
     let mut classes = BTreeSet::new();
     let mut reject_reasons = BTreeSet::new();
     let mut successors = BTreeSet::new();
@@ -716,16 +971,20 @@ fn tuple_gap(
     let candidates = decisions.candidates(space.states).filter_map(|candidate| {
         let (class, reason, successor) = candidate;
         let post = successor.map_or(&states[state][..], |successor| &states[successor][..]);
-        if !check(class, reason, post, &[]).0 {
+        let projected = slices.and_then(|slices| slices.admitted(ordinal, candidate));
+        if !projected.unwrap_or_else(|| check(class, reason, post, &[]).0) {
             return None;
         }
         if class != Class::Reject
             && let Some(u) = universe
         {
             let witness = u.example();
-            witness_mismatch |= witness.is_empty()
-                || !u.allows(&witness)
-                || !check(class, reason, post, &witness).0;
+            witness_mismatch |= if witness.is_empty() || !u.allows(&witness) {
+                true
+            } else {
+                delivery_checks += 1;
+                !check(class, reason, post, &witness).0
+            };
         }
         classes.insert(class.code());
         match successor {
@@ -760,6 +1019,7 @@ fn tuple_gap(
         successors: successors.len(),
         also,
         active,
+        delivery_checks,
         mismatch: witness_mismatch
             || !admitted
             || universe.is_some_and(|u| !u.allows(machine.outbox_at(ordinal))),
@@ -1231,4 +1491,52 @@ fn check_proposals(
             false_alarm,
         })
     })
+}
+
+#[cfg(test)]
+mod slicing_tests {
+    use super::*;
+
+    #[test]
+    fn lifted_hypothetical_frames_match_native_admission() -> Result<(), ContractError> {
+        let loaded = Loaded::read(
+            include_str!("../../../../../examples/guide-counter/project.zeno"),
+            include_str!("../../../../../examples/guide-counter/v2/policy.json"),
+        )?;
+        let decisions = DecisionSpace::new(&loaded.rules);
+        let space = Space::new(
+            &loaded.positions,
+            loaded.state_width,
+            super::super::DEFAULT_MAX_TUPLES,
+        )
+        .unwrap_or_else(|stop| panic!("{stop:?}"));
+        let states: Vec<_> = (0..space.states)
+            .map(|ordinal| space.state(ordinal))
+            .collect();
+        loaded.bind(&loaded.rules, |authority, framer| {
+            let descriptor = authority.descriptor();
+            let ids = loaded.declared_laws();
+            let laws = LawSet::new(descriptor, &ids);
+            let check = |ordinal, class, reason, successor| {
+                let (tuple, post) = candidate_frame(&space, &states, ordinal, successor);
+                laws.on_transition(framer, &tuple, &Proposed { class, reason, post }).0
+            };
+            let sliced = GapSlices::build(
+                &slicing::Run::new(true), &loaded, descriptor.laws, &ids, &space,
+                (&states, &decisions), check,
+            ).unwrap_or_else(|reason| panic!("{reason}"));
+            let mut reused = 0;
+            for ordinal in 0..space.tuples() {
+                for candidate @ (class, reason, successor) in decisions.candidates(space.states) {
+                    if let Some(verdict) = sliced.admitted(ordinal, candidate) {
+                        assert_eq!(verdict, check(ordinal, class, reason, successor),
+                            "lifted_hypothetical_frames_match_native_admission on {ordinal}/{candidate:?}");
+                        reused += 1;
+                    }
+                }
+            }
+            assert!(reused > 0);
+            Ok(())
+        })
+    }
 }
