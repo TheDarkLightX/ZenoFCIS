@@ -54,7 +54,10 @@ pub(super) enum Command {
         /// With --gaps: the largest number of law checks, tuples times candidate decisions times declared laws.
         #[arg(long, requires = "gaps", default_value_t = gaps::DEFAULT_MAX_WORK)]
         max_work: u64,
-        /// With --gaps: evaluate every original law frame.
+        /// With --gaps: enable experimental slicing of eligible law frames (default: full).
+        #[arg(long, requires = "gaps")]
+        slicing: bool,
+        /// With --gaps: force full evaluation, overriding slicing opt-in.
         #[arg(long, requires = "gaps")]
         no_slicing: bool,
     },
@@ -71,11 +74,13 @@ pub(super) fn run(command: Command) -> u8 {
             gaps,
             gaps_laws,
             max_work,
+            slicing,
             no_slicing,
         } => {
             let gaps = gaps.then_some(Gaps {
                 laws: gaps_laws,
                 max_work,
+                slicing,
                 no_slicing,
             });
             review_directory(
@@ -114,6 +119,7 @@ fn lineage_failure(error: crate::contract_files::Failure) -> Failure {
 struct Gaps {
     laws: Option<PathBuf>,
     max_work: u64,
+    slicing: bool,
     no_slicing: bool,
 }
 
@@ -165,7 +171,10 @@ fn review_directory_with_reader(
         Ok(rules) => rules,
         Err(error) => return report_failure(dir, error, format),
     };
-    let mut slicing = slicing::Run::for_cli(gap_settings.is_some_and(|g| g.no_slicing));
+    let mut slicing = slicing::Run::for_cli(
+        gap_settings.is_some_and(|g| g.slicing),
+        gap_settings.is_some_and(|g| g.no_slicing),
+    );
     if zeno_fcis_contract::internals::tables::recognizes(&rules).unwrap_or(false) {
         if mutant_programs.is_some()
             || gap_settings.is_some_and(|g| g.laws.is_some())

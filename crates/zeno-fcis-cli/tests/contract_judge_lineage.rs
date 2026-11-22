@@ -264,6 +264,7 @@ fn owner_judges_bind_replayed_current_authority_and_refuse_stale_lineage() {
                 text(&app),
                 "--where",
                 "context.102.130 == 1",
+                "--slicing",
             ])
             .env_remove("ZENO_FCIS_NO_SLICING")
             .output()

@@ -439,15 +439,17 @@ outside the modeled scalar fragment use their existing full route. Where
 the existing judge cannot complete the domain, its original inconclusive,
 out-of-scope or symbolic result applies.
 
-Add `--no-slicing` to force the full route.
+The full route is the default. Add `--slicing` or set `ZENO_FCIS_SLICING=1`
+to opt in to experimental slicing.
 
 ```text
-zeno-fcis contract review examples/guide-counter --gaps --no-slicing --out review.json
+zeno-fcis contract review examples/guide-counter --gaps --slicing --out review.json
 ```
 
-Set `ZENO_FCIS_NO_SLICING=1` to force the full route across these commands.
+The `--no-slicing` flag and `ZENO_FCIS_NO_SLICING=1` override opt-in.
 The packet includes a `zeno-fcis/contract-judge-slicing/2` receipt in
-`slicing`. Each criterion records its executed mode and its work counters.
+`slicing`. It records the requested mode, the executed mode, and each
+criterion's execution and work counters.
 `engine` and `unit` identify native law frame calls or scalar interpreter
 condition attempts. A criterion outside these counters records `none`.
 `full_calls` gives the full-route count for the criterion. `calls` includes
@@ -457,8 +459,9 @@ work separately.
 Each sliced criterion binds `observed_authority_sha256` for the actual
 decision table and `predicate_authority_sha256` for the descriptor checked by
 the predicate or gap laws. `evaluator_sha256` identifies the native evaluator.
-`slice_build_sha256` fingerprints the compiled CLI source files responsible
-for projection, enumeration and lifting. `slice_sha256` hashes canonical JSON
+`slice_build_sha256` fingerprints the audited CLI projection, enumeration and
+lifting sources, along with the contract library's judge-side frame construction
+and ordered domain enumeration sources. `slice_sha256` hashes canonical JSON
 containing the receipt schema, criterion and these bindings, including the
 recorded `projection`.
 
@@ -468,9 +471,15 @@ each attempted slice digest and the reason on any failed replay.
 `retry_reason` names the cause of the retry. Gap reviews record the full
 proposal check separately from the baseline and the candidate scan with
 proposals. A false alarm names `proposal check` as its `verdict_criterion`.
-The verdict and the original witnesses have the same canonical representation
-in both modes. The receipt
-is advisory and grants no execution or publication authority.
+Unsigned scans record their criterion and preserve the refusal reason when
+the domain or work limit prevents a scan. Their work unit is `none`.
+Verdicts and original witnesses use the same canonical representation in both
+modes. The receipt is advisory.
+
+Witness replay checks emitted witnesses. A faulty slice can suppress witnesses
+or change a witness-free count without triggering replay, as exercised by the
+re-review's mixed implication with the `command-root` omission and its
+lift-suppression control.
 
 ## What the judges establish, and what they do not
 

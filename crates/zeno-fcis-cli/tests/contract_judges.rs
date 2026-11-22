@@ -667,13 +667,16 @@ fn compare_slicing(args: &[&str]) -> (Value, Value, i32) {
         let mut command = Command::new(env!("CARGO_BIN_EXE_zeno-fcis"));
         command
             .args(args)
+            .env_remove("ZENO_FCIS_SLICING")
             .env_remove("ZENO_FCIS_NO_SLICING")
             .env_remove("ZENO_FCIS_Z3")
             .env_remove("ZENO_FCIS_CVC5")
             .env_remove("ZENO_FCIS_SYMBOLIC_QUERIES");
-        if disabled {
-            command.arg("--no-slicing");
-        }
+        command.arg(if disabled {
+            "--no-slicing"
+        } else {
+            "--slicing"
+        });
         command
             .output()
             .unwrap_or_else(|error| panic!("{args:?}: {error}"))
@@ -698,7 +701,7 @@ fn compare_slicing(args: &[&str]) -> (Value, Value, i32) {
     let sliced_receipt = sliced_packet
         .as_object_mut()
         .and_then(|packet| packet.remove("slicing"))
-        .unwrap_or_else(|| panic!("{args:?}: default route must issue a slicing receipt"));
+        .unwrap_or_else(|| panic!("{args:?}: opt-in route must issue a slicing receipt"));
     let full_receipt = full_packet
         .as_object_mut()
         .and_then(|packet| packet.remove("slicing"))
@@ -727,7 +730,7 @@ fn compare_slicing(args: &[&str]) -> (Value, Value, i32) {
 
     assert!(
         serde_json::to_vec(&sliced_packet)
-            .unwrap_or_else(|error| panic!("serialize default verdict: {error}"))
+            .unwrap_or_else(|error| panic!("serialize opt-in verdict: {error}"))
             == serde_json::to_vec(&full_packet)
                 .unwrap_or_else(|error| panic!("serialize full verdict: {error}")),
         "{args:?}: verdict bytes differ, selected result: {}, reference result: {}, selected gap class freedom: {}, reference gap class freedom: {}",
@@ -737,6 +740,107 @@ fn compare_slicing(args: &[&str]) -> (Value, Value, i32) {
         full_packet["gaps"]["proposals"]["after"]["admissible"]["full"]["freedom"]["class"],
     );
     (sliced_packet, sliced_receipt, exit)
+}
+
+#[test]
+fn slicing_requires_opt_in_and_explicit_disable_wins() {
+    let app = slicing_fixture("guarded-tick");
+    let app = text(&app);
+    let args = [
+        "contract",
+        "probe",
+        "count",
+        app,
+        "--where",
+        "context.102.120 == 1 && post.100.111 >= 0",
+    ];
+    let run = |flags: &[&str], settings: &[(&str, &str)], mode| {
+        let output = Command::new(env!("CARGO_BIN_EXE_zeno-fcis"))
+            .args(args)
+            .args(flags)
+            .env_remove("ZENO_FCIS_SLICING")
+            .env_remove("ZENO_FCIS_NO_SLICING")
+            .envs(settings.iter().copied())
+            .output()
+            .unwrap_or_else(|error| panic!("run probe: {error}"));
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        let mut packet: Value = serde_json::from_slice(&output.stdout)
+            .unwrap_or_else(|error| panic!("decode probe: {error}"));
+        let receipt = packet
+            .as_object_mut()
+            .and_then(|p| p.remove("slicing"))
+            .unwrap_or_else(|| panic!("missing slicing receipt"));
+        assert_eq!(receipt["requested_mode"], mode, "{flags:?} {settings:?}");
+        assert_eq!(receipt["mode"], mode, "{flags:?} {settings:?}");
+        (packet, output.stderr)
+    };
+    let default = run(&[], &[], "full");
+    assert_eq!(run(&["--slicing"], &[], "sliced"), default);
+    assert_eq!(run(&[], &[("ZENO_FCIS_SLICING", "1")], "sliced"), default);
+    assert_eq!(run(&[], &[("ZENO_FCIS_SLICING", "0")], "full"), default);
+    assert_eq!(
+        run(&["--no-slicing"], &[("ZENO_FCIS_SLICING", "1")], "full"),
+        default
+    );
+    assert_eq!(
+        run(&["--slicing"], &[("ZENO_FCIS_NO_SLICING", "1")], "full"),
+        default
+    );
+}
+
+#[test]
+fn slicing_records_unsigned_candidate_scans_and_limit_refusals() {
+    let app = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/test-data/genesis-proposals/u128-zero-one");
+    let root = TempRoot::new("unsigned-accepted-proposal");
+    let proposal = root.path().join("proposal.zeno");
+    fs::write(
+        &proposal,
+        "law 9000 valid_genesis on commit, genesis = post.100.110 <= u128(1);\n",
+    )
+    .unwrap_or_else(|error| panic!("write genesis proposal: {error}"));
+    let args = [
+        "contract",
+        "review",
+        text(&app),
+        "--gaps",
+        "--gaps-laws",
+        text(&proposal),
+    ];
+    let (packet, receipt, exit) = compare_slicing(&args);
+    assert_eq!(exit, 1); // The fixture has a dead case independently of the proposal.
+    assert_eq!(packet["gaps"]["status"], "measured");
+    assert_eq!(packet["gaps"]["proposals"]["after"]["status"], "measured");
+    let checks = receipt["checks"]
+        .as_array()
+        .unwrap_or_else(|| panic!("checks"));
+    assert_eq!(checks.len(), 3);
+    assert_eq!(checks[0]["criterion"], "gap candidates");
+    assert_eq!(checks[1]["criterion"], "proposal check");
+    assert_eq!(checks[1]["calls"], 9);
+    assert_eq!(checks[2]["criterion"], "gap candidates with proposals");
+    assert_eq!(checks[2]["unit"], "none");
+
+    let baseline_work = packet["gaps"]["work"]
+        .as_str()
+        .unwrap_or_else(|| panic!("baseline work"));
+    // One is the smallest positive allowance and cannot admit this baseline.
+    for (limit, stage, check_count) in [
+        ("1", "gap candidates", 1),
+        (baseline_work, "gap candidates with proposals", 3),
+    ] {
+        let (packet, receipt, exit) =
+            compare_slicing(&[args.as_slice(), &["--max-work", limit]].concat());
+        assert_eq!(exit, 1);
+        assert_eq!(packet["gaps"]["status"], "inconclusive");
+        assert_eq!(packet["gaps"]["reason"], "work-exceeds-limit");
+        let checks = receipt["checks"]
+            .as_array()
+            .unwrap_or_else(|| panic!("checks"));
+        assert_eq!(checks.len(), check_count);
+        assert_eq!(checks[check_count - 1]["criterion"], stage);
+        assert_eq!(checks[check_count - 1]["reason"], "work-exceeds-limit");
+    }
 }
 
 #[test]

@@ -85,24 +85,33 @@ fn primitive_boolean_arguments_agree_with_the_library_probe() {
     spec.inputs = vec![Domain::Bool; 2];
     spec.outputs = vec![Domain::Bool];
     spec.examples = (0..=1)
-        .flat_map(|x| (0..=1).map(move |y| Example {
-            input: vec![x, y],
-            output: vec![x & (1 - y)],
-        }))
+        .flat_map(|x| {
+            (0..=1).map(move |y| Example {
+                input: vec![x, y],
+                output: vec![x & (1 - y)],
+            })
+        })
         .collect();
     let primitive = Primitive::new(
         "gate".into(),
         vec![("a".into(), Kind::Bool), ("b".into(), Kind::Bool)],
         Kind::Bool,
         "a && !b",
-    ).unwrap();
+    )
+    .unwrap();
     let result = analyze_with_primitives(
-        &spec, &[primitive.clone()], &mut Budget::new(Limits::default()),
-    ).unwrap();
+        &spec,
+        &[primitive.clone()],
+        &mut Budget::new(Limits::default()),
+    )
+    .unwrap();
     let candidate = result.candidate.unwrap();
     for x in 0..=1 {
         for y in 0..=1 {
-            assert_eq!(candidate.evaluate(&[x, y]), primitive.probe.evaluate(&[x, y]));
+            assert_eq!(
+                candidate.evaluate(&[x, y]),
+                primitive.probe.evaluate(&[x, y])
+            );
         }
     }
 }
@@ -111,15 +120,30 @@ fn primitive_boolean_arguments_agree_with_the_library_probe() {
 fn primitive_intermediate_fault_does_not_join_equal_success() {
     let mut spec = specification();
     spec.names.truncate(1);
-    spec.inputs = vec![Domain::Int { min: i128::MAX - 1, max: i128::MAX }];
+    spec.inputs = vec![Domain::Int {
+        min: i128::MAX - 1,
+        max: i128::MAX,
+    }];
     spec.outputs = vec![full_domain(Kind::Int)];
-    spec.examples = vec![Example { input: vec![i128::MAX - 1], output: vec![i128::MAX - 1] }];
+    spec.examples = vec![Example {
+        input: vec![i128::MAX - 1],
+        output: vec![i128::MAX - 1],
+    }];
     let primitive = integers("guarded", &["a"], "(a + 1) - 1");
-    let result = analyze_with_primitives(&spec, &[primitive], &mut Budget::new(Limits::default())).unwrap();
+    let result =
+        analyze_with_primitives(&spec, &[primitive], &mut Budget::new(Limits::default())).unwrap();
     let question = result.question.unwrap();
     assert_eq!(question.input, vec![i128::MAX]);
-    assert!(question.buckets[0].iter().any(|b| b.observation == Observation::Arithmetic));
-    assert!(question.buckets[0].iter().any(|b| b.observation == Observation::Value(i128::MAX)));
+    assert!(
+        question.buckets[0]
+            .iter()
+            .any(|b| b.observation == Observation::Arithmetic)
+    );
+    assert!(
+        question.buckets[0]
+            .iter()
+            .any(|b| b.observation == Observation::Value(i128::MAX))
+    );
 }
 
 #[test]

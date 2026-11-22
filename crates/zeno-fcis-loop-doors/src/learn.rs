@@ -287,7 +287,7 @@ impl Primitive {
                     };
                     (strict_kind(left, vocabulary) == Some(argument)
                         && strict_kind(right, vocabulary) == Some(argument))
-                        .then_some(result)
+                    .then_some(result)
                 }
                 _ => None,
             }
@@ -380,10 +380,14 @@ impl Primitive {
         }
         fn depth(node: &Expr, names: &[String], arguments: &[Expr]) -> usize {
             match node {
-                Expr::Var(name) => names.iter().position(|n| n == name)
+                Expr::Var(name) => names
+                    .iter()
+                    .position(|n| n == name)
                     .map_or(expr::MAX_DEPTH + 1, |k| expr::depth(&arguments[k])),
                 Expr::Not(a) => 1 + depth(a, names, arguments),
-                Expr::Bin(_, a, b) => 1 + depth(a, names, arguments).max(depth(b, names, arguments)),
+                Expr::Bin(_, a, b) => {
+                    1 + depth(a, names, arguments).max(depth(b, names, arguments))
+                }
                 _ => 1, // Other constructors cannot pass the strict body check.
             }
         }

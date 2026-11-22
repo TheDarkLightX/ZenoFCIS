@@ -15,6 +15,7 @@ use std::process::{Command, Output};
 use std::sync::atomic::{AtomicU64, Ordering};
 use zeno_fcis_codec::{CanonicalEncode, CommitmentHasher};
 use zeno_fcis_crypto::RustCryptoSha256;
+use zeno_fcis_loop_doors::subject::DEFAULT_MAX_TUPLES;
 use zeno_fcis_synthesis::finite::{Domain, Op, Program};
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -174,10 +175,14 @@ fn confirm(directory: &Directory, original: &[u8], program: &Value, check: &Valu
     );
     let original_path = directory.write(&format!("{label}/original.zcve"), original);
     let candidate_path = directory.write(&format!("{label}/candidate.zcve"), &candidate);
+    // Match the door's declared intake budget. The checker binds it in the receipt.
+    let max_input_tuples = DEFAULT_MAX_TUPLES.to_string();
     let receipt = directory.0.join(format!("{label}/receipt.json"));
     let (exit, report) = run(&[
         "transform",
         "check",
+        "--max-input-tuples",
+        &max_input_tuples,
         "--original",
         &original_path.to_string_lossy(),
         "--candidate",
@@ -195,6 +200,8 @@ fn confirm(directory: &Directory, original: &[u8], program: &Value, check: &Valu
     let (exit, report) = run(&[
         "transform",
         "replay",
+        "--max-input-tuples",
+        &max_input_tuples,
         "--receipt",
         &receipt.to_string_lossy(),
         "--original",

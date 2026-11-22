@@ -12,7 +12,9 @@ pub(crate) fn scaffold(
     scratch: Option<&Path>,
 ) -> u8 {
     let contract = if contract.is_file()
-        && contract.file_name().is_some_and(|name| name == "project.zeno")
+        && contract
+            .file_name()
+            .is_some_and(|name| name == "project.zeno")
     {
         contract.parent().unwrap_or(contract)
     } else {

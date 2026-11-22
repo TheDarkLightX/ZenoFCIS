@@ -648,54 +648,18 @@ fn gap_measure(
     options: gaps::Options<'_>,
     slicing: &mut super::slicing::Run,
 ) -> Result<gaps::Gaps, ContractError> {
-    if !space.full {
-        return Ok(gaps::Gaps::Inconclusive(Inconclusive {
-            reason: "domain-exceeds-limit",
-            size: space.size,
-            limit: options.max_tuples,
-        }));
-    }
-    if rules.cases.iter().any(|c| !c.outbox.is_empty()) {
-        return Ok(gaps::Gaps::OutOfScope(
-            "candidate enumeration excludes deliveries".into(),
-        ));
-    }
-    let d = a.descriptor();
-    let failure = rules
-        .cases
-        .iter()
-        .any(|c| c.class == Class::CommittedFailure);
-    let failures = if failure {
-        d.reasons
-            .iter()
-            .filter(|r| r.class == c::Class::CommittedFailure)
-            .count()
-    } else {
-        0
+    let before = gap_candidate_scan(
+        (schema, rules),
+        c,
+        a,
+        space,
+        observed,
+        options,
+        (slicing, "gap candidates"),
+    )?;
+    let gaps::Gaps::Measured(before) = before else {
+        return Ok(before);
     };
-    let rejects = d
-        .reasons
-        .iter()
-        .filter(|r| r.class == c::Class::Reject)
-        .count();
-    let candidates = (space.states.len() as u128)
-        .checked_mul(1 + failures as u128)
-        .and_then(|n| n.checked_add(rejects as u128));
-    let work = candidates
-        .and_then(|n| n.checked_add(1))
-        .and_then(|n| n.checked_mul(space.rows.len() as u128))
-        .and_then(|n| n.checked_mul(c.declarations.laws.len() as u128));
-    let needed = match work {
-        Some(n) if n <= options.max_work as u128 => n,
-        _ => {
-            return Ok(gaps::Gaps::Inconclusive(Inconclusive {
-                reason: "work-exceeds-limit",
-                size: work,
-                limit: options.max_work,
-            }));
-        }
-    };
-    let before = gap_metrics(schema, c, a, space, rules, observed, needed)?;
     let Some(proposals) = options.proposals else {
         return Ok(gaps::Gaps::Measured(before));
     };
@@ -799,16 +763,14 @@ fn gap_measure(
             activation.push(json!({"id":id,"active":active}));
         }
         slicing.proposal_check(calls, false);
-        let mut after_options = options;
-        after_options.proposals = None;
-        let after = gap_measure(
-            (&source, &bytes, &r),
+        let after = gap_candidate_scan(
+            (&bytes, &r),
             &probe,
             pa,
             space,
             observed,
-            after_options,
-            slicing,
+            options,
+            (slicing, "gap candidates with proposals"),
         )?;
         if !matches!(after, gaps::Gaps::Measured(_)) {
             return Ok(after);
@@ -818,6 +780,72 @@ fn gap_measure(
         Ok(gaps::Gaps::Measured(result))
     })?
 }
+// Scan the original or extended candidate space. The unsigned scan has no
+// instrumented frame count, but retains the stage and its refusal reason.
+fn gap_candidate_scan(
+    (schema, rules): (&[u8], &Rules),
+    c: &Contract<'_>,
+    a: &NumericAuthority<'_>,
+    space: &Space,
+    observed: &[Outcome],
+    options: gaps::Options<'_>,
+    (slicing, criterion): (&mut super::slicing::Run, &str),
+) -> Result<gaps::Gaps, ContractError> {
+    if !space.full {
+        slicing.unsigned_scan(criterion, "domain-exceeds-limit");
+        return Ok(gaps::Gaps::Inconclusive(Inconclusive {
+            reason: "domain-exceeds-limit",
+            size: space.size,
+            limit: options.max_tuples,
+        }));
+    }
+    if rules.cases.iter().any(|c| !c.outbox.is_empty()) {
+        slicing.unsigned_scan(criterion, "delivery-universe-unavailable");
+        return Ok(gaps::Gaps::OutOfScope(
+            "candidate enumeration excludes deliveries".into(),
+        ));
+    }
+    let d = a.descriptor();
+    let failure = rules
+        .cases
+        .iter()
+        .any(|c| c.class == Class::CommittedFailure);
+    let failures = if failure {
+        d.reasons
+            .iter()
+            .filter(|r| r.class == c::Class::CommittedFailure)
+            .count()
+    } else {
+        0
+    };
+    let rejects = d
+        .reasons
+        .iter()
+        .filter(|r| r.class == c::Class::Reject)
+        .count();
+    let candidates = (space.states.len() as u128)
+        .checked_mul(1 + failures as u128)
+        .and_then(|n| n.checked_add(rejects as u128));
+    let work = candidates
+        .and_then(|n| n.checked_add(1))
+        .and_then(|n| n.checked_mul(space.rows.len() as u128))
+        .and_then(|n| n.checked_mul(c.declarations.laws.len() as u128));
+    let needed = match work {
+        Some(n) if n <= options.max_work as u128 => n,
+        _ => {
+            slicing.unsigned_scan(criterion, "work-exceeds-limit");
+            return Ok(gaps::Gaps::Inconclusive(Inconclusive {
+                reason: "work-exceeds-limit",
+                size: work,
+                limit: options.max_work,
+            }));
+        }
+    };
+    let result = gap_metrics(schema, c, a, space, rules, observed, needed)?;
+    slicing.unsigned_scan(criterion, "unsigned-contract");
+    Ok(gaps::Gaps::Measured(result))
+}
+
 fn gap_metrics(
     schema: &[u8],
     c: &Contract<'_>,

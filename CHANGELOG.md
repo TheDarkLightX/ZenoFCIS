@@ -6,6 +6,13 @@ embedded in ZenoFCIS values.
 
 ## Unreleased: 2.8.0 development
 
+- Contract judge slicing is experimental and requires `--slicing` or
+  `ZENO_FCIS_SLICING=1`. Full evaluation is the default. The receipt records
+  the requested and executed modes and the stages of unsigned proposal scans.
+  Witness replay checks emitted witnesses. The re-review's mixed implication
+  with the `command-root` omission and its lift-suppression control demonstrate
+  that a faulty slice can omit witnesses without triggering replay.
+
 - ZAL per-case shift search, round 2 (`zal/shift-search-request/2`, result, refutation and pieces `/2`; a request
   `/1` is refused with the reason). Slot holes `["hole", CASE, SLOT]` with one grammar per slot judge max over slots
   of the grammar count cards instead of their product, from a new per-field report in witness mode `cases`

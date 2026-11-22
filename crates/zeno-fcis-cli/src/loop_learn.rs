@@ -333,7 +333,9 @@ fn surface_data(term: &Surface) -> Value {
 fn indexed(node: &Expr, names: &[String], leaf: &str) -> Value {
     match node {
         Expr::Int(value) => json!(["Int", value.to_string()]),
-        Expr::Var(name) => names.iter().position(|n| n == name)
+        Expr::Var(name) => names
+            .iter()
+            .position(|n| n == name)
             .map_or(Value::Null, |index| json!([leaf, index])),
         Expr::Not(child) => json!(["not", indexed(child, names, leaf)]),
         Expr::Bin(op, a, b) => {

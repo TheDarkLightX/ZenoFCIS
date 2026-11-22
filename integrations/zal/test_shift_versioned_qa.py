@@ -18,8 +18,10 @@ class VersionedQATests(unittest.TestCase):
         # The adoption revision has a new identity and retains historical goldens.
         self.assertEqual(read_json(GOLDEN.parent/'shift-adoption-r5-first-bytes.json')['revision'],
                          '2.8-shift-adoption-round-5')
-        self.assertEqual(GOLDEN.name, 'shift-adoption-r8-first-bytes.json')
-        self.assertEqual(read_json(GOLDEN)['revision'], '2.8-shift-adoption-round-8')
+        self.assertEqual(read_json(GOLDEN.parent/'shift-adoption-r8-first-bytes.json')['revision'],
+                         '2.8-shift-adoption-round-8')
+        self.assertEqual(GOLDEN.name, 'shift-adoption-r9-first-bytes.json')
+        self.assertEqual(read_json(GOLDEN)['revision'], '2.8-shift-adoption-round-9')
         self.assertEqual(read_json(GOLDEN.parent/'shift-adoption-first-bytes.json')['revision'],
                          '2.8-shift-adoption-round-2')
         self.assertEqual(read_json(GOLDEN.parent/'shift-cases-first-bytes.json')['revision'], '2.8-shift-cases')

@@ -154,7 +154,10 @@ pub(super) enum Command {
         transition: bool,
         #[command(flatten)]
         common: Common,
-        /// Evaluate every original law frame.
+        /// Enable experimental slicing of eligible law frames (default: full).
+        #[arg(long)]
+        slicing: bool,
+        /// Force full evaluation, overriding slicing opt-in.
         #[arg(long)]
         no_slicing: bool,
     },
@@ -171,7 +174,10 @@ pub(super) enum Command {
         after_help = "Example (exit 1, with a counterexample):\nzeno-fcis contract probe implies examples/guide-counter --if true --then false"
     )]
     Probe {
-        /// Evaluate every original law frame.
+        /// Enable experimental slicing of eligible law frames (default: full).
+        #[arg(long, global = true)]
+        slicing: bool,
+        /// Force full evaluation, overriding slicing opt-in.
         #[arg(long, global = true)]
         no_slicing: bool,
         #[command(subcommand)]
@@ -451,6 +457,7 @@ pub(super) fn run(command: Command) -> u8 {
         Command::Lemma {
             lemmas,
             transition,
+            slicing,
             no_slicing,
             common,
         } => judge(
@@ -463,7 +470,7 @@ pub(super) fn run(command: Command) -> u8 {
             None,
             true,
             |sources| {
-                with_slicing(no_slicing, |slicing| {
+                with_slicing(slicing, no_slicing, |slicing| {
                     if review::numeric_symbolic::over_cap(
                         sources.project,
                         sources.rules,
@@ -575,6 +582,7 @@ pub(super) fn run(command: Command) -> u8 {
         }
         Command::Probe {
             question,
+            slicing,
             no_slicing,
         } => {
             let (common, question) = match parse_question(question) {
@@ -591,7 +599,7 @@ pub(super) fn run(command: Command) -> u8 {
                 None,
                 enumerates,
                 |sources| {
-                    with_slicing(no_slicing, |slicing| {
+                    with_slicing(slicing, no_slicing, |slicing| {
                         Ok(
                             match match sources.current {
                                 Some(current) => probe::probe_current(
@@ -698,10 +706,11 @@ enum Judged {
 }
 
 fn with_slicing(
+    enabled: bool,
     disabled: bool,
     judge: impl FnMut(&mut slicing::Run) -> Result<Judged, zeno_fcis_contract::ContractError>,
 ) -> Result<Judged, zeno_fcis_contract::ContractError> {
-    let mut run = slicing::Run::for_cli(disabled);
+    let mut run = slicing::Run::for_cli(enabled, disabled);
     let result = run.with_full_retry(judge)?;
     let (mut body, exit, status, reason) = match result {
         Judged::Done(body, exit, status) => (body, exit, status, status),

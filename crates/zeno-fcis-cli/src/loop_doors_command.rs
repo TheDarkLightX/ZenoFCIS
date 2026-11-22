@@ -355,7 +355,11 @@ Lower the expression and use the library evaluator with a full signed-i128 or Bo
         #[arg(long)]
         original: PathBuf,
         /// One plain output expression and its input vocabulary.
-        #[arg(long, required_unless_present = "original_values", conflicts_with = "original_values")]
+        #[arg(
+            long,
+            required_unless_present = "original_values",
+            conflicts_with = "original_values"
+        )]
         expressions: Option<PathBuf>,
         /// Evaluate the original's declared outputs directly.
         #[arg(long)]
@@ -2256,7 +2260,12 @@ fn evaluate_original_command(original: &Path, input: &[i128], historical: bool) 
         let Ok(legacy) = import_i64_program(&bytes) else {
             return refused("historical-executable-not-admitted");
         };
-        let Ok(input) = input.iter().copied().map(i64::try_from).collect::<Result<Vec<_>, _>>() else {
+        let Ok(input) = input
+            .iter()
+            .copied()
+            .map(i64::try_from)
+            .collect::<Result<Vec<_>, _>>()
+        else {
             return refused("input-outside-i64");
         };
         return match legacy.evaluate(&input) {

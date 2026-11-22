@@ -8,6 +8,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
 DRIVER = ROOT / 'tools/measure_shift_reasons.py'
 ALLOWANCE = 10000000  # The brief's ME1 per-call registered work allowance.
 # Driver subprocesses inherit ZAL_QA_CPU: a repository test must not override
@@ -136,3 +137,34 @@ class CorpusCommands(unittest.TestCase):
             self.assertEqual(summary['ordinals'], [1, 2])
             self.assertEqual(summary['selected_completed'], 2)
             self.assertTrue(summary['complete'])
+
+
+class MachineAffinity(unittest.TestCase):
+    def check(self, affinity, setting):
+        from unittest.mock import patch
+        from shift_witness_qa import ADDRESS_SPACE_BYTES, MIN_FREE_BYTES, NICE, check_machine
+
+        env = {} if setting is None else {"ZAL_QA_CPU": setting}
+        with (
+            patch.dict(os.environ, env, clear=True),
+            patch("os.sched_getaffinity", return_value=affinity),
+            patch("os.nice", return_value=NICE),
+            patch("resource.getrlimit", return_value=(ADDRESS_SPACE_BYTES, ADDRESS_SPACE_BYTES)),
+            patch("os.statvfs", return_value=os.statvfs_result(
+                (1, 1, 1, 1, MIN_FREE_BYTES, 1, 1, 1, 0, 1))),
+        ):
+            check_machine()
+
+    def test_default_accepts_the_process_single_cpu_affinity(self):
+        self.check({25}, None)
+
+    def test_explicit_cpu_must_match_the_process_affinity(self):
+        self.check({25}, "25")
+        with self.assertRaisesRegex(RuntimeError, "wrong CPU affinity"):
+            self.check({25}, "26")
+
+    def test_missing_or_invalid_cpu_assignment_refuses(self):
+        for affinity, setting in [(set(), None), ({25, 26}, None), ({25}, "bad"), ({25}, "-1")]:
+            with self.subTest(affinity=affinity, setting=setting):
+                with self.assertRaisesRegex(RuntimeError, "CPU affinity|ZAL_QA_CPU"):
+                    self.check(affinity, setting)

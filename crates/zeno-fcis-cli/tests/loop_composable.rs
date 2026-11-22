@@ -14,6 +14,7 @@ use zeno_fcis_crypto::RustCryptoSha256;
 use zeno_fcis_loop_doors::learn::{
     self, Budget as LearnBudget, Limits as LearnLimits, Operation, Specification,
 };
+use zeno_fcis_loop_doors::subject::DEFAULT_MAX_TUPLES;
 use zeno_fcis_synthesis::finite::{Domain, Op, Program};
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -153,10 +154,14 @@ fn pipeline(original: &Path, proposal: &Path, extra: &[&str]) -> (i32, Value) {
 fn confirm(out: &Path, check: &Value) {
     let original = out.join("original.zcve");
     let candidate = out.join("candidate.zcve");
+    // Match the door's declared intake budget. The checker binds it in the receipt.
+    let max_input_tuples = DEFAULT_MAX_TUPLES.to_string();
     let receipt = out.join("receipt.json");
     let (exit, report) = run(&args(&[
         "transform",
         "check",
+        "--max-input-tuples",
+        &max_input_tuples,
         "--original",
         &original.to_string_lossy(),
         "--candidate",
@@ -172,6 +177,8 @@ fn confirm(out: &Path, check: &Value) {
     let (exit, report) = run(&args(&[
         "transform",
         "replay",
+        "--max-input-tuples",
+        &max_input_tuples,
         "--receipt",
         &receipt.to_string_lossy(),
         "--original",

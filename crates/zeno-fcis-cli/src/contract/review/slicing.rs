@@ -6,6 +6,7 @@ use std::sync::LazyLock;
 
 use serde::Serialize;
 use serde_json::{Value, json};
+use zeno_fcis_contract::internals::review::SLICE_BUILD_SOURCES;
 use zeno_fcis_synthesis::finite::v2_authority::EVALUATOR;
 use zeno_fcis_synthesis::finite::v2_laws::{Kind, Law, Observation, Op, Scope};
 
@@ -20,8 +21,8 @@ const SCHEMA: &str = "zeno-fcis/contract-judge-slicing/2";
 const REPLAY_MISMATCH: &str = "witness-replay-mismatch";
 const PROPOSAL_CHECK: &str = "proposal check";
 
-// Compile the reviewed CLI projection, enumeration and lift source set into
-// the build. The native evaluator is bound separately by its generated tag.
+// Bind the reviewed projection, frame construction, enumeration and lift sources.
+// The native evaluator is bound separately by its generated tag.
 static SLICE_BUILD_SHA256: LazyLock<String> = LazyLock::new(|| {
     let sources: &[(&str, &[u8])] = &[
         ("slicing.rs", include_bytes!("slicing.rs")),
@@ -33,6 +34,7 @@ static SLICE_BUILD_SHA256: LazyLock<String> = LazyLock::new(|| {
     ];
     let manifest: serde_json::Map<_, _> = sources
         .iter()
+        .chain(SLICE_BUILD_SOURCES)
         .map(|(name, source)| ((*name).to_owned(), json!(hex(&digest(source)))))
         .collect();
     hex(&digest(
@@ -113,8 +115,14 @@ impl Run {
         }
     }
 
-    pub(crate) fn for_cli(disabled: bool) -> Self {
-        Self::new(!disabled && std::env::var_os("ZENO_FCIS_NO_SLICING").is_none())
+    pub(crate) fn for_cli(enabled: bool, disabled: bool) -> Self {
+        let opted_in =
+            enabled || std::env::var_os("ZENO_FCIS_SLICING").as_deref() == Some("1".as_ref());
+        Self::new(opted_in && !disabled && std::env::var_os("ZENO_FCIS_NO_SLICING").is_none())
+    }
+
+    pub(super) fn unsigned_scan(&mut self, criterion: &str, reason: &'static str) {
+        self.record_full(criterion, reason, Engine::Uncounted, 0, 0);
     }
 
     pub(crate) fn full(&mut self, criterion: &str, reason: &'static str, calls: usize) {
@@ -276,6 +284,7 @@ impl Run {
             .any(|check| matches!(check.execution, Execution::Sliced { .. }));
         let mut receipt = json!({
             "schema": SCHEMA, "mode": if sliced { "sliced" } else { "full" },
+            "requested_mode": if self.enabled || self.discarded.is_some() { "sliced" } else { "full" },
             "checks": self.checks,
         });
         if let Some(discarded) = self.discarded {

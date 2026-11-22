@@ -24,8 +24,8 @@ import shift_witness
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 # Round seven also binds the shared request syntax, family instantiation and endpoint export code.
-GOLDEN = HERE / 'test-data/shift-adoption-r8-first-bytes.json'
-PREVIOUS_GOLDEN = HERE / 'test-data/shift-adoption-r7-first-bytes.json'
+GOLDEN = HERE / 'test-data/shift-adoption-r9-first-bytes.json'
+PREVIOUS_GOLDEN = HERE / 'test-data/shift-adoption-r8-first-bytes.json'
 # These are test populations, not production limits. Four unequal positions
 # expose first-only sampling; 256 deterministic seeds give 64 expected per bin.
 PLANTED_INPUTS = 12
@@ -116,6 +116,7 @@ class FirstCompatibilityTests(unittest.TestCase):
         self.assertEqual(judge.identity(), expected_first_identity(),
                          'first identity must bind exactly the declared core files')
         golden = read_json(GOLDEN)
+        self.assertEqual(golden['previous_golden_sha256'], sha(PREVIOUS_GOLDEN.read_bytes()))
         actual_paths = {str(p.relative_to(ROOT)) for p, _ in shipped_shifts()}
         self.assertEqual(actual_paths, set(golden['cases']))
         for path, schema in shipped_shifts():
