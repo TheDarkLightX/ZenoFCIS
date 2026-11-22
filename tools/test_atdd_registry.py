@@ -672,6 +672,8 @@ RUN_INSIDE = {
                                          "`rc_package.py self-test` runs it"),
     "tools/test_composed_domain_runtime_controls.py": ("tools/atdd.py", "runs", ("run",),
         "composed-domain-reference runs its complete CLI control set with the required --out; it is not a unittest selector"),
+    "tools/test_checked_macros_cli.py": ("tools/atdd.py", "runs", ("run",),
+        "checked-transform supplies the built CLI and runs the complete discovery and replay corpus"),
     "tools/test_atdd_registry.py": ("tools/atdd.py", "runs", ("run",),
                                     "`atdd.py run` and `atdd.py self-test` run it first"),
     "tools/test_scaffold_versions.py": ("tools/atdd.py", "runs", ("run",),

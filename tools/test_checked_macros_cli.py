@@ -1,7 +1,6 @@
 """Exercise discovery and receipt replay on the sixteen development programs only.
 
-Run from repo/ with --cli and a new --out path on the big drive. Retained output
-is evidence; the script never removes it and never loads other program corpora.
+Run from repo/ with --cli. Pass a new --out path to retain evidence on disk.
 """
 from __future__ import annotations
 import argparse
@@ -9,6 +8,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import tempfile
 import time
 
 DEVELOPMENT = Path("crates/zeno-fcis-cli/tests/fixtures/i128-door-programs")
@@ -21,10 +21,17 @@ EXPECTED_DEFINITIONS = 9
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cli", required=True)
-    parser.add_argument("--out", required=True)
+    parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     cli = str(Path(args.cli).resolve())
-    out = Path(args.out)
+    if args.out is not None:
+        qualify(cli, args.out)
+    else:
+        with tempfile.TemporaryDirectory(prefix="zeno-fcis-checked-macros-") as scratch:
+            qualify(cli, Path(scratch) / "evidence")
+
+
+def qualify(cli: str, out: Path) -> None:
     assert not out.exists(), "evidence output must be new"
     programs = sorted(DEVELOPMENT.glob("*.zcve"))
     assert len(programs) == EXPECTED_PROGRAMS
