@@ -101,6 +101,23 @@ def run_table(build):
     return text
 
 
+# Sound moves that the gate refuses, each with the reason and the truthful way to declare it
+# (fix round 1, review findings F6, F9 and F10; decision c18899b54c04).
+OVER_REFUSALS = [
+    "## Sound moves the gate refuses", "",
+    "The gate refuses three kinds of move that are sound. Each has an admitted way to say the same thing.", "",
+    "- **Exact evidence for a bounded claim.** Refused by the label rule: `LabelSound` relates no two labels'",
+    "  answer predicates, so no rule says that an exact answer is a bound with gap zero. Claim `exact`, which is",
+    "  stronger and admitted.",
+    "- **A count over a rearranged list with the same multiplicities.** `ExactTransport.perm_transport_sound` proves",
+    "  the count is kept, but no certificate word asserts equal multiplicities: `full-enumeration` asserts the same",
+    "  members only. Restore the order and declare `exact-replay`; for all ties and existence, `full-enumeration`",
+    "  is enough.",
+    "- **One optimum over a one-way transport whose judge is optimality.** Over a transport the gate serves",
+    "  existence, and a count over a one-to-one transport. Ask `existence` for the judge \"is an optimum\".",
+    "",
+]
+
 # Each control mutates one source text and names the declaration Lean must reject.
 CONTROLS = (
     {"id": "table-admits-weak-for-all-ties", "file": "MetaKernel/QuestionKinds.lean",
@@ -146,6 +163,10 @@ CONTROLS = (
      "old": "  | .none => true\n  | .oneToOne => true\n  | _ => false\n",
      "new": "  | .none => true\n  | .oneToOne => true\n  | .twoWay => true\n  | _ => false\n",
      "expect": "countTransportAdmits_iff"},
+    {"id": "value-cover-with-the-dependence-assumed-on-the-probes-only", "file": "MetaKernel/Summary.lean",
+     "old": "(g : V → A) (depends : ∀ w, w ∈ members → q w = g (coord w))",
+     "new": "(g : V → A) (depends : ∀ w, w ∈ probes → q w = g (coord w))",
+     "expect": "value_cover_refutes_one_coordinate"},
     {"id": "family-filter-that-may-drop-family-members", "file": "MetaKernel/Family.lean",
      "old": "    (keeps : ∀ x, x ∈ xs → fam x = true → keep x = true) :\n"
             "    CertIn .strict score fam xs (xs.filter keep) :=",
@@ -256,6 +277,7 @@ def main():
                   "what the Lean definition says; `integrations/zal/meta_gate.py` carries the same sentences.", ""]
         for group, words in json.loads(TABLE.read_text())["meanings"].items():
             lines += [f"### {group}", ""] + [f"- **{word}**: {sentence}" for word, sentence in words.items()] + [""]
+        lines += OVER_REFUSALS
         args.theorems.write_text("\n".join(lines) + "\n")
     code, output = clp.lean(VERSION, "--version")
     if code or f"version {VERSION}," not in output:

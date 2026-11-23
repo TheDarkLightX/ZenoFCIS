@@ -166,7 +166,8 @@ theorem weak_existence (h : Cert .weak score xs ys) : Preserved .existence score
     exact absurd hy (by simp)
 
 /-- Reading: under a weak certificate, every lower bound on the retained scores is a lower bound on
-    the original scores, and every score reached in the retained list is reached in the original. -/
+    the original scores, and whenever a retained candidate scores at most some value, an original
+    candidate scores at most that value. -/
 theorem weak_bound (h : Cert .weak score xs ys) : Preserved .bound score xs ys := by
   obtain ⟨hsub, hw⟩ := h
   refine ⟨?_, ?_⟩

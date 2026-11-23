@@ -178,6 +178,53 @@ theorem finite_admission (σ : W → S) (q : W → A) (ws : List W) :
 
 end Finite
 
+/-! ## A probe that covers every value of an omitted coordinate
+
+A summary that omits a coordinate puts candidates that differ in it into one class. A run-time
+probe evaluates some members of each class. The two statements below say what a probe that covers
+every value of every omitted coordinate does and does not refute. -/
+
+section Probe
+variable {V : Type v}
+
+/-- The probed members cover a coordinate on a class: every member of the class has its value of
+    that coordinate in common with some probed member. -/
+def Covers (coord : W → V) (members probes : List W) : Prop :=
+  ∀ w, w ∈ members → ∃ p, p ∈ probes ∧ coord p = coord w
+
+/-- Reading: when the answers on a class depend on one omitted coordinate only, and the probed
+    members cover every value of that coordinate and all give one answer, then every member of the
+    class gives that answer. So a class with two different answers is refuted by such a probe. -/
+theorem value_cover_refutes_one_coordinate {coord : W → V} {q : W → A} {members probes : List W}
+    (g : V → A) (depends : ∀ w, w ∈ members → q w = g (coord w))
+    (probed : ∀ p, p ∈ probes → p ∈ members)
+    (cover : Covers coord members probes) (a : A) (agree : ∀ p, p ∈ probes → q p = a) :
+    ∀ w, w ∈ members → q w = a := by
+  intro w hw
+  obtain ⟨p, hp, hc⟩ := cover w hw
+  rw [depends w hw, ← hc, ← depends p (probed p hp)]
+  exact agree p hp
+
+/-- Reading: covering every value of every coordinate does not refute a joint dependence: three
+    probed members cover both values of both coordinates and agree, and a fourth member of the
+    class answers differently. -/
+theorem value_cover_misses_joint_dependence :
+    ∃ (members probes : List (Bool × Bool)) (q : Bool × Bool → Bool),
+      (∀ p, p ∈ probes → p ∈ members) ∧
+        Covers Prod.fst members probes ∧ Covers Prod.snd members probes ∧
+        (∀ p, p ∈ probes → q p = false) ∧ ∃ w, w ∈ members ∧ q w = true := by
+  refine ⟨[(false, false), (false, true), (true, false), (true, true)],
+    [(false, false), (false, true), (true, false)], fun w => w.1 && w.2, ?_, ?_, ?_, ?_, ?_⟩
+  · decide
+  · unfold Covers; decide
+  · unfold Covers; decide
+  · decide
+  · exact ⟨(true, true), by decide, rfl⟩
+
+end Probe
+
+#print axioms value_cover_refutes_one_coordinate
+#print axioms value_cover_misses_joint_dependence
 #print axioms collision_blocks
 #print axioms factors_iff_respects
 #print axioms not_factors_iff_collision

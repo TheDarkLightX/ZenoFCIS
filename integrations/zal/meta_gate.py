@@ -55,7 +55,7 @@ MEANINGS = {
         'count': 'The retained family members and the original family members have the same number of minimizing occurrences.',
         'witness-identity': 'The first minimizing occurrence of the retained family members is the first minimizing occurrence of the original family members.',
         'existence': 'The retained family is nonempty exactly when the original family is.',
-        'bound': 'Every lower bound on the scores of the retained family members holds for the original family members, and every score reached by a retained family member is reached by an original one.'},
+        'bound': 'Every lower bound on the scores of the retained family members holds for the original family members, and whenever a retained family member scores at most some value, an original family member scores at most that value.'},
     'certificate': {
         'weak': 'Every retained candidate is an original candidate, and every dropped family member has a retained family member that scores no worse.',
         'strict': 'Every retained candidate is an original candidate, and every dropped family member has a retained family member that scores strictly better. When all family members score the same, this says that no family member is dropped.',

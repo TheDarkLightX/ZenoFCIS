@@ -259,6 +259,10 @@
     "Quot.sound",
     "propext"
   ],
+  "MetaKernel.Summary.value_cover_misses_joint_dependence": [
+    "propext"
+  ],
+  "MetaKernel.Summary.value_cover_refutes_one_coordinate": [],
   "MetaKernel.Transport.absence_does_not_transport": [],
   "MetaKernel.Transport.compose_assoc": [],
   "MetaKernel.Transport.compose_identity": [],

@@ -44,6 +44,8 @@ sources and the axiom manifest. "none" means the theorem depends on no axioms.
 | `MetaKernel.Summary.collision?_complete` | Reading: if the search returns nothing, any two worlds of the list with equal summaries have equal answers. | Quot.sound, propext |
 | `MetaKernel.Summary.table_answers` | Reading: if the search returns nothing, the lookup table returns the right answer on the summary of every world of the list. | Quot.sound, propext |
 | `MetaKernel.Summary.finite_admission` | Reading (admission, finite form): on a finite list of worlds, a decoder answering the question from the summary exists if and only if the search finds no same-summary, different-answer pair. | Quot.sound, propext |
+| `MetaKernel.Summary.value_cover_refutes_one_coordinate` | Reading: when the answers on a class depend on one omitted coordinate only, and the probed members cover every value of that coordinate and all give one answer, then every member of the class gives that answer. So a class with two different answers is refuted by such a probe. | none |
+| `MetaKernel.Summary.value_cover_misses_joint_dependence` | Reading: covering every value of every coordinate does not refute a joint dependence: three probed members cover both values of both coordinates and agree, and a fourth member of the class answers differently. | propext |
 | `WitnessSplice.reuse` | Reading: a witness that was legal with a nonzero residual stays one after a revision if it is still legal and its residual is unchanged. Enough evidence to reuse an exact witness, not to translate a whole class. | none |
 | `MetaKernel.Obstruction.run_congr_allowed` | Reading: a policy that asks only available tests returns the same action under two observation functions that agree on the available tests. | propext |
 | `MetaKernel.Obstruction.group_obstruction_allowed` | Reading: if every world of a group gives the same outcome as a reference on every available test, and every kept action fails to be safe in some world of the group, then no policy that asks only available tests and returns only kept actions is safe in every world of the group. | propext |
@@ -60,7 +62,7 @@ sources and the axiom manifest. "none" means the theorem depends on no axioms.
 | `MetaKernel.weak_of_any` | Reading: every certificate kind implies the weak certificate. | propext |
 | `MetaKernel.weak_oneOptimum` | Reading: under a weak certificate, every retained optimum is an original optimum, and the retained list is nonempty whenever the original list is. | Classical.choice, Quot.sound, propext |
 | `MetaKernel.weak_existence` | Reading: under a weak certificate, the retained list is nonempty exactly when the original is. | Classical.choice, Quot.sound, propext |
-| `MetaKernel.weak_bound` | Reading: under a weak certificate, every lower bound on the retained scores is a lower bound on the original scores, and every score reached in the retained list is reached in the original. | Classical.choice, Quot.sound, propext |
+| `MetaKernel.weak_bound` | Reading: under a weak certificate, every lower bound on the retained scores is a lower bound on the original scores, and whenever a retained candidate scores at most some value, an original candidate scores at most that value. | Classical.choice, Quot.sound, propext |
 | `MetaKernel.strict_allTies` | Reading: under a strict certificate, the retained and original lists have the same optima. | Classical.choice, Quot.sound, propext |
 | `MetaKernel.isMin_filter_of_kept` | Reading: once some minimizing occurrence is kept, being a minimizer of the filtered list and being a minimizer of the original list are the same test on the filtered list. | Quot.sound, propext |
 | `MetaKernel.minimizers_filter` | Reading: if a filter keeps some minimizing occurrence, the minimizers of the filtered list are the kept minimizers of the original list, in order. | Quot.sound, propext |
@@ -186,7 +188,7 @@ what the Lean definition says; `integrations/zal/meta_gate.py` carries the same 
 - **count**: The retained family members and the original family members have the same number of minimizing occurrences.
 - **witness-identity**: The first minimizing occurrence of the retained family members is the first minimizing occurrence of the original family members.
 - **existence**: The retained family is nonempty exactly when the original family is.
-- **bound**: Every lower bound on the scores of the retained family members holds for the original family members, and every score reached by a retained family member is reached by an original one.
+- **bound**: Every lower bound on the scores of the retained family members holds for the original family members, and whenever a retained family member scores at most some value, an original family member scores at most that value.
 
 ### certificate
 
@@ -235,4 +237,18 @@ what the Lean definition says; `integrations/zal/meta_gate.py` carries the same 
 - **all-candidates**: Every candidate of the original list.
 - **optimal-in-every-model**: The candidates that are optimal, among the original list, in every selected model.
 - **within-budget-in-every-world**: The candidates whose regret is within the budget of every world. A zero budget asks for an optimal completion in every world.
+
+## Sound moves the gate refuses
+
+The gate refuses three kinds of move that are sound. Each has an admitted way to say the same thing.
+
+- **Exact evidence for a bounded claim.** Refused by the label rule: `LabelSound` relates no two labels'
+  answer predicates, so no rule says that an exact answer is a bound with gap zero. Claim `exact`, which is
+  stronger and admitted.
+- **A count over a rearranged list with the same multiplicities.** `ExactTransport.perm_transport_sound` proves
+  the count is kept, but no certificate word asserts equal multiplicities: `full-enumeration` asserts the same
+  members only. Restore the order and declare `exact-replay`; for all ties and existence, `full-enumeration`
+  is enough.
+- **One optimum over a one-way transport whose judge is optimality.** Over a transport the gate serves
+  existence, and a count over a one-to-one transport. Ask `existence` for the judge "is an optimum".
 
