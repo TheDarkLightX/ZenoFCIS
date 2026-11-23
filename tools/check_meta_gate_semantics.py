@@ -5,6 +5,11 @@ The seven answers, four certificates and two shapes are restated here from the E
 SPEC-META-FEATURES-20261123 and the owner's Prune.lean README, not from the Lean definitions.
 For each admitted combination no instance may satisfy the certificate and the shape and change
 the answer; for each refused combination some instance of the exhaustive domain must.
+
+The transport rule is checked the same way (fix round 2; registration
+work/fix2-count/REGISTRATION-TRANSPORT.md): the target answers with its own score, the answer is
+decoded, and it must equal the source's answer. The gate at 51a8323d admitted count over a
+one-to-one transport; this part of the check refutes that cell.
 """
 import argparse
 import itertools
@@ -126,6 +131,98 @@ def held_out(seed, total):
         yield score, xs, ys
 
 
+TRANSPORT_KINDS = ('one-way', 'two-way', 'one-to-one')
+TRANSPORT_CELLS = list(itertools.product(meta_gate.QUESTIONS, meta_gate.POLARITIES, TRANSPORT_KINDS))
+
+
+def preserved_along(question, polarity, source, target, xs, ys, decode, thresholds):
+    """The answer through the target (its own score, decoded) equals the source's answer."""
+    through = [decode[y] for y in minimizers(target, ys)]
+    if question == 'one-optimum':
+        return set(through) <= optima(source, xs) and (not xs or bool(ys))
+    if question == 'all-ties':
+        return set(through) == optima(source, xs)
+    if question == 'ordered-minimizers':
+        return through == minimizers(source, xs)
+    if question == 'count':
+        return len(through) == len(minimizers(source, xs))
+    if question == 'witness-identity':
+        return through[:1] == minimizers(source, xs)[:1]
+    if question == 'existence':
+        # A witness is carried back (positive) or an absence is carried back (negative).
+        return (not ys or bool(xs)) if polarity == 'positive' else (bool(ys) or not xs)
+    if question == 'bound':
+        lower = all(all(b <= source[x] for x in xs) for b in thresholds if all(b <= target[y] for y in ys))
+        upper = all(any(source[x] <= b for x in xs) for b in thresholds if any(target[y] <= b for y in ys))
+        return lower and upper
+    raise ValueError(question)
+
+
+def transport_kinds(xs, ys, decode):
+    """The transport kinds an instance satisfies: the decoder sends accepted target witnesses to
+    accepted source witnesses (one-way); an encoder the other way exists (two-way); the decoder is
+    one-to-one on the accepted target witnesses and onto the accepted source witnesses."""
+    kinds = ['one-way']
+    if ys or not xs:
+        kinds.append('two-way')
+        if len({decode[y] for y in ys}) == len(ys) and {decode[y] for y in ys} == set(xs):
+            kinds.append('one-to-one')
+    return kinds
+
+
+def run_transport(instances):
+    violations = {cell: 0 for cell in TRANSPORT_CELLS}
+    first = {}
+    count = 0
+    for source, target, xs, ys, decode in instances:
+        count += 1
+        values = sorted(set(source.values()) | set(target.values())) or [0]
+        thresholds = [values[0] - 1, *values, values[-1] + 1]
+        for kind in transport_kinds(xs, ys, decode):
+            for question, polarity in itertools.product(meta_gate.QUESTIONS, meta_gate.POLARITIES):
+                if not preserved_along(question, polarity, source, target, xs, ys, decode, thresholds):
+                    cell = (question, polarity, kind)
+                    violations[cell] += 1
+                    first.setdefault(cell, {'source_scores': source, 'target_scores': target, 'source_accepted': xs,
+                                            'target_accepted': ys, 'decode': decode})
+    return count, violations, first
+
+
+def transport_exhaustive():
+    for n_source, n_target in itertools.product((1, 2, 3), repeat=2):
+        for source_values in itertools.product((0, 1), repeat=n_source):
+            for target_values in itertools.product((0, 1), repeat=n_target):
+                for xs in (list(c) for k in range(n_source + 1) for c in itertools.combinations(range(n_source), k)):
+                    for ys in (list(c) for k in range(n_target + 1)
+                               for c in itertools.combinations(range(n_target), k)):
+                        if ys and not xs:
+                            continue  # a decoder must send an accepted target witness somewhere accepted
+                        for image in itertools.product(xs, repeat=len(ys)):
+                            yield (dict(enumerate(source_values)), dict(enumerate(target_values)), xs, ys,
+                                   dict(zip(ys, image)))
+
+
+def transport_held_out(seed, total):
+    rng = random.Random(seed)
+    made = 0
+    while made < total:
+        n_source, n_target = rng.randint(0, 4), rng.randint(0, 4)
+        source = {w: rng.randint(-2, 2) for w in range(n_source)}
+        target = {w: rng.randint(-2, 2) for w in range(n_target)}
+        xs = sorted(w for w in range(n_source) if rng.random() < 0.6)
+        ys = sorted(w for w in range(n_target) if rng.random() < 0.6)
+        if made % 2 and len(xs) == len(ys):
+            image = xs[:]
+            rng.shuffle(image)
+            decode = dict(zip(ys, image))
+        elif ys and not xs:
+            continue
+        else:
+            decode = {y: rng.choice(xs) for y in ys}
+        made += 1
+        yield source, target, xs, ys, decode
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out', type=Path, required=True)
@@ -141,19 +238,34 @@ def main():
             failures.append({'cell': cell, 'kind': 'admitted combination violated', 'd1': d1[cell], 'd2': d2[cell]})
         if not admitted[cell] and not d1[cell]:
             failures.append({'cell': cell, 'kind': 'refused combination has no violation in D1'})
+    carried = {cell: meta_gate.transport_carries(*cell) for cell in TRANSPORT_CELLS}
+    d3_count, d3, d3_first = run_transport(transport_exhaustive())
+    d4_count, d4, _ = run_transport(transport_held_out(seed, 20000))
+    for cell in TRANSPORT_CELLS:
+        if carried[cell] and (d3[cell] or d4[cell]):
+            failures.append({'cell': cell, 'kind': 'admitted transport cell violated', 'd3': d3[cell], 'd4': d4[cell],
+                             'first_d3_violation': d3_first.get(cell)})
+        if not carried[cell] and not d3[cell]:
+            failures.append({'cell': cell, 'kind': 'refused transport cell has no violation in D3'})
     summary = {'schema': 'zeno-fcis/meta-gate-semantics/1', 'held_out_seed': seed,
                'd1_instances': d1_count, 'd2_instances': d2_count,
                'admitted': sum(admitted.values()), 'refused': len(CELLS) - sum(admitted.values()),
                'rows': [{'question': q, 'certificate': c, 'shape': s, 'admitted': admitted[(q, c, s)],
                          'd1_violations': d1[(q, c, s)], 'd2_violations': d2[(q, c, s)],
                          'first_d1_violation': d1_first.get((q, c, s))} for q, c, s in CELLS],
+               'transport': {'d3_instances': d3_count, 'd4_instances': d4_count,
+                             'admitted': sum(carried.values()), 'refused': len(TRANSPORT_CELLS) - sum(carried.values()),
+                             'rows': [{'question': q, 'polarity': p, 'transport': t, 'admitted': carried[(q, p, t)],
+                                       'd3_violations': d3[(q, p, t)], 'd4_violations': d4[(q, p, t)],
+                                       'first_d3_violation': d3_first.get((q, p, t))}
+                                      for q, p, t in TRANSPORT_CELLS]},
                'failures': failures}
     args.out.write_text(json.dumps(summary, indent=1) + '\n')
     print(json.dumps({k: summary[k] for k in ('held_out_seed', 'd1_instances', 'd2_instances', 'admitted',
                                               'refused')}), 'failures:', len(failures))
     if failures:
         raise SystemExit('semantic check failed: ' + json.dumps(failures[:3]))
-    print('PASS: finite checked on D1 (exhaustive) and D2 (held-out)')
+    print('PASS: finite checked on D1 and D3 (exhaustive) and D2 and D4 (held-out)')
 
 
 if __name__ == '__main__':

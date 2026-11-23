@@ -102,10 +102,10 @@ def run_table(build):
 
 
 # Sound moves that the gate refuses, each with the reason and the truthful way to declare it
-# (fix round 1, review findings F6, F9 and F10; decision c18899b54c04).
+# (fix round 1, review findings F6, F9 and F10; decision c18899b54c04; fix round 2, count over a transport).
 OVER_REFUSALS = [
     "## Sound moves the gate refuses", "",
-    "The gate refuses three kinds of move that are sound. Each has an admitted way to say the same thing.", "",
+    "The gate refuses four kinds of move that are sound. Each has an admitted way to say the same thing.", "",
     "- **Exact evidence for a bounded claim.** Refused by the label rule: `LabelSound` relates no two labels'",
     "  answer predicates, so no rule says that an exact answer is a bound with gap zero. Claim `exact`, which is",
     "  stronger and admitted.",
@@ -114,7 +114,13 @@ OVER_REFUSALS = [
     "  members only. Restore the order and declare `exact-replay`; for all ties and existence, `full-enumeration`",
     "  is enough.",
     "- **One optimum over a one-way transport whose judge is optimality.** Over a transport the gate serves",
-    "  existence, and a count over a one-to-one transport. Ask `existence` for the judge \"is an optimum\".",
+    "  existence only. Ask `existence` for the judge \"is an optimum\".",
+    "- **A count over a one-to-one transport.** `Transport.oneToOne_count` proves that a one-to-one transport",
+    "  keeps the number of accepted witnesses; the count word counts minimizing occurrences by score, which no",
+    "  transport keeps (`Gate.count_is_not_sound_over_a_one_to_one_transport`). When the judge accepts exactly the",
+    "  minimizers, decode the accepted witnesses, put them in the source's order and declare `strict` with",
+    "  `literal-filter` and no transport; otherwise decode the whole list, restore its order and declare",
+    "  `exact-replay` with no transport.",
     "",
 ]
 
@@ -159,10 +165,19 @@ CONTROLS = (
      "new": "  ys.map d = xs ∧ ∀ y, y ∈ ys → score' y = score' y ∧ score (d y) = score (d y)\n\n"
             "/-- A transport that is exact up to order",
      "expect": "exact_transport_sound"},
-    {"id": "count-rule-admits-a-two-way-transport", "file": "MetaKernel/Gate.lean",
+    {"id": "accepted-count-rule-admits-a-two-way-transport", "file": "MetaKernel/Gate.lean",
      "old": "  | .none => true\n  | .oneToOne => true\n  | _ => false\n",
      "new": "  | .none => true\n  | .oneToOne => true\n  | .twoWay => true\n  | _ => false\n",
-     "expect": "countTransportAdmits_iff"},
+     "expect": "acceptedCountTransportAdmits_iff"},
+    # Fix round 2: the transport rule must not carry a count again, and the counterexample must use two scores.
+    {"id": "transport-rule-carries-a-count-again", "file": "MetaKernel/Gate.lean",
+     "old": "  | _ => decide (q = .existence) && existenceTransportAdmits pol tr\n",
+     "new": "  | _ => (decide (q = .existence) && existenceTransportAdmits pol tr) || decide (q = .count)\n",
+     "expect": "gate_sound"},
+    {"id": "count-counterexample-with-the-source-score-on-both-sides", "file": "MetaKernel/Gate.lean",
+     "old": "    fun _ => 0, [false, true], [false, true], ?_, ?_, ?_, ?_, ?_⟩\n",
+     "new": "    fun b : Bool => if b then 1 else 0, [false, true], [false, true], ?_, ?_, ?_, ?_, ?_⟩\n",
+     "expect": "count_is_not_sound_over_a_one_to_one_transport"},
     {"id": "value-cover-with-the-dependence-assumed-on-the-probes-only", "file": "MetaKernel/Summary.lean",
      "old": "(g : V → A) (depends : ∀ w, w ∈ members → q w = g (coord w))",
      "new": "(g : V → A) (depends : ∀ w, w ∈ probes → q w = g (coord w))",

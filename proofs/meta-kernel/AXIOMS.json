@@ -166,8 +166,14 @@
     "Quot.sound",
     "propext"
   ],
-  "MetaKernel.Gate.countTransportAdmits_iff": [
+  "MetaKernel.Gate.acceptedCountTransportAdmits_iff": [
     "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Gate.count_is_not_sound_over_a_one_to_one_transport": [
+    "propext"
+  ],
+  "MetaKernel.Gate.count_over_a_transport_is_refused": [
     "propext"
   ],
   "MetaKernel.Gate.existenceTransportAdmits_iff": [

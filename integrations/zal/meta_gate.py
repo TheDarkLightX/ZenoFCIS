@@ -114,14 +114,17 @@ def scope_carries(scope):
 
 
 def transport_carries(question, polarity, transport):
-    """Lean `Gate.transportAdmits`; exact for existence by `existenceTransportAdmits_iff` and for
-    count by `countTransportAdmits_iff`. Every other question over a transport is refused: no
-    theorem licenses it."""
+    """Lean `Gate.transportAdmits`; exact for existence by `existenceTransportAdmits_iff`. A
+    transport serves existence only. The count word counts minimizing occurrences, which no
+    transport keeps (`Gate.count_is_not_sound_over_a_one_to_one_transport`); the number of
+    accepted witnesses that a one-to-one transport keeps (`Transport.oneToOne_count`) is not that
+    word. Every other question over a transport is refused: no theorem licenses it."""
     if transport == 'none':
         return True
     if question == 'existence':
         return not (polarity == 'negative' and transport == 'one-way')
-    return question == 'count' and transport == 'one-to-one'
+    # Only existence is carried through a transport.
+    return False
 
 
 def kind_verdict(move):

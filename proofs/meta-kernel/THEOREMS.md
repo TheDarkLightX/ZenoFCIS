@@ -167,13 +167,15 @@ sources and the axiom manifest. "none" means the theorem depends on no axioms.
 | `MetaKernel.Gate.labelAdmits_iff` | Reading: evidence of one label supports a claim of another label in no case, supports an Exact claim from Exact evidence always, and supports a claim of the same non-exact label exactly when a bridge for that label is declared. | propext |
 | `MetaKernel.Gate.reuseAdmits_iff` | Reading: evidence carries over when the footprint is the same, and it does not carry over to a changed scope with nothing checked again. A check made again in the new scope is admitted because it is itself the evidence there; nothing carries over in that case. | propext |
 | `MetaKernel.Gate.existenceTransportAdmits_iff` | Reading: a one-way transport carries a witness back and does not carry an absence back; a two-way or a one-to-one transport carries both; with no transport there is nothing to carry. | propext |
-| `MetaKernel.Gate.countTransportAdmits_iff` | Reading: only a one-to-one transport (or no transport) keeps the count of accepted witnesses; a one-way or a two-way transport does not. | Quot.sound, propext |
+| `MetaKernel.Gate.acceptedCountTransportAdmits_iff` | Reading: only a one-to-one transport (or no transport) keeps the number of accepted witnesses; a one-way or a two-way transport does not. (The number of accepted witnesses, not the count of minimizing occurrences that the count question asks for.) | Quot.sound, propext |
+| `MetaKernel.Gate.count_is_not_sound_over_a_one_to_one_transport` | Reading: a one-to-one transport does not keep the count of minimizing occurrences. Source and target accept the same two witnesses and the decoder is the identity; with source scores 0 and 1 and target scores 0 and 0, the target, answering with its own score, has two minimizing occurrences and the source has one. | propext |
+| `MetaKernel.Gate.count_over_a_transport_is_refused` | Reading: the gate refuses the count question over every transport, whatever the polarity. | propext |
 | `MetaKernel.Gate.gate_iff` | Reading: the gate admits a move if and only if its evidence is not Unchecked and each of the five other rules passes. | propext |
-| `MetaKernel.Gate.gate_sound` | Reading: for every move the gate admits, the label rule, the scope rule and the certificate rule each hold in their stated meaning, the claim is Exact or the question is a bound, and if the move uses a transport then either the question is existence and the existence rule holds for that transport, or the question is count and the count rule holds for it. | Classical.choice, Quot.sound, propext |
+| `MetaKernel.Gate.gate_sound` | Reading: for every move the gate admits, the label rule, the scope rule and the certificate rule each hold in their stated meaning, the claim is Exact or the question is a bound, and if the move uses a transport then the question is existence and the existence rule holds for that transport. | Classical.choice, Quot.sound, propext |
 | `MetaKernel.Gate.weak_for_all_ties_is_refused` | Reading: a weak certificate offered for an all-ties question is refused, whatever else the move declares. | propext |
 | `MetaKernel.Gate.unchecked_evidence_is_refused` | Reading: no move with Unchecked evidence is admitted. | propext |
 | `MetaKernel.Gate.label_never_changes` | Reading: no move whose claim is a different label from its evidence is admitted, so a bound never becomes an exact answer and an estimate never becomes a bound. | propext |
-| `MetaKernel.rulebook_tables_exact` | Reading: each of the gate's tables admits exactly the cases that are sound in its stated meaning: certificates for question kinds over all candidates and over every family, labels, scope relations, transports of existence and transports of a count. | Classical.choice, Quot.sound, propext |
+| `MetaKernel.rulebook_tables_exact` | Reading: each of the gate's tables admits exactly the cases that are sound in its stated meaning: certificates for question kinds over all candidates and over every family, labels, scope relations and transports of existence. | Classical.choice, Quot.sound, propext |
 
 ## The gate's vocabulary: one sentence per word
 
@@ -240,7 +242,7 @@ what the Lean definition says; `integrations/zal/meta_gate.py` carries the same 
 
 ## Sound moves the gate refuses
 
-The gate refuses three kinds of move that are sound. Each has an admitted way to say the same thing.
+The gate refuses four kinds of move that are sound. Each has an admitted way to say the same thing.
 
 - **Exact evidence for a bounded claim.** Refused by the label rule: `LabelSound` relates no two labels'
   answer predicates, so no rule says that an exact answer is a bound with gap zero. Claim `exact`, which is
@@ -250,5 +252,11 @@ The gate refuses three kinds of move that are sound. Each has an admitted way to
   members only. Restore the order and declare `exact-replay`; for all ties and existence, `full-enumeration`
   is enough.
 - **One optimum over a one-way transport whose judge is optimality.** Over a transport the gate serves
-  existence, and a count over a one-to-one transport. Ask `existence` for the judge "is an optimum".
+  existence only. Ask `existence` for the judge "is an optimum".
+- **A count over a one-to-one transport.** `Transport.oneToOne_count` proves that a one-to-one transport
+  keeps the number of accepted witnesses; the count word counts minimizing occurrences by score, which no
+  transport keeps (`Gate.count_is_not_sound_over_a_one_to_one_transport`). When the judge accepts exactly the
+  minimizers, decode the accepted witnesses, put them in the source's order and declare `strict` with
+  `literal-filter` and no transport; otherwise decode the whole list, restore its order and declare
+  `exact-replay` with no transport.
 

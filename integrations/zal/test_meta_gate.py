@@ -67,7 +67,7 @@ class Differential(unittest.TestCase):
             self.assertEqual(meta_gate.kind_verdict(move), names[code], move)
             count += 1
         self.assertEqual(count, 43008)
-        self.assertEqual(expected.count('A'), 592)
+        self.assertEqual(expected.count('A'), 560)
 
     def test_each_rule_table_equals_the_lean_table(self):
         q, c, s, l = (TABLE[k] for k in ('questions', 'certificates', 'shapes', 'labels'))
@@ -112,13 +112,33 @@ class KindTable(unittest.TestCase):
         self.assertEqual(meta_gate.kind_verdict({**base, 'polarity': 'negative'}), 'transport-refused')
         self.assertEqual(meta_gate.kind_verdict({**base, 'polarity': 'negative', 'transport': 'two-way'}), 'admitted')
 
-    def test_only_a_one_to_one_transport_keeps_a_count(self):
+    def test_no_transport_carries_a_count_of_minimizing_occurrences(self):
+        # Lean Gate.count_is_not_sound_over_a_one_to_one_transport. Source and target accept the
+        # witnesses 0 and 1, the decoder is the identity (one-to-one and onto). Source scores (0, 1),
+        # target scores (0, 0). The target answers with its own score and the answer is decoded.
+        accepted, decode = [0, 1], {0: 0, 1: 1}
+        source, target = {0: 0, 1: 1}, {0: 0, 1: 0}
+
+        def minimizers(score, xs):
+            least = min(score[x] for x in xs)
+            return [x for x in xs if score[x] == least]
+
+        through_target = [decode[w] for w in minimizers(target, accepted)]
+        # Accepted witnesses are kept (Transport.oneToOne_count), minimizing occurrences are not.
+        self.assertEqual(len([decode[w] for w in accepted]), len(accepted))
+        self.assertEqual((len(through_target), len(minimizers(source, accepted))), (2, 1))
         count = {**GOOD, 'question': 'count', 'certificate': 'exact-replay'}
-        self.assertEqual(meta_gate.kind_verdict({**count, 'transport': 'two-way'}), 'transport-refused')
-        self.assertEqual(meta_gate.kind_verdict({**count, 'transport': 'one-way'}), 'transport-refused')
-        self.assertEqual(meta_gate.kind_verdict({**count, 'transport': 'one-to-one'}), 'admitted')
-        self.assertEqual(meta_gate.kind_verdict({**count, 'question': 'all-ties', 'transport': 'one-to-one'}),
-                         'transport-refused')
+        for transport in ('one-way', 'two-way', 'one-to-one'):
+            for polarity in meta_gate.POLARITIES:
+                self.assertEqual(meta_gate.kind_verdict({**count, 'transport': transport, 'polarity': polarity}),
+                                 'transport-refused', (transport, polarity))
+
+    def test_a_transport_serves_existence_only(self):
+        move = {**GOOD, 'certificate': 'exact-replay'}
+        for question in meta_gate.QUESTIONS:
+            for transport in ('one-way', 'two-way', 'one-to-one'):
+                verdict = meta_gate.kind_verdict({**move, 'question': question, 'transport': transport})
+                self.assertEqual(verdict == 'admitted', question == 'existence', (question, transport))
 
 
 class Registry(unittest.TestCase):
