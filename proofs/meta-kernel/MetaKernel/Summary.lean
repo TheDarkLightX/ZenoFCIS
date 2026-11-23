@@ -87,6 +87,8 @@ def collision? (σ : W → S) (q : W → A) : List W → Option (W × W)
     | some w₂ => some (w₁, w₂)
     | none => collision? σ q rest
 
+/-- Reading: `clash` is true exactly when the second world has the summary of the first and a
+    different answer. -/
 theorem clash_iff (σ : W → S) (q : W → A) (w₁ w₂ : W) :
     clash σ q w₁ w₂ = true ↔ σ w₂ = σ w₁ ∧ q w₂ ≠ q w₁ := by
   simp [clash]

@@ -21,8 +21,8 @@ def WeakCertificate {α : Type u} (score : α → Int) (C R : α → Prop) : Pro
 def StrictCertificate {α : Type u} (score : α → Int) (C R : α → Prop) : Prop :=
   ∀ x, C x → ¬ R x → ∃ y, R y ∧ score y < score x
 
-/-- Reading: under a weak certificate, an optimum of the retained family is an optimum of the
-    original family. -/
+/-- Reading: for a retained family inside the original family and under a weak certificate, an
+    optimum of the retained family is an optimum of the original family. -/
 theorem retained_optimum_is_valid {α : Type u} {score : α → Int}
     {C R : α → Prop} (subset : ∀ x, R x → C x)
     (cert : WeakCertificate score C R)
@@ -36,8 +36,8 @@ theorem retained_optimum_is_valid {α : Type u} {score : α → Int}
   · rcases cert x hx h with ⟨y, hy, hle⟩
     exact Int.le_trans (hmin y hy) hle
 
-/-- Reading: under a weak certificate, a retained optimum and any original optimum have the same
-    score. -/
+/-- Reading: for a retained family inside the original family and under a weak certificate, a
+    retained optimum and any original optimum have the same score. -/
 theorem recorded_optimum_values_agree {α : Type u} {score : α → Int}
     {C R : α → Prop} (subset : ∀ x, R x → C x)
     (cert : WeakCertificate score C R)
@@ -46,8 +46,8 @@ theorem recorded_optimum_values_agree {α : Type u} {score : α → Int}
   have ha := retained_optimum_is_valid subset cert aOptimal
   exact Int.le_antisymm (ha.2 b bOptimal.1) (bOptimal.2 a ha.1)
 
-/-- Reading: under a strict certificate, the retained family and the original family have exactly
-    the same optima. -/
+/-- Reading: for a retained family inside the original family and under a strict certificate, the
+    retained family and the original family have exactly the same optima. -/
 theorem strict_preserves_all_ties {α : Type u} {score : α → Int}
     {C R : α → Prop} (subset : ∀ x, R x → C x)
     (strict : StrictCertificate score C R) (a : α) :
@@ -70,8 +70,9 @@ theorem strict_preserves_all_ties {α : Type u} {score : α → Int}
 -- A direct all-ties criterion is available when the
 -- declared global minimum is known; strict pairwise domination is
 -- one easy way to prove the exclusion of ties.
-/-- Reading: given one original optimum that was retained, the retained family has exactly the
-    original optima if and only if every dropped candidate scores strictly above that optimum. -/
+/-- Reading: for a retained family inside the original family, and given one original optimum that
+    was retained, the retained family has exactly the original optima if and only if every dropped
+    candidate scores strictly above that optimum. -/
 theorem preserving_ties_exact_criterion {α : Type u} {score : α → Int}
     {C R : α → Prop} (subset : ∀ x, R x → C x)
     {a : α} (aOptimal : Optimal score C a) (aKept : R a) :
@@ -117,8 +118,8 @@ theorem nonempty_list_has_optimum {α : Type u} (score : α → Int)
         · exact Int.le_of_lt (Int.not_le.mp hle)
         · exact hopt x hr
 
-/-- Reading: for a nonempty retained list under a weak certificate, some retained member is an
-    optimum of both the retained list and the original list. -/
+/-- Reading: for a nonempty retained list inside the original list and under a weak certificate,
+    some retained member is an optimum of both the retained list and the original list. -/
 theorem finite_replay_one_optimum {α : Type u} (score : α → Int)
     (all kept : List α) (hne : kept ≠ [])
     (subset : ∀ x, x ∈ kept → x ∈ all)

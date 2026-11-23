@@ -64,6 +64,8 @@ def selector (obs : W → T → Bool) (safe : W → A → Bool) (worlds : List W
     (kept : List A) (a₀ : A) (v : List Bool) : A :=
   (kept.find? (classSafe obs safe worlds tests v)).getD a₀
 
+/-- Reading: `classSafe` is true exactly when the action is safe in every listed world whose
+    outcome vector is the given one. -/
 theorem classSafe_iff (obs : W → T → Bool) (safe : W → A → Bool) (worlds : List W)
     (tests : List T) (v : List Bool) (a : A) :
     classSafe obs safe worlds tests v a = true ↔

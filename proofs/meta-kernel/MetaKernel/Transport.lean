@@ -125,8 +125,9 @@ def padZeroTwoWay (vs : List Nat) (t : Nat) : TwoWay (subset vs t) (subset (0 ::
     change score (.cons false wit : Pick (0 :: vs)) = t
     simpa [score] using h
 
-/-- Reading: a two-way shift does not preserve witness identity or count: under the zero-padding
-    shift, two different accepted target witnesses decode to the same source witness. -/
+/-- Reading: a two-way shift need not preserve witness identity: under the zero-padding shift, two
+    different accepted target witnesses decode to the same source witness. So the decoder is not
+    one-to-one, which is the premise `count_transport` needs. -/
 theorem two_way_does_not_preserve_identity :
     ∃ w₁ w₂ : Pick [0, 4, 5], w₁ ≠ w₂ ∧
       (subset [0, 4, 5] 4).Judge w₁ ∧ (subset [0, 4, 5] 4).Judge w₂ ∧
@@ -171,6 +172,8 @@ def ValidDecoder (p q : Problem) (d : q.Witness → p.Witness) : Prop :=
 def refutesDecoder (p q : Problem) (d : q.Witness → p.Witness) (wit : q.Witness) : Bool :=
   @decide (q.Judge wit) (q.decideJudge wit) && !@decide (p.Judge (d wit)) (p.decideJudge (d wit))
 
+/-- Reading: `refutesDecoder` is true exactly when the target judge accepts the witness and the
+    source judge refuses its decoded image. -/
 theorem refutesDecoder_iff (p q : Problem) (d : q.Witness → p.Witness) (wit : q.Witness) :
     refutesDecoder p q d wit = true ↔ q.Judge wit ∧ ¬ p.Judge (d wit) := by
   simp [refutesDecoder]

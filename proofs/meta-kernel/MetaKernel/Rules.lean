@@ -149,8 +149,7 @@ namespace Move
 variable {I : Type u} {J : Type a}
 variable {q : Question I} {r : Question J}
 
-/-- Reading: the exact-only runner returns either the standing it was given or Unknown, and it
-    returns Exact only when it was given Exact. -/
+/-- Reading: the exact-only runner returns Exact when it was given Exact, and Unknown otherwise. -/
 theorem applyExact_standing (m : Move q r) (i : I) (h : q.admits i) (g : m.guard i)
     (p : Outcome r (m.encode i)) :
     (m.applyExact i h g p).standing = (if p.standing = .exact then .exact else .unknown) := by

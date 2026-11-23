@@ -368,6 +368,7 @@ theorem e2_full : Cert .fullEnumeration tiedScore [false, true] [true, false] :=
 theorem e3_full : Cert .fullEnumeration tiedScore [true] [true, true] := by
   intro x; cases x <;> simp
 
+/-- Reading: in that example the retained list does not have the original optima: `false` is lost. -/
 theorem e1_not_allTies : ¬ Preserved .allTies tiedScore [false, true] [true] := by
   intro h
   have hopt : Optimal tiedScore (fun x => x ∈ [false, true]) false :=
@@ -375,31 +376,37 @@ theorem e1_not_allTies : ¬ Preserved .allTies tiedScore [false, true] [true] :=
   have := ((h false).mpr hopt).1
   exact absurd this (by simp)
 
+/-- Reading: in that example the ordered list of minimizing occurrences changes. -/
 theorem e1_not_ordered : ¬ Preserved .orderedMinimizers tiedScore [false, true] [true] := by
   intro h
   exact absurd (show minimizers tiedScore [true] = minimizers tiedScore [false, true] from h)
     (by decide)
 
+/-- Reading: in that example the number of minimizing occurrences changes from 2 to 1. -/
 theorem e1_not_count : ¬ Preserved .count tiedScore [false, true] [true] := by
   intro h
   exact absurd (show (minimizers tiedScore [true]).length =
     (minimizers tiedScore [false, true]).length from h) (by decide)
 
+/-- Reading: in that example the first minimizing occurrence changes from `false` to `true`. -/
 theorem e1_not_identity : ¬ Preserved .witnessIdentity tiedScore [false, true] [true] := by
   intro h
   exact absurd (show (minimizers tiedScore [true]).head? =
     (minimizers tiedScore [false, true]).head? from h) (by decide)
 
+/-- Reading: after the reordering the ordered list of minimizing occurrences changes. -/
 theorem e2_not_ordered : ¬ Preserved .orderedMinimizers tiedScore [false, true] [true, false] := by
   intro h
   exact absurd (show minimizers tiedScore [true, false] = minimizers tiedScore [false, true] from h)
     (by decide)
 
+/-- Reading: after the reordering the first minimizing occurrence changes. -/
 theorem e2_not_identity : ¬ Preserved .witnessIdentity tiedScore [false, true] [true, false] := by
   intro h
   exact absurd (show (minimizers tiedScore [true, false]).head? =
     (minimizers tiedScore [false, true]).head? from h) (by decide)
 
+/-- Reading: after the duplication the number of minimizing occurrences changes from 1 to 2. -/
 theorem e3_not_count : ¬ Preserved .count tiedScore [true] [true, true] := by
   intro h
   exact absurd (show (minimizers tiedScore [true, true]).length =
