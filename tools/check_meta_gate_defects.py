@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Plant, catch and byte-for-byte restore defects in the production meta-move gate, offline.
+
+Quality assurance on our own tool, in the style of tools/check_shift_reason_defects.py. Each
+defect is one textual change to integrations/zal/meta_gate.py. The mutated file must still compile
+(otherwise the row is DID NOT BUILD, which is not a catch), and the named test of
+integrations/zal/test_meta_gate.py must fail on it. The file is restored and compared byte for byte
+after every defect, and the whole test file must pass on the restored source.
+"""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import py_compile
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+ZAL = ROOT / 'integrations/zal'
+GATE = ZAL / 'meta_gate.py'
+DIFFERENTIAL = 'test_meta_gate.Differential.test_every_move_gets_the_lean_verdict'
+DEFECTS = (
+    {'id': 'weak-certificate-admitted-for-every-question',
+     'before': "    if certificate == 'weak':\n        return False\n",
+     'after': "    if certificate == 'weak':\n        return True\n", 'test': DIFFERENTIAL},
+    {'id': 'set-level-strict-admitted-for-count-order-and-identity',
+     'before': "    return shape == 'literal-filter'\n", 'after': "    return True\n", 'test': DIFFERENTIAL},
+    {'id': 'full-enumeration-treated-as-exact-replay',
+     'before': "    if question == 'all-ties' or certificate == 'exact-replay':\n",
+     'after': "    if question == 'all-ties' or certificate in ('exact-replay', 'full-enumeration'):\n",
+     'test': DIFFERENTIAL},
+    {'id': 'bound-upgraded-to-exact',
+     'before': "    return evidence == claim and (evidence == 'exact' or bridge)\n",
+     'after': "    return claim == 'exact' or (evidence == claim and bridge)\n", 'test': DIFFERENTIAL},
+    {'id': 'non-exact-label-carried-without-a-bridge',
+     'before': "    return evidence == claim and (evidence == 'exact' or bridge)\n",
+     'after': "    return evidence == claim\n", 'test': DIFFERENTIAL},
+    {'id': 'changed-scope-admitted', 'before': "    return scope != 'changed'\n", 'after': "    return True\n",
+     'test': DIFFERENTIAL},
+    {'id': 'absence-carried-through-a-one-way-transport',
+     'before': "    return question == 'existence' and not (polarity == 'negative' and transport == 'one-way')\n",
+     'after': "    return question == 'existence'\n", 'test': DIFFERENTIAL},
+    {'id': 'count-carried-through-a-transport',
+     'before': "    return question == 'existence' and not (polarity == 'negative' and transport == 'one-way')\n",
+     'after': "    return not (polarity == 'negative' and transport == 'one-way')\n", 'test': DIFFERENTIAL},
+    {'id': 'unchecked-evidence-passes',
+     'before': "    if move['evidence'] == 'unchecked':\n", 'after': "    if False:\n", 'test': DIFFERENTIAL},
+    {'id': 'bound-accepted-as-an-answer',
+     'before': "    if not (move['claim'] == 'exact' or move['question'] == 'bound'):\n",
+     'after': "    if False:\n", 'test': DIFFERENTIAL},
+    {'id': 'rules-reordered-scope-before-label',
+     'before': "    if not label_carries(move['evidence'], move['claim'], move['bridge']):\n"
+               "        return 'label-refused'\n"
+               "    if not scope_carries(move['scope']):\n        return 'scope-changed'\n",
+     'after': "    if not scope_carries(move['scope']):\n        return 'scope-changed'\n"
+              "    if not label_carries(move['evidence'], move['claim'], move['bridge']):\n"
+              "        return 'label-refused'\n",
+     'test': DIFFERENTIAL},
+    {'id': 'vocabulary-check-dropped',
+     'before': "        if not any(type(move[field]) is type(word) and move[field] == word for word in words):\n",
+     'after': "        if False:\n",
+     'test': 'test_meta_gate.Malformed.test_a_word_outside_the_vocabulary_is_refused'},
+    {'id': 'integer-passes-as-the-bridge-flag',
+     'before': "        if not any(type(move[field]) is type(word) and move[field] == word for word in words):\n",
+     'after': "        if not any(move[field] == word for word in words):\n",
+     'test': 'test_meta_gate.Malformed.test_an_integer_does_not_pass_as_the_bridge_flag'},
+    {'id': 'extra-field-ignored',
+     'before': "    if type(move) is not dict or set(move) != set(FIELDS):\n",
+     'after': "    if type(move) is not dict or not set(FIELDS) <= set(move):\n",
+     'test': 'test_meta_gate.Malformed.test_a_missing_an_extra_or_an_unknown_field_is_refused'},
+    {'id': 'require-returns-a-refused-move',
+     'before': "    if verdict != ADMITTED:\n        raise MetaMoveRefused(verdict, move)\n",
+     'after': "    if False:\n        raise MetaMoveRefused(verdict, move)\n",
+     'test': 'test_meta_gate.NamedCases.test_a_weak_certificate_for_all_ties_is_refused'},
+)
+
+
+def sha(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def run_test(test):
+    return subprocess.run([sys.executable, '-B', '-m', 'unittest', test], cwd=ZAL,
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--out', type=Path, required=True, help='directory for logs and the JSON summary')
+    args = parser.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    original = GATE.read_bytes()
+    text = original.decode()
+    for row in DEFECTS:
+        if text.count(row['before']) != 1:
+            raise SystemExit('defect anchor is not unique: ' + row['id'])
+    if run_test('test_meta_gate').returncode != 0:
+        raise SystemExit('the unmutated gate does not pass its tests')
+    records = []
+    for row in DEFECTS:
+        mutant = text.replace(row['before'], row['after']).encode()
+        try:
+            GATE.write_bytes(mutant)
+            try:
+                py_compile.compile(str(GATE), cfile=str(args.out / (row['id'] + '.pyc')), doraise=True)
+                built = True
+            except py_compile.PyCompileError:
+                built = False
+            failing = run_test(row['test']) if built else None
+        finally:
+            GATE.write_bytes(original)
+        (args.out / (row['id'] + '.pyc')).unlink(missing_ok=True)
+        restored = GATE.read_bytes() == original
+        passing = run_test(row['test'])
+        if failing is not None:
+            (args.out / (row['id'] + '.mutated.log')).write_bytes(failing.stdout)
+        caught = built and failing.returncode == 1 and b'FAILED' in failing.stdout
+        record = {'id': row['id'], 'test': row['test'], 'built': built, 'caught': caught,
+                  'mutated_exit': None if failing is None else failing.returncode,
+                  'original_sha256': sha(original), 'mutated_sha256': sha(mutant),
+                  'restored_sha256': sha(GATE.read_bytes()), 'restored_byte_for_byte': restored,
+                  'restored_test_exit': passing.returncode}
+        records.append(record)
+        print(json.dumps({k: record[k] for k in ('id', 'built', 'caught', 'restored_byte_for_byte',
+                                                 'restored_test_exit')}), flush=True)
+    whole = run_test('test_meta_gate')
+    summary = {'schema': 'zeno-fcis/meta-gate-defects/1', 'gate_sha256': sha(original),
+               'defects': records, 'restored_suite_exit': whole.returncode,
+               'all_caught': all(r['built'] and r['caught'] and r['restored_byte_for_byte']
+                                 and r['restored_test_exit'] == 0 for r in records)}
+    (args.out / 'summary.json').write_text(json.dumps(summary, indent=2, sort_keys=True) + '\n')
+    if not summary['all_caught'] or whole.returncode != 0:
+        raise SystemExit('defect control failed: ' + ', '.join(
+            r['id'] for r in records if not (r['built'] and r['caught'])))
+    print(f"PASS: {len(records)} planted defects each built, caught by the named test and restored")
+
+
+if __name__ == '__main__':
+    main()
