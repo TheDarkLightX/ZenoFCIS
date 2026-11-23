@@ -9,6 +9,9 @@ family. `scope` is 'same' when the evidence is made and used in one run on one i
 gate must compare a recorded scope object with the current one.
 
 Entries for Zeno-ADP name the checkers of its branch meta-0.8 as reviewed at 3e44915.
+
+What stays trusted, because the gate never sees evidence: that each entry is true of its checker,
+and that the caller ran the checker it names on the evidence it uses.
 """
 
 ALL = ('all-candidates', 'optimal-in-every-model', 'within-budget-in-every-world')
@@ -70,6 +73,11 @@ REGISTRY = {
         'verify_witness re-parses, rescores and re-ranks a witness. The restricted chart drops no '
         'derivation that is optimal in every selected model (MetaCommon.restrict_unfold_optimal; '
         'Family.restriction_is_strict).',
+        MODELS, 'strict', 'literal-filter'),
+    'zeno-adp:count_common_rescan': entry(
+        'A second pass over the chart: each selected model is optimised again cell by cell, and the '
+        'derivations whose every rule wins in every selected model are counted. The kept derivations '
+        'are a filter of the chart that drops no common optimum; nothing is compared with an enumeration.',
         MODELS, 'strict', 'literal-filter'),
     'zeno-adp:AnswerTable::get': entry(
         'The count kept for a selection, built from the winner masks of the same chart. The gate '
