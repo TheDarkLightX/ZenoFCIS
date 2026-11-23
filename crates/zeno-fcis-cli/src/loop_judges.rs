@@ -1185,12 +1185,57 @@ impl Core {
     }
 
     /// The first tuple at which `mask` and the native law evaluator disagree
-    /// about the answer's guard. Red stub: nothing is compared, as before.
-    fn guard_disagreement(&self, _where: &Expr, _mask: &[i128]) -> Result<Option<usize>> {
-        Ok(None)
+    /// about the answer's guard. The pinned guard must hold natively exactly
+    /// where the mask is 1, and its negation exactly elsewhere; a guard the
+    /// native evaluator leaves undefined satisfies neither and is reported.
+    /// Two law evaluations per tuple, whatever the number of candidates, so
+    /// the work is bounded by twice the door's tuple limit.
+    fn guard_disagreement(&self, where_: &Expr, mask: &[i128]) -> Result<Option<usize>> {
+        let guard = self.law_text(where_)?;
+        let (project, rules, ids) = self.with_laws(&[
+            ("any".to_owned(), guard.clone()),
+            ("any".to_owned(), format!("!({guard})")),
+        ])?;
+        let declarations = Declarations::read(&project, &rules.leaf_bindings)?;
+        let positions = domain::positions(&declarations)?;
+        let schema = schema::encode(&declarations)?;
+        let commitment = schema_commitment(&schema)?;
+        let contract = Contract::build(&declarations, &rules, commitment)?;
+        let framer = Framer::new(&positions, &contract);
+        // The guard reads the tuple only, so any one candidate decision serves.
+        let Some((class, reason, successor)) = DecisionSpace::new(&self.rules)
+            .candidates(self.states)
+            .next()
+        else {
+            return invalid("question-guard-check-has-no-candidate-decision");
+        };
+        let found = policy::with_authority(&contract, &schema, |authority| -> Result<_> {
+            let holds = LawSet::new(authority.descriptor(), &ids[..1]);
+            let fails = LawSet::new(authority.descriptor(), &ids[1..]);
+            Ok((0..self.tuples()).find(|&ordinal| {
+                let tuple = self.tuple(ordinal);
+                let post = self.state(successor.unwrap_or(ordinal / self.inputs));
+                let proposed = Proposed {
+                    class,
+                    reason,
+                    post: &post,
+                };
+                let inside = mask.get(ordinal) == Some(&1);
+                holds.on_transition(&framer, &tuple, &proposed).0 != inside
+                    || fails.on_transition(&framer, &tuple, &proposed).0 == inside
+            }))
+        })??;
+        Ok(found)
     }
 
-    /// The answer's input mask, as the doors' evaluator computes it.
+    /// The answer's input mask as the doors' evaluator computes it, compared
+    /// with the native law evaluator before any table is reused on it.
+    /// [`Self::admissible_from`] keeps a tuple's earlier candidates outside
+    /// the mask; that is sound only when the pinned guard is natively false
+    /// there (meta-kernel rulebook, `MetaKernel.Summary.factors_iff_respects`).
+    ///
+    /// # Errors
+    /// `question-mask-disagrees-with-native-guard` at the first such tuple.
     fn checked_mask(&self, where_: &Expr) -> Result<Vec<i128>> {
         let mask = self.eval(where_)?;
         if let Some(ordinal) = self.guard_disagreement(where_, &mask)? {
@@ -1617,7 +1662,7 @@ impl Core {
         let mut fixed = Vec::new();
         let mut reasons: Vec<(Vec<i128>, u32)> = Vec::new();
         for answer in answers {
-            let mask = self.eval(&answer.where_)?;
+            let mask = self.checked_mask(&answer.where_)?;
             admissible =
                 self.admissible_from(&self.pin(answer)?, Some(&admissible), Some(&mask))?;
             self.apply_delivery_answer(answer, &mask, &mut admissible, &mut fixed)?;
@@ -1863,7 +1908,7 @@ pub(super) fn question(core: &Core, answers: &[Answer]) -> Result<Value> {
     let mut reasons = Vec::new();
     let mut fixed = Vec::new();
     for (index, answer) in answers.iter().enumerate() {
-        let mask = core.eval(&answer.where_)?;
+        let mask = core.checked_mask(&answer.where_)?;
         let laws = core.pin(answer)?;
         admitted = core.admissible_from(&laws, Some(&admitted), Some(&mask))?;
         core.apply_delivery_answer(answer, &mask, &mut admitted, &mut fixed)?;
@@ -2507,6 +2552,80 @@ mod tests {
                     .guard_disagreement(&answer.where_, &wrong)
                     .unwrap_or_else(|e| panic!("{e:?}"));
                 assert_eq!(found, Some(ordinal), "a wrong mask must be named");
+            }
+        }
+    }
+
+    /// A finite look for a real difference between the two evaluators, over
+    /// the guard shapes the doors' language has: arithmetic, the checked
+    /// functions, conditionals, a number read as a truth value, division by
+    /// zero, overflow and a deep chain. Each guard has one expected outcome:
+    /// the door refuses it with the named reason before a mask exists, or the
+    /// two evaluators agree on every tuple. The outcomes were observed on this
+    /// fixture (13 compared, 6 refused, 36 tuples) and are pinned exactly, so
+    /// a guard that moves from one outcome to the other fails the test.
+    #[test]
+    fn guard_shapes_agree_with_the_native_evaluator_or_are_refused_first() {
+        let folder =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../core-components/bounded-counter");
+        let fill = |name: &str| {
+            std::fs::read_to_string(folder.join(name))
+                .unwrap_or_else(|e| panic!("{e}"))
+                .replace("${C}", "8")
+                .replace("${INSTANCE}", "guard-shapes")
+        };
+        let core = Core::from_sources(fill("project.zeno.in"), fill("policy.json.in"))
+            .unwrap_or_else(|e| panic!("{e:?}"));
+        // With C = 8 the counter's values are 0 to 8, so every conjunct below
+        // is true. The chain is deeper than the doors' reader accepts.
+        let chain = (9..160)
+            .map(|k| format!("value != {k}"))
+            .collect::<Vec<_>>()
+            .join(" && ");
+        let sum = Some("law-value-must-be-a-sum");
+        let overflow = Some("expression-arithmetic-overflow");
+        let guards: [(&str, Option<&str>); 19] = [
+            ("!authorized", None),
+            ("value == 0", None),
+            ("value + 1 <= 8", None),
+            ("value * value >= 9", None),
+            ("value * 3 - 2 > value + 4", None),
+            ("action == Inc && value < 8", None),
+            ("(authorized ? value : 0) >= 3", sum),
+            ("(value > 3 ? value - 3 : 3 - value) == 2", sum),
+            ("div_floor(value, 3) == 2", None),
+            ("div_ceil(value, 3) == 2", None),
+            ("mul_div_floor(value, 5, 3) >= 4", None),
+            ("products_ge(value, value, 3, 5)", None),
+            ("value != 0 -> div_floor(8, value) >= 2", overflow),
+            ("div_floor(8, value) >= 2", overflow),
+            ("authorized == (value > 4)", None),
+            ("!(value)", None),
+            ("value", None),
+            ("value * 170141183460469231731687303715884105727 > 0", overflow),
+            (chain.as_str(), Some("expression-too-deep")),
+        ];
+        assert!(core.tuples() > 0);
+        for (index, (guard, refusal)) in guards.into_iter().enumerate() {
+            let outcome = core.read_checked(guard).and_then(|node| {
+                core.law_text(&node)?;
+                let mask = core.eval(&node)?;
+                Ok((node, mask))
+            });
+            match (outcome, refusal) {
+                (Ok((node, mask)), None) => {
+                    let found = core
+                        .guard_disagreement(&node, &mask)
+                        .unwrap_or_else(|e| panic!("guard {index}: {e:?}"));
+                    assert_eq!(found, None, "guard {index}: the evaluators disagree");
+                }
+                (Err(Stop::Invalid(reason)), Some(expected)) => {
+                    assert_eq!(reason, expected, "guard {index}: another refusal");
+                }
+                (Ok(_), Some(expected)) => {
+                    panic!("guard {index}: compared, but expected the refusal {expected}")
+                }
+                (Err(stop), _) => panic!("guard {index}: unexpected stop {stop:?}"),
             }
         }
     }
