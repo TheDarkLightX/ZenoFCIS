@@ -32,7 +32,8 @@ MUTATIONS = [
     ('minimizer-noop', 'minimizer_self_test', 'minimizer must remove irrelevant steps',
      'A 64-step failure depending on only one step is left unreduced.',
      [(SCHEDULE,'while !steps.is_empty() {','while false && !steps.is_empty() {')]),
-    ('fixture-destination', 'fixture_domain', 'left: [6, 0, 0, 0, 5, 119, 114, 111, 110, 103]',
+    # The fixture's destination law (511) refuses publication before the byte comparison is reached.
+    ('fixture-destination', 'fixture_domain', 'Diagnostic { id: 511, verdict: Refused(Violated) }',
      'The second notification has the wrong destination on a legal counter input.',
      [(FIXTURE,
        '''                    destination: if two_destinations {
