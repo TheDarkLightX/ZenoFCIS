@@ -1172,3 +1172,26 @@ fn assert_full_gap_retry(app: &Path, proposal: &Path, expected_attempts: &[&str]
         "witness-replay-mismatch"
     );
 }
+
+/// The run-time probe evaluates the last tuple of each class as well as the
+/// first. On a sound projection it finds no pair and the receipt counts it.
+#[test]
+fn slicing_probe_calls_are_counted_on_a_sound_projection() {
+    let app = slicing_fixture("scalar-context");
+    let (packet, receipt, exit) = compare_slicing(&[
+        "contract",
+        "probe",
+        "count",
+        text(&app),
+        "--where",
+        "context.102 == 1",
+    ]);
+    assert_eq!(exit, 0);
+    assert_eq!(packet["result"]["answer"], 6);
+    let check = &receipt["checks"][0];
+    assert_eq!(check["mode"], "sliced");
+    // Two classes of six tuples: one call for each first and each last tuple.
+    assert_eq!(check["calls"], 4);
+    assert_eq!(check["full_calls"], 12);
+    assert_eq!(check["replay_calls"], 0);
+}

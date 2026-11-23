@@ -408,7 +408,14 @@ pub(super) fn conditions(
         match Cone::selected(run, loaded, descriptor.laws, &[id], Stage::Transition) {
             Ok(cone) => {
                 let (values, calls) =
-                    slicing::observed_rows(machine, &cone, Truth::Refused, evaluate);
+                    match slicing::probed_rows(machine, &cone, Truth::Refused, evaluate) {
+                        Ok(rows) => rows,
+                        Err(collision) => {
+                            // The projection is refuted: evaluate every tuple.
+                            run.full_after_collision(what, full_calls, collision.calls);
+                            return Ok((parallel(space.tuples(), evaluate), false));
+                        }
+                    };
                 let sliced = calls < full_calls;
                 if sliced {
                     run.sliced(

@@ -20,6 +20,7 @@ use super::parallel;
 const SCHEMA: &str = "zeno-fcis/contract-judge-slicing/2";
 const REPLAY_MISMATCH: &str = "witness-replay-mismatch";
 const PROPOSAL_CHECK: &str = "proposal check";
+const PROJECTION_COLLISION: &str = "projection-collision";
 
 // Bind the reviewed projection, frame construction, enumeration and lift sources.
 // The native evaluator is bound separately by its generated tag.
@@ -166,6 +167,18 @@ impl Run {
             Engine::NativeLaws,
             calls,
             prefilter,
+        );
+    }
+
+    /// The run-time probe refuted the projection, so every tuple was
+    /// evaluated. `probe` counts the sliced calls made before the refutation.
+    pub(super) fn full_after_collision(&mut self, criterion: &str, calls: usize, probe: usize) {
+        self.record_full(
+            criterion,
+            PROJECTION_COLLISION,
+            Engine::NativeLaws,
+            calls,
+            probe,
         );
     }
 
@@ -517,6 +530,9 @@ impl Axis {
 
 /// Actual transitions are never projected before executing the Authority.
 /// Group already observed decisions by their native law-frame dependencies.
+/// This is the unprobed lift. Production uses [`probed_rows`]; the tests keep
+/// this one as the reference that a wrong projection must corrupt.
+#[cfg(test)]
 pub(super) fn observed_rows<T: Copy + Send + Sync>(
     machine: &Machine,
     cone: &Cone,
@@ -532,41 +548,62 @@ pub(super) fn observed_rows<T: Copy + Send + Sync>(
             .count();
         return (parallel(machine.space.tuples(), evaluate), calls);
     }
-    let after = cone.after(&machine.space.state_sizes());
-    let mut seen = HashMap::new();
-    let mut representatives = Vec::new();
-    let mut lift = Vec::with_capacity(machine.space.tuples());
-    for (ordinal, observed) in machine.observed.iter().enumerate() {
-        let Observed::Decided {
-            class,
-            reason,
-            next,
-        } = *observed
-        else {
-            lift.push(None);
-            continue;
-        };
-        let outcome = cone.outcome.then_some((class.code(), reason));
-        let post = if class == Class::Reject {
-            0
-        } else {
-            after.key(next)
-        };
-        let key = (before.key(ordinal), outcome, post);
-        let index = *seen.entry(key).or_insert_with(|| {
-            representatives.push(ordinal);
-            representatives.len() - 1
-        });
-        lift.push(Some(index));
+    let classes = Classes::new(machine, cone);
+    let calls = classes.first.len();
+    let values = parallel(calls, |index| evaluate(classes.first[index]));
+    (classes.lift(refused, &values), calls)
+}
+
+/// The classes of the decided tuples under a projection: the first and the
+/// last ordinal of each class, and the class of every tuple.
+struct Classes {
+    first: Vec<usize>,
+    last: Vec<usize>,
+    of: Vec<Option<usize>>,
+}
+
+impl Classes {
+    fn new(machine: &Machine, cone: &Cone) -> Self {
+        let before = cone.before(&machine.space.sizes());
+        let after = cone.after(&machine.space.state_sizes());
+        let mut seen = HashMap::new();
+        let mut first = Vec::new();
+        let mut last = Vec::new();
+        let mut of = Vec::with_capacity(machine.space.tuples());
+        for (ordinal, observed) in machine.observed.iter().enumerate() {
+            let Observed::Decided {
+                class,
+                reason,
+                next,
+            } = *observed
+            else {
+                of.push(None);
+                continue;
+            };
+            let outcome = cone.outcome.then_some((class.code(), reason));
+            let post = if class == Class::Reject {
+                0
+            } else {
+                after.key(next)
+            };
+            let key = (before.key(ordinal), outcome, post);
+            let index = *seen.entry(key).or_insert_with(|| {
+                first.push(ordinal);
+                last.push(ordinal);
+                first.len() - 1
+            });
+            last[index] = ordinal;
+            of.push(Some(index));
+        }
+        Self { first, last, of }
     }
-    let calls = representatives.len();
-    let values = parallel(calls, |index| evaluate(representatives[index]));
-    (
-        lift.into_iter()
+
+    fn lift<T: Copy>(&self, refused: T, values: &[T]) -> Vec<T> {
+        self.of
+            .iter()
             .map(|index| index.map_or(refused, |i| values[i]))
-            .collect(),
-        calls,
-    )
+            .collect()
+    }
 }
 
 /// A same-key, different-value pair of decided tuples. It refutes a projection
@@ -578,14 +615,42 @@ pub(super) struct Collision {
     pub(super) calls: usize,
 }
 
-/// [`observed_rows`] with a run-time probe of the projection.
+/// [`observed_rows`] with a run-time probe of the projection: the last decided
+/// tuple of every class is evaluated as well as the first. A class whose two
+/// values differ refutes the projection, and the caller evaluates every tuple.
+/// Agreement proves nothing more: the probe is a refuter, not a certificate.
+/// When probing every class saves no call, every tuple is evaluated instead.
 pub(super) fn probed_rows<T: Copy + Send + Sync + PartialEq>(
     machine: &Machine,
     cone: &Cone,
     refused: T,
     evaluate: impl Fn(usize) -> T + Sync,
 ) -> Result<(Vec<T>, usize), Collision> {
-    Ok(observed_rows(machine, cone, refused, evaluate))
+    let decided = machine
+        .observed
+        .iter()
+        .filter(|o| matches!(o, Observed::Decided { .. }))
+        .count();
+    let classes = Classes::new(machine, cone);
+    let probes: Vec<usize> = (0..classes.first.len())
+        .filter(|index| classes.last[*index] != classes.first[*index])
+        .collect();
+    let calls = classes.first.len() + probes.len();
+    if calls >= decided {
+        return Ok((parallel(machine.space.tuples(), &evaluate), decided));
+    }
+    let values = parallel(classes.first.len(), |index| evaluate(classes.first[index]));
+    let agrees = parallel(probes.len(), |probe| {
+        evaluate(classes.last[probes[probe]]) == values[probes[probe]]
+    });
+    if let Some(probe) = agrees.iter().position(|same| !same) {
+        return Err(Collision {
+            first: classes.first[probes[probe]],
+            last: classes.last[probes[probe]],
+            calls,
+        });
+    }
+    Ok((classes.lift(refused, &values), calls))
 }
 
 #[cfg(test)]

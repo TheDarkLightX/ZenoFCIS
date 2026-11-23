@@ -46,9 +46,20 @@ const POLICY: &str = r#"{
   "law_kinds":{"500":"StateInvariant"}
 }"#;
 
+/// What the run-time probe does with a planted omission. The probe is a
+/// refuter, not a certificate: it compares the first and the last decided
+/// tuple of each class, so an omission whose class has equal extremes passes.
+#[derive(Clone, Copy)]
+enum Probe {
+    Refutes,
+    /// A recorded blind spot: the probed rows are still wrong.
+    Misses,
+}
+
 fn audit(
     name: &'static str,
     formula: &str,
+    probe: Probe,
     mutate: impl FnOnce(&mut Cone, &Loaded),
 ) -> Result<(), Box<dyn std::error::Error>> {
     let loaded = Loaded::read(PROJECT, POLICY)?;
@@ -88,15 +99,23 @@ fn audit(
             failed_assertion.is_err(),
             "{name}: planted omission escaped"
         );
-        // The run-time probe refutes the wrong projection with a real pair:
-        // two decided tuples of one class whose native values differ.
-        let collision = probed_rows(machine, &cone, Truth::Refused, evaluate)
-            .err()
-            .unwrap_or_else(|| panic!("{name}: planted omission passed the run-time probe"));
-        assert_ne!(
-            full[collision.first], full[collision.last],
-            "{name}: reported pair is not a collision"
-        );
+        match (probe, probed_rows(machine, &cone, Truth::Refused, evaluate)) {
+            // The probe refutes the wrong projection with a real pair: two
+            // decided tuples of one class whose native values differ.
+            (Probe::Refutes, Err(collision)) => assert_ne!(
+                full[collision.first], full[collision.last],
+                "{name}: reported pair is not a collision"
+            ),
+            (Probe::Refutes, Ok(_)) => {
+                panic!("{name}: planted omission passed the run-time probe")
+            }
+            (Probe::Misses, Ok((rows, _))) => {
+                assert_ne!(rows, full, "{name}: recorded blind spot no longer holds")
+            }
+            (Probe::Misses, Err(collision)) => {
+                panic!("{name}: recorded blind spot is now refuted: {collision:?}")
+            }
+        }
         Ok(())
     })?;
     Ok(())
@@ -107,6 +126,7 @@ fn retained_control_dependence() -> Result<(), Box<dyn std::error::Error>> {
     audit(
         "retained_control_dependence",
         "post.100.111 == post.100.111",
+        Probe::Misses,
         |cone, _| {
             cone.outcome = false;
         },
@@ -118,6 +138,7 @@ fn retained_data_dependence_through_one_branch_write() -> Result<(), Box<dyn std
     audit(
         "retained_data_dependence_through_one_branch_write",
         "post.100.111 == 0",
+        Probe::Refutes,
         |cone, _| {
             cone.after.clear();
         },
@@ -129,6 +150,7 @@ fn retained_guard_field() -> Result<(), Box<dyn std::error::Error>> {
     audit(
         "retained_guard_field",
         "context.102.121 == 1 -> post.100.111 == 0",
+        Probe::Refutes,
         |cone, loaded| {
             cone.before
                 .retain(|index| loaded.positions[*index].field != Some(121));
