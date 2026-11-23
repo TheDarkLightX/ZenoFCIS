@@ -144,15 +144,54 @@ class Registry(unittest.TestCase):
                                  'zeno-adp:StateChart::solve-beyond-check'})
 
     def test_a_rule_restriction_is_strict_with_a_literal_filter_over_its_family(self):
-        for checker, family in (('zeno-adp:Common::verify', 'optimal-in-every-model'),
+        for checker, family in (('zeno-adp:Common::verify_for', 'optimal-in-every-model'),
+                                ('zeno-adp:count_common_rescan', 'optimal-in-every-model'),
+                                ('zeno-adp:panel-dp', 'optimal-in-every-model'),
                                 ('zeno-adp:ZeroRegret::verify', 'within-budget-in-every-world'),
-                                ('zeno-adp:WithinBudget::verify', 'within-budget-in-every-world')):
+                                ('zeno-adp:WithinBudget::verify_for', 'within-budget-in-every-world')):
             entry = meta_gate_registry.REGISTRY[checker]
-            self.assertEqual((entry['certificate'], entry['shape'], entry['family']),
-                             ('strict', 'literal-filter', (family,)), checker)
+            self.assertEqual((entry['certificate'], entry['shape'], entry['family'], entry['scope']),
+                             ('strict', 'literal-filter', (family,), 'same'), checker)
             for question in meta_gate.QUESTIONS:
                 admitted = meta_gate.require(checker, question)
                 self.assertEqual((admitted['family'], admitted['checker']), (family, checker))
+
+    def test_a_certificate_answers_a_selection_or_budget_only_through_verify_for(self):
+        # Common::verify and WithinBudget::verify check the answer to the selection or budget recorded
+        # in the certificate, not the one asked about; verify_for compares the two first.
+        for checker in ('zeno-adp:Common::verify', 'zeno-adp:WithinBudget::verify'):
+            self.assertNotIn(checker, meta_gate_registry.REGISTRY)
+            self.assertEqual(refusal(checker, 'count'), 'unregistered-checker')
+        for checker in ('zeno-adp:Common::verify_for', 'zeno-adp:WithinBudget::verify_for'):
+            self.assertIn('verify_for', meta_gate_registry.REGISTRY[checker]['checks'], checker)
+
+    def test_a_count_from_kept_masks_or_optima_needs_the_chart_they_were_kept_for(self):
+        # Neither function reads a check of the kept data against the chart it is given.
+        kept = {'chart': 'R2-000', 'models': 12}
+        for checker in ('zeno-adp:WinnerMasks::count_common', 'zeno-adp:Optima::count_common'):
+            entry = meta_gate_registry.REGISTRY[checker]
+            self.assertEqual((entry['certificate'], entry['shape'], entry['family'], entry['scope']),
+                             ('strict', 'literal-filter', ('optimal-in-every-model',), 'compare'), checker)
+            self.assertEqual(refusal(checker, 'count'), 'scope-objects-required')
+            self.assertEqual(refusal(checker, 'count', recorded_scope=kept,
+                                     current_scope={**kept, 'chart': 'R2-001'}), 'scope-changed')
+            self.assertEqual(refusal(checker, 'count', recorded_scope=kept, current_scope=dict(kept)),
+                             'admitted')
+
+    def test_a_feature_set_replay_does_not_check_the_order_of_the_sets(self):
+        # FeatureSets::verify compares the listed sets with the sufficient sets as sets.
+        entry = meta_gate_registry.REGISTRY['zeno-adp:FeatureSets::verify']
+        self.assertEqual((entry['certificate'], entry['shape'], entry['family'], entry['scope']),
+                         ('strict', 'set-level', ('all-candidates',), 'same'))
+        for question in ('one-optimum', 'all-ties', 'existence'):
+            self.assertEqual(refusal('zeno-adp:FeatureSets::verify', question), 'admitted', question)
+        for question in ('ordered-minimizers', 'count', 'witness-identity'):
+            self.assertEqual(refusal('zeno-adp:FeatureSets::verify', question),
+                             'certificate-does-not-serve-question', question)
+
+    def test_the_exact_label_beyond_the_checked_scorer_rests_on_a_named_revision(self):
+        # From Zeno-ADP 9d54d72 the scorer label is tied to the same RawModel::read; at 3e44915 it was not.
+        self.assertIn('9d54d72', meta_gate_registry.REGISTRY['zeno-adp:StateChart::solve-within-check']['checks'])
 
 
 class Require(unittest.TestCase):
@@ -182,7 +221,7 @@ class Require(unittest.TestCase):
             self.assertEqual(refusal(checker, 'all-ties'), 'certificate-does-not-serve-question')
 
     def test_the_family_is_fixed_by_the_checker(self):
-        self.assertEqual(refusal('zeno-adp:Common::verify', 'count', family='all-candidates'),
+        self.assertEqual(refusal('zeno-adp:Common::verify_for', 'count', family='all-candidates'),
                          'family-not-declared-by-checker')
         self.assertEqual(refusal('zeno-adp:enumeration', 'count'), 'family-not-declared-by-checker')
         admitted = meta_gate.require('zeno-adp:enumeration', 'count', family='optimal-in-every-model')
