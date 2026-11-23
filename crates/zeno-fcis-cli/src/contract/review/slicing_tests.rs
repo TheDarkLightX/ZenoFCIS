@@ -112,7 +112,7 @@ fn audit_in(
         // different-value pair in the unmutated projection.
         let probed = probed_rows(machine, &cone, Truth::Refused, evaluate)
             .unwrap_or_else(|pair| panic!("{name}: sound projection reported {pair:?}"));
-        assert_eq!(probed.0, full, "{name}: probed rows");
+        assert_eq!(probed.into_values(), full, "{name}: probed rows");
         mutate(&mut cone, &loaded);
         let (mutant, _) = observed_rows(machine, &cone, Truth::Refused, evaluate);
         let failed_assertion = std::panic::catch_unwind(|| assert_eq!(mutant, full, "{name}"));
@@ -130,8 +130,12 @@ fn audit_in(
             (Probe::Refutes, Ok(_)) => {
                 panic!("{name}: planted omission passed the run-time probe")
             }
-            (Probe::Misses, Ok((rows, _))) => {
-                assert_ne!(rows, full, "{name}: recorded blind spot no longer holds")
+            (Probe::Misses, Ok(rows)) => {
+                assert_ne!(
+                    rows.into_values(),
+                    full,
+                    "{name}: recorded blind spot no longer holds"
+                )
             }
             (Probe::Misses, Err(collision)) => {
                 panic!("{name}: recorded blind spot is now refuted: {collision:?}")

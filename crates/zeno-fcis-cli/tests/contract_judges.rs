@@ -1190,8 +1190,57 @@ fn slicing_probe_calls_are_counted_on_a_sound_projection() {
     assert_eq!(packet["result"]["answer"], 6);
     let check = &receipt["checks"][0];
     assert_eq!(check["mode"], "sliced");
-    // Two classes of six tuples: one call for each first and each last tuple.
-    assert_eq!(check["calls"], 4);
+    // Two classes of six tuples. Ten of the twelve tuples are evaluated: in
+    // each class the first member, the last, and one member for each further
+    // value of each column the projection omits. (The first-and-last probe
+    // made four calls here; the unprobed lift made two.)
+    assert_eq!(check["calls"], 10);
     assert_eq!(check["full_calls"], 12);
     assert_eq!(check["replay_calls"], 0);
+}
+
+#[test]
+fn slicing_names_the_probe_when_it_saves_no_call() {
+    // Three classes of four tuples (by the amount). Probing each class would
+    // evaluate every tuple, so every tuple is evaluated and the receipt says
+    // why. The projection is not the identity.
+    let app = slicing_fixture("scalar-context");
+    let (packet, receipt, exit) = compare_slicing(&[
+        "contract",
+        "probe",
+        "count",
+        text(&app),
+        "--where",
+        "pre.100.110 == 1",
+    ]);
+    assert_eq!(exit, 0);
+    assert_eq!(packet["result"]["answer"], 4);
+    let check = &receipt["checks"][0];
+    assert_eq!(check["mode"], "full");
+    assert_eq!(check["reason"], "probe-saves-no-call");
+    assert_eq!(check["calls"], 12);
+    assert_eq!(check["full_calls"], 12);
+}
+
+#[test]
+fn slicing_probes_a_condition_that_holds_at_a_middle_value() {
+    // 324 tuples; the condition reads one three-valued state field. Six
+    // classes (the field's value and the outcome), and nine evaluated members
+    // of each: the first, the last, and one for each further value of each
+    // omitted column.
+    let app = slicing_fixture("slicing-control-three");
+    let (packet, receipt, exit) = compare_slicing(&[
+        "contract",
+        "probe",
+        "count",
+        text(&app),
+        "--where",
+        "pre.100.110 == 1",
+    ]);
+    assert_eq!(exit, 0);
+    assert_eq!(packet["result"]["answer"], 108);
+    let check = &receipt["checks"][0];
+    assert_eq!(check["mode"], "sliced");
+    assert_eq!(check["calls"], 54);
+    assert_eq!(check["full_calls"], 324);
 }

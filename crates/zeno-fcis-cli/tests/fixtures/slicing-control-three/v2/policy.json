@@ -1,0 +1,44 @@
+{
+  "schema": "zeno-fcis/template-declarative-policy/2",
+  "template": "slicing-control-three",
+  "roots": {
+    "state": 100,
+    "command": 101,
+    "context": 102
+  },
+  "leaf_bindings": {
+    "104": [
+      "Bool"
+    ]
+  },
+  "variables": {
+    "hidden": "pre.100.110",
+    "alarm": "context.102.120"
+  },
+  "cases": [
+    {
+      "when": "!alarm",
+      "class": "Reject",
+      "reason": 200,
+      "post": {},
+      "outbox": []
+    },
+    {
+      "when": "true",
+      "class": "Accept",
+      "reason": null,
+      "post": {
+        "111": "hidden"
+      },
+      "outbox": []
+    }
+  ],
+  "genesis": {
+    "110": 1,
+    "111": 0,
+    "112": 0
+  },
+  "law_kinds": {
+    "500": "StateInvariant"
+  }
+}

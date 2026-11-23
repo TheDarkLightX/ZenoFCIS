@@ -1,7 +1,7 @@
 //! Invocation-local projection of native law frames. The original layouts,
 //! law programs, scope, metering and authority decisions remain in use.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::LazyLock;
 
 use serde::Serialize;
@@ -21,6 +21,8 @@ const SCHEMA: &str = "zeno-fcis/contract-judge-slicing/2";
 const REPLAY_MISMATCH: &str = "witness-replay-mismatch";
 const PROPOSAL_CHECK: &str = "proposal check";
 const PROJECTION_COLLISION: &str = "projection-collision";
+const IDENTITY_PROJECTION: &str = "identity-projection";
+const PROBE_SAVES_NO_CALL: &str = "probe-saves-no-call";
 
 // Bind the reviewed projection, frame construction, enumeration and lift sources.
 // The native evaluator is bound separately by its generated tag.
@@ -554,18 +556,45 @@ pub(super) fn observed_rows<T: Copy + Send + Sync>(
     (classes.lift(refused, &values), calls)
 }
 
-/// The classes of the decided tuples under a projection: the first and the
-/// last ordinal of each class, and the class of every tuple.
+/// The coordinates a projection omits on one axis, as (stride, radix): the
+/// columns outside `kept` that have more than one value.
+fn omitted(sizes: &[usize], kept: &BTreeSet<usize>) -> Vec<(usize, usize)> {
+    let mut stride = 1;
+    let mut digits = Vec::new();
+    for (index, &radix) in sizes.iter().enumerate().rev() {
+        if !kept.contains(&index) && radix > 1 {
+            digits.push((stride, radix));
+        }
+        stride *= radix;
+    }
+    digits
+}
+
+/// The classes of the decided tuples under a projection: the first ordinal of
+/// each class, the class of every tuple, and the members the run-time probe
+/// evaluates besides the first.
 struct Classes {
     first: Vec<usize>,
-    last: Vec<usize>,
     of: Vec<Option<usize>>,
+    /// (class, ordinal): the first member seen with each value of each omitted
+    /// coordinate (a before column, an after column, or the outcome when the
+    /// cone drops it), and the last member. The number of probes of a class is
+    /// at most the sum of the radices of the omitted coordinates plus one.
+    probes: Vec<(usize, usize)>,
 }
 
 impl Classes {
     fn new(machine: &Machine, cone: &Cone) -> Self {
         let before = cone.before(&machine.space.sizes());
         let after = cone.after(&machine.space.state_sizes());
+        let before_omitted = omitted(&machine.space.sizes(), &cone.before);
+        let after_omitted = omitted(&machine.space.state_sizes(), &cone.after);
+        let outcome_coordinate = before_omitted.len() + after_omitted.len();
+        let mut outcomes = HashMap::new();
+        let mut covered = HashSet::new();
+        let mut probes = Vec::new();
+        // The latest probed ordinal of each class; ordinals only grow.
+        let mut latest = Vec::new();
         let mut seen = HashMap::new();
         let mut first = Vec::new();
         let mut last = Vec::new();
@@ -590,12 +619,37 @@ impl Classes {
             let index = *seen.entry(key).or_insert_with(|| {
                 first.push(ordinal);
                 last.push(ordinal);
+                latest.push(ordinal);
                 first.len() - 1
             });
             last[index] = ordinal;
             of.push(Some(index));
+            let mut fresh = false;
+            for (coordinate, &(stride, radix)) in before_omitted.iter().enumerate() {
+                fresh |= covered.insert((index, coordinate, ordinal / stride % radix));
+            }
+            if class != Class::Reject {
+                for (coordinate, &(stride, radix)) in after_omitted.iter().enumerate() {
+                    let value = next / stride % radix;
+                    fresh |= covered.insert((index, before_omitted.len() + coordinate, value));
+                }
+            }
+            if !cone.outcome {
+                let fresh_id = outcomes.len();
+                let id = *outcomes.entry((class.code(), reason)).or_insert(fresh_id);
+                fresh |= covered.insert((index, outcome_coordinate, id));
+            }
+            if fresh && ordinal != first[index] {
+                probes.push((index, ordinal));
+                latest[index] = ordinal;
+            }
         }
-        Self { first, last, of }
+        for (index, &ordinal) in last.iter().enumerate() {
+            if ordinal != latest[index] {
+                probes.push((index, ordinal));
+            }
+        }
+        Self { first, of, probes }
     }
 
     fn lift<T: Copy>(&self, refused: T, values: &[T]) -> Vec<T> {
@@ -615,42 +669,81 @@ pub(super) struct Collision {
     pub(super) calls: usize,
 }
 
-/// [`observed_rows`] with a run-time probe of the projection: the last decided
-/// tuple of every class is evaluated as well as the first. A class whose two
-/// values differ refutes the projection, and the caller evaluates every tuple.
-/// Agreement proves nothing more: the probe is a refuter, not a certificate.
-/// When probing every class saves no call, every tuple is evaluated instead.
+/// What [`probed_rows`] returns when no probed member disagrees.
+pub(super) enum Rows<T> {
+    /// One evaluation per class, lifted to every tuple, plus the probes.
+    Sliced { values: Vec<T>, calls: usize },
+    /// Every tuple was evaluated, and why: every class has one member, or
+    /// probing the classes would take as many calls as there are tuples.
+    Full {
+        values: Vec<T>,
+        reason: &'static str,
+    },
+}
+
+impl<T> Rows<T> {
+    #[cfg(test)]
+    pub(super) fn into_values(self) -> Vec<T> {
+        match self {
+            Self::Sliced { values, .. } | Self::Full { values, .. } => values,
+        }
+    }
+}
+
+/// [`observed_rows`] with a run-time probe of the projection. Besides the first
+/// member of every class it evaluates the last member and one member for each
+/// value of each coordinate the projection omits. A probed member whose value
+/// differs from the first refutes the projection, and the caller evaluates
+/// every tuple.
+///
+/// What agreement shows: a class whose values depend on one omitted coordinate
+/// only has one value (`MetaKernel.Summary.value_cover_refutes_one_coordinate`).
+/// What it does not show: a class that depends on two omitted coordinates
+/// jointly can agree on every probed member
+/// (`MetaKernel.Summary.value_cover_misses_joint_dependence`). The probe is a
+/// refuter, not a certificate. When probing saves no call, every tuple is
+/// evaluated instead.
 pub(super) fn probed_rows<T: Copy + Send + Sync + PartialEq>(
     machine: &Machine,
     cone: &Cone,
     refused: T,
     evaluate: impl Fn(usize) -> T + Sync,
-) -> Result<(Vec<T>, usize), Collision> {
+) -> Result<Rows<T>, Collision> {
     let decided = machine
         .observed
         .iter()
         .filter(|o| matches!(o, Observed::Decided { .. }))
         .count();
     let classes = Classes::new(machine, cone);
-    let probes: Vec<usize> = (0..classes.first.len())
-        .filter(|index| classes.last[*index] != classes.first[*index])
-        .collect();
-    let calls = classes.first.len() + probes.len();
+    let calls = classes.first.len() + classes.probes.len();
     if calls >= decided {
-        return Ok((parallel(machine.space.tuples(), &evaluate), decided));
+        let reason = if classes.first.len() >= decided {
+            IDENTITY_PROJECTION
+        } else {
+            PROBE_SAVES_NO_CALL
+        };
+        return Ok(Rows::Full {
+            values: parallel(machine.space.tuples(), &evaluate),
+            reason,
+        });
     }
     let values = parallel(classes.first.len(), |index| evaluate(classes.first[index]));
-    let agrees = parallel(probes.len(), |probe| {
-        evaluate(classes.last[probes[probe]]) == values[probes[probe]]
+    let agrees = parallel(classes.probes.len(), |probe| {
+        let (index, ordinal) = classes.probes[probe];
+        evaluate(ordinal) == values[index]
     });
     if let Some(probe) = agrees.iter().position(|same| !same) {
+        let (index, ordinal) = classes.probes[probe];
         return Err(Collision {
-            first: classes.first[probes[probe]],
-            other: classes.last[probes[probe]],
+            first: classes.first[index],
+            other: ordinal,
             calls,
         });
     }
-    Ok((classes.lift(refused, &values), calls))
+    Ok(Rows::Sliced {
+        values: classes.lift(refused, &values),
+        calls,
+    })
 }
 
 #[cfg(test)]
