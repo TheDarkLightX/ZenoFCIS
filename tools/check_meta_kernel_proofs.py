@@ -1,0 +1,259 @@
+#!/usr/bin/env python3
+"""Check the meta-kernel rulebook (proofs/meta-kernel) on the installed Lean 4.32.0, offline.
+
+Reuses the repository's Lean proof gate (tools/check_lean_proofs.py): the source-token refusal,
+fresh compilation of byte snapshots, kernel replay with leanchecker, and the whole-module axiom
+audit. This wrapper adds what the rulebook needs:
+
+- modules are compiled in import order (the root module imports the others);
+- every `theorem` stated in a source file must have a `#print axioms` report and a manifest entry;
+- the decision tables printed by the Lean definitions (tools/lean/MetaKernelTable.lean) must equal
+  proofs/meta-kernel/gate-table.json, the file the Python and Rust gates are tested against;
+- `--controls` plants false statements and table mutations in temporary copies; each must be
+  rejected by Lean at the planted declaration.
+"""
+from pathlib import Path
+import argparse
+import hashlib
+import json
+import re
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_lean_proofs as clp  # noqa: E402
+
+ROOT = clp.ROOT
+PROOFS = ROOT / "proofs" / "meta-kernel"
+TABLE_TOOL = ROOT / "tools" / "lean" / "MetaKernelTable.lean"
+TABLE = PROOFS / "gate-table.json"
+# The toolchain the lane brief names for the unified library (2026-11-23). The owner's five
+# original files replay separately on Lean 4.19.0 (proofs/meta-kernel/PORT.md).
+VERSION = "4.32.0"
+# Lean's three standard axioms. The owner's Prune.lean uses classical case analysis on arbitrary
+# predicates, so Classical.choice is allowed here; verification/lean keeps its stricter rule.
+# The manifest pins the exact list per theorem, so a theorem that gains an axiom is refused.
+ALLOWED = frozenset({"propext", "Quot.sound", "Classical.choice"})
+AUDITOR_ANCHOR = "def allowedAxioms : Array Name := #[`propext, `Quot.sound]"
+AUDITOR_ALLOWANCE = "def allowedAxioms : Array Name := #[`propext, `Quot.sound, `Classical.choice]"
+THEOREM = re.compile(r"^theorem\s+([^\s:({\[]+)", re.M)
+NAMESPACE = re.compile(r"^(namespace|end)\s+(\S+)\s*$", re.M)
+
+
+def auditor_text():
+    """The repository's auditor with this tree's axiom allowance; refuse an unexpected source."""
+    text = clp.AUDITOR.read_text()
+    if text.count(AUDITOR_ANCHOR) != 1:
+        raise ValueError("module auditor allowance anchor is not unique")
+    return text.replace(AUDITOR_ANCHOR, AUDITOR_ALLOWANCE)
+
+
+def stated_theorems(source):
+    """Fully qualified names of the theorems a source file states, by namespace tracking."""
+    events = [(m.start(), "ns", m.group(1), m.group(2)) for m in NAMESPACE.finditer(source)]
+    events += [(m.start(), "thm", m.group(1), None) for m in THEOREM.finditer(source)]
+    stack, names = [], []
+    for _, kind, first, second in sorted(events):
+        if kind == "thm":
+            names.append(".".join(stack + [first]))
+        elif first == "namespace":
+            stack.append(second)
+        elif stack and stack[-1] == second:
+            stack.pop()
+    return names
+
+
+def import_order(snapshots):
+    """Modules in dependency order; refuse a cycle or an import outside Std and this tree."""
+    modules = {".".join(p.with_suffix("").parts): p for p in snapshots}
+    needs = {name: [i for i in clp.IMPORT.findall(snapshots[path].decode()) if i in modules]
+             for name, path in modules.items()}
+    done, order = set(), []
+    while len(order) < len(modules):
+        ready = sorted(n for n in modules if n not in done and all(d in done for d in needs[n]))
+        if not ready:
+            raise ValueError("import cycle among proof modules")
+        for name in ready:
+            done.add(name)
+            order.append(modules[name])
+    return order
+
+
+def run_table(build):
+    code, text = clp.lean(VERSION, "--run", TABLE_TOOL, search_path=build)
+    if code:
+        raise ValueError(f"table tool failed: exit {code}\n{text}")
+    return text
+
+
+# Each control mutates one source text and names the declaration Lean must reject.
+CONTROLS = (
+    {"id": "table-admits-weak-for-all-ties", "file": "MetaKernel/QuestionKinds.lean",
+     "old": "  | .allTies, .weak, _ => false\n", "new": "  | .allTies, .weak, _ => true\n",
+     "expect": "sound_of_admits"},
+    {"id": "table-refuses-strict-for-all-ties", "file": "MetaKernel/QuestionKinds.lean",
+     "old": "  | .allTies, _, _ => true\n", "new": "  | .allTies, _, _ => false\n",
+     "expect": "not_sound_of_refuses"},
+    {"id": "table-admits-set-level-strict-for-count", "file": "MetaKernel/QuestionKinds.lean",
+     "old": "  | _, _, .setLevel => false\n", "new": "  | _, _, .setLevel => true\n",
+     "expect": "ordered_of_admits"},
+    {"id": "count-criterion-without-kept-optimum", "file": "MetaKernel/QuestionKinds.lean",
+     "old": "    (hkept : ∃ a, a ∈ xs ∧ isMin score xs a = true ∧ keep a = true) :\n"
+            "    (minimizers score (xs.filter keep)).length = (minimizers score xs).length ↔",
+     "new": "    :\n    (minimizers score (xs.filter keep)).length = (minimizers score xs).length ↔",
+     "expect": "count_exact_criterion"},
+    {"id": "label-rule-lets-a-bound-become-exact", "file": "MetaKernel/Gate.lean",
+     "old": "  decide (evidence = claim) && (decide (evidence = .exact) || bridge)\n",
+     "new": "  decide (claim = .exact) || (decide (evidence = claim) && bridge)\n",
+     "expect": "labelAdmits_iff"},
+    {"id": "scope-rule-admits-a-changed-scope", "file": "MetaKernel/Gate.lean",
+     "old": "  | .changed => false\n", "new": "  | .changed => true\n",
+     "expect": "reuseAdmits_iff"},
+    {"id": "transport-rule-carries-an-absence-one-way", "file": "MetaKernel/Gate.lean",
+     "old": "  | .negative, .oneWay => false\n", "new": "  | .negative, .oneWay => true\n",
+     "expect": "existenceTransportAdmits_iff"},
+    {"id": "reuse-without-the-same-verdict", "file": "MetaKernel/Reuse.lean",
+     "old": "    (evidence : Holds marks old w) (legalNow : new.legal w)\n"
+            "    (sameVerdict : new.verdict w = old.verdict w) : Holds marks new w :=\n"
+            "  ⟨legalNow, sameVerdict ▸ evidence.2⟩",
+     "new": "    (evidence : Holds marks old w) (legalNow : new.legal w) : Holds marks new w :=\n"
+            "  ⟨legalNow, evidence.2⟩",
+     "expect": "reuse"},
+    {"id": "false-statement-weak-keeps-all-ties", "file": "MetaKernel/QuestionKinds.lean",
+     "old": "\nend MetaKernel\n",
+     "new": "\ntheorem planted_false : admits .allTies .weak .setLevel = true := by decide\n"
+            "\nend MetaKernel\n",
+     "expect": "planted_false"},
+)
+
+
+def run_controls(snapshots, order):
+    results = []
+    digest = lambda data: hashlib.sha256(data).hexdigest()
+    for control in CONTROLS:
+        relative = Path(control["file"])
+        source = snapshots[relative].decode()
+        if source.count(control["old"]) != 1:
+            raise ValueError(f"control anchor is not unique: {control['id']}")
+        mutated = source.replace(control["old"], control["new"]).encode()
+        with tempfile.TemporaryDirectory(prefix="meta-kernel-control-") as directory:
+            temp = Path(directory)
+            source_root, build = temp / "source", temp / "build"
+            build.mkdir()
+            for path, content in snapshots.items():
+                target = source_root / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(mutated if path == relative else content)
+            code, output = None, ""
+            for path in order:
+                # Compile up to and including the mutated module; an earlier module must pass.
+                module = ".".join(path.with_suffix("").parts)
+                out = build / path.with_suffix(".olean")
+                out.parent.mkdir(parents=True, exist_ok=True)
+                code, output = clp.lean(VERSION, "-DwarningAsError=true", "--root", source_root,
+                                        "-o", out, source_root / path, search_path=build)
+                if path == relative:
+                    break
+                if code:
+                    raise ValueError(f"control {control['id']}: {module} failed before the mutant")
+        clp.emit(f"CONTROL {control['id']}: exit {code}\n{output}")
+        # The rejection must be an error (not a crash or timeout) that Lean reports inside the named
+        # declaration: Lean prints the failing declaration's position, so require an error whose
+        # line lies within that declaration in the mutated text.
+        lines = mutated.decode().split("\n")
+        starts = [n for n, line in enumerate(lines, 1)
+                  if re.match(rf"theorem\s+{re.escape(control['expect'])}\b", line)]
+        if len(starts) != 1:
+            raise ValueError(f"control {control['id']}: expected declaration not found once")
+        begin = starts[0]
+        later = [n for n, line in enumerate(lines, 1)
+                 if n > begin and re.match(r"(theorem|def|structure|inductive|end|#print|/--|/-!)", line)]
+        end = later[0] if later else len(lines) + 1
+        errors = [int(n) for n in re.findall(r":(\d+):\d+: error", output)]
+        if code != 1 or not any(begin <= n < end for n in errors):
+            raise ValueError(f"control {control['id']} was not rejected at {control['expect']}")
+        results.append({"control": control["id"], "rejected_at": control["expect"], "exit": code,
+                        "normal_sha256": digest(snapshots[relative]),
+                        "mutated_sha256": digest(mutated)})
+    return results
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--controls", action="store_true")
+    parser.add_argument("--report", type=Path, help="retain all module audits as JSON")
+    parser.add_argument("--transcript", type=Path, help="retain the complete transcript")
+    parser.add_argument("--print-table", action="store_true",
+                        help="print the Lean-computed decision tables and stop after the proof checks")
+    args = parser.parse_args()
+    clp.ALLOWED = ALLOWED  # the reused gate reads this module global at each check
+    files = clp.proof_files(PROOFS)
+    if not files:
+        raise ValueError("no proof files")
+    manifest_bytes = (PROOFS / "AXIOMS.json").read_bytes()
+    named = json.loads(manifest_bytes)
+    snapshots = {path.relative_to(PROOFS): path.read_bytes() for path in files}
+    order = import_order(snapshots)
+    modules = frozenset(".".join(p.with_suffix("").parts) for p in snapshots)
+    stated = [name for path in order for name in stated_theorems(snapshots[path].decode())]
+    if len(set(stated)) != len(stated):
+        raise ValueError("a theorem name is stated twice")
+    if set(stated) != set(named):
+        raise ValueError("stated theorems and the axiom manifest differ: "
+                         f"unlisted {sorted(set(stated) - set(named))}, "
+                         f"unstated {sorted(set(named) - set(stated))}")
+    code, output = clp.lean(VERSION, "--version")
+    if code or f"version {VERSION}," not in output:
+        raise ValueError(f"wrong or unavailable Lean {VERSION}: {output}")
+    clp.emit(output.strip())
+    auditor_source = auditor_text()
+    results = {"schema": "zeno-fcis/meta-kernel-proof-check/1", "toolchain": VERSION,
+               "source_sha256": {str(p): hashlib.sha256(b).hexdigest() for p, b in snapshots.items()},
+               "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
+               "gate_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+               "reused_gate_sha256": hashlib.sha256(Path(clp.__file__).read_bytes()).hexdigest(),
+               "auditor_sha256": hashlib.sha256(auditor_source.encode()).hexdigest(),
+               "allowed_axioms": sorted(ALLOWED), "theorems": len(stated), "controls": []}
+    with tempfile.TemporaryDirectory(prefix="meta-kernel-proof-check-") as directory:
+        temp = Path(directory)
+        source_root, build = temp / "source", temp / "build"
+        build.mkdir()
+        auditor = temp / "AuditModule.lean"
+        auditor.write_text(auditor_source)
+        for relative, content in snapshots.items():
+            path = source_root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+        packets, seen = [], set()
+        for relative in order:
+            packet, reports = clp.check_module(VERSION, source_root / relative, source_root, build,
+                                               named, auditor, modules)
+            if seen & reports:
+                raise ValueError("named theorem reported by multiple proof modules")
+            seen |= reports
+            packets.append(packet)
+        if seen != set(named):
+            raise ValueError(f"named axiom manifest coverage differs: {sorted(set(named) - seen)}")
+        results["modules"] = packets
+        table = run_table(build)
+    if args.print_table:
+        sys.stdout.write(table)
+    elif table != TABLE.read_text():
+        raise ValueError("the Lean-computed decision tables differ from proofs/meta-kernel/gate-table.json")
+    results["table_sha256"] = hashlib.sha256(table.encode()).hexdigest()
+    if args.controls:
+        results["controls"] = run_controls(snapshots, order)
+    if args.report:
+        args.report.write_text(json.dumps(results, indent=2, sort_keys=True) + "\n")
+    clp.emit(f"PASS: {len(stated)} stated theorems kernel-replayed on Lean {VERSION}, axioms audited for every "
+             f"module constant, manifest exact, decision tables equal, controls: {len(results['controls'])}")
+    if args.transcript:
+        args.transcript.write_text("\n".join(clp.TRANSCRIPT) + "\n")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, OSError, subprocess.TimeoutExpired) as error:
+        raise SystemExit(str(error)) from error
