@@ -1,8 +1,8 @@
-"""The Python gate against the Lean-computed decision tables, and its planted defects.
+"""The Python gate against the Lean-computed decision tables, its registry, and misuse.
 
 `proofs/meta-kernel/gate-table.json` is printed by the Lean definitions that the exactness theorems
 are about (`tools/check_meta_kernel_proofs.py` regenerates and compares it). The differential here
-covers every well-formed move: 7 * 4 * 2 * 4 * 4 * 2 * 3 * 2 * 3 = 32,256.
+covers every well-formed move: 7 * 4 * 2 * 4 * 4 * 2 * 3 * 2 * 4 = 43,008.
 """
 import itertools
 import json
@@ -10,6 +10,7 @@ from pathlib import Path
 import unittest
 
 import meta_gate
+import meta_gate_registry
 
 TABLE = json.loads((Path(__file__).resolve().parents[2] / 'proofs' / 'meta-kernel' /
                     'gate-table.json').read_text())
@@ -28,6 +29,14 @@ def moves():
         yield dict(zip(ORDER, values))
 
 
+def refusal(checker, question, **keywords):
+    try:
+        meta_gate.require(checker, question, **keywords)
+    except meta_gate.MetaMoveRefused as refused:
+        return refused.rule
+    return meta_gate.ADMITTED
+
+
 class Differential(unittest.TestCase):
     def test_the_vocabulary_is_the_lean_vocabulary_in_the_same_order(self):
         self.assertEqual(list(meta_gate.QUESTIONS), TABLE['questions'])
@@ -37,17 +46,28 @@ class Differential(unittest.TestCase):
         self.assertEqual(list(meta_gate.SCOPES), TABLE['scopes'])
         self.assertEqual(list(meta_gate.POLARITIES), TABLE['polarities'])
         self.assertEqual(list(meta_gate.TRANSPORTS), TABLE['transports'])
+        self.assertEqual(list(meta_gate.FAMILIES), TABLE['families'])
         self.assertEqual(tuple(meta_gate.FIELDS), ORDER)
+
+    def test_every_word_has_the_sentence_the_lean_table_tool_prints(self):
+        self.assertEqual(meta_gate.MEANINGS, TABLE['meanings'])
+        words = {'question': meta_gate.QUESTIONS, 'certificate': meta_gate.CERTIFICATES,
+                 'shape': meta_gate.SHAPES, 'label': meta_gate.LABELS, 'bridge': tuple(BRIDGE_WORDS),
+                 'scope': meta_gate.SCOPES, 'polarity': meta_gate.POLARITIES,
+                 'transport': meta_gate.TRANSPORTS, 'family': meta_gate.FAMILIES}
+        self.assertEqual({group: tuple(sentences) for group, sentences in meta_gate.MEANINGS.items()}, words)
+        self.assertIn('The retained list is the original list', meta_gate.MEANINGS['certificate']['exact-replay'])
+        self.assertIn('exactly the members', meta_gate.MEANINGS['certificate']['full-enumeration'])
 
     def test_every_move_gets_the_lean_verdict(self):
         expected = TABLE['moves']
         names = TABLE['verdict_codes']
         count = 0
         for move, code in zip(moves(), expected, strict=True):
-            self.assertEqual(meta_gate.gate(move), names[code], move)
+            self.assertEqual(meta_gate.kind_verdict(move), names[code], move)
             count += 1
-        self.assertEqual(count, 32256)
-        self.assertEqual(expected.count('A'), 496)
+        self.assertEqual(count, 43008)
+        self.assertEqual(expected.count('A'), 592)
 
     def test_each_rule_table_equals_the_lean_table(self):
         q, c, s, l = (TABLE[k] for k in ('questions', 'certificates', 'shapes', 'labels'))
@@ -64,73 +84,187 @@ class Differential(unittest.TestCase):
         self.assertEqual(transport, TABLE['transport_rule'])
 
 
-class NamedCases(unittest.TestCase):
+class KindTable(unittest.TestCase):
     def test_a_weak_certificate_for_all_ties_is_refused(self):
-        move = {**GOOD, 'question': 'all-ties'}
-        self.assertEqual(meta_gate.gate(move), 'certificate-does-not-serve-question')
-        with self.assertRaises(meta_gate.MetaMoveRefused) as refused:
-            meta_gate.require(move)
-        self.assertEqual(refused.exception.rule, 'certificate-does-not-serve-question')
-
-    def test_a_strict_certificate_serves_all_ties_and_one_optimum(self):
-        for question in ('all-ties', 'one-optimum'):
-            self.assertEqual(meta_gate.gate({**GOOD, 'question': question, 'certificate': 'strict'}), 'admitted')
+        self.assertEqual(meta_gate.kind_verdict({**GOOD, 'question': 'all-ties'}),
+                         'certificate-does-not-serve-question')
 
     def test_count_and_identity_need_a_literal_filter_or_an_exact_replay(self):
         for question in ('count', 'witness-identity', 'ordered-minimizers'):
             base = {**GOOD, 'question': question}
-            self.assertEqual(meta_gate.gate({**base, 'certificate': 'strict'}),
+            self.assertEqual(meta_gate.kind_verdict({**base, 'certificate': 'strict'}),
                              'certificate-does-not-serve-question')
-            self.assertEqual(meta_gate.gate({**base, 'certificate': 'strict', 'shape': 'literal-filter'}),
+            self.assertEqual(meta_gate.kind_verdict({**base, 'certificate': 'strict', 'shape': 'literal-filter'}),
                              'admitted')
-            self.assertEqual(meta_gate.gate({**base, 'certificate': 'full-enumeration'}),
+            self.assertEqual(meta_gate.kind_verdict({**base, 'certificate': 'full-enumeration'}),
                              'certificate-does-not-serve-question')
-            self.assertEqual(meta_gate.gate({**base, 'certificate': 'exact-replay'}), 'admitted')
+            self.assertEqual(meta_gate.kind_verdict({**base, 'certificate': 'exact-replay'}), 'admitted')
 
     def test_a_bound_is_not_an_answer_and_never_becomes_exact(self):
         bounded = {**GOOD, 'evidence': 'bounded', 'claim': 'bounded', 'bridge': True}
-        self.assertEqual(meta_gate.gate(bounded), 'claim-is-not-an-answer')
-        self.assertEqual(meta_gate.gate({**bounded, 'question': 'bound'}), 'admitted')
-        self.assertEqual(meta_gate.gate({**bounded, 'question': 'bound', 'bridge': False}), 'label-refused')
-        self.assertEqual(meta_gate.gate({**GOOD, 'evidence': 'bounded'}), 'label-refused')
-
-    def test_unknown_is_not_evidence(self):
-        self.assertEqual(meta_gate.gate({**GOOD, 'evidence': 'unchecked', 'claim': 'unchecked', 'bridge': True}),
-                         'unchecked-evidence')
-
-    def test_a_changed_scope_needs_a_new_check(self):
-        self.assertEqual(meta_gate.gate({**GOOD, 'scope': 'changed'}), 'scope-changed')
-        self.assertEqual(meta_gate.gate({**GOOD, 'scope': 'revalidated'}), 'admitted')
+        self.assertEqual(meta_gate.kind_verdict(bounded), 'claim-is-not-an-answer')
+        self.assertEqual(meta_gate.kind_verdict({**bounded, 'question': 'bound'}), 'admitted')
+        self.assertEqual(meta_gate.kind_verdict({**GOOD, 'evidence': 'bounded'}), 'label-refused')
 
     def test_a_one_way_transport_carries_a_witness_and_not_an_absence(self):
         base = {**GOOD, 'question': 'existence', 'transport': 'one-way'}
-        self.assertEqual(meta_gate.gate(base), 'admitted')
-        self.assertEqual(meta_gate.gate({**base, 'polarity': 'negative'}), 'transport-refused')
-        self.assertEqual(meta_gate.gate({**base, 'polarity': 'negative', 'transport': 'two-way'}), 'admitted')
-        self.assertEqual(meta_gate.gate({**base, 'question': 'count', 'certificate': 'exact-replay'}),
+        self.assertEqual(meta_gate.kind_verdict(base), 'admitted')
+        self.assertEqual(meta_gate.kind_verdict({**base, 'polarity': 'negative'}), 'transport-refused')
+        self.assertEqual(meta_gate.kind_verdict({**base, 'polarity': 'negative', 'transport': 'two-way'}), 'admitted')
+
+    def test_only_a_one_to_one_transport_keeps_a_count(self):
+        count = {**GOOD, 'question': 'count', 'certificate': 'exact-replay'}
+        self.assertEqual(meta_gate.kind_verdict({**count, 'transport': 'two-way'}), 'transport-refused')
+        self.assertEqual(meta_gate.kind_verdict({**count, 'transport': 'one-way'}), 'transport-refused')
+        self.assertEqual(meta_gate.kind_verdict({**count, 'transport': 'one-to-one'}), 'admitted')
+        self.assertEqual(meta_gate.kind_verdict({**count, 'question': 'all-ties', 'transport': 'one-to-one'}),
                          'transport-refused')
 
 
+class Registry(unittest.TestCase):
+    def test_every_entry_is_ten_fixed_words_of_the_vocabulary(self):
+        for checker, entry in meta_gate_registry.REGISTRY.items():
+            self.assertEqual(set(entry), {'checks', 'family', 'certificate', 'shape', 'evidence', 'claim',
+                                          'bridge', 'scope', 'polarity', 'transport'}, checker)
+            self.assertTrue(type(entry['checks']) is str and len(entry['checks']) > 40, checker)
+            self.assertTrue(entry['family'] and set(entry['family']) <= set(meta_gate.FAMILIES), checker)
+            self.assertIn(entry['scope'], ('same', 'revalidated', 'compare'), checker)
+            fixed = {**entry, 'question': 'existence', 'scope': 'same'}
+            del fixed['checks'], fixed['family']
+            self.assertNotEqual(meta_gate.kind_verdict(fixed), 'malformed-move', checker)
+
+    def test_no_registered_checker_declares_a_bridge_or_a_label_change(self):
+        for checker, entry in meta_gate_registry.REGISTRY.items():
+            self.assertIs(entry['bridge'], False, checker)
+            self.assertEqual(entry['claim'], entry['evidence'], checker)
+
+    def test_exact_replay_is_registered_only_for_lists_that_are_reproduced(self):
+        exact = {c for c, e in meta_gate_registry.REGISTRY.items() if e['certificate'] == 'exact-replay'}
+        self.assertEqual(exact, {'zeno-adp:Quotient::verify', 'zeno-adp:StateChart::solve-within-check',
+                                 'zeno-adp:StateChart::solve-beyond-check'})
+
+    def test_a_rule_restriction_is_strict_with_a_literal_filter_over_its_family(self):
+        for checker, family in (('zeno-adp:Common::verify', 'optimal-in-every-model'),
+                                ('zeno-adp:ZeroRegret::verify', 'within-budget-in-every-world'),
+                                ('zeno-adp:WithinBudget::verify', 'within-budget-in-every-world')):
+            entry = meta_gate_registry.REGISTRY[checker]
+            self.assertEqual((entry['certificate'], entry['shape'], entry['family']),
+                             ('strict', 'literal-filter', (family,)), checker)
+            for question in meta_gate.QUESTIONS:
+                admitted = meta_gate.require(checker, question)
+                self.assertEqual((admitted['family'], admitted['checker']), (family, checker))
+
+
+class Require(unittest.TestCase):
+    def test_the_caller_supplies_only_the_question(self):
+        admitted = meta_gate.require('zeno-adp:Quotient::verify', 'count')
+        self.assertEqual(admitted, {'checker': 'zeno-adp:Quotient::verify', 'family': 'all-candidates',
+                                    'question': 'count', 'certificate': 'exact-replay', 'shape': 'literal-filter',
+                                    'evidence': 'exact', 'claim': 'exact', 'bridge': False, 'scope': 'same',
+                                    'polarity': 'positive', 'transport': 'none'})
+        for word in ('certificate', 'shape', 'evidence', 'claim', 'bridge', 'scope', 'polarity', 'transport'):
+            with self.assertRaises(TypeError, msg=word):
+                meta_gate.require('zeno-adp:Quotient::verify', 'count', **{word: 'exact-replay'})
+
+    def test_an_unregistered_checker_is_refused(self):
+        self.assertEqual(refusal('my-own-checker', 'count'), 'unregistered-checker')
+        self.assertEqual(refusal(None, 'count'), 'unregistered-checker')
+        self.assertEqual(refusal(['nm:hard-record'], 'existence'), 'unregistered-checker')
+
+    def test_a_question_outside_the_vocabulary_is_refused(self):
+        self.assertEqual(refusal('zeno-adp:Quotient::verify', 'proved'), 'malformed-move')
+        self.assertEqual(refusal('zeno-adp:Quotient::verify', None), 'malformed-move')
+
+    def test_one_re_checked_witness_serves_existence_and_not_a_count(self):
+        for checker in ('zeno-adp:Violation::replay', 'zeno-adp:Refusal::replay', 'zeno-adp:Collision::verify'):
+            self.assertEqual(refusal(checker, 'existence'), 'admitted')
+            self.assertEqual(refusal(checker, 'count'), 'certificate-does-not-serve-question')
+            self.assertEqual(refusal(checker, 'all-ties'), 'certificate-does-not-serve-question')
+
+    def test_the_family_is_fixed_by_the_checker(self):
+        self.assertEqual(refusal('zeno-adp:Common::verify', 'count', family='all-candidates'),
+                         'family-not-declared-by-checker')
+        self.assertEqual(refusal('zeno-adp:enumeration', 'count'), 'family-not-declared-by-checker')
+        admitted = meta_gate.require('zeno-adp:enumeration', 'count', family='optimal-in-every-model')
+        self.assertEqual(admitted['family'], 'optimal-in-every-model')
+        self.assertEqual(refusal('zeno-adp:enumeration', 'count', family='my-family'),
+                         'family-not-declared-by-checker')
+
+
+class CarelessDeclarations(unittest.TestCase):
+    """The declarations of the adoption review (Opus, A1 to A6): each refused or inexpressible."""
+
+    def test_a1_a_free_form_declaration_is_refused(self):
+        pruned_as_replay = {**GOOD, 'question': 'count', 'certificate': 'exact-replay'}
+        self.assertEqual(meta_gate.kind_verdict(pruned_as_replay), 'admitted')  # the table alone admits the words
+        self.assertEqual(meta_gate.gate(pruned_as_replay), 'unregistered-declaration')
+        for move in moves():
+            self.assertEqual(meta_gate.gate(move), 'unregistered-declaration')
+            break
+        self.assertEqual(meta_gate.gate({**GOOD, 'authority': 'checked'}), 'malformed-move')
+
+    def test_a2_a_sliced_count_is_unchecked_evidence(self):
+        for question in ('count', 'existence', 'all-ties'):
+            self.assertEqual(refusal('zenofcis:contract-judge-sliced-table', question), 'unchecked-evidence')
+        self.assertEqual(refusal('zenofcis:contract-judge-replayed-witness', 'existence'), 'admitted')
+        self.assertEqual(refusal('zenofcis:contract-judge-replayed-witness', 'count'), 'transport-refused')
+
+    def test_a3_the_scope_relation_is_computed_from_two_scope_objects(self):
+        recorded = {'judge_build': '40c69816', 'card_sha256': 'aa', 'semantic_bound': {'steps': 63}}
+        current = {**recorded, 'judge_build': '0167cd4b'}
+        self.assertEqual(refusal('nm:hard-record', 'existence'), 'scope-objects-required')
+        self.assertEqual(refusal('nm:hard-record', 'existence', recorded_scope=recorded), 'scope-objects-required')
+        self.assertEqual(refusal('nm:hard-record', 'existence', recorded_scope=recorded, current_scope=current),
+                         'scope-changed')
+        self.assertEqual(refusal('nm:hard-record', 'existence', recorded_scope=recorded,
+                                 current_scope={k: v for k, v in recorded.items() if k != 'card_sha256'}),
+                         'scope-changed')
+        self.assertEqual(refusal('nm:hard-record', 'existence', recorded_scope='same', current_scope='same'),
+                         'scope-changed')
+        admitted = meta_gate.require('nm:hard-record', 'existence', recorded_scope=recorded,
+                                     current_scope=json.loads(json.dumps(recorded)))
+        self.assertEqual(admitted['scope'], 'same')
+        self.assertEqual(refusal('nm:hard-record', 'count', recorded_scope=recorded, current_scope=recorded),
+                         'certificate-does-not-serve-question')
+
+    def test_a4_revalidated_is_a_word_of_the_registry_not_of_the_caller(self):
+        revalidating = {c for c, e in meta_gate_registry.REGISTRY.items() if e['scope'] == 'revalidated'}
+        self.assertEqual(revalidating, {'zenofcis:contract-judge-replayed-witness', 'zeno-adp:Violation::replay',
+                                        'zeno-adp:Refusal::replay', 'zeno-adp:Collision::verify'})
+        with self.assertRaises(TypeError):
+            meta_gate.require('nm:hard-record', 'existence', scope='revalidated')
+
+    def test_a5_a6_no_caller_can_declare_a_bridge(self):
+        with self.assertRaises(TypeError):
+            meta_gate.require('zeno-adp:Quotient::verify', 'bound', bridge=True)
+        self.assertEqual(meta_gate.gate({**GOOD, 'question': 'bound', 'evidence': 'bounded', 'claim': 'bounded',
+                                         'bridge': True}), 'unregistered-declaration')
+
+    def test_an_answer_beyond_the_checked_length_is_unchecked(self):
+        self.assertEqual(refusal('zeno-adp:StateChart::solve-beyond-check', 'one-optimum'), 'unchecked-evidence')
+        self.assertEqual(refusal('zeno-adp:StateChart::solve-within-check', 'one-optimum'), 'admitted')
+
+
 class Malformed(unittest.TestCase):
-    """Planted misuse: each must fail closed."""
+    """Misuse of the table function: each must fail closed."""
 
     def test_a_missing_an_extra_or_an_unknown_field_is_refused(self):
-        self.assertEqual(meta_gate.gate({k: v for k, v in GOOD.items() if k != 'scope'}), 'malformed-move')
-        self.assertEqual(meta_gate.gate({**GOOD, 'authority': 'checked'}), 'malformed-move')
-        self.assertEqual(meta_gate.gate([GOOD]), 'malformed-move')
-        self.assertEqual(meta_gate.gate(None), 'malformed-move')
+        self.assertEqual(meta_gate.kind_verdict({k: v for k, v in GOOD.items() if k != 'scope'}), 'malformed-move')
+        self.assertEqual(meta_gate.kind_verdict({**GOOD, 'authority': 'checked'}), 'malformed-move')
+        self.assertEqual(meta_gate.kind_verdict([GOOD]), 'malformed-move')
+        self.assertEqual(meta_gate.kind_verdict(None), 'malformed-move')
 
     def test_a_word_outside_the_vocabulary_is_refused(self):
         for field in GOOD:
-            self.assertEqual(meta_gate.gate({**GOOD, field: 'proved'}), 'malformed-move', field)
-            self.assertEqual(meta_gate.gate({**GOOD, field: None}), 'malformed-move', field)
+            self.assertEqual(meta_gate.kind_verdict({**GOOD, field: 'proved'}), 'malformed-move', field)
+            self.assertEqual(meta_gate.kind_verdict({**GOOD, field: None}), 'malformed-move', field)
 
     def test_an_integer_does_not_pass_as_the_bridge_flag(self):
-        self.assertEqual(meta_gate.gate({**GOOD, 'bridge': 1}), 'malformed-move')
-        self.assertEqual(meta_gate.gate({**GOOD, 'bridge': 0}), 'malformed-move')
+        self.assertEqual(meta_gate.kind_verdict({**GOOD, 'bridge': 1}), 'malformed-move')
+        self.assertEqual(meta_gate.kind_verdict({**GOOD, 'bridge': 0}), 'malformed-move')
 
     def test_an_unhashable_value_is_refused_not_raised(self):
-        self.assertEqual(meta_gate.gate({**GOOD, 'question': ['count']}), 'malformed-move')
+        self.assertEqual(meta_gate.kind_verdict({**GOOD, 'question': ['count']}), 'malformed-move')
 
 
 if __name__ == '__main__':

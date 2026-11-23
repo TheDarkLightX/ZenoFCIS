@@ -2,7 +2,8 @@
 """Plant, catch and byte-for-byte restore defects in the production meta-move gate, offline.
 
 Quality assurance on our own tool, in the style of tools/check_shift_reason_defects.py. Each
-defect is one textual change to integrations/zal/meta_gate.py. The mutated file must still compile
+defect is one textual change to integrations/zal/meta_gate.py or to its registry,
+integrations/zal/meta_gate_registry.py. The mutated file must still compile
 (otherwise the row is DID NOT BUILD, which is not a catch), and the named test of
 integrations/zal/test_meta_gate.py must fail on it. The file is restored and compared byte for byte
 after every defect, and the whole test file must pass on the restored source.
@@ -19,6 +20,9 @@ ROOT = Path(__file__).resolve().parents[1]
 ZAL = ROOT / 'integrations/zal'
 GATE = ZAL / 'meta_gate.py'
 DIFFERENTIAL = 'test_meta_gate.Differential.test_every_move_gets_the_lean_verdict'
+A1 = 'test_meta_gate.CarelessDeclarations.test_a1_a_free_form_declaration_is_refused'
+A2 = 'test_meta_gate.CarelessDeclarations.test_a2_a_sliced_count_is_unchecked_evidence'
+A3 = 'test_meta_gate.CarelessDeclarations.test_a3_the_scope_relation_is_computed_from_two_scope_objects'
 DEFECTS = (
     {'id': 'weak-certificate-admitted-for-every-question',
      'before': "    if certificate == 'weak':\n        return False\n",
@@ -38,11 +42,14 @@ DEFECTS = (
     {'id': 'changed-scope-admitted', 'before': "    return scope != 'changed'\n", 'after': "    return True\n",
      'test': DIFFERENTIAL},
     {'id': 'absence-carried-through-a-one-way-transport',
-     'before': "    return question == 'existence' and not (polarity == 'negative' and transport == 'one-way')\n",
-     'after': "    return question == 'existence'\n", 'test': DIFFERENTIAL},
-    {'id': 'count-carried-through-a-transport',
-     'before': "    return question == 'existence' and not (polarity == 'negative' and transport == 'one-way')\n",
-     'after': "    return not (polarity == 'negative' and transport == 'one-way')\n", 'test': DIFFERENTIAL},
+     'before': "        return not (polarity == 'negative' and transport == 'one-way')\n",
+     'after': "        return True\n", 'test': DIFFERENTIAL},
+    {'id': 'count-carried-through-any-transport',
+     'before': "    return question == 'count' and transport == 'one-to-one'\n",
+     'after': "    return question == 'count'\n", 'test': DIFFERENTIAL},
+    {'id': 'every-question-carried-through-a-one-to-one-transport',
+     'before': "    return question == 'count' and transport == 'one-to-one'\n",
+     'after': "    return transport == 'one-to-one'\n", 'test': DIFFERENTIAL},
     {'id': 'unchecked-evidence-passes',
      'before': "    if move['evidence'] == 'unchecked':\n", 'after': "    if False:\n", 'test': DIFFERENTIAL},
     {'id': 'bound-accepted-as-an-answer',
@@ -69,9 +76,39 @@ DEFECTS = (
      'after': "    if type(move) is not dict or not set(FIELDS) <= set(move):\n",
      'test': 'test_meta_gate.Malformed.test_a_missing_an_extra_or_an_unknown_field_is_refused'},
     {'id': 'require-returns-a-refused-move',
-     'before': "    if verdict != ADMITTED:\n        raise MetaMoveRefused(verdict, move)\n",
-     'after': "    if False:\n        raise MetaMoveRefused(verdict, move)\n",
-     'test': 'test_meta_gate.NamedCases.test_a_weak_certificate_for_all_ties_is_refused'},
+     'before': "    if verdict != ADMITTED:\n        raise MetaMoveRefused(verdict, checker, question)\n",
+     'after': "    if False:\n        raise MetaMoveRefused(verdict, checker, question)\n",
+     'test': 'test_meta_gate.Require.test_one_re_checked_witness_serves_existence_and_not_a_count'},
+    {'id': 'free-form-declaration-decided-by-the-table',
+     'before': "    return MALFORMED if kind_verdict(move) == MALFORMED else 'unregistered-declaration'\n",
+     'after': "    return kind_verdict(move)\n", 'test': A1},
+    {'id': 'scope-relation-always-same',
+     'before': "    return 'same' if canonical(recorded) == canonical(current) else 'changed'\n",
+     'after': "    return 'same'\n", 'test': A3},
+    {'id': 'scope-objects-not-required',
+     'before': "        if recorded_scope is None or current_scope is None:\n",
+     'after': "        if False:\n", 'test': A3},
+    {'id': 'scope-words-compared-as-scope-objects',
+     'before': "    if type(recorded) is not dict or type(current) is not dict:\n",
+     'after': "    if False:\n", 'test': A3},
+    {'id': 'family-chosen-by-the-caller',
+     'before': "    if type(family) is not str or family not in families:\n",
+     'after': "    if type(family) is not str:\n",
+     'test': 'test_meta_gate.Require.test_the_family_is_fixed_by_the_checker'},
+    {'id': 'registry-says-a-sliced-table-is-exact', 'file': 'meta_gate_registry.py',
+     'before': "        EVERYONE, 'weak', 'set-level', evidence='unchecked', transport='one-way'),\n",
+     'after': "        EVERYONE, 'weak', 'set-level', transport='one-way'),\n", 'test': A2},
+    {'id': 'registry-says-a-hard-record-is-an-exact-replay', 'file': 'meta_gate_registry.py',
+     'before': "        EVERYONE, 'weak', 'set-level', scope='compare'),\n",
+     'after': "        EVERYONE, 'exact-replay', 'set-level', scope='compare'),\n",
+     'test': 'test_meta_gate.Registry.test_exact_replay_is_registered_only_for_lists_that_are_reproduced'},
+    {'id': 'registry-says-a-rule-restriction-is-an-exact-replay', 'file': 'meta_gate_registry.py',
+     'before': "        'Family.restriction_is_strict).',\n        MODELS, 'strict', 'literal-filter'),\n",
+     'after': "        'Family.restriction_is_strict).',\n        MODELS, 'exact-replay', 'literal-filter'),\n",
+     'test': 'test_meta_gate.Registry.test_a_rule_restriction_is_strict_with_a_literal_filter_over_its_family'},
+    {'id': 'registry-says-a-hard-record-needs-no-scope-comparison', 'file': 'meta_gate_registry.py',
+     'before': "        EVERYONE, 'weak', 'set-level', scope='compare'),\n",
+     'after': "        EVERYONE, 'weak', 'set-level'),\n", 'test': A3},
 )
 
 
@@ -89,28 +126,29 @@ def main():
     parser.add_argument('--out', type=Path, required=True, help='directory for logs and the JSON summary')
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
-    original = GATE.read_bytes()
-    text = original.decode()
+    originals = {name: (ZAL / name).read_bytes() for name in {row.get('file', GATE.name) for row in DEFECTS}}
     for row in DEFECTS:
-        if text.count(row['before']) != 1:
+        if originals[row.get('file', GATE.name)].decode().count(row['before']) != 1:
             raise SystemExit('defect anchor is not unique: ' + row['id'])
     if run_test('test_meta_gate').returncode != 0:
         raise SystemExit('the unmutated gate does not pass its tests')
     records = []
     for row in DEFECTS:
-        mutant = text.replace(row['before'], row['after']).encode()
+        target = ZAL / row.get('file', GATE.name)
+        original = originals[target.name]
+        mutant = original.decode().replace(row['before'], row['after']).encode()
         try:
-            GATE.write_bytes(mutant)
+            target.write_bytes(mutant)
             try:
-                py_compile.compile(str(GATE), cfile=str(args.out / (row['id'] + '.pyc')), doraise=True)
+                py_compile.compile(str(target), cfile=str(args.out / (row['id'] + '.pyc')), doraise=True)
                 built = True
             except py_compile.PyCompileError:
                 built = False
             failing = run_test(row['test']) if built else None
         finally:
-            GATE.write_bytes(original)
+            target.write_bytes(original)
         (args.out / (row['id'] + '.pyc')).unlink(missing_ok=True)
-        restored = GATE.read_bytes() == original
+        restored = target.read_bytes() == original
         passing = run_test(row['test'])
         if failing is not None:
             (args.out / (row['id'] + '.mutated.log')).write_bytes(failing.stdout)
@@ -118,13 +156,15 @@ def main():
         record = {'id': row['id'], 'test': row['test'], 'built': built, 'caught': caught,
                   'mutated_exit': None if failing is None else failing.returncode,
                   'original_sha256': sha(original), 'mutated_sha256': sha(mutant),
-                  'restored_sha256': sha(GATE.read_bytes()), 'restored_byte_for_byte': restored,
+                  'file': target.name, 'restored_sha256': sha(target.read_bytes()),
+                  'restored_byte_for_byte': restored,
                   'restored_test_exit': passing.returncode}
         records.append(record)
         print(json.dumps({k: record[k] for k in ('id', 'built', 'caught', 'restored_byte_for_byte',
                                                  'restored_test_exit')}), flush=True)
     whole = run_test('test_meta_gate')
-    summary = {'schema': 'zeno-fcis/meta-gate-defects/1', 'gate_sha256': sha(original),
+    summary = {'schema': 'zeno-fcis/meta-gate-defects/2',
+               'source_sha256': {name: sha(raw) for name, raw in sorted(originals.items())},
                'defects': records, 'restored_suite_exit': whole.returncode,
                'all_caught': all(r['built'] and r['caught'] and r['restored_byte_for_byte']
                                  and r['restored_test_exit'] == 0 for r in records)}
