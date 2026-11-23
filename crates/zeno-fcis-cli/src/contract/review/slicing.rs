@@ -664,7 +664,11 @@ impl Classes {
 /// (meta-kernel rulebook, `MetaKernel.Summary.collision_blocks`).
 #[derive(Debug)]
 pub(super) struct Collision {
+    /// The class's first member and the probed member that disagrees with it.
+    /// The slicing tests read them; the receipt records the reason and `calls`.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(super) first: usize,
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(super) other: usize,
     pub(super) calls: usize,
 }
