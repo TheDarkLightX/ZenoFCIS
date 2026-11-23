@@ -134,6 +134,14 @@ CONTROLS = (
      "new": "    (evidence : Holds marks old w) (legalNow : new.legal w) : Holds marks new w :=\n"
             "  ⟨legalNow, evidence.2⟩",
      "expect": "reuse"},
+    {"id": "rearrangement-serves-order-and-identity", "file": "MetaKernel/ExactTransport.lean",
+     "old": "    (hq : q ≠ .orderedMinimizers ∧ q ≠ .witnessIdentity) :\n", "new": "    :\n",
+     "expect": "perm_transport_sound"},
+    {"id": "exact-transport-without-score-keeping", "file": "MetaKernel/ExactTransport.lean",
+     "old": "  ys.map d = xs ∧ ∀ y, y ∈ ys → score' y = score (d y)\n\n/-- A transport that is exact up to order",
+     "new": "  ys.map d = xs ∧ ∀ y, y ∈ ys → score' y = score' y ∧ score (d y) = score (d y)\n\n"
+            "/-- A transport that is exact up to order",
+     "expect": "exact_transport_sound"},
     {"id": "false-statement-weak-keeps-all-ties", "file": "MetaKernel/QuestionKinds.lean",
      "old": "\nend MetaKernel\n",
      "new": "\ntheorem planted_false : admits .allTies .weak .setLevel = true := by decide\n"

@@ -15,6 +15,66 @@
     "Quot.sound",
     "propext"
   ],
+  "MetaKernel.ExactTransport.closed_run": [
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.exact_replay_admitted": [
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.exact_replay_is_exact": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.exact_transport_sound": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.flatMap_ext": [
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.isMin_perm": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.minimizers_map": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.minimizers_perm": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.order_is_needed": [],
+  "MetaKernel.ExactTransport.perm_transport_sound": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.preservedAlong_id": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.preserved_along_map": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.recomputed_scores_sound": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.scores_are_needed": [
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.state_merge_is_exact": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.state_merge_serves_every_question": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.words_independent": [
+    "propext"
+  ],
   "MetaKernel.Gate.existenceTransportAdmits_iff": [
     "propext"
   ],

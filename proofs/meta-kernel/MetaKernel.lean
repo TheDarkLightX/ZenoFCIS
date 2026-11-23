@@ -2,7 +2,8 @@
 The meta-kernel rulebook: one library.
 
 Ports of the owner's five files (`Rules`, `Prune`, `Extension`, `Witness`, `Checkpoint`), the
-general statements built on them (`QuestionKinds`, `Reuse`, `Summary`, `Obstruction`, `Transport`)
+general statements built on them (`QuestionKinds`, `Reuse`, `Summary`, `Obstruction`, `Transport`,
+`ExactTransport`)
 and the gate's decision tables with their exactness theorems (`Gate`).
 -/
 import MetaKernel.Rules
@@ -15,6 +16,7 @@ import MetaKernel.Reuse
 import MetaKernel.Summary
 import MetaKernel.Obstruction
 import MetaKernel.Transport
+import MetaKernel.ExactTransport
 import MetaKernel.Gate
 
 namespace MetaKernel

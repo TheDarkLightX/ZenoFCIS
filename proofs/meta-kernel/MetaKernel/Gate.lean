@@ -37,9 +37,12 @@ inductive Polarity where
 
 /-- Whether the move changes representation, and what proof it has. -/
 inductive TransportKind where
-  /-- No change of representation. -/
+  /-- No transport. This is also the word for an exact transport
+      (`MetaKernel.ExactTransport.Exact`): a change of representation that reproduces the scored
+      candidate list itself is declared by its exact-replay certificate, not as a transport. -/
   | none
-  /-- A decoder with a proof from the target judge to the source judge. -/
+  /-- A decoder with a proof from the target judge to the source judge, and no claim about order,
+      number or score. -/
   | oneWay
   /-- A one-way transport plus a map of witnesses the other way that the target judge accepts. -/
   | twoWay
