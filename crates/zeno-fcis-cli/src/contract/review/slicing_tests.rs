@@ -47,8 +47,11 @@ const POLICY: &str = r#"{
 }"#;
 
 /// What the run-time probe does with a planted omission. The probe is a
-/// refuter, not a certificate: it compares the first and the last decided
-/// tuple of each class, so an omission whose class has equal extremes passes.
+/// refuter, not a certificate. In each class it evaluates one member for every
+/// value of every omitted coordinate, so it refutes every omission whose class
+/// depends on one omitted coordinate (meta-kernel rulebook,
+/// `MetaKernel.Summary.value_cover_refutes_one_coordinate`). A class that depends
+/// on two omitted coordinates jointly can still pass.
 #[derive(Clone, Copy)]
 enum Probe {
     Refutes,
@@ -62,12 +65,30 @@ fn audit(
     probe: Probe,
     mutate: impl FnOnce(&mut Cone, &Loaded),
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let loaded = Loaded::read(PROJECT, POLICY)?;
+    audit_in(PROJECT, name, formula, probe, mutate)
+}
+
+/// The control project with every `Bit` field widened to three values, so
+/// that a field has a value that is neither its least nor its greatest.
+fn three_valued() -> String {
+    let project = PROJECT.replace("type 103 int Bit in 0..=1;", "type 103 int Bit in 0..=2;");
+    assert_ne!(project, PROJECT);
+    project
+}
+
+fn audit_in(
+    project: &str,
+    name: &'static str,
+    formula: &str,
+    probe: Probe,
+    mutate: impl FnOnce(&mut Cone, &Loaded),
+) -> Result<(), Box<dyn std::error::Error>> {
+    let loaded = Loaded::read(project, POLICY)?;
     let observation = machine::observe_current(&loaded, None, super::super::DEFAULT_MAX_TUPLES)?
         .unwrap_or_else(|stop| panic!("{stop:?}"));
     let machine = &observation.machine;
     let (extended, id) = machine::with_law(
-        PROJECT,
+        project,
         &loaded.rules,
         name,
         "any",
@@ -103,7 +124,7 @@ fn audit(
             // The probe refutes the wrong projection with a real pair: two
             // decided tuples of one class whose native values differ.
             (Probe::Refutes, Err(collision)) => assert_ne!(
-                full[collision.first], full[collision.last],
+                full[collision.first], full[collision.other],
                 "{name}: reported pair is not a collision"
             ),
             (Probe::Refutes, Ok(_)) => {
@@ -126,9 +147,43 @@ fn retained_control_dependence() -> Result<(), Box<dyn std::error::Error>> {
     audit(
         "retained_control_dependence",
         "post.100.111 == post.100.111",
-        Probe::Misses,
+        Probe::Refutes,
         |cone, _| {
             cone.outcome = false;
+        },
+    )
+}
+
+/// The adoption review's planted omission (`(_, O::Pre(id)) => {}`), at the
+/// level of the cone: the condition holds only at the middle value of the
+/// omitted field, so the first and the last tuple of each class agree.
+#[test]
+fn omitted_pre_state_field_with_a_middle_value() -> Result<(), Box<dyn std::error::Error>> {
+    audit_in(
+        &three_valued(),
+        "omitted_pre_state_field_with_a_middle_value",
+        "pre.100.110 == 1",
+        Probe::Refutes,
+        |cone, loaded| {
+            cone.before
+                .retain(|index| loaded.positions[*index].field != Some(110));
+        },
+    )
+}
+
+/// The blind spot that remains: the condition needs the middle value of two
+/// omitted fields at once. No probed member has both.
+#[test]
+fn joint_dependence_on_two_omitted_fields() -> Result<(), Box<dyn std::error::Error>> {
+    audit_in(
+        &three_valued(),
+        "joint_dependence_on_two_omitted_fields",
+        "pre.100.110 == 1 && pre.100.112 == 1",
+        Probe::Misses,
+        |cone, loaded| {
+            cone.before.retain(|index| {
+                !matches!(loaded.positions[*index].field, Some(110 | 112))
+            });
         },
     )
 }

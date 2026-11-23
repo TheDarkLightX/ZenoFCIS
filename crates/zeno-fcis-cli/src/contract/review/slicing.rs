@@ -611,7 +611,7 @@ impl Classes {
 #[derive(Debug)]
 pub(super) struct Collision {
     pub(super) first: usize,
-    pub(super) last: usize,
+    pub(super) other: usize,
     pub(super) calls: usize,
 }
 
@@ -646,7 +646,7 @@ pub(super) fn probed_rows<T: Copy + Send + Sync + PartialEq>(
     if let Some(probe) = agrees.iter().position(|same| !same) {
         return Err(Collision {
             first: classes.first[probes[probe]],
-            last: classes.last[probes[probe]],
+            other: classes.last[probes[probe]],
             calls,
         });
     }
