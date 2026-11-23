@@ -1,4 +1,42 @@
 {
+  "meta-gate:one-to-one-keeps-scores": {
+    "bridge": false,
+    "certificate": "full-enumeration",
+    "checks": "check_one_to_one_scores checks that the decoder is a bijection of the accepted families and keeps every accepted target score. The retained list is the entire accepted target family.",
+    "claim": "exact",
+    "evidence": "exact",
+    "family": [
+      "all-candidates",
+      "optimal-in-every-model",
+      "within-budget-in-every-world"
+    ],
+    "polarity": "positive",
+    "revision": null,
+    "scope": "same",
+    "scope_function": null,
+    "score_check": "meta_gate.check_one_to_one_scores",
+    "shape": "literal-filter",
+    "transport": "one-to-one-keeps-scores"
+  },
+  "meta-gate:two-way-keeps-scores": {
+    "bridge": false,
+    "certificate": "full-enumeration",
+    "checks": "check_two_way_scores checks that both maps stay in the accepted family and keep every accepted score. The retained list is the entire accepted target family.",
+    "claim": "exact",
+    "evidence": "exact",
+    "family": [
+      "all-candidates",
+      "optimal-in-every-model",
+      "within-budget-in-every-world"
+    ],
+    "polarity": "positive",
+    "revision": null,
+    "scope": "same",
+    "scope_function": null,
+    "score_check": "meta_gate.check_two_way_scores",
+    "shape": "literal-filter",
+    "transport": "two-way-keeps-scores"
+  },
   "nm:hard-record": {
     "bridge": false,
     "certificate": "weak",
@@ -308,7 +346,7 @@
   "zenofcis:contract-judge-replayed-witness": {
     "bridge": false,
     "certificate": "weak",
-    "checks": "slicing.rs replay: the witness found on the sliced table is evaluated again on the full frame.",
+    "checks": "The judge checks the sliced witness again on its original full frame and accepts the sliced result only when the replay agrees.",
     "claim": "exact",
     "evidence": "exact",
     "family": [
@@ -321,10 +359,74 @@
     "shape": "set-level",
     "transport": "one-way"
   },
+  "zenofcis:contract-judge-sliced-absence": {
+    "bridge": false,
+    "certificate": "weak",
+    "checks": "The slice has no witness, with no check that every original full-frame witness would have been found through the slice.",
+    "claim": "unchecked",
+    "evidence": "unchecked",
+    "family": [
+      "all-candidates"
+    ],
+    "polarity": "negative",
+    "revision": null,
+    "scope": "same",
+    "scope_function": null,
+    "shape": "set-level",
+    "transport": "one-way"
+  },
+  "zenofcis:contract-judge-sliced-count": {
+    "bridge": false,
+    "certificate": "weak",
+    "checks": "The count uses projected classes without a check that their answers and multiplicities reproduce the full-frame count.",
+    "claim": "unchecked",
+    "evidence": "unchecked",
+    "family": [
+      "all-candidates"
+    ],
+    "polarity": "positive",
+    "revision": null,
+    "scope": "same",
+    "scope_function": null,
+    "shape": "set-level",
+    "transport": "one-way"
+  },
+  "zenofcis:contract-judge-sliced-digest": {
+    "bridge": false,
+    "certificate": "weak",
+    "checks": "The digest uses the table produced by slicing without a check of the full-frame rows and their canonical order and encoding.",
+    "claim": "unchecked",
+    "evidence": "unchecked",
+    "family": [
+      "all-candidates"
+    ],
+    "polarity": "positive",
+    "revision": null,
+    "scope": "same",
+    "scope_function": null,
+    "shape": "set-level",
+    "transport": "one-way"
+  },
   "zenofcis:contract-judge-sliced-table": {
     "bridge": false,
     "certificate": "weak",
     "checks": "Nothing at run time: the rows of the classes come from one member each, by a projection that is trusted code. Counts, tallies, digests and absences read from the table are Unchecked.",
+    "claim": "unchecked",
+    "evidence": "unchecked",
+    "family": [
+      "all-candidates"
+    ],
+    "polarity": "positive",
+    "revision": null,
+    "scope": "same",
+    "scope_function": null,
+    "shape": "set-level",
+    "transport": "one-way"
+  },
+  "zenofcis:contract-judge-sliced-tally": {
+    "bridge": false,
+    "certificate": "weak",
+    "checks": "The tally uses projected class results without a check that each class contributes the same tally as its original full-frame members.",
     "claim": "unchecked",
     "evidence": "unchecked",
     "family": [

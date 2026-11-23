@@ -25,6 +25,10 @@ A2 = 'test_meta_gate.CarelessDeclarations.test_a2_a_sliced_count_is_unchecked_ev
 A3 = 'test_meta_gate.CarelessDeclarations.test_a3_the_scope_relation_is_computed_from_two_scope_objects'
 NM_SCOPE = ('test_meta_gate.CarelessDeclarations.'
             'test_a_caller_cannot_reuse_a_hard_record_by_supplying_its_scope_twice')
+OWNER = 'test_meta_gate.OwnerDecisions.'
+PLAIN_TRANSPORT = ("    if transport == ONE_TO_ONE_KEEPS_SCORES:\n"
+                   "        return question in ('one-optimum', 'all-ties', 'count', 'bound')\n")
+SCORE_COMPARISON = "0 <= source_index < len(source_scores) and target_score == source_scores[source_index]"
 DEFECTS = (
     {'id': 'weak-certificate-admitted-for-every-question',
      'before': "    if certificate == 'weak':\n        return False\n",
@@ -38,6 +42,10 @@ DEFECTS = (
     {'id': 'bound-upgraded-to-exact',
      'before': "    return evidence == claim and (evidence == 'exact' or bridge)\n",
      'after': "    return claim == 'exact' or (evidence == claim and bridge)\n", 'test': DIFFERENTIAL},
+    {'id': 'zero-gap-label-rule-also-upgrades-bounded-to-exact',
+     'before': "    if evidence == 'exact' and claim == 'bounded':\n",
+     'after': "    if (evidence, claim) in (('exact', 'bounded'), ('bounded', 'exact')):\n",
+     'test': OWNER + 'test_exact_can_claim_a_bound_and_labels_cannot_upgrade'},
     {'id': 'non-exact-label-carried-without-a-bridge',
      'before': "    return evidence == claim and (evidence == 'exact' or bridge)\n",
      'after': "    return evidence == claim\n", 'test': DIFFERENTIAL},
@@ -46,18 +54,34 @@ DEFECTS = (
     {'id': 'absence-carried-through-a-one-way-transport',
      'before': "        return not (polarity == 'negative' and transport == 'one-way')\n",
      'after': "        return True\n", 'test': DIFFERENTIAL},
-    # Fix round 2: a transport serves existence only; each defect re-opens one refused route.
+    # Each defect re-opens a route that has no score check.
     {'id': 'count-carried-through-a-one-to-one-transport',
-     'before': "    # Only existence is carried through a transport.\n    return False\n",
-     'after': "    # Only existence is carried through a transport.\n    return question == 'count' and transport == 'one-to-one'\n",
+     'before': PLAIN_TRANSPORT + "    return False\n",
+     'after': PLAIN_TRANSPORT + "    return question == 'count' and transport == 'one-to-one'\n",
      'test': 'test_meta_gate.KindTable.test_no_transport_carries_a_count_of_minimizing_occurrences'},
     {'id': 'count-carried-through-any-transport',
-     'before': "    # Only existence is carried through a transport.\n    return False\n",
-     'after': "    # Only existence is carried through a transport.\n    return question == 'count'\n", 'test': DIFFERENTIAL},
+     'before': PLAIN_TRANSPORT + "    return False\n",
+     'after': PLAIN_TRANSPORT + "    return question == 'count'\n", 'test': DIFFERENTIAL},
     {'id': 'every-question-carried-through-a-one-to-one-transport',
-     'before': "    # Only existence is carried through a transport.\n    return False\n",
-     'after': "    # Only existence is carried through a transport.\n    return transport == 'one-to-one'\n",
+     'before': PLAIN_TRANSPORT + "    return False\n",
+     'after': PLAIN_TRANSPORT + "    return transport == 'one-to-one'\n",
      'test': 'test_meta_gate.KindTable.test_a_transport_serves_existence_only'},
+    {'id': 'registry-declares-keeps-scores-without-its-check', 'file': 'meta_gate_registry.py',
+     'before': "        score_check=check_one_to_one_scores),\n",
+     'after': "        score_check=None),\n",
+     'test': OWNER + 'test_scored_admission_refuses_a_mismatch_at_any_accepted_target'},
+    {'id': 'runtime-keeps-scores-check-is-skipped',
+     'before': "        if not score_check(score_context):\n",
+     'after': "        if False:\n",
+     'test': OWNER + 'test_scored_admission_refuses_a_mismatch_at_any_accepted_target'},
+    {'id': 'runtime-decode-check-ignores-score-mismatches',
+     'before': SCORE_COMPARISON,
+     'after': "0 <= source_index < len(source_scores)",
+     'test': OWNER + 'test_scored_admission_refuses_a_mismatch_at_any_accepted_target'},
+    {'id': 'runtime-two-way-check-ignores-reverse-scores',
+     'before': "    return _map_keeps_scores(source, target, decode) and _map_keeps_scores(target, source, encode)\n",
+     'after': "    return _map_keeps_scores(source, target, decode)\n",
+     'test': OWNER + 'test_two_way_bound_requires_reverse_score_coverage'},
     {'id': 'unchecked-evidence-passes',
      'before': "    if move['evidence'] == 'unchecked':\n", 'after': "    if False:\n", 'test': DIFFERENTIAL},
     {'id': 'bound-accepted-as-an-answer',
@@ -104,8 +128,16 @@ DEFECTS = (
      'after': "    if type(family) is not str:\n",
      'test': 'test_meta_gate.Require.test_the_family_is_fixed_by_the_checker'},
     {'id': 'registry-says-a-sliced-table-is-exact', 'file': 'meta_gate_registry.py',
-     'before': "        EVERYONE, 'weak', 'set-level', evidence='unchecked', transport='one-way'),\n",
-     'after': "        EVERYONE, 'weak', 'set-level', transport='one-way'),\n", 'test': A2},
+     'before': "        'is trusted code. Counts, tallies, digests and absences read from the table are Unchecked.',\n"
+               "        EVERYONE, 'weak', 'set-level', evidence='unchecked', transport='one-way'),\n",
+     'after': "        'is trusted code. Counts, tallies, digests and absences read from the table are Unchecked.',\n"
+              "        EVERYONE, 'weak', 'set-level', transport='one-way'),\n", 'test': A2},
+    {'id': 'registry-says-a-sliced-digest-is-exact', 'file': 'meta_gate_registry.py',
+     'before': "        'their canonical order and encoding.',\n"
+               "        EVERYONE, 'weak', 'set-level', evidence='unchecked', transport='one-way'),\n",
+     'after': "        'their canonical order and encoding.',\n"
+              "        EVERYONE, 'weak', 'set-level', transport='one-way'),\n",
+     'test': OWNER + 'test_slice_registry_only_trusts_the_full_frame_replayed_witness'},
     {'id': 'registry-says-a-hard-record-is-an-exact-replay', 'file': 'meta_gate_registry.py',
      'before': "        EVERYONE, 'weak', 'set-level', scope='compare', scope_function=reason_scope),\n",
      'after': "        EVERYONE, 'exact-replay', 'set-level', scope='compare', scope_function=reason_scope),\n",

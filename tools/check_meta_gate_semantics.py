@@ -6,10 +6,9 @@ SPEC-META-FEATURES-20261123 and the owner's Prune.lean README, not from the Lean
 For each admitted combination no instance may satisfy the certificate and the shape and change
 the answer; for each refused combination some instance of the exhaustive domain must.
 
-The transport rule is checked the same way (fix round 2; registration
-work/fix2-count/REGISTRATION-TRANSPORT.md): the target answers with its own score, the answer is
-decoded, and it must equal the source's answer. The gate at 51a8323d admitted count over a
-one-to-one transport; this part of the check refutes that cell.
+Transport uses the target's own score and decodes the answer. The unscored cases retain the
+counterexamples to transporting a count. The scored cases also compare the production registry
+check with an independent reference on the same data, including rejected score mismatches.
 """
 import argparse
 import itertools
@@ -131,7 +130,11 @@ def held_out(seed, total):
         yield score, xs, ys
 
 
-TRANSPORT_KINDS = ('one-way', 'two-way', 'one-to-one')
+SCORED_CHECKERS = {
+    'two-way-keeps-scores': 'meta-gate:two-way-keeps-scores',
+    'one-to-one-keeps-scores': 'meta-gate:one-to-one-keeps-scores',
+}
+TRANSPORT_KINDS = ('one-way', 'two-way', 'one-to-one', *SCORED_CHECKERS)
 TRANSPORT_CELLS = list(itertools.product(meta_gate.QUESTIONS, meta_gate.POLARITIES, TRANSPORT_KINDS))
 
 
@@ -170,22 +173,60 @@ def transport_kinds(xs, ys, decode):
     return kinds
 
 
+def scored_cases(source, target, xs, ys, decode, kinds):
+    """Expected scored declarations and inputs for the production checks.
+
+    Independently of the checker, reverse score coverage is equivalent to inclusion of
+    the accepted source score set in the accepted target score set.
+    """
+    keeps = all(target[y] == source[decode[y]] for y in ys)
+    source_scores = tuple(source[x] for x in xs)
+    target_scores = tuple(target[y] for y in ys)
+    source_ordinals = {x: i for i, x in enumerate(xs)}
+    decoder = tuple(source_ordinals[decode[y]] for y in ys)
+    target_by_score = {score: i for i, score in enumerate(target_scores)}
+    encoder = tuple(target_by_score.get(score, 0) for score in source_scores)
+    yield ('two-way-keeps-scores', (source_scores, target_scores, decoder, encoder),
+           keeps and set(source_scores) <= set(target_scores))
+    yield ('one-to-one-keeps-scores', (source_scores, target_scores, decoder),
+           keeps and 'one-to-one' in kinds)
+
+
 def run_transport(instances):
     violations = {cell: 0 for cell in TRANSPORT_CELLS}
     first = {}
+    runtime = {kind: {'admitted': 0, 'refused': 0, 'disagreements': 0, 'first_disagreement': None}
+               for kind in SCORED_CHECKERS}
     count = 0
     for source, target, xs, ys, decode in instances:
         count += 1
         values = sorted(set(source.values()) | set(target.values())) or [0]
         thresholds = [values[0] - 1, *values, values[-1] + 1]
-        for kind in transport_kinds(xs, ys, decode):
+        kinds = transport_kinds(xs, ys, decode)
+        for kind, context, expected in scored_cases(source, target, xs, ys, decode, kinds):
+            if expected:
+                kinds.append(kind)
+            try:
+                meta_gate.require(SCORED_CHECKERS[kind], 'existence', family='all-candidates',
+                                  score_context=context)
+                verdict = 'admitted'
+            except meta_gate.MetaMoveRefused as refusal:
+                verdict = refusal.rule
+            row = runtime[kind]
+            row['admitted' if expected else 'refused'] += 1
+            if verdict != ('admitted' if expected else 'score-check-refused'):
+                row['disagreements'] += 1
+                if row['first_disagreement'] is None:
+                    row['first_disagreement'] = {'context': context, 'expected_admission': expected,
+                                                 'verdict': verdict}
+        for kind in kinds:
             for question, polarity in itertools.product(meta_gate.QUESTIONS, meta_gate.POLARITIES):
                 if not preserved_along(question, polarity, source, target, xs, ys, decode, thresholds):
                     cell = (question, polarity, kind)
                     violations[cell] += 1
                     first.setdefault(cell, {'source_scores': source, 'target_scores': target, 'source_accepted': xs,
                                             'target_accepted': ys, 'decode': decode})
-    return count, violations, first
+    return count, violations, first, runtime
 
 
 def transport_exhaustive():
@@ -221,6 +262,8 @@ def transport_held_out(seed, total):
             decode = {y: rng.choice(xs) for y in ys}
         made += 1
         yield source, target, xs, ys, decode
+        # Pair each original draw with the same judges and maps under explicitly kept scores.
+        yield source, {**target, **{y: source[decode[y]] for y in ys}}, xs, ys, decode
 
 
 def main():
@@ -239,15 +282,20 @@ def main():
         if not admitted[cell] and not d1[cell]:
             failures.append({'cell': cell, 'kind': 'refused combination has no violation in D1'})
     carried = {cell: meta_gate.transport_carries(*cell) for cell in TRANSPORT_CELLS}
-    d3_count, d3, d3_first = run_transport(transport_exhaustive())
-    d4_count, d4, _ = run_transport(transport_held_out(seed, 20000))
+    d3_count, d3, d3_first, d3_runtime = run_transport(transport_exhaustive())
+    d4_count, d4, _, d4_runtime = run_transport(transport_held_out(seed, 20000))
     for cell in TRANSPORT_CELLS:
         if carried[cell] and (d3[cell] or d4[cell]):
             failures.append({'cell': cell, 'kind': 'admitted transport cell violated', 'd3': d3[cell], 'd4': d4[cell],
                              'first_d3_violation': d3_first.get(cell)})
         if not carried[cell] and not d3[cell]:
             failures.append({'cell': cell, 'kind': 'refused transport cell has no violation in D3'})
-    summary = {'schema': 'zeno-fcis/meta-gate-semantics/1', 'held_out_seed': seed,
+    for domain, runtime in (('d3', d3_runtime), ('d4', d4_runtime)):
+        for kind, row in runtime.items():
+            if row['disagreements'] or not (row['admitted'] and row['refused']):
+                failures.append({'domain': domain, 'transport': kind, 'kind': 'runtime score check',
+                                 **row})
+    summary = {'schema': 'zeno-fcis/meta-gate-semantics/2', 'held_out_seed': seed,
                'd1_instances': d1_count, 'd2_instances': d2_count,
                'admitted': sum(admitted.values()), 'refused': len(CELLS) - sum(admitted.values()),
                'rows': [{'question': q, 'certificate': c, 'shape': s, 'admitted': admitted[(q, c, s)],
@@ -259,7 +307,7 @@ def main():
                                        'd3_violations': d3[(q, p, t)], 'd4_violations': d4[(q, p, t)],
                                        'first_d3_violation': d3_first.get((q, p, t))}
                                       for q, p, t in TRANSPORT_CELLS]},
-               'failures': failures}
+               'runtime_score_checks': {'d3': d3_runtime, 'd4': d4_runtime}, 'failures': failures}
     args.out.write_text(json.dumps(summary, indent=1) + '\n')
     print(json.dumps({k: summary[k] for k in ('held_out_seed', 'd1_instances', 'd2_instances', 'admitted',
                                               'refused')}), 'failures:', len(failures))

@@ -30,7 +30,8 @@ def scopes : List (String × ScopeRelation) :=
 def polarities : List (String × Polarity) := [("positive", .positive), ("negative", .negative)]
 
 def transports : List (String × TransportKind) :=
-  [("none", .none), ("one-way", .oneWay), ("two-way", .twoWay), ("one-to-one", .oneToOne)]
+  [("none", .none), ("one-way", .oneWay), ("two-way", .twoWay), ("one-to-one", .oneToOne),
+   ("two-way-keeps-scores", .twoWayKeepsScores), ("one-to-one-keeps-scores", .oneToOneKeepsScores)]
 
 def families : List (String × FamilyKind) :=
   [("all-candidates", .allCandidates), ("optimal-in-every-model", .optimalInEveryModel),
@@ -45,7 +46,7 @@ def meanings : List (String × List (String × String)) := [
     ("one-optimum", "Every optimum of the retained family members is an optimum of the original family members, and the retained family is nonempty whenever the original family is."),
     ("all-ties", "The retained family members and the original family members have the same optima."),
     ("ordered-minimizers", "The minimizing occurrences of the retained family members are those of the original family members, in the same order and number."),
-    ("count", "The retained family members and the original family members have the same number of minimizing occurrences. The accepted-witness count theorem is not wired into the gate."),
+    ("count", "The retained family members and the original family members have the same number of minimizing occurrences."),
     ("witness-identity", "The first minimizing occurrence of the retained family members is the first minimizing occurrence of the original family members."),
     ("existence", "The retained family is nonempty exactly when the original family is."),
     ("bound", "Every lower bound on the scores of the retained family members holds for the original family members, and whenever a retained family member scores at most some value, an original family member scores at most that value.")]),
@@ -59,7 +60,7 @@ def meanings : List (String × List (String × String)) := [
     ("literal-filter", "The retained list is the original list filtered by a test on candidates.")]),
   ("label", [
     ("exact", "A checked answer of the question's own exact predicate."),
-    ("bounded", "A checked bound, with a predicate of its own. A bound is not an answer."),
+    ("bounded", "A checked bound has its own predicate or is a checked exact answer with gap zero. A bounded claim serves a bound question."),
     ("estimated", "An estimate with a stated error and failure probability, with a predicate of its own. No rule of the library models it."),
     ("unchecked", "No evidence.")]),
   ("bridge", [
@@ -76,7 +77,9 @@ def meanings : List (String × List (String × String)) := [
     ("none", "The candidates are not changed. An exact transport is also declared this way, by its exact-replay certificate."),
     ("one-way", "A decoder with a proof from the target judge to the source judge. This transport serves existence only, carrying witnesses back."),
     ("two-way", "A one-way transport plus a map of witnesses the other way that the target judge accepts. This transport serves existence only, carrying witnesses and absences back."),
-    ("one-to-one", "A two-way transport whose decoder is one-to-one on accepted target witnesses and onto the accepted source witnesses. This transport serves existence only.")]),
+    ("one-to-one", "A two-way transport whose decoder is one-to-one on accepted target witnesses and onto the accepted source witnesses. This transport serves existence only."),
+    ("two-way-keeps-scores", "A two-way transport with equal scores along the decoder on every accepted target witness and along the encoder on every accepted source witness."),
+    ("one-to-one-keeps-scores", "A one-to-one transport with equal scores along the decoder on every accepted target witness.")]),
   ("family", [
     ("all-candidates", "Every candidate of the original list."),
     ("optimal-in-every-model", "The candidates that are optimal, among the original list, in every selected model."),
@@ -126,7 +129,7 @@ def main : IO Unit := do
   let codes := [Verdict.admitted, .uncheckedEvidence, .labelRefused, .scopeChanged,
     .transportRefused, .claimIsNotAnAnswer, .certificateDoesNotServe]
   IO.println "{"
-  IO.println "  \"schema\": \"zeno-fcis/meta-gate-table/2\","
+  IO.println "  \"schema\": \"zeno-fcis/meta-gate-table/3\","
   IO.println "  \"order\": \"question, certificate, shape, evidence, claim, bridge, scope, polarity, transport; last fastest\","
   IO.println s!"  \"questions\": {names questions},"
   IO.println s!"  \"certificates\": {names certificates},"

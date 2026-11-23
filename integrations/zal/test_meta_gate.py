@@ -2,7 +2,7 @@
 
 `proofs/meta-kernel/gate-table.json` is printed by the Lean definitions that the exactness theorems
 are about (`tools/check_meta_kernel_proofs.py` regenerates and compares it). The differential here
-covers every well-formed move: 7 * 4 * 2 * 4 * 4 * 2 * 3 * 2 * 4 = 43,008.
+covers every well-formed move: 7 * 4 * 2 * 4 * 4 * 2 * 3 * 2 * 6 = 64,512.
 """
 import itertools
 import json
@@ -10,6 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import MappingProxyType
 import unittest
+from unittest.mock import patch
 
 import meta_gate
 import meta_gate_registry
@@ -44,11 +45,12 @@ class Differential(unittest.TestCase):
         family = 'The answer is read over the retained family members'
         self.assertIn(family, meta_gate.__doc__)
         self.assertIn(family, meta_gate_registry.__doc__)
-        self.assertIn('a transport serves existence only', meta_gate.__doc__)
-        self.assertIn('accepted-witness count theorem is not wired in', meta_gate.__doc__)
+        self.assertIn('an unscored transport serves existence only', meta_gate.__doc__)
+        self.assertIn('uses the accepted-witness count theorem only with the score check', meta_gate.__doc__)
         count = meta_gate.MEANINGS['question']['count']
         self.assertIn('minimizing occurrences', count)
-        self.assertIn('accepted-witness count theorem is not wired in', count)
+        self.assertIn('every accepted target witness',
+                      meta_gate.MEANINGS['transport']['one-to-one-keeps-scores'])
         for transport in ('one-way', 'two-way', 'one-to-one'):
             self.assertIn('existence only', meta_gate.MEANINGS['transport'][transport])
 
@@ -80,8 +82,8 @@ class Differential(unittest.TestCase):
         for move, code in zip(moves(), expected, strict=True):
             self.assertEqual(meta_gate.kind_verdict(move), names[code], move)
             count += 1
-        self.assertEqual(count, 43008)
-        self.assertEqual(expected.count('A'), 560)
+        self.assertEqual(count, 64512)
+        self.assertEqual(expected.count('A'), 1344)
 
     def test_each_rule_table_equals_the_lean_table(self):
         q, c, s, l = (TABLE[k] for k in ('questions', 'certificates', 'shapes', 'labels'))
@@ -155,15 +157,115 @@ class KindTable(unittest.TestCase):
                 self.assertEqual(verdict == 'admitted', question == 'existence', (question, transport))
 
 
+class OwnerDecisions(unittest.TestCase):
+    SCORED_CHECKERS = {
+        'two-way-keeps-scores': 'meta-gate:two-way-keeps-scores',
+        'one-to-one-keeps-scores': 'meta-gate:one-to-one-keeps-scores',
+    }
+
+    def scored_refusal(self, checker, question, **keywords):
+        return refusal(checker, question, family='all-candidates', **keywords)
+
+    def test_score_keeping_transports_serve_only_the_specified_questions(self):
+        by_transport = {
+            'two-way-keeps-scores': {'existence', 'one-optimum', 'bound'},
+            'one-to-one-keeps-scores': {'existence', 'one-optimum', 'bound', 'count', 'all-ties'},
+        }
+        for transport, served in by_transport.items():
+            for question, polarity in itertools.product(meta_gate.QUESTIONS, meta_gate.POLARITIES):
+                move = {**GOOD, 'question': question, 'certificate': 'exact-replay',
+                        'polarity': polarity, 'transport': transport}
+                self.assertEqual(meta_gate.kind_verdict(move),
+                                 'admitted' if question in served else 'transport-refused', move)
+
+    def test_scored_admission_requires_the_registered_score_check(self):
+        for checker in self.SCORED_CHECKERS.values():
+            declaration = meta_gate_registry.REGISTRY[checker]
+            registry = {**meta_gate_registry.REGISTRY, checker: {**declaration, 'score_check': None}}
+            with patch.object(meta_gate_registry, 'REGISTRY', registry):
+                self.assertEqual(self.scored_refusal(checker, 'one-optimum',
+                                                     score_context=((0,), (0,), (0,))),
+                                 'score-check-not-registered')
+
+    def test_scored_admission_refuses_a_mismatch_at_any_accepted_target(self):
+        cases = (
+            ('one-to-one-keeps-scores', 'count', ((1, 4), (4, 1), (1, 0))),
+            ('two-way-keeps-scores', 'bound', ((1, 4), (4, 1, 4), (1, 0, 1), (1, 0))),
+        )
+        for transport, question, context in cases:
+            checker = self.SCORED_CHECKERS[transport]
+            self.assertEqual(self.scored_refusal(checker, question), 'score-context-required')
+            self.assertEqual(self.scored_refusal(checker, question, score_context=context), 'admitted')
+            source, target, *maps = context
+            # Each position is perturbed in turn, including a non-minimum and a duplicate image.
+            for index in range(len(target)):
+                mismatch = target[:index] + (target[index] + 1,) + target[index+1:]
+                self.assertEqual(self.scored_refusal(checker, question, score_context=(source, mismatch, *maps)),
+                                 'score-check-refused')
+            self.assertEqual(self.scored_refusal(checker, question,
+                                                 score_context=(source, target, (0,), *maps[1:])),
+                             'score-check-refused')
+        checker = self.SCORED_CHECKERS['one-to-one-keeps-scores']
+        self.assertEqual(self.scored_refusal(checker, 'count', score_context=((1, 1), (1, 1), (0, 0))),
+                         'score-check-refused')
+
+    def test_two_way_bound_requires_reverse_score_coverage(self):
+        checker = self.SCORED_CHECKERS['two-way-keeps-scores']
+        # Decode keeps the target score, but the encoder skips the source minimum.
+        for question in ('one-optimum', 'bound'):
+            self.assertEqual(self.scored_refusal(checker, question,
+                                                 score_context=((0, 1), (1,), (1,), (0, 0))),
+                             'score-check-refused')
+
+    def test_exact_can_claim_a_bound_and_labels_cannot_upgrade(self):
+        for bridge in meta_gate.BRIDGES:
+            for evidence, claim in itertools.product(meta_gate.LABELS, repeat=2):
+                if evidence != claim:
+                    self.assertEqual(meta_gate.label_carries(evidence, claim, bridge),
+                                     (evidence, claim) == ('exact', 'bounded'))
+        for question in meta_gate.QUESTIONS:
+            move = {**GOOD, 'question': question, 'claim': 'bounded'}
+            self.assertEqual(meta_gate.kind_verdict(move),
+                             'admitted' if question == 'bound' else 'claim-is-not-an-answer')
+        checker = 'zeno-adp:Quotient::verify'
+        admitted = meta_gate.require(checker, 'bound', zero_gap_bound=True)
+        self.assertEqual((admitted['evidence'], admitted['claim'], admitted['gap']),
+                         ('exact', 'bounded', 0))
+        self.assertEqual(refusal(checker, 'count', zero_gap_bound=True), 'claim-is-not-an-answer')
+        self.assertEqual(refusal(checker, 'bound', zero_gap_bound=1), 'malformed-move')
+        self.assertEqual(refusal('zeno-adp:StateChart::solve-beyond-check', 'bound', zero_gap_bound=True),
+                         'unchecked-evidence')
+        scored = self.SCORED_CHECKERS['two-way-keeps-scores']
+        self.assertEqual(self.scored_refusal(scored, 'bound', score_context=((0,), (1,), (0,), (0,)),
+                                             zero_gap_bound=True), 'score-check-refused')
+
+    def test_slice_registry_only_trusts_the_full_frame_replayed_witness(self):
+        prefix = 'zenofcis:contract-judge-'
+        witness = prefix + 'replayed-witness'
+        self.assertEqual(meta_gate_registry.REGISTRY[witness]['evidence'], 'exact')
+        for question in meta_gate.QUESTIONS:
+            self.assertEqual(refusal(witness, question),
+                             'admitted' if question == 'existence' else 'transport-refused')
+        for result in ('count', 'tally', 'digest', 'absence'):
+            checker = prefix + 'sliced-' + result
+            entry = meta_gate_registry.REGISTRY[checker]
+            self.assertEqual(entry['evidence'], 'unchecked')
+            self.assertEqual(entry['polarity'], 'negative' if result == 'absence' else 'positive')
+            for question in meta_gate.QUESTIONS:
+                self.assertEqual(refusal(checker, question), 'unchecked-evidence', (result, question))
+            self.assertEqual(refusal(checker, 'bound', zero_gap_bound=True), 'unchecked-evidence', result)
+
+
 class Registry(unittest.TestCase):
     def test_the_complete_registry_matches_the_reviewed_declarations(self):
         expected = Path(__file__).with_name('test_meta_gate_registry.json').read_text()
         actual = {}
         for checker, entry in meta_gate_registry.REGISTRY.items():
             declaration = dict(entry)
-            scope_function = declaration['scope_function']
-            if scope_function is not None:
-                declaration['scope_function'] = f'{scope_function.__module__}.{scope_function.__qualname__}'
+            for name in ('scope_function', 'score_check'):
+                function = declaration.get(name)
+                if function is not None:
+                    declaration[name] = f'{function.__module__}.{function.__qualname__}'
             actual[checker] = declaration
         self.assertEqual(json.dumps(actual, indent=2, sort_keys=True) + '\n', expected)
 
@@ -181,9 +283,13 @@ class Registry(unittest.TestCase):
 
     def test_every_entry_uses_the_fixed_vocabulary(self):
         for checker, entry in meta_gate_registry.REGISTRY.items():
-            self.assertEqual(set(entry), {'checks', 'family', 'certificate', 'shape', 'evidence', 'claim',
-                                          'bridge', 'scope', 'polarity', 'transport', 'scope_function',
-                                          'revision'}, checker)
+            fields = {'checks', 'family', 'certificate', 'shape', 'evidence', 'claim', 'bridge',
+                      'scope', 'polarity', 'transport', 'scope_function', 'revision'}
+            score_check = meta_gate.SCORE_CHECKS.get(entry['transport'])
+            if score_check is not None:
+                fields.add('score_check')
+                self.assertIs(entry['score_check'], score_check, checker)
+            self.assertEqual(set(entry), fields, checker)
             self.assertTrue(type(entry['checks']) is str and len(entry['checks']) > 40, checker)
             self.assertTrue(entry['family'] and set(entry['family']) <= set(meta_gate.FAMILIES), checker)
             self.assertIn(entry['scope'], ('same', 'revalidated', 'compare'), checker)
@@ -192,6 +298,7 @@ class Registry(unittest.TestCase):
                 self.assertEqual(entry['scope'], 'compare', checker)
             fixed = {**entry, 'question': 'existence', 'scope': 'same'}
             del fixed['checks'], fixed['family'], fixed['scope_function'], fixed['revision']
+            fixed.pop('score_check', None)
             self.assertNotEqual(meta_gate.kind_verdict(fixed), 'malformed-move', checker)
 
     def test_no_registered_checker_declares_a_bridge_or_a_label_change(self):

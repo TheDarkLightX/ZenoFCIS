@@ -164,17 +164,22 @@ sources and the axiom manifest. "none" means the theorem depends on no axioms.
 | `MetaKernel.Family.withinBudget_iff` | Reading: `withinBudget` is true exactly when the regret is at most the budget in every listed world. | Quot.sound, propext |
 | `MetaKernel.Family.budget_restriction_serves_every_question` | Reading (the per-world question): a filter that drops no candidate within budget in every world answers every kind of question about the best such candidates under one score, such as credit. | Classical.choice, Quot.sound, propext |
 | `MetaKernel.Family.shared_budget_is_not_the_per_world_test` | Reading: a budget shared by the worlds is not the per-world test: a candidate can be within a shared budget on the smaller regret and outside the budget of each world. | none |
-| `MetaKernel.Gate.labelAdmits_iff` | Reading: evidence of one label supports a claim of another label in no case, supports an Exact claim from Exact evidence always, and supports a claim of the same non-exact label exactly when a bridge for that label is declared. | propext |
+| `MetaKernel.Gate.exact_as_zero_gap_bound` | Reading: a checked target exact answer decodes to a checked source exact answer and certifies a Bounded claim with gap zero. | none |
+| `MetaKernel.Gate.labelAdmits_iff` | Reading: Exact supports Exact or a zero-gap Bounded claim. A non-exact label can support a claim of its own label with a bridge. Every other conversion is refused. | propext |
 | `MetaKernel.Gate.reuseAdmits_iff` | Reading: evidence carries over when the footprint is the same, and it does not carry over to a changed scope with nothing checked again. A check made again in the new scope is admitted because it is itself the evidence there; nothing carries over in that case. | propext |
 | `MetaKernel.Gate.existenceTransportAdmits_iff` | Reading: a one-way transport carries a witness back and does not carry an absence back; a two-way or a one-to-one transport carries both; with no transport there is nothing to carry. | propext |
 | `MetaKernel.Gate.acceptedCountTransportAdmits_iff` | Reading: only a one-to-one transport (or no transport) keeps the number of accepted witnesses; a one-way or a two-way transport does not. (The number of accepted witnesses, not the count of minimizing occurrences that the count question asks for.) | Quot.sound, propext |
+| `MetaKernel.Gate.one_to_one_keeps_scores_sound` | Reading: with duplicate-free enumerations of the accepted witnesses, a one-to-one decoder that keeps every accepted target score carries one optimum, all ties, count, existence and bound. Order and first-witness identity require further evidence. | Classical.choice, Quot.sound, propext |
+| `MetaKernel.Gate.two_way_keeps_scores_sound` | Reading: a two-way transport with equal scores along both maps on accepted witnesses carries one optimum and bound when the target is scored before decoding. | none |
+| `MetaKernel.Gate.scoredTransport_sound` | Reading: each score question enabled by the transport table is preserved along its decoder under the declared transport and score checks. | Classical.choice, Quot.sound, propext |
+| `MetaKernel.Gate.two_way_decode_scores_alone_do_not_keep_a_bound` | Reading: equal decoded scores alone do not preserve a bound over a two-way transport. A source witness scoring zero may be missing even though the target witness decodes with its score of one intact. | propext |
 | `MetaKernel.Gate.count_is_not_sound_over_a_one_to_one_transport` | Reading: a one-to-one transport does not keep the count of minimizing occurrences. Source and target accept the same two witnesses and the decoder is the identity; with source scores 0 and 1 and target scores 0 and 0, the target, answering with its own score, has two minimizing occurrences and the source has one. | propext |
-| `MetaKernel.Gate.count_over_a_transport_is_refused` | Reading: the gate refuses the count question over every transport, whatever the polarity. | propext |
+| `MetaKernel.Gate.count_over_a_transport_is_refused` | Reading: the gate refuses a transported count unless it has a one-to-one score-keeping transport, whatever the polarity. | propext |
 | `MetaKernel.Gate.gate_iff` | Reading: the gate admits a move if and only if its evidence is not Unchecked and each of the five other rules passes. | propext |
-| `MetaKernel.Gate.gate_sound` | Reading: for every move the gate admits, the label rule, the scope rule and the certificate rule each hold in their stated meaning, the claim is Exact or the question is a bound, and if the move uses a transport then the question is existence and the existence rule holds for that transport. | Classical.choice, Quot.sound, propext |
+| `MetaKernel.Gate.gate_sound` | Reading: for every move the gate admits, the label rule, the scope rule and the certificate rule each hold in their stated meaning, the claim is Exact or the question is a bound, and if the move uses a transport then either the existence rule holds or the score question is preserved along the decoder. | Classical.choice, Quot.sound, propext |
 | `MetaKernel.Gate.weak_for_all_ties_is_refused` | Reading: a weak certificate offered for an all-ties question is refused, whatever else the move declares. | propext |
 | `MetaKernel.Gate.unchecked_evidence_is_refused` | Reading: no move with Unchecked evidence is admitted. | propext |
-| `MetaKernel.Gate.label_never_changes` | Reading: no move whose claim is a different label from its evidence is admitted, so a bound never becomes an exact answer and an estimate never becomes a bound. | propext |
+| `MetaKernel.Gate.label_only_changes_downward` | Reading: an admitted label stays the same except when Exact supplies a Bounded claim for a bound question. Estimated stays separate, and Bounded never supplies Exact. | propext |
 | `MetaKernel.rulebook_tables_exact` | Reading: each of the gate's tables admits exactly the cases that are sound in its stated meaning: certificates for question kinds over all candidates and over every family, labels, scope relations and transports of existence. | Classical.choice, Quot.sound, propext |
 
 ## The gate's vocabulary: one sentence per word
@@ -187,7 +192,7 @@ what the Lean definition says; `integrations/zal/meta_gate.py` carries the same 
 - **one-optimum**: Every optimum of the retained family members is an optimum of the original family members, and the retained family is nonempty whenever the original family is.
 - **all-ties**: The retained family members and the original family members have the same optima.
 - **ordered-minimizers**: The minimizing occurrences of the retained family members are those of the original family members, in the same order and number.
-- **count**: The retained family members and the original family members have the same number of minimizing occurrences. The accepted-witness count theorem is not wired into the gate.
+- **count**: The retained family members and the original family members have the same number of minimizing occurrences.
 - **witness-identity**: The first minimizing occurrence of the retained family members is the first minimizing occurrence of the original family members.
 - **existence**: The retained family is nonempty exactly when the original family is.
 - **bound**: Every lower bound on the scores of the retained family members holds for the original family members, and whenever a retained family member scores at most some value, an original family member scores at most that value.
@@ -207,7 +212,7 @@ what the Lean definition says; `integrations/zal/meta_gate.py` carries the same 
 ### label
 
 - **exact**: A checked answer of the question's own exact predicate.
-- **bounded**: A checked bound, with a predicate of its own. A bound is not an answer.
+- **bounded**: A checked bound has its own predicate or is a checked exact answer with gap zero. A bounded claim serves a bound question.
 - **estimated**: An estimate with a stated error and failure probability, with a predicate of its own. No rule of the library models it.
 - **unchecked**: No evidence.
 
@@ -233,6 +238,8 @@ what the Lean definition says; `integrations/zal/meta_gate.py` carries the same 
 - **one-way**: A decoder with a proof from the target judge to the source judge. This transport serves existence only, carrying witnesses back.
 - **two-way**: A one-way transport plus a map of witnesses the other way that the target judge accepts. This transport serves existence only, carrying witnesses and absences back.
 - **one-to-one**: A two-way transport whose decoder is one-to-one on accepted target witnesses and onto the accepted source witnesses. This transport serves existence only.
+- **two-way-keeps-scores**: A two-way transport with equal scores along the decoder on every accepted target witness and along the encoder on every accepted source witness.
+- **one-to-one-keeps-scores**: A one-to-one transport with equal scores along the decoder on every accepted target witness.
 
 ### family
 
@@ -245,21 +252,18 @@ family itself says so.
 
 ## Sound moves the gate refuses
 
-The gate refuses four kinds of move that are sound. Each has an admitted way to say the same thing.
+The gate refuses these sound moves under the stated declarations.
 
-- **Exact evidence for a bounded claim.** Refused by the label rule: `LabelSound` relates no two labels'
-  answer predicates, so no rule says that an exact answer is a bound with gap zero. Claim `exact`, which is
-  stronger and admitted.
 - **A count over a rearranged list with the same multiplicities.** `ExactTransport.perm_transport_sound` proves
-  the count is kept, but no certificate word asserts equal multiplicities: `full-enumeration` asserts the same
-  members only. Restore the order and declare `exact-replay`; for all ties and existence, `full-enumeration`
-  is enough.
-- **One optimum over a one-way transport whose judge is optimality.** Over a transport the gate serves
-  existence only. Ask `existence` for the judge "is an optimum".
-- **A count over a one-to-one transport.** `Transport.oneToOne_count` proves that a one-to-one transport
-  keeps the number of accepted witnesses. The gate serves existence only over a transport and leaves this
-  theorem unwired. The count word counts minimizing occurrences by score, which a one-to-one transport can
-  change (`Gate.count_is_not_sound_over_a_one_to_one_transport`). When the judge accepts exactly the
+  the count is kept, but `full-enumeration` asserts only the same members. The score-keeping one-to-one
+  transport serves the count when the lists enumerate distinct accepted witnesses and the decoder
+  is a bijection. For scored lists with repetitions, restore the order and declare `exact-replay`.
+- **One optimum over a one-way transport whose judge is optimality.** Ask `existence` for the judge
+  "is an optimum".
+- **A count over a plain one-to-one transport.** `Transport.oneToOne_count` keeps the number of accepted
+  witnesses. The count question asks for minimizing occurrences, which plain one-to-one transport can
+  change (`Gate.count_is_not_sound_over_a_one_to_one_transport`). Declare `one-to-one-keeps-scores` with
+  the run-time score check when it holds. When the judge accepts exactly the
   minimizers, decode the accepted witnesses, put them in the source's order and declare `strict` with
   `literal-filter` and no transport; otherwise decode the whole list, restore its order and declare
   `exact-replay` with no transport.

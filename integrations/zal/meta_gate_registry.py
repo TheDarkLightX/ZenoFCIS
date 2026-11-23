@@ -11,6 +11,10 @@ gate must compare a recorded scope object with the current one. A registered `sc
 derives the current scope from the current case inputs. For negative memory,
 `shift_reason_spec.scope` uses the reasons-mode identity returned by F5's `nm.py judge-build`.
 
+A transport that keeps scores names its run-time `score_check`. The accepted-family score tuples
+must come from the two judged lists for the current question. The check validates the maps and
+every accepted score comparison before `require` admits the move.
+
 Entries for Zeno-ADP name the checkers of its branch meta-0.8 as reviewed at 3e44915 by lane M (Fable
 5.2). The entries for StateChart::solve-within-check, Common::verify_for, WithinBudget::verify_for,
 WinnerMasks::count_common, Optima::count_common and FeatureSets::verify were reviewed at 4b6f5c9 by
@@ -24,6 +28,8 @@ scope object for entries that require a comparison.
 """
 from types import MappingProxyType
 
+from meta_gate import (ONE_TO_ONE_KEEPS_SCORES, TWO_WAY_KEEPS_SCORES,
+                       check_one_to_one_scores, check_two_way_scores)
 from shift_reason_spec import scope as reason_scope
 
 ALL = ('all-candidates', 'optimal-in-every-model', 'within-budget-in-every-world')
@@ -33,16 +39,28 @@ WORLDS = ('within-budget-in-every-world',)
 
 
 def entry(checks, family, certificate, shape, *, evidence='exact', scope='same', polarity='positive',
-          transport='none', scope_function=None, revision=None):
+          transport='none', scope_function=None, revision=None, score_check=None):
     return MappingProxyType({
         'checks': checks, 'family': family, 'certificate': certificate, 'shape': shape,
         'evidence': evidence, 'claim': evidence, 'bridge': False, 'scope': scope,
         'polarity': polarity, 'transport': transport, 'scope_function': scope_function,
         'revision': revision,
+        **({'score_check': score_check} if score_check is not None else {}),
     })
 
 
 REGISTRY = MappingProxyType({
+    # Finite transports over the complete accepted families. Neither list is pruned.
+    'meta-gate:two-way-keeps-scores': entry(
+        'check_two_way_scores checks that both maps stay in the accepted family and keep every '
+        'accepted score. The retained list is the entire accepted target family.',
+        ALL, 'full-enumeration', 'literal-filter', transport=TWO_WAY_KEEPS_SCORES,
+        score_check=check_two_way_scores),
+    'meta-gate:one-to-one-keeps-scores': entry(
+        'check_one_to_one_scores checks that the decoder is a bijection of the accepted families '
+        'and keeps every accepted target score. The retained list is the entire accepted target family.',
+        ALL, 'full-enumeration', 'literal-filter', transport=ONE_TO_ONE_KEEPS_SCORES,
+        score_check=check_one_to_one_scores),
     # Negative memory: one re-checked counterexample or certificate, used in a later run.
     'nm:hard-record': entry(
         'nm.py re-checked the record with its registered checker when it was added. One witness is '
@@ -50,12 +68,29 @@ REGISTRY = MappingProxyType({
         EVERYONE, 'weak', 'set-level', scope='compare', scope_function=reason_scope),
     # Contract-judge slicing (audit gap G1).
     'zenofcis:contract-judge-replayed-witness': entry(
-        'slicing.rs replay: the witness found on the sliced table is evaluated again on the full frame.',
+        'The judge checks the sliced witness again on its original full frame and accepts the '
+        'sliced result only when the replay agrees.',
         EVERYONE, 'weak', 'set-level', scope='revalidated', transport='one-way'),
     'zenofcis:contract-judge-sliced-table': entry(
         'Nothing at run time: the rows of the classes come from one member each, by a projection that '
         'is trusted code. Counts, tallies, digests and absences read from the table are Unchecked.',
         EVERYONE, 'weak', 'set-level', evidence='unchecked', transport='one-way'),
+    'zenofcis:contract-judge-sliced-count': entry(
+        'The count uses projected classes without a check that their answers and multiplicities '
+        'reproduce the full-frame count.',
+        EVERYONE, 'weak', 'set-level', evidence='unchecked', transport='one-way'),
+    'zenofcis:contract-judge-sliced-tally': entry(
+        'The tally uses projected class results without a check that each class contributes the '
+        'same tally as its original full-frame members.',
+        EVERYONE, 'weak', 'set-level', evidence='unchecked', transport='one-way'),
+    'zenofcis:contract-judge-sliced-digest': entry(
+        'The digest uses the table produced by slicing without a check of the full-frame rows and '
+        'their canonical order and encoding.',
+        EVERYONE, 'weak', 'set-level', evidence='unchecked', transport='one-way'),
+    'zenofcis:contract-judge-sliced-absence': entry(
+        'The slice has no witness, with no check that every original full-frame witness would '
+        'have been found through the slice.',
+        EVERYONE, 'weak', 'set-level', evidence='unchecked', polarity='negative', transport='one-way'),
     # Zeno-ADP 0.8: chart-state discovery.
     'zeno-adp:Quotient::verify': entry(
         'Closure on every reachable state and symbol and separation of every class pair, against the '

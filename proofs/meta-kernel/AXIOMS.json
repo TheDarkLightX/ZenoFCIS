@@ -176,6 +176,7 @@
   "MetaKernel.Gate.count_over_a_transport_is_refused": [
     "propext"
   ],
+  "MetaKernel.Gate.exact_as_zero_gap_bound": [],
   "MetaKernel.Gate.existenceTransportAdmits_iff": [
     "propext"
   ],
@@ -190,12 +191,26 @@
   "MetaKernel.Gate.labelAdmits_iff": [
     "propext"
   ],
-  "MetaKernel.Gate.label_never_changes": [
+  "MetaKernel.Gate.label_only_changes_downward": [
+    "propext"
+  ],
+  "MetaKernel.Gate.one_to_one_keeps_scores_sound": [
+    "Classical.choice",
+    "Quot.sound",
     "propext"
   ],
   "MetaKernel.Gate.reuseAdmits_iff": [
     "propext"
   ],
+  "MetaKernel.Gate.scoredTransport_sound": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Gate.two_way_decode_scores_alone_do_not_keep_a_bound": [
+    "propext"
+  ],
+  "MetaKernel.Gate.two_way_keeps_scores_sound": [],
   "MetaKernel.Gate.unchecked_evidence_is_refused": [
     "propext"
   ],

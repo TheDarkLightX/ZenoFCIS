@@ -1,14 +1,15 @@
-"""The meta-move admission gate. It decides kinds; it never judges evidence.
+"""The meta-move admission gate and its run-time transport score checks.
 
 A meta move uses earlier evidence to give a verdict, prune, reuse or transport. A site may do that
 only through `require(checker, question)`: the checker must be registered in
 `meta_gate_registry.py`, where its declaration is fixed in source. The caller names the question
 and supplies any family or comparison inputs the entry needs. The gate derives the scope
 relation from the recorded scope and the current scope. A registered scope function computes
-the current scope from the current case inputs.
+the current scope from the current case inputs. For a scored transport, the gate also runs
+the registered score check on the complete judged endpoint lists.
 
 `kind_verdict` is the decision table of the Lean rulebook (`proofs/meta-kernel`, `Gate.gate`).
-`test_meta_gate.py` compares it with the Lean-computed table on every one of the 43,008
+`test_meta_gate.py` compares it with the Lean-computed table on every
 well-formed moves. `MEANINGS` gives one sentence per word, the same sentences the Lean table tool
 prints; each says what the Lean definition says. A declaration is true or false by those sentences,
 whatever the word suggests in ordinary speech: `exact-replay` means the retained list is the
@@ -28,10 +29,12 @@ A declaration is ten words:
 
 The family fixes what the certificate words are about (Lean `Family.admits_iff_sound_in_family`).
 The answer is read over the retained family members; a checker whose retained list is the family
-itself says so. In the gate a transport serves existence only. The count question counts
-minimizing occurrences. The accepted-witness count theorem is not wired in.
+itself says so. In the gate an unscored transport serves existence only. Scored transports use
+the target's own scores and decode its answer. The count question counts minimizing occurrences
+and uses the accepted-witness count theorem only with the score check.
 """
 import json
+from types import MappingProxyType
 
 QUESTIONS = ('one-optimum', 'all-ties', 'ordered-minimizers', 'count', 'witness-identity',
              'existence', 'bound')
@@ -41,7 +44,10 @@ LABELS = ('exact', 'bounded', 'estimated', 'unchecked')
 BRIDGES = (False, True)
 SCOPES = ('same', 'revalidated', 'changed')
 POLARITIES = ('positive', 'negative')
-TRANSPORTS = ('none', 'one-way', 'two-way', 'one-to-one')
+TWO_WAY_KEEPS_SCORES = 'two-way-keeps-scores'
+ONE_TO_ONE_KEEPS_SCORES = 'one-to-one-keeps-scores'
+TRANSPORTS = ('none', 'one-way', 'two-way', 'one-to-one',
+              TWO_WAY_KEEPS_SCORES, ONE_TO_ONE_KEEPS_SCORES)
 FAMILIES = ('all-candidates', 'optimal-in-every-model', 'within-budget-in-every-world')
 FIELDS = {'question': QUESTIONS, 'certificate': CERTIFICATES, 'shape': SHAPES, 'evidence': LABELS,
           'claim': LABELS, 'bridge': BRIDGES, 'scope': SCOPES, 'polarity': POLARITIES,
@@ -55,7 +61,7 @@ MEANINGS = {
         'one-optimum': 'Every optimum of the retained family members is an optimum of the original family members, and the retained family is nonempty whenever the original family is.',
         'all-ties': 'The retained family members and the original family members have the same optima.',
         'ordered-minimizers': 'The minimizing occurrences of the retained family members are those of the original family members, in the same order and number.',
-        'count': 'The retained family members and the original family members have the same number of minimizing occurrences. The accepted-witness count theorem is not wired into the gate.',
+        'count': 'The retained family members and the original family members have the same number of minimizing occurrences.',
         'witness-identity': 'The first minimizing occurrence of the retained family members is the first minimizing occurrence of the original family members.',
         'existence': 'The retained family is nonempty exactly when the original family is.',
         'bound': 'Every lower bound on the scores of the retained family members holds for the original family members, and whenever a retained family member scores at most some value, an original family member scores at most that value.'},
@@ -69,7 +75,7 @@ MEANINGS = {
         'literal-filter': 'The retained list is the original list filtered by a test on candidates.'},
     'label': {
         'exact': "A checked answer of the question's own exact predicate.",
-        'bounded': 'A checked bound, with a predicate of its own. A bound is not an answer.',
+        'bounded': 'A checked bound has its own predicate or is a checked exact answer with gap zero. A bounded claim serves a bound question.',
         'estimated': 'An estimate with a stated error and failure probability, with a predicate of its own. No rule of the library models it.',
         'unchecked': 'No evidence.'},
     'bridge': {
@@ -86,7 +92,9 @@ MEANINGS = {
         'none': 'The candidates are not changed. An exact transport is also declared this way, by its exact-replay certificate.',
         'one-way': 'A decoder with a proof from the target judge to the source judge. This transport serves existence only, carrying witnesses back.',
         'two-way': 'A one-way transport plus a map of witnesses the other way that the target judge accepts. This transport serves existence only, carrying witnesses and absences back.',
-        'one-to-one': 'A two-way transport whose decoder is one-to-one on accepted target witnesses and onto the accepted source witnesses. This transport serves existence only.'},
+        'one-to-one': 'A two-way transport whose decoder is one-to-one on accepted target witnesses and onto the accepted source witnesses. This transport serves existence only.',
+        TWO_WAY_KEEPS_SCORES: 'A two-way transport with equal scores along the decoder on every accepted target witness and along the encoder on every accepted source witness.',
+        ONE_TO_ONE_KEEPS_SCORES: 'A one-to-one transport with equal scores along the decoder on every accepted target witness.'},
     'family': {
         'all-candidates': 'Every candidate of the original list.',
         'optimal-in-every-model': 'The candidates that are optimal, among the original list, in every selected model.',
@@ -108,6 +116,8 @@ def certificate_serves(question, certificate, shape):
 
 def label_carries(evidence, claim, bridge):
     """Lean `Gate.labelAdmits`; exact by `labelAdmits_iff`."""
+    if evidence == 'exact' and claim == 'bounded':
+        return True
     return evidence == claim and (evidence == 'exact' or bridge)
 
 
@@ -117,17 +127,54 @@ def scope_carries(scope):
 
 
 def transport_carries(question, polarity, transport):
-    """Lean `Gate.transportAdmits`; exact for existence by `existenceTransportAdmits_iff`. A
-    transport serves existence only. The count word counts minimizing occurrences, which no
-    transport keeps (`Gate.count_is_not_sound_over_a_one_to_one_transport`); the number of
-    accepted witnesses that a one-to-one transport keeps (`Transport.oneToOne_count`) is not that
-    word. Every other question over a transport is refused: no theorem licenses it."""
+    """Lean `Gate.transportAdmits`, supported by `existenceTransportAdmits_iff` and
+    `scoredTransport_sound`. Polarity distinguishes witnesses and absences for existence."""
     if transport == 'none':
         return True
     if question == 'existence':
         return not (polarity == 'negative' and transport == 'one-way')
-    # Only existence is carried through a transport.
+    if transport == TWO_WAY_KEEPS_SCORES:
+        return question in ('one-optimum', 'bound')
+    if transport == ONE_TO_ONE_KEEPS_SCORES:
+        return question in ('one-optimum', 'all-ties', 'count', 'bound')
     return False
+
+
+def _integer_tuples(context, arity):
+    return type(context) is tuple and len(context) == arity and all(
+        type(items) is tuple and all(type(item) is int for item in items) for items in context
+    )
+
+
+def _map_keeps_scores(source_scores, target_scores, decode):
+    """Compare every accepted target score against its decoded accepted source score."""
+    return len(decode) == len(target_scores) and all(
+        0 <= source_index < len(source_scores) and target_score == source_scores[source_index]
+        for source_index, target_score in zip(decode, target_scores)
+    )
+
+
+def check_two_way_scores(context):
+    """Check both maps on the complete accepted source and target score tuples."""
+    if not _integer_tuples(context, 4):  # source scores, target scores, decoder and encoder
+        return False
+    source, target, decode, encode = context
+    return _map_keeps_scores(source, target, decode) and _map_keeps_scores(target, source, encode)
+
+
+def check_one_to_one_scores(context):
+    """Check the decoder is a score-preserving bijection of the accepted witness ordinals."""
+    if not _integer_tuples(context, 3):  # source scores, target scores and decoder
+        return False
+    source, target, decode = context
+    return (len(decode) == len(source) == len(set(decode)) and
+            _map_keeps_scores(source, target, decode))
+
+
+SCORE_CHECKS = MappingProxyType({
+    TWO_WAY_KEEPS_SCORES: check_two_way_scores,
+    ONE_TO_ONE_KEEPS_SCORES: check_one_to_one_scores,
+})
 
 
 def kind_verdict(move):
@@ -174,18 +221,23 @@ class MetaMoveRefused(ValueError):
 
 
 def require(checker, question, *, family=None, recorded_scope=None, current_scope=None,
-            scope_context=None):
+            scope_context=None, score_context=None, zero_gap_bound=False):
     """Admit the use of a registered checker's evidence for `question`, or raise `MetaMoveRefused`.
 
     The declaration comes from the registry. The caller names the question, and the family only
     when the checker is registered for several. A comparison takes the recorded scope and
     the positional inputs (`scope_context`) for the registered scope function. Entries without
-    a scope function take the caller's current scope object. Returns the admitted declaration.
+    a scope function take the caller's current scope object. A scored transport takes the
+    complete judged score tuples and the maps of accepted witness ordinals in `score_context`.
+    Returns the admitted declaration. `zero_gap_bound` requests the Bounded claim with gap
+    zero from a registered Exact result for the bound question.
     """
     from meta_gate_registry import REGISTRY
     entry = REGISTRY.get(checker) if type(checker) is str else None
     if entry is None:
         raise MetaMoveRefused('unregistered-checker', checker, question)
+    if type(zero_gap_bound) is not bool:
+        raise MetaMoveRefused(MALFORMED, checker, question)
     families = entry['family']
     if family is None and len(families) == 1:
         family = families[0]
@@ -206,12 +258,24 @@ def require(checker, question, *, family=None, recorded_scope=None, current_scop
     else:
         scope = entry['scope']
     move = {'question': question, 'certificate': entry['certificate'], 'shape': entry['shape'],
-            'evidence': entry['evidence'], 'claim': entry['claim'], 'bridge': entry['bridge'],
+            'evidence': entry['evidence'], 'claim': 'bounded' if zero_gap_bound else entry['claim'],
+            'bridge': entry['bridge'],
             'scope': scope, 'polarity': entry['polarity'], 'transport': entry['transport']}
     verdict = kind_verdict(move)
     if verdict != ADMITTED:
         raise MetaMoveRefused(verdict, checker, question)
-    return {'checker': checker, 'family': family, **move}
+    if zero_gap_bound and move['evidence'] != 'exact':
+        raise MetaMoveRefused('label-refused', checker, question)
+    expected_score_check = SCORE_CHECKS.get(move['transport'])
+    if expected_score_check is not None:
+        score_check = entry.get('score_check')
+        if score_check is not expected_score_check:
+            raise MetaMoveRefused('score-check-not-registered', checker, question)
+        if score_context is None:
+            raise MetaMoveRefused('score-context-required', checker, question)
+        if not score_check(score_context):
+            raise MetaMoveRefused('score-check-refused', checker, question)
+    return {'checker': checker, 'family': family, **move, **({'gap': 0} if zero_gap_bound else {})}
 
 
 def gate(move):

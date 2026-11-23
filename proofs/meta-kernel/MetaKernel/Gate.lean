@@ -6,11 +6,10 @@ names the first rule that refuses. Four rules are exact: each has a table and a 
 table admits exactly the sound cases of a stated meaning (`admits_iff_sound`, `labelAdmits_iff`,
 `reuseAdmits_iff`, and for transports `existenceTransportAdmits_iff`). Two are refusals by
 definition, each backed by a counterexample theorem: unchecked evidence supports nothing, and a
-bound is not an answer. A transport serves the existence question only; every other question over
-a transport is refused (default deny). In particular the count question, which counts minimizing
-occurrences, is not kept by any transport (`count_is_not_sound_over_a_one_to_one_transport`); the
-number of accepted witnesses, which a one-to-one transport keeps (`acceptedCountTransportAdmits_iff`),
-is a different quantity and no question word names it.
+bound is not an answer. An unscored transport serves existence only. A score-keeping transport
+serves the additional questions licensed by `scoredTransport_sound`. Count refers to minimizing
+occurrences. A plain one-to-one transport keeps only the number of accepted witnesses
+(`acceptedCountTransportAdmits_iff`).
 -/
 import MetaKernel.QuestionKinds
 import MetaKernel.Family
@@ -55,6 +54,10 @@ inductive TransportKind where
   /-- A two-way transport whose decoder is one-to-one on accepted target witnesses and onto the
       accepted source witnesses. -/
   | oneToOne
+  /-- Two-way, with equal scores along the decoder and along the encoder on accepted witnesses. -/
+  | twoWayKeepsScores
+  /-- One-to-one, with equal scores along the decoder on accepted target witnesses. -/
+  | oneToOneKeepsScores
   deriving DecidableEq, Repr
 
 /-- The family of candidates a question is asked over. The decision table is the same for every
@@ -70,7 +73,7 @@ inductive FamilyKind where
   | withinBudgetInEveryWorld
   deriving DecidableEq, Repr
 
-/-! ## Rule: labels never convert, and a non-exact label needs its own bridge -/
+/-! ## Rule: Exact may supply a zero-gap bound. Non-exact evidence needs its own bridge. -/
 
 /-- A question with one answer predicate for each label. -/
 structure Graded (I : Type) where
@@ -89,58 +92,82 @@ structure Bridge {I J : Type} {source : Graded I} {target : Graded J}
   decode : (i : I) → target.Ans l → source.Ans l
   preserves : ∀ i a, target.ok l (m.encode i) a → source.ok l i (decode i a)
 
+/-- A bound made from an exact answer, with an explicit gap. -/
+structure BoundFromExact (A : Type) where
+  answer : A
+  gap : Nat
+
+/-- A claim has either an answer accepted by its own judge or, for a Bounded claim, a checked
+    exact answer packaged as a bound with gap zero. -/
+def ClaimHolds {I : Type} (q : Graded I) (claim : Label) (i : I) : Prop :=
+  (∃ a : q.Ans claim, q.ok claim i a) ∨
+    (claim = .bounded ∧ ∃ b : BoundFromExact (q.Ans .exact), b.gap = 0 ∧ q.ok .exact i b.answer)
+
+/-- Reading: a checked target exact answer decodes to a checked source exact answer and
+    certifies a Bounded claim with gap zero. -/
+theorem exact_as_zero_gap_bound {I J : Type} {source : Graded I} {target : Graded J}
+    (m : GradedMove source target) (i : I) (a : target.Ans .exact)
+    (ha : target.ok .exact (m.encode i) a) :
+    ∃ b : BoundFromExact (source.Ans .exact), b.gap = 0 ∧ source.ok .exact i b.answer :=
+  ⟨⟨m.decode i a, 0⟩, rfl, m.sound i a ha⟩
+
 /-- Evidence labelled `evidence` supports a claim labelled `claim`: for every transport (with a
     bridge for the evidence's label when one is declared), a target answer of the evidence's label
-    yields a source answer of the claim's label. -/
+    yields a checked claim on the source. -/
 def LabelSound (evidence claim : Label) (bridge : Bool) : Prop :=
   ∀ (I J : Type) (source : Graded I) (target : Graded J) (m : GradedMove source target),
     (bridge = true → Nonempty (Bridge m evidence)) →
     ∀ (i : I) (a : target.Ans evidence), target.ok evidence (m.encode i) a →
-      ∃ a' : source.Ans claim, source.ok claim i a'
+      ClaimHolds source claim i
 
 def labelAdmits (evidence claim : Label) (bridge : Bool) : Bool :=
-  decide (evidence = claim) && (decide (evidence = .exact) || bridge)
+  decide (evidence = .exact ∧ claim = .bounded) ||
+    (decide (evidence = claim) && (decide (evidence = .exact) || bridge))
 
-/-- Reading: evidence of one label supports a claim of another label in no case, supports an Exact
-    claim from Exact evidence always, and supports a claim of the same non-exact label exactly
-    when a bridge for that label is declared. -/
+/-- Reading: Exact supports Exact or a zero-gap Bounded claim. A non-exact label can support a
+    claim of its own label with a bridge. Every other conversion is refused. -/
 theorem labelAdmits_iff (evidence claim : Label) (bridge : Bool) :
     labelAdmits evidence claim bridge = true ↔ LabelSound evidence claim bridge := by
   constructor
   · intro h I J source target m hb i a ha
-    simp only [labelAdmits, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
-    obtain ⟨heq, hor⟩ := h
-    subst heq
-    rcases hor with hex | hbr
+    simp only [labelAdmits, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
+    rcases h with ⟨rfl, rfl⟩ | ⟨rfl, hex | hbr⟩
+    · exact Or.inr ⟨rfl, exact_as_zero_gap_bound m i a ha⟩
     · subst hex
-      exact ⟨m.decode i a, m.sound i a ha⟩
+      exact Or.inl ⟨m.decode i a, m.sound i a ha⟩
     · obtain ⟨br⟩ := hb hbr
-      exact ⟨br.decode i a, br.preserves i a ha⟩
+      exact Or.inl ⟨br.decode i a, br.preserves i a ha⟩
   · intro hs
+    by_cases down : evidence = .exact ∧ claim = .bounded
+    · simp [labelAdmits, down]
     by_cases heq : evidence = claim
     · subst heq
       by_cases hex : evidence = .exact
       · simp [labelAdmits, hex]
       · cases bridge with
-        | true => simp [labelAdmits]
+        | true => simp [labelAdmits, down]
         | false =>
           exfalso
           let target : Graded Unit := ⟨fun _ => Unit, fun l _ _ => l = evidence⟩
           let source : Graded Unit := ⟨fun _ => Unit, fun _ _ _ => False⟩
           let m : GradedMove source target :=
             ⟨id, fun _ a => a, fun _ _ (h : Label.exact = evidence) => hex h.symm⟩
-          obtain ⟨_, hfalse⟩ := hs Unit Unit source target m (fun h => Bool.noConfusion h) () ()
-            (rfl : evidence = evidence)
-          exact hfalse
+          rcases hs Unit Unit source target m (fun h => Bool.noConfusion h) () ()
+            (rfl : evidence = evidence) with ⟨_, hfalse⟩ | ⟨_, _, _, hfalse⟩ <;> exact hfalse
     · exfalso
       let target : Graded Unit := ⟨fun _ => Unit, fun l _ _ => l = evidence⟩
-      let source : Graded Unit := ⟨fun _ => Unit, fun l _ _ => l ≠ claim⟩
+      let source : Graded Unit :=
+        ⟨fun _ => Unit, fun l _ _ => l ≠ claim ∧ (claim = .bounded → l ≠ .exact)⟩
+      have ev : evidence ≠ claim ∧ (claim = .bounded → evidence ≠ .exact) :=
+        ⟨heq, fun hb hx => down ⟨hx, hb⟩⟩
       let m : GradedMove source target :=
-        ⟨id, fun _ a => a, fun _ _ (h : Label.exact = evidence) => fun hc => heq (h.symm.trans hc)⟩
-      have br : Nonempty (Bridge m evidence) := ⟨⟨fun _ a => a, fun _ _ _ => heq⟩⟩
-      obtain ⟨_, hne⟩ := hs Unit Unit source target m (fun _ => br) () ()
+        ⟨id, fun _ a => a, fun _ _ (h : Label.exact = evidence) => h.symm ▸ ev⟩
+      have br : Nonempty (Bridge m evidence) := ⟨⟨fun _ a => a, fun _ _ _ => ev⟩⟩
+      rcases hs Unit Unit source target m (fun _ => br) () ()
         (rfl : evidence = evidence)
-      exact hne rfl
+        with ⟨_, hne, _⟩ | ⟨hb, _, _, _, hne⟩
+      · exact hne rfl
+      · exact hne hb rfl
 
 /-! ## Rule: earlier evidence is reused only in the same scope or after a new check -/
 
@@ -189,13 +216,13 @@ def ExistenceTransportSound : Polarity → TransportKind → Prop
       (∃ wit, q.Judge wit) → ∃ wit, p.Judge wit
   | .negative, .oneWay => ∀ (p q : Problem), Shift p q →
       (¬ ∃ wit, q.Judge wit) → ¬ ∃ wit, p.Judge wit
-  | .positive, .twoWay => ∀ (p q : Problem), Transport.TwoWay p q →
+  | .positive, .twoWay | .positive, .twoWayKeepsScores => ∀ (p q : Problem), Transport.TwoWay p q →
       (∃ wit, q.Judge wit) → ∃ wit, p.Judge wit
-  | .negative, .twoWay => ∀ (p q : Problem), Transport.TwoWay p q →
+  | .negative, .twoWay | .negative, .twoWayKeepsScores => ∀ (p q : Problem), Transport.TwoWay p q →
       (¬ ∃ wit, q.Judge wit) → ¬ ∃ wit, p.Judge wit
-  | .positive, .oneToOne => ∀ (p q : Problem), Transport.OneToOne p q →
+  | .positive, .oneToOne | .positive, .oneToOneKeepsScores => ∀ (p q : Problem), Transport.OneToOne p q →
       (∃ wit, q.Judge wit) → ∃ wit, p.Judge wit
-  | .negative, .oneToOne => ∀ (p q : Problem), Transport.OneToOne p q →
+  | .negative, .oneToOne | .negative, .oneToOneKeepsScores => ∀ (p q : Problem), Transport.OneToOne p q →
       (¬ ∃ wit, q.Judge wit) → ¬ ∃ wit, p.Judge wit
 
 def existenceTransportAdmits : Polarity → TransportKind → Bool
@@ -211,6 +238,8 @@ theorem existenceTransportAdmits_iff (pol : Polarity) (tr : TransportKind) :
   · exact ⟨fun _ _ _ s h => Transport.positive_transport s h, fun _ => rfl⟩
   · exact ⟨fun _ _ _ s h => Transport.positive_transport s.toShift h, fun _ => rfl⟩
   · exact ⟨fun _ _ _ s h => Transport.positive_transport s.toTwoWay.toShift h, fun _ => rfl⟩
+  · exact ⟨fun _ _ _ s h => Transport.positive_transport s.toShift h, fun _ => rfl⟩
+  · exact ⟨fun _ _ _ s h => Transport.positive_transport s.toTwoWay.toShift h, fun _ => rfl⟩
   · exact ⟨fun _ _ h => h, fun _ => rfl⟩
   · constructor
     · intro h
@@ -220,21 +249,25 @@ theorem existenceTransportAdmits_iff (pol : Polarity) (tr : TransportKind) :
       exact hs Transport.yes Transport.no Transport.yesToNo (fun ⟨_, h⟩ => h) ⟨(), trivial⟩
   · exact ⟨fun _ _ _ s h => Transport.twoWay_absence s h, fun _ => rfl⟩
   · exact ⟨fun _ _ _ s h => Transport.twoWay_absence s.toTwoWay h, fun _ => rfl⟩
+  · exact ⟨fun _ _ _ s h => Transport.twoWay_absence s h, fun _ => rfl⟩
+  · exact ⟨fun _ _ _ s h => Transport.twoWay_absence s.toTwoWay h, fun _ => rfl⟩
 
 /-- What each kind of transport promises about the number of accepted witnesses: a duplicate-free
     list of exactly the accepted target witnesses decodes to a duplicate-free list of exactly the
     accepted source witnesses. This is not the count question, which counts minimizing occurrences
-    by score; the gate does not use this table (fix round 2). -/
+    by score. This separate table forgets any score checks on the transport. -/
 def AcceptedCountTransportSound : TransportKind → Prop
   | .none => ∀ (p : Problem) (ws : List p.Witness), ws.Nodup → (∀ wit, wit ∈ ws ↔ p.Judge wit) →
       (ws.map id).Nodup ∧ ∀ wit, wit ∈ ws.map id ↔ p.Judge wit
   | .oneWay => ∀ (p q : Problem) (s : Shift p q) (ws : List q.Witness), ws.Nodup →
       (∀ wit, wit ∈ ws ↔ q.Judge wit) →
       (ws.map s.decode).Nodup ∧ ∀ wit, wit ∈ ws.map s.decode ↔ p.Judge wit
-  | .twoWay => ∀ (p q : Problem) (s : Transport.TwoWay p q) (ws : List q.Witness), ws.Nodup →
+  | .twoWay | .twoWayKeepsScores =>
+    ∀ (p q : Problem) (s : Transport.TwoWay p q) (ws : List q.Witness), ws.Nodup →
       (∀ wit, wit ∈ ws ↔ q.Judge wit) →
       (ws.map s.toShift.decode).Nodup ∧ ∀ wit, wit ∈ ws.map s.toShift.decode ↔ p.Judge wit
-  | .oneToOne => ∀ (p q : Problem) (s : Transport.OneToOne p q) (ws : List q.Witness), ws.Nodup →
+  | .oneToOne | .oneToOneKeepsScores =>
+    ∀ (p q : Problem) (s : Transport.OneToOne p q) (ws : List q.Witness), ws.Nodup →
       (∀ wit, wit ∈ ws ↔ q.Judge wit) →
       (ws.map s.toTwoWay.toShift.decode).Nodup ∧
         ∀ wit, wit ∈ ws.map s.toTwoWay.toShift.decode ↔ p.Judge wit
@@ -242,6 +275,7 @@ def AcceptedCountTransportSound : TransportKind → Prop
 def acceptedCountTransportAdmits : TransportKind → Bool
   | .none => true
   | .oneToOne => true
+  | .oneToOneKeepsScores => true
   | _ => false
 
 /-- Reading: only a one-to-one transport (or no transport) keeps the number of accepted witnesses; a
@@ -270,20 +304,169 @@ theorem acceptedCountTransportAdmits_iff (tr : TransportKind) :
   · refine ⟨fun _ p q s ws nodup all => ?_, fun _ => rfl⟩
     have h := Transport.oneToOne_count s ws nodup all
     exact ⟨h.1, h.2.1⟩
+  · constructor
+    · intro h
+      exact absurd h (by decide)
+    · intro hs
+      exfalso
+      obtain ⟨p, q, s, ws, nodup, all, notNodup⟩ := Transport.two_way_does_not_keep_the_count
+      exact notNodup (hs p q s ws nodup all).1
+  · refine ⟨fun _ p q s ws nodup all => ?_, fun _ => rfl⟩
+    have h := Transport.oneToOne_count s ws nodup all
+    exact ⟨h.1, h.2.1⟩
 
-/-- A transport serves the existence question only. Every other question kind over a transport is
-    refused, because no theorem of this library licenses it; for the count question there is a
-    counterexample (`count_is_not_sound_over_a_one_to_one_transport`). An exact transport is
-    declared by its exact-replay certificate with no transport
-    (`ExactTransport.exact_transport_sound`). -/
+/-! ## Scored transport of the entire accepted family -/
+
+/-- The score check behind the additional transport word. -/
+def KeepsScores {p q : Problem} (s : Shift p q)
+    (score : p.Witness → Int) (score' : q.Witness → Int) : Prop :=
+  ∀ y, q.Judge y → score' y = score (s.decode y)
+
+/-- Reading: with duplicate-free enumerations of the accepted witnesses, a one-to-one decoder
+    that keeps every accepted target score carries one optimum, all ties, count, existence and
+    bound. Order and first-witness identity require further evidence. -/
+theorem one_to_one_keeps_scores_sound {p q : Problem} (s : Transport.OneToOne p q)
+    (score : p.Witness → Int) (score' : q.Witness → Int)
+    (xs : List p.Witness) (ys : List q.Witness) (nx : xs.Nodup) (ny : ys.Nodup)
+    (allX : ∀ x, x ∈ xs ↔ p.Judge x) (allY : ∀ y, y ∈ ys ↔ q.Judge y)
+    (keeps : KeepsScores s.toTwoWay.toShift score score')
+    (kind : QuestionKind) (orderFree : kind ≠ .orderedMinimizers ∧ kind ≠ .witnessIdentity) :
+    ExactTransport.PreservedAlong kind score score' s.toTwoWay.toShift.decode xs ys := by
+  classical
+  obtain ⟨nodup, members, _⟩ := Transport.oneToOne_count s ys ny allY
+  have permutation : (ys.map s.toTwoWay.toShift.decode).Perm xs := by
+    apply List.perm_iff_count.mpr
+    intro x
+    rw [nodup.count, nx.count]
+    have same : x ∈ ys.map s.toTwoWay.toShift.decode ↔ x ∈ xs :=
+      (members x).trans (allX x).symm
+    simp only [same]
+  exact ExactTransport.perm_transport_sound
+    ⟨permutation, fun y hy => keeps y ((allY y).mp hy)⟩ kind orderFree
+
+/-- Reading: a two-way transport with equal scores along both maps on accepted witnesses carries
+    one optimum and bound when the target is scored before decoding. -/
+theorem two_way_keeps_scores_sound {p q : Problem} (s : Transport.TwoWay p q)
+    (score : p.Witness → Int) (score' : q.Witness → Int)
+    (xs : List p.Witness) (ys : List q.Witness)
+    (allX : ∀ x, x ∈ xs ↔ p.Judge x) (allY : ∀ y, y ∈ ys ↔ q.Judge y)
+    (keeps : KeepsScores s.toShift score score')
+    (encodeKeeps : ∀ x, p.Judge x → score' (s.encode x) = score x) :
+    ExactTransport.PreservedAlong .oneOptimum score score' s.toShift.decode xs ys ∧
+    ExactTransport.PreservedAlong .bound score score' s.toShift.decode xs ys := by
+  have encoded x (hx : x ∈ xs) : s.encode x ∈ ys :=
+    (allY _).mpr (s.complete x ((allX x).mp hx))
+  have decoded y (hy : y ∈ ys) : s.toShift.decode y ∈ xs :=
+    (allX _).mpr (s.toShift.preserves y ((allY y).mp hy))
+  refine ⟨⟨?_, ?_⟩, ⟨?_, ?_⟩⟩
+  · rintro y ⟨hy, best⟩
+    refine ⟨decoded y hy, fun x hx => ?_⟩
+    rw [← keeps y ((allY y).mp hy), ← encodeKeeps x ((allX x).mp hx)]
+    exact best _ (encoded x hx)
+  · intro hxs hys
+    cases xs with
+    | nil => exact hxs rfl
+    | cons x rest =>
+      have hmem := encoded x List.mem_cons_self
+      rw [hys] at hmem
+      exact List.not_mem_nil hmem
+  · intro b lower x hx
+    rw [← encodeKeeps x ((allX x).mp hx)]
+    exact lower _ (encoded x hx)
+  · rintro b ⟨y, hy, upper⟩
+    refine ⟨_, decoded y hy, ?_⟩
+    rw [← keeps y ((allY y).mp hy)]
+    exact upper
+
+def ScoredTransportSound (kind : QuestionKind) : TransportKind → Prop
+  | .twoWayKeepsScores => ∀ (p q : Problem) (s : Transport.TwoWay p q)
+      (score : p.Witness → Int) (score' : q.Witness → Int)
+      (xs : List p.Witness) (ys : List q.Witness),
+      (∀ x, x ∈ xs ↔ p.Judge x) → (∀ y, y ∈ ys ↔ q.Judge y) →
+      KeepsScores s.toShift score score' →
+      (∀ x, p.Judge x → score' (s.encode x) = score x) →
+      ExactTransport.PreservedAlong kind score score' s.toShift.decode xs ys
+  | .oneToOneKeepsScores => ∀ (p q : Problem) (s : Transport.OneToOne p q)
+      (score : p.Witness → Int) (score' : q.Witness → Int)
+      (xs : List p.Witness) (ys : List q.Witness), xs.Nodup → ys.Nodup →
+      (∀ x, x ∈ xs ↔ p.Judge x) → (∀ y, y ∈ ys ↔ q.Judge y) →
+      KeepsScores s.toTwoWay.toShift score score' →
+      ExactTransport.PreservedAlong kind score score' s.toTwoWay.toShift.decode xs ys
+  | _ => False
+
+def scoredTransportAdmits : QuestionKind → TransportKind → Bool
+  | .oneOptimum, .twoWayKeepsScores | .bound, .twoWayKeepsScores => true
+  | .oneOptimum, .oneToOneKeepsScores | .allTies, .oneToOneKeepsScores
+  | .count, .oneToOneKeepsScores | .bound, .oneToOneKeepsScores => true
+  | _, _ => false
+
+/-- Reading: each score question enabled by the transport table is preserved along its decoder
+    under the declared transport and score checks. -/
+theorem scoredTransport_sound (q : QuestionKind) (tr : TransportKind)
+    (h : scoredTransportAdmits q tr = true) : ScoredTransportSound q tr := by
+  cases tr <;> cases q <;> simp only [scoredTransportAdmits] at h <;> try contradiction
+  all_goals
+    first
+    | exact fun _ _ s score score' xs ys allX allY keeps enc =>
+        (two_way_keeps_scores_sound s score score' xs ys allX allY keeps enc).1
+    | exact fun _ _ s score score' xs ys allX allY keeps enc =>
+        (two_way_keeps_scores_sound s score score' xs ys allX allY keeps enc).2
+    | exact fun _ _ s score score' xs ys nx ny allX allY keeps =>
+        one_to_one_keeps_scores_sound s score score' xs ys nx ny allX allY keeps _ (by decide)
+
+/-- An exact transport that reproduces the whole scored list uses exact-replay with no transport. -/
 def transportAdmits (q : QuestionKind) (pol : Polarity) (tr : TransportKind) : Bool :=
   match tr with
   | .none => true
-  | _ => decide (q = .existence) && existenceTransportAdmits pol tr
+  | _ => (decide (q = .existence) && existenceTransportAdmits pol tr) || scoredTransportAdmits q tr
 
 /-- Two accepted witnesses mapped to themselves: a one-to-one transport of `Transport.two`. -/
 def twoIdentity : Transport.OneToOne Transport.two Transport.two :=
   ⟨⟨⟨id, fun _ h => h⟩, id, fun _ h => h⟩, fun _ _ _ _ h => h, fun w h => ⟨w, h, rfl⟩⟩
+
+example : ExactTransport.PreservedAlong .count Preservation.tiedScore Preservation.tiedScore
+    twoIdentity.toTwoWay.toShift.decode [false, true] [true, false] := by
+  apply one_to_one_keeps_scores_sound twoIdentity
+  · exact (by decide : ([false, true] : List Bool).Nodup)
+  · exact (by decide : ([true, false] : List Bool).Nodup)
+  · intro w
+    cases w
+    · exact ⟨fun _ => trivial, fun _ => List.mem_cons_self⟩
+    · exact ⟨fun _ => trivial, fun _ => List.mem_cons_of_mem _ List.mem_cons_self⟩
+  · intro w
+    cases w
+    · exact ⟨fun _ => trivial, fun _ => List.mem_cons_of_mem _ List.mem_cons_self⟩
+    · exact ⟨fun _ => trivial, fun _ => List.mem_cons_self⟩
+  · intro _ _
+    rfl
+  · decide
+
+/-- Reading: equal decoded scores alone do not preserve a bound over a two-way transport.
+    A source witness scoring zero may be missing even though the target witness decodes with
+    its score of one intact. -/
+theorem two_way_decode_scores_alone_do_not_keep_a_bound :
+    ∃ (p q : Problem) (s : Transport.TwoWay p q) (score : p.Witness → Int)
+      (score' : q.Witness → Int) (xs : List p.Witness) (ys : List q.Witness),
+      (∀ x, x ∈ xs ↔ p.Judge x) ∧ (∀ y, y ∈ ys ↔ q.Judge y) ∧
+      KeepsScores s.toShift score score' ∧
+      ¬ ExactTransport.PreservedAlong .bound score score' s.toShift.decode xs ys := by
+  let s : Transport.TwoWay Transport.two Transport.one :=
+    ⟨⟨fun _ => true, fun _ _ => trivial⟩, fun _ => (), fun _ _ => trivial⟩
+  refine ⟨Transport.two, Transport.one, s, fun b : Bool => if b then 1 else 0,
+    fun _ => 1, [false, true], [()], ?_, ?_, ?_, ?_⟩
+  · intro w
+    cases w
+    · exact ⟨fun _ => trivial, fun _ => List.mem_cons_self⟩
+    · exact ⟨fun _ => trivial, fun _ => List.mem_cons_of_mem _ List.mem_cons_self⟩
+  · intro w
+    cases w
+    exact ⟨fun _ => trivial, fun _ => List.mem_cons_self⟩
+  · intro _ _
+    rfl
+  · intro bound
+    have lower : ∀ y : Unit, y ∈ [()] → (1 : Int) ≤ 1 := fun _ _ => Int.le_refl _
+    have impossible : (1 : Int) ≤ 0 := bound.1 1 lower false (by simp)
+    exact absurd impossible (by decide)
 
 /-- Reading: a one-to-one transport does not keep the count of minimizing occurrences. Source and
     target accept the same two witnesses and the decoder is the identity; with source scores 0 and
@@ -306,12 +489,14 @@ theorem count_is_not_sound_over_a_one_to_one_transport :
       (minimizers (fun b : Bool => if b then (1 : Int) else 0) [false, true]).length)
     decide
 
-/-- Reading: the gate refuses the count question over every transport, whatever the polarity. -/
+/-- Reading: the gate refuses a transported count unless it has a one-to-one score-keeping
+    transport, whatever the polarity. -/
 theorem count_over_a_transport_is_refused (pol : Polarity) (tr : TransportKind)
-    (h : tr ≠ .none) : transportAdmits .count pol tr = false := by
+    (h : tr ≠ .none) (hs : tr ≠ .oneToOneKeepsScores) :
+    transportAdmits .count pol tr = false := by
   cases tr
   · exact absurd rfl h
-  all_goals rfl
+  all_goals first | rfl | exact absurd rfl hs
 
 /-! ## The gate -/
 
@@ -384,31 +569,27 @@ theorem gate_iff (m : Move) :
 
 /-- Reading: for every move the gate admits, the label rule, the scope rule and the certificate
     rule each hold in their stated meaning, the claim is Exact or the question is a bound, and if
-    the move uses a transport then the question is existence and the existence rule holds for that
-    transport. -/
+    the move uses a transport then either the existence rule holds or the score question is
+    preserved along the decoder. -/
 theorem gate_sound (m : Move) (h : gate m = .admitted) :
     LabelSound m.evidence m.claim m.bridge ∧ ReuseSound m.scope ∧
       Sound m.question m.certificate m.shape ∧ (m.claim = .exact ∨ m.question = .bound) ∧
       (m.transport ≠ .none →
-        m.question = .existence ∧ ExistenceTransportSound m.polarity m.transport) := by
+        (m.question = .existence ∧ ExistenceTransportSound m.polarity m.transport) ∨
+          ScoredTransportSound m.question m.transport) := by
   obtain ⟨_, h2, h3, h4, h5, h6⟩ := (gate_iff m).mp h
   refine ⟨(labelAdmits_iff _ _ _).mp h2, (reuseAdmits_iff _).mp h3,
     (admits_iff_sound _ _ _).mp h6, h5, ?_⟩
   intro hne
-  have served : m.question = .existence ∧ existenceTransportAdmits m.polarity m.transport = true := by
-    unfold transportAdmits at h4
-    cases htr : m.transport with
-    | none => exact absurd htr hne
-    | oneWay =>
-      rw [htr] at h4
-      simpa only [Bool.and_eq_true, decide_eq_true_eq] using h4
-    | twoWay =>
-      rw [htr] at h4
-      simpa only [Bool.and_eq_true, decide_eq_true_eq] using h4
-    | oneToOne =>
-      rw [htr] at h4
-      simpa only [Bool.and_eq_true, decide_eq_true_eq] using h4
-  exact ⟨served.1, (existenceTransportAdmits_iff _ _).mp served.2⟩
+  have served : ((decide (m.question = .existence) && existenceTransportAdmits m.polarity m.transport) ||
+      scoredTransportAdmits m.question m.transport) = true := by
+    cases htr : m.transport <;> first
+    | exact absurd htr hne
+    | simpa only [htr, transportAdmits] using h4
+  simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at served
+  rcases served with ⟨hq, ht⟩ | scored
+  · exact Or.inl ⟨hq, (existenceTransportAdmits_iff _ _).mp ht⟩
+  · exact Or.inr (scoredTransport_sound _ _ scored)
 
 /-- Reading: a weak certificate offered for an all-ties question is refused, whatever else the
     move declares. -/
@@ -425,23 +606,33 @@ theorem unchecked_evidence_is_refused (m : Move) (he : m.evidence = .unchecked) 
   unfold gate
   simp [he]
 
-/-- Reading: no move whose claim is a different label from its evidence is admitted, so a bound
-    never becomes an exact answer and an estimate never becomes a bound. -/
-theorem label_never_changes (m : Move) (h : gate m = .admitted) : m.claim = m.evidence := by
+/-- Reading: an admitted label stays the same except when Exact supplies a Bounded claim for a
+    bound question. Estimated stays separate, and Bounded never supplies Exact. -/
+theorem label_only_changes_downward (m : Move) (h : gate m = .admitted) :
+    m.claim = m.evidence ∨ (m.evidence = .exact ∧ m.claim = .bounded ∧ m.question = .bound) := by
   have h2 := ((gate_iff m).mp h).2.1
-  simp only [labelAdmits, Bool.and_eq_true, decide_eq_true_eq] at h2
-  exact h2.1.symm
+  simp only [labelAdmits, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h2
+  rcases h2 with ⟨he, hc⟩ | ⟨same, _⟩
+  · have onlyBound := ((gate_iff m).mp h).2.2.2.2.1
+    rw [hc] at onlyBound
+    exact Or.inr ⟨he, hc, onlyBound.resolve_left (by decide)⟩
+  · exact Or.inl same.symm
 
+#print axioms exact_as_zero_gap_bound
 #print axioms labelAdmits_iff
 #print axioms reuseAdmits_iff
 #print axioms existenceTransportAdmits_iff
 #print axioms acceptedCountTransportAdmits_iff
+#print axioms one_to_one_keeps_scores_sound
+#print axioms two_way_keeps_scores_sound
+#print axioms scoredTransport_sound
+#print axioms two_way_decode_scores_alone_do_not_keep_a_bound
 #print axioms count_is_not_sound_over_a_one_to_one_transport
 #print axioms count_over_a_transport_is_refused
 #print axioms gate_iff
 #print axioms gate_sound
 #print axioms weak_for_all_ties_is_refused
 #print axioms unchecked_evidence_is_refused
-#print axioms label_never_changes
+#print axioms label_only_changes_downward
 
 end MetaKernel.Gate
