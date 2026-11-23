@@ -687,6 +687,14 @@ for route, text_after_guard in (
         'test_python_destinations_match_cli', 'Both call surfaces require a new, nonsymlink destination.',
     ),)
 
+# Review of rounds 8 and 9: a linked parent directory is a symbolic-link destination too.
+ROUND_EIGHT += (round_eight_fault(
+    'destination-parent-link-admitted', 'shift_verdict.py',
+    "need(not any(p.is_symlink() for p in (path, *path.parents)), 'family output path contains symbolic link')",
+    "need(not path.is_symlink(), 'family output path contains symbolic link')",
+    'test_python_destinations_match_cli', 'No route writes through a symbolic-link parent directory.',
+),)
+
 
 if __name__ == '__main__':
     driver.DEFECTS = DEFECTS + ROUND_EIGHT

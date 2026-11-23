@@ -317,6 +317,15 @@ class RoundEightTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, 'symbolic link' if linked else 'must be new'):
                         call(out)
                     self.assertEqual(list(target.iterdir()), [])
+            with self.subTest(route=label, symlink='parent'):
+                # A new leaf under a linked parent would write through the link.
+                target = self.root / f'{label}-parent-target'
+                target.mkdir()
+                parent = self.root / f'{label}-parent-link'
+                parent.symlink_to(target, target_is_directory=True)
+                with self.assertRaisesRegex(ValueError, 'symbolic link'):
+                    call(parent / 'new')
+                self.assertEqual(list(target.iterdir()), [])
 
     def test_search_rejects_invalid_fixed_registration(self):
         path = self.fixture.request([('good', ['var', 'z'])])

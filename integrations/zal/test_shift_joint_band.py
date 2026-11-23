@@ -40,6 +40,30 @@ def dominance_request(directory):
     return variant(directory, STAY, 'positive.json', change)
 
 
+def band_centre_request(directory):
+    """Padded stay whose smallest decoder is not its cheapest one at the cost binding."""
+    p = ['get', ['get', ['var', 'x'], ['const', 'variables']], ['const', 'p']]
+    # Three lets: six executed nodes around p, 11 nodes in all.
+    dear_small = p
+    for binder in ('a', 'b', 'c'):
+        dear_small = ['let', binder, ['const', 0], dear_small]
+    # A true guard executes two nodes around p; its five-node branch never runs, 12 nodes in all.
+    unused = ['let', 'u', ['const', 0], ['let', 'v', ['const', 0], ['const', 0]]]
+    cheap_big = ['if', ['const', True], p, unused]
+    # The padded allowance with the largest decoder grown from 24 to 28 nodes.
+    reason = ('At the largest listed binding {"C": 2}: source endpoint 64; target endpoint 64; loop-free rows '
+              'D_source(1+encoder+largest decoder) = 9*(1+44+28) = 657; verification total 785.')
+
+    def change(request):
+        request['id'] = 'band-centre'
+        request['decoder']['menus'] = {'d': [{'text': 'dear small', 'expression': dear_small},
+                                             {'text': 'cheap big', 'expression': cheap_big}]}
+        for key in ('budget_work', 'replay_budget_work'):
+            request[key] = dict(value=785, reason=reason)
+
+    return variant(directory, STAY / 'padded', 'request.json', change)
+
+
 class CostBandTests(unittest.TestCase):
     def invoke(self, request, out, delta=None, reason=None):
         argv = ['search', str(request), '--out', str(out)]
@@ -176,3 +200,37 @@ class CostBandTests(unittest.TestCase):
                     self.assertEqual(code, 2)
                     self.assertFalse(out.exists())
                     self.assertIn('cost band', result['reason'])
+
+    def test_all_survivors_band_over_the_replay_allowance_blocks_before_replay(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            # The padded band at the stage-4 width has 16 members; an allowance of 15 must block it, never cut it.
+            request = variant(root / 'input', STAY / 'padded', 'request.json', lambda r: r.update(
+                replay_allowance=dict(value=15, reason='One below the 16-member band at the stage-4 width.')))
+            code, result = self.invoke(request, root / 'out', STAGE4_WORK_GAP, BAND_REASON)
+            self.assertEqual((code, result.get('status')), (2, 'Unknown'), result.get('reason'))
+            self.assertEqual(result['replays'], [])
+            proposal = json.loads((root / 'out' / 'proposal.json').read_bytes())
+            self.assertIn('replay-allowance-below-selected-designs: at least 16 selected, allowance 15',
+                          proposal['blocked'])
+
+    def test_band_is_centred_on_the_least_survivor_work_not_the_smallest_design(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            request = band_centre_request(root / 'input')
+            truth, _ = flat(request, root / 'literal', replay=True)
+            cost = canonical({'C': 2})
+            least = min(row['work'][cost] for row in truth.values())
+            smallest = min(row['size'] for row in truth.values())
+            # The fixture's premise: every smallest design costs more than the least work.
+            self.assertTrue(all(row['work'][cost] > least for row in truth.values() if row['size'] == smallest))
+            code, result = self.invoke(request, root / 'band', 0, 'Exact least-work ties only.')
+            self.assertEqual((code, result.get('status')), (0, 'Found'), result.get('reason'))
+            proposal = json.loads((root / 'band' / 'proposal.json').read_bytes())
+            self.assertEqual(proposal['cost_band']['minimum_work'], least)
+            expected = [key for key, row in truth.items() if row['work'][cost] == least]
+            self.assertEqual(len(expected), 8)
+            self.assertEqual([design_key(row['design']) for row in result['replays']], expected)
+            for key, replay in zip(expected, result['replays'], strict=True):
+                self.assertEqual(replay['bindings'][cost]['work'], least)
+                self.assertEqual({b: v['verdict'] for b, v in replay['bindings'].items()}, truth[key]['verdicts'])

@@ -142,6 +142,16 @@ DEFECTS = (
      'before': "                band_rows = band_designs(scored_slices, s_cost, band['minimum_work'] + band['delta'])",
      'after': "                band_rows = band_designs(scored_slices, s_cost, band['minimum_work'] + band['delta'] - 1)",
      'test': BAND + 'test_inclusive_band_recovers_dominated_card_with_exact_replays'},
+    {'id': 'cost-band-cut-to-replay-allowance', 'file': 'shift_joint.py',
+     'obligation': 'an all-survivors band larger than the replay allowance blocks before replay; it is never cut',
+     'before': '                selected = list(itertools.islice(band_rows, listing + 1))',
+     'after': '                selected = list(itertools.islice(band_rows, listing))',
+     'test': BAND + 'test_all_survivors_band_over_the_replay_allowance_blocks_before_replay'},
+    {'id': 'cost-band-centred-on-smallest-design', 'file': 'shift_joint.py',
+     'obligation': "the band ceiling starts from the least J-survivor work, not the smallest design's work",
+     'before': "                band['minimum_work'] = min(work for _, work in unique_points)",
+     'after': "                band['minimum_work'] = min(unique_points)[1]",
+     'test': BAND + 'test_band_is_centred_on_the_least_survivor_work_not_the_smallest_design'},
 )
 
 
