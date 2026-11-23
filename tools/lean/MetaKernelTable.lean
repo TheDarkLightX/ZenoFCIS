@@ -45,7 +45,7 @@ def meanings : List (String × List (String × String)) := [
     ("one-optimum", "Every optimum of the retained family members is an optimum of the original family members, and the retained family is nonempty whenever the original family is."),
     ("all-ties", "The retained family members and the original family members have the same optima."),
     ("ordered-minimizers", "The minimizing occurrences of the retained family members are those of the original family members, in the same order and number."),
-    ("count", "The retained family members and the original family members have the same number of minimizing occurrences."),
+    ("count", "The retained family members and the original family members have the same number of minimizing occurrences. The accepted-witness count theorem is not wired into the gate."),
     ("witness-identity", "The first minimizing occurrence of the retained family members is the first minimizing occurrence of the original family members."),
     ("existence", "The retained family is nonempty exactly when the original family is."),
     ("bound", "Every lower bound on the scores of the retained family members holds for the original family members, and whenever a retained family member scores at most some value, an original family member scores at most that value.")]),
@@ -74,9 +74,9 @@ def meanings : List (String × List (String × String)) := [
     ("negative", "An absence of witnesses is carried back.")]),
   ("transport", [
     ("none", "The candidates are not changed. An exact transport is also declared this way, by its exact-replay certificate."),
-    ("one-way", "A decoder with a proof from the target judge to the source judge. Nothing is asserted about order, number or score."),
-    ("two-way", "A one-way transport plus a map of witnesses the other way that the target judge accepts."),
-    ("one-to-one", "A two-way transport whose decoder is one-to-one on accepted target witnesses and onto the accepted source witnesses.")]),
+    ("one-way", "A decoder with a proof from the target judge to the source judge. This transport serves existence only, carrying witnesses back."),
+    ("two-way", "A one-way transport plus a map of witnesses the other way that the target judge accepts. This transport serves existence only, carrying witnesses and absences back."),
+    ("one-to-one", "A two-way transport whose decoder is one-to-one on accepted target witnesses and onto the accepted source witnesses. This transport serves existence only.")]),
   ("family", [
     ("all-candidates", "Every candidate of the original list."),
     ("optimal-in-every-model", "The candidates that are optimal, among the original list, in every selected model."),

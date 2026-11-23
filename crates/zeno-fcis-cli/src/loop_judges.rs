@@ -2556,6 +2556,28 @@ mod tests {
         }
     }
 
+    #[test]
+    fn an_undefined_native_guard_disagrees_outside_the_mask() {
+        let folder =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../core-components/bounded-counter");
+        let fill = |name: &str| {
+            std::fs::read_to_string(folder.join(name))
+                .unwrap_or_else(|e| panic!("{e}"))
+                .replace("${C}", "8")
+                .replace("${INSTANCE}", "undefined-guard")
+        };
+        let core = Core::from_sources(fill("project.zeno.in"), fill("policy.json.in"))
+            .unwrap_or_else(|e| panic!("{e:?}"));
+        let guard = core.read_checked("div_floor(8, value) >= 2").unwrap();
+        // The mask agrees at all values where division is defined. At zero
+        // the guard and its negation both fail in the native evaluator.
+        let defined_part = core.read_checked("value != 0 && value <= 4").unwrap();
+        let mask = core.eval(&defined_part).unwrap();
+        assert_eq!(core.shown(0)["value"], 0);
+        assert_eq!(mask[0], 0);
+        assert_eq!(core.guard_disagreement(&guard, &mask).unwrap(), Some(0));
+    }
+
     /// A finite look for a real difference between the two evaluators, over
     /// the guard shapes the doors' language has: arithmetic, the checked
     /// functions, conditionals, a number read as a truth value, division by

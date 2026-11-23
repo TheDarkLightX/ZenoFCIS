@@ -187,7 +187,7 @@ what the Lean definition says; `integrations/zal/meta_gate.py` carries the same 
 - **one-optimum**: Every optimum of the retained family members is an optimum of the original family members, and the retained family is nonempty whenever the original family is.
 - **all-ties**: The retained family members and the original family members have the same optima.
 - **ordered-minimizers**: The minimizing occurrences of the retained family members are those of the original family members, in the same order and number.
-- **count**: The retained family members and the original family members have the same number of minimizing occurrences.
+- **count**: The retained family members and the original family members have the same number of minimizing occurrences. The accepted-witness count theorem is not wired into the gate.
 - **witness-identity**: The first minimizing occurrence of the retained family members is the first minimizing occurrence of the original family members.
 - **existence**: The retained family is nonempty exactly when the original family is.
 - **bound**: Every lower bound on the scores of the retained family members holds for the original family members, and whenever a retained family member scores at most some value, an original family member scores at most that value.
@@ -230,11 +230,14 @@ what the Lean definition says; `integrations/zal/meta_gate.py` carries the same 
 ### transport
 
 - **none**: The candidates are not changed. An exact transport is also declared this way, by its exact-replay certificate.
-- **one-way**: A decoder with a proof from the target judge to the source judge. Nothing is asserted about order, number or score.
-- **two-way**: A one-way transport plus a map of witnesses the other way that the target judge accepts.
-- **one-to-one**: A two-way transport whose decoder is one-to-one on accepted target witnesses and onto the accepted source witnesses.
+- **one-way**: A decoder with a proof from the target judge to the source judge. This transport serves existence only, carrying witnesses back.
+- **two-way**: A one-way transport plus a map of witnesses the other way that the target judge accepts. This transport serves existence only, carrying witnesses and absences back.
+- **one-to-one**: A two-way transport whose decoder is one-to-one on accepted target witnesses and onto the accepted source witnesses. This transport serves existence only.
 
 ### family
+
+The answer is read over the retained family members; a checker whose retained list is the
+family itself says so.
 
 - **all-candidates**: Every candidate of the original list.
 - **optimal-in-every-model**: The candidates that are optimal, among the original list, in every selected model.
@@ -254,8 +257,9 @@ The gate refuses four kinds of move that are sound. Each has an admitted way to 
 - **One optimum over a one-way transport whose judge is optimality.** Over a transport the gate serves
   existence only. Ask `existence` for the judge "is an optimum".
 - **A count over a one-to-one transport.** `Transport.oneToOne_count` proves that a one-to-one transport
-  keeps the number of accepted witnesses; the count word counts minimizing occurrences by score, which no
-  transport keeps (`Gate.count_is_not_sound_over_a_one_to_one_transport`). When the judge accepts exactly the
+  keeps the number of accepted witnesses. The gate serves existence only over a transport and leaves this
+  theorem unwired. The count word counts minimizing occurrences by score, which a one-to-one transport can
+  change (`Gate.count_is_not_sound_over_a_one_to_one_transport`). When the judge accepts exactly the
   minimizers, decode the accepted witnesses, put them in the source's order and declare `strict` with
   `literal-filter` and no transport; otherwise decode the whole list, restore its order and declare
   `exact-replay` with no transport.

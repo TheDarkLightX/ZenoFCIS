@@ -7,6 +7,8 @@ covers every well-formed move: 7 * 4 * 2 * 4 * 4 * 2 * 3 * 2 * 4 = 43,008.
 import itertools
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import MappingProxyType
 import unittest
 
 import meta_gate
@@ -38,6 +40,18 @@ def refusal(checker, question, **keywords):
 
 
 class Differential(unittest.TestCase):
+    def test_family_and_transport_readings_state_their_scope(self):
+        family = 'The answer is read over the retained family members'
+        self.assertIn(family, meta_gate.__doc__)
+        self.assertIn(family, meta_gate_registry.__doc__)
+        self.assertIn('a transport serves existence only', meta_gate.__doc__)
+        self.assertIn('accepted-witness count theorem is not wired in', meta_gate.__doc__)
+        count = meta_gate.MEANINGS['question']['count']
+        self.assertIn('minimizing occurrences', count)
+        self.assertIn('accepted-witness count theorem is not wired in', count)
+        for transport in ('one-way', 'two-way', 'one-to-one'):
+            self.assertIn('existence only', meta_gate.MEANINGS['transport'][transport])
+
     def test_the_vocabulary_is_the_lean_vocabulary_in_the_same_order(self):
         self.assertEqual(list(meta_gate.QUESTIONS), TABLE['questions'])
         self.assertEqual(list(meta_gate.CERTIFICATES), TABLE['certificates'])
@@ -142,15 +156,42 @@ class KindTable(unittest.TestCase):
 
 
 class Registry(unittest.TestCase):
-    def test_every_entry_is_ten_fixed_words_of_the_vocabulary(self):
+    def test_the_complete_registry_matches_the_reviewed_declarations(self):
+        expected = Path(__file__).with_name('test_meta_gate_registry.json').read_text()
+        actual = {}
+        for checker, entry in meta_gate_registry.REGISTRY.items():
+            declaration = dict(entry)
+            scope_function = declaration['scope_function']
+            if scope_function is not None:
+                declaration['scope_function'] = f'{scope_function.__module__}.{scope_function.__qualname__}'
+            actual[checker] = declaration
+        self.assertEqual(json.dumps(actual, indent=2, sort_keys=True) + '\n', expected)
+
+    def test_registry_and_entries_are_immutable(self):
+        registry = meta_gate_registry.REGISTRY
+        checker = 'nm:hard-record'
+        declaration = registry[checker]
+        with self.assertRaises(TypeError):
+            declaration['certificate'] = declaration['certificate']
+        with self.assertRaises(TypeError):
+            registry[checker] = declaration
+        with self.assertRaises(TypeError):
+            registry['new-checker'] = declaration
+        self.assertIsInstance(registry, MappingProxyType)
+
+    def test_every_entry_uses_the_fixed_vocabulary(self):
         for checker, entry in meta_gate_registry.REGISTRY.items():
             self.assertEqual(set(entry), {'checks', 'family', 'certificate', 'shape', 'evidence', 'claim',
-                                          'bridge', 'scope', 'polarity', 'transport'}, checker)
+                                          'bridge', 'scope', 'polarity', 'transport', 'scope_function',
+                                          'revision'}, checker)
             self.assertTrue(type(entry['checks']) is str and len(entry['checks']) > 40, checker)
             self.assertTrue(entry['family'] and set(entry['family']) <= set(meta_gate.FAMILIES), checker)
             self.assertIn(entry['scope'], ('same', 'revalidated', 'compare'), checker)
+            if entry['scope_function'] is not None:
+                self.assertIn(entry['scope_function'], (meta_gate_registry.reason_scope,), checker)
+                self.assertEqual(entry['scope'], 'compare', checker)
             fixed = {**entry, 'question': 'existence', 'scope': 'same'}
-            del fixed['checks'], fixed['family']
+            del fixed['checks'], fixed['family'], fixed['scope_function'], fixed['revision']
             self.assertNotEqual(meta_gate.kind_verdict(fixed), 'malformed-move', checker)
 
     def test_no_registered_checker_declares_a_bridge_or_a_label_change(self):
@@ -170,6 +211,7 @@ class Registry(unittest.TestCase):
                                 ('zeno-adp:ZeroRegret::verify', 'within-budget-in-every-world'),
                                 ('zeno-adp:WithinBudget::verify_for', 'within-budget-in-every-world')):
             entry = meta_gate_registry.REGISTRY[checker]
+            self.assertIn('and keeps no other derivation', entry['checks'], checker)
             self.assertEqual((entry['certificate'], entry['shape'], entry['family'], entry['scope']),
                              ('strict', 'literal-filter', (family,), 'same'), checker)
             for question in meta_gate.QUESTIONS:
@@ -269,21 +311,49 @@ class CarelessDeclarations(unittest.TestCase):
         self.assertEqual(refusal('zenofcis:contract-judge-replayed-witness', 'count'), 'transport-refused')
 
     def test_a3_the_scope_relation_is_computed_from_two_scope_objects(self):
-        recorded = {'judge_build': '40c69816', 'card_sha256': 'aa', 'semantic_bound': {'steps': 63}}
-        current = {**recorded, 'judge_build': '0167cd4b'}
-        self.assertEqual(refusal('nm:hard-record', 'existence'), 'scope-objects-required')
-        self.assertEqual(refusal('nm:hard-record', 'existence', recorded_scope=recorded), 'scope-objects-required')
-        self.assertEqual(refusal('nm:hard-record', 'existence', recorded_scope=recorded, current_scope=current),
+        checker = 'zeno-adp:AnswerTable::get'
+        recorded = {'chart_sha256': 'aa', 'selection': [1, 3]}
+        current = {**recorded, 'selection': [1, 2]}
+        self.assertEqual(refusal(checker, 'count'), 'scope-objects-required')
+        self.assertEqual(refusal(checker, 'count', recorded_scope=recorded), 'scope-objects-required')
+        self.assertEqual(refusal(checker, 'count', current_scope=current), 'scope-objects-required')
+        self.assertEqual(refusal(checker, 'count', recorded_scope=recorded, current_scope=current),
                          'scope-changed')
-        self.assertEqual(refusal('nm:hard-record', 'existence', recorded_scope=recorded,
-                                 current_scope={k: v for k, v in recorded.items() if k != 'card_sha256'}),
+        self.assertEqual(refusal(checker, 'count', recorded_scope=recorded,
+                                 current_scope={'selection': recorded['selection']}),
                          'scope-changed')
-        self.assertEqual(refusal('nm:hard-record', 'existence', recorded_scope='same', current_scope='same'),
+        self.assertEqual(refusal(checker, 'count', recorded_scope='same', current_scope='same'),
                          'scope-changed')
-        admitted = meta_gate.require('nm:hard-record', 'existence', recorded_scope=recorded,
+        admitted = meta_gate.require(checker, 'count', recorded_scope=recorded,
                                      current_scope=json.loads(json.dumps(recorded)))
         self.assertEqual(admitted['scope'], 'same')
-        self.assertEqual(refusal('nm:hard-record', 'count', recorded_scope=recorded, current_scope=recorded),
+
+    def test_a_caller_cannot_reuse_a_hard_record_by_supplying_its_scope_twice(self):
+        import finite_program
+        import shift_check
+        import shift_reason_spec
+        from test_shift_check import BUDGET
+        from test_shift_fibres import generated
+
+        with TemporaryDirectory() as directory:
+            document = generated(directory)
+            frozen = shift_reason_spec.freeze(shift_check.verify_endpoints(document, '.'))
+            context = shift_reason_spec.context(document, frozen, finite_program.Work(BUDGET))
+        scope_context = (document, frozen, context.target)
+        current = shift_reason_spec.scope(*scope_context)
+        stale = dict(current, judge_build='40c698163fccc50d9c61e5294c4fb9ca083b70fa299a915d3d39ef47e413ed92')
+        checker = 'nm:hard-record'
+        self.assertEqual(refusal(checker, 'existence', recorded_scope=stale, current_scope=stale),
+                         'scope-objects-required')
+        self.assertEqual(refusal(checker, 'existence', recorded_scope=stale, current_scope=stale,
+                                 scope_context=scope_context), 'scope-changed')
+        self.assertEqual(refusal(checker, 'existence', recorded_scope=dict(current, card_sha256='other'),
+                                 scope_context=scope_context), 'scope-changed')
+        self.assertEqual(refusal(checker, 'existence', recorded_scope=current, scope_context=()),
+                         'scope-computation-failed')
+        admitted = meta_gate.require(checker, 'existence', recorded_scope=current, scope_context=scope_context)
+        self.assertEqual(admitted['scope'], 'same')
+        self.assertEqual(refusal(checker, 'count', recorded_scope=current, scope_context=scope_context),
                          'certificate-does-not-serve-question')
 
     def test_a4_revalidated_is_a_word_of_the_registry_not_of_the_caller(self):

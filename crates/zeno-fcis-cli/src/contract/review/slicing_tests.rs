@@ -65,7 +65,7 @@ fn audit(
     probe: Probe,
     mutate: impl FnOnce(&mut Cone, &Loaded),
 ) -> Result<(), Box<dyn std::error::Error>> {
-    audit_in(PROJECT, name, formula, probe, mutate)
+    audit_in(PROJECT, POLICY, name, formula, probe, mutate)
 }
 
 /// The control project with every `Bit` field widened to three values, so
@@ -78,12 +78,13 @@ fn three_valued() -> String {
 
 fn audit_in(
     project: &str,
+    policy: &str,
     name: &'static str,
     formula: &str,
     probe: Probe,
     mutate: impl FnOnce(&mut Cone, &Loaded),
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let loaded = Loaded::read(project, POLICY)?;
+    let loaded = Loaded::read(project, policy)?;
     let observation = machine::observe_current(&loaded, None, super::super::DEFAULT_MAX_TUPLES)?
         .unwrap_or_else(|stop| panic!("{stop:?}"));
     let machine = &observation.machine;
@@ -165,6 +166,7 @@ fn retained_control_dependence() -> Result<(), Box<dyn std::error::Error>> {
 fn omitted_pre_state_field_with_a_middle_value() -> Result<(), Box<dyn std::error::Error>> {
     audit_in(
         &three_valued(),
+        POLICY,
         "omitted_pre_state_field_with_a_middle_value",
         "pre.100.110 == 1",
         Probe::Refutes,
@@ -175,12 +177,57 @@ fn omitted_pre_state_field_with_a_middle_value() -> Result<(), Box<dyn std::erro
     )
 }
 
+fn joint_case_policy(cases: Value) -> String {
+    let mut policy: Value = serde_json::from_str(POLICY).expect("valid control policy");
+    policy["variables"]["unused"] = json!("command.101.130");
+    policy["variables"]["guard"] = json!("context.102.121");
+    policy["cases"] = cases;
+    policy.to_string()
+}
+
+// Before-coordinate probes see one new value at a time. The rare case needs
+// both unused == 1 and guard, and the last tuple has unused == 2.
+#[test]
+fn omitted_after_state_field_with_a_middle_value() -> Result<(), Box<dyn std::error::Error>> {
+    let policy = joint_case_policy(json!([
+        {"when":"!alarm","class":"Reject","reason":200,"post":{},"outbox":[]},
+        {"when":"unused == 1 && guard","class":"Accept","reason":null,
+         "post":{"111":"1"},"outbox":[]},
+        {"when":"true","class":"Accept","reason":null,"post":{"111":"0"},"outbox":[]}
+    ]));
+    audit_in(
+        &three_valued(),
+        &policy,
+        "omitted_after_state_field_with_a_middle_value",
+        "post.100.111 == 1",
+        Probe::Refutes,
+        |cone, _| cone.after.clear(),
+    )
+}
+
+#[test]
+fn omitted_outcome_coordinate() -> Result<(), Box<dyn std::error::Error>> {
+    let policy = joint_case_policy(json!([
+        {"when":"unused == 1 && guard","class":"Reject","reason":200,"post":{},"outbox":[]},
+        {"when":"true","class":"Accept","reason":null,"post":{"111":"0"},"outbox":[]}
+    ]));
+    audit_in(
+        &three_valued(),
+        &policy,
+        "omitted_outcome_coordinate",
+        "post.100.111 == post.100.111",
+        Probe::Refutes,
+        |cone, _| cone.outcome = false,
+    )
+}
+
 /// The blind spot that remains: the condition needs the middle value of two
 /// omitted fields at once. No probed member has both.
 #[test]
 fn joint_dependence_on_two_omitted_fields() -> Result<(), Box<dyn std::error::Error>> {
     audit_in(
         &three_valued(),
+        POLICY,
         "joint_dependence_on_two_omitted_fields",
         "pre.100.110 == 1 && pre.100.112 == 1",
         Probe::Misses,

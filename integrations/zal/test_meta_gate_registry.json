@@ -1,0 +1,340 @@
+{
+  "nm:hard-record": {
+    "bridge": false,
+    "certificate": "weak",
+    "checks": "nm.py re-checked the record with its registered checker when it was added. One witness is retained, so every other witness has a retained one that is no worse.",
+    "claim": "exact",
+    "evidence": "exact",
+    "family": [
+      "all-candidates"
+    ],
+    "polarity": "positive",
+    "revision": null,
+    "scope": "compare",
+    "scope_function": "shift_reason_spec.scope",
+    "shape": "set-level",
+    "transport": "none"
+  },
+  "zeno-adp:AnswerTable::get": {
+    "bridge": false,
+    "certificate": "strict",
+    "checks": "The count kept for a selection, built from the winner masks of the same chart. The gate compares the chart and selection recorded with the table with the ones asked about.",
+    "claim": "exact",
+    "evidence": "exact",
+    "family": [
+      "optimal-in-every-model"
+    ],
+    "polarity": "positive",
+    "revision": null,
+    "scope": "compare",
+    "scope_function": null,
+    "shape": "literal-filter",
+    "transport": "none"
+  },
+  "zeno-adp:Collision::verify": {
+    "bridge": false,
+    "certificate": "weak",
+    "checks": "Both charts of the collision are solved again: equal retained answers, different new answer.",
+    "claim": "exact",
+    "evidence": "exact",
+    "family": [
+      "all-candidates"
+    ],
+    "polarity": "positive",
+    "revision": null,
+    "scope": "revalidated",
+    "scope_function": null,
+    "shape": "set-level",
+    "transport": "none"
+  },
+  "zeno-adp:Common::verify_for": {
+    "bridge": false,
+    "certificate": "strict",
+    "checks": "verify_for refuses a certificate for another selection than the one asked about, then checks every cell optimum of every selected model and every count equation, against the chart; verify_witness re-parses, rescores and re-ranks a witness. The restricted chart drops no derivation that is optimal in every selected model and keeps no other derivation (MetaCommon.restrict_unfold_optimal).",
+    "claim": "exact",
+    "evidence": "exact",
+    "family": [
+      "optimal-in-every-model"
+    ],
+    "polarity": "positive",
+    "revision": null,
+    "scope": "same",
+    "scope_function": null,
+    "shape": "literal-filter",
+    "transport": "none"
+  },
+  "zeno-adp:FeatureSets::verify": {
+    "bridge": false,
+    "certificate": "strict",
+    "checks": "Every collision is replayed (two reachable states, equal values of a smaller set, different rows), every smaller set has one, and the listed sets are exactly the sufficient sets of the stated size, compared as sets: their order is not checked.",
+    "claim": "exact",
+    "evidence": "exact",
+    "family": [
+      "all-candidates"
+    ],
+    "polarity": "positive",
+    "revision": null,
+    "scope": "same",
+    "scope_function": null,
+    "shape": "set-level",
+    "transport": "none"
+  },
+  "zeno-adp:Optima::count_common": {
+    "bridge": false,
+    "certificate": "strict",
+    "checks": "The count from kept per-model optima and the costs of the chart it is asked about: a rule is kept when it attains the kept optimum in every selected model. The kept optima are not checked against that chart, so the gate compares the chart recorded with them with the chart asked about.",
+    "claim": "exact",
+    "evidence": "exact",
+    "family": [
+      "optimal-in-every-model"
+    ],
+    "polarity": "positive",
+    "revision": null,
+    "scope": "compare",
+    "scope_function": null,
+    "shape": "literal-filter",
+    "transport": "none"
+  },
+  "zeno-adp:Quotient::verify": {
+    "bridge": false,
+    "certificate": "exact-replay",
+    "checks": "Closure on every reachable state and symbol and separation of every class pair, against the raw table. The chart over classes then lists the words of the chart over raw states in the same order with the same scores (ExactTransport.state_merge_serves_every_question_on).",
+    "claim": "exact",
+    "evidence": "exact",
+    "family": [
+      "all-candidates"
+    ],
+    "polarity": "positive",
+    "revision": null,
+    "scope": "same",
+    "scope_function": null,
+    "shape": "literal-filter",
+    "transport": "none"
+  },
+  "zeno-adp:RawModel::check": {
+    "bridge": false,
+    "certificate": "full-enumeration",
+    "checks": "A successful check asks the supplied scorer exactly once for every word up to the checked length, including the empty word, and establishes agreement with the observer and with every cached read answer within that length.",
+    "claim": "exact",
+    "evidence": "exact",
+    "family": [
+      "all-candidates"
+    ],
+    "polarity": "negative",
+    "revision": "1f4dab0",
+    "scope": "same",
+    "scope_function": null,
+    "shape": "set-level",
+    "transport": "none"
+  },
+  "zeno-adp:Refusal::replay": {
+    "bridge": false,
+    "certificate": "weak",
+    "checks": "The probe of a refused merge is replayed on the raw table.",
+    "claim": "exact",
+    "evidence": "exact",
+    "family": [
+      "all-candidates"
+    ],
+    "polarity": "positive",
+    "revision": null,
+    "scope": "revalidated",
+    "scope_function": null,
+    "shape": "set-level",
+    "transport": "none"
+  },
+  "zeno-adp:StateChart::solve-beyond-check": {
+    "bridge": false,
+    "certificate": "exact-replay",
+    "checks": "Nothing against the scorer: some candidate word is longer than the checked length.",
+    "claim": "unchecked",
+    "evidence": "unchecked",
+    "family": [
+      "all-candidates"
+    ],
+    "polarity": "positive",
+    "revision": null,
+    "scope": "same",
+    "scope_function": null,
+    "shape": "literal-filter",
+    "transport": "none"
+  },
+  "zeno-adp:StateChart::solve-within-check": {
+    "bridge": false,
+    "certificate": "exact-replay",
+    "checks": "Every candidate word of the instance is within the length checked by RawModel::check for the same raw model, and the quotient is verified against that raw model. The label rests on the same raw model from Zeno-ADP 9d54d72 on, where solve takes Option<&Exact<ObserverCheck>> and compares the check's table with its own by pointer; at 3e44915 it did not.",
+    "claim": "exact",
+    "evidence": "exact",
+    "family": [
+      "all-candidates"
+    ],
+    "polarity": "positive",
+    "revision": null,
+    "scope": "same",
+    "scope_function": null,
+    "shape": "literal-filter",
+    "transport": "none"
+  },
+  "zeno-adp:Violation::replay": {
+    "bridge": false,
+    "certificate": "weak",
+    "checks": "The scorer is asked again for the four words of the violation.",
+    "claim": "exact",
+    "evidence": "exact",
+    "family": [
+      "all-candidates"
+    ],
+    "polarity": "positive",
+    "revision": null,
+    "scope": "revalidated",
+    "scope_function": null,
+    "shape": "set-level",
+    "transport": "none"
+  },
+  "zeno-adp:WinnerMasks::count_common": {
+    "bridge": false,
+    "certificate": "strict",
+    "checks": "The count from winner masks kept by WinnerMasks::of, which checked the optima against the chart it was given, and from the child lists of the chart it is asked about; costs are not read. The kept derivations are a filter of the chart that drops no common optimum. The gate compares the chart recorded with the masks with the chart asked about.",
+    "claim": "exact",
+    "evidence": "exact",
+    "family": [
+      "optimal-in-every-model"
+    ],
+    "polarity": "positive",
+    "revision": null,
+    "scope": "compare",
+    "scope_function": null,
+    "shape": "literal-filter",
+    "transport": "none"
+  },
+  "zeno-adp:WithinBudget::verify_for": {
+    "bridge": false,
+    "certificate": "strict",
+    "checks": "verify_for refuses a certificate for another budget than the one asked about, then checks every cell value of every world; the budget program is replayed over every prefix within budget for the greatest credit, the count and the first prefix; the greatest credit is also re-derived by a forward search. The budget restriction drops no prefix within budget in every world and keeps no other derivation (MetaRobust.within_budget_iff).",
+    "claim": "exact",
+    "evidence": "exact",
+    "family": [
+      "within-budget-in-every-world"
+    ],
+    "polarity": "positive",
+    "revision": null,
+    "scope": "same",
+    "scope_function": null,
+    "shape": "literal-filter",
+    "transport": "none"
+  },
+  "zeno-adp:ZeroRegret::verify": {
+    "bridge": false,
+    "certificate": "strict",
+    "checks": "Every cell value of every world, and the credit, count and reach equations over the rules with zero slack in every world. The restriction drops no prefix with an optimal completion in every world and keeps no other derivation (MetaRobust.zero_regret_iff_tight).",
+    "claim": "exact",
+    "evidence": "exact",
+    "family": [
+      "within-budget-in-every-world"
+    ],
+    "polarity": "positive",
+    "revision": null,
+    "scope": "same",
+    "scope_function": null,
+    "shape": "literal-filter",
+    "transport": "none"
+  },
+  "zeno-adp:count_common_rescan": {
+    "bridge": false,
+    "certificate": "strict",
+    "checks": "A second pass over the chart: each selected model is optimised again cell by cell, and the derivations whose every rule wins in every selected model are counted. The kept derivations are a filter of the chart that drops no common optimum and keeps no other derivation (MetaCommon.restrict_unfold_optimal). No comparison with an enumeration is made.",
+    "claim": "exact",
+    "evidence": "exact",
+    "family": [
+      "optimal-in-every-model"
+    ],
+    "polarity": "positive",
+    "revision": null,
+    "scope": "same",
+    "scope_function": null,
+    "shape": "literal-filter",
+    "transport": "none"
+  },
+  "zeno-adp:enumeration": {
+    "bridge": false,
+    "certificate": "full-enumeration",
+    "checks": "Every candidate of the declared finite domain is enumerated in the order of the library and none is dropped.",
+    "claim": "exact",
+    "evidence": "exact",
+    "family": [
+      "all-candidates",
+      "optimal-in-every-model",
+      "within-budget-in-every-world"
+    ],
+    "polarity": "positive",
+    "revision": null,
+    "scope": "same",
+    "scope_function": null,
+    "shape": "literal-filter",
+    "transport": "none"
+  },
+  "zeno-adp:minimum_feature_sets": {
+    "bridge": false,
+    "certificate": "strict",
+    "checks": "Every feature set up to the smallest sufficient size is tested; a larger set is dropped because it is strictly larger than a retained one.",
+    "claim": "exact",
+    "evidence": "exact",
+    "family": [
+      "all-candidates"
+    ],
+    "polarity": "positive",
+    "revision": null,
+    "scope": "same",
+    "scope_function": null,
+    "shape": "literal-filter",
+    "transport": "none"
+  },
+  "zeno-adp:panel-dp": {
+    "bridge": false,
+    "certificate": "strict",
+    "checks": "work/panels/check_co.py, R2: the optima of every model at every cell by the direct recurrence, the winning rules of each cell, and the count of the derivations whose every rule wins in every selected model, read from the chart file. The restriction drops no common optimum and keeps no other derivation (MetaCommon.restrict_unfold_optimal).",
+    "claim": "exact",
+    "evidence": "exact",
+    "family": [
+      "optimal-in-every-model"
+    ],
+    "polarity": "positive",
+    "revision": null,
+    "scope": "same",
+    "scope_function": null,
+    "shape": "literal-filter",
+    "transport": "none"
+  },
+  "zenofcis:contract-judge-replayed-witness": {
+    "bridge": false,
+    "certificate": "weak",
+    "checks": "slicing.rs replay: the witness found on the sliced table is evaluated again on the full frame.",
+    "claim": "exact",
+    "evidence": "exact",
+    "family": [
+      "all-candidates"
+    ],
+    "polarity": "positive",
+    "revision": null,
+    "scope": "revalidated",
+    "scope_function": null,
+    "shape": "set-level",
+    "transport": "one-way"
+  },
+  "zenofcis:contract-judge-sliced-table": {
+    "bridge": false,
+    "certificate": "weak",
+    "checks": "Nothing at run time: the rows of the classes come from one member each, by a projection that is trusted code. Counts, tallies, digests and absences read from the table are Unchecked.",
+    "claim": "unchecked",
+    "evidence": "unchecked",
+    "family": [
+      "all-candidates"
+    ],
+    "polarity": "positive",
+    "revision": null,
+    "scope": "same",
+    "scope_function": null,
+    "shape": "set-level",
+    "transport": "one-way"
+  }
+}

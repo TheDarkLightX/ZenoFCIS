@@ -23,6 +23,8 @@ DIFFERENTIAL = 'test_meta_gate.Differential.test_every_move_gets_the_lean_verdic
 A1 = 'test_meta_gate.CarelessDeclarations.test_a1_a_free_form_declaration_is_refused'
 A2 = 'test_meta_gate.CarelessDeclarations.test_a2_a_sliced_count_is_unchecked_evidence'
 A3 = 'test_meta_gate.CarelessDeclarations.test_a3_the_scope_relation_is_computed_from_two_scope_objects'
+NM_SCOPE = ('test_meta_gate.CarelessDeclarations.'
+            'test_a_caller_cannot_reuse_a_hard_record_by_supplying_its_scope_twice')
 DEFECTS = (
     {'id': 'weak-certificate-admitted-for-every-question',
      'before': "    if certificate == 'weak':\n        return False\n",
@@ -105,16 +107,20 @@ DEFECTS = (
      'before': "        EVERYONE, 'weak', 'set-level', evidence='unchecked', transport='one-way'),\n",
      'after': "        EVERYONE, 'weak', 'set-level', transport='one-way'),\n", 'test': A2},
     {'id': 'registry-says-a-hard-record-is-an-exact-replay', 'file': 'meta_gate_registry.py',
-     'before': "        EVERYONE, 'weak', 'set-level', scope='compare'),\n",
-     'after': "        EVERYONE, 'exact-replay', 'set-level', scope='compare'),\n",
+     'before': "        EVERYONE, 'weak', 'set-level', scope='compare', scope_function=reason_scope),\n",
+     'after': "        EVERYONE, 'exact-replay', 'set-level', scope='compare', scope_function=reason_scope),\n",
      'test': 'test_meta_gate.Registry.test_exact_replay_is_registered_only_for_lists_that_are_reproduced'},
     {'id': 'registry-says-a-rule-restriction-is-an-exact-replay', 'file': 'meta_gate_registry.py',
-     'before': "        'Family.restriction_is_strict).',\n        MODELS, 'strict', 'literal-filter'),\n",
-     'after': "        'Family.restriction_is_strict).',\n        MODELS, 'exact-replay', 'literal-filter'),\n",
+     'before': "        '(MetaCommon.restrict_unfold_optimal).',\n        MODELS, 'strict', 'literal-filter'),\n",
+     'after': "        '(MetaCommon.restrict_unfold_optimal).',\n        MODELS, 'exact-replay', 'literal-filter'),\n",
      'test': 'test_meta_gate.Registry.test_a_rule_restriction_is_strict_with_a_literal_filter_over_its_family'},
     {'id': 'registry-says-a-hard-record-needs-no-scope-comparison', 'file': 'meta_gate_registry.py',
-     'before': "        EVERYONE, 'weak', 'set-level', scope='compare'),\n",
-     'after': "        EVERYONE, 'weak', 'set-level'),\n", 'test': A3},
+     'before': "        EVERYONE, 'weak', 'set-level', scope='compare', scope_function=reason_scope),\n",
+     'after': "        EVERYONE, 'weak', 'set-level'),\n", 'test': NM_SCOPE},
+    {'id': 'caller-scope-used-in-place-of-the-registered-function',
+     'before': "        if scope_function is not None:\n",
+     'after': "        if scope_function is not None and current_scope is None:\n",
+     'test': NM_SCOPE},
     # Fix round 1, successor: the entries lane A proposed or asked to change.
     {'id': 'registry-says-kept-masks-need-no-chart-comparison', 'file': 'meta_gate_registry.py',
      'before': "        'compares the chart recorded with the masks with the chart asked about.',\n"

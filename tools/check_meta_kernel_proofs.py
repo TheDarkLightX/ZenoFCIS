@@ -116,8 +116,9 @@ OVER_REFUSALS = [
     "- **One optimum over a one-way transport whose judge is optimality.** Over a transport the gate serves",
     "  existence only. Ask `existence` for the judge \"is an optimum\".",
     "- **A count over a one-to-one transport.** `Transport.oneToOne_count` proves that a one-to-one transport",
-    "  keeps the number of accepted witnesses; the count word counts minimizing occurrences by score, which no",
-    "  transport keeps (`Gate.count_is_not_sound_over_a_one_to_one_transport`). When the judge accepts exactly the",
+    "  keeps the number of accepted witnesses. The gate serves existence only over a transport and leaves this",
+    "  theorem unwired. The count word counts minimizing occurrences by score, which a one-to-one transport can",
+    "  change (`Gate.count_is_not_sound_over_a_one_to_one_transport`). When the judge accepts exactly the",
     "  minimizers, decode the accepted witnesses, put them in the source's order and declare `strict` with",
     "  `literal-filter` and no transport; otherwise decode the whole list, restore its order and declare",
     "  `exact-replay` with no transport.",
@@ -291,7 +292,11 @@ def main():
                   "From `proofs/meta-kernel/gate-table.json`, which the Lean table tool prints. Each sentence says",
                   "what the Lean definition says; `integrations/zal/meta_gate.py` carries the same sentences.", ""]
         for group, words in json.loads(TABLE.read_text())["meanings"].items():
-            lines += [f"### {group}", ""] + [f"- **{word}**: {sentence}" for word, sentence in words.items()] + [""]
+            lines += [f"### {group}", ""]
+            if group == "family":
+                lines += ["The answer is read over the retained family members; a checker whose retained list is the",
+                          "family itself says so.", ""]
+            lines += [f"- **{word}**: {sentence}" for word, sentence in words.items()] + [""]
         lines += OVER_REFUSALS
         args.theorems.write_text("\n".join(lines) + "\n")
     code, output = clp.lean(VERSION, "--version")

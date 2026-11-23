@@ -2,9 +2,10 @@
 
 A meta move uses earlier evidence to give a verdict, prune, reuse or transport. A site may do that
 only through `require(checker, question)`: the checker must be registered in
-`meta_gate_registry.py`, where its declaration is fixed in source, and the caller supplies only the
-question it will read. A caller cannot choose a certificate, a label, a bridge or a scope word.
-The scope relation is computed here from two scope objects, never declared.
+`meta_gate_registry.py`, where its declaration is fixed in source. The caller names the question
+and supplies any family or comparison inputs the entry needs. The gate derives the scope
+relation from the recorded scope and the current scope. A registered scope function computes
+the current scope from the current case inputs.
 
 `kind_verdict` is the decision table of the Lean rulebook (`proofs/meta-kernel`, `Gate.gate`).
 `test_meta_gate.py` compares it with the Lean-computed table on every one of the 43,008
@@ -25,8 +26,10 @@ A declaration is ten words:
   polarity     what a transport carries back: a witness or an absence
   transport    whether the candidates are changed, and with what proof
 
-The verdict does not depend on the family (Lean `Family.admits_iff_sound_in_family`); the family
-fixes what the certificate words are about.
+The family fixes what the certificate words are about (Lean `Family.admits_iff_sound_in_family`).
+The answer is read over the retained family members; a checker whose retained list is the family
+itself says so. In the gate a transport serves existence only. The count question counts
+minimizing occurrences. The accepted-witness count theorem is not wired in.
 """
 import json
 
@@ -52,7 +55,7 @@ MEANINGS = {
         'one-optimum': 'Every optimum of the retained family members is an optimum of the original family members, and the retained family is nonempty whenever the original family is.',
         'all-ties': 'The retained family members and the original family members have the same optima.',
         'ordered-minimizers': 'The minimizing occurrences of the retained family members are those of the original family members, in the same order and number.',
-        'count': 'The retained family members and the original family members have the same number of minimizing occurrences.',
+        'count': 'The retained family members and the original family members have the same number of minimizing occurrences. The accepted-witness count theorem is not wired into the gate.',
         'witness-identity': 'The first minimizing occurrence of the retained family members is the first minimizing occurrence of the original family members.',
         'existence': 'The retained family is nonempty exactly when the original family is.',
         'bound': 'Every lower bound on the scores of the retained family members holds for the original family members, and whenever a retained family member scores at most some value, an original family member scores at most that value.'},
@@ -81,9 +84,9 @@ MEANINGS = {
         'negative': 'An absence of witnesses is carried back.'},
     'transport': {
         'none': 'The candidates are not changed. An exact transport is also declared this way, by its exact-replay certificate.',
-        'one-way': 'A decoder with a proof from the target judge to the source judge. Nothing is asserted about order, number or score.',
-        'two-way': 'A one-way transport plus a map of witnesses the other way that the target judge accepts.',
-        'one-to-one': 'A two-way transport whose decoder is one-to-one on accepted target witnesses and onto the accepted source witnesses.'},
+        'one-way': 'A decoder with a proof from the target judge to the source judge. This transport serves existence only, carrying witnesses back.',
+        'two-way': 'A one-way transport plus a map of witnesses the other way that the target judge accepts. This transport serves existence only, carrying witnesses and absences back.',
+        'one-to-one': 'A two-way transport whose decoder is one-to-one on accepted target witnesses and onto the accepted source witnesses. This transport serves existence only.'},
     'family': {
         'all-candidates': 'Every candidate of the original list.',
         'optimal-in-every-model': 'The candidates that are optimal, among the original list, in every selected model.',
@@ -170,13 +173,14 @@ class MetaMoveRefused(ValueError):
         self.question = question
 
 
-def require(checker, question, *, family=None, recorded_scope=None, current_scope=None):
+def require(checker, question, *, family=None, recorded_scope=None, current_scope=None,
+            scope_context=None):
     """Admit the use of a registered checker's evidence for `question`, or raise `MetaMoveRefused`.
 
     The declaration comes from the registry. The caller names the question, and the family only
-    when the checker is registered for several. For a checker registered with scope 'compare',
-    the caller passes the scope object recorded with the evidence and the current scope object,
-    and the relation is computed here. Returns the admitted declaration.
+    when the checker is registered for several. A comparison takes the recorded scope and
+    the positional inputs (`scope_context`) for the registered scope function. Entries without
+    a scope function take the caller's current scope object. Returns the admitted declaration.
     """
     from meta_gate_registry import REGISTRY
     entry = REGISTRY.get(checker) if type(checker) is str else None
@@ -188,6 +192,14 @@ def require(checker, question, *, family=None, recorded_scope=None, current_scop
     if type(family) is not str or family not in families:
         raise MetaMoveRefused('family-not-declared-by-checker', checker, question)
     if entry['scope'] == 'compare':
+        scope_function = entry['scope_function']
+        if scope_function is not None:
+            current_scope = None
+            if scope_context is not None:
+                try:
+                    current_scope = scope_function(*scope_context)
+                except (AttributeError, KeyError, OSError, TypeError, ValueError) as error:
+                    raise MetaMoveRefused('scope-computation-failed', checker, question) from error
         if recorded_scope is None or current_scope is None:
             raise MetaMoveRefused('scope-objects-required', checker, question)
         scope = scope_relation(recorded_scope, current_scope)
