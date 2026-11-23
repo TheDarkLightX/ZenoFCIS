@@ -160,6 +160,43 @@ theorem count_transport {p q : Problem} (s : Shift p q) (ws : List q.Witness)
       obtain ⟨wit', hj, hd⟩ := surj wit h
       exact ⟨wit', (all wit').mpr hj, hd⟩
 
+/-- A two-way transport whose decoder is one-to-one on accepted target witnesses and onto the
+    accepted source witnesses. -/
+structure OneToOne (p q : Problem) where
+  toTwoWay : TwoWay p q
+  injective : ∀ a b, q.Judge a → q.Judge b →
+    toTwoWay.toShift.decode a = toTwoWay.toShift.decode b → a = b
+  onto : ∀ wit, p.Judge wit → ∃ wit', q.Judge wit' ∧ toTwoWay.toShift.decode wit' = wit
+
+/-- Reading (count over a one-to-one transport): a duplicate-free list of exactly the accepted
+    target witnesses decodes to a duplicate-free list of exactly the accepted source witnesses, of
+    the same length. -/
+theorem oneToOne_count {p q : Problem} (s : OneToOne p q) (ws : List q.Witness)
+    (nodup : ws.Nodup) (all : ∀ wit, wit ∈ ws ↔ q.Judge wit) :
+    (ws.map s.toTwoWay.toShift.decode).Nodup ∧
+      (∀ wit, wit ∈ ws.map s.toTwoWay.toShift.decode ↔ p.Judge wit) ∧
+      (ws.map s.toTwoWay.toShift.decode).length = ws.length :=
+  count_transport s.toTwoWay.toShift ws nodup all s.injective s.onto
+
+def one : Problem := ⟨Unit, fun _ => True, fun _ => isTrue trivial⟩
+def two : Problem := ⟨Bool, fun _ => True, fun _ => isTrue trivial⟩
+def twoToOne : TwoWay one two := ⟨⟨fun _ => (), fun _ _ => trivial⟩, fun _ => true, fun _ _ => trivial⟩
+
+/-- Reading: a two-way transport does not keep the count: two accepted target witnesses can decode
+    to one accepted source witness, so the decoded list repeats it. -/
+theorem two_way_does_not_keep_the_count :
+    ∃ (p q : Problem) (s : TwoWay p q) (ws : List q.Witness),
+      ws.Nodup ∧ (∀ wit, wit ∈ ws ↔ q.Judge wit) ∧ ¬ (ws.map s.toShift.decode).Nodup := by
+  refine ⟨one, two, twoToOne, ([false, true] : List Bool), ?_, ?_, ?_⟩
+  · show ([false, true] : List Bool).Nodup
+    decide
+  · have every : ∀ b : Bool, b ∈ ([false, true] : List Bool) ↔ True := by
+      intro b
+      cases b <;> simp
+    exact every
+  · show ¬ (([false, true] : List Bool).map (fun _ : Bool => ())).Nodup
+    decide
+
 /-! ## Which decoders are valid -/
 
 /-- A decoder is valid when it carries every accepted target witness to an accepted source
@@ -211,18 +248,20 @@ theorem decoder_invalid_iff_counterexample (p q : Problem) (d : q.Witness → p.
     exact hnj (hv wit hj)
 
 /-- Reading (the general form of the owner's mutant): for the complement shift on any list and any
-    target `t ≤ total`, the identity decoder is valid if and only if every selection summing to
+    target `t ≤ total`, the identity is a valid decoder if and only if every selection summing to
     `total - t` has `total = 2 * t`. -/
 theorem identity_decoder_valid_iff (vs : List Nat) (t : Nat) (h : t ≤ vs.sum) :
-    (∀ wit : Pick vs, score wit = vs.sum - t → score (id wit) = t) ↔
+    ValidDecoder (subset vs t) (subset vs (vs.sum - t)) id ↔
     (∀ wit : Pick vs, score wit = vs.sum - t → vs.sum = 2 * t) := by
   constructor
   · intro hv wit hw
-    have := hv wit hw
+    have : score (id wit) = t := hv wit hw
     simp only [id] at this
     omega
   · intro hv wit hw
-    have := hv wit hw
+    have hw' : score wit = vs.sum - t := hw
+    have := hv wit hw'
+    show score (id wit) = t
     simp only [id]
     omega
 
@@ -230,7 +269,7 @@ theorem identity_decoder_valid_iff (vs : List Nat) (t : Nat) (h : t ≤ vs.sum) 
     sums to `total - t` and `total ≠ 2 * t`. -/
 theorem identity_decoder_rejected (vs : List Nat) (t : Nat) (h : t ≤ vs.sum)
     (wit : Pick vs) (hw : score wit = vs.sum - t) (hne : vs.sum ≠ 2 * t) :
-    ¬ ∀ wit : Pick vs, score wit = vs.sum - t → score (id wit) = t :=
+    ¬ ValidDecoder (subset vs t) (subset vs (vs.sum - t)) id :=
   fun hv => hne ((identity_decoder_valid_iff vs t h).mp hv wit hw)
 
 /-- Reading: the owner's instance follows from the general statement, with the list [4, 5],
@@ -257,6 +296,8 @@ theorem flip_decoder_valid (vs : List Nat) (t : Nat) (h : t ≤ vs.sum) :
 #print axioms twoWay_absence
 #print axioms two_way_does_not_preserve_identity
 #print axioms count_transport
+#print axioms oneToOne_count
+#print axioms two_way_does_not_keep_the_count
 #print axioms refutesDecoder_iff
 #print axioms decoder_valid_iff_no_counterexample
 #print axioms decoder_invalid_iff_counterexample

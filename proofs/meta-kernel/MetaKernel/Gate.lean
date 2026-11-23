@@ -4,11 +4,12 @@ The admission gate's rulebook.
 A proposed meta move declares nine things. `gate` decides it by six rules, in a fixed order, and
 names the first rule that refuses. Four rules are exact: each has a table and a theorem that the
 table admits exactly the sound cases of a stated meaning (`admits_iff_sound`, `labelAdmits_iff`,
-`reuseAdmits_iff`, `existenceTransportAdmits_iff`). Two are refusals by definition, each backed by
+`reuseAdmits_iff`, and for transports `existenceTransportAdmits_iff` and `countTransportAdmits_iff`). Two are refusals by definition, each backed by
 a counterexample theorem: unchecked evidence supports nothing, and a bound is not an answer.
 A transport that no theorem licenses is refused (default deny).
 -/
 import MetaKernel.QuestionKinds
+import MetaKernel.Family
 import MetaKernel.Reuse
 import MetaKernel.Transport
 
@@ -46,6 +47,22 @@ inductive TransportKind where
   | oneWay
   /-- A one-way transport plus a map of witnesses the other way that the target judge accepts. -/
   | twoWay
+  /-- A two-way transport whose decoder is one-to-one on accepted target witnesses and onto the
+      accepted source witnesses. -/
+  | oneToOne
+  deriving DecidableEq, Repr
+
+/-- The family of candidates a question is asked over. The decision table is the same for every
+    family (`Family.admits_iff_sound_in_family`), so the verdict does not depend on this word; it
+    fixes what the certificate words are about. -/
+inductive FamilyKind where
+  /-- Every candidate of the original list. -/
+  | allCandidates
+  /-- The candidates optimal, among the original list, in every selected model
+      (`Family.isCommon`). -/
+  | optimalInEveryModel
+  /-- The candidates whose regret is within budget in every world (`Family.withinBudget`). -/
+  | withinBudgetInEveryWorld
   deriving DecidableEq, Repr
 
 /-! ## Rule: labels never convert, and a non-exact label needs its own bridge -/
@@ -122,7 +139,9 @@ theorem labelAdmits_iff (evidence claim : Label) (bridge : Bool) :
 
 /-! ## Rule: earlier evidence is reused only in the same scope or after a new check -/
 
-/-- What each scope relation promises about evidence. -/
+/-- What each scope relation promises about evidence. For `revalidated` nothing is carried over:
+    the check made again in the new scope is itself the evidence there, so the statement is true
+    by its own premise. -/
 def ReuseSound : ScopeRelation → Prop
   | .same => ∀ (W V P F : Type) (scope : P → Reuse.Scope W V) (footprint : P → F) (wit : W),
       (∀ p p', footprint p = footprint p' →
@@ -139,8 +158,9 @@ def reuseAdmits : ScopeRelation → Bool
   | .changed => false
   | _ => true
 
-/-- Reading: evidence carries over when the footprint is the same or when it was checked again in
-    the new scope, and it does not carry over to a changed scope with nothing checked again. -/
+/-- Reading: evidence carries over when the footprint is the same, and it does not carry over to a
+    changed scope with nothing checked again. A check made again in the new scope is admitted
+    because it is itself the evidence there; nothing carries over in that case. -/
 theorem reuseAdmits_iff (r : ScopeRelation) : reuseAdmits r = true ↔ ReuseSound r := by
   cases r
   · exact ⟨fun _ W V P F scope footprint wit reads marks old new same ev =>
@@ -168,19 +188,24 @@ def ExistenceTransportSound : Polarity → TransportKind → Prop
       (∃ wit, q.Judge wit) → ∃ wit, p.Judge wit
   | .negative, .twoWay => ∀ (p q : Problem), Transport.TwoWay p q →
       (¬ ∃ wit, q.Judge wit) → ¬ ∃ wit, p.Judge wit
+  | .positive, .oneToOne => ∀ (p q : Problem), Transport.OneToOne p q →
+      (∃ wit, q.Judge wit) → ∃ wit, p.Judge wit
+  | .negative, .oneToOne => ∀ (p q : Problem), Transport.OneToOne p q →
+      (¬ ∃ wit, q.Judge wit) → ¬ ∃ wit, p.Judge wit
 
 def existenceTransportAdmits : Polarity → TransportKind → Bool
   | .negative, .oneWay => false
   | _, _ => true
 
 /-- Reading: a one-way transport carries a witness back and does not carry an absence back; a
-    two-way transport carries both; with no transport there is nothing to carry. -/
+    two-way or a one-to-one transport carries both; with no transport there is nothing to carry. -/
 theorem existenceTransportAdmits_iff (pol : Polarity) (tr : TransportKind) :
     existenceTransportAdmits pol tr = true ↔ ExistenceTransportSound pol tr := by
   cases pol <;> cases tr
   · exact ⟨fun _ _ h => h, fun _ => rfl⟩
   · exact ⟨fun _ _ _ s h => Transport.positive_transport s h, fun _ => rfl⟩
   · exact ⟨fun _ _ _ s h => Transport.positive_transport s.toShift h, fun _ => rfl⟩
+  · exact ⟨fun _ _ _ s h => Transport.positive_transport s.toTwoWay.toShift h, fun _ => rfl⟩
   · exact ⟨fun _ _ h => h, fun _ => rfl⟩
   · constructor
     · intro h
@@ -189,13 +214,65 @@ theorem existenceTransportAdmits_iff (pol : Polarity) (tr : TransportKind) :
       exfalso
       exact hs Transport.yes Transport.no Transport.yesToNo (fun ⟨_, h⟩ => h) ⟨(), trivial⟩
   · exact ⟨fun _ _ _ s h => Transport.twoWay_absence s h, fun _ => rfl⟩
+  · exact ⟨fun _ _ _ s h => Transport.twoWay_absence s.toTwoWay h, fun _ => rfl⟩
 
-/-- A transport serves only the existence question; every other question kind over a transport is
-    refused, because no theorem of this library licenses it. -/
+/-- What each kind of transport promises about the count of accepted witnesses: a duplicate-free
+    list of exactly the accepted target witnesses decodes to a duplicate-free list of exactly the
+    accepted source witnesses. -/
+def CountTransportSound : TransportKind → Prop
+  | .none => ∀ (p : Problem) (ws : List p.Witness), ws.Nodup → (∀ wit, wit ∈ ws ↔ p.Judge wit) →
+      (ws.map id).Nodup ∧ ∀ wit, wit ∈ ws.map id ↔ p.Judge wit
+  | .oneWay => ∀ (p q : Problem) (s : Shift p q) (ws : List q.Witness), ws.Nodup →
+      (∀ wit, wit ∈ ws ↔ q.Judge wit) →
+      (ws.map s.decode).Nodup ∧ ∀ wit, wit ∈ ws.map s.decode ↔ p.Judge wit
+  | .twoWay => ∀ (p q : Problem) (s : Transport.TwoWay p q) (ws : List q.Witness), ws.Nodup →
+      (∀ wit, wit ∈ ws ↔ q.Judge wit) →
+      (ws.map s.toShift.decode).Nodup ∧ ∀ wit, wit ∈ ws.map s.toShift.decode ↔ p.Judge wit
+  | .oneToOne => ∀ (p q : Problem) (s : Transport.OneToOne p q) (ws : List q.Witness), ws.Nodup →
+      (∀ wit, wit ∈ ws ↔ q.Judge wit) →
+      (ws.map s.toTwoWay.toShift.decode).Nodup ∧
+        ∀ wit, wit ∈ ws.map s.toTwoWay.toShift.decode ↔ p.Judge wit
+
+def countTransportAdmits : TransportKind → Bool
+  | .none => true
+  | .oneToOne => true
+  | _ => false
+
+/-- Reading: only a one-to-one transport (or no transport) keeps the count of accepted witnesses; a
+    one-way or a two-way transport does not. -/
+theorem countTransportAdmits_iff (tr : TransportKind) :
+    countTransportAdmits tr = true ↔ CountTransportSound tr := by
+  cases tr
+  · refine ⟨fun _ p ws nodup all => ?_, fun _ => rfl⟩
+    rw [List.map_id]
+    exact ⟨nodup, all⟩
+  · constructor
+    · intro h
+      exact absurd h (by decide)
+    · intro hs
+      exfalso
+      obtain ⟨p, q, s, ws, nodup, all, notNodup⟩ := Transport.two_way_does_not_keep_the_count
+      exact notNodup (hs p q s.toShift ws nodup all).1
+  · constructor
+    · intro h
+      exact absurd h (by decide)
+    · intro hs
+      exfalso
+      obtain ⟨p, q, s, ws, nodup, all, notNodup⟩ := Transport.two_way_does_not_keep_the_count
+      exact notNodup (hs p q s ws nodup all).1
+  · refine ⟨fun _ p q s ws nodup all => ?_, fun _ => rfl⟩
+    have h := Transport.oneToOne_count s ws nodup all
+    exact ⟨h.1, h.2.1⟩
+
+/-- A transport serves the existence question and, when it is one-to-one, the count question.
+    Every other question kind over a transport is refused, because no theorem of this library
+    licenses it. An exact transport is declared by its exact-replay certificate with no transport
+    (`ExactTransport.exact_transport_sound`). -/
 def transportAdmits (q : QuestionKind) (pol : Polarity) (tr : TransportKind) : Bool :=
   match tr with
   | .none => true
-  | _ => decide (q = .existence) && existenceTransportAdmits pol tr
+  | _ => (decide (q = .existence) && existenceTransportAdmits pol tr) ||
+      (decide (q = .count) && countTransportAdmits tr)
 
 /-! ## The gate -/
 
@@ -268,28 +345,35 @@ theorem gate_iff (m : Move) :
 
 /-- Reading: for every move the gate admits, the label rule, the scope rule and the certificate
     rule each hold in their stated meaning, the claim is Exact or the question is a bound, and if
-    the move uses a transport the question is existence and the transport rule holds in its
-    stated meaning. -/
+    the move uses a transport then either the question is existence and the existence rule holds
+    for that transport, or the question is count and the count rule holds for it. -/
 theorem gate_sound (m : Move) (h : gate m = .admitted) :
     LabelSound m.evidence m.claim m.bridge ∧ ReuseSound m.scope ∧
       Sound m.question m.certificate m.shape ∧ (m.claim = .exact ∨ m.question = .bound) ∧
       (m.transport ≠ .none →
-        m.question = .existence ∧ ExistenceTransportSound m.polarity m.transport) := by
+        (m.question = .existence ∧ ExistenceTransportSound m.polarity m.transport) ∨
+        (m.question = .count ∧ CountTransportSound m.transport)) := by
   obtain ⟨_, h2, h3, h4, h5, h6⟩ := (gate_iff m).mp h
   refine ⟨(labelAdmits_iff _ _ _).mp h2, (reuseAdmits_iff _).mp h3,
     (admits_iff_sound _ _ _).mp h6, h5, ?_⟩
   intro hne
-  unfold transportAdmits at h4
-  cases htr : m.transport with
-  | none => exact absurd htr hne
-  | oneWay =>
-    rw [htr] at h4
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at h4
-    exact ⟨h4.1, (existenceTransportAdmits_iff _ _).mp h4.2⟩
-  | twoWay =>
-    rw [htr] at h4
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at h4
-    exact ⟨h4.1, (existenceTransportAdmits_iff _ _).mp h4.2⟩
+  have served : (m.question = .existence ∧ existenceTransportAdmits m.polarity m.transport = true) ∨
+      (m.question = .count ∧ countTransportAdmits m.transport = true) := by
+    unfold transportAdmits at h4
+    cases htr : m.transport with
+    | none => exact absurd htr hne
+    | oneWay =>
+      rw [htr] at h4
+      simpa only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] using h4
+    | twoWay =>
+      rw [htr] at h4
+      simpa only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] using h4
+    | oneToOne =>
+      rw [htr] at h4
+      simpa only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] using h4
+  rcases served with ⟨hq, he⟩ | ⟨hq, hc⟩
+  · exact Or.inl ⟨hq, (existenceTransportAdmits_iff _ _).mp he⟩
+  · exact Or.inr ⟨hq, (countTransportAdmits_iff _).mp hc⟩
 
 /-- Reading: a weak certificate offered for an all-ties question is refused, whatever else the
     move declares. -/
@@ -316,6 +400,7 @@ theorem label_never_changes (m : Move) (h : gate m = .admitted) : m.claim = m.ev
 #print axioms labelAdmits_iff
 #print axioms reuseAdmits_iff
 #print axioms existenceTransportAdmits_iff
+#print axioms countTransportAdmits_iff
 #print axioms gate_iff
 #print axioms gate_sound
 #print axioms weak_for_all_ties_is_refused

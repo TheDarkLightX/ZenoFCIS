@@ -142,6 +142,15 @@ CONTROLS = (
      "new": "  ys.map d = xs ∧ ∀ y, y ∈ ys → score' y = score' y ∧ score (d y) = score (d y)\n\n"
             "/-- A transport that is exact up to order",
      "expect": "exact_transport_sound"},
+    {"id": "count-rule-admits-a-two-way-transport", "file": "MetaKernel/Gate.lean",
+     "old": "  | .none => true\n  | .oneToOne => true\n  | _ => false\n",
+     "new": "  | .none => true\n  | .oneToOne => true\n  | .twoWay => true\n  | _ => false\n",
+     "expect": "countTransportAdmits_iff"},
+    {"id": "family-filter-that-may-drop-family-members", "file": "MetaKernel/Family.lean",
+     "old": "    (keeps : ∀ x, x ∈ xs → fam x = true → keep x = true) :\n"
+            "    CertIn .strict score fam xs (xs.filter keep) :=",
+     "new": "    :\n    CertIn .strict score fam xs (xs.filter keep) :=",
+     "expect": "filter_is_strict"},
     {"id": "false-statement-weak-keeps-all-ties", "file": "MetaKernel/QuestionKinds.lean",
      "old": "\nend MetaKernel\n",
      "new": "\ntheorem planted_false : admits .allTies .weak .setLevel = true := by decide\n"
@@ -242,6 +251,11 @@ def main():
         for name in stated:
             text = read[name].replace("|", "\\|")
             lines.append(f"| `{name}` | {text} | {', '.join(named[name]) or 'none'} |")
+        lines += ["", "## The gate's vocabulary: one sentence per word", "",
+                  "From `proofs/meta-kernel/gate-table.json`, which the Lean table tool prints. Each sentence says",
+                  "what the Lean definition says; `integrations/zal/meta_gate.py` carries the same sentences.", ""]
+        for group, words in json.loads(TABLE.read_text())["meanings"].items():
+            lines += [f"### {group}", ""] + [f"- **{word}**: {sentence}" for word, sentence in words.items()] + [""]
         args.theorems.write_text("\n".join(lines) + "\n")
     code, output = clp.lean(VERSION, "--version")
     if code or f"version {VERSION}," not in output:

@@ -30,7 +30,62 @@ def scopes : List (String × ScopeRelation) :=
 def polarities : List (String × Polarity) := [("positive", .positive), ("negative", .negative)]
 
 def transports : List (String × TransportKind) :=
-  [("none", .none), ("one-way", .oneWay), ("two-way", .twoWay)]
+  [("none", .none), ("one-way", .oneWay), ("two-way", .twoWay), ("one-to-one", .oneToOne)]
+
+def families : List (String × FamilyKind) :=
+  [("all-candidates", .allCandidates), ("optimal-in-every-model", .optimalInEveryModel),
+   ("within-budget-in-every-world", .withinBudgetInEveryWorld)]
+
+/-- One sentence for each word, saying what the Lean definition says (`Preserved`, `Family.CertIn`,
+    `ShapeOK`, `ExactTransport.Exact`, `Gate.LabelSound`, `Gate.ReuseSound`, the transport
+    structures, and the family tests). The family of a question is the candidates it is asked
+    over; with the family of all candidates the sentences are those of `Cert`. -/
+def meanings : List (String × List (String × String)) := [
+  ("question", [
+    ("one-optimum", "Every optimum of the retained family members is an optimum of the original family members, and the retained family is nonempty whenever the original family is."),
+    ("all-ties", "The retained family members and the original family members have the same optima."),
+    ("ordered-minimizers", "The minimizing occurrences of the retained family members are those of the original family members, in the same order and number."),
+    ("count", "The retained family members and the original family members have the same number of minimizing occurrences."),
+    ("witness-identity", "The first minimizing occurrence of the retained family members is the first minimizing occurrence of the original family members."),
+    ("existence", "The retained family is nonempty exactly when the original family is."),
+    ("bound", "Every lower bound on the scores of the retained family members holds for the original family members, and every score reached by a retained family member is reached by an original one.")]),
+  ("certificate", [
+    ("weak", "Every retained candidate is an original candidate, and every dropped family member has a retained family member that scores no worse."),
+    ("strict", "Every retained candidate is an original candidate, and every dropped family member has a retained family member that scores strictly better. When all family members score the same, this says that no family member is dropped."),
+    ("exact-replay", "The retained list is the original list: the same candidates in the same order and number, each with the same score. Through a decoder: decoding the retained list gives the original list and keeps every score."),
+    ("full-enumeration", "The retained list has exactly the members of the original list. Order and number of occurrences are not asserted.")]),
+  ("shape", [
+    ("set-level", "Nothing is asserted about how the retained list was made from the original list."),
+    ("literal-filter", "The retained list is the original list filtered by a test on candidates.")]),
+  ("label", [
+    ("exact", "A checked answer of the question's own exact predicate."),
+    ("bounded", "A checked bound, with a predicate of its own. A bound is not an answer."),
+    ("estimated", "An estimate with a stated error and failure probability, with a predicate of its own. No rule of the library models it."),
+    ("unchecked", "No evidence.")]),
+  ("bridge", [
+    ("no-bridge", "No separate proof carries a non-exact label across."),
+    ("bridge", "A separate proof carries answers of the evidence's label back as answers of the same label.")]),
+  ("scope", [
+    ("same", "Everything the judge reads on this evidence is unchanged: the recorded scope equals the current scope, field by field."),
+    ("revalidated", "The scope changed and the registered checker checked the evidence again in the new scope. Nothing is carried over."),
+    ("changed", "The scope changed and nothing was checked again.")]),
+  ("polarity", [
+    ("positive", "A witness is carried back."),
+    ("negative", "An absence of witnesses is carried back.")]),
+  ("transport", [
+    ("none", "The candidates are not changed. An exact transport is also declared this way, by its exact-replay certificate."),
+    ("one-way", "A decoder with a proof from the target judge to the source judge. Nothing is asserted about order, number or score."),
+    ("two-way", "A one-way transport plus a map of witnesses the other way that the target judge accepts."),
+    ("one-to-one", "A two-way transport whose decoder is one-to-one on accepted target witnesses and onto the accepted source witnesses.")]),
+  ("family", [
+    ("all-candidates", "Every candidate of the original list."),
+    ("optimal-in-every-model", "The candidates that are optimal, among the original list, in every selected model."),
+    ("within-budget-in-every-world", "The candidates whose regret is within the budget of every world. A zero budget asks for an optimal completion in every world.")])]
+
+def meaningsJson : String :=
+  "{" ++ ", ".intercalate (meanings.map fun group =>
+    "\"" ++ group.1 ++ "\": {" ++ ", ".intercalate (group.2.map fun entry =>
+      "\"" ++ entry.1 ++ "\": \"" ++ entry.2 ++ "\"") ++ "}") ++ "}"
 
 def verdictName : Verdict → String
   | .admitted => "admitted"
@@ -71,7 +126,7 @@ def main : IO Unit := do
   let codes := [Verdict.admitted, .uncheckedEvidence, .labelRefused, .scopeChanged,
     .transportRefused, .claimIsNotAnAnswer, .certificateDoesNotServe]
   IO.println "{"
-  IO.println "  \"schema\": \"zeno-fcis/meta-gate-table/1\","
+  IO.println "  \"schema\": \"zeno-fcis/meta-gate-table/2\","
   IO.println "  \"order\": \"question, certificate, shape, evidence, claim, bridge, scope, polarity, transport; last fastest\","
   IO.println s!"  \"questions\": {names questions},"
   IO.println s!"  \"certificates\": {names certificates},"
@@ -81,6 +136,8 @@ def main : IO Unit := do
   IO.println s!"  \"scopes\": {names scopes},"
   IO.println s!"  \"polarities\": {names polarities},"
   IO.println s!"  \"transports\": {names transports},"
+  IO.println s!"  \"families\": {names families},"
+  IO.println s!"  \"meanings\": {meaningsJson},"
   IO.println ("  \"verdict_codes\": {" ++ ", ".intercalate (codes.map fun v =>
     "\"" ++ String.singleton (verdictCode v) ++ "\": \"" ++ verdictName v ++ "\"") ++ "},")
   IO.println s!"  \"kinds\": \"{kinds}\","

@@ -110,10 +110,12 @@ sources and the axiom manifest. "none" means the theorem depends on no axioms.
 | `MetaKernel.Transport.twoWay_absence` | Reading: under a two-way shift an absence is carried back: if the target problem has no witness, the source problem has none. | none |
 | `MetaKernel.Transport.two_way_does_not_preserve_identity` | Reading: a two-way shift need not preserve witness identity: under the zero-padding shift, two different accepted target witnesses decode to the same source witness. So the decoder is not one-to-one, which is the premise `count_transport` needs. | propext |
 | `MetaKernel.Transport.count_transport` | Reading (count): if a duplicate-free list holds exactly the accepted target witnesses, the decoder is one-to-one on accepted target witnesses and every accepted source witness is decoded from one, then the decoded list is duplicate-free, holds exactly the accepted source witnesses and has the same length. | Quot.sound, propext |
+| `MetaKernel.Transport.oneToOne_count` | Reading (count over a one-to-one transport): a duplicate-free list of exactly the accepted target witnesses decodes to a duplicate-free list of exactly the accepted source witnesses, of the same length. | Quot.sound, propext |
+| `MetaKernel.Transport.two_way_does_not_keep_the_count` | Reading: a two-way transport does not keep the count: two accepted target witnesses can decode to one accepted source witness, so the decoded list repeats it. | propext |
 | `MetaKernel.Transport.refutesDecoder_iff` | Reading: `refutesDecoder` is true exactly when the target judge accepts the witness and the source judge refuses its decoded image. | propext |
 | `MetaKernel.Transport.decoder_valid_iff_no_counterexample` | Reading: over a list holding every accepted target witness, a decoder is valid if and only if the search finds no accepted target witness with a refused image. | Quot.sound, propext |
 | `MetaKernel.Transport.decoder_invalid_iff_counterexample` | Reading: over such a list, a decoder is invalid if and only if some listed target witness is accepted while its image is refused. | Quot.sound, propext |
-| `MetaKernel.Transport.identity_decoder_valid_iff` | Reading (the general form of the owner's mutant): for the complement shift on any list and any target `t ≤ total`, the identity decoder is valid if and only if every selection summing to `total - t` has `total = 2 * t`. | Quot.sound, propext |
+| `MetaKernel.Transport.identity_decoder_valid_iff` | Reading (the general form of the owner's mutant): for the complement shift on any list and any target `t ≤ total`, the identity is a valid decoder if and only if every selection summing to `total - t` has `total = 2 * t`. | Quot.sound, propext |
 | `MetaKernel.Transport.identity_decoder_rejected` | Reading: for the complement shift, the identity decoder is invalid whenever some selection sums to `total - t` and `total ≠ 2 * t`. | Quot.sound, propext |
 | `MetaKernel.Transport.mutant_identity_rejected_from_general` | Reading: the owner's instance follows from the general statement, with the list [4, 5], target 5 and the selection that takes only the 4. | Quot.sound, propext |
 | `MetaKernel.Transport.flip_decoder_valid` | Reading: the complement decoder is valid for every list and every target `t ≤ total`. | Quot.sound, propext |
@@ -137,12 +139,100 @@ sources and the axiom manifest. "none" means the theorem depends on no axioms.
 | `MetaKernel.ExactTransport.closed_run_on` | Reading: a class table closed on a set of states the machine never leaves gives every word, from every state of that set, the score change of the raw machine. | propext |
 | `MetaKernel.ExactTransport.state_merge_is_exact_on` | Reading: for a class table closed on a set of states the machine never leaves, and a start state in that set, the chart over classes is an exact transport of the chart over raw states, with the identity decoder. | Quot.sound, propext |
 | `MetaKernel.ExactTransport.state_merge_serves_every_question_on` | Reading: under the same conditions the chart over classes answers every kind of question about the chart over raw states. | Quot.sound, propext |
+| `MetaKernel.Family.family_filter_comm` | Reading: filtering by two tests gives the same list in either order. | propext |
+| `MetaKernel.Family.cert_of_certIn` | Reading: a certificate over a family is that certificate between the two lists of family members. | propext |
+| `MetaKernel.Family.shape_of_family` | Reading: a literal filter of the original list gives a literal filter between the two lists of family members. | propext |
+| `MetaKernel.Family.filter_all` | Reading: the test that passes every candidate leaves a list unchanged. | Quot.sound, propext |
+| `MetaKernel.Family.certIn_of_cert` | Reading: with the test that passes every candidate, a certificate is a certificate over the family. | none |
+| `MetaKernel.Family.sound_in_family` | Reading: every combination that the table admits is sound over every family. | Classical.choice, Quot.sound, propext |
+| `MetaKernel.Family.admits_iff_sound_in_family` | Reading: the table admits a combination if and only if that combination is sound over every family. So the table is the same whichever family the question is about. | Classical.choice, Quot.sound, propext |
+| `MetaKernel.Family.strict_filter_admitted` | Reading: a strict certificate with a literal filter is admitted for every question kind. | propext |
+| `MetaKernel.Family.filter_is_strict` | Reading (the generalised literal-filter rule): a filter that drops no member of the family is a strict certificate over the family, whatever the score. | propext |
+| `MetaKernel.Family.filter_serves_every_question` | Reading: a filter that drops no member of the family answers every kind of question about the family: one optimum, all ties, ordered minimizers, count, witness identity, existence and bound. | Classical.choice, Quot.sound, propext |
+| `MetaKernel.Family.family_ordered_criterion` | Reading (exact criterion, order and multiplicity): the kept family members are the family members, in the same order and number, if and only if the filter keeps every family member. | Quot.sound, propext |
+| `MetaKernel.Family.family_count_criterion` | Reading (exact criterion, count): the number of kept family members is the number of family members if and only if the filter keeps every family member. No further premise is needed, because the family test does not change when candidates are dropped. | Quot.sound, propext |
+| `MetaKernel.Family.isCommon_iff` | Reading: `isCommon` is true exactly when the candidate scores no more than every member in every selected model. | Quot.sound, propext |
+| `MetaKernel.Family.restriction_is_strict` | Reading (how a rule restriction is declared): a filter that drops no common optimum is a strict certificate over the family of common optima. | propext |
+| `MetaKernel.Family.restriction_serves_every_question` | Reading: keeping every common optimum preserves the ordered list of common optima, their count, the first of them, whether one exists, and the set of them. | Classical.choice, Quot.sound, propext |
+| `MetaKernel.Family.common_ordered_criterion` | Reading (exact criterion): the kept common optima are the common optima, in the same order and number, if and only if the filter keeps every common optimum. | Quot.sound, propext |
+| `MetaKernel.Family.common_count_criterion` | Reading (exact criterion): the number of kept common optima is the number of common optima if and only if the filter keeps every common optimum. | Quot.sound, propext |
+| `MetaKernel.Family.restriction_is_not_exact_replay` | Reading: a rule restriction is not an exact replay: a filter that drops no common optimum can return a list that is not the original list. | propext |
+| `MetaKernel.Family.restriction_is_not_strict_in_each_model` | Reading: a rule restriction is not strict model by model: the same filter drops the optimum of a selected model with no retained candidate that is better in that model. | propext |
+| `MetaKernel.Family.own_optima_of_the_kept_list_are_not_enough` | Reading: the optimum of each model must be taken over the original list. A filter can keep every common optimum (here there is none) and leave a candidate that is optimal in every model among the kept candidates only. | none |
+| `MetaKernel.Family.withinBudget_iff` | Reading: `withinBudget` is true exactly when the regret is at most the budget in every listed world. | Quot.sound, propext |
+| `MetaKernel.Family.budget_restriction_serves_every_question` | Reading (the per-world question): a filter that drops no candidate within budget in every world answers every kind of question about the best such candidates under one score, such as credit. | Classical.choice, Quot.sound, propext |
+| `MetaKernel.Family.shared_budget_is_not_the_per_world_test` | Reading: a budget shared by the worlds is not the per-world test: a candidate can be within a shared budget on the smaller regret and outside the budget of each world. | none |
 | `MetaKernel.Gate.labelAdmits_iff` | Reading: evidence of one label supports a claim of another label in no case, supports an Exact claim from Exact evidence always, and supports a claim of the same non-exact label exactly when a bridge for that label is declared. | propext |
-| `MetaKernel.Gate.reuseAdmits_iff` | Reading: evidence carries over when the footprint is the same or when it was checked again in the new scope, and it does not carry over to a changed scope with nothing checked again. | propext |
-| `MetaKernel.Gate.existenceTransportAdmits_iff` | Reading: a one-way transport carries a witness back and does not carry an absence back; a two-way transport carries both; with no transport there is nothing to carry. | propext |
+| `MetaKernel.Gate.reuseAdmits_iff` | Reading: evidence carries over when the footprint is the same, and it does not carry over to a changed scope with nothing checked again. A check made again in the new scope is admitted because it is itself the evidence there; nothing carries over in that case. | propext |
+| `MetaKernel.Gate.existenceTransportAdmits_iff` | Reading: a one-way transport carries a witness back and does not carry an absence back; a two-way or a one-to-one transport carries both; with no transport there is nothing to carry. | propext |
+| `MetaKernel.Gate.countTransportAdmits_iff` | Reading: only a one-to-one transport (or no transport) keeps the count of accepted witnesses; a one-way or a two-way transport does not. | Quot.sound, propext |
 | `MetaKernel.Gate.gate_iff` | Reading: the gate admits a move if and only if its evidence is not Unchecked and each of the five other rules passes. | propext |
-| `MetaKernel.Gate.gate_sound` | Reading: for every move the gate admits, the label rule, the scope rule and the certificate rule each hold in their stated meaning, the claim is Exact or the question is a bound, and if the move uses a transport the question is existence and the transport rule holds in its stated meaning. | Classical.choice, Quot.sound, propext |
+| `MetaKernel.Gate.gate_sound` | Reading: for every move the gate admits, the label rule, the scope rule and the certificate rule each hold in their stated meaning, the claim is Exact or the question is a bound, and if the move uses a transport then either the question is existence and the existence rule holds for that transport, or the question is count and the count rule holds for it. | Classical.choice, Quot.sound, propext |
 | `MetaKernel.Gate.weak_for_all_ties_is_refused` | Reading: a weak certificate offered for an all-ties question is refused, whatever else the move declares. | propext |
 | `MetaKernel.Gate.unchecked_evidence_is_refused` | Reading: no move with Unchecked evidence is admitted. | propext |
 | `MetaKernel.Gate.label_never_changes` | Reading: no move whose claim is a different label from its evidence is admitted, so a bound never becomes an exact answer and an estimate never becomes a bound. | propext |
-| `MetaKernel.rulebook_tables_exact` | Reading: each of the gate's four tables admits exactly the cases that are sound in its stated meaning: certificates for question kinds, labels, scope relations, and transports of existence. | Classical.choice, Quot.sound, propext |
+| `MetaKernel.rulebook_tables_exact` | Reading: each of the gate's tables admits exactly the cases that are sound in its stated meaning: certificates for question kinds over all candidates and over every family, labels, scope relations, transports of existence and transports of a count. | Classical.choice, Quot.sound, propext |
+
+## The gate's vocabulary: one sentence per word
+
+From `proofs/meta-kernel/gate-table.json`, which the Lean table tool prints. Each sentence says
+what the Lean definition says; `integrations/zal/meta_gate.py` carries the same sentences.
+
+### question
+
+- **one-optimum**: Every optimum of the retained family members is an optimum of the original family members, and the retained family is nonempty whenever the original family is.
+- **all-ties**: The retained family members and the original family members have the same optima.
+- **ordered-minimizers**: The minimizing occurrences of the retained family members are those of the original family members, in the same order and number.
+- **count**: The retained family members and the original family members have the same number of minimizing occurrences.
+- **witness-identity**: The first minimizing occurrence of the retained family members is the first minimizing occurrence of the original family members.
+- **existence**: The retained family is nonempty exactly when the original family is.
+- **bound**: Every lower bound on the scores of the retained family members holds for the original family members, and every score reached by a retained family member is reached by an original one.
+
+### certificate
+
+- **weak**: Every retained candidate is an original candidate, and every dropped family member has a retained family member that scores no worse.
+- **strict**: Every retained candidate is an original candidate, and every dropped family member has a retained family member that scores strictly better. When all family members score the same, this says that no family member is dropped.
+- **exact-replay**: The retained list is the original list: the same candidates in the same order and number, each with the same score. Through a decoder: decoding the retained list gives the original list and keeps every score.
+- **full-enumeration**: The retained list has exactly the members of the original list. Order and number of occurrences are not asserted.
+
+### shape
+
+- **set-level**: Nothing is asserted about how the retained list was made from the original list.
+- **literal-filter**: The retained list is the original list filtered by a test on candidates.
+
+### label
+
+- **exact**: A checked answer of the question's own exact predicate.
+- **bounded**: A checked bound, with a predicate of its own. A bound is not an answer.
+- **estimated**: An estimate with a stated error and failure probability, with a predicate of its own. No rule of the library models it.
+- **unchecked**: No evidence.
+
+### bridge
+
+- **no-bridge**: No separate proof carries a non-exact label across.
+- **bridge**: A separate proof carries answers of the evidence's label back as answers of the same label.
+
+### scope
+
+- **same**: Everything the judge reads on this evidence is unchanged: the recorded scope equals the current scope, field by field.
+- **revalidated**: The scope changed and the registered checker checked the evidence again in the new scope. Nothing is carried over.
+- **changed**: The scope changed and nothing was checked again.
+
+### polarity
+
+- **positive**: A witness is carried back.
+- **negative**: An absence of witnesses is carried back.
+
+### transport
+
+- **none**: The candidates are not changed. An exact transport is also declared this way, by its exact-replay certificate.
+- **one-way**: A decoder with a proof from the target judge to the source judge. Nothing is asserted about order, number or score.
+- **two-way**: A one-way transport plus a map of witnesses the other way that the target judge accepts.
+- **one-to-one**: A two-way transport whose decoder is one-to-one on accepted target witnesses and onto the accepted source witnesses.
+
+### family
+
+- **all-candidates**: Every candidate of the original list.
+- **optimal-in-every-model**: The candidates that are optimal, among the original list, in every selected model.
+- **within-budget-in-every-world**: The candidates whose regret is within the budget of every world. A zero budget asks for an optimal completion in every world.
+

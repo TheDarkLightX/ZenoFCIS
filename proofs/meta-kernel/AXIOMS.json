@@ -86,6 +86,90 @@
   "MetaKernel.ExactTransport.words_independent": [
     "propext"
   ],
+  "MetaKernel.Family.admits_iff_sound_in_family": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Family.budget_restriction_serves_every_question": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Family.certIn_of_cert": [],
+  "MetaKernel.Family.cert_of_certIn": [
+    "propext"
+  ],
+  "MetaKernel.Family.common_count_criterion": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Family.common_ordered_criterion": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Family.family_count_criterion": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Family.family_filter_comm": [
+    "propext"
+  ],
+  "MetaKernel.Family.family_ordered_criterion": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Family.filter_all": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Family.filter_is_strict": [
+    "propext"
+  ],
+  "MetaKernel.Family.filter_serves_every_question": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Family.isCommon_iff": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Family.own_optima_of_the_kept_list_are_not_enough": [],
+  "MetaKernel.Family.restriction_is_not_exact_replay": [
+    "propext"
+  ],
+  "MetaKernel.Family.restriction_is_not_strict_in_each_model": [
+    "propext"
+  ],
+  "MetaKernel.Family.restriction_is_strict": [
+    "propext"
+  ],
+  "MetaKernel.Family.restriction_serves_every_question": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Family.shape_of_family": [
+    "propext"
+  ],
+  "MetaKernel.Family.shared_budget_is_not_the_per_world_test": [],
+  "MetaKernel.Family.sound_in_family": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Family.strict_filter_admitted": [
+    "propext"
+  ],
+  "MetaKernel.Family.withinBudget_iff": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.Gate.countTransportAdmits_iff": [
+    "Quot.sound",
+    "propext"
+  ],
   "MetaKernel.Gate.existenceTransportAdmits_iff": [
     "propext"
   ],
@@ -210,12 +294,19 @@
     "propext"
   ],
   "MetaKernel.Transport.no_certificate_is_not_a_refutation": [],
+  "MetaKernel.Transport.oneToOne_count": [
+    "Quot.sound",
+    "propext"
+  ],
   "MetaKernel.Transport.positive_transport": [],
   "MetaKernel.Transport.refutesDecoder_iff": [
     "propext"
   ],
   "MetaKernel.Transport.twoWay_absence": [],
   "MetaKernel.Transport.twoWay_existence": [],
+  "MetaKernel.Transport.two_way_does_not_keep_the_count": [
+    "propext"
+  ],
   "MetaKernel.Transport.two_way_does_not_preserve_identity": [
     "propext"
   ],
