@@ -18,6 +18,9 @@
   "MetaKernel.ExactTransport.closed_run": [
     "propext"
   ],
+  "MetaKernel.ExactTransport.closed_run_on": [
+    "propext"
+  ],
   "MetaKernel.ExactTransport.exact_replay_admitted": [
     "propext"
   ],
@@ -68,7 +71,15 @@
     "Quot.sound",
     "propext"
   ],
+  "MetaKernel.ExactTransport.state_merge_is_exact_on": [
+    "Quot.sound",
+    "propext"
+  ],
   "MetaKernel.ExactTransport.state_merge_serves_every_question": [
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.ExactTransport.state_merge_serves_every_question_on": [
     "Quot.sound",
     "propext"
   ],

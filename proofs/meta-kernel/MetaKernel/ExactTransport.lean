@@ -359,6 +359,44 @@ theorem state_merge_serves_every_question (geo : Geometry G A) (m : Machine S A)
       (words geo m n g s) (words geo q n g (f s)) :=
   exact_transport_sound (state_merge_is_exact geo m q f h n g s) kind
 
+/-- The closure obligations on a set of states that the machine never leaves, such as the states
+    reachable from the start. A certificate checker that replays closure for every reachable state
+    and symbol establishes this. -/
+def ClosedOn (reach : S → Prop) (m : Machine S A) (q : Machine C A) (f : S → C) : Prop :=
+  (∀ s a, reach s → reach (m.next s a)) ∧
+  ∀ s a, reach s → q.gain (f s) a = m.gain s a ∧ q.next (f s) a = f (m.next s a)
+
+/-- Reading: a class table closed on a set of states the machine never leaves gives every word,
+    from every state of that set, the score change of the raw machine. -/
+theorem closed_run_on (reach : S → Prop) (m : Machine S A) (q : Machine C A) (f : S → C)
+    (h : ClosedOn reach m q f) : ∀ word s, reach s → q.run (f s) word = m.run s word := by
+  intro word
+  induction word with
+  | nil => intro s _; rfl
+  | cons a rest ih =>
+    intro s hs
+    simp only [Machine.run, (h.2 s a hs).1, (h.2 s a hs).2, ih (m.next s a) (h.1 s a hs)]
+
+/-- Reading: for a class table closed on a set of states the machine never leaves, and a start
+    state in that set, the chart over classes is an exact transport of the chart over raw states,
+    with the identity decoder. -/
+theorem state_merge_is_exact_on (reach : S → Prop) (geo : Geometry G A) (m : Machine S A)
+    (q : Machine C A) (f : S → C) (h : ClosedOn reach m q f) (n : Nat) (g : G) (s : S)
+    (hs : reach s) :
+    Exact (fun word => m.run s word) (fun word => q.run (f s) word) id
+      (words geo m n g s) (words geo q n g (f s)) :=
+  ⟨by rw [List.map_id]; exact (words_independent geo m q n g s (f s)).symm,
+    fun word _ => closed_run_on reach m q f h word s hs⟩
+
+/-- Reading: under the same conditions the chart over classes answers every kind of question about
+    the chart over raw states. -/
+theorem state_merge_serves_every_question_on (reach : S → Prop) (geo : Geometry G A)
+    (m : Machine S A) (q : Machine C A) (f : S → C) (h : ClosedOn reach m q f) (n : Nat) (g : G)
+    (s : S) (hs : reach s) (kind : QuestionKind) :
+    PreservedAlong kind (fun word => m.run s word) (fun word => q.run (f s) word) id
+      (words geo m n g s) (words geo q n g (f s)) :=
+  exact_transport_sound (state_merge_is_exact_on reach geo m q f h n g s hs) kind
+
 end Charts
 
 #print axioms minimizers_map
@@ -378,5 +416,8 @@ end Charts
 #print axioms words_independent
 #print axioms state_merge_is_exact
 #print axioms state_merge_serves_every_question
+#print axioms closed_run_on
+#print axioms state_merge_is_exact_on
+#print axioms state_merge_serves_every_question_on
 
 end MetaKernel.ExactTransport
