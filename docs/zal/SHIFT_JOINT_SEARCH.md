@@ -126,6 +126,13 @@ outcomes and native receipts. A design qualifies only after whole-card
 replay returns Found at every binding in J and R. Kernel enumeration retains its
 separate work registration and is the authority for a grammar refutation.
 
+The cost band is an opt-in evaluation feature, and no held-out benefit has
+been shown. On the eight frozen round-6/7 families at width 12 it turned 0 of
+2 Unknowns into Found: neither Unknown had a J survivor, so no band could form.
+With all-survivors on those requests, the band cost the same 30 replays and
+335,183 verification units as smallest-and-Pareto selection without a band.
+Its one rescue so far is the constructed replay-dominance control.
+
 ## Blocks and checks
 
 Before any fold, the search checks the judge's packets: the card and value-set digests, the case split, the case
