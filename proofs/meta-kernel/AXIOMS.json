@@ -21,6 +21,9 @@
   "MetaKernel.ExactTransport.closed_run_on": [
     "propext"
   ],
+  "MetaKernel.ExactTransport.exact_optimum_numeric_bound": [
+    "propext"
+  ],
   "MetaKernel.ExactTransport.exact_replay_admitted": [
     "propext"
   ],
@@ -56,6 +59,7 @@
     "Quot.sound",
     "propext"
   ],
+  "MetaKernel.ExactTransport.preservedAlong_prune": [],
   "MetaKernel.ExactTransport.preserved_along_map": [
     "Quot.sound",
     "propext"
@@ -177,6 +181,9 @@
     "propext"
   ],
   "MetaKernel.Gate.exact_as_zero_gap_bound": [],
+  "MetaKernel.Gate.exact_branch_of_optimum_claim_is_numeric": [
+    "propext"
+  ],
   "MetaKernel.Gate.existenceTransportAdmits_iff": [
     "propext"
   ],
@@ -208,6 +215,10 @@
     "propext"
   ],
   "MetaKernel.Gate.two_way_decode_scores_alone_do_not_keep_a_bound": [
+    "propext"
+  ],
+  "MetaKernel.Gate.two_way_enumerations_preserve_existence": [],
+  "MetaKernel.Gate.two_way_keeps_scores_does_not_keep_all_ties_or_count": [
     "propext"
   ],
   "MetaKernel.Gate.two_way_keeps_scores_sound": [],

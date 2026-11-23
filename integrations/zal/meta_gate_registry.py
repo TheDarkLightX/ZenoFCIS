@@ -11,9 +11,10 @@ gate must compare a recorded scope object with the current one. A registered `sc
 derives the current scope from the current case inputs. For negative memory,
 `shift_reason_spec.scope` uses the reasons-mode identity returned by F5's `nm.py judge-build`.
 
-A transport that keeps scores names its run-time `score_check`. The accepted-family score tuples
-must come from the two judged lists for the current question. The check validates the maps and
-every accepted score comparison before `require` admits the move.
+A transport that keeps scores names its Exact enumeration provider and its run-time `score_check`.
+The provider evaluates the full problem definitions in the current case. The gate evaluates the
+pinned decoder and any encoder on the resulting accepted witnesses. The scope pin binds the
+endpoint definitions, maps, family and case scope.
 
 Entries for Zeno-ADP name the checkers of its branch meta-0.8 as reviewed at 3e44915 by lane M (Fable
 5.2). The entries for StateChart::solve-within-check, Common::verify_for, WithinBudget::verify_for,
@@ -25,11 +26,16 @@ Trusted inputs include each checker's declaration, the caller's use of that chec
 evidence, the recorded scope from the evidence and the inputs from the current case passed to
 the scope function. Where no scope function is registered, the caller supplies the current
 scope object for entries that require a comparison.
+For scored entries the trusted inputs are the source-registered finite problem semantics and
+provider, the gate's map interpreter, and the calling site's selection of the authoritative
+problem definitions, maps and expected scope pin. A scored admission applies to the digest-bound
+case it returns.
 """
 from types import MappingProxyType
 
-from meta_gate import (ONE_TO_ONE_KEEPS_SCORES, TWO_WAY_KEEPS_SCORES,
+from meta_gate import (ONE_TO_ONE_KEEPS_SCORES, SCORE_CHECKS, TWO_WAY_KEEPS_SCORES,
                        check_one_to_one_scores, check_two_way_scores)
+from meta_gate_scores import finite_score_enumeration
 from shift_reason_spec import scope as reason_scope
 
 ALL = ('all-candidates', 'optimal-in-every-model', 'within-budget-in-every-world')
@@ -39,28 +45,33 @@ WORLDS = ('within-budget-in-every-world',)
 
 
 def entry(checks, family, certificate, shape, *, evidence='exact', scope='same', polarity='positive',
-          transport='none', scope_function=None, revision=None, score_check=None):
+          transport='none', scope_function=None, revision=None, score_check=None, score_provider=None):
+    assert score_check is SCORE_CHECKS.get(transport)
+    if score_check is not None:
+        assert score_provider is not None and evidence == 'exact'
     return MappingProxyType({
         'checks': checks, 'family': family, 'certificate': certificate, 'shape': shape,
         'evidence': evidence, 'claim': evidence, 'bridge': False, 'scope': scope,
         'polarity': polarity, 'transport': transport, 'scope_function': scope_function,
         'revision': revision,
-        **({'score_check': score_check} if score_check is not None else {}),
+        **({'score_check': score_check, 'score_provider': score_provider} if score_check is not None else {}),
     })
 
 
 REGISTRY = MappingProxyType({
-    # Finite transports over the complete accepted families. Neither list is pruned.
+    # The finite provider enumerates the full endpoints in the current run.
     'meta-gate:two-way-keeps-scores': entry(
-        'check_two_way_scores checks that both maps stay in the accepted family and keep every '
-        'accepted score. The retained list is the entire accepted target family.',
+        'finite_score_enumeration checks the full endpoint definitions and retains the accepted '
+        'target in its enumerated order. check_two_way_scores evaluates the pinned maps in both '
+        'directions, requiring an accepted image with equal score for every accepted witness.',
         ALL, 'full-enumeration', 'literal-filter', transport=TWO_WAY_KEEPS_SCORES,
-        score_check=check_two_way_scores),
+        score_check=check_two_way_scores, score_provider=finite_score_enumeration),
     'meta-gate:one-to-one-keeps-scores': entry(
-        'check_one_to_one_scores checks that the decoder is a bijection of the accepted families '
-        'and keeps every accepted target score. The retained list is the entire accepted target family.',
+        'finite_score_enumeration checks the full endpoint definitions and retains the accepted '
+        'target in its enumerated order. check_one_to_one_scores checks distinct witnesses on '
+        'both sides and evaluates the pinned decoder to check a score-preserving bijection.',
         ALL, 'full-enumeration', 'literal-filter', transport=ONE_TO_ONE_KEEPS_SCORES,
-        score_check=check_one_to_one_scores),
+        score_check=check_one_to_one_scores, score_provider=finite_score_enumeration),
     # Negative memory: one re-checked counterexample or certificate, used in a later run.
     'nm:hard-record': entry(
         'nm.py re-checked the record with its registered checker when it was added. One witness is '

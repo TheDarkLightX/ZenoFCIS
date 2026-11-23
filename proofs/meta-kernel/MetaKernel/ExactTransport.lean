@@ -39,6 +39,50 @@ def PreservedAlong (q : QuestionKind) (score : α → Int) (score' : β → Int)
       (∀ b : Int, (∀ y, y ∈ ys → b ≤ score' y) → ∀ x, x ∈ xs → b ≤ score x) ∧
       (∀ b : Int, (∃ y, y ∈ ys ∧ score' y ≤ b) → ∃ x, x ∈ xs ∧ score x ≤ b)
 
+/-- A lower bound holds for every candidate and an upper bound is attained or bettered. -/
+def NumericBound (score : α → Int) (xs : List α) (lower upper : Int) : Prop :=
+  (∀ x, x ∈ xs → lower ≤ score x) ∧ (∃ x, x ∈ xs ∧ score x ≤ upper)
+
+/-- Reading: an exact optimum certifies the interval [score a, score a], and its singleton
+    preserves the bound question about the full list. -/
+theorem exact_optimum_numeric_bound (score : α → Int) (xs : List α) (a : α)
+    (ha : Optimal score (· ∈ xs) a) :
+    NumericBound score xs (score a) (score a) ∧
+      PreservedAlong .bound score score id xs [a] := by
+  refine ⟨⟨ha.2, ⟨a, ha.1, Int.le_refl _⟩⟩, ?_, ?_⟩
+  · intro lower h x hx
+    exact Int.le_trans (h a List.mem_cons_self) (ha.2 x hx)
+  · rintro upper ⟨y, hy, hle⟩
+    have same : y = a := List.mem_singleton.mp hy
+    subst y
+    exact ⟨a, ha.1, hle⟩
+
+/-- Reading: if the full target answers a question along a decoder, pruning that preserves the
+    same question on the target also preserves it along the decoder. -/
+theorem preservedAlong_prune (q : QuestionKind) {score : α → Int} {score' : β → Int}
+    {d : β → α} {xs : List α} {ys zs : List β}
+    (full : PreservedAlong q score score' d xs ys) (pruned : Preserved q score' ys zs) :
+    PreservedAlong q score score' d xs zs := by
+  cases q
+  case oneOptimum =>
+    exact ⟨fun y hy => full.1 y (pruned.1 y hy), fun h => pruned.2 (full.2 h)⟩
+  case allTies =>
+    intro a
+    exact (full a).trans
+      ⟨fun ⟨y, hy, h⟩ => ⟨y, (pruned y).mpr hy, h⟩,
+       fun ⟨y, hy, h⟩ => ⟨y, (pruned y).mp hy, h⟩⟩
+  case orderedMinimizers =>
+    exact (congrArg (List.map d) pruned).trans full
+  case count =>
+    exact pruned.trans full
+  case witnessIdentity =>
+    exact (congrArg (Option.map d) pruned).trans full
+  case existence =>
+    exact pruned.trans full
+  case bound =>
+    exact ⟨fun b lower => full.1 b (pruned.1 b lower),
+      fun b upper => full.2 b (pruned.2 b upper)⟩
+
 /-- An exact transport: decoding the target list gives the source list itself (same members, same
     order, same number of occurrences), and the decoder keeps every score. -/
 def Exact (score : α → Int) (score' : β → Int) (d : β → α) (xs : List α) (ys : List β) : Prop :=
@@ -399,6 +443,8 @@ theorem state_merge_serves_every_question_on (reach : S → Prop) (geo : Geometr
 
 end Charts
 
+#print axioms exact_optimum_numeric_bound
+#print axioms preservedAlong_prune
 #print axioms minimizers_map
 #print axioms preserved_along_map
 #print axioms exact_transport_sound

@@ -2,7 +2,7 @@
   "meta-gate:one-to-one-keeps-scores": {
     "bridge": false,
     "certificate": "full-enumeration",
-    "checks": "check_one_to_one_scores checks that the decoder is a bijection of the accepted families and keeps every accepted target score. The retained list is the entire accepted target family.",
+    "checks": "finite_score_enumeration checks the full endpoint definitions and retains the accepted target in its enumerated order. check_one_to_one_scores checks distinct witnesses on both sides and evaluates the pinned decoder to check a score-preserving bijection.",
     "claim": "exact",
     "evidence": "exact",
     "family": [
@@ -15,13 +15,14 @@
     "scope": "same",
     "scope_function": null,
     "score_check": "meta_gate.check_one_to_one_scores",
+    "score_provider": "meta_gate_scores.finite_score_enumeration",
     "shape": "literal-filter",
     "transport": "one-to-one-keeps-scores"
   },
   "meta-gate:two-way-keeps-scores": {
     "bridge": false,
     "certificate": "full-enumeration",
-    "checks": "check_two_way_scores checks that both maps stay in the accepted family and keep every accepted score. The retained list is the entire accepted target family.",
+    "checks": "finite_score_enumeration checks the full endpoint definitions and retains the accepted target in its enumerated order. check_two_way_scores evaluates the pinned maps in both directions, requiring an accepted image with equal score for every accepted witness.",
     "claim": "exact",
     "evidence": "exact",
     "family": [
@@ -34,6 +35,7 @@
     "scope": "same",
     "scope_function": null,
     "score_check": "meta_gate.check_two_way_scores",
+    "score_provider": "meta_gate_scores.finite_score_enumeration",
     "shape": "literal-filter",
     "transport": "two-way-keeps-scores"
   },

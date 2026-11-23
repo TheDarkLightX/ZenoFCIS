@@ -20,6 +20,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'integrations' / 'zal'))
 import meta_gate  # noqa: E402
+from meta_gate_scores import FiniteScoreProblem, ScoredCase, scored_scope  # noqa: E402
 
 
 def minimizers(score, xs):
@@ -134,6 +135,13 @@ SCORED_CHECKERS = {
     'two-way-keeps-scores': 'meta-gate:two-way-keeps-scores',
     'one-to-one-keeps-scores': 'meta-gate:one-to-one-keeps-scores',
 }
+SCORED_QUESTIONS = {
+    'two-way-keeps-scores': ('existence', 'one-optimum', 'bound', 'zero-gap-bound'),
+    'one-to-one-keeps-scores': ('existence', 'one-optimum', 'all-ties', 'count', 'bound', 'zero-gap-bound'),
+}
+SCORE_FAMILY = 'all-candidates'
+# Preserve the registered round-4 held-out sample per pruning and transport generator.
+HELD_OUT_DRAWS = 20_000
 TRANSPORT_KINDS = ('one-way', 'two-way', 'one-to-one', *SCORED_CHECKERS)
 TRANSPORT_CELLS = list(itertools.product(meta_gate.QUESTIONS, meta_gate.POLARITIES, TRANSPORT_KINDS))
 
@@ -180,22 +188,55 @@ def scored_cases(source, target, xs, ys, decode, kinds):
     the accepted source score set in the accepted target score set.
     """
     keeps = all(target[y] == source[decode[y]] for y in ys)
-    source_scores = tuple(source[x] for x in xs)
-    target_scores = tuple(target[y] for y in ys)
-    source_ordinals = {x: i for i, x in enumerate(xs)}
-    decoder = tuple(source_ordinals[decode[y]] for y in ys)
-    target_by_score = {score: i for i, score in enumerate(target_scores)}
-    encoder = tuple(target_by_score.get(score, 0) for score in source_scores)
-    yield ('two-way-keeps-scores', (source_scores, target_scores, decoder, encoder),
-           keeps and set(source_scores) <= set(target_scores))
-    yield ('one-to-one-keeps-scores', (source_scores, target_scores, decoder),
-           keeps and 'one-to-one' in kinds)
+    def problem(scores, accepted):
+        return FiniteScoreProblem(tuple(scores), tuple((w, scores[w] if w in accepted else None)
+                                                       for w in scores))
+
+    case = ScoredCase('finite transport sample', problem(source, xs), problem(target, ys),
+                      tuple(decode.items()))
+    target_by_score = {target[y]: y for y in ys}
+    encoder = tuple((x, target_by_score[source[x]]) for x in xs if source[x] in target_by_score)
+    yield ('two-way-keeps-scores', case._replace(encode=encoder),
+           keeps and {source[x] for x in xs} <= set(target_by_score))
+    yield ('one-to-one-keeps-scores', case, keeps and 'one-to-one' in kinds)
+
+
+def runtime_cases(kind, case, xs, expected):
+    yield 'complete', case, scored_scope(case, SCORE_FAMILY), 'admitted' if expected else 'score-check-refused'
+    if case.source.domain or case.target.domain:
+        incomplete = case._replace(source=case.source._replace(objective=case.source.objective[:-1]),
+                                   target=case.target._replace(objective=case.target.objective[:-1]))
+        yield 'incomplete', incomplete, scored_scope(incomplete, SCORE_FAMILY), 'score-check-refused'
+    if xs and kind == 'one-to-one-keeps-scores':
+        duplicate = case._replace(source=case.source._replace(domain=(xs[0], *case.source.domain)))
+        yield 'duplicate', duplicate, scored_scope(duplicate, SCORE_FAMILY), 'duplicate-accepted-witness'
+    # The old positional input agrees with itself even where the real maps disagree.
+    scores = tuple(dict(case.source.objective)[x] for x in xs)
+    identity = tuple(range(len(scores)))
+    fabricated = (scores, scores, identity)
+    if kind == 'two-way-keeps-scores':
+        fabricated += (identity,)
+    yield 'fabricated-ordinals', fabricated, None, 'score-check-refused'
+
+
+def runtime_verdict(kind, usage, case, pins):
+    zero_gap = usage == 'zero-gap-bound'
+    question = 'bound' if zero_gap else usage
+    try:
+        claim = meta_gate.require(SCORED_CHECKERS[kind], question, family=SCORE_FAMILY,
+                                  score_context=case, recorded_scope=pins, zero_gap_bound=zero_gap)
+    except meta_gate.MetaMoveRefused as failure:
+        return failure.rule
+    if zero_gap and (claim['evidence'], claim['claim'], claim.get('gap')) != ('exact', 'bounded', 0):
+        return 'wrong-zero-gap-claim'
+    return 'admitted'
 
 
 def run_transport(instances):
     violations = {cell: 0 for cell in TRANSPORT_CELLS}
     first = {}
-    runtime = {kind: {'admitted': 0, 'refused': 0, 'disagreements': 0, 'first_disagreement': None}
+    runtime = {kind: {'admitted': 0, 'refused': 0, 'disagreements': 0, 'first_disagreement': None,
+                      'queries': {question: {} for question in SCORED_QUESTIONS[kind]}}
                for kind in SCORED_CHECKERS}
     count = 0
     for source, target, xs, ys, decode in instances:
@@ -203,22 +244,21 @@ def run_transport(instances):
         values = sorted(set(source.values()) | set(target.values())) or [0]
         thresholds = [values[0] - 1, *values, values[-1] + 1]
         kinds = transport_kinds(xs, ys, decode)
-        for kind, context, expected in scored_cases(source, target, xs, ys, decode, kinds):
+        for kind, case, expected in scored_cases(source, target, xs, ys, decode, kinds):
             if expected:
                 kinds.append(kind)
-            try:
-                meta_gate.require(SCORED_CHECKERS[kind], 'existence', family='all-candidates',
-                                  score_context=context)
-                verdict = 'admitted'
-            except meta_gate.MetaMoveRefused as refusal:
-                verdict = refusal.rule
             row = runtime[kind]
             row['admitted' if expected else 'refused'] += 1
-            if verdict != ('admitted' if expected else 'score-check-refused'):
-                row['disagreements'] += 1
-                if row['first_disagreement'] is None:
-                    row['first_disagreement'] = {'context': context, 'expected_admission': expected,
-                                                 'verdict': verdict}
+            for variant, context, pins, expected_verdict in runtime_cases(kind, case, xs, expected):
+                for usage in SCORED_QUESTIONS[kind]:
+                    verdict = runtime_verdict(kind, usage, context, pins)
+                    observed = row['queries'][usage].setdefault(variant, {})
+                    observed[verdict] = observed.get(verdict, 0) + 1
+                    if verdict != expected_verdict:
+                        row['disagreements'] += 1
+                        if row['first_disagreement'] is None:
+                            row['first_disagreement'] = {'variant': variant, 'usage': usage, 'context': context,
+                                                         'expected': expected_verdict, 'verdict': verdict}
         for kind in kinds:
             for question, polarity in itertools.product(meta_gate.QUESTIONS, meta_gate.POLARITIES):
                 if not preserved_along(question, polarity, source, target, xs, ys, decode, thresholds):
@@ -274,7 +314,7 @@ def main():
     seed = args.seed if args.seed is not None else int.from_bytes(os.urandom(8), 'big')
     admitted = {cell: meta_gate.certificate_serves(*cell) for cell in CELLS}
     d1_count, d1, d1_first = run(exhaustive())
-    d2_count, d2, _ = run(held_out(seed, 20000))
+    d2_count, d2, _ = run(held_out(seed, HELD_OUT_DRAWS))
     failures = []
     for cell in CELLS:
         if admitted[cell] and (d1[cell] or d2[cell]):
@@ -283,7 +323,7 @@ def main():
             failures.append({'cell': cell, 'kind': 'refused combination has no violation in D1'})
     carried = {cell: meta_gate.transport_carries(*cell) for cell in TRANSPORT_CELLS}
     d3_count, d3, d3_first, d3_runtime = run_transport(transport_exhaustive())
-    d4_count, d4, _, d4_runtime = run_transport(transport_held_out(seed, 20000))
+    d4_count, d4, _, d4_runtime = run_transport(transport_held_out(seed, HELD_OUT_DRAWS))
     for cell in TRANSPORT_CELLS:
         if carried[cell] and (d3[cell] or d4[cell]):
             failures.append({'cell': cell, 'kind': 'admitted transport cell violated', 'd3': d3[cell], 'd4': d4[cell],

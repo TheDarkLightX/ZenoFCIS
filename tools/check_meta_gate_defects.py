@@ -2,8 +2,8 @@
 """Plant, catch and byte-for-byte restore defects in the production meta-move gate, offline.
 
 Quality assurance on our own tool, in the style of tools/check_shift_reason_defects.py. Each
-defect is one textual change to integrations/zal/meta_gate.py or to its registry,
-integrations/zal/meta_gate_registry.py. The mutated file must still compile
+defect is one textual change to the gate, its scored provider or its registry under
+integrations/zal. The mutated file must still compile
 (otherwise the row is DID NOT BUILD, which is not a catch), and the named test of
 integrations/zal/test_meta_gate.py must fail on it. The file is restored and compared byte for byte
 after every defect, and the whole test file must pass on the restored source.
@@ -28,7 +28,16 @@ NM_SCOPE = ('test_meta_gate.CarelessDeclarations.'
 OWNER = 'test_meta_gate.OwnerDecisions.'
 PLAIN_TRANSPORT = ("    if transport == ONE_TO_ONE_KEEPS_SCORES:\n"
                    "        return question in ('one-optimum', 'all-ties', 'count', 'bound')\n")
-SCORE_COMPARISON = "0 <= source_index < len(source_scores) and target_score == source_scores[source_index]"
+SCORE_COMPARISON = "return all(original.get(mapping.get(witness)) == score for witness, score in checked)"
+REGISTRY_CHECK = 'test_meta_gate.Registry.test_f4_scored_entries_require_the_expected_score_check_at_construction'
+PIN_TEST = OWNER + 'test_scored_admission_pins_each_input_and_the_family'
+COMPLETE_TEST = OWNER + 'test_the_registered_provider_requires_full_score_tables'
+SCORE_VERDICT = "    score_verdict = score_check(source, target, decode, encode)\n"
+PIN_FIELDS = {
+    'family': 'family', 'scope': 'case.scope', 'source_sha256': 'digest(case.source)',
+    'target_sha256': 'digest(case.target)', 'decoder_sha256': 'digest(case.decode)',
+    'encoder_sha256': 'digest(case.encode)',
+}
 DEFECTS = (
     {'id': 'weak-certificate-admitted-for-every-question',
      'before': "    if certificate == 'weak':\n        return False\n",
@@ -67,25 +76,82 @@ DEFECTS = (
      'after': PLAIN_TRANSPORT + "    return transport == 'one-to-one'\n",
      'test': 'test_meta_gate.KindTable.test_a_transport_serves_existence_only'},
     {'id': 'registry-declares-keeps-scores-without-its-check', 'file': 'meta_gate_registry.py',
-     'before': "        score_check=check_one_to_one_scores),\n",
-     'after': "        score_check=None),\n",
-     'test': OWNER + 'test_scored_admission_refuses_a_mismatch_at_any_accepted_target'},
+     'before': "    assert score_check is SCORE_CHECKS.get(transport)\n",
+     'after': "    assert transport in SCORE_CHECKS or score_check is None\n",
+     'test': REGISTRY_CHECK},
+    {'id': 'runtime-trusts-a-missing-score-check',
+     'before': "    if score_check is not SCORE_CHECKS[entry['transport']]:\n",
+     'after': "    if False:\n",
+     'test': OWNER + 'test_scored_admission_requires_the_registered_score_check'},
     {'id': 'runtime-keeps-scores-check-is-skipped',
-     'before': "        if not score_check(score_context):\n",
-     'after': "        if False:\n",
+     'before': SCORE_VERDICT,
+     'after': "    score_verdict = ADMITTED\n",
      'test': OWNER + 'test_scored_admission_refuses_a_mismatch_at_any_accepted_target'},
     {'id': 'runtime-decode-check-ignores-score-mismatches',
      'before': SCORE_COMPARISON,
-     'after': "0 <= source_index < len(source_scores)",
+     'after': "return all(original.get(mapping.get(witness)) is not None for witness, score in checked)",
      'test': OWNER + 'test_scored_admission_refuses_a_mismatch_at_any_accepted_target'},
     {'id': 'runtime-two-way-check-ignores-reverse-scores',
-     'before': "    return _map_keeps_scores(source, target, decode) and _map_keeps_scores(target, source, encode)\n",
-     'after': "    return _map_keeps_scores(source, target, decode)\n",
+     'before': "    if _map_keeps_scores(dict(source), target, decode) and _map_keeps_scores(dict(target), source, encode):\n",
+     'after': "    if _map_keeps_scores(dict(source), target, decode):\n",
      'test': OWNER + 'test_two_way_bound_requires_reverse_score_coverage'},
+    {'id': 'runtime-admits-bare-score-context',
+     'before': "    if type(case) is not ScoredCase or type(case.scope) is not str or not case.scope:\n",
+     'after': "    if type(case) is tuple:\n        return MappingProxyType({})\n"
+              "    if type(case) is not ScoredCase or type(case.scope) is not str or not case.scope:\n",
+     'test': OWNER + 'test_f1_c_truncated_or_empty_context_cannot_answer_any_served_question'},
+    {'id': 'runtime-does-not-require-the-enumeration-provider',
+     'before': "    if provider is None:\n", 'after': "    if False:\n",
+     'test': OWNER + 'test_scored_admission_requires_the_registered_provider'},
+    {'id': 'provider-uses-a-non-exact-score-report', 'file': 'meta_gate_scores.py',
+     'before': "    if type(problem) is not FiniteScoreProblem:\n", 'after': "    if False:\n",
+     'test': OWNER + 'test_weaker_artifacts_cannot_supply_the_endpoint_definition'},
+    {'id': 'provider-uses-the-listed-objective-rows-as-the-full-domain', 'file': 'meta_gate_scores.py',
+     'before': "        raise ValueError('objective must cover the full domain')\n",
+     'after': "        domain = tuple(scores)\n", 'test': COMPLETE_TEST},
+    {'id': 'provider-accepts-duplicate-table-rows', 'file': 'meta_gate_scores.py',
+     'before': "    if len(table) != len(rows):\n", 'after': "    if False:\n",
+     'test': COMPLETE_TEST},
+    {'id': 'provider-ignores-an-incomplete-family-condition', 'file': 'meta_gate_scores.py',
+     'before': "            raise ValueError('condition must cover the full domain')\n",
+     'after': "            continue\n",
+     'test': OWNER + 'test_the_provider_judges_models_and_world_budgets_on_each_full_domain'},
+    {'id': 'runtime-replaces-the-pinned-decoder-with-an-identity',
+     'before': "        decode = checked_table(case.decode, (int,))\n",
+     'after': "        decode = {witness: witness for witness, _ in target}\n",
+     'test': OWNER + 'test_the_gate_evaluates_the_pinned_decoder'},
+    {'id': 'runtime-maps-may-leave-the-accepted-family',
+     'before': SCORE_COMPARISON,
+     'after': "return all(original.get(mapping.get(witness), score) == score for witness, score in checked)",
+     'test': OWNER + 'test_the_pinned_maps_must_land_in_the_accepted_families'},
+    {'id': 'runtime-encoder-does-not-have-to-match-the-transport',
+     'before': "        if (entry['transport'] == TWO_WAY_KEEPS_SCORES) != (case.encode is not None):\n",
+     'after': "        if False:\n", 'test': OWNER + 'test_encoder_presence_matches_the_transport'},
+    {'id': 'runtime-omits-distinctness-of-accepted-source-witnesses',
+     'before': "    if len(source_scores) != len(source) or len(dict(target)) != len(target):\n",
+     'after': "    if len(dict(target)) != len(target):\n",
+     'test': OWNER + 'test_each_side_of_a_bijection_has_distinct_witnesses'},
+    {'id': 'runtime-omits-distinctness-of-accepted-target-witnesses',
+     'before': "    if len(source_scores) != len(source) or len(dict(target)) != len(target):\n",
+     'after': "    if len(source_scores) != len(source):\n",
+     'test': OWNER + 'test_each_side_of_a_bijection_has_distinct_witnesses'},
+    {'id': 'runtime-omits-the-bijection-cardinality-check',
+     'before': "            len(source) == len(target) == len({decode[witness] for witness, _ in target})):\n",
+     'after': "            True):\n",
+     'test': OWNER + 'test_scored_admission_refuses_a_mismatch_at_any_accepted_target'},
+    {'id': 'runtime-admits-a-scored-case-without-checking-its-pin',
+     'before': "    if scope != 'same':\n", 'after': "    if False:\n", 'test': PIN_TEST},
+    {'id': 'runtime-admits-a-score-check-after-pruning-to-target-minima',
+     'before': SCORE_VERDICT,
+     'after': "    target = tuple(row for row in target if row[1] == min(score for _, score in target))\n"
+              "    source = tuple(row for row in source if row[0] in {decode[w] for w, _ in target})\n"
+              + SCORE_VERDICT,
+     'test': OWNER + 'test_full_target_is_checked_before_a_pruned_target_can_be_used'},
     {'id': 'unchecked-evidence-passes',
      'before': "    if move['evidence'] == 'unchecked':\n", 'after': "    if False:\n", 'test': DIFFERENTIAL},
     {'id': 'bound-accepted-as-an-answer',
-     'before': "    if not (move['claim'] == 'exact' or move['question'] == 'bound'):\n",
+     'before': "    if not (move['claim'] == 'exact' or move['question'] == 'bound') or (\n"
+               "            move['claim'] == 'estimated' and move['transport'] in SCORE_CHECKS):\n",
      'after': "    if False:\n", 'test': DIFFERENTIAL},
     {'id': 'rules-reordered-scope-before-label',
      'before': "    if not label_carries(move['evidence'], move['claim'], move['bridge']):\n"
@@ -168,6 +234,10 @@ DEFECTS = (
      'before': "    'zeno-adp:Common::verify_for': entry(\n",
      'after': "    'zeno-adp:Common::verify': entry(\n",
      'test': 'test_meta_gate.Registry.test_a_certificate_answers_a_selection_or_budget_only_through_verify_for'},
+) + tuple(
+    {'id': 'pin-omits-' + key, 'file': 'meta_gate_scores.py',
+     'before': f"'{key}': {value}", 'after': f"'{key}': ''", 'test': PIN_TEST}
+    for key, value in PIN_FIELDS.items()
 )
 
 

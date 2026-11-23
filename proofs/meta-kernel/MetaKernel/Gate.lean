@@ -18,7 +18,7 @@ import MetaKernel.Transport
 import MetaKernel.ExactTransport
 
 namespace MetaKernel.Gate
-open MetaKernel CheckedMeta
+open MetaKernel CheckedMeta Preservation
 
 /-- The four result labels (owner-approved 2026-11-22). -/
 inductive Label where
@@ -110,6 +110,18 @@ theorem exact_as_zero_gap_bound {I J : Type} {source : Graded I} {target : Grade
     (ha : target.ok .exact (m.encode i) a) :
     ∃ b : BoundFromExact (source.Ans .exact), b.gap = 0 ∧ source.ok .exact i b.answer :=
   ⟨⟨m.decode i a, 0⟩, rfl, m.sound i a ha⟩
+
+/-- Reading: when the Exact judge checks optimality, the exact-answer branch of a Bounded
+    claim gives a checked singleton score interval and preserves the bound question. -/
+theorem exact_branch_of_optimum_claim_is_numeric {I : Type} (q : Graded I) (i : I)
+    (score : q.Ans .exact → Int) (xs : List (q.Ans .exact))
+    (sound : ∀ a, q.ok .exact i a → Optimal score (· ∈ xs) a)
+    (branch : ∃ b : BoundFromExact (q.Ans .exact), b.gap = 0 ∧ q.ok .exact i b.answer) :
+    ∃ b : BoundFromExact (q.Ans .exact), b.gap = 0 ∧ q.ok .exact i b.answer ∧
+      ExactTransport.NumericBound score xs (score b.answer) (score b.answer) ∧
+      ExactTransport.PreservedAlong .bound score score id xs [b.answer] := by
+  obtain ⟨b, gap, check⟩ := branch
+  exact ⟨b, gap, check, ExactTransport.exact_optimum_numeric_bound score xs b.answer (sound _ check)⟩
 
 /-- Evidence labelled `evidence` supports a claim labelled `claim`: for every transport (with a
     bridge for the evidence's label when one is declared), a target answer of the evidence's label
@@ -378,41 +390,71 @@ theorem two_way_keeps_scores_sound {p q : Problem} (s : Transport.TwoWay p q)
     rw [← keeps y ((allY y).mp hy)]
     exact upper
 
+/-- Reading: when both lists enumerate their accepted witnesses, a two-way transport keeps
+    existence in both directions. -/
+theorem two_way_enumerations_preserve_existence {p q : Problem} (s : Transport.TwoWay p q)
+    (score : p.Witness → Int) (score' : q.Witness → Int)
+    (xs : List p.Witness) (ys : List q.Witness)
+    (allX : ∀ x, x ∈ xs ↔ p.Judge x) (allY : ∀ y, y ∈ ys ↔ q.Judge y) :
+    ExactTransport.PreservedAlong .existence score score' s.toShift.decode xs ys := by
+  have enumerates {α : Type} (ws : List α) (judge : α → Prop)
+      (all : ∀ w, w ∈ ws ↔ judge w) : ws ≠ [] ↔ ∃ w, judge w := by
+    constructor
+    · intro h
+      obtain ⟨w, hw⟩ := ws.exists_mem_of_ne_nil h
+      exact ⟨w, (all w).mp hw⟩
+    · rintro ⟨w, hw⟩ rfl
+      exact List.not_mem_nil ((all w).mpr hw)
+  exact (enumerates ys q.Judge allY).trans
+    (Iff.trans ⟨Transport.positive_transport s.toShift,
+      fun ⟨x, hx⟩ => ⟨s.encode x, s.complete x hx⟩⟩ (enumerates xs p.Judge allX).symm)
+
 def ScoredTransportSound (kind : QuestionKind) : TransportKind → Prop
   | .twoWayKeepsScores => ∀ (p q : Problem) (s : Transport.TwoWay p q)
       (score : p.Witness → Int) (score' : q.Witness → Int)
-      (xs : List p.Witness) (ys : List q.Witness),
+      (xs : List p.Witness) (ys zs : List q.Witness),
       (∀ x, x ∈ xs ↔ p.Judge x) → (∀ y, y ∈ ys ↔ q.Judge y) →
       KeepsScores s.toShift score score' →
       (∀ x, p.Judge x → score' (s.encode x) = score x) →
-      ExactTransport.PreservedAlong kind score score' s.toShift.decode xs ys
+      Preserved kind score' ys zs →
+      ExactTransport.PreservedAlong kind score score' s.toShift.decode xs zs
   | .oneToOneKeepsScores => ∀ (p q : Problem) (s : Transport.OneToOne p q)
       (score : p.Witness → Int) (score' : q.Witness → Int)
-      (xs : List p.Witness) (ys : List q.Witness), xs.Nodup → ys.Nodup →
+      (xs : List p.Witness) (ys zs : List q.Witness), xs.Nodup → ys.Nodup →
       (∀ x, x ∈ xs ↔ p.Judge x) → (∀ y, y ∈ ys ↔ q.Judge y) →
       KeepsScores s.toTwoWay.toShift score score' →
-      ExactTransport.PreservedAlong kind score score' s.toTwoWay.toShift.decode xs ys
+      Preserved kind score' ys zs →
+      ExactTransport.PreservedAlong kind score score' s.toTwoWay.toShift.decode xs zs
   | _ => False
 
 def scoredTransportAdmits : QuestionKind → TransportKind → Bool
-  | .oneOptimum, .twoWayKeepsScores | .bound, .twoWayKeepsScores => true
+  | .oneOptimum, .twoWayKeepsScores | .bound, .twoWayKeepsScores
+  | .existence, .twoWayKeepsScores => true
   | .oneOptimum, .oneToOneKeepsScores | .allTies, .oneToOneKeepsScores
-  | .count, .oneToOneKeepsScores | .bound, .oneToOneKeepsScores => true
+  | .count, .oneToOneKeepsScores | .bound, .oneToOneKeepsScores
+  | .existence, .oneToOneKeepsScores => true
   | _, _ => false
 
-/-- Reading: each score question enabled by the transport table is preserved along its decoder
-    under the declared transport and score checks. -/
+/-- Reading: for each score question enabled by the transport table, score keeping on the full
+    judged lists followed by question-preserving target pruning preserves the question along
+    the decoder. -/
 theorem scoredTransport_sound (q : QuestionKind) (tr : TransportKind)
     (h : scoredTransportAdmits q tr = true) : ScoredTransportSound q tr := by
   cases tr <;> cases q <;> simp only [scoredTransportAdmits] at h <;> try contradiction
   all_goals
     first
-    | exact fun _ _ s score score' xs ys allX allY keeps enc =>
-        (two_way_keeps_scores_sound s score score' xs ys allX allY keeps enc).1
-    | exact fun _ _ s score score' xs ys allX allY keeps enc =>
-        (two_way_keeps_scores_sound s score score' xs ys allX allY keeps enc).2
-    | exact fun _ _ s score score' xs ys nx ny allX allY keeps =>
-        one_to_one_keeps_scores_sound s score score' xs ys nx ny allX allY keeps _ (by decide)
+    | exact fun _ _ s score score' xs ys _ allX allY keeps enc pruned =>
+        ExactTransport.preservedAlong_prune .oneOptimum
+          (two_way_keeps_scores_sound s score score' xs ys allX allY keeps enc).1 pruned
+    | exact fun _ _ s score score' xs ys _ allX allY keeps enc pruned =>
+        ExactTransport.preservedAlong_prune .bound
+          (two_way_keeps_scores_sound s score score' xs ys allX allY keeps enc).2 pruned
+    | exact fun _ _ s score score' xs ys _ allX allY _ _ pruned =>
+        ExactTransport.preservedAlong_prune .existence
+          (two_way_enumerations_preserve_existence s score score' xs ys allX allY) pruned
+    | exact fun _ _ s score score' xs ys _ nx ny allX allY keeps pruned =>
+        ExactTransport.preservedAlong_prune _
+          (one_to_one_keeps_scores_sound s score score' xs ys nx ny allX allY keeps _ (by decide)) pruned
 
 /-- An exact transport that reproduces the whole scored list uses exact-replay with no transport. -/
 def transportAdmits (q : QuestionKind) (pol : Polarity) (tr : TransportKind) : Bool :=
@@ -441,7 +483,7 @@ example : ExactTransport.PreservedAlong .count Preservation.tiedScore Preservati
     rfl
   · decide
 
-/-- Reading: equal decoded scores alone do not preserve a bound over a two-way transport.
+/-- Reading: equal decoded scores alone do not preserve an optimum or a bound over a two-way transport.
     A source witness scoring zero may be missing even though the target witness decodes with
     its score of one intact. -/
 theorem two_way_decode_scores_alone_do_not_keep_a_bound :
@@ -449,11 +491,12 @@ theorem two_way_decode_scores_alone_do_not_keep_a_bound :
       (score' : q.Witness → Int) (xs : List p.Witness) (ys : List q.Witness),
       (∀ x, x ∈ xs ↔ p.Judge x) ∧ (∀ y, y ∈ ys ↔ q.Judge y) ∧
       KeepsScores s.toShift score score' ∧
+      ¬ ExactTransport.PreservedAlong .oneOptimum score score' s.toShift.decode xs ys ∧
       ¬ ExactTransport.PreservedAlong .bound score score' s.toShift.decode xs ys := by
   let s : Transport.TwoWay Transport.two Transport.one :=
     ⟨⟨fun _ => true, fun _ _ => trivial⟩, fun _ => (), fun _ _ => trivial⟩
   refine ⟨Transport.two, Transport.one, s, fun b : Bool => if b then 1 else 0,
-    fun _ => 1, [false, true], [()], ?_, ?_, ?_, ?_⟩
+    fun _ => 1, [false, true], [()], ?_, ?_, ?_, ?_, ?_⟩
   · intro w
     cases w
     · exact ⟨fun _ => trivial, fun _ => List.mem_cons_self⟩
@@ -463,9 +506,40 @@ theorem two_way_decode_scores_alone_do_not_keep_a_bound :
     exact ⟨fun _ => trivial, fun _ => List.mem_cons_self⟩
   · intro _ _
     rfl
+  · intro optimum
+    have h := optimum.1 () ⟨List.mem_cons_self, fun _ _ => Int.le_refl _⟩
+    have impossible : (1 : Int) ≤ 0 := h.2 false (by simp)
+    exact absurd impossible (by decide)
   · intro bound
     have lower : ∀ y : Unit, y ∈ [()] → (1 : Int) ≤ 1 := fun _ _ => Int.le_refl _
     have impossible : (1 : Int) ≤ 0 := bound.1 1 lower false (by simp)
+    exact absurd impossible (by decide)
+
+/-- Reading: even with both maps keeping scores on all accepted witnesses, a two-way transport
+    can miss a tied source optimum and change the count. Two tied source witnesses can encode
+    to one witness that decodes to only one of them. -/
+theorem two_way_keeps_scores_does_not_keep_all_ties_or_count :
+    ¬ ScoredTransportSound .allTies .twoWayKeepsScores ∧
+    ¬ ScoredTransportSound .count .twoWayKeepsScores := by
+  let s : Transport.TwoWay Transport.two Transport.one :=
+    ⟨⟨fun _ => true, fun _ _ => trivial⟩, fun _ => (), fun _ _ => trivial⟩
+  have allX : ∀ x, x ∈ [false, true] ↔ Transport.two.Judge x := by
+    intro x
+    cases x <;> exact ⟨fun _ => trivial, fun _ => by simp⟩
+  have allY : ∀ y, y ∈ [()] ↔ Transport.one.Judge y := by
+    intro y
+    cases y
+    exact ⟨fun _ => trivial, fun _ => List.mem_cons_self⟩
+  constructor
+  · intro h
+    have ties := h Transport.two Transport.one s (fun _ => 0) (fun _ => 0) [false, true] [()] [()]
+      allX allY (fun _ _ => rfl) (fun _ _ => rfl) (fun _ => Iff.rfl)
+    obtain ⟨_, _, decoded⟩ := (ties false).mp ⟨by simp, fun _ _ => Int.le_refl _⟩
+    exact Bool.noConfusion (show true = false from decoded)
+  · intro h
+    have count := h Transport.two Transport.one s (fun _ => 0) (fun _ => 0) [false, true] [()] [()]
+      allX allY (fun _ _ => rfl) (fun _ _ => rfl) rfl
+    have impossible : (1 : Nat) = 2 := count
     exact absurd impossible (by decide)
 
 /-- Reading: a one-to-one transport does not keep the count of minimizing occurrences. Source and
@@ -524,12 +598,18 @@ inductive Verdict where
   | certificateDoesNotServe
   deriving DecidableEq, Repr
 
+/-- A bound question can use a non-exact answer of its own label where that label is modelled.
+    The score-keeping rules have no Estimated predicate. -/
+abbrev ClaimAnswers (m : Move) : Prop :=
+  (m.claim = .exact ∨ m.question = .bound) ∧
+    (m.claim = .estimated → m.transport ≠ .twoWayKeepsScores ∧ m.transport ≠ .oneToOneKeepsScores)
+
 def gate (m : Move) : Verdict :=
   if m.evidence = .unchecked then .uncheckedEvidence
   else if labelAdmits m.evidence m.claim m.bridge = false then .labelRefused
   else if reuseAdmits m.scope = false then .scopeChanged
   else if transportAdmits m.question m.polarity m.transport = false then .transportRefused
-  else if ¬ (m.claim = .exact ∨ m.question = .bound) then .claimIsNotAnAnswer
+  else if ¬ ClaimAnswers m then .claimIsNotAnAnswer
   else if admits m.question m.certificate m.shape = false then .certificateDoesNotServe
   else .admitted
 
@@ -539,7 +619,7 @@ theorem gate_iff (m : Move) :
     gate m = .admitted ↔
       (m.evidence ≠ .unchecked ∧ labelAdmits m.evidence m.claim m.bridge = true ∧
         reuseAdmits m.scope = true ∧ transportAdmits m.question m.polarity m.transport = true ∧
-        (m.claim = .exact ∨ m.question = .bound) ∧
+        ClaimAnswers m ∧
         admits m.question m.certificate m.shape = true) := by
   unfold gate
   constructor
@@ -565,15 +645,16 @@ theorem gate_iff (m : Move) :
                 exact ⟨h1, by simpa using h2, by simpa using h3, by simpa using h4,
                   Decidable.of_not_not h5, by simpa using h6⟩
   · rintro ⟨h1, h2, h3, h4, h5, h6⟩
-    simp [h1, h2, h3, h4, h5, h6]
+    have answer : ¬ ¬ ClaimAnswers m := fun refused => refused h5
+    simp only [if_neg h1, h2, h3, h4, h6, Bool.true_eq_false, if_false, if_neg answer]
 
 /-- Reading: for every move the gate admits, the label rule, the scope rule and the certificate
-    rule each hold in their stated meaning, the claim is Exact or the question is a bound, and if
+    rule each hold in their stated meaning, the claim answers the question, and if
     the move uses a transport then either the existence rule holds or the score question is
     preserved along the decoder. -/
 theorem gate_sound (m : Move) (h : gate m = .admitted) :
     LabelSound m.evidence m.claim m.bridge ∧ ReuseSound m.scope ∧
-      Sound m.question m.certificate m.shape ∧ (m.claim = .exact ∨ m.question = .bound) ∧
+      Sound m.question m.certificate m.shape ∧ ClaimAnswers m ∧
       (m.transport ≠ .none →
         (m.question = .existence ∧ ExistenceTransportSound m.polarity m.transport) ∨
           ScoredTransportSound m.question m.transport) := by
@@ -613,20 +694,23 @@ theorem label_only_changes_downward (m : Move) (h : gate m = .admitted) :
   have h2 := ((gate_iff m).mp h).2.1
   simp only [labelAdmits, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h2
   rcases h2 with ⟨he, hc⟩ | ⟨same, _⟩
-  · have onlyBound := ((gate_iff m).mp h).2.2.2.2.1
+  · have onlyBound := ((gate_iff m).mp h).2.2.2.2.1.1
     rw [hc] at onlyBound
     exact Or.inr ⟨he, hc, onlyBound.resolve_left (by decide)⟩
   · exact Or.inl same.symm
 
 #print axioms exact_as_zero_gap_bound
+#print axioms exact_branch_of_optimum_claim_is_numeric
 #print axioms labelAdmits_iff
 #print axioms reuseAdmits_iff
 #print axioms existenceTransportAdmits_iff
 #print axioms acceptedCountTransportAdmits_iff
 #print axioms one_to_one_keeps_scores_sound
 #print axioms two_way_keeps_scores_sound
+#print axioms two_way_enumerations_preserve_existence
 #print axioms scoredTransport_sound
 #print axioms two_way_decode_scores_alone_do_not_keep_a_bound
+#print axioms two_way_keeps_scores_does_not_keep_all_ties_or_count
 #print axioms count_is_not_sound_over_a_one_to_one_transport
 #print axioms count_over_a_transport_is_refused
 #print axioms gate_iff
