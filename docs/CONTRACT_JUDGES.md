@@ -414,7 +414,7 @@ count the inputs where a condition holds, test an implication, list the
 distinct decisions, and find two inputs that differ in one position and are
 decided differently.
 
-## Exact slicing
+## Slicing (opt-in, experimental)
 
 `contract review --gaps` (including `--gaps-laws`), `contract lemma`
 (including `--transition`), and the predicate checks in `contract probe
@@ -447,6 +447,13 @@ zeno-fcis contract review examples/guide-counter --gaps --slicing --out review.j
 ```
 
 The `--no-slicing` flag and `ZENO_FCIS_NO_SLICING=1` override opt-in.
+
+**How far a sliced answer is trusted.**
+- A reported witness is rechecked on its original frame, so it is exact.
+- A count, a tally, a digest or an absence ("none found", "vacuous") rests on the projection being right. Nothing
+  checks that projection while the command runs, so treat these answers as unchecked before pruning or deciding on
+  them. Rerun the command without `--slicing` to get the exact full-route answer.
+
 The packet includes a `zeno-fcis/contract-judge-slicing/2` receipt in
 `slicing`. It records the requested mode, the executed mode, and each
 criterion's execution and work counters.
