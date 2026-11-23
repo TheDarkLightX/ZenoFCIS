@@ -19,6 +19,9 @@ import time
 DOCUMENT_BYTES = 65_536
 # serde_json's default recursion limit, which the exchanged documents inherit.
 JSON_DEPTH = 128
+# Python's default integer-string conversion limit: the same bound as json_numbers.MAX_DIGITS,
+# which this package restates inline so its import closure stays its own.
+JSON_INTEGER_DIGITS = 4300
 
 
 class Refusal(ValueError):
@@ -139,9 +142,18 @@ def decode(raw, *, max_depth=JSON_DEPTH):
     def invalid(_):
         raise Refusal("floating or non-finite JSON number")
 
+    def integer(lexeme):
+        # The shared JSON-number policy (json_numbers.integer_hook): -0 is refused because readers disagree
+        # about a signed integer zero, and an over-long lexeme is refused by name.
+        if lexeme == "-0":
+            raise Refusal("json-number-negative-zero-integer")
+        if len(lexeme) > JSON_INTEGER_DIGITS:
+            raise Refusal("json-number-too-long")
+        return int(lexeme)
+
     try:
-        data = json.loads(raw.decode("utf-8"), object_pairs_hook=unique, parse_float=invalid,
-                          parse_constant=invalid)
+        data = json.loads(raw.decode("utf-8"), object_pairs_hook=unique, parse_int=integer,
+                          parse_float=invalid, parse_constant=invalid)
         pending = [(data, 1)]
         while pending:
             value, depth = pending.pop()
