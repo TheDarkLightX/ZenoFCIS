@@ -224,12 +224,14 @@ class VersionedChangeTests(unittest.TestCase):
         self.assertEqual(sha((PREVIOUS_GOLDEN.parent/'shift-adoption-r5-first-bytes.json').read_bytes()), '54c943b0fcd6c9bbbb1d15e8cf004260d7d56fa2494e581d3ae8f7d0ae364f93')
         self.assertEqual(sha((PREVIOUS_GOLDEN.parent/'shift-adoption-r6-first-bytes.json').read_bytes()),
                          '2d3c1ab463b7f5c7db666c56adc67dc94f99d2848459276b27ba0bf460881a01')
-        self.assertEqual(sha(PREVIOUS_GOLDEN.read_bytes()),
+        self.assertEqual(sha((PREVIOUS_GOLDEN.parent/'shift-adoption-r7-first-bytes.json').read_bytes()),
                          'efe58d44164af5d3dee951fe3fac93d382fbe981d8bfbdd8e6baac77f40fc485')
+        self.assertEqual(sha(PREVIOUS_GOLDEN.read_bytes()),
+                         'e91df355a550c63ea9459bfed68902fe0ab24f395a6ac01a6475d42433d12c1d')
 
     def test_this_revision_has_its_own_golden_and_keeps_the_previous_one(self):
         golden = read_json(GOLDEN)
-        self.assertEqual(golden['revision'], '2.8-shift-adoption-round-8')
+        self.assertEqual(golden['revision'], '2.8-shift-adoption-round-9')
         self.assertEqual(golden['previous_golden_sha256'], sha(PREVIOUS_GOLDEN.read_bytes()))
         self.assertEqual(set(golden['cases']), set(read_json(PREVIOUS_GOLDEN)['cases']))
 
