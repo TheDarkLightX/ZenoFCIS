@@ -109,6 +109,21 @@ DEFECTS = (
     {'id': 'registry-says-a-hard-record-needs-no-scope-comparison', 'file': 'meta_gate_registry.py',
      'before': "        EVERYONE, 'weak', 'set-level', scope='compare'),\n",
      'after': "        EVERYONE, 'weak', 'set-level'),\n", 'test': A3},
+    # Fix round 1, successor: the entries lane A proposed or asked to change.
+    {'id': 'registry-says-kept-masks-need-no-chart-comparison', 'file': 'meta_gate_registry.py',
+     'before': "        'compares the chart recorded with the masks with the chart asked about.',\n"
+               "        MODELS, 'strict', 'literal-filter', scope='compare'),\n",
+     'after': "        'compares the chart recorded with the masks with the chart asked about.',\n"
+              "        MODELS, 'strict', 'literal-filter'),\n",
+     'test': 'test_meta_gate.Registry.test_a_count_from_kept_masks_or_optima_needs_the_chart_they_were_kept_for'},
+    {'id': 'registry-says-a-feature-set-replay-is-a-literal-filter', 'file': 'meta_gate_registry.py',
+     'before': "        'stated size, compared as sets: their order is not checked.',\n        EVERYONE, 'strict', 'set-level'),\n",
+     'after': "        'stated size, compared as sets: their order is not checked.',\n        EVERYONE, 'strict', 'literal-filter'),\n",
+     'test': 'test_meta_gate.Registry.test_a_feature_set_replay_does_not_check_the_order_of_the_sets'},
+    {'id': 'registry-registers-verify-without-the-selection-check', 'file': 'meta_gate_registry.py',
+     'before': "    'zeno-adp:Common::verify_for': entry(\n",
+     'after': "    'zeno-adp:Common::verify': entry(\n",
+     'test': 'test_meta_gate.Registry.test_a_certificate_answers_a_selection_or_budget_only_through_verify_for'},
 )
 
 
