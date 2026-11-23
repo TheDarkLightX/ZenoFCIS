@@ -1184,6 +1184,23 @@ impl Core {
         Ok(result)
     }
 
+    /// The first tuple at which `mask` and the native law evaluator disagree
+    /// about the answer's guard. Red stub: nothing is compared, as before.
+    fn guard_disagreement(&self, _where: &Expr, _mask: &[i128]) -> Result<Option<usize>> {
+        Ok(None)
+    }
+
+    /// The answer's input mask, as the doors' evaluator computes it.
+    fn checked_mask(&self, where_: &Expr) -> Result<Vec<i128>> {
+        let mask = self.eval(where_)?;
+        if let Some(ordinal) = self.guard_disagreement(where_, &mask)? {
+            return invalid(format!(
+                "question-mask-disagrees-with-native-guard: tuple {ordinal}"
+            ));
+        }
+        Ok(mask)
+    }
+
     /// The contract with `added` laws appended to `project.zeno`, given the
     /// added-law kind, and their IDs: above every number `project.zeno`
     /// holds and every framework law's.
@@ -2449,6 +2466,49 @@ mod tests {
                 "payload":{"132":"value"},"idempotency_ordinal":1}]);
         }
         Core::from_sources(project, rules.to_string()).unwrap_or_else(|e| panic!("{e:?}"))
+    }
+
+    /// Meta-kernel audit, candidate gap G2. The door keeps a tuple's earlier
+    /// candidates outside the answer's mask. That is sound only when the mask
+    /// is where the pinned guard holds for the native law evaluator.
+    #[test]
+    fn the_answer_mask_is_compared_with_the_native_guard_before_reuse() {
+        let core = Core::load(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/dual-approval"),
+            true,
+        )
+        .unwrap_or_else(|e| panic!("witness: {e:?}"));
+        let document: Value = serde_json::from_str(include_str!(
+            "../tests/data/dual-approval-case-answers.json"
+        ))
+        .unwrap_or_else(|e| panic!("witness answers: {e}"));
+        let answers = core.answers(&document).unwrap_or_else(|e| panic!("{e:?}"));
+        assert!(!answers.is_empty());
+        for answer in &answers {
+            let mask = core
+                .eval(&answer.where_)
+                .unwrap_or_else(|e| panic!("{e:?}"));
+            let agreed = core
+                .guard_disagreement(&answer.where_, &mask)
+                .unwrap_or_else(|e| panic!("{e:?}"));
+            assert_eq!(agreed, None, "the two evaluators agree on a sound mask");
+            let checked = core
+                .checked_mask(&answer.where_)
+                .unwrap_or_else(|e| panic!("{e:?}"));
+            assert_eq!(checked, mask);
+            // One input dropped from the mask, and one input added to it.
+            for (from, to) in [(1, 0), (0, 1)] {
+                let Some(ordinal) = mask.iter().rposition(|value| *value == from) else {
+                    continue;
+                };
+                let mut wrong = mask.clone();
+                wrong[ordinal] = to;
+                let found = core
+                    .guard_disagreement(&answer.where_, &wrong)
+                    .unwrap_or_else(|e| panic!("{e:?}"));
+                assert_eq!(found, Some(ordinal), "a wrong mask must be named");
+            }
+        }
     }
 
     #[test]
