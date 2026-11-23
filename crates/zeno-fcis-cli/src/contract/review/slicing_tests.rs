@@ -76,12 +76,26 @@ fn audit(
             "{name}: fixture must exercise a projection"
         );
         assert_eq!(sliced, full, "{name}");
+        // The probed route returns the same rows and finds no same-key,
+        // different-value pair in the unmutated projection.
+        let probed = probed_rows(machine, &cone, Truth::Refused, evaluate)
+            .unwrap_or_else(|pair| panic!("{name}: sound projection reported {pair:?}"));
+        assert_eq!(probed.0, full, "{name}: probed rows");
         mutate(&mut cone, &loaded);
         let (mutant, _) = observed_rows(machine, &cone, Truth::Refused, evaluate);
         let failed_assertion = std::panic::catch_unwind(|| assert_eq!(mutant, full, "{name}"));
         assert!(
             failed_assertion.is_err(),
             "{name}: planted omission escaped"
+        );
+        // The run-time probe refutes the wrong projection with a real pair:
+        // two decided tuples of one class whose native values differ.
+        let collision = probed_rows(machine, &cone, Truth::Refused, evaluate)
+            .err()
+            .unwrap_or_else(|| panic!("{name}: planted omission passed the run-time probe"));
+        assert_ne!(
+            full[collision.first], full[collision.last],
+            "{name}: reported pair is not a collision"
         );
         Ok(())
     })?;

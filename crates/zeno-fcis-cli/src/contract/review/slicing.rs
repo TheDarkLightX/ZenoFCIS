@@ -569,6 +569,25 @@ pub(super) fn observed_rows<T: Copy + Send + Sync>(
     )
 }
 
+/// A same-key, different-value pair of decided tuples. It refutes a projection
+/// (meta-kernel rulebook, `MetaKernel.Summary.collision_blocks`).
+#[derive(Debug)]
+pub(super) struct Collision {
+    pub(super) first: usize,
+    pub(super) last: usize,
+    pub(super) calls: usize,
+}
+
+/// [`observed_rows`] with a run-time probe of the projection.
+pub(super) fn probed_rows<T: Copy + Send + Sync + PartialEq>(
+    machine: &Machine,
+    cone: &Cone,
+    refused: T,
+    evaluate: impl Fn(usize) -> T + Sync,
+) -> Result<(Vec<T>, usize), Collision> {
+    Ok(observed_rows(machine, cone, refused, evaluate))
+}
+
 #[cfg(test)]
 #[path = "slicing_tests.rs"]
 mod tests;
