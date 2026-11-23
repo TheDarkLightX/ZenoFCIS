@@ -79,7 +79,6 @@
     "propext"
   ],
   "MetaKernel.Summary.collision?_complete": [
-    "Classical.choice",
     "Quot.sound",
     "propext"
   ],
@@ -93,7 +92,6 @@
     "propext"
   ],
   "MetaKernel.Summary.finite_admission": [
-    "Classical.choice",
     "Quot.sound",
     "propext"
   ],
@@ -103,7 +101,6 @@
     "propext"
   ],
   "MetaKernel.Summary.table_answers": [
-    "Classical.choice",
     "Quot.sound",
     "propext"
   ],

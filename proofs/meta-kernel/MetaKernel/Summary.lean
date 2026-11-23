@@ -133,7 +133,7 @@ theorem collision?_complete (σ : W → S) (q : W → A) :
       have hrest : ∀ b, b ∈ rest → σ b = σ a → q b = q a := by
         intro b hb hs
         have hcl := List.find?_eq_none.mp hnone b hb
-        apply Classical.byContradiction
+        apply Decidable.byContradiction
         intro hq
         exact hcl ((clash_iff σ q a b).mpr ⟨hs, hq⟩)
       intro w₁ h₁ w₂ h₂ hs
