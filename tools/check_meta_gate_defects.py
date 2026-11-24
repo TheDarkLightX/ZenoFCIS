@@ -37,6 +37,8 @@ MISMATCH_TEST = SCORED + 'test_d1_checks_nonminima_and_reports_score_mismatch'
 ANSWER_TEST = SCORED + 'test_registered_decoder_supplies_the_licensed_answer'
 ROUND7 = 'test_meta_gate.ScoredCoverage.'
 ROUND9 = 'test_meta_gate.Round9.'
+VERDICT_BINDING_TEST = ROUND9 + 'test_unscored_verdict_must_bind_the_request'
+SCOPE_JSON_TEST = ROUND9 + 'test_unscored_scope_requires_string_keys_and_finite_numbers'
 # The first-condition shortcut deliberately discards every other selected model.
 FIRST_CONDITION_ONLY = 1
 # Reproduce the review's fold that first changes frames of this size.
@@ -288,11 +290,28 @@ DEFECTS = (
     {'id': 'runtime-ignores-the-unscored-verdict-status',
      'before': "if type(verdict) is not CheckerVerdict or type(verdict.status) is not str or verdict.status != 'accepted':",
      'after': "if type(verdict) is not CheckerVerdict:",
-     'test': ROUND9 + 'test_unscored_verdict_must_bind_the_request'},
+     'test': VERDICT_BINDING_TEST},
     {'id': 'runtime-ignores-the-unscored-verdict-scope',
-     'before': '(verdict.checker, verdict.question, verdict.family, verdict.scope, verdict.answer)',
-     'after': '(verdict.checker, verdict.question, verdict.family, scope, verdict.answer)',
-     'test': ROUND9 + 'test_unscored_verdict_must_bind_the_request'},
+     'before': '        got = getattr(verdict, field)\n',
+     'after': "        got = want if field == 'scope' else getattr(verdict, field)\n",
+     'test': VERDICT_BINDING_TEST},
+    {'id': 'runtime-merges-the-scope-and-answer-verdict-rules',
+     'before': "            raise MetaMoveRefused(f'checker-verdict-mismatch:{field}', checker, question)\n",
+     'after': "            rule_field = 'answer' if field == 'scope' else field\n"
+              "            raise MetaMoveRefused(f'checker-verdict-mismatch:{rule_field}', checker, question)\n",
+     'test': VERDICT_BINDING_TEST},
+    {'id': 'runtime-skips-the-unscored-verifier-import-guard',
+     'before': 'if not _is_frozen_empty_lookup(_FROZEN_UNSCORED_VERIFIERS, _unscored_verifier):\n',
+     'after': 'if False:\n',
+     'test': ROUND9 + 'test_unscored_lookup_import_guard_runs_under_optimization'},
+    {'id': 'scope-json-coerces-non-string-keys',
+     'before': "            if type(key) is not str:\n                raise TypeError('scope keys must be strings')\n",
+     'after': '',
+     'test': SCOPE_JSON_TEST},
+    {'id': 'scope-json-accepts-nonfinite-numbers',
+     'before': 'ensure_ascii=True, allow_nan=False)',
+     'after': 'ensure_ascii=True, allow_nan=True)',
+     'test': SCOPE_JSON_TEST},
     {'id': 'runtime-admits-an-unscored-zero-gap-without-an-attained-optimum',
      'before': '        if type(verdict.optimum_score) is not int:\n'
                "            raise MetaMoveRefused('checker-optimum-required', checker, question)\n",

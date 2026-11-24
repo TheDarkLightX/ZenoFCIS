@@ -46,7 +46,8 @@ import json
 from collections.abc import Mapping
 from types import MappingProxyType
 
-from meta_gate_registry import CheckerVerdict, _FROZEN_SCORE_PRODUCERS, _score_producer, _unscored_verifier
+from meta_gate_registry import (CheckerVerdict, _FROZEN_SCORE_PRODUCERS, _FROZEN_UNSCORED_VERIFIERS,
+                                _score_producer, _unscored_verifier)
 from meta_gate_scores import (ENCODINGS, ONE_TO_ONE_KEEPS_SCORES, SCORED_TRANSPORTS,
                               TWO_WAY_KEEPS_SCORES, ScoreAdmission, ScoreEndpoint, ScoreRefused,
                               ScoredCase, definition_sha256, scored_scope, target_scores)
@@ -178,19 +179,28 @@ def kind_verdict(move):
     return ADMITTED
 
 
+def _scope_json_value(value):
+    if isinstance(value, Mapping):
+        result = {}
+        for key, field in value.items():
+            if type(key) is not str:
+                raise TypeError('scope keys must be strings')
+            result[key] = _scope_json_value(field)
+        return result
+    if isinstance(value, (list, tuple)):
+        return [_scope_json_value(item) for item in value]
+    if type(value) in (str, int, float, bool, type(None)):
+        return value
+    raise TypeError('scope values must be JSON data')
+
+
 def _canonical_scope(scope):
     if not isinstance(scope, Mapping):
         return None
-
-    def mapping_to_dict(value):
-        if isinstance(value, Mapping):
-            return dict(value)
-        raise TypeError('scope values must be JSON data')
-
     try:
-        return json.dumps(scope, sort_keys=True, separators=(',', ':'),
-                          default=mapping_to_dict).encode()
-    except (TypeError, ValueError):
+        return json.dumps(_scope_json_value(scope), sort_keys=True, separators=(',', ':'),
+                          ensure_ascii=True, allow_nan=False).encode('utf-8')
+    except (TypeError, ValueError, RecursionError):
         return None
 
 
@@ -321,10 +331,12 @@ def _require_unscored(lookup, admission, scope, answer, receipt, zero_gap_bound)
         raise MetaMoveRefused('checker-verdict-refused', checker, question) from error
     if type(verdict) is not CheckerVerdict or type(verdict.status) is not str or verdict.status != 'accepted':
         raise MetaMoveRefused('checker-verdict-refused', checker, question)
-    expected = (checker, 'one-optimum' if zero_gap_bound else question, admission['family'], scope, answer)
-    actual = (verdict.checker, verdict.question, verdict.family, verdict.scope, verdict.answer)
-    if any(type(got) is not type(want) or got != want for got, want in zip(actual, expected)):
-        raise MetaMoveRefused('checker-verdict-mismatch', checker, question)
+    expected = {'checker': checker, 'question': 'one-optimum' if zero_gap_bound else question,
+                'family': admission['family'], 'scope': scope, 'answer': answer}
+    for field, want in expected.items():
+        got = getattr(verdict, field)
+        if type(got) is not type(want) or got != want:
+            raise MetaMoveRefused(f'checker-verdict-mismatch:{field}', checker, question)
     if zero_gap_bound:
         if type(verdict.optimum_score) is not int:
             raise MetaMoveRefused('checker-optimum-required', checker, question)
@@ -344,8 +356,13 @@ def _require(lookup, unscored_lookup, checker, question, *, family=None, recorde
     supply a verifier that replays the receipt and returns an accepted verdict for the same
     checker, question, family, answer and canonical JSON scope. When there is no scope function,
     the caller supplies the authoritative `current_scope` object. The verifier must derive its
-    verdict fields from the checked receipt and cover everything the checker reads. Production
-    currently has no unscored verifier adapters.
+    verdict fields from the checked receipt and cover everything the checker reads. Encode the
+    scope as a JSON object with string keys at every level, lists and tuples as arrays and only
+    JSON scalars, including finite numbers. Use Python json.dumps with sort_keys=True,
+    separators=(',', ':'), ensure_ascii=True and allow_nan=False, then UTF-8 encode without a
+    newline or BOM. JSON booleans are valid scope values. The verifier enforces its own field
+    types, including excluding booleans from integer fields. Production currently has no
+    unscored verifier adapters.
     A scored transport takes a `ScoredCase` and a consistency pin in `recorded_scope`.
     Its admission includes `answer`, computed from the checked target scores and the
     registered decoder, and `score_scope`, the pin for this request. Scored existence
@@ -418,14 +435,20 @@ def _make_gate(lookup, unscored_lookup=_unscored_verifier):
     return require
 
 
-# The production lookup is captured once and has no public registration route.
-# Same-process code can reach it through gc, by rebinding the registry names together before
-# import, or through require's closure, and the trusted runtime excludes such code.
-if (type(_FROZEN_SCORE_PRODUCERS) is not MappingProxyType or _FROZEN_SCORE_PRODUCERS or
-        type(_score_producer) is not type(_FROZEN_SCORE_PRODUCERS.get) or
-        _score_producer.__self__ is not _FROZEN_SCORE_PRODUCERS or _score_producer.__name__ != 'get'):
+def _is_frozen_empty_lookup(registry, lookup):
+    return (type(registry) is MappingProxyType and not registry and
+            type(lookup) is type(registry.get) and
+            lookup.__self__ is registry and lookup.__name__ == 'get')
+
+
+# The score producer and unscored verifier lookups are captured at import, with no public
+# registration route. The trusted runtime excludes same-process access through gc, rebinding
+# the registry names together before import, and access through require's closure.
+if not _is_frozen_empty_lookup(_FROZEN_SCORE_PRODUCERS, _score_producer):
     raise RuntimeError('invalid frozen score producer lookup')
-require = _make_gate(_score_producer)
+if not _is_frozen_empty_lookup(_FROZEN_UNSCORED_VERIFIERS, _unscored_verifier):
+    raise RuntimeError('invalid frozen unscored verifier lookup')
+require = _make_gate(_score_producer, _unscored_verifier)
 
 
 def gate(move):

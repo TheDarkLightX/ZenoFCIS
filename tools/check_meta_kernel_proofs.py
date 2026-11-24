@@ -9,7 +9,7 @@ audit. This wrapper adds what the rulebook needs:
 - every `theorem` stated in a source file must have a `#print axioms` report, a manifest entry
   and an English reading in the comment above it;
 - every registered encoding license must match the digests of its elaborated statement and its
-  transitive MetaKernel definition values;
+  transitive definition values owned by the audited proof modules;
 - the decision tables printed by the Lean definitions (tools/lean/MetaKernelTable.lean) must equal
   proofs/meta-kernel/gate-table.json, the file the Python and Rust gates are tested against;
 - `--controls` plants false statements and table mutations for Lean to reject, and provable
@@ -137,9 +137,10 @@ def json_digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def license_definitions(build, theorem):
+def license_definitions(build, theorem, modules):
     module = theorem.rpartition(".")[0]
-    code, output = clp.lean(VERSION, "--run", LICENSE_TOOL, module, theorem, search_path=build)
+    code, output = clp.lean(VERSION, "--run", LICENSE_TOOL, module, theorem, *sorted(modules),
+                            search_path=build)
     if code:
         raise ValueError(f"cannot read the definition closure of {theorem}: exit {code}\n{output}")
     values = json.loads(output)
@@ -149,10 +150,10 @@ def license_definitions(build, theorem):
     return {"definition_sha256": json_digest(definitions), "definitions": definitions}
 
 
-def check_license_pin(build, theorem, pins):
+def check_license_pin(build, theorem, pins, modules):
     expected_statement, expected_definitions = pins
     statement = check_statement_pin(build, theorem, expected_statement)
-    closure = license_definitions(build, theorem)
+    closure = license_definitions(build, theorem, modules)
     if closure["definition_sha256"] != expected_definitions:
         raise DefinitionPinMismatch(
             f"definition pin mismatch for {theorem}: expected {expected_definitions}, got "
@@ -183,6 +184,15 @@ OVER_REFUSALS = [
 
 # Each control mutates one source text and names the declaration Lean must reject.
 CONTROLS = (
+    {"id": "checked-reflection-optimality-definition-changes",
+     "file": "MetaKernel/Prune.lean",
+     # Round-9 Opus review, variant C. This abbreviation preserves the proposition.
+     "old": "def Optimal {α : Type u} (score : α → Int) (P : α → Prop) (a : α) : Prop :=\n"
+            "  P a ∧ ∀ x, P x → score a ≤ score x",
+     "new": "abbrev scoreLe (a b : Int) : Prop := a ≤ b\n\n"
+            "def Optimal {α : Type u} (score : α → Int) (P : α → Prop) (a : α) : Prop :=\n"
+            "  P a ∧ ∀ x, P x → scoreLe (score a) (score x)",
+     "pin": REFLECTION_LICENSE, "definitions": True},
     {"id": "registered-reflection-with-an-identity-decoder",
      "file": "MetaKernel/RegisteredEncoding.lean",
      "old": "s.toTwoWay.toShift.decode = (fun y : Int => -y)",
@@ -190,22 +200,13 @@ CONTROLS = (
      "expect": "reflection_keeps_scores"},
     {"id": "reflection-coverage-without-equal-length",
      "file": "MetaKernel/RegisteredEncoding.lean",
-     "old": "    (hsize : ys.length = xs.length) :\n"
+     "old": "    (membership : ∀ y ∈ ys, -y ∈ xs)\n"
+            "    (hsize : ys.length = xs.length) :\n"
             "    (ys.map (fun y => -y)).Perm xs := by\n",
-     "new": "    : (ys.map (fun y => -y)).Perm xs := by\n"
+     "new": "    (membership : ∀ y ∈ ys, -y ∈ xs) :\n"
+            "    (ys.map (fun y => -y)).Perm xs := by\n"
             "  have hsize : ys.length = xs.length := by omega\n",
      "expect": "reflected_coverage"},
-    {"id": "same-name-axiom-free-weakened-reflection-statement",
-     "file": "MetaKernel/RegisteredEncoding.lean",
-     "old": "      Gate.KeepsScores s.toTwoWay.toShift score (fun y => score (-y)) ∧\n"
-            "      (∀ x : Int, accept x = true → score (-(s.toTwoWay.encode x)) = score x) := by",
-     "new": "      Gate.KeepsScores s.toTwoWay.toShift score (fun y => score (-y)) := by",
-     "proof_replacement": ("  refine ⟨transport, rfl, rfl, fun _ _ => rfl, fun x _ => ?_⟩\n"
-                           "  change score (-(-x)) = score x\n"
-                           "  rw [Int.neg_neg]", "  exact ⟨transport, rfl, rfl, fun _ _ => rfl⟩"),
-     "pin": "MetaKernel.RegisteredEncoding.reflection_keeps_scores",
-     # Historical statement control only. This model lemma is not a production scope pin.
-     "control_statement_sha256": "445b6f5b1c3469a4c2a13437f90c1c57bf0def43797188b7ca9768a764ff00cb"},
     {"id": "checked-reflection-requires-a-nonempty-source",
      "file": "MetaKernel/RegisteredEncoding.lean",
      "old": "    (hsize : ys.length = xs.length)\n    (kind : QuestionKind)",
@@ -357,7 +358,7 @@ CONTROLS = (
 )
 
 
-def run_controls(snapshots, order, pins, manifest):
+def run_controls(snapshots, order, pins, manifest, modules):
     results = []
     digest = lambda data: hashlib.sha256(data).hexdigest()
     for control in CONTROLS:
@@ -414,10 +415,9 @@ def run_controls(snapshots, order, pins, manifest):
                 expected_error = DefinitionPinMismatch if definition_control else StatementPinMismatch
                 try:
                     if definition_control:
-                        check_license_pin(build, theorem, pins[theorem])
+                        check_license_pin(build, theorem, pins[theorem], modules)
                     else:
-                        expected = control.get("control_statement_sha256")
-                        check_statement_pin(build, theorem, pins[theorem][0] if expected is None else expected)
+                        check_statement_pin(build, theorem, pins[theorem][0])
                 except expected_error as refused:
                     clp.emit(f"CONTROL {control['id']}: {refused}")
                     results.append({"control": control["id"], "rejected_at": str(refused),
@@ -499,6 +499,15 @@ def main():
         for name in stated:
             text = read[name].replace("|", "\\|")
             lines.append(f"| `{name}` | {text} | {', '.join(named[name]) or 'none'} |")
+        lines += ["", "## Scored license pin", "",
+                  "The pin covers the elaborated type of `checked_reflection_keeps_scores` and the normalized",
+                  "bodies of transitively reached definitions owned by the audited proof modules.",
+                  "The traversal reads local signatures, definition bodies, constructor links and recursor rules.",
+                  "It stops at the installed Lean core and Std library, which supply the trusted primitives.",
+                  "The kernel checks the proof against the pinned proposition. Helper lemmas such as",
+                  "`MetaKernel.mem_minimizers` occur in its proof chain. Their statements can vary while the",
+                  "license proposition stays fixed. Lean replay and the axiom audit check their use.",
+                  "The pin therefore follows the proposition's definitions and leaves the choice of proof steps free."]
         lines += ["", "## The gate's vocabulary: one sentence per word", "",
                   "From `proofs/meta-kernel/gate-table.json`, which the Lean table tool prints. Each sentence says",
                   "what the Lean definition says; `integrations/zal/meta_gate.py` carries the same sentences.", ""]
@@ -547,7 +556,7 @@ def main():
         if seen != set(named):
             raise ValueError(f"named axiom manifest coverage differs: {sorted(set(named) - seen)}")
         results["modules"] = packets
-        results["statement_pins"] = {theorem: check_license_pin(build, theorem, digests)
+        results["statement_pins"] = {theorem: check_license_pin(build, theorem, digests, modules)
                                      for theorem, digests in pins.items()}
         table = run_table(build)
     if args.print_table:
@@ -556,7 +565,7 @@ def main():
         raise ValueError("the Lean-computed decision tables differ from proofs/meta-kernel/gate-table.json")
     results["table_sha256"] = hashlib.sha256(table.encode()).hexdigest()
     if args.controls:
-        results["controls"] = run_controls(snapshots, order, pins, named)
+        results["controls"] = run_controls(snapshots, order, pins, named, modules)
     if args.report:
         args.report.write_text(json.dumps(results, indent=2, sort_keys=True) + "\n")
     clp.emit(f"PASS: {len(stated)} stated theorems kernel-replayed on Lean {VERSION}, axioms audited for every "

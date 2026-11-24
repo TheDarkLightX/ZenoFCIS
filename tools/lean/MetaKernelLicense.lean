@@ -34,28 +34,55 @@ private partial def normalizedValue : Expr → Json
   | .mdata _ body => normalizedValue body
   | .proj name index body => node "proj" #[toJson name.toString, toJson index, normalizedValue body]
 
-private partial def definitionClosure (env : Environment) (pending : List Name)
+-- A projection also names its structure, even though it is not a const node.
+private def expressionNames (expr : Expr) : List Name :=
+  runST fun world => do
+    let names ← ST.mkRef (σ := world) ({} : NameSet)
+    let collect := expr.forEach (ω := world) (m := ST world) fun
+      | .const name _ | .proj name _ _ => names.modify (·.insert name)
+      | _ => pure ()
+    collect
+    return (← names.get).toList
+
+private def owningModule (env : Environment) (name : Name) : Option Name := do
+  let index ← env.getModuleIdxFor? name
+  env.header.moduleNames[index.toNat]?
+
+private partial def definitionClosure (env : Environment) (modules : NameSet) (pending : List Name)
     (seen : NameSet) (values : List (String × Json)) : List (String × Json) :=
   match pending with
   | [] => values
   | name :: rest =>
-    if seen.contains name || !(`MetaKernel).isPrefixOf (privateToUserName name) then
-      definitionClosure env rest seen values
-    else
+    if seen.contains name then
+      definitionClosure env modules rest seen values
+    else if let some info := env.find? name then
       let seen := seen.insert name
-      match env.find? name with
-      | some (.defnInfo info) =>
-        let dependencies := info.type.getUsedConstants.toList ++ info.value.getUsedConstants.toList
-        definitionClosure env (dependencies ++ rest) seen
-          ((name.toString, normalizedValue info.value) :: values)
-      | _ => definitionClosure env rest seen values
+      if (owningModule env name).any modules.contains then
+        let signature := expressionNames info.type
+        let (dependencies, values) := match info with
+          | .defnInfo defn =>
+            (expressionNames defn.value, (name.toString, normalizedValue defn.value) :: values)
+          | .inductInfo type => (type.ctors, values)
+          | .ctorInfo ctor => ([ctor.induct], values)
+          | .recInfo recursor =>
+            (recursor.rules.flatMap (fun rule => rule.ctor :: expressionNames rule.rhs), values)
+          -- Theorems contribute their signatures when referenced, but never their proofs.
+          | _ => ([], values)
+        definitionClosure env modules (signature ++ dependencies ++ rest) seen values
+      else
+        definitionClosure env modules rest seen values
+    else
+      definitionClosure env modules rest seen values
 
 def main (args : List String) : IO Unit := do
-  let [moduleName, theoremName] := args
-    | throw (IO.userError "usage: MetaKernelLicense.lean MODULE THEOREM")
+  let moduleName :: theoremName :: auditedModules := args
+    | throw (IO.userError "usage: MetaKernelLicense.lean MODULE THEOREM AUDITED_MODULES...")
+  let modules := NameSet.ofList (auditedModules.map String.toName)
+  unless modules.contains moduleName.toName do
+    throw (IO.userError s!"license module is outside the proof tree: {moduleName}")
   initSearchPath (← findSysroot)
   let env ← importModules #[{ module := moduleName.toName }] {} (trustLevel := 0)
     (loadExts := false) (level := .private)
   let some (.thmInfo info) := env.find? theoremName.toName
     | throw (IO.userError s!"missing theorem: {theoremName}")
-  IO.println (Json.mkObj (definitionClosure env info.type.getUsedConstants.toList {} [])).compress
+  IO.println (Json.mkObj (definitionClosure env modules (expressionNames info.type) {} [])).compress

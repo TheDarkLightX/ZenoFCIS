@@ -157,7 +157,7 @@ sources and the axiom manifest. "none" means the theorem depends on no axioms.
 | `MetaKernel.Family.family_count_criterion` | Reading (exact criterion, count): the number of kept family members is the number of family members if and only if the filter keeps every family member. No further premise is needed, because the family test does not change when candidates are dropped. | Quot.sound, propext |
 | `MetaKernel.Family.isCommon_iff` | Reading: `isCommon` is true exactly when the candidate scores no more than every member in every selected model. | Quot.sound, propext |
 | `MetaKernel.Family.restriction_is_strict` | Reading (how a rule restriction is declared): a filter that drops no common optimum is a strict certificate over the family of common optima. | propext |
-| `MetaKernel.Family.restriction_serves_every_question` | Reading: keeping every common optimum preserves the ordered list of common optima, their count, the first of them, whether one exists, and the set of them. | Classical.choice, Quot.sound, propext |
+| `MetaKernel.Family.restriction_serves_every_question` | Reading: keeping every common optimum preserves the ordered list of common optima, their count, the first of them, whether one exists, and the set of them. Any retained common optimum serves one optimum. With final score zero, the filter preserves universal lower bounds and attained-or-better upper bounds on that score. | Classical.choice, Quot.sound, propext |
 | `MetaKernel.Family.common_ordered_criterion` | Reading (exact criterion): the kept common optima are the common optima, in the same order and number, if and only if the filter keeps every common optimum. | Quot.sound, propext |
 | `MetaKernel.Family.common_count_criterion` | Reading (exact criterion): the number of kept common optima is the number of common optima if and only if the filter keeps every common optimum. | Quot.sound, propext |
 | `MetaKernel.Family.restriction_is_not_exact_replay` | Reading: a rule restriction is not an exact replay: a filter that drops no common optimum can return a list that is not the original list. | propext |
@@ -185,9 +185,20 @@ sources and the axiom manifest. "none" means the theorem depends on no axioms.
 | `MetaKernel.Gate.unchecked_evidence_is_refused` | Reading: no move with Unchecked evidence is admitted. | propext |
 | `MetaKernel.Gate.label_only_changes_downward` | Reading: an admitted label stays the same except when Exact supplies a Bounded claim for a bound question. Estimated stays separate, and Bounded never supplies Exact. | propext |
 | `MetaKernel.RegisteredEncoding.reflection_keeps_scores` | Reading: for any integer-witness family and integer objective, reflecting both by negation gives a bijection of accepted witnesses. Both maps are negation and both keep scores. | none |
-| `MetaKernel.RegisteredEncoding.reflected_coverage` | Reading: for duplicate-free source and target lists of the same length, if every target witness decodes by negation to a source witness with the same score, the decoded target list is a permutation of the source list. | Classical.choice, Quot.sound, propext |
+| `MetaKernel.RegisteredEncoding.reflected_coverage` | Reading: for duplicate-free source and target lists of the same length, if every target witness decodes by negation to a source witness, the decoded target list is a permutation of the source list. | Classical.choice, Quot.sound, propext |
 | `MetaKernel.RegisteredEncoding.checked_reflection_keeps_scores` | Reading: for arbitrary duplicate-free source and target lists, checked decoded source membership and score equality, and matching counts license the order-free scored answers. Evaluate the target at its own scores, then decode with integer negation. Existence is preserved in both directions, including for empty lists. | Classical.choice, Quot.sound, propext |
 | `MetaKernel.rulebook_tables_exact` | Reading: the following tables accept exactly the cases that are sound in their stated meanings. They cover certificates over all candidates and over every family, labels, scope relations and existence transport. The scored transport table has its own soundness theorem and refuses some sound instances. | Classical.choice, Quot.sound, propext |
+
+## Scored license pin
+
+The pin covers the elaborated type of `checked_reflection_keeps_scores` and the normalized
+bodies of transitively reached definitions owned by the audited proof modules.
+The traversal reads local signatures, definition bodies, constructor links and recursor rules.
+It stops at the installed Lean core and Std library, which supply the trusted primitives.
+The kernel checks the proof against the pinned proposition. Helper lemmas such as
+`MetaKernel.mem_minimizers` occur in its proof chain. Their statements can vary while the
+license proposition stays fixed. Lean replay and the axiom audit check their use.
+The pin therefore follows the proposition's definitions and leaves the choice of proof steps free.
 
 ## The gate's vocabulary: one sentence per word
 

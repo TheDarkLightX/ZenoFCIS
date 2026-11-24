@@ -73,7 +73,7 @@ ENCODINGS = MappingProxyType({
         ('all-candidates', 'optimal-in-every-model', 'within-budget-in-every-world'),
         'MetaKernel.RegisteredEncoding.checked_reflection_keeps_scores',
         'e30da6b1140f96f6d83b246005d5958a08779632d0286b003d5c24acc8bac331',
-        'be6ac1d1c0013e2256419b189e0f781dc443f8583a302962a36bc03faf363451',
+        '95d2c4e32300133c6809cfc1f44a377ca843e32879060f979697de911c0a79e2',
     ),
 })
 
@@ -84,8 +84,8 @@ def definition_sha256(definition):
 
 def scored_scope(case, family, encoding):
     """A consistency pin for the presented definitions, family, and registered encoding."""
-    # Version 5 binds the license's statement and its local definition closure.
-    return {'format': 'meta-gate/scored-case/5', 'family': family, 'encoding': encoding,
+    # Version 6 selects the license's definition closure by audited proof module.
+    return {'format': 'meta-gate/scored-case/6', 'family': family, 'encoding': encoding,
             'licensing_statement_sha256': ENCODINGS[encoding].licensing_statement_sha256,
             'licensing_definition_sha256': ENCODINGS[encoding].licensing_definition_sha256,
             'source_sha256': definition_sha256(case.source.definition),

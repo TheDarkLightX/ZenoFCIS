@@ -1,4 +1,8 @@
 """Regression checks for checked unscored answers and the scored license."""
+from pathlib import Path
+import subprocess
+import sys
+from types import MappingProxyType
 import unittest
 from unittest.mock import Mock
 
@@ -10,6 +14,23 @@ from test_meta_gate_support import Fixture, finite_score_enumeration, reflected_
 
 
 class Round9(unittest.TestCase):
+    def test_unscored_lookup_import_guard_runs_under_optimization(self):
+        code = """
+import sys
+sys.path.insert(0, sys.argv[1])
+import meta_gate_registry
+meta_gate_registry._unscored_verifier = {'proposed': object()}.get
+try:
+    import meta_gate
+except RuntimeError as error:
+    print(error)
+"""
+        child = subprocess.run([sys.executable, '-I', '-B', '-O', '-c', code,
+                                str(Path(__file__).resolve().parent)],
+                               capture_output=True, text=True)
+        self.assertEqual((child.returncode, child.stdout.strip()),
+                         (0, 'invalid frozen unscored verifier lookup'), child.stderr)
+
     def test_unscored_declaration_without_a_verdict_is_refused(self):
         checker = 'zeno-adp:Quotient::verify'
         for question, options in (('count', {}), ('bound', {'zero_gap_bound': True})):
@@ -45,10 +66,44 @@ class Round9(unittest.TestCase):
                              ('family', MODELS), ('scope', b'{}'), ('answer', b'count:3'),
                              ('answer', bytearray(answer))):
             replay.return_value = expected._replace(**{field: value})
-            with self.subTest(field=field), self.assertRaisesRegex(
-                meta_gate.MetaMoveRefused, 'checker-verdict-mismatch'
-            ):
-                require(checker, 'count', **request)
+            with self.subTest(field=field):
+                with self.assertRaises(meta_gate.MetaMoveRefused) as refused:
+                    require(checker, 'count', **request)
+                self.assertEqual(refused.exception.rule, f'checker-verdict-mismatch:{field}')
+
+    def test_unscored_scope_requires_string_keys_and_finite_numbers(self):
+        numeric_key = {1: 'frame'}
+        string_key = {'1': 'frame'}
+        for recorded, current in ((numeric_key, string_key), (string_key, numeric_key),
+                                  ({'rows': [numeric_key]}, {'rows': [string_key]})):
+            with self.subTest(recorded=recorded, current=current):
+                self.assertEqual(meta_gate.scope_relation(recorded, current), 'changed')
+
+        checker = 'zeno-adp:Quotient::verify'
+        verdict = registry.CheckerVerdict(checker, 'accepted', 'count', 'all-candidates',
+                                          b'{"1":"frame"}', b'count:2')
+        replay = Mock(return_value=verdict)
+        require = meta_gate._make_gate({}.get, {checker: replay}.get)
+        for scope in (numeric_key, {'rows': [{'score': float('nan')}]},
+                      {'score': float('inf')}, {'score': float('-inf')}):
+            with self.subTest(scope=scope):
+                self.assertEqual(meta_gate.scope_relation(scope, scope), 'changed')
+                with self.assertRaises(meta_gate.MetaMoveRefused) as refused:
+                    require(checker, 'count', answer=verdict.answer, checker_receipt=b'receipt',
+                            current_scope=scope)
+                self.assertEqual(refused.exception.rule, 'scope-objects-required')
+        # An integer key and its string spelling must not bind the same verdict.
+        replay.assert_not_called()
+
+    def test_unscored_scope_binds_the_canonical_json_bytes(self):
+        checker = 'zeno-adp:Quotient::verify'
+        scope = MappingProxyType({'z': (True, -2, 1.5, None), 'a': {'é': 'frame', 'b': 0}})
+        verdict = registry.CheckerVerdict(
+            checker, 'accepted', 'count', 'all-candidates',
+            br'{"a":{"b":0,"\u00e9":"frame"},"z":[true,-2,1.5,null]}', b'count:2')
+        require = meta_gate._make_gate({}.get, {checker: Mock(return_value=verdict)}.get)
+        self.assertEqual(require(checker, 'count', answer=verdict.answer, checker_receipt=b'receipt',
+                                 current_scope=scope)['answer'], verdict.answer)
 
     def test_zero_gap_bound_requires_an_attained_exact_optimum(self):
         checker = 'zeno-adp:Quotient::verify'
@@ -68,7 +123,7 @@ class Round9(unittest.TestCase):
             ):
                 require(checker, 'bound', **request)
         replay.return_value = expected._replace(question='bound')
-        with self.assertRaisesRegex(meta_gate.MetaMoveRefused, 'checker-verdict-mismatch'):
+        with self.assertRaisesRegex(meta_gate.MetaMoveRefused, 'checker-verdict-mismatch:question'):
             require(checker, 'bound', **request)
 
     def test_scored_scope_binds_the_licensing_definition_closure(self):
@@ -79,10 +134,12 @@ class Round9(unittest.TestCase):
         self.assertIn('licensing_definition_sha256', scope)
         self.assertEqual(scope['licensing_definition_sha256'],
                          ENCODINGS[REFLECTED_INTEGER].licensing_definition_sha256)
-        self.assertEqual(scope['format'], 'meta-gate/scored-case/5')
+        self.assertEqual(scope['format'], 'meta-gate/scored-case/6')
         self.assertNotIn('statement_sha256', scope)
-        old_format = {**scope, 'format': 'meta-gate/scored-case/4'}
-        self.assertEqual(fixture.ask(ONE, 'count', case, MODELS, pin=old_format), 'scope-changed')
+        for version in ('meta-gate/scored-case/4', 'meta-gate/scored-case/5'):
+            with self.subTest(version=version):
+                old_format = {**scope, 'format': version}
+                self.assertEqual(fixture.ask(ONE, 'count', case, MODELS, pin=old_format), 'scope-changed')
         for key in ('licensing_statement_sha256', 'licensing_definition_sha256'):
             with self.subTest(key=key):
                 stale = {**scope, key: 'stale'}

@@ -33,11 +33,11 @@ theorem reflection_keeps_scores (accept : Int → Bool) (score : Int → Int) :
 example : (integerProblem (fun y => (-y) == 7)).Judge (-7) := rfl
 
 /-- Reading: for duplicate-free source and target lists of the same length, if every target
-    witness decodes by negation to a source witness with the same score, the decoded target
-    list is a permutation of the source list. -/
-theorem reflected_coverage (score score' : Int → Int) (xs ys : List Int)
+    witness decodes by negation to a source witness, the decoded target list is a permutation
+    of the source list. -/
+theorem reflected_coverage (xs ys : List Int)
     (nx : xs.Nodup) (ny : ys.Nodup)
-    (checked : ∀ y ∈ ys, -y ∈ xs ∧ score' y = score (-y))
+    (membership : ∀ y ∈ ys, -y ∈ xs)
     (hsize : ys.length = xs.length) :
     (ys.map (fun y => -y)).Perm xs := by
   let decoded := ys.map (fun y => -y)
@@ -46,7 +46,7 @@ theorem reflected_coverage (score score' : Int → Int) (xs ys : List Int)
   have subset : decoded ⊆ xs := by
     intro x hx
     obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
-    exact (checked y hy).1
+    exact membership y hy
   let kept := xs.filter (fun x => decide (x ∈ decoded))
   have sublist : List.Sublist kept xs := List.filter_sublist
   have perm : decoded.Perm kept := by
@@ -71,7 +71,7 @@ theorem checked_reflection_keeps_scores (score score' : Int → Int) (xs ys : Li
     (hsize : ys.length = xs.length)
     (kind : QuestionKind) (orderFree : kind ≠ .orderedMinimizers ∧ kind ≠ .witnessIdentity) :
     ExactTransport.PreservedAlong kind score score' (fun y => -y) xs ys := by
-  have perm := reflected_coverage score score' xs ys nx ny checked hsize
+  have perm := reflected_coverage xs ys nx ny (fun y hy => (checked y hy).1) hsize
   exact ExactTransport.perm_transport_sound ⟨perm, fun y hy => (checked y hy).2⟩ kind orderFree
 
 example : ExactTransport.PreservedAlong .bound id (fun y : Int => -y) (fun y => -y)

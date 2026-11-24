@@ -12,8 +12,9 @@ derives the current scope from the current case inputs. For negative memory,
 `shift_reason_spec.scope` uses the reasons-mode identity returned by F5's `nm.py judge-build`.
 
 A scored entry names a registered encoding with a Lean license and digests of its elaborated
-statement and its local definition values. The gate checks decoded target membership and score
-equality against the source reader, then checks distinct decoded witnesses and equal counts.
+statement and its transitive definition values from the audited proof modules. The gate checks
+decoded target membership and score equality against the source reader, then checks distinct
+decoded witnesses and equal counts.
 The target's Exact admission and the reflected definition byte relation are consistency checks.
 The admission carries the answer and a consistency pin.
 
@@ -61,6 +62,7 @@ class CheckerVerdict(NamedTuple):
 
     An integer optimum_score asserts an attained optimum at that score, with
     answer naming its witness. The gate uses this only for an Exact one-optimum verdict.
+    Scope is encoded as specified by meta_gate.require.
     """
 
     checker: str
@@ -74,7 +76,8 @@ class CheckerVerdict(NamedTuple):
 
 # Each wired verifier replays a receipt and derives its own verdict fields from
 # what it checked. Today's unscored declarations have no Python receipt adapters.
-_unscored_verifier = MappingProxyType({}).get
+_FROZEN_UNSCORED_VERIFIERS = MappingProxyType({})
+_unscored_verifier = _FROZEN_UNSCORED_VERIFIERS.get
 
 
 SCORED_CHECKS = (
