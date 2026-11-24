@@ -44,7 +44,9 @@ ONE = {'schema': 'zal/shift-case-split/1', 'cases': ['all'],
        'program': {'schema': 'zal/finite-expression/1', 'expression': ['const', 'all']},
        'semantic_bound': {'steps': 1, 'reason': 'One constant term.'}}
 # Machine rows at the parser maximum: first-k with this K lists every failing input (SHIFT_WITNESSES.md).
-COMPLETE_K = judge.MAX_FINITE_STATE_MACHINE_ROWS
+from test_domain_caps import OLD_TUPLES
+
+COMPLETE_K = OLD_TUPLES
 # The pair fixture's correct pieces per (case, slot), from its semantics: event left adds one to a below C and
 # leaves b; event right leaves a and adds one to b below C. The target is the source and the encoder the identity,
 # so the target's own value (za, zb) is correct everywhere; x's value is correct where the event leaves the slot.

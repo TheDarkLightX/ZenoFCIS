@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 
 import behavior2 as B
+import model_work
 from behavior import Refusal
 from finite_evidence import card, read_bytes, read_json, sha, write_json
 from workflow import checker_identity
@@ -265,6 +266,7 @@ def add_command(sub):
     p.add_argument('--syntax', choices=['symbolic', 'english'], default='symbolic')
     p.add_argument('--cli', type=Path, required=True); p.add_argument('--max-checks', type=int, required=True)
     p.add_argument('--seconds', type=float, required=True, help='caller allowance for the serial native check')
+    model_work.add_argument(p, dest="command_model_budget_work")
 
 
 def main(options):

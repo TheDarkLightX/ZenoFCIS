@@ -71,17 +71,17 @@ The example allowance 391 comes from the accounting bound in
 [allowance.json](../../integrations/zal/examples/shift-families/allowance.json),
 for this corpus and default repair mode. It is not a tool default.
 
-The machine endpoint uses the existing finite-FSM parser so that a template and its concrete rendering admit
-the same domain. Profile 2 accepts at most 64 values per variable, 4,096 configurations and 16,384 input
-tuples. These bound per-variable enumeration, state enumeration and the decision-row scan respectively.
-The registered withdrawal uses 15,840 rows at C=21 and needs 16,560 at C=22. This brackets the existing
-row ceiling on a shipped family. At `83b89502`, two 64-value variables, two Boolean context names and one event produced four context assignments and 16,384 tuples. The run used 36,870 verification units (1.87 s, 56,204 KiB process peak). Each over-bound control refused before verification. The outside definition is the published ZAL profile-2 Limits table at `c1a8e6d6`. At the measured boundary, 64² distinct configurations multiplied by four context assignments gives exactly 16,384 decision rows. This is a numerical calibration of one admitted workload. Callers can choose a smaller row allowance.
+Templates and concrete sources use the same finite-state machine admission
+and [model work budget](SPECIFICATION.md#model-work-budget). The family check requires an explicit
+positive machine row allowance for its concrete judge calls. Integer literals
+have the symmetric signed 16-bit magnitude. Other parser and native format
+constraints are recorded in the [ZAL specification](SPECIFICATION.md#limits).
+The original row calibration at `83b89502` used two 64-value variables, two
+Boolean facts and one event. The resulting 16,384 declared tuples consumed
+36,870 legacy verification work units in 1.87 s, with 56,204 KiB peak RSS.
 
-The machine syntax also inherits the existing replay profiles. Legacy inputs allow 65,536 source bytes, eight states and eight events. Profile 2 admits 96 statements, integer literals with magnitude up to 32,767, four facts, four state variables and two integer input fields. Profile 3 admits three integer input fields. Names and rules are limited to 32, invariants, requirements and unresolved obligations to eight each, fairness and games to four each, combined temporal and game properties to eight and traces to 64 steps. Formula input permits 4,096 characters, 1,024 tokens and depth 64. Internal expressions also have a depth guard of 24 and, where applicable, 128-node, 16-depth and 4,096-character guards. Game syntax supports two players and two through four objectives. These are bounds of the input languages that the shift interpreter invokes. For their outside definitions see the legacy and profile-2 limits in [the published ZAL specification](SPECIFICATION.md#limits) at `c1a8e6d6`, and the profile-3 parser in [behavior2.py](../../integrations/zal/behavior2.py). The 65,536-byte source limit comes from the legacy reader’s input policy. The symmetric integer range uses the positive signed 16-bit maximum. The domain and syntax ceilings keep template instantiation and concrete replay inside the same declared model profile. Larger row requests still have to fit that profile.
-
-Instantiation calls `Template.instantiate` on every template endpoint. Its
-ordinary parser enforces all the existing literal, range, configuration and
-input-tuple limits. Output is a new directory with `source.zal`, `target.zal`
+Instantiation calls `Template.instantiate` on every template endpoint.
+It emits a new directory with `source.zal`, `target.zal`
 (or a concrete target copied byte for byte), and `card.json`. Machine statements
 are canonical symbolic renderings of the existing instantiated models. The card
 is ordinary `zal/shift-card/1`, canonical JSON plus one newline. Its relative
@@ -192,10 +192,10 @@ value. With only 5 held out the list selects wrong-only-at-6. With only 6 held o
 
 The [original withdrawal template](../../integrations/zal/examples/templates/withdrawal-pause.zal)
 is a ZAL model in the form of a finite state machine. It has 60(C+1) declared
-configurations and 720(C+1) declared input tuples. The parser's maximum admitted
-C is 21: min(4096/60 rounded down minus one, 16384/720 rounded down minus one,
-64 minus one) = min(67,21,63). The row allowance bounds that declared scan even
-though the shift domain contains only admissible configurations. Each declared input tuple consumes one possible decision row.
+configurations and 720(C+1) declared input tuples. C=21 was the largest
+instance under the former 16,384-tuple parser ceiling. A caller can reproduce
+that ceiling with the row allowance. The allowance bounds the complete
+declared scan, including configurations excluded by the invariants.
 
 The four invariants leave 5(C+1) idle configurations and 7(C+1)+7 waiting
 configurations, a total of 12C+19. At C=2 this is 43. Each has 12 inputs.

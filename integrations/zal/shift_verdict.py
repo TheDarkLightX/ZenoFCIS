@@ -2,6 +2,8 @@
 
 from copy import deepcopy
 from pathlib import Path
+import model_work
+
 import json
 
 from shift_literal import Grammar, size
@@ -288,11 +290,13 @@ def whole(raw, base, options):
     return ledger._finish(result)
 
 
+@model_work.bounded
 def execute(document, expected, base, options):
     need(digest(document) == expected, 'concrete card digest mismatch')
     return whole(canonical(document).encode(), base, options)
 
 
+@model_work.bounded
 def concrete_path(path, options, out=None, *, listed=False, evidence_path=None, cases_path=None):
     """Register all the files for a concrete CLI check or replay in one invocation."""
     import shift_check as native
@@ -990,6 +994,7 @@ def endpoint_identity(problem):
     )
 
 
+@model_work.bounded
 def concrete_candidates(
     path,
     *,
@@ -1323,6 +1328,7 @@ def _concrete_candidates(
     return ledger._finish(result, out, evidence=True)
 
 
+@model_work.bounded
 def value_path(path, *, budget_work, out=None):
     from shift_value_cost import evaluate
 
@@ -1334,6 +1340,7 @@ def value_path(path, *, budget_work, out=None):
     return ledger._finish(packet, out, evidence=True)
 
 
+@model_work.bounded
 def value_document(document, *, base='.', budget_work):
     from shift_value_cost import evaluate
 
@@ -1342,6 +1349,7 @@ def value_document(document, *, base='.', budget_work):
     return ledger._finish(packet)
 
 
+@model_work.bounded
 def value_candidates(path, *, budget_work, out=None):
     import finite_program as P
     from shift_value_cost import evaluate, ratio

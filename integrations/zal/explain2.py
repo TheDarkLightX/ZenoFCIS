@@ -10,9 +10,9 @@ values, and the whole story is re-derived from the model before it is returned.
 from __future__ import annotations
 
 from collections import deque
-from functools import lru_cache
 
 import behavior2 as B
+import model_work
 from behavior import Refusal
 from explain import MAX_WITNESSES, bounded, value_text
 
@@ -77,7 +77,7 @@ def admissible(model, state, values):
     return all(B.holds(formula, probe) for _, formula in model.invariants)
 
 
-@lru_cache(maxsize=8)
+@model_work.bounded
 def reachable_configurations(model):
     """Breadth-first configuration reachability over complete steps; overlaps and traps do not move."""
     start = (model.initial, tuple(sorted(model.initial_values().items())))
@@ -162,6 +162,7 @@ def change_text(change):
     return f"{change['input'].partition(':')[2] or change['input']} from {value_text(change['from'])} to {value_text(change['to'])}"
 
 
+@model_work.bounded
 def why_not(model, state, variables, event, context, want, scope="context", checker_identity="unbound"):
     """Search the stated scope for the fewest input changes that give the wanted outcome, traps included."""
     model._validate_input(state, variables, event, context)
@@ -242,6 +243,7 @@ def why_not(model, state, variables, event, context, want, scope="context", chec
                     "authority": "none"})
 
 
+@model_work.bounded
 def what_if(model, state, variables, event, context, change, checker_identity="unbound"):
     """Apply every named change, integers included, and compare both decisions rule by rule."""
     if not isinstance(change, dict) or not change or set(change) - {"state", "event", "variables", "context"}:

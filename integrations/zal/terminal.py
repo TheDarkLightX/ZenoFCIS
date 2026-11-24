@@ -13,6 +13,7 @@ import explain as explanations
 import ladder_tools
 from shared import SharedWorkspace
 from workflow import checker_identity
+import model_work
 
 
 HELP = """show | select TYPED_ID | legend [TOPIC] | check | candidate
@@ -502,7 +503,7 @@ def main():
     parser.add_argument("--workspace", type=Path, required=True)
     parser.add_argument("--source", type=Path, default=Path(__file__).parent / "examples/order.zal")
     parser.add_argument("--json", action="store_true", help="Print structured results instead of the human review view")
-    parser.add_argument("--budget-work", type=int, help="Caller allowance required for shift/value review")
+    parser.add_argument("--budget-work", type=int, help="Caller allowance for machine review; required for shift/value review")
     options = parser.parse_args()
     workspace = SharedWorkspace(options.workspace)
     if options.mode == "init":
@@ -532,6 +533,8 @@ def main():
             print(json.dumps({"status": "input-cancelled"}) if options.json else "\nInput cancelled; no acceptance performed.")
         except EOFError:
             return
+        except model_work.Exhausted as error:
+            print(json.dumps(error.report()))
         except (ValueError, TypeError, KeyError, OSError) as error:
             print(json.dumps({"status": "refused", "diagnostic": str(error)[:2000]}) if options.json else safe_text("Refused: " + str(error)[:2000]))
 
@@ -540,6 +543,9 @@ if __name__ == "__main__":
     import sys
     try:
         main()
+    except model_work.Exhausted as error:
+        print(json.dumps(error.report()))
+        raise SystemExit(2)
     except (Refusal, ValueError, TypeError, KeyError, OSError) as error:
         print(json.dumps({"status": "refused", "authority": "none", "diagnostic": str(error)}), file=sys.stderr)
         raise SystemExit(2)

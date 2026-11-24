@@ -13,6 +13,7 @@ import unicodedata
 from pathlib import Path
 
 import behavior2
+import model_work
 import factory
 import json_numbers
 
@@ -164,6 +165,7 @@ def _metadata(model, binding, entries, mapping):
     return metadata
 
 
+@model_work.bounded
 def lower(source, binding_text, *, resource_policy=None):
     """Lower a ZAL2 source and explicit binding into an owned contract file map.
 
@@ -209,6 +211,7 @@ def lower(source, binding_text, *, resource_policy=None):
     return files
 
 
+@model_work.bounded
 def lower_files(source_path, binding_path):
     """Read explicit UTF-8 source and JSON files, then invoke the same binding."""
     def read(path, limit):
@@ -223,11 +226,17 @@ def lower_files(source_path, binding_path):
 
 
 def main():
+    import model_work
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--binding", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    model_work.add_argument(parser)
     args = parser.parse_args()
+    return model_work.command(lambda: _main(args), args.budget_work)
+
+
+def _main(args):
     try:
         files = lower_files(args.source, args.binding)
         factory.write_new(files, args.out, exact_utf8=True)

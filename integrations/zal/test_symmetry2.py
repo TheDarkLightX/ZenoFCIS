@@ -70,7 +70,9 @@ class SymmetryDeclarationTests(unittest.TestCase):
 
     def test_finite_domain_bound_names_statement(self):
         source = BASE.replace('in 0..=1 initially', 'in 0..=63 initially')
-        with self.assertRaisesRegex(b.Refusal, 'Symmetry rivals: finiteness'):
+        self.assertIsInstance(b.parse(source),b.Machine)
+        # A caller-selected cap still identifies the symmetry obligation.
+        with b.domain_caps(1,1), self.assertRaisesRegex(b.Refusal, 'Symmetry rivals: finiteness'):
             b.parse(source)
 
     def test_ambiguous_declaration_kind_refused(self):

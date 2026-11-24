@@ -53,4 +53,7 @@ marks unreached candidates NotEvaluated. No list reports optimality or emptiness
 All source/table/view values are owned snapshots or frozen values. Preparation
 handles are rechecked against their pinned source and cannot supply a verdict.
 
-Raw source decisions share SP2's metered interpreter row iterator, with the finite-FSM MAX_TUPLES allowance checked explicitly. The public finite-table exchange keeps its smaller relation case cap; that packaging cap does not restrict these raw machine checkers.
+Raw source admission and decisions share the invocation's meter and SP2's
+interpreter row iterator. There is no fixed raw configuration/tuple ceiling.
+The public finite-table exchange keeps its relation-format case allowance;
+that packaging allowance does not restrict these raw machine checkers.

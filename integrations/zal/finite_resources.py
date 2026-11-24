@@ -25,6 +25,10 @@ class ParserPolicy:
             raise ValueError('positive parser allowances required')
 
 
+# The typed and choice v1 formats eagerly enumerate ADT values or alternatives.
+# Their 64-entry alphabet is part of those profiles' version-1 compatibility contract.
+V1_ENUMERATED_ALPHABET = 64
+
 # Frozen finite-fsm/1 and /2 compatibility allowances; never a v2 policy default.
 LEGACY_PARSER = ParserPolicy(source_bytes=LEGACY.max_source_bytes, states=8, events=8)
 

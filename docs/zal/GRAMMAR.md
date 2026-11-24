@@ -501,8 +501,11 @@ the obligation's name; there is no automatic fallback.
 3. **Players:** each player's states map to that same player's states.
    The opponent's context choice is unchanged: context names and values do
    not move, and each representative retains every event/context combination.
-4. **Finiteness:** the existing limits of 4,096 configurations and 16,384 input
-   tuples still apply before reduction. Symmetry cannot admit a larger domain.
+4. **Finiteness and cost:** declared integer ranges remain finite. Admission,
+   enumeration, symmetry obligations and graph analysis share the invocation's
+   `--budget-work` meter. Exhaustion is Unknown (exit 2), with work spent;
+   it grants no partial verdict. Optional `--max-configurations` and
+   `--max-tuples` are positive caller caps, with no fixed size defaults.
 
 The generated group acts on configurations. An orbit's representative is its
 least configuration in the existing canonical state/value order. Reachable

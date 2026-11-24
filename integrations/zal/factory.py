@@ -17,6 +17,7 @@ import tempfile
 
 from behavior import DECISION_OBLIGATIONS, Formula, Model, Refusal, check
 import behavior2
+import model_work
 from workflow import checker_identity
 from finite_resources import LEGACY, component_allowance, SCHEMA_ID_STOP
 
@@ -101,10 +102,13 @@ def require_decision_obligations(report):
             raise ObligationRefusal(name, obligations)
 
 
-def lower(model: Model, *, component_steps=LEGACY.component_steps) -> dict[str, str]:
+@model_work.bounded
+def lower(model: Model, *, component_steps=LEGACY.component_steps, refinement_only=False) -> dict[str, str]:
     component_allowance(component_steps)
     if isinstance(model, behavior2.Machine):
-        return lower_machine(model, component_steps=component_steps)
+        return lower_machine(model, component_steps=component_steps, refinement_only=refinement_only)
+    if refinement_only:
+        raise Refusal("refinement-only export supports profile 2 machines")
     report = check(model, checker_identity())
     require_decision_obligations(report)
     if report["status"] != "pass-with-scope":
@@ -237,6 +241,26 @@ def _partial(node, accepted):
     return node
 
 
+# Fixed prefix of the historical native field layout. Additional observations
+# use disjoint spillover IDs after the state fields.
+FIRST_FACT_FIELD = 160
+FIRST_INPUT_FIELD = 164
+FIRST_VARIABLE_FIELD = 170
+
+
+def machine_fields(model):
+    fact_slots = FIRST_INPUT_FIELD - FIRST_FACT_FIELD
+    input_slots = FIRST_VARIABLE_FIELD - FIRST_INPUT_FIELD
+    variables = {item.name: FIRST_VARIABLE_FIELD + i for i, item in enumerate(model.variables)}
+    spill = FIRST_VARIABLE_FIELD + len(variables)
+    inputs = {item.name: FIRST_INPUT_FIELD + i if i < input_slots else spill + i - input_slots
+              for i, item in enumerate(model.inputs)}
+    spill += max(0, len(inputs) - input_slots)
+    facts = {name: FIRST_FACT_FIELD + i if i < fact_slots else spill + i - fact_slots
+             for i, name in enumerate(model.facts)}
+    return facts, inputs, variables
+
+
 def profile2_expressions(model, *, _paths=None, _event_path="command.101"):
     """Pure syntax lowering shared by export and advisory law proposals.
 
@@ -245,12 +269,12 @@ def profile2_expressions(model, *, _paths=None, _event_path="command.101"):
     """
     states = {name: 150 + i for i, name in enumerate(model.states)}
     events = {name: 120 + i for i, name in enumerate(model.events)}
-    facts = {name: f"context.102.{160 + i}" for i, name in enumerate(model.facts)}
-    inputs = {item.name: f"context.102.{164 + i}" for i, item in enumerate(model.inputs)}
+    fact_fields, input_fields, variables = machine_fields(model)
+    facts = {name: f"context.102.{field}" for name, field in fact_fields.items()}
+    inputs = {name: f"context.102.{field}" for name, field in input_fields.items()}
     if _paths is not None:
         facts = {name: _paths[name] for name in facts}
         inputs = {name: _paths[name] for name in inputs}
-    variables = {item.name: 170 + i for i, item in enumerate(model.variables)}
 
     def term(node, root):
         """root names where variables are read: pre, post, or the requirement law's pre/post pair."""
@@ -311,7 +335,9 @@ def profile2_proposal(model, kind, name, formula, first_id):
     return tuple(laws)
 
 
-def lower_machine(model: behavior2.Machine, *, _bindings=None, component_steps=LEGACY.component_steps) -> dict[str, str]:
+@model_work.bounded
+def lower_machine(model: behavior2.Machine, *, _bindings=None, component_steps=LEGACY.component_steps,
+                  refinement_only=False) -> dict[str, str]:
     """Lower profile 2 to the contract; constructs without a contract form refuse by name."""
     component_allowance(component_steps)
     if model.players or model.games:
@@ -330,13 +356,14 @@ def lower_machine(model: behavior2.Machine, *, _bindings=None, component_steps=L
     require_decision_obligations(report)
     if report["status"] != "pass-with-scope":
         raise Refusal("Lowering needs passing finite-profile checks and no unresolved obligations")
-    if len(model.states) < 2:
+    # The two-state rule serves the factory scaffold's rejected-genesis check (qualify).
+    # A refinement-only export is compared by native refine-check, never qualified, and is
+    # marked so in its source map; the refusal stays for every factory-bound export.
+    if len(model.states) < 2 and (not refinement_only or _bindings is not None):
         raise Refusal("This factory-qualified subset requires at least two states for its independent rejected-genesis check")
     states = {name: 150 + i for i, name in enumerate(model.states)}
     events = {name: 120 + i for i, name in enumerate(model.events)}
-    facts = {name: 160 + i for i, name in enumerate(model.facts)}
-    inputs = {item.name: 164 + i for i, item in enumerate(model.inputs)}
-    variables = {item.name: 170 + i for i, item in enumerate(model.variables)}
+    facts, inputs, variables = machine_fields(model)
     reasons = {name: 200 + i for i, name in enumerate(sorted({model.default, *[r.reason for r in model.rules if r.reason]}))}
 
     if _bindings is not None:
@@ -368,15 +395,24 @@ def lower_machine(model: behavior2.Machine, *, _bindings=None, component_steps=L
             project.extend(["type 106 int UnitContext in 0..=0;", "field 160 102 unit 106;"])
         else:
             project.extend(["type 104 int UnitContext in 0..=0;", "field 159 102 unit 104;"])
-    project.extend(f"type {107 + i} int Variable{i} in {v.low}..={v.high};" for i, v in enumerate(model.variables))
-    project.extend(f"type {111 + i} int Input{i} in {v.low}..={v.high};" for i, v in enumerate(model.inputs))
+    # These ranges are the legacy type-ID layout. Extra variable types follow
+    # the input types to avoid collisions while preserving every legacy ID.
+    first_variable_type, first_input_type = 107, 111
+    variable_type_gap = first_input_type - first_variable_type
+
+    def variable_type(i):
+        if i < variable_type_gap:
+            return first_variable_type + i
+        return first_input_type + len(inputs) + i - variable_type_gap
+    project.extend(f"type {variable_type(i)} int Variable{i} in {v.low}..={v.high};" for i, v in enumerate(model.variables))
+    project.extend(f"type {first_input_type + i} int Input{i} in {v.low}..={v.high};" for i, v in enumerate(model.inputs))
     project.append("field 110 100 control 105;")
-    project.extend(f"field {fid} 100 var_{name} {107 + i};" for i, (name, fid) in enumerate(variables.items()))
+    project.extend(f"field {fid} 100 var_{name} {variable_type(i)};" for i, (name, fid) in enumerate(variables.items()))
     if bindings is not None:
         project.append("field 119 101 action 103;")
     project.extend(f"field {fid} {101 if bindings is not None and bindings[name] == 'command' else 102} observed_{name} 106;"
                    for name, fid in facts.items())
-    project.extend(f"field {fid} {101 if bindings is not None and bindings[name] == 'command' else 102} input_{name} {111 + i};"
+    project.extend(f"field {fid} {101 if bindings is not None and bindings[name] == 'command' else 102} input_{name} {first_input_type + i};"
                    for i, (name, fid) in enumerate(inputs.items()))
     project.extend(f"variant {sid} 105 state_{name} none;" for name, sid in states.items())
     project.extend(f"variant {eid} {101 if bindings is None else 103} event_{name} none;" for name, eid in events.items())
@@ -390,7 +426,12 @@ def lower_machine(model: behavior2.Machine, *, _bindings=None, component_steps=L
         project.append(f"law {i} invariant_{name} on commit, genesis = {expression(formula, ('post', 'post'), True)};")
         kinds[str(i)] = "StateInvariant"
     property_laws = {name: [] for name, _ in safety}
-    for prefix, claims, first_law in [("require", model.requirements, 520), ("property", safety, 540)]:
+    # Reserve two law IDs per possible accept/reject pair. Preserve the legacy
+    # group bases when the preceding group fits entirely before them.
+    first_requirement = max(520, 501 + len(model.invariants))
+    first_property = max(540, first_requirement + 2 * len(model.requirements))
+    for prefix, claims, first_law in [("require", model.requirements, first_requirement),
+                                      ("property", safety, first_property)]:
         law = first_law
         for name, formula in claims:
             # A rejection keeps every field, so its post-state reads are the pre-state.
@@ -435,16 +476,16 @@ def lower_machine(model: behavior2.Machine, *, _bindings=None, component_steps=L
         probe = behavior2._Step(state, values, None, {})
         return all(behavior2.holds(f, probe) for _, f in model.invariants)
 
+    observations = sorted((field, name) for name, field in {**facts, **inputs}.items())
+
     def example(state, values, event, context):
         result = model.decide(state, values, event, context)
         inputs_row = [states[state], *[values[n] for n in names], events[event]]
         if bindings is None:
-            inputs_row.extend([*[int(context[n]) for n in facts], *[context[n] for n in inputs]])
+            inputs_row.extend(int(context[name]) for _, name in observations)
         else:
-            positions = sorted([(field, name) for name, field in {**facts, **inputs}.items()])
             for source in ("command", "context"):
-                inputs_row.extend(int(context[name]) if name in facts else context[name]
-                                  for _, name in positions if bindings[name] == source)
+                inputs_row.extend(int(context[name]) for _, name in observations if bindings[name] == source)
         if not observed:
             inputs_row.append(0)
         reason = str(reasons[result["reason"]]) if result["reason"] else "-"
@@ -491,6 +532,9 @@ def lower_machine(model: behavior2.Machine, *, _bindings=None, component_steps=L
                "correspondence": "tested correspondence, not a theorem",
                "scope": "class, reason, successor control state and variables, and empty deliveries; "
                         "not Step or publication identity equivalence"}
+    if refinement_only:
+        mapping["export_use"] = ("refinement-only: for native contract refine-check against an existing contract; "
+                                 "not factory-qualified, not for qualify or new --contract")
     if bindings is not None:
         mapping.update(schema="zal/factory-source-map/3", event_field=119,
                        bindings={name: {"root": bindings[name], "field": field, "path": paths[name]}

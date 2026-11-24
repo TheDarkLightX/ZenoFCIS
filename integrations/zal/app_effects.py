@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import app_profile
 import behavior2 as b
+import model_work
 import factory
 import json_numbers
 from finite_resources import LEGACY, parser_policy, SCHEMA_ID_STOP
@@ -24,6 +25,7 @@ def dump(value): return json.dumps(value,sort_keys=True,indent=2)+'\n'
 def json_value(text):
     return json.loads(text,object_pairs_hook=app_profile._pairs,**json_numbers.hooks(json_numbers.raising(b.Refusal,'app-effects: ')))
 
+@model_work.bounded
 def parse(source, *, resource_policy=None):
     allowance = parser_policy(resource_policy)
     need(isinstance(source,str) and source.isascii() and len(source)<=allowance.source_bytes,'source must fit caller ASCII source budget')
@@ -44,7 +46,7 @@ def parse(source, *, resource_policy=None):
                 item = re.fullmatch(r'\s*([a-z][a-z0-9_]*) in (-?[0-9]+)\.\.=(-?[0-9]+)\s*',field)
                 need(item,'only bounded integer payload fields are admitted')
                 label,low,high=item.groups();low,high=int(low),int(high)
-                need(-b.MAX_LITERAL<=low<=high<=b.MAX_LITERAL and high-low+1<=b.MAX_RANGE,'payload range exceeds finite profile')
+                need(-b.MAX_LITERAL<=low<=high<=b.MAX_LITERAL,'payload range exceeds finite profile')
                 need(label not in [p[0] for p in payload],'duplicate payload field')
                 payload.append((label,low,high))
             channels[name]={'destination':destination,'fields':tuple(payload)}
@@ -128,6 +130,7 @@ def parse_binding(model,channels,sends,revision,binding_text):
     return binding
 
 
+@model_work.bounded
 def lower(source,binding_text, *, resource_policy=None):
     model,base,channels,sends,requirements,revision=parse(source, resource_policy=resource_policy)
     need(isinstance(binding_text,str) and len(binding_text)<=app_profile.MAX_BINDING_BYTES,'binding exceeds app profile byte budget')
@@ -215,6 +218,7 @@ def lower(source,binding_text, *, resource_policy=None):
     files['zal-source-map.json']=dump(mapping)
     return files
 
+@model_work.bounded
 def lower_files(source_path,binding_path):
     def read(path,limit):
         with Path(path).open('rb') as stream: data=stream.read(limit+1)
@@ -222,11 +226,22 @@ def lower_files(source_path,binding_path):
         return data.decode('utf-8')
     return lower(read(source_path,b.MAX_SOURCE),read(binding_path,app_profile.MAX_BINDING_BYTES))
 
+def add_options(parser, *, budget_dest="budget_work"):
+    parser.add_argument('--source', type=Path, required=True)
+    parser.add_argument('--binding', type=Path, required=True)
+    parser.add_argument('--out', type=Path)
+    parser.add_argument('--plan', action='store_true')
+    model_work.add_argument(parser, dest=budget_dest)
+
+
 def main(argv=None):
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--source',type=Path,required=True);parser.add_argument('--binding',type=Path,required=True)
-    parser.add_argument('--out',type=Path);parser.add_argument('--plan',action='store_true')
-    args=parser.parse_args(argv)
+    parser = argparse.ArgumentParser(description=__doc__)
+    add_options(parser)
+    args = parser.parse_args(argv)
+    return model_work.command(lambda: execute(args), args.budget_work)
+
+
+def execute(args):
     files=lower_files(args.source,args.binding)
     if args.plan: print(files['zal-effect-plan.json'],end='')
     else:

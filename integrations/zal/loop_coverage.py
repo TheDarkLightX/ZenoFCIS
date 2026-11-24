@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import sys
+import model_work
 
 SCHEMA = "zeno-fcis/coverage-loop/1"
 DIMENSIONS = ("value", "authority", "state", "input", "order", "privacy", "liveness",
@@ -530,9 +531,14 @@ def add_command(subparsers):
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--rounds", type=int, default=3, choices=range(1, 33), metavar="N")
     parser.add_argument("--max-work", type=int, help="forward the gap judge's law-check budget")
+    model_work.add_argument(parser, dest="command_model_budget_work")
 
 
 def main(options):
+    return model_work.command(lambda: _main(options), getattr(options, 'budget_work', None))
+
+
+def _main(options):
     try:
         return run(options)
     except (OSError, ValueError, KeyError, TypeError) as error:

@@ -8,6 +8,7 @@ from collections import Counter, deque
 import re
 
 import behavior2 as b
+import model_work
 
 
 def refuse(name, obligation, detail):
@@ -272,6 +273,11 @@ def check_players(model, name, permutation, work=None):
 
 
 def check_obligations(model, work=None):
+    with model_work.using():
+        return _check_obligations(model, work)
+
+
+def _check_obligations(model, work):
     for name, pairs in model.symmetries:
         permutation = rename(pairs)
         check_automorphism(model, name, permutation, work)
@@ -297,7 +303,7 @@ class OrbitGraph(b._Graph):
         self.permutations = tuple(rename(pairs) for _, pairs in model.symmetries)
         self.representatives = {}
         self.members = {}
-        for start in range(len(self.configs)):
+        for start in model_work.items(range(len(self.configs))):
             if start in self.representatives:
                 continue
             orbit = self._orbit(start)
@@ -312,7 +318,7 @@ class OrbitGraph(b._Graph):
         queue = deque([start])
         while queue:
             ci = queue.popleft()
-            for permutation in self.permutations:
+            for permutation in model_work.items(self.permutations):
                 state, values = configuration(self.model, permutation, self.configs[ci][0], self.value_dicts[ci])
                 target = self.index[(state, tuple(values[n] for n in self.names))]
                 if target not in orbit:
@@ -324,7 +330,7 @@ class OrbitGraph(b._Graph):
         self.full.explore(steps)
         rows = [[] for _ in self.configs]
         for ci in self.members:
-            for original in steps[ci]:
+            for original in model_work.items(steps[ci]):
                 # Never mutate the concrete table shared with the temporal view.
                 step = b._Step(original.state, dict(original.values), original.event, dict(original.context))
                 step.accepted, step.rule, step.reason = original.accepted, original.rule, original.reason

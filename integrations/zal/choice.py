@@ -26,6 +26,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 import behavior2  # noqa: E402
+from finite_resources import V1_ENUMERATED_ALPHABET  # noqa: E402
 from behavior import NAME, Refusal, canonical, competing, obligation_record, source_lines  # noqa: E402
 from behavior2 import (INTEGER, PROFILE_3, Expr, Input, Rule, Update, _Step, _outcome_data, combine,  # noqa: E402
                        holds, step_data, value_of)
@@ -52,9 +53,7 @@ FRESH, RUN = "fresh", "run"
 LIFETIME_WORDS = {FRESH: "each activation", RUN: "once per run"}
 CALLER = "caller"
 CHOOSERS = ("system", CALLER)
-# Each choice domain is admitted exactly as one integer input's range is (behavior2.MAX_RANGE values), so a
-# choice adds at most one input's worth of enumeration to the profile's existing caps; no new limit.
-MAX_CANDIDATES = behavior2.MAX_RANGE
+MAX_CANDIDATES = V1_ENUMERATED_ALPHABET
 CHOICE_WORDS = frozenset({TYPED_KEYWORD, UNBOUNDED_KEYWORD, "where", *CHOOSERS, FRESH, "fixed", RUN, "mixed",
                           "returned", "policy", "secret", "catalog", "decision", "hides", "first", "last",
                           "greatest", "value"})
@@ -382,8 +381,7 @@ def parse(text, syntax="symbolic"):
     lines = source_lines(text)
     if not lines or lines[0][2] != HEADER[english]:
         _refuse("choice-header", f"the choice profile starts with `{HEADER[english]}`")
-    if len(lines) > behavior2.MAX_STATEMENTS:
-        _refuse("choice-source", f"source exceeds {behavior2.MAX_STATEMENTS} statements (the profile's statement cap)")
+    behavior2.check_statement_count(lines)
     patterns = _patterns(english)
     carrier, found = [], {key: [] for key in patterns}
     for number, (physical, column, line) in enumerate(lines, 1):

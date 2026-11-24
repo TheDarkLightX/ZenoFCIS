@@ -509,7 +509,7 @@ class LiteralVerdictTests(unittest.TestCase):
                 ('id', 'x' * 128),
                 (
                     'machine_row_allowance',
-                    {'value': native.MAX_MACHINE_ROWS + 1, 'reason': 'First unsupported row.'},
+                    {'value': 0, 'reason': 'Nonpositive row allowance.'},
                 ),
             ]:
                 r = read_json(p)

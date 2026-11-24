@@ -39,8 +39,10 @@ class FiniteStateMachineNames(AdmissibleShiftTests):
         self.assertTrue(hasattr(B,'FiniteStateMachine'), 'The owned type must name its finite state machine form')
         self.assertIs(B.Machine, B.FiniteStateMachine)
         self.assertEqual(B.FiniteStateMachine.__name__, 'FiniteStateMachine')
-        self.assertTrue(hasattr(judge,'MAX_FINITE_STATE_MACHINE_ROWS'))
-        self.assertEqual(judge.MAX_FINITE_STATE_MACHINE_ROWS, B.MAX_TUPLES)
+        from test_domain_caps import OLD_TUPLES
+        self.assertEqual(judge.admit_machine_row_allowance(OLD_TUPLES + 1), OLD_TUPLES + 1)
+        with self.assertRaisesRegex(ValueError, 'positive machine row allowance'):
+            judge.admit_machine_row_allowance(0)
 
     def test_explicit_default_form_means_the_same_and_other_forms_refuse(self):
         card = identity(self.source())

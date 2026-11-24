@@ -9,12 +9,13 @@ import machine_lenses as ML
 import simulation as S
 import table_export as T
 from finite_program import Work
+from test_domain_caps import OLD_RANGE_VALUES
 from test_shift_check import BUDGET,expr
 from test_simulation import bounds,letter
 
 
 def wide_source(events):
-    # Two 64-value ranges fill the existing 4,096-configuration profile.
+    # Two 64-value ranges reach the former 4,096-configuration ceiling.
     # Four letters then fill its 16,384 raw step-tuple profile.
     return '''zal 2;
 machine wide;
@@ -36,9 +37,12 @@ class MachineProfileTests(unittest.TestCase):
             source=M.read_source(path);work=Work(BUDGET)
             try:table=M.table(source,work)
             except ValueError as error:self.fail('valid raw tuple profile refused: '+str(error))
-            self.assertEqual(len(table.configurations),B.MAX_CONFIGURATIONS)
-            self.assertEqual(sum(map(len,table.rows)),B.MAX_TUPLES)
-            self.assertEqual(work.used,B.MAX_TUPLES)
+            configurations = OLD_RANGE_VALUES ** 2  # Two full declared integer ranges.
+            tuples = configurations * 4  # Four declared events.
+            self.assertEqual(len(table.configurations), configurations)
+            self.assertEqual(sum(map(len,table.rows)), tuples)
+            # Preserve the original one-unit-per-raw-row counter at b21d455f.
+            self.assertEqual(work.used, tuples)
             for index,row in enumerate(table.rows):
                 self.assertTrue(all(step.successor==index and not step.accepted for step in row))
             with self.assertRaisesRegex(ValueError,'finite relation domain allowance'):T.generate(path)
@@ -61,9 +65,10 @@ class MachineProfileTests(unittest.TestCase):
             except ValueError as error:self.fail('valid execution source refused: '+str(error))
             self.assertEqual(checked['status'],'checked');self.assertEqual(len(checked['restored_table']),2)
 
-    def test_raw_row_allowances_fail_closed_and_profile_overflow_is_refused(self):
+    def test_raw_row_allowances_fail_closed_and_old_profile_overflow_is_admitted(self):
         model=B.parse(wide_source(('one','two')))
-        for limit in (False,0,-1,B.MAX_TUPLES+1):
+        for limit in (False,0,-1):
             with self.subTest(limit=limit),self.assertRaisesRegex(ValueError,'raw decision row allowance'):
                 list(T.decision_rows(model,maximum=limit))
-        with self.assertRaisesRegex(ValueError,'tuple|Tuple'):B.parse(wide_source(('one','two','three','four','five')))
+        larger = B.parse(wide_source(('one','two','three','four','five')))
+        self.assertEqual(len(list(T.decision_rows(larger, maximum=None))), OLD_RANGE_VALUES**2 * 5)

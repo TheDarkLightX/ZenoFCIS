@@ -105,16 +105,12 @@ each concrete instance to this judge, with an explicit machine row allowance.
 input domain directly, without constructing the smaller `zal.finite-table/1`
 exchange representation. It scans the declared domain through the existing interpreter, then judges every input at every admissible configuration, including unreachable ones. See the versioned domain rule below. An admissible-state trap, overlap, predicate fault or non-Boolean predicate refuses.
 
-The named ceiling `shift_check.MAX_FINITE_STATE_MACHINE_ROWS` imports `behavior2.MAX_TUPLES`
-(16,384): the parser admits at most that many input tuples, and each tuple
-produces exactly one decision row. The caller must pass an actual positive
-integer no greater than that ceiling; Booleans, excessive allowances and a
-machine with even one row over its allowance refuse. This is a theoretical
-parser-domain bound, without a measured memory claim. The caller still chooses
-and accounts for work independently. The allowance is recorded under
-`execution_semantics.machine_row_allowance`, included in the invocation cache
-key, and enforced on replay. A replay without the option uses the recorded
-allowance; an explicit mismatch refuses.
+A supplied row allowance must be a positive integer. A machine with even one
+row over it refuses during the scan. Omitting it uses the caller's verification
+allowance and the separate [model work budget](SPECIFICATION.md#model-work-budget). The row
+allowance is recorded under `execution_semantics.machine_row_allowance`,
+included in the invocation cache key and enforced on replay. Replay can use
+the recorded allowance. An explicit mismatch refuses.
 
 ### Portable receipt replay
 

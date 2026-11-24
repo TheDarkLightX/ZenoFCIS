@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 
 import behavior2 as B
+import model_work
 from behavior import Refusal, canonical, source_lines
 
 PROFILE='zal/finite-fsm-template/2'
@@ -106,11 +107,12 @@ def has_parameters(text):
     return any(line.startswith(('param ','Parameter ')) for _,_,line in source_lines(text))
 
 
+@model_work.bounded
 def parse(text,syntax='symbolic'):
     need(type(text) is str and text.isascii() and len(text.encode('ascii'))<=B.MAX_SOURCE,'ASCII source exceeds profile byte bound')
     need(syntax in {'symbolic','english'},'choose symbolic or english')
     english=syntax=='english';lines=source_lines(text)
-    need(len(lines)<=B.MAX_STATEMENTS,'statement count exceeds concrete profile')
+    B.check_statement_count(lines)
     pp=rf'Parameter ({PARAM}) is an integer at least ({B.INTEGER})\.' if english else rf'param ({PARAM}) in ({B.INTEGER})\.\.;'
     parameters=[];body=[]
     for _,_,line in lines:
@@ -176,6 +178,7 @@ def add_command(sub):
     p.add_argument('source',type=Path);p.add_argument('--syntax',choices=['symbolic','english'],default='symbolic')
     p.add_argument('--param',action='append',required=True,help='NAME=INTEGER, once for each declared parameter')
     p.add_argument('--out',type=Path,required=True);p.add_argument('--to',choices=['symbolic','english'],default='symbolic')
+    model_work.add_argument(p, dest="command_model_budget_work")
 
 
 def main(options):

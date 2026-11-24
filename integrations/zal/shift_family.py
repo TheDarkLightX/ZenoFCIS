@@ -148,7 +148,7 @@ def parser():
     check.add_argument('--held-out', type=Path, required=True)
     check.add_argument('--budget-work', type=int, required=True, help='Positive verification allowance for EACH instance')
     check.add_argument('--machine-row-allowance', type=int, required=True,
-                       help='Explicit positive machine row allowance, at most parser MAX_TUPLES; no family default')
+                       help='Explicit positive machine row allowance; no family default')
     check.add_argument('--out', type=Path, required=True)
     check.add_argument('--witness-mode', choices=shift_witness.MODES)
     check.add_argument('--witness-seed', type=int)

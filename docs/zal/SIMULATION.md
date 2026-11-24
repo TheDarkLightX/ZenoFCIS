@@ -40,9 +40,10 @@ semantic_bounds has macro and tau `{steps, reason}` entries, each nonnegative
 and at most the existing finite-FSM MAX_TRACE. A word longer than its macro bound
 or an accepted tau run longer than its bound is Refuted, with
 semantic-bound-exceeded. Every reached tau cycle is Refuted as divergence. No
-fairness or other liveness claim follows. Configurations and raw step tuples use
-the existing MAX_CONFIGURATIONS and MAX_TUPLES profiles; larger models refuse.
-Raw decisions reuse SP2's metered interpreter row iterator with MAX_TUPLES;
+fairness or other liveness claim follows. Source admission, configurations and
+raw step tuples share the caller's `--budget-work` meter. Exhaustion is Unknown
+(exit 2), with actual work spent. There is no fixed configuration/tuple ceiling.
+Raw decisions reuse SP2's metered interpreter row iterator;
 they do not inherit the smaller finite-relation exchange-table row allowance.
 
 required is a nonempty subset of C1, C2, nonvacuity. C2 checks each enabled

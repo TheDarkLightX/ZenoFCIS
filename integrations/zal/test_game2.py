@@ -31,7 +31,7 @@ POST_STATE_FAIRNESS = "Game fairness reads only the state after a step (state' a
 DEADLINE_ERROR = "Game deadline K must be a literal from 0 to 64"
 MIXED_OBJECTIVE_ERROR = "Game property quick_withdrawal cannot mix objectives"
 MIXED_GOALS_ERROR = "Game property both_goals cannot mix objectives"
-TOO_MANY_GOALS_ERROR = "Game properties support at most four infinitely-often goals"
+TOO_MANY_GOALS_ERROR = "Bounds: 4 game_goals allowed by caller"
 
 GAME_SOURCE = """zal 2;
 machine mini_game;
@@ -338,7 +338,7 @@ class GameGrammarTests(unittest.TestCase):
 
     def test_within_deadline_and_mixed_objective_refusals_are_exact(self):
         for bound in ("-1", "65", "1+1", "999999999999999999999999999999"):
-            with self.subTest(bound=bound), self.assertRaises(b.Refusal) as raised:
+            with self.subTest(bound=bound), b.domain_caps(within=64), self.assertRaises(b.Refusal) as raised:
                 b.parse(DEADLINE_SOURCE.replace("within 1", f"within {bound}"))
             self.assertEqual(str(raised.exception), DEADLINE_ERROR)
         mixed = DEADLINE_SOURCE.replace(
@@ -384,14 +384,15 @@ class GameGrammarTests(unittest.TestCase):
             for index in range(5))
         over_limit = MULTI_GOAL_SOURCE.replace(
             "infinitely often (state == open) and infinitely often (state == withdrawn)", five_goals)
-        with self.assertRaises(b.Refusal) as raised:
+        self.assertEqual(len(b.parse(over_limit).games[0][3]), 5)
+        with b.domain_caps(game_goals=4), self.assertRaises(b.Refusal) as raised:
             b.parse(over_limit)
         self.assertEqual(str(raised.exception), TOO_MANY_GOALS_ERROR)
         english_over_limit = b.parse(MULTI_GOAL_SOURCE).render(True).replace(
             "(state is open) and (state is withdrawn)",
             "(state is open) and (state is withdrawn) and (state is open) and (state is withdrawn) and "
             "(state is open)")
-        with self.assertRaises(b.Refusal) as raised:
+        with b.domain_caps(game_goals=4), self.assertRaises(b.Refusal) as raised:
             b.parse(english_over_limit, "english")
         self.assertEqual(str(raised.exception), TOO_MANY_GOALS_ERROR)
         mixed = MULTI_GOAL_SOURCE.replace(
@@ -683,9 +684,9 @@ class GameTableTests(unittest.TestCase):
 
         WITHDRAWAL_PROJECT.parent.mkdir(parents=True, exist_ok=True)
         commands = [
-            ["python3", "integrations/zal/run.py", "check",
+            [sys.executable, "-B", "integrations/zal/run.py", "check",
              "integrations/zal/examples/withdrawal_game2.zal"],
-            ["python3", "integrations/zal/run.py", "export-game",
+            [sys.executable, "-B", "integrations/zal/run.py", "export-game",
              "integrations/zal/examples/withdrawal_game2.zal", "--property", "keep_withdrawing",
              "--out", str(WITHDRAWAL_PROJECT)],
         ]
@@ -718,9 +719,9 @@ class GameTableTests(unittest.TestCase):
         deadline_project = DEADLINE_PROJECT
         deadline_project.parent.mkdir(parents=True, exist_ok=True)
         deadline_commands = [
-            ["python3", "integrations/zal/run.py", "check",
+            [sys.executable, "-B", "integrations/zal/run.py", "check",
              "integrations/zal/examples/deadline_game2.zal"],
-            ["python3", "integrations/zal/run.py", "export-game",
+            [sys.executable, "-B", "integrations/zal/run.py", "export-game",
              "integrations/zal/examples/deadline_game2.zal", "--property", "quick_withdrawal",
              "--out", str(deadline_project)],
         ]
@@ -754,9 +755,9 @@ class GameTableTests(unittest.TestCase):
         multi_project = MULTI_GOAL_PROJECT
         multi_project.parent.mkdir(parents=True, exist_ok=True)
         multi_commands = [
-            ["python3", "integrations/zal/run.py", "check",
+            [sys.executable, "-B", "integrations/zal/run.py", "check",
              "integrations/zal/examples/recurring_goals_game2.zal"],
-            ["python3", "integrations/zal/run.py", "export-game",
+            [sys.executable, "-B", "integrations/zal/run.py", "export-game",
              "integrations/zal/examples/recurring_goals_game2.zal", "--property", "both_goals",
              "--out", str(multi_project)],
         ]

@@ -53,6 +53,13 @@ are required for the terminal/shared-file path (`fcntl` advisory locking).
 The Python runtime uses only the standard library. Factory qualification also
 requires the repository's pinned Rust 1.97.1 and dependencies.
 
+Profile-2/3 model commands accept `--budget-work`. Their no-flag default is the
+measured `model_work.DEFAULT_BUDGET_WORK`; see the [work budget](SPECIFICATION.md#model-work-budget)
+for its calibration and units. Exhaustion returns Unknown, exit 2, with work
+spent and no partial export. Optional positive `--max-configurations`,
+`--max-tuples`, `--max-inputs`, `--max-variables` and `--max-range-values`
+set admission policy for the invocation.
+
 ## 1. Inspect a model without a provider
 
 ```sh
@@ -573,7 +580,7 @@ The first command prints this JSON:
   "status": "pass-with-scope",
   "revision": "62f361bbe3dbdb74bdbfe7050626e26f4d029990be5ddc1d37f9187dd729b8e0",
   "profile": "zal/finite-fsm/2",
-  "checker": "6df2b8e6a47ca9cd22ab23786efb156f29ff56402d2d33b81f782983d82aad1a",
+  "checker": "5b9b77bfc9cd41cc01e012f6fef6e0b19c929cd91f0cb19f2363956f80421cce",
   "scope": "Finite atomic steps over declared control states and integer variables; context ranges over fresh Boolean and integer inputs on every step. Ranges, invariant preservation and requirements cover every admissible configuration (declared and satisfying every invariant); properties range over every infinite execution from the initial configuration, liveness only over executions satisfying every fairness declaration; game properties range over every play from the initial configuration in which each player chooses the event in its own states and the other player chooses the context.",
   "checks": {
     "initial_nonempty": "pass-with-scope",
@@ -699,7 +706,7 @@ The first command prints:
   "status": "pass-with-scope",
   "revision": "f9d5a4db71761f0ef6b9a5dff04bfec3189c617f56ff8cfe18b77facd49e9aef",
   "profile": "zal/finite-fsm/2",
-  "checker": "6df2b8e6a47ca9cd22ab23786efb156f29ff56402d2d33b81f782983d82aad1a",
+  "checker": "5b9b77bfc9cd41cc01e012f6fef6e0b19c929cd91f0cb19f2363956f80421cce",
   "scope": "Finite atomic steps over declared control states and integer variables; context ranges over fresh Boolean and integer inputs on every step. Ranges, invariant preservation and requirements cover every admissible configuration (declared and satisfying every invariant); properties range over every infinite execution from the initial configuration, liveness only over executions satisfying every fairness declaration; game properties range over every play from the initial configuration in which each player chooses the event in its own states and the other player chooses the context.",
   "checks": {
     "initial_nonempty": "pass-with-scope",
@@ -863,7 +870,7 @@ The first command prints:
   "status": "pass-with-scope",
   "revision": "5eb629ebc9bff7c65dc6e06613dd1126f0cf4775a080f161adabbfb7531da3af",
   "profile": "zal/finite-fsm/2",
-  "checker": "6df2b8e6a47ca9cd22ab23786efb156f29ff56402d2d33b81f782983d82aad1a",
+  "checker": "5b9b77bfc9cd41cc01e012f6fef6e0b19c929cd91f0cb19f2363956f80421cce",
   "scope": "Finite atomic steps over declared control states and integer variables; context ranges over fresh Boolean and integer inputs on every step. Ranges, invariant preservation and requirements cover every admissible configuration (declared and satisfying every invariant); properties range over every infinite execution from the initial configuration, liveness only over executions satisfying every fairness declaration; game properties range over every play from the initial configuration in which each player chooses the event in its own states and the other player chooses the context.",
   "checks": {
     "initial_nonempty": "pass-with-scope",

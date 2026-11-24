@@ -586,21 +586,60 @@ variable range is a changed domain.
 
 ### Limits
 
-| Item | Limit |
+| Item | Admission or execution policy |
 | --- | --- |
-| Statements | 96 |
-| States / events / facts / inputs / variables | 1-8 / 1-8 / 0-4 / 0-2 / 0-4 |
-| Integer literals and range bounds | -32767 to 32767 |
-| Values in one range | 1-64 |
-| Configurations / input tuples | 4,096 / 16,384 |
-| Rules / invariants / requirements / fairness / properties / unresolved | 32 / 8 / 8 / 4 / 8 / 8 |
-| Formula input | 4,096 characters; 1,024 tokens |
-| Canonical formula | 128 nodes; depth 16; 4,096 characters per surface |
-| `within` bound | 0-64 |
-| Replayed or judged trace | 64 events |
+| Configurations, tuples, integer range width, inputs and variables | Invocation work and optional positive caller caps |
+| Statements, rules, facts, claim counts and formula nodes | Invocation work and optional positive caller caps |
+| Integer literals and bounds | Symmetric signed 16-bit magnitude, −32,767 to 32,767 |
+| States and events | Positive caller parser allowances, with the legacy reader policy used by default |
+| Formula surface and AST | The lexical and recursive syntax envelope bounds parser and renderer scratch |
+| `within`, recurring game goals, replayed or judged traces | Invocation work and optional positive caller caps. A literal deadline uses the signed literal magnitude. |
+| Table-form game export | 64 nodes, the native table format's entry limit |
 
-A domain above these limits is refused before any check; there is no
-sampling or partial pass.
+See [the work budget](#model-work-budget) for command flags, units and how to
+interpret `UNKNOWN`. Checking uses the complete declared domain. A stop
+cannot produce a partial finite verdict.
+
+### Model work budget
+
+Profiles 2 and 3 share `zal/model-work/1` across source admission,
+enumeration, evaluation and graph traversal. A unit covers an admission or
+evaluator visit, or an enumerated item. Nested operations spend from the same
+invocation allowance. Raw table, lens, simulation and shift tools also
+keep their existing row, traversal and verification meters.
+
+The default is **7,143,627 work units**, the largest completing check/export
+count in the round-4 replay census. The maximum came from a profile-3 export
+with 65,536 configurations and 262,144 input tuples. The serial measurement
+used Python 3.12.3 on CPU 26 of an AMD Ryzen Threadripper 1950X, on 2026-11-24.
+The exact command and historical calibration reference are beside
+[`DEFAULT_BUDGET_WORK`](../../integrations/zal/model_work.py).
+The count measures that workload. Wall time and memory also depend on the
+shape of the domain, the formulas and the property checks.
+
+`check`, `export`, `lower` and the other ordinary model commands take
+`--budget-work N`. With an earlier route's own verification allowance, use
+`run.py --model-budget-work N COMMAND ...` to select the separate model
+allowance. Python callers can enclose the whole operation with
+`model_work.using(budget_work=N)`. Allowances are nonnegative integers.
+At exhaustion the tool returns `UNKNOWN`, exit 2, with work spent. A
+completing check reports a finite verdict over its declared domain.
+An export completes its check and reference generation before publishing.
+
+Optional positive caller caps include `--max-configurations`,
+`--max-tuples`, `--max-inputs`, `--max-variables` and `--max-range-values`.
+Apply them to an ordinary model command, or before the subcommand to
+apply them to the model-reading routes. Python callers can use
+`behavior2.domain_caps(...)` around admission. The help lists the other
+optional source, formula and claim caps. Nested scopes may tighten an
+enclosing cap. An exceeded cap is an admission refusal. A model that fit
+the former size limits can still exhaust the work budget on complex checks.
+
+Signed integer limits, native declaration and table formats, and finite-table
+exchange are independent constraints. Raw machine tables enumerate under
+work and any explicit row allowance. The checker identity namespace is
+`zal/checker/4`. Canonical model revisions and factory source-map schemas
+retain their existing formats. Source-bound evidence requires regeneration.
 
 ### Lowering
 

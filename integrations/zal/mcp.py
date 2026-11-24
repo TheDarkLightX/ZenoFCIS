@@ -12,6 +12,7 @@ from constructs import guide
 import explain as explanations
 from shared import SharedWorkspace
 from workflow import checker_identity
+import model_work
 
 
 def schema(properties, required):
@@ -297,6 +298,8 @@ class Bridge:
                     raise Refusal("Tool call needs a name and valid argument fields")
                 result = self.call(params["name"], params.get("arguments", {}))
                 return {"content": [{"type": "text", "text": json.dumps(result, indent=2)}], "isError": False}
+            except model_work.Exhausted as error:
+                return {"content": [{"type": "text", "text": json.dumps(error.report())}], "isError": False}
             except (ValueError, TypeError, KeyError, OSError) as error:
                 return {"content": [{"type": "text", "text": str(error)[:2000]}], "isError": True}
             except RecursionError:

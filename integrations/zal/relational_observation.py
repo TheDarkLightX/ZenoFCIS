@@ -33,7 +33,7 @@ SCOPE = ("All finite synchronized histories of this ZAL v2 transition model, "
          "equal public context, independently varying secret context. "
          "Only the declared observations are compared. No native implementation, "
          "liveness, physical delivery, timing or resource-cost guarantee.")
-SOURCES = ("relational_observation.py", "behavior.py", "behavior2.py",
+SOURCES = ("relational_observation.py", "behavior.py", "behavior2.py", "model_work.py", "finite_program.py",
            "diagnostics.py", "symmetry2.py")
 
 
@@ -316,6 +316,7 @@ def identities():
 
 
 def main(argv=None):
+    import model_work
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", type=Path)
     parser.add_argument("profile", type=Path)
@@ -323,7 +324,12 @@ def main(argv=None):
     parser.add_argument("--max-states", type=int, default=MAX_STATES)
     parser.add_argument("--max-edges", type=int, default=MAX_EDGES)
     parser.add_argument("--max-work", type=int, default=MAX_WORK)
+    model_work.add_argument(parser)
     args = parser.parse_args(argv)
+    return model_work.command(lambda: _main(args), args.budget_work)
+
+
+def _main(args):
     try:
         before = identities()
         raw_model = _read(args.model, b.MAX_SOURCE)

@@ -40,7 +40,9 @@ PAUSE_CLASS = {'schema': 'zal/shift-case-split/1', 'cases': ['0', '1', '2'],
                                                  ['const', '2']]]]},
                'semantic_bound': {'steps': 16, 'reason': 'Loop-free: 16 terms, each visited at most once.'}}
 # Machine rows at the parser maximum: first-k with this K lists every failing input (SHIFT_WITNESSES.md).
-COMPLETE_K = judge.MAX_FINITE_STATE_MACHINE_ROWS
+from test_domain_caps import OLD_TUPLES
+
+COMPLETE_K = OLD_TUPLES
 # The pilot's control cards (pilot-REPORT.md: D1 control t008 and t000; H2 Found decoder t020, t006, t089;
 # H3 plants t004 in class 0 and t032 in class 2).
 CONTROL_CARDS = (('t000', 't000', 't000'), ('t008', 't008', 't008'), ('t020', 't006', 't089'),

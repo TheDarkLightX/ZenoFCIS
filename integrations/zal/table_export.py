@@ -9,6 +9,7 @@ import math
 
 import behavior
 import behavior2
+import model_work
 from finite_evidence import card, read_bytes, sha
 from workflow import checker_identity
 from zal_notation import reasoning
@@ -50,45 +51,51 @@ def _table(inputs, answers, origin):
     return result
 
 
-def decision_rows(model, *, maximum, work=None):
+def decision_rows(model, *, maximum=None, work=None):
     """Interpret raw decisions without imposing an exchange table's size cap.
 
-    The caller chooses a structural row allowance, checked against the existing
-    finite-FSM MAX_TUPLES profile. SP2 uses its smaller relation/exchange cap;
-    raw machine tools use their declared step-tuple profile. No truncation.
-    Each interpreted row consumes one work unit before its decision is evaluated.
+    A supplied row allowance is a positive caller cap. SP2 additionally uses its
+    finite relation/exchange format cap; raw machine tools have no size ceiling.
+    Each legacy row consumes one unit on work, when supplied. Admission,
+    enumeration and interpretation use the separate model-work meter. No truncation.
     """
-    need(type(maximum) is int and 0 < maximum <= behavior2.MAX_TUPLES,
-         'positive raw decision row allowance within finite-FSM tuple profile required')
+    need(maximum is None or type(maximum) is int and maximum > 0,
+         'positive raw decision row allowance required')
+    meter = model_work.meter()
     need(type(model) in (behavior.FiniteStateMachine, behavior2.FiniteStateMachine), 'owned finite state machine required')
     count = len(model.states) * len(model.events) * (2 ** len(model.facts))
     if isinstance(model, behavior2.FiniteStateMachine):
         count *= math.prod(v.high - v.low + 1 for v in (*model.variables, *model.inputs))
-    need(count <= maximum, 'declared table exceeds finite relation domain allowance' if
+    need(maximum is None or count <= maximum, 'declared table exceeds finite relation domain allowance' if
+         maximum is not None and
          maximum <= min(MAX_CASES, MAX_RELATION_ENTRIES) else 'machine exceeds raw decision row allowance')
     seen = 0
     if isinstance(model, behavior2.FiniteStateMachine):
-        for state, values, event, context in model.inputs_domain():
+        for state, values, event, context in model.inputs_domain(meter):
             if work is not None: work.charge()
+            model_work.spend(meter)
             given = {'state': state, 'variables': values, 'event': event, 'context': context}
-            decision = model.outcome(state, values, event, context)
-            need(decision[0] != 'overlap', 'overlapping model has no unique decision table')
-            if decision[0] == 'trap':
-                _, rule, variable, value = decision
-                outcome = {'fault': 'range-trap', 'rule': rule.id, 'variable': variable, 'value': value}
-            else:
-                outcome = {k: v for k, v in model.decide(state, values, event, context).items() if k != 'rule'}
+            with model_work.using(work=meter):
+                decision = model.outcome(state, values, event, context)
+                need(decision[0] != 'overlap', 'overlapping model has no unique decision table')
+                if decision[0] == 'trap':
+                    _, rule, variable, value = decision
+                    outcome = {'fault': 'range-trap', 'rule': rule.id, 'variable': variable, 'value': value}
+                else:
+                    outcome = {k: v for k, v in model.decide(state, values, event, context).items() if k != 'rule'}
             seen += 1
             yield given, outcome
     else:
         for state, event, context in model.inputs():
             if work is not None: work.charge()
+            model_work.spend(meter)
             seen += 1
             yield ({'state': state, 'event': event, 'context': context},
                    {k: v for k, v in model.decide(state, event, context).items() if k != 'rule'})
     need(seen == count, 'interpreter enumeration did not cover the declared domain')
 
 
+@model_work.bounded
 def generate(source, *, syntax='symbolic', model_source=None, _work=None):
     """Read once, interpret every declared input, and preserve explicit traps."""
     source = Path(source)
@@ -155,6 +162,8 @@ def require_provenance(table):
         need(source['kind'] == 'problem-card', 'unsupported problem table source')
         try:
             fresh = problem_table(source['path'], budget_work=origin.get('verification_work'))
+        except model_work.Exhausted:
+            raise
         except BudgetStop as error:
             raise ValueError('problem provenance replay budget exhausted') from error
         need(canonical(fresh) == canonical(table), 'problem table provenance mismatch')
@@ -183,6 +192,7 @@ def add_command(sub):
     command.add_argument('--syntax', choices=['symbolic', 'english'], default='symbolic')
     command.add_argument('--model-source', type=Path)
     command.add_argument('--out', type=Path, required=True)
+    model_work.add_argument(command, dest="command_model_budget_work")
 
 
 def main(options):

@@ -10,6 +10,7 @@ from pathlib import Path
 
 import adt
 import finite_program as program
+import model_work
 import problem_card
 import table_export
 import shift_repair
@@ -70,22 +71,14 @@ def identity(*, witness_mode='first'):
     return digest({'sources': sources, 'table_generator': generator, 'interpreter': checker_identity()})
 
 
-# Every admitted profile-1/2 machine has at most this many input tuples. Each
-# tuple produces exactly one decision row. This is a parser theorem/precondition,
-# not a measured memory claim; problem cards retain reasoning.MAX_CASES.
-MAX_FINITE_STATE_MACHINE_ROWS = table_export.behavior2.MAX_TUPLES
-# Compatibility for Python callers of the previous bound name.
-MAX_MACHINE_ROWS = MAX_FINITE_STATE_MACHINE_ROWS
-
-
 def cases_option(case_split):
     """The case split as a keyword only when given, so every other call keeps its earlier shape."""
     return {} if case_split is None else {'case_split': case_split}
 
 
 def admit_machine_row_allowance(allowance):
-    need(type(allowance) is int and 0 < allowance <= MAX_FINITE_STATE_MACHINE_ROWS,
-         'positive machine row allowance within parser MAX_TUPLES required')
+    need(type(allowance) is int and allowance > 0,
+         'positive machine row allowance required')
     return allowance
 
 
@@ -109,8 +102,8 @@ def _finite_state_machine_relation(reference, problem, snapshots, work, allowanc
     raw_rows, configurations, successors = [], {}, {}
     def configuration(state, values):
         return canonical({'state': state, 'variables': values})
-    for given, outcome in table_export.decision_rows(model, maximum=MAX_FINITE_STATE_MACHINE_ROWS, work=work):
-        if len(raw_rows) >= allowance:
+    for given, outcome in table_export.decision_rows(model, work=work):
+        if allowance is not None and len(raw_rows) >= allowance:
             raise EndpointRefusal('machine exceeds caller row allowance')
         key = configuration(given['state'], given.get('variables', {}))
         if key not in configurations:
@@ -279,8 +272,7 @@ def _interpret_statement(reference, base, work, verified=None, machine_row_allow
         problem['domains'] = {'instances': len(relation.inputs), 'answer_universe': len(relation.universe)}
         return relation, problem
     if kind == 'zal-model':
-        allowance = machine_row_allowance if machine_row_allowance is not None else MAX_FINITE_STATE_MACHINE_ROWS
-        return _finite_state_machine_relation(reference, problem, snapshots, work, allowance)
+        return _finite_state_machine_relation(reference, problem, snapshots, work, machine_row_allowance)
     # Export completeness is regenerated against the exact files registered for this card.
     directory=path.absolute()
     model=(Path(base)/reference['model_source']).absolute()
@@ -324,6 +316,7 @@ def _interpret_statement(reference, base, work, verified=None, machine_row_allow
     return problem_card.Relation(inputs, universe, tuple(answers)), interpreted
 
 
+@model_work.bounded
 def statement(reference, base, work, verified=None, cache=None, machine_row_allowance=None):
     if machine_row_allowance is not None:
         admit_machine_row_allowance(machine_row_allowance)
@@ -492,6 +485,8 @@ def _interpret_card(document, *, base='.', budget_work, witness_mode=None, witne
                         row['decodings'].append({'target_answer': z, 'fault': str(error)})
                         fail('decoder', input=x, target_answer=z, reason=str(error))
             completed_rows += 1
+    except model_work.Exhausted:
+        raise
     except program.BudgetStop:
         unresolved = ['verification-budget-exhausted', *sorted(required - failures.keys())]
     completed = not unresolved
@@ -735,7 +730,7 @@ def add_command(sub):
     parser.add_argument('--budget-work', type=int, required=True)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--machine-row-allowance', type=int,
-                        help='Explicit zal-model row allowance, positive and at most parser MAX_TUPLES; omitted uses the finite-machine parser ceiling')
+                        help='Optional positive zal-model row allowance')
     parser.add_argument('--replay', type=Path,
                         help='Recompute and match an evidence card. Without --witness-mode the policy recorded in the '
                              'card is replayed; a different mode, seed or K is refused by name')

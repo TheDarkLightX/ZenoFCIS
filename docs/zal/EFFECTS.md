@@ -142,7 +142,7 @@ any other type holds the index of its value in the type's enumeration, so
 `answer == sent` becomes `answer == 0`. Check reports and explanations write the
 values back: a counterexample step shows `lock: locked(2)`, not `lock: 2`.
 
-- The type's enumeration must fit profile 2's range of 64 values; above it the
+- The type's enumeration must fit the typed v1 alphabet of 64 values. Beyond that the
   source is refused by name: `Type Lock of lock has 65 values; a profile 2
   variable or input admits at most 64`.
 - A typed name is compared only with `==` or `!=`, on the left, against one of

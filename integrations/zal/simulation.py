@@ -11,6 +11,7 @@ from pathlib import Path
 import behavior2
 import finite_machine as M
 import finite_program as P
+import model_work
 from finite_evidence import card,list_card,read_bytes,read_json,sha
 from workflow import checker_identity
 from zal_notation.core import canonical,digest,keys,loads,name,need
@@ -59,6 +60,7 @@ def admit(document):
     return document,frozenset(required),bounds,expression
 
 
+@model_work.bounded
 def check(abstract,concrete,document,*,budget_work,_work=None):
     document,required,bounds,expression=admit(document)
     abstract=M.read_source(abstract) if not isinstance(abstract,M.Source) else abstract
@@ -226,6 +228,8 @@ def check(abstract,concrete,document,*,budget_work,_work=None):
                 for letter in enabled:
                     if letter not in realised:fail('C2',trace=product_trace(node),configuration=json.loads(c.configurations[ci]),abstract_letter=json.loads(a.letters[letter]),reason='enabled-abstract-letter-not-realised')
         completed=True
+    except model_work.Exhausted:
+        raise
     except P.BudgetStop:
         unresolved=['verification-budget-exhausted']
     if completed:
@@ -293,6 +297,7 @@ def check_path(abstract,concrete,path,*,budget_work):
     return result
 
 
+@model_work.bounded
 def candidates(abstract,concrete,path,*,budget_work):
     abstract=M.read_source(abstract);concrete=M.read_source(concrete)
     raw=read_bytes(path);manifest=read_json(path)
@@ -311,6 +316,8 @@ def candidates(abstract,concrete,path,*,budget_work):
         try:
             if remaining==0:raise P.BudgetStop('shared-verification-budget-exhausted')
             result=check(abstract,concrete,document,budget_work=allowance,_work=child)
+        except model_work.Exhausted:
+            raise
         except (ValueError,OSError,TypeError,KeyError,P.BudgetStop) as error:
             evidence=card(problem=abstract.problem(identity()),candidate=document,answer='Unknown',unresolved=[str(error)],
                           evidence={'coverage':{'completed':False,'work':child.used,'budget_work':allowance}})
