@@ -39,6 +39,7 @@ PILOT_KILLS = {'retry-guard': {'0': ('encoder', 4)}, 'wallet-guard': {'1': ('C1'
                'seats-single-sold': {k: ('encoder', 5) for k in '012'}}
 GOLDEN = HERE / 'test-data/shift-adoption-r9-feedback-bytes.json'
 PREVIOUS_GOLDEN = HERE / 'test-data/shift-adoption-r8-feedback-bytes.json'
+BUDGET_GOLDEN = HERE / 'test-data/shift-domain-budget-4-feedback-bytes.json'
 # One case holding every input: the split every card admits (test_shift_cases.ONE).
 ONE = {'schema': 'zal/shift-case-split/1', 'cases': ['all'],
        'program': {'schema': 'zal/finite-expression/1', 'expression': ['const', 'all']},
@@ -529,9 +530,12 @@ class IdentityMappingTests(unittest.TestCase):
     """Current first, cases and repair receipts are pinned independently of the archived receipts."""
 
     def test_shipped_cards_match_current_feedback_golden(self):
-        golden = read_json(GOLDEN)
+        historical = read_json(GOLDEN)
+        golden = read_json(BUDGET_GOLDEN)
         self.assertEqual(judge.identity(witness_mode='cases'), judge.identity(witness_mode='repair'))
-        self.assertEqual(golden['previous_golden_sha256'], sha(PREVIOUS_GOLDEN.read_bytes()))
+        self.assertEqual(historical['previous_golden_sha256'], sha(PREVIOUS_GOLDEN.read_bytes()))
+        self.assertEqual(golden['previous_golden_sha256'], sha(GOLDEN.read_bytes()))
+        self.assertEqual(golden['cases'].keys(), historical['cases'].keys())
         with tempfile.TemporaryDirectory() as tmp:
             split = Path(tmp) / 'one.json'
             split.write_text(json.dumps(ONE))
@@ -550,7 +554,11 @@ class IdentityMappingTests(unittest.TestCase):
             self.assertEqual(seen, len(golden['cases']))
 
     def test_first_mode_family_matches_current_golden_where_the_result_fits(self):
-        golden = read_json(GOLDEN)['family_first']
+        golden = read_json(BUDGET_GOLDEN)['family_first']
+        historical = read_json(GOLDEN)['family_first']
+        for key in ('development', 'held_out', 'exit'):
+            self.assertEqual(golden[key], historical[key])
+        self.assertEqual(golden['files'].keys(), historical['files'].keys())
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             out = tmp / 'out'
