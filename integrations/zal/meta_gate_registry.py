@@ -11,7 +11,7 @@ gate must compare a recorded scope object with the current one. A registered `sc
 derives the current scope from the current case inputs. For negative memory,
 `shift_reason_spec.scope` uses the reasons-mode identity returned by F5's `nm.py judge-build`.
 
-A scored entry names a registered encoding with a Lean theorem and manifest digest.
+A scored entry names a registered encoding with a Lean theorem and a digest of its elaborated type.
 The gate replays the endpoints' Exact producer receipts and checks their definition digests.
 It enumerates the target and checks each accepted score with the registered decoder and the
 source's point scorer. The admission carries the answer and a consistency pin.
@@ -26,9 +26,12 @@ Trusted inputs include each checker's declaration, the caller's use of that chec
 evidence, the recorded scope from the evidence and the inputs from the current case passed to
 the scope function. Where no scope function is registered, the caller supplies the current
 scope object for entries that require a comparison.
-For scored entries, the registered producers must check completeness and give readers for
-the same frame under the registered encoding. The proof is about that encoding's mathematical
-model. The production score producer registry is empty until the Rust producers are wired.
+For scored entries, the producers are trusted to replay receipts against the presented
+definitions and supply Exact readers and the source's accepted-witness count. The
+gate checks reverse coverage using that count. The caller's choice of the authoritative
+source definition is trusted. Before using an answer, the caller compares
+`score_scope['source_sha256']` with the SHA-256 of its own canonical definition.
+The production score producer registry is empty until the Rust producers are wired.
 """
 from types import MappingProxyType
 
@@ -44,8 +47,9 @@ WORLDS = ('within-budget-in-every-world',)
 
 # Replay functions belong here when the Rust producers are wired. Each verifies the
 # family, definition, and encoding side before returning a scoped ScoreAdmission.
-SCORE_PRODUCERS = MappingProxyType({})
-_score_producer = SCORE_PRODUCERS.get
+_FROZEN_SCORE_PRODUCERS = MappingProxyType({})
+SCORE_PRODUCERS = _FROZEN_SCORE_PRODUCERS
+_score_producer = _FROZEN_SCORE_PRODUCERS.get
 
 
 def entry(checks, family, certificate, shape, *, evidence='exact', scope='same', polarity='positive',
@@ -69,13 +73,15 @@ def entry(checks, family, certificate, shape, *, evidence='exact', scope='same',
 
 REGISTRY = MappingProxyType({
     'meta-gate:two-way-keeps-scores': entry(
-        'The registered integer reflection is a score-preserving bijection and hence two-way. '
-        'The gate checks each accepted target score against its decoded source score.',
+        'The gate compares reflected definition bytes, checks each accepted target score against '
+        'its decoded source score, and checks that distinct decoded witnesses match the Exact '
+        'source count. Integer reflection then gives a score-preserving bijection and hence two-way.',
         ALL, 'full-enumeration', 'literal-filter', transport=TWO_WAY_KEEPS_SCORES,
         encoding=REFLECTED_INTEGER),
     'meta-gate:one-to-one-keeps-scores': entry(
-        'The registered integer reflection is a score-preserving bijection. The gate checks '
-        'each accepted target score against its decoded source score.',
+        'The gate compares reflected definition bytes, checks each accepted target score against '
+        'its decoded source score, and checks that distinct decoded witnesses match the Exact '
+        'source count. Integer reflection then gives a score-preserving bijection.',
         ALL, 'full-enumeration', 'literal-filter', transport=ONE_TO_ONE_KEEPS_SCORES,
         encoding=REFLECTED_INTEGER),
     # Negative memory: one re-checked counterexample or certificate, used in a later run.

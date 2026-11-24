@@ -247,6 +247,16 @@
   "MetaKernel.Obstruction.run_congr_allowed": [
     "propext"
   ],
+  "MetaKernel.RegisteredEncoding.checked_reflection_keeps_scores": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "MetaKernel.RegisteredEncoding.reflected_coverage": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
   "MetaKernel.RegisteredEncoding.reflection_keeps_scores": [],
   "MetaKernel.Reuse.changed_scope_without_recheck_is_unsound": [],
   "MetaKernel.Reuse.distinguishes_iff_holds": [],

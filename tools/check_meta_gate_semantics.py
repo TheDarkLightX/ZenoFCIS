@@ -144,6 +144,74 @@ SCORED_QUESTIONS = {
 HELD_OUT_DRAWS = 20_000
 TRANSPORT_KINDS = ('one-way', 'two-way', 'one-to-one', *SCORED_CHECKERS)
 TRANSPORT_CELLS = list(itertools.product(meta_gate.QUESTIONS, meta_gate.POLARITIES, TRANSPORT_KINDS))
+# P6's reviewed exhaustive domain. The final target ID decodes outside every source.
+P6_SOURCE_MAX = {'one-to-one-keeps-scores': 3, 'two-way-keeps-scores': 2}
+P6_TARGET_IDS = (0, -1, -2, -99)
+P6_SCORES = (None, 0, 1)
+
+
+def p6_frames(ids):
+    for size in range(len(ids) + 1):
+        for domain in itertools.combinations(ids, size):
+            for scores in itertools.product(P6_SCORES, repeat=size):
+                yield FiniteScoreProblem(domain, tuple(zip(domain, scores)))
+
+
+def p6_expected(question, zero, source, target):
+    """Independent all-candidates oracle, in the gate's refusal order."""
+    target_accepted = [(w, s) for w, s in target.objective if s is not None]
+    for witness, score in target_accepted:
+        if -witness not in source:
+            return 'score-map-outside-family'
+        if source[-witness] != score:
+            return 'score-mismatch'
+    if len(target_accepted) != len(source):
+        return 'score-coverage-mismatch'
+    if question == 'bound' and zero and not source:
+        return 'score-answer-missing'
+    return 'admitted'
+
+
+def check_p6_arbitrary_frames():
+    """Reviewer P6, with asserted answers and first refusal rules on the full domain."""
+    fixture = Fixture()
+    family = 'all-candidates'
+    targets = tuple(p6_frames(P6_TARGET_IDS))
+    verdicts, first_disagreement = {}, None
+    wrong_admissions = disagreements = 0
+    for kind, limit in P6_SOURCE_MAX.items():
+        checker = SCORED_CHECKERS[kind]
+        for size in range(limit + 1):
+            domain = tuple(range(size))
+            for values in itertools.product(P6_SCORES, repeat=size):
+                source = FiniteScoreProblem(domain, tuple(zip(domain, values)))
+                accepted = {w: s for w, s in source.objective if s is not None}
+                for target in targets:
+                    case = fixture.prepare(source, target, family, target_variant='independent-frame')
+                    pin = fixture.pin(checker, case, family)
+                    for usage in SCORED_QUESTIONS[kind]:
+                        zero = usage == 'zero-gap-bound'
+                        question = 'bound' if zero else usage
+                        wanted = p6_expected(question, zero, accepted, target)
+                        result = fixture.ask(checker, question, case, family, pin=pin, zero=zero)
+                        verdict = result if isinstance(result, str) else 'admitted'
+                        key = f'{kind} {usage} {verdict}'
+                        verdicts[key] = verdicts.get(key, 0) + 1
+                        wrong = verdict == 'admitted' and (
+                            not answer_agrees(question, result['answer'], accepted) or
+                            (zero and (result['evidence'], result['claim'], result.get('gap')) !=
+                             ('exact', 'bounded', 0)))
+                        wrong_admissions += wrong
+                        if wrong or verdict != wanted:
+                            disagreements += 1
+                            if first_disagreement is None:
+                                first_disagreement = {'source': source, 'target': target,
+                                                      'question': usage, 'expected': wanted,
+                                                      'result': repr(result)}
+    admitted = sum(count for key, count in verdicts.items() if key.endswith(' admitted'))
+    return {'calls': sum(verdicts.values()), 'admitted': admitted, 'wrong_admissions': wrong_admissions,
+            'disagreements': disagreements, 'first_disagreement': first_disagreement,
+            'by_verdict': verdicts}
 
 
 def preserved_along(question, polarity, source, target, xs, ys, decode, thresholds):
@@ -206,15 +274,16 @@ def runtime_cases(fixture, source, target, accepted, family):
     yield 'complete', fixture.prepare(source, target, family), 'admitted'
     if source.domain:
         incomplete = target._replace(objective=target.objective[:-1])
-        yield ('incomplete', fixture.prepare(source, incomplete, family),
+        yield ('incomplete', fixture.prepare(source, incomplete, family, target_variant='independent-frame'),
                'score-definition-incomplete')
     if accepted:
         first = next(iter(accepted))
         duplicate = target._replace(domain=(-first, *target.domain))
-        yield 'duplicate', fixture.prepare(source, duplicate, family), 'duplicate-accepted-witness'
+        yield ('duplicate', fixture.prepare(source, duplicate, family, target_variant='independent-frame'),
+               'duplicate-accepted-witness')
         mismatch = target._replace(objective=tuple((w, v + 1 if w == -first else v)
                                                    for w, v in target.objective))
-        yield 'mismatch', fixture.prepare(source, mismatch, family), 'score-mismatch'
+        yield 'mismatch', fixture.prepare(source, mismatch, family, target_variant='independent-frame'), 'score-mismatch'
     scores = tuple(accepted.values())
     identity = tuple(range(len(scores)))
     yield 'fabricated-ordinals', (scores, scores, identity), 'score-case-invalid'
@@ -321,12 +390,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--seed', type=int, help='held-out seed; drawn from the operating system when absent')
+    parser.add_argument('--p6-only', action='store_true', help='run the P6 arbitrary-frame check on its own')
     args = parser.parse_args()
+    p6 = check_p6_arbitrary_frames()
+    if args.p6_only:
+        args.out.write_text(json.dumps(p6, indent=1) + '\n')
+        if p6['disagreements']:
+            raise SystemExit('P6 failed: ' + json.dumps(p6['first_disagreement']))
+        print(f"PASS: P6 finite checked {p6['calls']} calls with zero wrong admissions or refusal mismatches")
+        return
     seed = args.seed if args.seed is not None else int.from_bytes(os.urandom(8), 'big')
     admitted = {cell: meta_gate.certificate_serves(*cell) for cell in CELLS}
     d1_count, d1, d1_first = run(exhaustive())
     d2_count, d2, _ = run(held_out(seed, HELD_OUT_DRAWS))
     failures = []
+    if p6['disagreements']:
+        failures.append({'kind': 'P6 arbitrary frames', **p6})
     for cell in CELLS:
         if admitted[cell] and (d1[cell] or d2[cell]):
             failures.append({'cell': cell, 'kind': 'admitted combination violated', 'd1': d1[cell], 'd2': d2[cell]})
@@ -359,7 +438,9 @@ def main():
                                        'd3_violations': d3[(q, p, t)], 'd4_violations': d4[(q, p, t)],
                                        'first_d3_violation': d3_first.get((q, p, t))}
                                       for q, p, t in TRANSPORT_CELLS]},
-               'runtime_score_checks': {'d3': d3_runtime, 'd4': d4_runtime}, 'failures': failures}
+               'runtime_score_checks': {'d3': d3_runtime, 'd4': d4_runtime},
+               'p6_arbitrary_frames': p6,
+               'failures': failures}
     args.out.write_text(json.dumps(summary, indent=1) + '\n')
     print(json.dumps({k: summary[k] for k in ('held_out_seed', 'd1_instances', 'd2_instances', 'admitted',
                                               'refused')}), 'failures:', len(failures))

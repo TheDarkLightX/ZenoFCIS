@@ -121,7 +121,7 @@ sources and the axiom manifest. "none" means the theorem depends on no axioms.
 | `MetaKernel.Transport.identity_decoder_rejected` | Reading: for the complement shift, the identity decoder is invalid whenever some selection sums to `total - t` and `total ≠ 2 * t`. | Quot.sound, propext |
 | `MetaKernel.Transport.mutant_identity_rejected_from_general` | Reading: the owner's instance follows from the general statement, with the list [4, 5], target 5 and the selection that takes only the 4. | Quot.sound, propext |
 | `MetaKernel.Transport.flip_decoder_valid` | Reading: the complement decoder is valid for every list and every target `t ≤ total`. | Quot.sound, propext |
-| `MetaKernel.ExactTransport.exact_optimum_numeric_bound` | Reading: an exact optimum certifies the interval [score a, score a], and its singleton preserves the bound question about the full list. The Exact branch of a zero-gap Bounded claim supplies this premise when the Exact judge checks optimality. | propext |
+| `MetaKernel.ExactTransport.exact_optimum_numeric_bound` | Reading: an exact optimum certifies the interval [score a, score a], and its singleton preserves the bound question about the full list. | propext |
 | `MetaKernel.ExactTransport.preservedAlong_prune` | Reading: if the full target answers a question along a decoder, pruning that preserves the same question on the target also preserves it along the decoder. | none |
 | `MetaKernel.ExactTransport.minimizers_map` | Reading: when the decoder keeps every score, decoding the minimizing occurrences of the target list gives the minimizing occurrences of the decoded list, in order. | Quot.sound, propext |
 | `MetaKernel.ExactTransport.preserved_along_map` | Reading: when the decoder keeps every score, the target list answers every kind of question about its own decoded list. | Quot.sound, propext |
@@ -185,6 +185,8 @@ sources and the axiom manifest. "none" means the theorem depends on no axioms.
 | `MetaKernel.Gate.unchecked_evidence_is_refused` | Reading: no move with Unchecked evidence is admitted. | propext |
 | `MetaKernel.Gate.label_only_changes_downward` | Reading: an admitted label stays the same except when Exact supplies a Bounded claim for a bound question. Estimated stays separate, and Bounded never supplies Exact. | propext |
 | `MetaKernel.RegisteredEncoding.reflection_keeps_scores` | Reading: for any integer-witness family and integer objective, reflecting both by negation gives a bijection of accepted witnesses. Both maps are negation and both keep scores. The family can be the accepted predicate produced by any of the registered family tests. | none |
+| `MetaKernel.RegisteredEncoding.reflected_coverage` | Reading: for duplicate-free source and target lists of the same length, if every target witness decodes by negation to a source witness with the same score, the decoded target list is a permutation of the source list. | Classical.choice, Quot.sound, propext |
+| `MetaKernel.RegisteredEncoding.checked_reflection_keeps_scores` | Reading: the Exact source and accepted target lists, distinct IDs, checked decoded source membership and score equality, and matching counts license the order-free scored answers. Evaluate the target at its own scores, then decode with integer negation. Existence is preserved in both directions. | Classical.choice, Quot.sound, propext |
 | `MetaKernel.rulebook_tables_exact` | Reading: each of the gate's tables admits exactly the cases that are sound in its stated meaning: certificates for question kinds over all candidates and over every family, labels, scope relations and transports of existence. | Classical.choice, Quot.sound, propext |
 
 ## The gate's vocabulary: one sentence per word
@@ -272,4 +274,9 @@ The gate refuses these sound moves under the stated declarations.
   minimizers, decode the accepted witnesses, put them in the source's order and declare `strict` with
   `literal-filter` and no transport; otherwise decode the whole list, restore its order and declare
   `exact-replay` with no transport.
+
+## Remark on zero-gap claims
+
+The Exact branch of a zero-gap Bounded claim supplies the premise of
+`exact_optimum_numeric_bound` when the Exact judge checks optimality.
 

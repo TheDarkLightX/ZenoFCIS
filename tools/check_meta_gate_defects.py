@@ -32,13 +32,19 @@ SCORED = 'test_meta_gate.RegisteredScoredTransport.'
 REGISTRY_CHECK = 'test_meta_gate.Registry.test_scored_declarations_require_the_registered_encoding'
 PIN_TEST = SCORED + 'test_returned_consistency_pin_can_be_used_again'
 PROVENANCE_TEST = SCORED + 'test_exact_endpoint_admissions_are_checked_on_both_sides'
-ENCODING_TEST = SCORED + 'test_an_independent_target_definition_cannot_be_substituted'
+ENCODING_TEST = SCORED + 'test_altered_target_definition_bytes_are_refused'
 MISMATCH_TEST = SCORED + 'test_d1_checks_nonminima_and_reports_score_mismatch'
 ANSWER_TEST = SCORED + 'test_registered_decoder_supplies_the_licensed_answer'
+ROUND7 = 'test_meta_gate.ScoredCoverage.'
+# Reproduce the review's fold that first changes frames of this size.
+REVIEW_DROP_ROW_MINIMUM = 4
+COVERAGE = ("    if (type(source.accepted_count) is not int or len(decoded) != source.accepted_count or\n"
+            "            len({w for w, _ in decoded}) != len(decoded)):\n"
+            "        raise ScoreRefused('score-coverage-mismatch')\n")
 SCORE_LOOP = '    for witness, score in target_scores(budgets, rows, family):\n'
 PIN_FIELDS = {
     'family': 'family', 'encoding': 'encoding',
-    'manifest_sha256': 'ENCODINGS[encoding].manifest_sha256',
+    'statement_sha256': 'ENCODINGS[encoding].statement_sha256',
     'source_sha256': 'definition_sha256(case.source.definition)',
     'target_sha256': 'definition_sha256(case.target.definition)',
     'source_producer': 'case.source.producer', 'target_producer': 'case.target.producer',
@@ -105,14 +111,30 @@ DEFECTS = (
               "        if score != min(value for _, value in accepted):\n"
               "            continue\n",
      'test': MISMATCH_TEST},
+    {'id': 'runtime-omits-the-bijection-cardinality-check',
+     'before': COVERAGE, 'after': '',
+     'test': ROUND7 + 'test_full_target_is_checked_before_a_pruned_target_can_be_used'},
+    {'id': 'runtime-two-way-check-allows-shorter-targets',
+     'before': 'len(decoded) != source.accepted_count', 'after': 'len(decoded) > source.accepted_count',
+     'test': ROUND7 + 'test_two_way_bound_requires_reverse_score_coverage'},
+    {'id': 'runtime-omits-distinctness-of-decoded-target-witnesses',
+     'before': COVERAGE,
+     'after': COVERAGE.replace(' or\n            len({w for w, _ in decoded}) != len(decoded)', ''),
+     'test': ROUND7 + 'test_equal_cardinality_does_not_license_repeated_decoded_witnesses'},
+    {'id': 'runtime-drops-the-last-row-of-a-review-sized-target',
+     'before': '        rows = tuple(rows)\n',
+     'after': ('        rows = tuple(rows)\n'
+               f'        if len(rows) >= {REVIEW_DROP_ROW_MINIMUM}:\n'
+               '            rows = rows[:-1]\n'),
+     'test': ROUND7 + 'test_target_family_filter_commutes_with_reflection'},
     {'id': 'runtime-uses-identity-instead-of-the-registered-decoder',
      'before': "        original = encoding.decode(witness)\n",
      'after': "        original = witness\n",
      'test': ANSWER_TEST},
     {'id': 'runtime-maps-may-leave-the-accepted-family',
-     'before': "        source_score = source.read(original)\n",
-     'after': "        source_score = source.read(original)\n"
-              "        if source_score is None:\n            source_score = score\n",
+     'before': "            source_score = source.read(original)\n",
+     'after': "            source_score = source.read(original)\n"
+              "            if source_score is None:\n                source_score = score\n",
      'test': SCORED + 'test_decoding_to_a_rejected_candidate_has_its_own_rule'},
     {'id': 'runtime-accepts-an-independent-target-definition',
      'before': "    if case.target.definition != encoding.target_definition(case.source.definition):\n",

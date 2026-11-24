@@ -15,6 +15,7 @@ import meta_gate
 import meta_gate_registry
 from meta_gate_scores import ENCODINGS
 from test_meta_gate_round6 import RegisteredScoredTransport  # include scored regressions in this suite
+from test_meta_gate_round7 import ScoredCoverage
 from test_meta_gate_support import Fixture, FiniteScoreProblem, finite_score_enumeration
 
 TABLE = json.loads((Path(__file__).resolve().parents[2] / 'proofs' / 'meta-kernel' /
@@ -194,8 +195,8 @@ class OwnerDecisions(unittest.TestCase):
             self.assertEqual(admitted['answer'], (0,))
             bad = source._replace(conditions=((0, model[:-1]),))
             for src, tgt in ((bad, target), (source, target_of(bad)), (bad, target_of(bad))):
-                self.assertEqual(fixture.ask(checker, 'all-ties', fixture.prepare(src, tgt, family),
-                                             family), 'score-definition-incomplete')
+                case = fixture.prepare(src, tgt, family, target_variant='independent-frame')
+                self.assertEqual(fixture.ask(checker, 'all-ties', case, family), 'score-definition-incomplete')
 
     def test_score_keeping_transports_serve_only_the_specified_questions(self):
         by_transport = {

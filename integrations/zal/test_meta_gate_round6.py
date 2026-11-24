@@ -49,18 +49,19 @@ class RegisteredScoredTransport(unittest.TestCase):
             decode = tuple((-x, x) for x in dict.fromkeys(source.domain))
             encode = tuple((x, -x) for x in dict.fromkeys(source.domain)) if checker == TWO else None
             case = scores.ScoredCase('fixture', source, target, decode, encode)
-            gate = meta_gate
+            require = meta_gate.require
             scope = scores.scored_scope(case, family)
         else:
-            case = self.fx.prepare(source, target, family, variant=variant, side=side)
-            gate = meta_gate if production else self.fx.gate
+            case = self.fx.prepare(source, target, family, variant=variant, side=side,
+                                   target_variant='independent-frame' if target != reflected(source) else None)
+            require = meta_gate.require if production else self.fx.require
             scope = self.fx.pin(checker, case, family) if pin == 'compute' else None
         if pin == 'compute':
             pin = scope
         try:
-            admission = gate.require(checker, question, score_context=case if raw is None else raw,
-                                     recorded_scope=pin, **kwargs)
-        except gate.MetaMoveRefused as error:
+            admission = require(checker, question, score_context=case if raw is None else raw,
+                                recorded_scope=pin, **kwargs)
+        except meta_gate.MetaMoveRefused as error:
             return error.rule
         return admission
 
@@ -154,7 +155,14 @@ class RegisteredScoredTransport(unittest.TestCase):
                     self.assertEqual(self.ask('one-optimum', variant=variant, side=side),
                                      'score-source-not-exact')
 
-    def test_an_independent_target_definition_cannot_be_substituted(self):
+    def test_producer_refusals_use_gate_rule_names(self):
+        for side in ('source', 'target'):
+            for variant in ('producer-refusal', 'reader-refusal'):
+                with self.subTest(side=side, variant=variant):
+                    self.assertEqual(self.ask('one-optimum', variant=variant, side=side),
+                                     'score-source-not-exact')
+
+    def test_altered_target_definition_bytes_are_refused(self):
         target = problem(((-4, 5), (-9, 1)))
         for checker in (ONE, TWO):
             for side in ('source', 'target'):
@@ -171,8 +179,8 @@ class RegisteredScoredTransport(unittest.TestCase):
             case = self.fx.prepare(self.source, reflected(self.source), ALL)
             encoding = registry.REGISTRY[ONE]['encoding']
             self.assertEqual(dict(first['score_scope']), {
-                'format': 'meta-gate/scored-case/2', 'family': ALL, 'encoding': encoding,
-                'manifest_sha256': scores.ENCODINGS[encoding].manifest_sha256,
+                'format': 'meta-gate/scored-case/3', 'family': ALL, 'encoding': encoding,
+                'statement_sha256': scores.ENCODINGS[encoding].statement_sha256,
                 'source_sha256': sha256(case.source.definition).hexdigest(),
                 'target_sha256': sha256(case.target.definition).hexdigest(),
                 'source_producer': case.source.producer, 'target_producer': case.target.producer,
@@ -225,7 +233,13 @@ def proposed(*args):
     raise RuntimeError('unregistered producer was invoked')
 
 registry.SCORE_PRODUCERS = {'proposed': proposed}
-import meta_gate
+if len(sys.argv) > 2:
+    registry._score_producer = registry.SCORE_PRODUCERS.get
+try:
+    import meta_gate
+except RuntimeError as error:
+    print(error)
+    raise SystemExit(0)
 from meta_gate_scores import ENCODINGS, REFLECTED_INTEGER, ScoreEndpoint, ScoredCase, scored_scope
 source = ScoreEndpoint('proposed', b'definition', b'receipt')
 definition = ENCODINGS[REFLECTED_INTEGER].target_definition(source.definition)
@@ -242,6 +256,11 @@ except meta_gate.MetaMoveRefused as refusal:
                                     str(Path(__file__).resolve().parent)], capture_output=True, text=True)
             self.assertEqual((child.returncode, child.stdout.strip()), (0, 'score-source-not-exact'),
                              child.stderr)
+            child = subprocess.run([sys.executable, '-I', '-B', '-O', '-c', code,
+                                    str(Path(__file__).resolve().parent), 'private'],
+                                   capture_output=True, text=True)
+            self.assertEqual((child.returncode, child.stdout.strip()),
+                             (0, 'invalid frozen score producer lookup'), child.stderr)
 
     def test_world_regret_reference_excludes_rejected_candidates(self):
         p = problem(((4, None), (7, 8), (9, 2)), ((1, ((4, 0), (7, 3), (9, 4))),))

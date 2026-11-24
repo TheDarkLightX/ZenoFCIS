@@ -1,13 +1,6 @@
-"""Round-5 full-table oracle and isolated Exact producer fixtures for the scored tests.
-
-The fixture modules are separate Python module objects. Imports in the production gate are
-untouched, and its captured producer registry stays empty. The only gate-source difference
-is the registry module supplied at import, which contains test replay functions.
-"""
-import builtins
+"""Full-table oracle and isolated Exact producer fixtures for the scored tests."""
 import json
-from pathlib import Path
-from types import MappingProxyType, ModuleType
+from types import MappingProxyType
 from typing import NamedTuple
 
 import meta_gate
@@ -74,28 +67,19 @@ def finite_score_enumeration(problem, family):
 
 
 
-def _fixture_gate(producers):
-    subject = ModuleType('test_subject_meta_gate')
-    fixture_registry = ModuleType('test_subject_meta_gate_registry')
-    fixture_registry.REGISTRY = meta_gate_registry.REGISTRY
-    fixture_registry.SCORE_PRODUCERS = producers
-    fixture_registry._score_producer = producers.get
-    path = Path(meta_gate.__file__)
-
-    def fixture_import(name, *args, **kwargs):
-        if name == 'meta_gate_registry':
-            return fixture_registry
-        return builtins.__import__(name, *args, **kwargs)
-
-    subject.__dict__['__builtins__'] = {**vars(builtins), '__import__': fixture_import}
-    exec(compile(path.read_bytes(), str(path), 'exec'), subject.__dict__)
-    return subject, fixture_registry
+def fixture_definition(problem):
+    """Canonical source bytes for the finite fixture."""
+    return json.dumps(problem, separators=(',', ':')).encode()
 
 
-def _definition(problem, target):
-    # The fixture frame identity is computed on the harness side, before replay.
-    # This representation is only for finite test cases.
-    return bytes.fromhex(definition_sha256(json.dumps((problem, target)).encode()))
+def _reflected_frame(source_definition):
+    domain, objective, conditions = json.loads(source_definition)
+    return FiniteScoreProblem(
+        tuple(-w for w in domain),
+        tuple((-w, score) for w, score in objective),
+        tuple((budget, tuple((-w, cost) for w, cost in costs))
+              for budget, costs in conditions),
+    )
 
 
 class Fixture:
@@ -104,13 +88,21 @@ class Fixture:
     def __init__(self):
         self.reads = []
         self.producers = MappingProxyType({self.PRODUCER: self.producer})
-        self.gate, self.registry = _fixture_gate(self.producers)
+        self.require = meta_gate._make_gate(self.producers.get)
+        self.registry = meta_gate_registry
         self.receipts = MappingProxyType({})
 
-    def prepare(self, source, target, family, *, variant=None, side='source'):
+    def prepare(self, source, target, family, *, variant=None, side='source', target_variant=None):
         self.reads.clear()
-        source_definition = _definition(source, target)
+        source_definition = fixture_definition(source)
         target_definition = ENCODINGS[REFLECTED_INTEGER].target_definition(source_definition)
+        if target_variant is None:
+            reflected = _reflected_frame(source_definition)
+            if target != reflected:
+                raise ValueError('independent replay requires the independent-frame variant')
+            target = reflected
+        elif target_variant != 'independent-frame':
+            raise ValueError('unknown target variant')
         if variant == 'other-definition':
             if side == 'source':
                 source_definition += b'different frame'
@@ -123,9 +115,12 @@ class Fixture:
             producer = self.PRODUCER
             flag = variant if side == role else None
             receipt = role.encode()
+            accepted_count = None
             try:
                 if role == 'source':
-                    read = self._point_reader(problem, family)
+                    certificate_rows = finite_score_enumeration(problem, family)
+                    read = self._point_reader(certificate_rows)
+                    accepted_count = len(certificate_rows)
                 else:
                     read = self._target_reader(problem)
             except (TypeError, ValueError) as error:
@@ -133,7 +128,7 @@ class Fixture:
                                       else 'score-definition-incomplete')
             else:
                 result = ScoreAdmission('exact', 'full-enumeration', family,
-                                        definition_sha256(definition), read)
+                                        definition_sha256(definition), read, accepted_count)
                 if flag == 'unregistered':
                     producer = 'test:unknown'
                 if flag in ('unchecked', 'bounded'):
@@ -146,6 +141,12 @@ class Fixture:
                     result = result._replace(family='some-other-family')
                 if flag == 'wrong-scope':
                     result = result._replace(recorded_scope='another definition')
+                if flag == 'producer-refusal':
+                    result = ScoreRefused('producer-private-rule')
+                if flag == 'reader-refusal':
+                    def refuse(*_):
+                        raise ScoreRefused('producer-private-rule')
+                    result = result._replace(read=refuse)
             if flag != 'unissued-receipt':
                 receipts[(definition, receipt, family, REFLECTED_INTEGER, role)] = result
             endpoints[role] = ScoreEndpoint(producer, definition, receipt)
@@ -158,8 +159,7 @@ class Fixture:
             raise result
         return result
 
-    def _point_reader(self, problem, family):
-        accepted = finite_score_enumeration(problem, family)
+    def _point_reader(self, accepted):
         table = MappingProxyType(dict(accepted))
         if len(accepted) != len(table):
             raise ScoreRefused('duplicate-accepted-witness')
@@ -202,9 +202,9 @@ class Fixture:
         if pin == 'compute':
             pin = self.pin(checker, case, family) if type(case) is ScoredCase else None
         try:
-            return self.gate.require(checker, question, family=family,
-                                     score_context=case, recorded_scope=pin, zero_gap_bound=zero)
-        except self.gate.MetaMoveRefused as refused:
+            return self.require(checker, question, family=family,
+                                score_context=case, recorded_scope=pin, zero_gap_bound=zero)
+        except meta_gate.MetaMoveRefused as refused:
             return refused.rule
 
 

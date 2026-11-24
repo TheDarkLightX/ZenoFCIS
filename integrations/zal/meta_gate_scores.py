@@ -24,8 +24,9 @@ class ScoreAdmission(NamedTuple):
     For the source, read(witness) returns its accepted score or None. For the target,
     read() returns (budgets, rows), with one (witness, objective-or-None, costs) row per
     domain witness. The replay checks the complete definition for the requested family
-    and encoding side, including unique source witnesses and complete target coverage.
-    A source replay and reader need only a certificate and point access.
+    and encoding side. The source certificate binds the count of distinct accepted
+    witnesses, and the source reader supplies point access. The target certificate
+    binds the complete target enumeration.
     """
 
     evidence: str
@@ -33,6 +34,7 @@ class ScoreAdmission(NamedTuple):
     family: str
     recorded_scope: str
     read: object
+    accepted_count: int | None = None
 
 
 class ScoreRefused(ValueError):
@@ -46,12 +48,11 @@ SCORED_TRANSPORTS = frozenset((TWO_WAY_KEEPS_SCORES, ONE_TO_ONE_KEEPS_SCORES))
 
 class Encoding(NamedTuple):
     transports: frozenset
-    encode: object
     decode: object
     target_definition: object
     families: tuple
     theorem: str
-    manifest_sha256: str
+    statement_sha256: str
 
 
 def _reflect(witness):
@@ -67,10 +68,10 @@ def _reflected_definition(source):
 REFLECTED_INTEGER = 'reflected-integer/1'
 ENCODINGS = MappingProxyType({
     REFLECTED_INTEGER: Encoding(
-        SCORED_TRANSPORTS, _reflect, _reflect, _reflected_definition,
+        SCORED_TRANSPORTS, _reflect, _reflected_definition,
         ('all-candidates', 'optimal-in-every-model', 'within-budget-in-every-world'),
         'MetaKernel.RegisteredEncoding.reflection_keeps_scores',
-        '5f8d82a7c9bf3f086c930173cb1cb7bfab40cb7fcb64d9c4febf05ce374e3831',
+        '445b6f5b1c3469a4c2a13437f90c1c57bf0def43797188b7ca9768a764ff00cb',
     ),
 })
 
@@ -81,15 +82,21 @@ def definition_sha256(definition):
 
 def scored_scope(case, family, encoding):
     """A consistency pin for the presented definitions, family, and registered encoding."""
-    return {'format': 'meta-gate/scored-case/2', 'family': family, 'encoding': encoding,
-            'manifest_sha256': ENCODINGS[encoding].manifest_sha256,
+    # Version 3 binds the elaborated theorem statement instead of the axiom inventory.
+    return {'format': 'meta-gate/scored-case/3', 'family': family, 'encoding': encoding,
+            'statement_sha256': ENCODINGS[encoding].statement_sha256,
             'source_sha256': definition_sha256(case.source.definition),
             'target_sha256': definition_sha256(case.target.definition),
             'source_producer': case.source.producer, 'target_producer': case.target.producer}
 
 
 def target_scores(budgets, rows, family):
-    """Apply the requested family test to an Exact target's full enumeration."""
+    """Apply the family test to an Exact target's full enumeration.
+
+    Eligibility and regret comparisons use only scores, costs and budgets.
+    Relabeling distinct integer IDs by negation therefore reflects the accepted
+    predicate and keeps its scores. IDs are checked for shape and distinctness.
+    """
     if (type(budgets) is not tuple or (family == 'all-candidates' and budgets) or
             any(type(budget) is not int or budget < 0 or
                 (family == 'optimal-in-every-model' and budget != 0) for budget in budgets)):

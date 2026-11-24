@@ -6,11 +6,12 @@ only through `require(checker, question)`: the checker must be registered in
 and supplies any family or comparison inputs the entry needs. The gate derives the scope
 relation from the recorded scope and the current scope. A registered scope function computes
 the current scope from the current case inputs. For a scored transport, registered Exact
-producers replay the endpoint receipts. The gate checks that the target is the registered
-encoding of the source, enumerates the target, and checks each accepted target score by
-decoding its witness and querying the Exact source scorer at that witness. The admission
-carries the licensed answer. Consumers use that answer directly. The returned scope pin
-checks consistency of the request.
+producers replay the endpoint receipts. The gate compares the target definition bytes with
+the registered encoding of the source definition bytes. It filters the target producer's
+enumeration, checks each decoded witness and score with the Exact source point scorer, and
+compares the distinct decoded witnesses' count with the Exact source count. The resulting
+answer is Exact for the presented source definition. Before using it, consumers compare
+`score_scope['source_sha256']` with the SHA-256 of their own canonical definition.
 
 `kind_verdict` is the decision table of the Lean rulebook (`proofs/meta-kernel`, `Gate.gate`).
 `test_meta_gate.py` compares it with the Lean-computed table on every
@@ -41,7 +42,7 @@ import json
 from collections.abc import Mapping
 from types import MappingProxyType
 
-from meta_gate_registry import _score_producer
+from meta_gate_registry import _FROZEN_SCORE_PRODUCERS, _score_producer
 from meta_gate_scores import (ENCODINGS, ONE_TO_ONE_KEEPS_SCORES, SCORED_TRANSPORTS,
                               TWO_WAY_KEEPS_SCORES, ScoreAdmission, ScoreEndpoint, ScoreRefused,
                               ScoredCase, definition_sha256, scored_scope, target_scores)
@@ -207,16 +208,22 @@ def _valid_endpoint(endpoint):
             type(endpoint.definition) is bytes and type(endpoint.receipt) is bytes)
 
 
-def _score_admission(endpoint, family, encoding, side, lookup=_score_producer):
-    # Capture the source registry's immutable lookup at import. The caller supplies
-    # a producer ID and replay input, never an admission or a scorer.
+_PRODUCER_REFUSALS = frozenset(('score-definition-incomplete', 'duplicate-accepted-witness'))
+
+
+def _producer_refusal(error):
+    rule = str(error)
+    return ScoreRefused(rule if rule in _PRODUCER_REFUSALS else 'score-source-not-exact')
+
+
+def _score_admission(endpoint, family, encoding, side, lookup):
     producer = lookup(endpoint.producer)
     if producer is None:
         raise ScoreRefused('score-source-not-exact')
     try:
         admission = producer(endpoint.definition, endpoint.receipt, family, encoding, side)
-    except ScoreRefused:
-        raise
+    except ScoreRefused as error:
+        raise _producer_refusal(error) from error
     except (TypeError, ValueError) as error:
         raise ScoreRefused('score-source-not-exact') from error
     if (type(admission) is not ScoreAdmission or admission.evidence != 'exact' or
@@ -245,10 +252,10 @@ def _scored_answer(question, decoded, zero_gap_bound):
     return ties[0]
 
 
-def _require_scored(entry, question, family, case, recorded_scope, zero_gap_bound):
+def _require_scored(entry, question, family, case, recorded_scope, zero_gap_bound, lookup):
     encoding_name = entry.get('encoding')
     encoding = ENCODINGS.get(encoding_name)
-    if encoding is None or entry['transport'] not in encoding.transports or family not in encoding.families:
+    if encoding is None or entry['transport'] not in encoding.transports:
         raise ScoreRefused('score-encoding-not-registered')
     if case is None:
         raise ScoreRefused('score-context-required')
@@ -261,30 +268,35 @@ def _require_scored(entry, question, family, case, recorded_scope, zero_gap_boun
         raise ScoreRefused('scope-changed')
     if case.target.definition != encoding.target_definition(case.source.definition):
         raise ScoreRefused('score-encoding-mismatch')
-    source = _score_admission(case.source, family, encoding_name, 'source')
-    target = _score_admission(case.target, family, encoding_name, 'target')
+    source = _score_admission(case.source, family, encoding_name, 'source', lookup)
+    target = _score_admission(case.target, family, encoding_name, 'target', lookup)
     try:
         budgets, rows = target.read()
         rows = tuple(rows)
-    except ScoreRefused:
-        raise
+    except ScoreRefused as error:
+        raise _producer_refusal(error) from error
     except (TypeError, ValueError) as error:
         raise ScoreRefused('score-definition-incomplete') from error
     decoded = []
     for witness, score in target_scores(budgets, rows, family):
         original = encoding.decode(witness)
-        source_score = source.read(original)
-        if source_score is None or (ONE_TO_ONE_KEEPS_SCORES in encoding.transports and
-                                    encoding.encode(original) != witness):
+        try:
+            source_score = source.read(original)
+        except ScoreRefused as error:
+            raise _producer_refusal(error) from error
+        if source_score is None:
             raise ScoreRefused('score-map-outside-family')
         if type(source_score) is not int or source_score != score:
             raise ScoreRefused('score-mismatch')
         decoded.append((original, score))
+    if (type(source.accepted_count) is not int or len(decoded) != source.accepted_count or
+            len({w for w, _ in decoded}) != len(decoded)):
+        raise ScoreRefused('score-coverage-mismatch')
     return MappingProxyType(binding), _scored_answer(question, decoded, zero_gap_bound)
 
 
-def require(checker, question, *, family=None, recorded_scope=None, current_scope=None,
-            scope_context=None, score_context=None, zero_gap_bound=False):
+def _require(lookup, checker, question, *, family=None, recorded_scope=None, current_scope=None,
+             scope_context=None, score_context=None, zero_gap_bound=False):
     """Admit the use of a registered checker's evidence for `question`, or raise `MetaMoveRefused`.
 
     The declaration comes from the registry. The caller names the question, and the family only
@@ -293,7 +305,8 @@ def require(checker, question, *, family=None, recorded_scope=None, current_scop
     a scope function take the caller's current scope object for an ordinary scope comparison.
     A scored transport takes a `ScoredCase` and a consistency pin in `recorded_scope`.
     Its admission includes `answer`, computed from the checked target scores and the
-    registered decoder, and `score_scope`, the pin for this request. An empty family
+    registered decoder, and `score_scope`, the pin for this request. Scored existence
+    carries both presence and absence. An empty family
     gives None for a witness or bound, an empty tuple for ties, and zero for count.
     `zero_gap_bound` requests a Bounded claim with gap zero from an Exact bound answer.
     Other admissions return the declared move.
@@ -336,12 +349,32 @@ def require(checker, question, *, family=None, recorded_scope=None, current_scop
     if move['transport'] in SCORED_TRANSPORTS:
         try:
             admission['score_scope'], admission['answer'] = _require_scored(
-                entry, question, family, score_context, recorded_scope, zero_gap_bound)
+                entry, question, family, score_context, recorded_scope, zero_gap_bound, lookup)
         except ScoreRefused as error:
             raise MetaMoveRefused(str(error), checker, question) from error
     if zero_gap_bound:
         admission['gap'] = 0
     return admission
+
+
+def _make_gate(lookup):
+    """Bind a gate to a producer lookup for production or an isolated fixture."""
+    def require(checker, question, *, family=None, recorded_scope=None, current_scope=None,
+                scope_context=None, score_context=None, zero_gap_bound=False):
+        return _require(lookup, checker, question, family=family, recorded_scope=recorded_scope,
+                        current_scope=current_scope, scope_context=scope_context,
+                        score_context=score_context, zero_gap_bound=zero_gap_bound)
+
+    require.__doc__ = _require.__doc__
+    return require
+
+
+# The production lookup is captured once and has no public registration route.
+if (type(_FROZEN_SCORE_PRODUCERS) is not MappingProxyType or _FROZEN_SCORE_PRODUCERS or
+        type(_score_producer) is not type(_FROZEN_SCORE_PRODUCERS.get) or
+        _score_producer.__self__ is not _FROZEN_SCORE_PRODUCERS or _score_producer.__name__ != 'get'):
+    raise RuntimeError('invalid frozen score producer lookup')
+require = _make_gate(_score_producer)
 
 
 def gate(move):

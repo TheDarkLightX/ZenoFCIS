@@ -2,7 +2,7 @@
   "meta-gate:one-to-one-keeps-scores": {
     "bridge": false,
     "certificate": "full-enumeration",
-    "checks": "The registered integer reflection is a score-preserving bijection. The gate checks each accepted target score against its decoded source score.",
+    "checks": "The gate compares reflected definition bytes, checks each accepted target score against its decoded source score, and checks that distinct decoded witnesses match the Exact source count. Integer reflection then gives a score-preserving bijection.",
     "claim": "exact",
     "encoding": "reflected-integer/1",
     "evidence": "exact",
@@ -21,7 +21,7 @@
   "meta-gate:two-way-keeps-scores": {
     "bridge": false,
     "certificate": "full-enumeration",
-    "checks": "The registered integer reflection is a score-preserving bijection and hence two-way. The gate checks each accepted target score against its decoded source score.",
+    "checks": "The gate compares reflected definition bytes, checks each accepted target score against its decoded source score, and checks that distinct decoded witnesses match the Exact source count. Integer reflection then gives a score-preserving bijection and hence two-way.",
     "claim": "exact",
     "encoding": "reflected-integer/1",
     "evidence": "exact",

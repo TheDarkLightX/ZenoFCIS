@@ -8,10 +8,11 @@ audit. This wrapper adds what the rulebook needs:
 - modules are compiled in import order (the root module imports the others);
 - every `theorem` stated in a source file must have a `#print axioms` report, a manifest entry
   and an English reading in the comment above it;
+- every registered encoding theorem must match the digest of its elaborated statement;
 - the decision tables printed by the Lean definitions (tools/lean/MetaKernelTable.lean) must equal
   proofs/meta-kernel/gate-table.json, the file the Python and Rust gates are tested against;
-- `--controls` plants false statements and table mutations in temporary copies; each must be
-  rejected by Lean at the planted declaration.
+- `--controls` plants false statements and table mutations for Lean to reject, and a provable
+  weakened statement for the statement pin to reject.
 """
 from pathlib import Path
 import argparse
@@ -40,6 +41,7 @@ AUDITOR_ANCHOR = "def allowedAxioms : Array Name := #[`propext, `Quot.sound]"
 AUDITOR_ALLOWANCE = "def allowedAxioms : Array Name := #[`propext, `Quot.sound, `Classical.choice]"
 THEOREM = re.compile(r"^theorem\s+([^\s:({\[]+)", re.M)
 NAMESPACE = re.compile(r"^(namespace|end)\s+(\S+)\s*$", re.M)
+SHA256_HEX_LENGTH = hashlib.sha256().digest_size * 2
 
 
 def auditor_text():
@@ -101,6 +103,29 @@ def run_table(build):
     return text
 
 
+class StatementPinMismatch(ValueError):
+    pass
+
+
+def check_statement_pin(build, theorem, expected):
+    """Read the compiled declaration's elaborated type with all printing details enabled."""
+    module, _, _ = theorem.rpartition(".")
+    if not re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+", theorem, re.ASCII):
+        raise ValueError(f"invalid registered theorem name: {theorem}")
+    with tempfile.TemporaryDirectory(prefix="meta-kernel-statement-") as directory:
+        query = Path(directory) / "Statement.lean"
+        query.write_text(f"import {module}\nset_option pp.all true in\n#check @{theorem}\n")
+        code, output = clp.lean(VERSION, query, search_path=build)
+    statement = " ".join(output.split())
+    if code or not statement.startswith((f"{theorem} ", f"@{theorem} ")):
+        raise ValueError(f"cannot read the elaborated statement of {theorem}: exit {code}\n{output}")
+    digest = hashlib.sha256(statement.encode()).hexdigest()
+    if digest != expected:
+        raise StatementPinMismatch(
+            f"statement pin mismatch for {theorem}: expected {expected}, got {digest}")
+    return {"statement_sha256": digest, "elaborated_statement": statement}
+
+
 # Sound moves that the gate refuses, each with the reason and the truthful way to declare it
 # (fix round 1, review findings F6, F9 and F10; decision c18899b54c04; fix round 2, count over a transport).
 OVER_REFUSALS = [
@@ -129,6 +154,22 @@ CONTROLS = (
      "old": "s.toTwoWay.toShift.decode = (fun y : Int => -y)",
      "new": "s.toTwoWay.toShift.decode = (fun y : Int => y)",
      "expect": "reflection_keeps_scores"},
+    {"id": "reflection-coverage-without-equal-length",
+     "file": "MetaKernel/RegisteredEncoding.lean",
+     "old": "    (hsize : ys.length = xs.length) :\n"
+            "    (ys.map (fun y => -y)).Perm xs := by\n",
+     "new": "    : (ys.map (fun y => -y)).Perm xs := by\n"
+            "  have hsize : ys.length = xs.length := by omega\n",
+     "expect": "reflected_coverage"},
+    {"id": "same-name-axiom-free-weakened-reflection-statement",
+     "file": "MetaKernel/RegisteredEncoding.lean",
+     "old": "      Gate.KeepsScores s.toTwoWay.toShift score (fun y => score (-y)) ∧\n"
+            "      (∀ x : Int, accept x = true → score (-(s.toTwoWay.encode x)) = score x) := by",
+     "new": "      Gate.KeepsScores s.toTwoWay.toShift score (fun y => score (-y)) := by",
+     "proof_replacement": ("  refine ⟨transport, rfl, rfl, fun _ _ => rfl, fun x _ => ?_⟩\n"
+                           "  change score (-(-x)) = score x\n"
+                           "  rw [Int.neg_neg]", "  exact ⟨transport, rfl, rfl, fun _ _ => rfl⟩"),
+     "pin": "MetaKernel.RegisteredEncoding.reflection_keeps_scores"},
 
     {"id": "table-admits-weak-for-all-ties", "file": "MetaKernel/QuestionKinds.lean",
      "old": "  | .allTies, .weak, _ => false\n", "new": "  | .allTies, .weak, _ => true\n",
@@ -243,7 +284,7 @@ CONTROLS = (
 )
 
 
-def run_controls(snapshots, order):
+def run_controls(snapshots, order, pins):
     results = []
     digest = lambda data: hashlib.sha256(data).hexdigest()
     for control in CONTROLS:
@@ -251,7 +292,13 @@ def run_controls(snapshots, order):
         source = snapshots[relative].decode()
         if source.count(control["old"]) != 1:
             raise ValueError(f"control anchor is not unique: {control['id']}")
-        mutated = source.replace(control["old"], control["new"]).encode()
+        mutated = source.replace(control["old"], control["new"])
+        if "proof_replacement" in control:
+            before, after = control["proof_replacement"]
+            if mutated.count(before) != 1:
+                raise ValueError(f"control proof anchor is not unique: {control['id']}")
+            mutated = mutated.replace(before, after)
+        mutated = mutated.encode()
         with tempfile.TemporaryDirectory(prefix="meta-kernel-control-") as directory:
             temp = Path(directory)
             source_root, build = temp / "source", temp / "build"
@@ -272,7 +319,19 @@ def run_controls(snapshots, order):
                     break
                 if code:
                     raise ValueError(f"control {control['id']}: {module} failed before the mutant")
-        clp.emit(f"CONTROL {control['id']}: exit {code}\n{output}")
+            clp.emit(f"CONTROL {control['id']}: Lean exit {code}\n{output}")
+            if theorem := control.get("pin"):
+                if code != 0 or (theorem, "") not in clp.AXIOMS.findall(output):
+                    raise ValueError(f"control {control['id']} must elaborate without axioms")
+                try:
+                    check_statement_pin(build, theorem, pins[theorem])
+                except StatementPinMismatch as refused:
+                    clp.emit(f"CONTROL {control['id']}: {refused}")
+                    results.append({"control": control["id"], "rejected_at": str(refused),
+                                    "lean_exit": code, "normal_sha256": digest(snapshots[relative]),
+                                    "mutated_sha256": digest(mutated)})
+                    continue
+                raise ValueError(f"control {control['id']} bypassed its statement pin")
         # The rejection must be an error (not a crash or timeout) that Lean reports inside the named
         # declaration: Lean prints the failing declaration's position, so require an error whose
         # line lies within that declaration in the mutated text.
@@ -311,10 +370,10 @@ def main():
     named = json.loads(manifest_bytes)
     sys.path.insert(0, str(ROOT / "integrations" / "zal"))
     from meta_gate_scores import ENCODINGS
-    for encoding in ENCODINGS.values():
-        if (encoding.theorem not in named or
-                encoding.manifest_sha256 != hashlib.sha256(manifest_bytes).hexdigest()):
-            raise ValueError(f"registered encoding has an unpinned theorem: {encoding.theorem}")
+    pins = {encoding.theorem: encoding.statement_sha256 for encoding in ENCODINGS.values()}
+    for theorem, digest in pins.items():
+        if theorem not in named or len(digest) != SHA256_HEX_LENGTH or not re.fullmatch(r"[0-9a-f]+", digest):
+            raise ValueError(f"registered encoding has an unpinned theorem: {theorem}")
     snapshots = {path.relative_to(PROOFS): path.read_bytes() for path in files}
     order = import_order(snapshots)
     modules = frozenset(".".join(p.with_suffix("").parts) for p in snapshots)
@@ -351,6 +410,9 @@ def main():
                           "family itself says so.", ""]
             lines += [f"- **{word}**: {sentence}" for word, sentence in words.items()] + [""]
         lines += OVER_REFUSALS
+        lines += ["## Remark on zero-gap claims", "",
+                  "The Exact branch of a zero-gap Bounded claim supplies the premise of",
+                  "`exact_optimum_numeric_bound` when the Exact judge checks optimality.", ""]
         args.theorems.write_text("\n".join(lines) + "\n")
     code, output = clp.lean(VERSION, "--version")
     if code or f"version {VERSION}," not in output:
@@ -385,6 +447,8 @@ def main():
         if seen != set(named):
             raise ValueError(f"named axiom manifest coverage differs: {sorted(set(named) - seen)}")
         results["modules"] = packets
+        results["statement_pins"] = {theorem: check_statement_pin(build, theorem, digest)
+                                     for theorem, digest in pins.items()}
         table = run_table(build)
     if args.print_table:
         sys.stdout.write(table)
@@ -392,11 +456,12 @@ def main():
         raise ValueError("the Lean-computed decision tables differ from proofs/meta-kernel/gate-table.json")
     results["table_sha256"] = hashlib.sha256(table.encode()).hexdigest()
     if args.controls:
-        results["controls"] = run_controls(snapshots, order)
+        results["controls"] = run_controls(snapshots, order, pins)
     if args.report:
         args.report.write_text(json.dumps(results, indent=2, sort_keys=True) + "\n")
     clp.emit(f"PASS: {len(stated)} stated theorems kernel-replayed on Lean {VERSION}, axioms audited for every "
-             f"module constant, manifest exact, decision tables equal, controls: {len(results['controls'])}")
+             f"module constant, manifest exact, statement pins match, decision tables equal, "
+             f"controls: {len(results['controls'])}")
     if args.transcript:
         args.transcript.write_text("\n".join(clp.TRANSCRIPT) + "\n")
 
