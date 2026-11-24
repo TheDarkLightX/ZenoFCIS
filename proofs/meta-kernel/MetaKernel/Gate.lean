@@ -111,18 +111,6 @@ theorem exact_as_zero_gap_bound {I J : Type} {source : Graded I} {target : Grade
     ∃ b : BoundFromExact (source.Ans .exact), b.gap = 0 ∧ source.ok .exact i b.answer :=
   ⟨⟨m.decode i a, 0⟩, rfl, m.sound i a ha⟩
 
-/-- Reading: when the Exact judge checks optimality, the exact-answer branch of a Bounded
-    claim gives a checked singleton score interval and preserves the bound question. -/
-theorem exact_branch_of_optimum_claim_is_numeric {I : Type} (q : Graded I) (i : I)
-    (score : q.Ans .exact → Int) (xs : List (q.Ans .exact))
-    (sound : ∀ a, q.ok .exact i a → Optimal score (· ∈ xs) a)
-    (branch : ∃ b : BoundFromExact (q.Ans .exact), b.gap = 0 ∧ q.ok .exact i b.answer) :
-    ∃ b : BoundFromExact (q.Ans .exact), b.gap = 0 ∧ q.ok .exact i b.answer ∧
-      ExactTransport.NumericBound score xs (score b.answer) (score b.answer) ∧
-      ExactTransport.PreservedAlong .bound score score id xs [b.answer] := by
-  obtain ⟨b, gap, check⟩ := branch
-  exact ⟨b, gap, check, ExactTransport.exact_optimum_numeric_bound score xs b.answer (sound _ check)⟩
-
 /-- Evidence labelled `evidence` supports a claim labelled `claim`: for every transport (with a
     bridge for the evidence's label when one is declared), a target answer of the evidence's label
     yields a checked claim on the source. -/
@@ -649,7 +637,7 @@ theorem gate_iff (m : Move) :
     simp only [if_neg h1, h2, h3, h4, h6, Bool.true_eq_false, if_false, if_neg answer]
 
 /-- Reading: for every move the gate admits, the label rule, the scope rule and the certificate
-    rule each hold in their stated meaning, the claim answers the question, and if
+    rule each hold in their stated meaning, the claim rule holds, and if
     the move uses a transport then either the existence rule holds or the score question is
     preserved along the decoder. -/
 theorem gate_sound (m : Move) (h : gate m = .admitted) :
@@ -700,7 +688,6 @@ theorem label_only_changes_downward (m : Move) (h : gate m = .admitted) :
   · exact Or.inl same.symm
 
 #print axioms exact_as_zero_gap_bound
-#print axioms exact_branch_of_optimum_claim_is_numeric
 #print axioms labelAdmits_iff
 #print axioms reuseAdmits_iff
 #print axioms existenceTransportAdmits_iff

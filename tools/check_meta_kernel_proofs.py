@@ -124,6 +124,12 @@ OVER_REFUSALS = [
 
 # Each control mutates one source text and names the declaration Lean must reject.
 CONTROLS = (
+    {"id": "registered-reflection-with-an-identity-decoder",
+     "file": "MetaKernel/RegisteredEncoding.lean",
+     "old": "s.toTwoWay.toShift.decode = (fun y : Int => -y)",
+     "new": "s.toTwoWay.toShift.decode = (fun y : Int => y)",
+     "expect": "reflection_keeps_scores"},
+
     {"id": "table-admits-weak-for-all-ties", "file": "MetaKernel/QuestionKinds.lean",
      "old": "  | .allTies, .weak, _ => false\n", "new": "  | .allTies, .weak, _ => true\n",
      "expect": "sound_of_admits"},
@@ -303,6 +309,12 @@ def main():
         raise ValueError("no proof files")
     manifest_bytes = (PROOFS / "AXIOMS.json").read_bytes()
     named = json.loads(manifest_bytes)
+    sys.path.insert(0, str(ROOT / "integrations" / "zal"))
+    from meta_gate_scores import ENCODINGS
+    for encoding in ENCODINGS.values():
+        if (encoding.theorem not in named or
+                encoding.manifest_sha256 != hashlib.sha256(manifest_bytes).hexdigest()):
+            raise ValueError(f"registered encoding has an unpinned theorem: {encoding.theorem}")
     snapshots = {path.relative_to(PROOFS): path.read_bytes() for path in files}
     order = import_order(snapshots)
     modules = frozenset(".".join(p.with_suffix("").parts) for p in snapshots)

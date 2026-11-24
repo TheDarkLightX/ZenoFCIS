@@ -6,16 +6,16 @@ covers every well-formed move: 7 * 4 * 2 * 4 * 4 * 2 * 3 * 2 * 6 = 64,512.
 """
 import itertools
 import json
-from collections import namedtuple
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import MappingProxyType
 import unittest
-from unittest.mock import patch
 
 import meta_gate
 import meta_gate_registry
-from meta_gate_scores import FiniteScoreProblem, ScoredCase, finite_score_enumeration, scored_scope
+from meta_gate_scores import ENCODINGS
+from test_meta_gate_round6 import RegisteredScoredTransport  # include scored regressions in this suite
+from test_meta_gate_support import Fixture, FiniteScoreProblem, finite_score_enumeration
 
 TABLE = json.loads((Path(__file__).resolve().parents[2] / 'proofs' / 'meta-kernel' /
                     'gate-table.json').read_text())
@@ -165,198 +165,37 @@ class OwnerDecisions(unittest.TestCase):
         'one-to-one-keeps-scores': 'meta-gate:one-to-one-keeps-scores',
     }
 
-    @staticmethod
-    def case(context):
-        source, target, decode, *encode = context
-        return ScoredCase('test scope',
-                          FiniteScoreProblem(tuple(range(len(source))), tuple(enumerate(source))),
-                          FiniteScoreProblem(tuple(range(len(target))), tuple(enumerate(target))),
-                          tuple(enumerate(decode)), tuple(enumerate(encode[0])) if encode else None)
-
-    def checked_refusal(self, transport, question, case, *, family='all-candidates', **keywords):
-        return refusal(self.SCORED_CHECKERS[transport], question, family=family, score_context=case,
-                       recorded_scope=scored_scope(case, family), **keywords)
-
-    def test_f1_a_caller_ordinals_cannot_replace_the_decoder(self):
-        # Real decoder swaps u and v, so u (score 0) decodes to b (score 1).
-        checker = self.SCORED_CHECKERS['one-to-one-keeps-scores']
-        for question in ('one-optimum', 'all-ties'):
-            with self.subTest(question=question):
-                self.assertNotEqual(self.scored_refusal(checker, question,
-                                                        score_context=((0, 1), (0, 1), (0, 1))),
-                                    meta_gate.ADMITTED)
-
-    def test_f1_b_repeated_source_witness_cannot_count_twice(self):
-        # [a, a, b] assigns distinct ordinals to the same accepted minimum a.
-        checker = self.SCORED_CHECKERS['one-to-one-keeps-scores']
-        self.assertNotEqual(self.scored_refusal(checker, 'count',
-                                                score_context=((0, 0, 1), (0, 0, 1), (0, 1, 2))),
-                            meta_gate.ADMITTED)
-
-    def test_f1_c_truncated_or_empty_context_cannot_answer_any_served_question(self):
-        for transport, checker in self.SCORED_CHECKERS.items():
-            for question, family in itertools.product(meta_gate.QUESTIONS, meta_gate.FAMILIES):
-                if not meta_gate.transport_carries(question, 'positive', transport):
-                    continue
-                for values in ((1,), ()):
-                    for zero_gap in ((False, True) if question == 'bound' else (False,)):
-                        with self.subTest(transport=transport, question=question, family=family,
-                                          scores=values, zero_gap=zero_gap):
-                            ordinals = tuple(range(len(values)))
-                            context = (values, values, ordinals)
-                            if transport == 'two-way-keeps-scores':
-                                context += (ordinals,)
-                            self.assertNotEqual(refusal(checker, question, family=family,
-                                                        score_context=context, zero_gap_bound=zero_gap),
-                                                meta_gate.ADMITTED)
-
-    def test_f1_d_weaker_score_evidence_cannot_be_declared_exact(self):
-        for label, values in (('unchecked', (0,)), ('bounded', (1,))):
-            with self.subTest(label=label):
-                self.assertNotEqual(self.scored_refusal(self.SCORED_CHECKERS['two-way-keeps-scores'],
-                                                        'bound', score_context=(values, values, (0,), (0,))),
-                                    meta_gate.ADMITTED)
-
-    def test_f3_target_pruning_cannot_hide_a_score_mismatch(self):
-        # Strict target pruning [u, v] -> [v] keeps the target optimum (1 < 10).
-        # Keeping only the matching images of v hides that the source optimum a scores 0.
-        self.assertNotEqual(self.scored_refusal(self.SCORED_CHECKERS['one-to-one-keeps-scores'],
-                                                'one-optimum', score_context=((1,), (1,), (0,))),
-                            meta_gate.ADMITTED)
-
     def test_f3_estimated_evidence_cannot_use_a_scored_transport(self):
         for transport in self.SCORED_CHECKERS:
             self.assertEqual(meta_gate.kind_verdict({**GOOD, 'question': 'bound', 'transport': transport,
                                                      'evidence': 'estimated', 'claim': 'estimated',
                                                      'bridge': True}), 'claim-is-not-an-answer')
 
-    def test_the_gate_evaluates_the_pinned_decoder(self):
-        case = self.case(((0, 1), (0, 1), (1, 0)))
-        for question in ('one-optimum', 'all-ties'):
-            self.assertEqual(self.checked_refusal('one-to-one-keeps-scores', question, case),
-                             'score-check-refused')
-
-    def test_each_side_of_a_bijection_has_distinct_witnesses(self):
-        case = self.case(((0, 1), (0, 1), (0, 1)))
-        for side in ('source', 'target'):
-            with self.subTest(side=side):
-                problem = getattr(case, side)
-                duplicate = problem._replace(domain=(0, *problem.domain))
-                self.assertEqual(self.checked_refusal('one-to-one-keeps-scores', 'count',
-                                                       case._replace(**{side: duplicate})),
-                                 'duplicate-accepted-witness')
-
-    def test_the_pinned_maps_must_land_in_the_accepted_families(self):
-        # Witness 1 is in the domain and is rejected. Witness 0 is accepted with score 0.
-        case = self.case(((0, None), (0, None), (0,), (0,)))
-        for name in ('decode', 'encode'):
-            with self.subTest(map=name):
-                invalid = case._replace(**{name: ((0, 1),)})
-                self.assertEqual(self.checked_refusal('two-way-keeps-scores', 'existence', invalid),
-                                 'score-check-refused')
-
-    def test_the_registered_provider_requires_full_score_tables(self):
-        case = self.case(((0, 1), (0, 1), (0, 1)))
-        for side in ('source', 'target'):
-            for rows in ((), ((0, 0),), ((0, 0), (0, 0), (1, 1)), ((0, 0), (1, 1), (2, 2))):
-                with self.subTest(side=side, rows=rows):
-                    problem = getattr(case, side)._replace(objective=rows)
-                    self.assertEqual(self.checked_refusal('one-to-one-keeps-scores', 'count',
-                                                           case._replace(**{side: problem})),
-                                     'score-check-refused')
-        for rows in ((), ((0, 0),)):
-            incomplete = case.source._replace(objective=rows)
-            self.assertEqual(self.checked_refusal('one-to-one-keeps-scores', 'count',
-                                                   case._replace(source=incomplete, target=incomplete)),
-                             'score-check-refused')
-
-    def test_encoder_presence_matches_the_transport(self):
-        for transport, context in (
-            ('two-way-keeps-scores', ((), (), ())),
-            ('one-to-one-keeps-scores', ((), (), (), ())),
-        ):
-            self.assertEqual(self.checked_refusal(transport, 'existence', self.case(context)),
-                             'score-check-refused')
-
-    def test_weaker_artifacts_cannot_supply_the_endpoint_definition(self):
-        case = self.case(((0,), (0,), (0,), (0,)))
-        for label in ('Unchecked', 'Bounded'):
-            score_report = namedtuple(label, 'domain objective conditions')(*case.source)
-            with self.subTest(label=label):
-                self.assertEqual(self.checked_refusal('two-way-keeps-scores', 'bound',
-                                                       case._replace(source=score_report)),
-                                 'score-check-refused')
-
-    def test_scored_admission_pins_each_input_and_the_family(self):
-        transport = 'two-way-keeps-scores'
-        checker = self.SCORED_CHECKERS[transport]
-        case = self.case(((0, 0), (0, 0), (0, 1), (0, 1)))
-        family = 'all-candidates'
-        pins = scored_scope(case, family)
-        self.assertEqual(refusal(checker, 'bound', score_context=case, family=family),
-                         'score-scope-required')
-        self.assertEqual(refusal(checker, 'bound', score_context=case, family=family, recorded_scope={}),
-                         'scope-changed')
-        admitted = meta_gate.require(checker, 'bound', score_context=case, family=family,
-                                     recorded_scope=pins, zero_gap_bound=True)
-        self.assertEqual(dict(admitted['score_scope']), pins)
-        self.assertEqual((admitted['evidence'], admitted['claim'], admitted['gap']),
-                         ('exact', 'bounded', 0))
-        with self.assertRaises(TypeError):
-            admitted['score_scope']['family'] = 'optimal-in-every-model'
-
-        # Each substitution preserves the score check, so it must be rejected by the scope pin.
-        for changed_case, changed_family in (
-            (case._replace(scope='another scope'), family),
-            (case._replace(source=case.source._replace(domain=(1, 0))), family),
-            (case._replace(target=case.target._replace(domain=(1, 0))), family),
-            (case._replace(decode=((0, 1), (1, 0))), family),
-            (case._replace(encode=((0, 1), (1, 0))), family),
-            (case, 'optimal-in-every-model'),
-        ):
-            with self.subTest(case=changed_case, family=changed_family):
-                self.assertEqual(refusal(checker, 'bound', score_context=changed_case,
-                                         family=changed_family, recorded_scope=pins,
-                                         current_scope=pins), 'scope-changed')
-        empty = self.case(((), (), (), ()))
-        self.assertEqual(refusal(checker, 'existence', family=family, score_context=empty,
-                                 recorded_scope=pins), 'scope-changed')
-        self.assertEqual(self.checked_refusal(transport, 'existence', empty), 'admitted')
-
-    def test_the_provider_judges_models_and_world_budgets_on_each_full_domain(self):
-        case = self.case(((0, 1, 2), (0, 1, 2), (0, 1, 2)))
+    def test_family_cost_coverage_and_both_eligible_regret_families(self):
+        fixture = Fixture()
+        checker = self.SCORED_CHECKERS['one-to-one-keeps-scores']
         model = ((0, 0), (1, 1), (2, 2))
         other = ((0, 0), (1, 1), (2, 0))
-        for family, conditions, expected in (
-            ('optimal-in-every-model', ((0, model), (0, other)), ((0, 0),)),
-            ('within-budget-in-every-world', ((1, model), (0, other)), ((0, 0),)),
+        for family, conditions in (
+            ('optimal-in-every-model', ((0, model), (0, other))),
+            ('within-budget-in-every-world', ((1, model), (0, other))),
         ):
-            with self.subTest(family=family):
-                case_with_conditions = case._replace(source=case.source._replace(conditions=conditions),
-                                                     target=case.target._replace(conditions=conditions),
-                                                     decode=((0, 0),))
-                self.assertEqual(finite_score_enumeration(case_with_conditions.source, family), expected)
-                self.assertEqual(self.checked_refusal('one-to-one-keeps-scores', 'all-ties',
-                                                       case_with_conditions, family=family), 'admitted')
-                incomplete = case_with_conditions.source._replace(conditions=((0, model[:-1]),))
-                self.assertEqual(self.checked_refusal('one-to-one-keeps-scores', 'all-ties',
-                                                       case_with_conditions._replace(source=incomplete),
-                                                       family=family), 'score-check-refused')
-                self.assertEqual(self.checked_refusal('one-to-one-keeps-scores', 'all-ties',
-                                                       case._replace(source=incomplete, target=incomplete),
-                                                       family=family), 'score-check-refused')
-
-    def test_full_target_is_checked_before_a_pruned_target_can_be_used(self):
-        # Holding only v would be valid target pruning but would conceal the bad score of u.
-        for transport, context in (
-            ('one-to-one-keeps-scores', ((0, 1), (10, 1), (0, 1))),
-            ('two-way-keeps-scores', ((0, 1), (10, 1), (0, 1), (0, 1))),
-        ):
-            self.assertEqual(self.checked_refusal(transport, 'one-optimum', self.case(context)),
-                             'score-check-refused')
-
-    def scored_refusal(self, checker, question, **keywords):
-        return refusal(checker, question, family='all-candidates', **keywords)
+            domain = (0, 1, 2)
+            source = FiniteScoreProblem(domain, tuple(zip(domain, domain)), conditions)
+            def target_of(p):
+                return FiniteScoreProblem(tuple(-x for x in p.domain),
+                                          tuple((-x, v) for x, v in p.objective),
+                                          tuple((b, tuple((-x, v) for x, v in rows))
+                                                for b, rows in p.conditions))
+            target = target_of(source)
+            self.assertEqual(finite_score_enumeration(source, family), ((0, 0),))
+            admitted = fixture.ask(checker, 'all-ties', fixture.prepare(source, target, family), family)
+            self.assertIsInstance(admitted, dict)
+            self.assertEqual(admitted['answer'], (0,))
+            bad = source._replace(conditions=((0, model[:-1]),))
+            for src, tgt in ((bad, target), (source, target_of(bad)), (bad, target_of(bad))):
+                self.assertEqual(fixture.ask(checker, 'all-ties', fixture.prepare(src, tgt, family),
+                                             family), 'score-definition-incomplete')
 
     def test_score_keeping_transports_serve_only_the_specified_questions(self):
         by_transport = {
@@ -369,56 +208,6 @@ class OwnerDecisions(unittest.TestCase):
                         'polarity': polarity, 'transport': transport}
                 self.assertEqual(meta_gate.kind_verdict(move),
                                  'admitted' if question in served else 'transport-refused', move)
-
-    def test_scored_admission_requires_the_registered_score_check(self):
-        for checker in self.SCORED_CHECKERS.values():
-            declaration = meta_gate_registry.REGISTRY[checker]
-            registry = {**meta_gate_registry.REGISTRY, checker: {**declaration, 'score_check': None}}
-            with patch.object(meta_gate_registry, 'REGISTRY', registry):
-                self.assertEqual(self.scored_refusal(checker, 'one-optimum',
-                                                     score_context=((0,), (0,), (0,))),
-                                 'score-check-not-registered')
-
-    def test_scored_admission_requires_the_registered_provider(self):
-        transport = 'one-to-one-keeps-scores'
-        checker = self.SCORED_CHECKERS[transport]
-        declaration = meta_gate_registry.REGISTRY[checker]
-        registry = {**meta_gate_registry.REGISTRY, checker: {**declaration, 'score_provider': None}}
-        with patch.object(meta_gate_registry, 'REGISTRY', registry):
-            self.assertEqual(self.checked_refusal(transport, 'existence', self.case(((), (), ()))),
-                             'score-provider-not-registered')
-
-    def test_scored_admission_refuses_a_mismatch_at_any_accepted_target(self):
-        cases = (
-            ('one-to-one-keeps-scores', 'count', ((1, 4), (4, 1), (1, 0))),
-            ('two-way-keeps-scores', 'bound', ((1, 4), (4, 1, 4), (1, 0, 1), (1, 0))),
-        )
-        for transport, question, context in cases:
-            checker = self.SCORED_CHECKERS[transport]
-            self.assertEqual(self.scored_refusal(checker, question), 'score-context-required')
-            self.assertEqual(self.checked_refusal(transport, question, self.case(context)), 'admitted')
-            source, target, *maps = context
-            # Each position is perturbed in turn, including a non-minimum and a duplicate image.
-            for index in range(len(target)):
-                mismatch = target[:index] + (target[index] + 1,) + target[index+1:]
-                self.assertEqual(self.checked_refusal(transport, question, self.case((source, mismatch, *maps))),
-                                 'score-check-refused')
-            self.assertEqual(self.checked_refusal(transport, question,
-                                                   self.case((source, target, (0,), *maps[1:]))),
-                             'score-check-refused')
-        self.assertEqual(self.checked_refusal('one-to-one-keeps-scores', 'count',
-                                               self.case(((1, 1), (1, 1), (0, 0)))),
-                         'score-check-refused')
-        self.assertEqual(self.checked_refusal('one-to-one-keeps-scores', 'count',
-                                               self.case(((1, 2), (1,), (0,)))),
-                         'score-check-refused')
-
-    def test_two_way_bound_requires_reverse_score_coverage(self):
-        # Decode keeps the target score, but the encoder skips the source minimum.
-        for question in ('one-optimum', 'bound'):
-            self.assertEqual(self.checked_refusal('two-way-keeps-scores', question,
-                                                   self.case(((0, 1), (1,), (1,), (0, 0)))),
-                             'score-check-refused')
 
     def test_exact_can_claim_a_bound_and_labels_cannot_upgrade(self):
         for bridge in meta_gate.BRIDGES:
@@ -438,9 +227,6 @@ class OwnerDecisions(unittest.TestCase):
         self.assertEqual(refusal(checker, 'bound', zero_gap_bound=1), 'malformed-move')
         self.assertEqual(refusal('zeno-adp:StateChart::solve-beyond-check', 'bound', zero_gap_bound=True),
                          'unchecked-evidence')
-        self.assertEqual(self.checked_refusal('two-way-keeps-scores', 'bound',
-                                               self.case(((0,), (1,), (0,), (0,))), zero_gap_bound=True),
-                         'score-check-refused')
 
     def test_slice_registry_only_trusts_the_full_frame_replayed_witness(self):
         prefix = 'zenofcis:contract-judge-'
@@ -460,19 +246,19 @@ class OwnerDecisions(unittest.TestCase):
 
 
 class Registry(unittest.TestCase):
-    def test_f4_scored_entries_require_the_expected_score_check_at_construction(self):
-        for check in (None, meta_gate.check_two_way_scores):
-            with self.subTest(check=check), self.assertRaises(AssertionError):
-                meta_gate_registry.entry('Wrong check', ('all-candidates',), 'full-enumeration',
+    def test_scored_declarations_require_the_registered_encoding(self):
+        for encoding in (None, 'unknown-encoding'):
+            with self.subTest(encoding=encoding), self.assertRaises(ValueError):
+                meta_gate_registry.entry('Wrong encoding', ('all-candidates',), 'full-enumeration',
                                          'literal-filter', transport='one-to-one-keeps-scores',
-                                         score_check=check, score_provider=finite_score_enumeration)
+                                         encoding=encoding)
 
     def test_the_complete_registry_matches_the_reviewed_declarations(self):
         expected = Path(__file__).with_name('test_meta_gate_registry.json').read_text()
         actual = {}
         for checker, entry in meta_gate_registry.REGISTRY.items():
             declaration = dict(entry)
-            for name in ('scope_function', 'score_check', 'score_provider'):
+            for name in ('scope_function',):
                 function = declaration.get(name)
                 if function is not None:
                     declaration[name] = f'{function.__module__}.{function.__qualname__}'
@@ -495,11 +281,10 @@ class Registry(unittest.TestCase):
         for checker, entry in meta_gate_registry.REGISTRY.items():
             fields = {'checks', 'family', 'certificate', 'shape', 'evidence', 'claim', 'bridge',
                       'scope', 'polarity', 'transport', 'scope_function', 'revision'}
-            score_check = meta_gate.SCORE_CHECKS.get(entry['transport'])
-            if score_check is not None:
-                fields.update(('score_check', 'score_provider'))
-                self.assertIs(entry['score_check'], score_check, checker)
-                self.assertIs(entry['score_provider'], finite_score_enumeration, checker)
+            if entry['transport'] in meta_gate.SCORED_TRANSPORTS:
+                fields.add('encoding')
+                self.assertIn(entry['encoding'], ENCODINGS, checker)
+                self.assertLessEqual(set(entry['family']), set(ENCODINGS[entry['encoding']].families))
             self.assertEqual(set(entry), fields, checker)
             self.assertTrue(type(entry['checks']) is str and len(entry['checks']) > 40, checker)
             self.assertTrue(entry['family'] and set(entry['family']) <= set(meta_gate.FAMILIES), checker)
@@ -509,8 +294,7 @@ class Registry(unittest.TestCase):
                 self.assertEqual(entry['scope'], 'compare', checker)
             fixed = {**entry, 'question': 'existence', 'scope': 'same'}
             del fixed['checks'], fixed['family'], fixed['scope_function'], fixed['revision']
-            fixed.pop('score_check', None)
-            fixed.pop('score_provider', None)
+            fixed.pop('encoding', None)
             self.assertNotEqual(meta_gate.kind_verdict(fixed), 'malformed-move', checker)
 
     def test_no_registered_checker_declares_a_bridge_or_a_label_change(self):

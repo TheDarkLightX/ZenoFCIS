@@ -19,6 +19,7 @@ import MetaKernel.Obstruction
 import MetaKernel.Transport
 import MetaKernel.ExactTransport
 import MetaKernel.Gate
+import MetaKernel.RegisteredEncoding
 
 namespace MetaKernel
 

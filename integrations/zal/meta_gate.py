@@ -5,13 +5,16 @@ only through `require(checker, question)`: the checker must be registered in
 `meta_gate_registry.py`, where its declaration is fixed in source. The caller names the question
 and supplies any family or comparison inputs the entry needs. The gate derives the scope
 relation from the recorded scope and the current scope. A registered scope function computes
-the current scope from the current case inputs. For a scored transport, the gate also runs
-the registered enumerator on both problem definitions and checks the pinned maps before
-admitting an answer.
+the current scope from the current case inputs. For a scored transport, registered Exact
+producers replay the endpoint receipts. The gate checks that the target is the registered
+encoding of the source, enumerates the target, and checks each accepted target score by
+decoding its witness and querying the Exact source scorer at that witness. The admission
+carries the licensed answer. Consumers use that answer directly. The returned scope pin
+checks consistency of the request.
 
 `kind_verdict` is the decision table of the Lean rulebook (`proofs/meta-kernel`, `Gate.gate`).
 `test_meta_gate.py` compares it with the Lean-computed table on every
-well-formed moves. `MEANINGS` gives one sentence per word, the same sentences the Lean table tool
+well-formed move. `MEANINGS` gives one sentence per word, the same sentences the Lean table tool
 prints; each says what the Lean definition says. A declaration is true or false by those sentences,
 whatever the word suggests in ordinary speech: `exact-replay` means the retained list is the
 original list, not that some computation was replayed.
@@ -35,9 +38,13 @@ the target's own scores and decode its answer. The count question counts minimiz
 and uses the accepted-witness count theorem only with the score check.
 """
 import json
+from collections.abc import Mapping
 from types import MappingProxyType
 
-from meta_gate_scores import ScoredCase, checked_table, scored_scope
+from meta_gate_registry import _score_producer
+from meta_gate_scores import (ENCODINGS, ONE_TO_ONE_KEEPS_SCORES, SCORED_TRANSPORTS,
+                              TWO_WAY_KEEPS_SCORES, ScoreAdmission, ScoreEndpoint, ScoreRefused,
+                              ScoredCase, definition_sha256, scored_scope, target_scores)
 
 QUESTIONS = ('one-optimum', 'all-ties', 'ordered-minimizers', 'count', 'witness-identity',
              'existence', 'bound')
@@ -47,8 +54,6 @@ LABELS = ('exact', 'bounded', 'estimated', 'unchecked')
 BRIDGES = (False, True)
 SCOPES = ('same', 'revalidated', 'changed')
 POLARITIES = ('positive', 'negative')
-TWO_WAY_KEEPS_SCORES = 'two-way-keeps-scores'
-ONE_TO_ONE_KEEPS_SCORES = 'one-to-one-keeps-scores'
 TRANSPORTS = ('none', 'one-way', 'two-way', 'one-to-one',
               TWO_WAY_KEEPS_SCORES, ONE_TO_ONE_KEEPS_SCORES)
 FAMILIES = ('all-candidates', 'optimal-in-every-model', 'within-budget-in-every-world')
@@ -143,35 +148,6 @@ def transport_carries(question, polarity, transport):
     return False
 
 
-def _map_keeps_scores(original, checked, mapping):
-    """Look up each witness in the pinned map and compare its accepted image's integer score."""
-    return all(original.get(mapping.get(witness)) == score for witness, score in checked)
-
-
-def check_two_way_scores(source, target, decode, encode):
-    """Both maps must land in the opposite accepted family and keep scores."""
-    if _map_keeps_scores(dict(source), target, decode) and _map_keeps_scores(dict(target), source, encode):
-        return ADMITTED
-    return 'score-check-refused'
-
-
-def check_one_to_one_scores(source, target, decode, _encode):
-    """The decoder must be a score-preserving bijection of distinct accepted witnesses."""
-    source_scores = dict(source)
-    if len(source_scores) != len(source) or len(dict(target)) != len(target):
-        return 'duplicate-accepted-witness'
-    if (_map_keeps_scores(source_scores, target, decode) and
-            len(source) == len(target) == len({decode[witness] for witness, _ in target})):
-        return ADMITTED
-    return 'score-check-refused'
-
-
-SCORE_CHECKS = MappingProxyType({
-    TWO_WAY_KEEPS_SCORES: check_two_way_scores,
-    ONE_TO_ONE_KEEPS_SCORES: check_one_to_one_scores,
-})
-
-
 def kind_verdict(move):
     """The decision table (Lean `Gate.gate`) on nine declared words: 'admitted' or the name of the
     first rule that refuses. This is not an admission; `require` is."""
@@ -190,7 +166,7 @@ def kind_verdict(move):
     if not transport_carries(move['question'], move['polarity'], move['transport']):
         return 'transport-refused'
     if not (move['claim'] == 'exact' or move['question'] == 'bound') or (
-            move['claim'] == 'estimated' and move['transport'] in SCORE_CHECKS):
+            move['claim'] == 'estimated' and move['transport'] in SCORED_TRANSPORTS):
         return 'claim-is-not-an-answer'
     if not certificate_serves(move['question'], move['certificate'], move['shape']):
         return 'certificate-does-not-serve-question'
@@ -200,11 +176,21 @@ def kind_verdict(move):
 def scope_relation(recorded, current):
     """'same' when two scope objects are equal field by field as canonical JSON, else 'changed'
     (Lean `Reuse.reuse_of_footprint`: evidence carries over between versions with one footprint)."""
-    if type(recorded) is not dict or type(current) is not dict:
+    if not isinstance(recorded, Mapping) or not isinstance(current, Mapping):
         return 'changed'
-    canonical = lambda value: json.dumps(value, sort_keys=True, separators=(',', ':'))
-    return 'same' if canonical(recorded) == canonical(current) else 'changed'
 
+    def mapping_to_dict(value):
+        if isinstance(value, Mapping):
+            return dict(value)
+        raise TypeError('scope values must be JSON data')
+
+    def canonical(value):
+        return json.dumps(value, sort_keys=True, separators=(',', ':'), default=mapping_to_dict)
+
+    try:
+        return 'same' if canonical(recorded) == canonical(current) else 'changed'
+    except (TypeError, ValueError):
+        return 'changed'
 
 class MetaMoveRefused(ValueError):
     """A proposed meta move that the gate refused; `rule` names the refusing rule."""
@@ -216,36 +202,85 @@ class MetaMoveRefused(ValueError):
         self.question = question
 
 
-def _require_scored(entry, checker, question, family, case, recorded_scope):
-    score_check = entry.get('score_check')
-    if score_check is not SCORE_CHECKS[entry['transport']]:
-        raise MetaMoveRefused('score-check-not-registered', checker, question)
-    provider = entry.get('score_provider')
-    if provider is None:
-        raise MetaMoveRefused('score-provider-not-registered', checker, question)
-    if case is None:
-        raise MetaMoveRefused('score-context-required', checker, question)
-    if type(case) is not ScoredCase or type(case.scope) is not str or not case.scope:
-        raise MetaMoveRefused('score-check-refused', checker, question)
-    if recorded_scope is None:
-        raise MetaMoveRefused('score-scope-required', checker, question)
+def _valid_endpoint(endpoint):
+    return (type(endpoint) is ScoreEndpoint and type(endpoint.producer) is str and
+            type(endpoint.definition) is bytes and type(endpoint.receipt) is bytes)
+
+
+def _score_admission(endpoint, family, encoding, side, lookup=_score_producer):
+    # Capture the source registry's immutable lookup at import. The caller supplies
+    # a producer ID and replay input, never an admission or a scorer.
+    producer = lookup(endpoint.producer)
+    if producer is None:
+        raise ScoreRefused('score-source-not-exact')
     try:
-        source = provider(case.source, family)
-        target = provider(case.target, family)
-        decode = checked_table(case.decode, (int,))
-        if (entry['transport'] == TWO_WAY_KEEPS_SCORES) != (case.encode is not None):
-            raise ValueError('encoder does not match the transport kind')
-        encode = checked_table(case.encode, (int,)) if case.encode is not None else None
-        binding = scored_scope(case, family)
-        scope = scope_relation(recorded_scope, binding)
+        admission = producer(endpoint.definition, endpoint.receipt, family, encoding, side)
+    except ScoreRefused:
+        raise
     except (TypeError, ValueError) as error:
-        raise MetaMoveRefused('score-check-refused', checker, question) from error
-    if scope != 'same':
-        raise MetaMoveRefused('scope-changed', checker, question)
-    score_verdict = score_check(source, target, decode, encode)
-    if score_verdict != ADMITTED:
-        raise MetaMoveRefused(score_verdict, checker, question)
-    return MappingProxyType(binding)
+        raise ScoreRefused('score-source-not-exact') from error
+    if (type(admission) is not ScoreAdmission or admission.evidence != 'exact' or
+            admission.certificate not in ('full-enumeration', 'exact-replay') or
+            admission.family != family or admission.recorded_scope != definition_sha256(endpoint.definition) or
+            not callable(admission.read)):
+        raise ScoreRefused('score-source-not-exact')
+    return admission
+
+
+def _scored_answer(question, decoded, zero_gap_bound):
+    if question == 'existence':
+        return decoded[0][0] if decoded else None
+    if not decoded:
+        if zero_gap_bound:
+            raise ScoreRefused('score-answer-missing')
+        return {'all-ties': (), 'count': 0}.get(question)
+    best = min(score for _, score in decoded)
+    if question == 'bound':
+        return best
+    ties = tuple(witness for witness, score in decoded if score == best)
+    if question == 'all-ties':
+        return ties
+    if question == 'count':
+        return len(ties)
+    return ties[0]
+
+
+def _require_scored(entry, question, family, case, recorded_scope, zero_gap_bound):
+    encoding_name = entry.get('encoding')
+    encoding = ENCODINGS.get(encoding_name)
+    if encoding is None or entry['transport'] not in encoding.transports or family not in encoding.families:
+        raise ScoreRefused('score-encoding-not-registered')
+    if case is None:
+        raise ScoreRefused('score-context-required')
+    if type(case) is not ScoredCase or not all(_valid_endpoint(endpoint) for endpoint in case):
+        raise ScoreRefused('score-case-invalid')
+    if recorded_scope is None:
+        raise ScoreRefused('score-scope-required')
+    binding = scored_scope(case, family, encoding_name)
+    if scope_relation(recorded_scope, binding) != 'same':
+        raise ScoreRefused('scope-changed')
+    if case.target.definition != encoding.target_definition(case.source.definition):
+        raise ScoreRefused('score-encoding-mismatch')
+    source = _score_admission(case.source, family, encoding_name, 'source')
+    target = _score_admission(case.target, family, encoding_name, 'target')
+    try:
+        budgets, rows = target.read()
+        rows = tuple(rows)
+    except ScoreRefused:
+        raise
+    except (TypeError, ValueError) as error:
+        raise ScoreRefused('score-definition-incomplete') from error
+    decoded = []
+    for witness, score in target_scores(budgets, rows, family):
+        original = encoding.decode(witness)
+        source_score = source.read(original)
+        if source_score is None or (ONE_TO_ONE_KEEPS_SCORES in encoding.transports and
+                                    encoding.encode(original) != witness):
+            raise ScoreRefused('score-map-outside-family')
+        if type(source_score) is not int or source_score != score:
+            raise ScoreRefused('score-mismatch')
+        decoded.append((original, score))
+    return MappingProxyType(binding), _scored_answer(question, decoded, zero_gap_bound)
 
 
 def require(checker, question, *, family=None, recorded_scope=None, current_scope=None,
@@ -256,10 +291,12 @@ def require(checker, question, *, family=None, recorded_scope=None, current_scop
     when the checker is registered for several. A comparison takes the recorded scope and
     the positional inputs (`scope_context`) for the registered scope function. Entries without
     a scope function take the caller's current scope object for an ordinary scope comparison.
-    A scored transport takes a `ScoredCase` and the expected `recorded_scope`. The registered
-    provider computes the complete families and the gate evaluates the maps in the pinned case.
-    Returns the admitted declaration. `zero_gap_bound` requests the Bounded claim with gap
-    zero from a registered Exact result for the bound question.
+    A scored transport takes a `ScoredCase` and a consistency pin in `recorded_scope`.
+    Its admission includes `answer`, computed from the checked target scores and the
+    registered decoder, and `score_scope`, the pin for this request. An empty family
+    gives None for a witness or bound, an empty tuple for ties, and zero for count.
+    `zero_gap_bound` requests a Bounded claim with gap zero from an Exact bound answer.
+    Other admissions return the declared move.
     """
     from meta_gate_registry import REGISTRY
     entry = REGISTRY.get(checker) if type(checker) is str else None
@@ -296,9 +333,12 @@ def require(checker, question, *, family=None, recorded_scope=None, current_scop
     if zero_gap_bound and move['evidence'] != 'exact':
         raise MetaMoveRefused('label-refused', checker, question)
     admission = {'checker': checker, 'family': family, **move}
-    if move['transport'] in SCORE_CHECKS:
-        admission['score_scope'] = _require_scored(entry, checker, question, family,
-                                                   score_context, recorded_scope)
+    if move['transport'] in SCORED_TRANSPORTS:
+        try:
+            admission['score_scope'], admission['answer'] = _require_scored(
+                entry, question, family, score_context, recorded_scope, zero_gap_bound)
+        except ScoreRefused as error:
+            raise MetaMoveRefused(str(error), checker, question) from error
     if zero_gap_bound:
         admission['gap'] = 0
     return admission

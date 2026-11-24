@@ -28,15 +28,20 @@ NM_SCOPE = ('test_meta_gate.CarelessDeclarations.'
 OWNER = 'test_meta_gate.OwnerDecisions.'
 PLAIN_TRANSPORT = ("    if transport == ONE_TO_ONE_KEEPS_SCORES:\n"
                    "        return question in ('one-optimum', 'all-ties', 'count', 'bound')\n")
-SCORE_COMPARISON = "return all(original.get(mapping.get(witness)) == score for witness, score in checked)"
-REGISTRY_CHECK = 'test_meta_gate.Registry.test_f4_scored_entries_require_the_expected_score_check_at_construction'
-PIN_TEST = OWNER + 'test_scored_admission_pins_each_input_and_the_family'
-COMPLETE_TEST = OWNER + 'test_the_registered_provider_requires_full_score_tables'
-SCORE_VERDICT = "    score_verdict = score_check(source, target, decode, encode)\n"
+SCORED = 'test_meta_gate.RegisteredScoredTransport.'
+REGISTRY_CHECK = 'test_meta_gate.Registry.test_scored_declarations_require_the_registered_encoding'
+PIN_TEST = SCORED + 'test_returned_consistency_pin_can_be_used_again'
+PROVENANCE_TEST = SCORED + 'test_exact_endpoint_admissions_are_checked_on_both_sides'
+ENCODING_TEST = SCORED + 'test_an_independent_target_definition_cannot_be_substituted'
+MISMATCH_TEST = SCORED + 'test_d1_checks_nonminima_and_reports_score_mismatch'
+ANSWER_TEST = SCORED + 'test_registered_decoder_supplies_the_licensed_answer'
+SCORE_LOOP = '    for witness, score in target_scores(budgets, rows, family):\n'
 PIN_FIELDS = {
-    'family': 'family', 'scope': 'case.scope', 'source_sha256': 'digest(case.source)',
-    'target_sha256': 'digest(case.target)', 'decoder_sha256': 'digest(case.decode)',
-    'encoder_sha256': 'digest(case.encode)',
+    'family': 'family', 'encoding': 'encoding',
+    'manifest_sha256': 'ENCODINGS[encoding].manifest_sha256',
+    'source_sha256': 'definition_sha256(case.source.definition)',
+    'target_sha256': 'definition_sha256(case.target.definition)',
+    'source_producer': 'case.source.producer', 'target_producer': 'case.target.producer',
 }
 DEFECTS = (
     {'id': 'weak-certificate-admitted-for-every-question',
@@ -75,83 +80,90 @@ DEFECTS = (
      'before': PLAIN_TRANSPORT + "    return False\n",
      'after': PLAIN_TRANSPORT + "    return transport == 'one-to-one'\n",
      'test': 'test_meta_gate.KindTable.test_a_transport_serves_existence_only'},
-    {'id': 'registry-declares-keeps-scores-without-its-check', 'file': 'meta_gate_registry.py',
-     'before': "    assert score_check is SCORE_CHECKS.get(transport)\n",
-     'after': "    assert transport in SCORE_CHECKS or score_check is None\n",
+    {'id': 'registry-declares-keeps-scores-without-encoding', 'file': 'meta_gate_registry.py',
+     'before': "    if scored != (encoding is not None):\n",
+     'after': "    if scored and encoding is None:\n        encoding = REFLECTED_INTEGER\n"
+              "    if scored != (encoding is not None):\n",
      'test': REGISTRY_CHECK},
-    {'id': 'runtime-trusts-a-missing-score-check',
-     'before': "    if score_check is not SCORE_CHECKS[entry['transport']]:\n",
-     'after': "    if False:\n",
-     'test': OWNER + 'test_scored_admission_requires_the_registered_score_check'},
-    {'id': 'runtime-keeps-scores-check-is-skipped',
-     'before': SCORE_VERDICT,
-     'after': "    score_verdict = ADMITTED\n",
-     'test': OWNER + 'test_scored_admission_refuses_a_mismatch_at_any_accepted_target'},
+    {'id': 'registry-accepts-an-unregistered-encoding', 'file': 'meta_gate_registry.py',
+     'before': "    registered = ENCODINGS.get(encoding) if type(encoding) is str else None\n",
+     'after': "    registered = next(iter(ENCODINGS.values())) if encoding is not None else None\n",
+     'test': REGISTRY_CHECK},
+    {'id': 'runtime-trusts-a-missing-encoding',
+     'before': "    encoding_name = entry.get('encoding')\n",
+     'after': "    encoding_name = entry.get('encoding')\n"
+              "    if encoding_name not in ENCODINGS:\n        encoding_name = next(iter(ENCODINGS))\n",
+     'test': SCORED + 'test_unregistered_runtime_encoding_is_refused'},
     {'id': 'runtime-decode-check-ignores-score-mismatches',
-     'before': SCORE_COMPARISON,
-     'after': "return all(original.get(mapping.get(witness)) is not None for witness, score in checked)",
-     'test': OWNER + 'test_scored_admission_refuses_a_mismatch_at_any_accepted_target'},
-    {'id': 'runtime-two-way-check-ignores-reverse-scores',
-     'before': "    if _map_keeps_scores(dict(source), target, decode) and _map_keeps_scores(dict(target), source, encode):\n",
-     'after': "    if _map_keeps_scores(dict(source), target, decode):\n",
-     'test': OWNER + 'test_two_way_bound_requires_reverse_score_coverage'},
-    {'id': 'runtime-admits-bare-score-context',
-     'before': "    if type(case) is not ScoredCase or type(case.scope) is not str or not case.scope:\n",
-     'after': "    if type(case) is tuple:\n        return MappingProxyType({})\n"
-              "    if type(case) is not ScoredCase or type(case.scope) is not str or not case.scope:\n",
-     'test': OWNER + 'test_f1_c_truncated_or_empty_context_cannot_answer_any_served_question'},
-    {'id': 'runtime-does-not-require-the-enumeration-provider',
-     'before': "    if provider is None:\n", 'after': "    if False:\n",
-     'test': OWNER + 'test_scored_admission_requires_the_registered_provider'},
-    {'id': 'provider-uses-a-non-exact-score-report', 'file': 'meta_gate_scores.py',
-     'before': "    if type(problem) is not FiniteScoreProblem:\n", 'after': "    if False:\n",
-     'test': OWNER + 'test_weaker_artifacts_cannot_supply_the_endpoint_definition'},
-    {'id': 'provider-uses-the-listed-objective-rows-as-the-full-domain', 'file': 'meta_gate_scores.py',
-     'before': "        raise ValueError('objective must cover the full domain')\n",
-     'after': "        domain = tuple(scores)\n", 'test': COMPLETE_TEST},
-    {'id': 'provider-accepts-duplicate-table-rows', 'file': 'meta_gate_scores.py',
-     'before': "    if len(table) != len(rows):\n", 'after': "    if False:\n",
-     'test': COMPLETE_TEST},
-    {'id': 'provider-ignores-an-incomplete-family-condition', 'file': 'meta_gate_scores.py',
-     'before': "            raise ValueError('condition must cover the full domain')\n",
-     'after': "            continue\n",
-     'test': OWNER + 'test_the_provider_judges_models_and_world_budgets_on_each_full_domain'},
-    {'id': 'runtime-replaces-the-pinned-decoder-with-an-identity',
-     'before': "        decode = checked_table(case.decode, (int,))\n",
-     'after': "        decode = {witness: witness for witness, _ in target}\n",
-     'test': OWNER + 'test_the_gate_evaluates_the_pinned_decoder'},
-    {'id': 'runtime-maps-may-leave-the-accepted-family',
-     'before': SCORE_COMPARISON,
-     'after': "return all(original.get(mapping.get(witness), score) == score for witness, score in checked)",
-     'test': OWNER + 'test_the_pinned_maps_must_land_in_the_accepted_families'},
-    {'id': 'runtime-encoder-does-not-have-to-match-the-transport',
-     'before': "        if (entry['transport'] == TWO_WAY_KEEPS_SCORES) != (case.encode is not None):\n",
-     'after': "        if False:\n", 'test': OWNER + 'test_encoder_presence_matches_the_transport'},
-    {'id': 'runtime-omits-distinctness-of-accepted-source-witnesses',
-     'before': "    if len(source_scores) != len(source) or len(dict(target)) != len(target):\n",
-     'after': "    if len(dict(target)) != len(target):\n",
-     'test': OWNER + 'test_each_side_of_a_bijection_has_distinct_witnesses'},
-    {'id': 'runtime-omits-distinctness-of-accepted-target-witnesses',
-     'before': "    if len(source_scores) != len(source) or len(dict(target)) != len(target):\n",
-     'after': "    if len(source_scores) != len(source):\n",
-     'test': OWNER + 'test_each_side_of_a_bijection_has_distinct_witnesses'},
-    {'id': 'runtime-omits-the-bijection-cardinality-check',
-     'before': "            len(source) == len(target) == len({decode[witness] for witness, _ in target})):\n",
-     'after': "            True):\n",
-     'test': OWNER + 'test_scored_admission_refuses_a_mismatch_at_any_accepted_target'},
-    {'id': 'runtime-admits-a-scored-case-without-checking-its-pin',
-     'before': "    if scope != 'same':\n", 'after': "    if False:\n", 'test': PIN_TEST},
+     'before': "type(source_score) is not int or source_score != score",
+     'after': "type(source_score) is not int",
+     'test': MISMATCH_TEST},
     {'id': 'runtime-admits-a-score-check-after-pruning-to-target-minima',
-     'before': SCORE_VERDICT,
-     'after': "    target = tuple(row for row in target if row[1] == min(score for _, score in target))\n"
-              "    source = tuple(row for row in source if row[0] in {decode[w] for w, _ in target})\n"
-              + SCORE_VERDICT,
-     'test': OWNER + 'test_full_target_is_checked_before_a_pruned_target_can_be_used'},
+     'before': SCORE_LOOP,
+     'after': "    accepted = target_scores(budgets, rows, family)\n"
+              "    for witness, score in accepted:\n"
+              "        if score != min(value for _, value in accepted):\n"
+              "            continue\n",
+     'test': MISMATCH_TEST},
+    {'id': 'runtime-uses-identity-instead-of-the-registered-decoder',
+     'before': "        original = encoding.decode(witness)\n",
+     'after': "        original = witness\n",
+     'test': ANSWER_TEST},
+    {'id': 'runtime-maps-may-leave-the-accepted-family',
+     'before': "        source_score = source.read(original)\n",
+     'after': "        source_score = source.read(original)\n"
+              "        if source_score is None:\n            source_score = score\n",
+     'test': SCORED + 'test_decoding_to_a_rejected_candidate_has_its_own_rule'},
+    {'id': 'runtime-accepts-an-independent-target-definition',
+     'before': "    if case.target.definition != encoding.target_definition(case.source.definition):\n",
+     'after': "    if False:\n",
+     'test': ENCODING_TEST},
+    {'id': 'runtime-omits-distinctness-of-accepted-target-witnesses', 'file': 'meta_gate_scores.py',
+     'before': "    if len({witness for witness, _ in accepted}) != len(accepted):\n",
+     'after': "    if False:\n",
+     'test': SCORED + 'test_duplicate_accepted_witnesses_refuse_both_scored_declarations'},
+    {'id': 'runtime-admits-bare-score-context',
+     'before': "    if type(case) is not ScoredCase or not all(_valid_endpoint(endpoint) for endpoint in case):\n",
+     'after': "    if type(case) is tuple:\n        return MappingProxyType({}), None\n"
+              "    if type(case) is not ScoredCase or not all(_valid_endpoint(endpoint) for endpoint in case):\n",
+     'test': SCORED + 'test_legacy_tuple_contexts_are_refused_for_all_scored_questions'},
+    {'id': 'runtime-looks-up-producers-in-the-callers-registry',
+     'before': "    producer = lookup(endpoint.producer)\n",
+     'after': "    from meta_gate_registry import SCORE_PRODUCERS as producers\n"
+              "    producer = producers.get(endpoint.producer)\n",
+     'test': SCORED + 'test_production_cannot_use_an_unregistered_producer'},
+    {'id': 'runtime-accepts-non-exact-producer-evidence',
+     'before': "type(admission) is not ScoreAdmission or admission.evidence != 'exact' or",
+     'after': "type(admission) is not ScoreAdmission or",
+     'test': PROVENANCE_TEST},
+    {'id': 'runtime-accepts-non-enumerating-producer-certificate',
+     'before': "            admission.certificate not in ('full-enumeration', 'exact-replay') or\n",
+     'after': "", 'test': PROVENANCE_TEST},
+    {'id': 'runtime-accepts-a-producer-admission-for-another-family',
+     'before': "admission.family != family or admission.recorded_scope",
+     'after': "admission.recorded_scope", 'test': PROVENANCE_TEST},
+    {'id': 'runtime-accepts-a-producer-admission-for-another-definition',
+     'before': "or admission.recorded_scope != definition_sha256(endpoint.definition)",
+     'after': "", 'test': PROVENANCE_TEST},
+    {'id': 'runtime-admits-a-scored-case-without-checking-its-pin',
+     'before': "    if scope_relation(recorded_scope, binding) != 'same':\n",
+     'after': "    if False:\n", 'test': PIN_TEST},
+    {'id': 'runtime-requires-a-mutable-pin',
+     'before': "    if not isinstance(recorded, Mapping) or not isinstance(current, Mapping):\n",
+     'after': "    if type(recorded) is not dict or type(current) is not dict:\n",
+     'test': PIN_TEST},
+    {'id': 'runtime-answers-with-target-witnesses',
+     'before': "        decoded.append((original, score))\n",
+     'after': "        decoded.append((witness, score))\n",
+     'test': ANSWER_TEST},
+    {'id': 'runtime-returns-an-empty-zero-gap-bound',
+     'before': "        if zero_gap_bound:\n            raise ScoreRefused('score-answer-missing')\n",
+     'after': "", 'test': ANSWER_TEST},
     {'id': 'unchecked-evidence-passes',
      'before': "    if move['evidence'] == 'unchecked':\n", 'after': "    if False:\n", 'test': DIFFERENTIAL},
     {'id': 'bound-accepted-as-an-answer',
      'before': "    if not (move['claim'] == 'exact' or move['question'] == 'bound') or (\n"
-               "            move['claim'] == 'estimated' and move['transport'] in SCORE_CHECKS):\n",
+               "            move['claim'] == 'estimated' and move['transport'] in SCORED_TRANSPORTS):\n",
      'after': "    if False:\n", 'test': DIFFERENTIAL},
     {'id': 'rules-reordered-scope-before-label',
      'before': "    if not label_carries(move['evidence'], move['claim'], move['bridge']):\n"
@@ -187,7 +199,7 @@ DEFECTS = (
      'before': "        if recorded_scope is None or current_scope is None:\n",
      'after': "        if False:\n", 'test': A3},
     {'id': 'scope-words-compared-as-scope-objects',
-     'before': "    if type(recorded) is not dict or type(current) is not dict:\n",
+     'before': "    if not isinstance(recorded, Mapping) or not isinstance(current, Mapping):\n",
      'after': "    if False:\n", 'test': A3},
     {'id': 'family-chosen-by-the-caller',
      'before': "    if type(family) is not str or family not in families:\n",
@@ -281,7 +293,7 @@ def main():
         passing = run_test(row['test'])
         if failing is not None:
             (args.out / (row['id'] + '.mutated.log')).write_bytes(failing.stdout)
-        caught = built and failing.returncode == 1 and b'FAILED' in failing.stdout
+        caught = built and failing.returncode == 1 and b'\nFAIL:' in failing.stdout and b'\nERROR:' not in failing.stdout
         record = {'id': row['id'], 'test': row['test'], 'built': built, 'caught': caught,
                   'mutated_exit': None if failing is None else failing.returncode,
                   'original_sha256': sha(original), 'mutated_sha256': sha(mutant),

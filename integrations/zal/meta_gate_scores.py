@@ -1,83 +1,110 @@
-"""The exact finite problem definitions supported by the scored meta-gate."""
+"""The exact endpoint protocol and source-registered scored encodings."""
 
 from hashlib import sha256
-import json
+from types import MappingProxyType
 from typing import NamedTuple
 
 
-class FiniteScoreProblem(NamedTuple):
-    """A full candidate domain and a total integer objective table (None rejects a candidate).
+class ScoreEndpoint(NamedTuple):
+    """A canonical definition and a receipt for its named producer to replay."""
 
-    Each condition is a pair (budget, cost table over the full domain). Regret is measured
-    against the best eligible candidate in the original domain, independently in each frame.
-    An optimal-in-every-model condition has budget zero.
-    """
-
-    domain: tuple
-    objective: tuple
-    conditions: tuple = ()
+    producer: str
+    definition: bytes
+    receipt: bytes
 
 
 class ScoredCase(NamedTuple):
-    """The current case. Maps are tables keyed by witness ID."""
-
-    scope: str
-    source: FiniteScoreProblem
-    target: FiniteScoreProblem
-    decode: tuple
-    encode: tuple | None = None
+    source: ScoreEndpoint
+    target: ScoreEndpoint
 
 
-def checked_table(rows, value_types):
-    if type(rows) is not tuple or any(
-        type(row) is not tuple or len(row) != 2 or
-        type(row[0]) is not int or type(row[1]) not in value_types
-        for row in rows
-    ):
-        raise ValueError('expected a witness table')
-    table = dict(rows)
-    if len(table) != len(rows):
-        raise ValueError('witness table repeats a key')
-    return table
+class ScoreAdmission(NamedTuple):
+    """A registered producer's replay verdict and Exact reader for an endpoint.
+
+    For the source, read(witness) returns its accepted score or None. For the target,
+    read() returns (budgets, rows), with one (witness, objective-or-None, costs) row per
+    domain witness. The replay checks the complete definition for the requested family
+    and encoding side, including unique source witnesses and complete target coverage.
+    A source replay and reader need only a certificate and point access.
+    """
+
+    evidence: str
+    certificate: str
+    family: str
+    recorded_scope: str
+    read: object
 
 
-def finite_score_enumeration(problem, family):
-    """Judge every candidate using the registered finite definition and return its scored family."""
-    if type(problem) is not FiniteScoreProblem:
-        raise ValueError('expected an Exact finite problem definition')
-    domain, objective, conditions = problem
-    if type(domain) is not tuple or any(type(witness) is not int for witness in domain):
-        raise ValueError('expected the finite candidate domain')
-    universe = set(domain)
-    scores = checked_table(objective, (int, type(None)))
-    if scores.keys() != universe:
-        raise ValueError('objective must cover the full domain')
-    if type(conditions) is not tuple or (family == 'all-candidates' and conditions):
-        raise ValueError('conditions do not match the family')
-    eligible = tuple(witness for witness in domain if scores[witness] is not None)
-    accepted = eligible
-    for condition in conditions:
-        if type(condition) is not tuple or len(condition) != 2:
-            raise ValueError('expected a regret budget and a cost table')
-        budget, rows = condition
-        if (type(budget) is not int or budget < 0 or
-                (family == 'optimal-in-every-model' and budget != 0)):
-            raise ValueError('regret budget does not match the family')
-        costs = checked_table(rows, (int,))
-        if costs.keys() != universe:
-            raise ValueError('condition must cover the full domain')
-        if eligible:
-            best = min(costs[witness] for witness in eligible)
-            accepted = tuple(witness for witness in accepted if costs[witness] - best <= budget)
-    return tuple((witness, scores[witness]) for witness in accepted)
+class ScoreRefused(ValueError):
+    """A producer or the target row check reports a specific definition failure."""
 
 
-def scored_scope(case, family):
-    """Derive the pin to compare with the expected scope of an Exact finite case."""
-    def digest(value):
-        return sha256(json.dumps(value, separators=(',', ':')).encode('ascii')).hexdigest()
+TWO_WAY_KEEPS_SCORES = 'two-way-keeps-scores'
+ONE_TO_ONE_KEEPS_SCORES = 'one-to-one-keeps-scores'
+SCORED_TRANSPORTS = frozenset((TWO_WAY_KEEPS_SCORES, ONE_TO_ONE_KEEPS_SCORES))
 
-    return {'format': 'meta-gate/finite-score-problem/1', 'family': family, 'scope': case.scope,
-            'source_sha256': digest(case.source), 'target_sha256': digest(case.target),
-            'decoder_sha256': digest(case.decode),
-            'encoder_sha256': digest(case.encode) if case.encode is not None else None}
+
+class Encoding(NamedTuple):
+    transports: frozenset
+    encode: object
+    decode: object
+    target_definition: object
+    families: tuple
+    theorem: str
+    manifest_sha256: str
+
+
+def _reflect(witness):
+    return -witness
+
+
+def _reflected_definition(source):
+    # This tag is part of the canonical definition format. The target producer must
+    # interpret the body as the source frame and the tag as the reflected view of it.
+    return b'meta-gate/reflected-integer/1\0' + source
+
+
+REFLECTED_INTEGER = 'reflected-integer/1'
+ENCODINGS = MappingProxyType({
+    REFLECTED_INTEGER: Encoding(
+        SCORED_TRANSPORTS, _reflect, _reflect, _reflected_definition,
+        ('all-candidates', 'optimal-in-every-model', 'within-budget-in-every-world'),
+        'MetaKernel.RegisteredEncoding.reflection_keeps_scores',
+        '5f8d82a7c9bf3f086c930173cb1cb7bfab40cb7fcb64d9c4febf05ce374e3831',
+    ),
+})
+
+
+def definition_sha256(definition):
+    return sha256(definition).hexdigest()
+
+
+def scored_scope(case, family, encoding):
+    """A consistency pin for the presented definitions, family, and registered encoding."""
+    return {'format': 'meta-gate/scored-case/2', 'family': family, 'encoding': encoding,
+            'manifest_sha256': ENCODINGS[encoding].manifest_sha256,
+            'source_sha256': definition_sha256(case.source.definition),
+            'target_sha256': definition_sha256(case.target.definition),
+            'source_producer': case.source.producer, 'target_producer': case.target.producer}
+
+
+def target_scores(budgets, rows, family):
+    """Apply the requested family test to an Exact target's full enumeration."""
+    if (type(budgets) is not tuple or (family == 'all-candidates' and budgets) or
+            any(type(budget) is not int or budget < 0 or
+                (family == 'optimal-in-every-model' and budget != 0) for budget in budgets)):
+        raise ScoreRefused('score-definition-incomplete')
+    if any(type(row) is not tuple or len(row) != 3 or type(row[0]) is not int or
+           type(row[1]) not in (int, type(None)) or type(row[2]) is not tuple or
+           len(row[2]) != len(budgets) or any(type(cost) is not int for cost in row[2])
+           for row in rows):
+        raise ScoreRefused('score-definition-incomplete')
+    eligible = tuple(row for row in rows if row[1] is not None)
+    if not eligible:
+        return ()
+    minima = tuple(min(costs[i] for _, _, costs in eligible) for i in range(len(budgets)))
+    accepted = tuple((witness, score) for witness, score, costs in eligible
+                     if all(cost - best <= budget for cost, best, budget in zip(costs, minima, budgets)))
+    if len({witness for witness, _ in accepted}) != len(accepted):
+        raise ScoreRefused('duplicate-accepted-witness')
+    return accepted

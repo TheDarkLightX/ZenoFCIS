@@ -20,7 +20,8 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'integrations' / 'zal'))
 import meta_gate  # noqa: E402
-from meta_gate_scores import FiniteScoreProblem, ScoredCase, scored_scope  # noqa: E402
+from test_meta_gate_support import (Fixture, FiniteScoreProblem, answer_agrees,  # noqa: E402
+                                    finite_score_enumeration, reflected_problem)
 
 
 def minimizers(score, xs):
@@ -139,7 +140,6 @@ SCORED_QUESTIONS = {
     'two-way-keeps-scores': ('existence', 'one-optimum', 'bound', 'zero-gap-bound'),
     'one-to-one-keeps-scores': ('existence', 'one-optimum', 'all-ties', 'count', 'bound', 'zero-gap-bound'),
 }
-SCORE_FAMILY = 'all-candidates'
 # Preserve the registered round-4 held-out sample per pruning and transport generator.
 HELD_OUT_DRAWS = 20_000
 TRANSPORT_KINDS = ('one-way', 'two-way', 'one-to-one', *SCORED_CHECKERS)
@@ -181,84 +181,95 @@ def transport_kinds(xs, ys, decode):
     return kinds
 
 
-def scored_cases(source, target, xs, ys, decode, kinds):
-    """Expected scored declarations and inputs for the production checks.
-
-    Independently of the checker, reverse score coverage is equivalent to inclusion of
-    the accepted source score set in the accepted target score set.
-    """
+def scored_table_kinds(source, target, xs, ys, decode, kinds):
+    """Full-table oracle for the abstract rulebook, with arbitrary maps as in round 5."""
     keeps = all(target[y] == source[decode[y]] for y in ys)
-    def problem(scores, accepted):
-        return FiniteScoreProblem(tuple(scores), tuple((w, scores[w] if w in accepted else None)
-                                                       for w in scores))
-
-    case = ScoredCase('finite transport sample', problem(source, xs), problem(target, ys),
-                      tuple(decode.items()))
-    target_by_score = {target[y]: y for y in ys}
-    encoder = tuple((x, target_by_score[source[x]]) for x in xs if source[x] in target_by_score)
-    yield ('two-way-keeps-scores', case._replace(encode=encoder),
-           keeps and {source[x] for x in xs} <= set(target_by_score))
-    yield ('one-to-one-keeps-scores', case, keeps and 'one-to-one' in kinds)
+    if keeps and {source[x] for x in xs} <= {target[y] for y in ys}:
+        yield 'two-way-keeps-scores'
+    if keeps and 'one-to-one' in kinds:
+        yield 'one-to-one-keeps-scores'
 
 
-def runtime_cases(kind, case, xs, expected):
-    yield 'complete', case, scored_scope(case, SCORE_FAMILY), 'admitted' if expected else 'score-check-refused'
-    if case.source.domain or case.target.domain:
-        incomplete = case._replace(source=case.source._replace(objective=case.source.objective[:-1]),
-                                   target=case.target._replace(objective=case.target.objective[:-1]))
-        yield 'incomplete', incomplete, scored_scope(incomplete, SCORE_FAMILY), 'score-check-refused'
-    if xs and kind == 'one-to-one-keeps-scores':
-        duplicate = case._replace(source=case.source._replace(domain=(xs[0], *case.source.domain)))
-        yield 'duplicate', duplicate, scored_scope(duplicate, SCORE_FAMILY), 'duplicate-accepted-witness'
-    # The old positional input agrees with itself even where the real maps disagree.
-    scores = tuple(dict(case.source.objective)[x] for x in xs)
+def scored_problem(source, xs, family):
+    eligible = set(xs)
+    objective = tuple((w, score if w in eligible else None) for w, score in source.items())
+    if family == 'all-candidates':
+        conditions = ()
+    else:
+        # A nonuniform frame, keeping its best eligible cost (or regret at most one in a world).
+        budget = 0 if family == 'optimal-in-every-model' else 1
+        conditions = ((budget, tuple(source.items())),)
+    return FiniteScoreProblem(tuple(source), objective, conditions)
+
+
+def runtime_cases(fixture, source, target, accepted, family):
+    yield 'complete', fixture.prepare(source, target, family), 'admitted'
+    if source.domain:
+        incomplete = target._replace(objective=target.objective[:-1])
+        yield ('incomplete', fixture.prepare(source, incomplete, family),
+               'score-definition-incomplete')
+    if accepted:
+        first = next(iter(accepted))
+        duplicate = target._replace(domain=(-first, *target.domain))
+        yield 'duplicate', fixture.prepare(source, duplicate, family), 'duplicate-accepted-witness'
+        mismatch = target._replace(objective=tuple((w, v + 1 if w == -first else v)
+                                                   for w, v in target.objective))
+        yield 'mismatch', fixture.prepare(source, mismatch, family), 'score-mismatch'
+    scores = tuple(accepted.values())
     identity = tuple(range(len(scores)))
-    fabricated = (scores, scores, identity)
-    if kind == 'two-way-keeps-scores':
-        fabricated += (identity,)
-    yield 'fabricated-ordinals', fabricated, None, 'score-check-refused'
+    yield 'fabricated-ordinals', (scores, scores, identity), 'score-case-invalid'
 
 
-def runtime_verdict(kind, usage, case, pins):
-    zero_gap = usage == 'zero-gap-bound'
-    question = 'bound' if zero_gap else usage
-    try:
-        claim = meta_gate.require(SCORED_CHECKERS[kind], question, family=SCORE_FAMILY,
-                                  score_context=case, recorded_scope=pins, zero_gap_bound=zero_gap)
-    except meta_gate.MetaMoveRefused as failure:
-        return failure.rule
-    if zero_gap and (claim['evidence'], claim['claim'], claim.get('gap')) != ('exact', 'bounded', 0):
-        return 'wrong-zero-gap-claim'
-    return 'admitted'
+def check_runtime(fixture, runtime, source, xs):
+    for family in meta_gate.FAMILIES:
+        original = scored_problem(source, xs, family)
+        target = reflected_problem(original)
+        accepted = dict(finite_score_enumeration(original, family))
+        for variant, case, expected in runtime_cases(fixture, original, target, accepted, family):
+            for kind, checker in SCORED_CHECKERS.items():
+                row = runtime[family][kind]
+                pin = None if variant == 'fabricated-ordinals' else fixture.pin(checker, case, family)
+                for usage in SCORED_QUESTIONS[kind]:
+                    zero = usage == 'zero-gap-bound'
+                    question = 'bound' if zero else usage
+                    want = 'score-answer-missing' if zero and not accepted and expected == 'admitted' else expected
+                    result = fixture.ask(checker, question, case, family, pin=pin, zero=zero)
+                    verdict = result if isinstance(result, str) else 'admitted'
+                    totals = row['queries'][usage].setdefault(variant, {})
+                    totals[verdict] = totals.get(verdict, 0) + 1
+                    row['admitted' if verdict == 'admitted' else 'refused'] += 1
+                    good_answer = (verdict != 'admitted' or
+                                   (answer_agrees(question, result['answer'], accepted) and
+                                    (not zero or (result['evidence'], result['claim'], result.get('gap')) ==
+                                     ('exact', 'bounded', 0))))
+                    if verdict != want or not good_answer:
+                        row['disagreements'] += 1
+                        if row['first_disagreement'] is None:
+                            row['first_disagreement'] = {'variant': variant, 'usage': usage,
+                                                         'source': original, 'expected': want,
+                                                         'result': repr(result)}
 
 
 def run_transport(instances):
     violations = {cell: 0 for cell in TRANSPORT_CELLS}
     first = {}
-    runtime = {kind: {'admitted': 0, 'refused': 0, 'disagreements': 0, 'first_disagreement': None,
-                      'queries': {question: {} for question in SCORED_QUESTIONS[kind]}}
-               for kind in SCORED_CHECKERS}
+    runtime = {
+        family: {
+            kind: {'admitted': 0, 'refused': 0, 'disagreements': 0, 'first_disagreement': None,
+                   'queries': {question: {} for question in SCORED_QUESTIONS[kind]}}
+            for kind in SCORED_CHECKERS
+        }
+        for family in meta_gate.FAMILIES
+    }
+    fixture = Fixture()
     count = 0
     for source, target, xs, ys, decode in instances:
         count += 1
         values = sorted(set(source.values()) | set(target.values())) or [0]
         thresholds = [values[0] - 1, *values, values[-1] + 1]
         kinds = transport_kinds(xs, ys, decode)
-        for kind, case, expected in scored_cases(source, target, xs, ys, decode, kinds):
-            if expected:
-                kinds.append(kind)
-            row = runtime[kind]
-            row['admitted' if expected else 'refused'] += 1
-            for variant, context, pins, expected_verdict in runtime_cases(kind, case, xs, expected):
-                for usage in SCORED_QUESTIONS[kind]:
-                    verdict = runtime_verdict(kind, usage, context, pins)
-                    observed = row['queries'][usage].setdefault(variant, {})
-                    observed[verdict] = observed.get(verdict, 0) + 1
-                    if verdict != expected_verdict:
-                        row['disagreements'] += 1
-                        if row['first_disagreement'] is None:
-                            row['first_disagreement'] = {'variant': variant, 'usage': usage, 'context': context,
-                                                         'expected': expected_verdict, 'verdict': verdict}
+        kinds.extend(scored_table_kinds(source, target, xs, ys, decode, kinds))
+        check_runtime(fixture, runtime, source, xs)
         for kind in kinds:
             for question, polarity in itertools.product(meta_gate.QUESTIONS, meta_gate.POLARITIES):
                 if not preserved_along(question, polarity, source, target, xs, ys, decode, thresholds):
@@ -331,11 +342,12 @@ def main():
         if not carried[cell] and not d3[cell]:
             failures.append({'cell': cell, 'kind': 'refused transport cell has no violation in D3'})
     for domain, runtime in (('d3', d3_runtime), ('d4', d4_runtime)):
-        for kind, row in runtime.items():
-            if row['disagreements'] or not (row['admitted'] and row['refused']):
-                failures.append({'domain': domain, 'transport': kind, 'kind': 'runtime score check',
-                                 **row})
-    summary = {'schema': 'zeno-fcis/meta-gate-semantics/2', 'held_out_seed': seed,
+        for family, rows in runtime.items():
+            for kind, row in rows.items():
+                if row['disagreements'] or not (row['admitted'] and row['refused']):
+                    failures.append({'domain': domain, 'family': family, 'transport': kind,
+                                     'kind': 'runtime score check', **row})
+    summary = {'schema': 'zeno-fcis/meta-gate-semantics/3', 'held_out_seed': seed,
                'd1_instances': d1_count, 'd2_instances': d2_count,
                'admitted': sum(admitted.values()), 'refused': len(CELLS) - sum(admitted.values()),
                'rows': [{'question': q, 'certificate': c, 'shape': s, 'admitted': admitted[(q, c, s)],

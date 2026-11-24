@@ -11,10 +11,10 @@ gate must compare a recorded scope object with the current one. A registered `sc
 derives the current scope from the current case inputs. For negative memory,
 `shift_reason_spec.scope` uses the reasons-mode identity returned by F5's `nm.py judge-build`.
 
-A transport that keeps scores names its Exact enumeration provider and its run-time `score_check`.
-The provider evaluates the full problem definitions in the current case. The gate evaluates the
-pinned decoder and any encoder on the resulting accepted witnesses. The scope pin binds the
-endpoint definitions, maps, family and case scope.
+A scored entry names a registered encoding with a Lean theorem and manifest digest.
+The gate replays the endpoints' Exact producer receipts and checks their definition digests.
+It enumerates the target and checks each accepted score with the registered decoder and the
+source's point scorer. The admission carries the answer and a consistency pin.
 
 Entries for Zeno-ADP name the checkers of its branch meta-0.8 as reviewed at 3e44915 by lane M (Fable
 5.2). The entries for StateChart::solve-within-check, Common::verify_for, WithinBudget::verify_for,
@@ -26,16 +26,14 @@ Trusted inputs include each checker's declaration, the caller's use of that chec
 evidence, the recorded scope from the evidence and the inputs from the current case passed to
 the scope function. Where no scope function is registered, the caller supplies the current
 scope object for entries that require a comparison.
-For scored entries the trusted inputs are the source-registered finite problem semantics and
-provider, the gate's map interpreter, and the calling site's selection of the authoritative
-problem definitions, maps and expected scope pin. A scored admission applies to the digest-bound
-case it returns.
+For scored entries, the registered producers must check completeness and give readers for
+the same frame under the registered encoding. The proof is about that encoding's mathematical
+model. The production score producer registry is empty until the Rust producers are wired.
 """
 from types import MappingProxyType
 
-from meta_gate import (ONE_TO_ONE_KEEPS_SCORES, SCORE_CHECKS, TWO_WAY_KEEPS_SCORES,
-                       check_one_to_one_scores, check_two_way_scores)
-from meta_gate_scores import finite_score_enumeration
+from meta_gate_scores import (ENCODINGS, ONE_TO_ONE_KEEPS_SCORES, REFLECTED_INTEGER,
+                              SCORED_TRANSPORTS, TWO_WAY_KEEPS_SCORES)
 from shift_reason_spec import scope as reason_scope
 
 ALL = ('all-candidates', 'optimal-in-every-model', 'within-budget-in-every-world')
@@ -44,34 +42,42 @@ MODELS = ('optimal-in-every-model',)
 WORLDS = ('within-budget-in-every-world',)
 
 
+# Replay functions belong here when the Rust producers are wired. Each verifies the
+# family, definition, and encoding side before returning a scoped ScoreAdmission.
+SCORE_PRODUCERS = MappingProxyType({})
+_score_producer = SCORE_PRODUCERS.get
+
+
 def entry(checks, family, certificate, shape, *, evidence='exact', scope='same', polarity='positive',
-          transport='none', scope_function=None, revision=None, score_check=None, score_provider=None):
-    assert score_check is SCORE_CHECKS.get(transport)
-    if score_check is not None:
-        assert score_provider is not None and evidence == 'exact'
+          transport='none', scope_function=None, revision=None, encoding=None):
+    scored = transport in SCORED_TRANSPORTS
+    if scored != (encoding is not None):
+        raise ValueError('keeps-scores requires a registered encoding')
+    registered = ENCODINGS.get(encoding) if type(encoding) is str else None
+    if scored and (registered is None or transport not in registered.transports or not family or
+                   not set(family).issubset(registered.families) or evidence != 'exact' or
+                   certificate not in ('full-enumeration', 'exact-replay') or scope != 'same'):
+        raise ValueError('encoding does not license this declaration')
     return MappingProxyType({
         'checks': checks, 'family': family, 'certificate': certificate, 'shape': shape,
         'evidence': evidence, 'claim': evidence, 'bridge': False, 'scope': scope,
         'polarity': polarity, 'transport': transport, 'scope_function': scope_function,
         'revision': revision,
-        **({'score_check': score_check, 'score_provider': score_provider} if score_check is not None else {}),
+        **({'encoding': encoding} if scored else {}),
     })
 
 
 REGISTRY = MappingProxyType({
-    # The finite provider enumerates the full endpoints in the current run.
     'meta-gate:two-way-keeps-scores': entry(
-        'finite_score_enumeration checks the full endpoint definitions and retains the accepted '
-        'target in its enumerated order. check_two_way_scores evaluates the pinned maps in both '
-        'directions, requiring an accepted image with equal score for every accepted witness.',
+        'The registered integer reflection is a score-preserving bijection and hence two-way. '
+        'The gate checks each accepted target score against its decoded source score.',
         ALL, 'full-enumeration', 'literal-filter', transport=TWO_WAY_KEEPS_SCORES,
-        score_check=check_two_way_scores, score_provider=finite_score_enumeration),
+        encoding=REFLECTED_INTEGER),
     'meta-gate:one-to-one-keeps-scores': entry(
-        'finite_score_enumeration checks the full endpoint definitions and retains the accepted '
-        'target in its enumerated order. check_one_to_one_scores checks distinct witnesses on '
-        'both sides and evaluates the pinned decoder to check a score-preserving bijection.',
+        'The registered integer reflection is a score-preserving bijection. The gate checks '
+        'each accepted target score against its decoded source score.',
         ALL, 'full-enumeration', 'literal-filter', transport=ONE_TO_ONE_KEEPS_SCORES,
-        score_check=check_one_to_one_scores, score_provider=finite_score_enumeration),
+        encoding=REFLECTED_INTEGER),
     # Negative memory: one re-checked counterexample or certificate, used in a later run.
     'nm:hard-record': entry(
         'nm.py re-checked the record with its registered checker when it was added. One witness is '

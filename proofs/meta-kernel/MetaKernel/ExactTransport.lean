@@ -44,7 +44,8 @@ def NumericBound (score : α → Int) (xs : List α) (lower upper : Int) : Prop 
   (∀ x, x ∈ xs → lower ≤ score x) ∧ (∃ x, x ∈ xs ∧ score x ≤ upper)
 
 /-- Reading: an exact optimum certifies the interval [score a, score a], and its singleton
-    preserves the bound question about the full list. -/
+    preserves the bound question about the full list. The Exact branch of a zero-gap
+    Bounded claim supplies this premise when the Exact judge checks optimality. -/
 theorem exact_optimum_numeric_bound (score : α → Int) (xs : List α) (a : α)
     (ha : Optimal score (· ∈ xs) a) :
     NumericBound score xs (score a) (score a) ∧

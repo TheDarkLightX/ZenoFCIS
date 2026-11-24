@@ -181,9 +181,6 @@
     "propext"
   ],
   "MetaKernel.Gate.exact_as_zero_gap_bound": [],
-  "MetaKernel.Gate.exact_branch_of_optimum_claim_is_numeric": [
-    "propext"
-  ],
   "MetaKernel.Gate.existenceTransportAdmits_iff": [
     "propext"
   ],
@@ -250,6 +247,7 @@
   "MetaKernel.Obstruction.run_congr_allowed": [
     "propext"
   ],
+  "MetaKernel.RegisteredEncoding.reflection_keeps_scores": [],
   "MetaKernel.Reuse.changed_scope_without_recheck_is_unsound": [],
   "MetaKernel.Reuse.distinguishes_iff_holds": [],
   "MetaKernel.Reuse.impossibility_does_not_prune_outside_scope": [],
