@@ -494,7 +494,8 @@ property g2: user can force always (state == aa);
 property g3: user can force always (state == aa);
 property g4: user can force always (state == aa);
 """
-        with self.assertRaisesRegex(b.Refusal, "profile refuses|Bounds:"):
+        self.assertEqual(len(b.parse(too_many_games).games), 5)
+        with b.domain_caps(games=4), self.assertRaisesRegex(b.Refusal, "Bounds: 4 games"):
             b.parse(too_many_games)
         too_many_total = GAME_SOURCE + """property g1: user can force always (state == aa);
 property g2: user can force always (state == aa);
@@ -505,7 +506,9 @@ property t2: always(state == aa);
 property t3: always(state == aa);
 property t4: always(state == aa);
 """
-        with self.assertRaisesRegex(b.Refusal, "profile refuses|Bounds:"):
+        model = b.parse(too_many_total)
+        self.assertEqual(len(model.games) + len(model.properties), 9)
+        with b.domain_caps(properties=8), self.assertRaisesRegex(b.Refusal, "Bounds: 8 properties"):
             b.parse(too_many_total)
 
     def test_semantic_diff_reports_player_and_game_changes(self):
