@@ -39,6 +39,8 @@ ROUND7 = 'test_meta_gate.ScoredCoverage.'
 ROUND9 = 'test_meta_gate.Round9.'
 VERDICT_BINDING_TEST = ROUND9 + 'test_unscored_verdict_must_bind_the_request'
 SCOPE_JSON_TEST = ROUND9 + 'test_unscored_scope_requires_string_keys_and_finite_numbers'
+SCOPE_INTEGER_TEST = ROUND9 + 'test_unscored_scope_numbers_are_interoperable_integers'
+SCOPE_SCALARS = "    if type(value) in (str, bool, type(None)):\n"
 # The first-condition shortcut deliberately discards every other selected model.
 FIRST_CONDITION_ONLY = 1
 # Reproduce the review's fold that first changes frames of this size.
@@ -50,7 +52,7 @@ SCORE_LOOP = '    for witness, score in target_scores(budgets, rows, family):\n'
 PIN_FIELDS = {
     'family': 'family', 'encoding': 'encoding',
     'licensing_statement_sha256': 'ENCODINGS[encoding].licensing_statement_sha256',
-    'licensing_definition_sha256': 'ENCODINGS[encoding].licensing_definition_sha256',
+    'licensing_declaration_sha256': 'ENCODINGS[encoding].licensing_declaration_sha256',
     'source_sha256': 'definition_sha256(case.source.definition)',
     'target_sha256': 'definition_sha256(case.target.definition)',
     'source_producer': 'case.source.producer', 'target_producer': 'case.target.producer',
@@ -309,9 +311,18 @@ DEFECTS = (
      'after': '',
      'test': SCOPE_JSON_TEST},
     {'id': 'scope-json-accepts-nonfinite-numbers',
+     # Both checks now need to regress to admit nonfinite JSON tokens.
      'before': 'ensure_ascii=True, allow_nan=False)',
      'after': 'ensure_ascii=True, allow_nan=True)',
+     'additional_edit': (SCOPE_SCALARS, "    if type(value) in (str, float, bool, type(None)):\n"),
      'test': SCOPE_JSON_TEST},
+    {'id': 'scope-json-accepts-finite-floats',
+     'before': SCOPE_SCALARS, 'after': "    if type(value) in (str, float, bool, type(None)):\n",
+     'test': SCOPE_INTEGER_TEST},
+    {'id': 'scope-json-accepts-integers-outside-the-interoperable-range',
+     'before': "        if -MAX_SCOPE_INTEGER <= value <= MAX_SCOPE_INTEGER:\n            return value\n"
+               "        raise ValueError('scope integer is outside the interoperable range')\n",
+     'after': "        return value\n", 'test': SCOPE_INTEGER_TEST},
     {'id': 'runtime-admits-an-unscored-zero-gap-without-an-attained-optimum',
      'before': '        if type(verdict.optimum_score) is not int:\n'
                "            raise MetaMoveRefused('checker-optimum-required', checker, question)\n",
@@ -333,6 +344,12 @@ def run_test(test):
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 
 
+def defect_edits(row):
+    yield row['before'], row['after']
+    if 'additional_edit' in row:
+        yield row['additional_edit']
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out', type=Path, required=True, help='directory for logs and the JSON summary')
@@ -340,15 +357,20 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     originals = {name: (ZAL / name).read_bytes() for name in {row.get('file', GATE.name) for row in DEFECTS}}
     for row in DEFECTS:
-        if originals[row.get('file', GATE.name)].decode().count(row['before']) != 1:
-            raise SystemExit('defect anchor is not unique: ' + row['id'])
+        source = originals[row.get('file', GATE.name)].decode()
+        for before, _ in defect_edits(row):
+            if source.count(before) != 1:
+                raise SystemExit('defect anchor is not unique: ' + row['id'])
     if run_test('test_meta_gate').returncode != 0:
         raise SystemExit('the unmutated gate does not pass its tests')
     records = []
     for row in DEFECTS:
         target = ZAL / row.get('file', GATE.name)
         original = originals[target.name]
-        mutant = original.decode().replace(row['before'], row['after']).encode()
+        mutant = original.decode()
+        for before, after in defect_edits(row):
+            mutant = mutant.replace(before, after)
+        mutant = mutant.encode()
         try:
             target.write_bytes(mutant)
             try:

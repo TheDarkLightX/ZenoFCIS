@@ -12,7 +12,7 @@ derives the current scope from the current case inputs. For negative memory,
 `shift_reason_spec.scope` uses the reasons-mode identity returned by F5's `nm.py judge-build`.
 
 A scored entry names a registered encoding with a Lean license and digests of its elaborated
-statement and its transitive definition values from the audited proof modules. The gate checks
+statement and its transitive declaration records from the audited proof modules. The gate checks
 decoded target membership and score equality against the source reader, then checks distinct
 decoded witnesses and equal counts.
 The target's Exact admission and the reflected definition byte relation are consistency checks.
@@ -30,7 +30,9 @@ scope covers everything the verifier reads. The caller supplies the authoritativ
 scope or the current case inputs for the registered scope function.
 For scored entries, the data trust base is the Exact source reader and its count for the presented
 definition. The count must equal the number of distinct witnesses the source reader accepts.
-Every admitted answer is exact for the presented definition, whatever target rows were supplied.
+For an Exact claim, the admitted answer is exact for the presented definition under that contract.
+A nonempty zero-gap request returns the exact minimum under a Bounded claim.
+An ordinary bound on an empty family returns None.
 A target frame is admitted only if its filtered rows decode to exactly the source's accepted
 witnesses with equal scores, and its consistency checks pass.
 The caller chooses the authoritative source definition. Before using an answer, the caller compares

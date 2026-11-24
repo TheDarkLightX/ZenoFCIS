@@ -53,7 +53,7 @@ class Encoding(NamedTuple):
     families: tuple
     licensing_theorem: str
     licensing_statement_sha256: str
-    licensing_definition_sha256: str
+    licensing_declaration_sha256: str
 
 
 def _reflect(witness):
@@ -73,7 +73,7 @@ ENCODINGS = MappingProxyType({
         ('all-candidates', 'optimal-in-every-model', 'within-budget-in-every-world'),
         'MetaKernel.RegisteredEncoding.checked_reflection_keeps_scores',
         'e30da6b1140f96f6d83b246005d5958a08779632d0286b003d5c24acc8bac331',
-        '95d2c4e32300133c6809cfc1f44a377ca843e32879060f979697de911c0a79e2',
+        '636464c6f9f7a57b807522fd4948118ff95025319b1eddb437c87e2a1caa4f91',
     ),
 })
 
@@ -84,10 +84,10 @@ def definition_sha256(definition):
 
 def scored_scope(case, family, encoding):
     """A consistency pin for the presented definitions, family, and registered encoding."""
-    # Version 6 selects the license's definition closure by audited proof module.
-    return {'format': 'meta-gate/scored-case/6', 'family': family, 'encoding': encoding,
+    # Version 7 pins the license's reached declaration types and kind-specific data.
+    return {'format': 'meta-gate/scored-case/7', 'family': family, 'encoding': encoding,
             'licensing_statement_sha256': ENCODINGS[encoding].licensing_statement_sha256,
-            'licensing_definition_sha256': ENCODINGS[encoding].licensing_definition_sha256,
+            'licensing_declaration_sha256': ENCODINGS[encoding].licensing_declaration_sha256,
             'source_sha256': definition_sha256(case.source.definition),
             'target_sha256': definition_sha256(case.target.definition),
             'source_producer': case.source.producer, 'target_producer': case.target.producer}

@@ -9,11 +9,12 @@ audit. This wrapper adds what the rulebook needs:
 - every `theorem` stated in a source file must have a `#print axioms` report, a manifest entry
   and an English reading in the comment above it;
 - every registered encoding license must match the digests of its elaborated statement and its
-  transitive definition values owned by the audited proof modules;
+  transitive declaration records owned by the audited proof modules;
 - the decision tables printed by the Lean definitions (tools/lean/MetaKernelTable.lean) must equal
-  proofs/meta-kernel/gate-table.json, the file the Python and Rust gates are tested against;
+  proofs/meta-kernel/gate-table.json. The Python differential in integrations/zal/test_meta_gate.py
+  compares the Python gate against that file;
 - `--controls` plants false statements and table mutations for Lean to reject, and provable
-  changed statements and definitions for the pins to reject.
+  changed statements and declarations for the pins to reject.
 """
 from pathlib import Path
 import argparse
@@ -110,7 +111,7 @@ class StatementPinMismatch(ValueError):
     pass
 
 
-class DefinitionPinMismatch(ValueError):
+class DeclarationPinMismatch(ValueError):
     pass
 
 
@@ -137,27 +138,27 @@ def json_digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def license_definitions(build, theorem, modules):
+def license_declarations(build, theorem, modules):
     module = theorem.rpartition(".")[0]
     code, output = clp.lean(VERSION, "--run", LICENSE_TOOL, module, theorem, *sorted(modules),
                             search_path=build)
     if code:
-        raise ValueError(f"cannot read the definition closure of {theorem}: exit {code}\n{output}")
-    values = json.loads(output)
-    if not isinstance(values, dict) or any(not isinstance(value, list) for value in values.values()):
-        raise ValueError(f"invalid definition closure for {theorem}")
-    definitions = {name: json_digest(value) for name, value in values.items()}
-    return {"definition_sha256": json_digest(definitions), "definitions": definitions}
+        raise ValueError(f"cannot read the declaration closure of {theorem}: exit {code}\n{output}")
+    records = json.loads(output)
+    if not isinstance(records, dict) or any(not isinstance(record, list) for record in records.values()):
+        raise ValueError(f"invalid declaration closure for {theorem}")
+    declarations = {name: json_digest(record) for name, record in records.items()}
+    return {"declaration_sha256": json_digest(declarations), "declarations": declarations}
 
 
 def check_license_pin(build, theorem, pins, modules):
-    expected_statement, expected_definitions = pins
+    expected_statement, expected_declarations = pins
     statement = check_statement_pin(build, theorem, expected_statement)
-    closure = license_definitions(build, theorem, modules)
-    if closure["definition_sha256"] != expected_definitions:
-        raise DefinitionPinMismatch(
-            f"definition pin mismatch for {theorem}: expected {expected_definitions}, got "
-            f"{closure['definition_sha256']} (statement pin still matches {expected_statement})")
+    closure = license_declarations(build, theorem, modules)
+    if closure["declaration_sha256"] != expected_declarations:
+        raise DeclarationPinMismatch(
+            f"declaration pin mismatch for {theorem}: expected {expected_declarations}, got "
+            f"{closure['declaration_sha256']} (statement pin still matches {expected_statement})")
     return {**statement, **closure}
 
 
@@ -184,6 +185,20 @@ OVER_REFUSALS = [
 
 # Each control mutates one source text and names the declaration Lean must reject.
 CONTROLS = (
+    {"id": "checked-reflection-optimality-type-changes",
+     "file": "MetaKernel/Prune.lean",
+     # A definitionally equal result type leaves the elaborated definition bodies unchanged.
+     "old": "def Optimal {α : Type u} (score : α → Int) (P : α → Prop) (a : α) : Prop :=",
+     "new": "def Optimal {α : Type u} (score : α → Int) (P : α → Prop) (a : α) : "
+            "(let result := Prop; result) :=",
+     "replacements": (
+         ("MetaKernel/ExactTransport.lean",
+          "    · rintro ⟨b, hb, rfl⟩\n      exact opt b hb",
+          "    · rintro ⟨b, hb, heq⟩\n"
+          "      change a ∈ ys.map d ∧ ∀ x, x ∈ ys.map d → score a ≤ score x\n"
+          "      rw [← heq]\n      exact opt b hb"),
+     ),
+     "pin": REFLECTION_LICENSE, "declarations": True},
     {"id": "checked-reflection-optimality-definition-changes",
      "file": "MetaKernel/Prune.lean",
      # Round-9 Opus review, variant C. This abbreviation preserves the proposition.
@@ -192,7 +207,13 @@ CONTROLS = (
      "new": "abbrev scoreLe (a b : Int) : Prop := a ≤ b\n\n"
             "def Optimal {α : Type u} (score : α → Int) (P : α → Prop) (a : α) : Prop :=\n"
             "  P a ∧ ∀ x, P x → scoreLe (score a) (score x)",
-     "pin": REFLECTION_LICENSE, "definitions": True},
+     "pin": REFLECTION_LICENSE, "declarations": True},
+    {"id": "checked-reflection-question-kind-order-changes",
+     "file": "MetaKernel/QuestionKinds.lean",
+     # Round-10 Opus review, variant I.
+     "old": "  | oneOptimum | allTies | orderedMinimizers | count | witnessIdentity | existence | bound",
+     "new": "  | oneOptimum | allTies | orderedMinimizers | bound | witnessIdentity | existence | count",
+     "pin": REFLECTION_LICENSE, "declarations": True},
     {"id": "registered-reflection-with-an-identity-decoder",
      "file": "MetaKernel/RegisteredEncoding.lean",
      "old": "s.toTwoWay.toShift.decode = (fun y : Int => -y)",
@@ -243,7 +264,7 @@ CONTROLS = (
           "  · show ¬ ((minimizers (fun b : Bool => if b then (1 : Int) else 0) [false, true]).length =\n"
           "      (minimizers (fun _ => (0 : Int)) [false, true]).length)"),
      ),
-     "pin": REFLECTION_LICENSE, "definitions": True},
+     "pin": REFLECTION_LICENSE, "declarations": True},
 
     {"id": "table-admits-weak-for-all-ties", "file": "MetaKernel/QuestionKinds.lean",
      "old": "  | .allTies, .weak, _ => false\n", "new": "  | .allTies, .weak, _ => true\n",
@@ -376,9 +397,9 @@ def run_controls(snapshots, order, pins, manifest, modules):
                 raise ValueError(f"control anchor is not unique: {control['id']} ({file})")
             changes[path] = content.replace(before, after).encode()
         mutated = changes[relative]
-        definition_control = control.get("definitions", False)
+        declaration_control = control.get("declarations", False)
         theorem = control.get("pin")
-        stop = Path(*theorem.split(".")[:-1]).with_suffix(".lean") if definition_control else relative
+        stop = Path(*theorem.split(".")[:-1]).with_suffix(".lean") if declaration_control else relative
         with tempfile.TemporaryDirectory(prefix="meta-kernel-control-") as directory:
             temp = Path(directory)
             source_root, build = temp / "source", temp / "build"
@@ -389,15 +410,15 @@ def run_controls(snapshots, order, pins, manifest, modules):
                 target.write_bytes(changes.get(path, content))
             code, output = None, ""
             for path in order:
-                # Definition controls must also elaborate the unchanged theorem using the changed definition.
+                # Declaration controls also elaborate the unchanged license against the changed declarations.
                 module = ".".join(path.with_suffix("").parts)
                 out = build / path.with_suffix(".olean")
                 out.parent.mkdir(parents=True, exist_ok=True)
                 code, output = clp.lean(VERSION, "-DwarningAsError=true", "--root", source_root,
                                         "-o", out, source_root / path, search_path=build)
-                if code and (definition_control or path != stop):
-                    raise ValueError(f"control {control['id']}: {module} failed before the mutant")
-                if definition_control:
+                if code and (declaration_control or path != stop):
+                    raise ValueError(f"control {control['id']}: {module} failed before the mutant\n{output}")
+                if declaration_control:
                     expected = {name: manifest[name] for name in stated_theorems(snapshots[path].decode())}
                     clp.check_output(output, expected, ALLOWED)
                     if path in changes or path == stop:
@@ -409,12 +430,12 @@ def run_controls(snapshots, order, pins, manifest, modules):
             if theorem:
                 if code != 0:
                     raise ValueError(f"control {control['id']} must elaborate before checking its pin")
-                if not definition_control:
+                if not declaration_control:
                     expected = {name: manifest[name] for name in stated_theorems(source)}
                     clp.check_output(output, expected, ALLOWED)
-                expected_error = DefinitionPinMismatch if definition_control else StatementPinMismatch
+                expected_error = DeclarationPinMismatch if declaration_control else StatementPinMismatch
                 try:
-                    if definition_control:
+                    if declaration_control:
                         check_license_pin(build, theorem, pins[theorem], modules)
                     else:
                         check_statement_pin(build, theorem, pins[theorem][0])
@@ -467,7 +488,7 @@ def main():
     pins = {}
     for encoding in ENCODINGS.values():
         theorem = encoding.licensing_theorem
-        digests = (encoding.licensing_statement_sha256, encoding.licensing_definition_sha256)
+        digests = (encoding.licensing_statement_sha256, encoding.licensing_declaration_sha256)
         if theorem not in named or any(len(digest) != SHA256_HEX_LENGTH or not re.fullmatch(r"[0-9a-f]+", digest)
                                        for digest in digests):
             raise ValueError(f"registered encoding has an unpinned theorem: {theorem}")
@@ -500,14 +521,28 @@ def main():
             text = read[name].replace("|", "\\|")
             lines.append(f"| `{name}` | {text} | {', '.join(named[name]) or 'none'} |")
         lines += ["", "## Scored license pin", "",
-                  "The pin covers the elaborated type of `checked_reflection_keeps_scores` and the normalized",
-                  "bodies of transitively reached definitions owned by the audited proof modules.",
-                  "The traversal reads local signatures, definition bodies, constructor links and recursor rules.",
-                  "It stops at the installed Lean core and Std library, which supply the trusted primitives.",
-                  "The kernel checks the proof against the pinned proposition. Helper lemmas such as",
-                  "`MetaKernel.mem_minimizers` occur in its proof chain. Their statements can vary while the",
-                  "license proposition stays fixed. Lean replay and the axiom audit check their use.",
-                  "The pin therefore follows the proposition's definitions and leaves the choice of proof steps free."]
+                  "The statement digest hashes the whitespace-normalized Lean `#check` output for",
+                  "`checked_reflection_keeps_scores` with `pp.all` enabled.",
+                  "Scope format `meta-gate/scored-case/7` also binds `licensing_declaration_sha256`.",
+                  "Starting at the compiled theorem type, the traversal follows constants and projection",
+                  "structures through local types, definition bodies, inductive constructor lists,",
+                  "constructors' parent inductives, and recursor rule constructors and right-hand sides.",
+                  "Compiled module ownership limits the traversal to the audited proof modules.",
+                  "The installed Lean core and Std library supply the trusted primitives.", "",
+                  "Each reached local constant contributes its declaration kind, normalized type, and ordered",
+                  "universe parameter names. Definitions add their normalized values. Inductives add their",
+                  "parameter and index counts and ordered constructor names. Constructors add their parent",
+                  "inductive, constructor index, parameter count, and field count. Recursors add their",
+                  "parameter, index, motive, and minor premise counts, their K-reduction flag, and ordered",
+                  "rules with constructor name, field count, and normalized right-hand side.",
+                  "Theorems, axioms, opaques, and quotient constants contribute the common fields.",
+                  "The expression encoding preserves kernel expression structure, including binder",
+                  "annotations and universe arguments, and discards term binder names and source metadata.",
+                  "SHA-256 hashes each tagged JSON record, then the name-to-digest map. Both use compact",
+                  "ASCII-escaped JSON with sorted object keys, encoded as UTF-8.", "",
+                  "The traversal starts from the proposition. Lean replay checks proof steps such as",
+                  "`MetaKernel.mem_minimizers` against that proposition, and the axiom audit checks the",
+                  "assumptions used by the proof."]
         lines += ["", "## The gate's vocabulary: one sentence per word", "",
                   "From `proofs/meta-kernel/gate-table.json`, which the Lean table tool prints. Each sentence says",
                   "what the Lean definition says; `integrations/zal/meta_gate.py` carries the same sentences.", ""]
@@ -527,7 +562,7 @@ def main():
         raise ValueError(f"wrong or unavailable Lean {VERSION}: {output}")
     clp.emit(output.strip())
     auditor_source = auditor_text()
-    results = {"schema": "zeno-fcis/meta-kernel-proof-check/1", "toolchain": VERSION,
+    results = {"schema": "zeno-fcis/meta-kernel-proof-check/2", "toolchain": VERSION,
                "source_sha256": {str(p): hashlib.sha256(b).hexdigest() for p, b in snapshots.items()},
                "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
                "gate_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),

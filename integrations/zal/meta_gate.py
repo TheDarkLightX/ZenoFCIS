@@ -14,8 +14,10 @@ admission requires a wired receipt verifier. For a scored transport, the gate fi
 target rows, checks each decoded witness and score with the Exact source reader, and checks
 distinct decoded witnesses and equal counts. The source reader and count are trusted for the
 presented definition. The target's Exact admission and reflected definition bytes are
-consistency checks. The answer is Exact for the presented source definition. Before using it, consumers compare
-`score_scope['source_sha256']` with the SHA-256 of their own canonical definition.
+consistency checks. An Exact claim answers the presented source definition under the reader and count contract.
+A nonempty zero-gap request returns the exact minimum under a Bounded claim. An ordinary bound on an empty
+family returns None. Before using an answer, consumers compare `score_scope['source_sha256']` with the SHA-256
+of their own canonical definition.
 
 `kind_verdict` is the decision table of the Lean rulebook (`proofs/meta-kernel`, `Gate.gate`).
 `test_meta_gate.py` compares it with the Lean-computed table on every
@@ -51,6 +53,9 @@ from meta_gate_registry import (CheckerVerdict, _FROZEN_SCORE_PRODUCERS, _FROZEN
 from meta_gate_scores import (ENCODINGS, ONE_TO_ONE_KEEPS_SCORES, SCORED_TRANSPORTS,
                               TWO_WAY_KEEPS_SCORES, ScoreAdmission, ScoreEndpoint, ScoreRefused,
                               ScoredCase, definition_sha256, scored_scope, target_scores)
+
+# RFC 8259 section 6 gives this magnitude for integers interoperable across binary64 implementations.
+MAX_SCOPE_INTEGER = (1 << 53) - 1
 
 QUESTIONS = ('one-optimum', 'all-ties', 'ordered-minimizers', 'count', 'witness-identity',
              'existence', 'bound')
@@ -189,7 +194,11 @@ def _scope_json_value(value):
         return result
     if isinstance(value, (list, tuple)):
         return [_scope_json_value(item) for item in value]
-    if type(value) in (str, int, float, bool, type(None)):
+    if type(value) is int:
+        if -MAX_SCOPE_INTEGER <= value <= MAX_SCOPE_INTEGER:
+            return value
+        raise ValueError('scope integer is outside the interoperable range')
+    if type(value) in (str, bool, type(None)):
         return value
     raise TypeError('scope values must be JSON data')
 
@@ -347,7 +356,7 @@ def _require_unscored(lookup, admission, scope, answer, receipt, zero_gap_bound)
 def _require(lookup, unscored_lookup, checker, question, *, family=None, recorded_scope=None,
              current_scope=None, scope_context=None, score_context=None, answer=None,
              checker_receipt=None, zero_gap_bound=False):
-    """Admit the use of a registered checker's evidence for `question`, or raise `MetaMoveRefused`.
+    r"""Admit the use of a registered checker's evidence for `question`, or raise `MetaMoveRefused`.
 
     The declaration comes from the registry. The caller names the question, and the family only
     when the checker is registered for several. A comparison takes the recorded scope and
@@ -357,12 +366,17 @@ def _require(lookup, unscored_lookup, checker, question, *, family=None, recorde
     checker, question, family, answer and canonical JSON scope. When there is no scope function,
     the caller supplies the authoritative `current_scope` object. The verifier must derive its
     verdict fields from the checked receipt and cover everything the checker reads. Encode the
-    scope as a JSON object with string keys at every level, lists and tuples as arrays and only
-    JSON scalars, including finite numbers. Use Python json.dumps with sort_keys=True,
-    separators=(',', ':'), ensure_ascii=True and allow_nan=False, then UTF-8 encode without a
-    newline or BOM. JSON booleans are valid scope values. The verifier enforces its own field
-    types, including excluding booleans from integer fields. Production currently has no
-    unscored verifier adapters.
+    scope as a JSON object with string keys at every level, lists and tuples as arrays in order,
+    and string, integer, boolean and null scalars. Numbers must be integers with magnitude at
+    most `MAX_SCOPE_INTEGER` (RFC 8259 section 6). Use bare base-ten digits with a minus sign for
+    negative integers and no leading zeros, with zero spelled `0`. Floats are refused. Sort object keys
+    lexicographically by Unicode code point before escaping. Use commas and colons without
+    whitespace and the literals `true`, `false` and `null`. In strings, escape double quote and
+    backslash as `\"` and `\\`, and use `\b`, `\t`, `\n`, `\f` and `\r` for those controls.
+    Emit other characters outside U+0020 through U+007E as lowercase four-digit `\u` escapes
+    of their UTF-16 code units. Encode the resulting ASCII as UTF-8 without a newline or BOM.
+    The verifier enforces its field types, including excluding booleans from integer fields.
+    Production currently has no unscored verifier adapters.
     A scored transport takes a `ScoredCase` and a consistency pin in `recorded_scope`.
     Its admission includes `answer`, computed from the checked target scores and the
     registered decoder, and `score_scope`, the pin for this request. Scored existence

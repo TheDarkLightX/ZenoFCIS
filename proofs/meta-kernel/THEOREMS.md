@@ -157,7 +157,7 @@ sources and the axiom manifest. "none" means the theorem depends on no axioms.
 | `MetaKernel.Family.family_count_criterion` | Reading (exact criterion, count): the number of kept family members is the number of family members if and only if the filter keeps every family member. No further premise is needed, because the family test does not change when candidates are dropped. | Quot.sound, propext |
 | `MetaKernel.Family.isCommon_iff` | Reading: `isCommon` is true exactly when the candidate scores no more than every member in every selected model. | Quot.sound, propext |
 | `MetaKernel.Family.restriction_is_strict` | Reading (how a rule restriction is declared): a filter that drops no common optimum is a strict certificate over the family of common optima. | propext |
-| `MetaKernel.Family.restriction_serves_every_question` | Reading: keeping every common optimum preserves the ordered list of common optima, their count, the first of them, whether one exists, and the set of them. Any retained common optimum serves one optimum. With final score zero, the filter preserves universal lower bounds and attained-or-better upper bounds on that score. | Classical.choice, Quot.sound, propext |
+| `MetaKernel.Family.restriction_serves_every_question` | Reading: with each model's optimum evaluated on the original list, keeping every common optimum preserves the ordered list of common optima, their count, the first of them, whether one exists, and the set of them. Any retained common optimum serves one optimum. With final score zero, the filter preserves universal lower bounds and attained-or-better upper bounds on that score. | Classical.choice, Quot.sound, propext |
 | `MetaKernel.Family.common_ordered_criterion` | Reading (exact criterion): the kept common optima are the common optima, in the same order and number, if and only if the filter keeps every common optimum. | Quot.sound, propext |
 | `MetaKernel.Family.common_count_criterion` | Reading (exact criterion): the number of kept common optima is the number of common optima if and only if the filter keeps every common optimum. | Quot.sound, propext |
 | `MetaKernel.Family.restriction_is_not_exact_replay` | Reading: a rule restriction is not an exact replay: a filter that drops no common optimum can return a list that is not the original list. | propext |
@@ -191,14 +191,30 @@ sources and the axiom manifest. "none" means the theorem depends on no axioms.
 
 ## Scored license pin
 
-The pin covers the elaborated type of `checked_reflection_keeps_scores` and the normalized
-bodies of transitively reached definitions owned by the audited proof modules.
-The traversal reads local signatures, definition bodies, constructor links and recursor rules.
-It stops at the installed Lean core and Std library, which supply the trusted primitives.
-The kernel checks the proof against the pinned proposition. Helper lemmas such as
-`MetaKernel.mem_minimizers` occur in its proof chain. Their statements can vary while the
-license proposition stays fixed. Lean replay and the axiom audit check their use.
-The pin therefore follows the proposition's definitions and leaves the choice of proof steps free.
+The statement digest hashes the whitespace-normalized Lean `#check` output for
+`checked_reflection_keeps_scores` with `pp.all` enabled.
+Scope format `meta-gate/scored-case/7` also binds `licensing_declaration_sha256`.
+Starting at the compiled theorem type, the traversal follows constants and projection
+structures through local types, definition bodies, inductive constructor lists,
+constructors' parent inductives, and recursor rule constructors and right-hand sides.
+Compiled module ownership limits the traversal to the audited proof modules.
+The installed Lean core and Std library supply the trusted primitives.
+
+Each reached local constant contributes its declaration kind, normalized type, and ordered
+universe parameter names. Definitions add their normalized values. Inductives add their
+parameter and index counts and ordered constructor names. Constructors add their parent
+inductive, constructor index, parameter count, and field count. Recursors add their
+parameter, index, motive, and minor premise counts, their K-reduction flag, and ordered
+rules with constructor name, field count, and normalized right-hand side.
+Theorems, axioms, opaques, and quotient constants contribute the common fields.
+The expression encoding preserves kernel expression structure, including binder
+annotations and universe arguments, and discards term binder names and source metadata.
+SHA-256 hashes each tagged JSON record, then the name-to-digest map. Both use compact
+ASCII-escaped JSON with sorted object keys, encoded as UTF-8.
+
+The traversal starts from the proposition. Lean replay checks proof steps such as
+`MetaKernel.mem_minimizers` against that proposition, and the axiom audit checks the
+assumptions used by the proof.
 
 ## The gate's vocabulary: one sentence per word
 

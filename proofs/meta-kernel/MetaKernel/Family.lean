@@ -214,10 +214,11 @@ theorem restriction_is_strict (scores : M → α → Int) (selected : List M) (k
     CertIn .strict (fun _ => 0) (isCommon scores selected xs) xs (xs.filter keep) :=
   filter_is_strict _ _ keep xs keeps
 
-/-- Reading: keeping every common optimum preserves the ordered list of common optima, their
-    count, the first of them, whether one exists, and the set of them. Any retained common
-    optimum serves one optimum. With final score zero, the filter preserves universal lower
-    bounds and attained-or-better upper bounds on that score. -/
+/-- Reading: with each model's optimum evaluated on the original list, keeping every common
+    optimum preserves the ordered list of common optima, their count, the first of them,
+    whether one exists, and the set of them. Any retained common optimum serves one optimum.
+    With final score zero, the filter preserves universal lower bounds and attained-or-better
+    upper bounds on that score. -/
 theorem restriction_serves_every_question (scores : M → α → Int) (selected : List M)
     (keep : α → Bool) (xs : List α)
     (keeps : ∀ x, x ∈ xs → isCommon scores selected xs x = true → keep x = true)

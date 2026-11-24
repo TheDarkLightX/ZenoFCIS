@@ -7,8 +7,9 @@ For each admitted combination no instance may satisfy the certificate and the sh
 the answer; for each refused combination some instance of the exhaustive domain must.
 
 Transport uses the target's own score and decodes the answer. The unscored cases retain the
-counterexamples to transporting a count. The scored cases also compare the production registry
-check with an independent reference on the same data, including rejected score mismatches.
+counterexamples to transporting a count. The runtime arm builds scored reflection fixtures once
+per distinct ordered source input. P6 and P7 compare the production gate and an independent
+reference on independently formed source and target frames, including score mismatches.
 """
 import argparse
 import itertools
@@ -372,6 +373,7 @@ def run_transport(instances):
         for family in meta_gate.FAMILIES
     }
     fixture = Fixture()
+    source_frames = set()
     count = 0
     for source, target, xs, ys, decode in instances:
         count += 1
@@ -379,7 +381,11 @@ def run_transport(instances):
         thresholds = [values[0] - 1, *values, values[-1] + 1]
         kinds = transport_kinds(xs, ys, decode)
         kinds.extend(scored_table_kinds(source, target, xs, ys, decode, kinds))
-        check_runtime(fixture, runtime, source, xs)
+        # The fixture uses the ordered source input and builds its own target.
+        source_frame = (tuple(source.items()), tuple(xs))
+        if source_frame not in source_frames:
+            source_frames.add(source_frame)
+            check_runtime(fixture, runtime, source, xs)
         for kind in kinds:
             for question, polarity in itertools.product(meta_gate.QUESTIONS, meta_gate.POLARITIES):
                 if not preserved_along(question, polarity, source, target, xs, ys, decode, thresholds):
@@ -387,7 +393,7 @@ def run_transport(instances):
                     violations[cell] += 1
                     first.setdefault(cell, {'source_scores': source, 'target_scores': target, 'source_accepted': xs,
                                             'target_accepted': ys, 'decode': decode})
-    return count, violations, first, runtime
+    return count, violations, first, runtime, len(source_frames)
 
 
 def transport_exhaustive():
@@ -457,21 +463,25 @@ def main():
         if not admitted[cell] and not d1[cell]:
             failures.append({'cell': cell, 'kind': 'refused combination has no violation in D1'})
     carried = {cell: meta_gate.transport_carries(*cell) for cell in TRANSPORT_CELLS}
-    d3_count, d3, d3_first, d3_runtime = run_transport(transport_exhaustive())
-    d4_count, d4, _, d4_runtime = run_transport(transport_held_out(seed, HELD_OUT_DRAWS))
+    d3_count, d3, d3_first, d3_runtime, d3_frames = run_transport(transport_exhaustive())
+    d4_count, d4, _, d4_runtime, d4_frames = run_transport(transport_held_out(seed, HELD_OUT_DRAWS))
     for cell in TRANSPORT_CELLS:
         if carried[cell] and (d3[cell] or d4[cell]):
             failures.append({'cell': cell, 'kind': 'admitted transport cell violated', 'd3': d3[cell], 'd4': d4[cell],
                              'first_d3_violation': d3_first.get(cell)})
         if not carried[cell] and not d3[cell]:
             failures.append({'cell': cell, 'kind': 'refused transport cell has no violation in D3'})
-    for domain, runtime in (('d3', d3_runtime), ('d4', d4_runtime)):
+    runtime_counts = {}
+    for domain, runtime, frames in (('d3', d3_runtime, d3_frames), ('d4', d4_runtime, d4_frames)):
+        calls = 0
         for family, rows in runtime.items():
             for kind, row in rows.items():
+                calls += row['admitted'] + row['refused']
                 if row['disagreements'] or not (row['admitted'] and row['refused']):
                     failures.append({'domain': domain, 'family': family, 'transport': kind,
                                      'kind': 'runtime score check', **row})
-    summary = {'schema': 'zeno-fcis/meta-gate-semantics/5', 'held_out_seed': seed,
+        runtime_counts[domain] = {'fixture_calls': calls, 'distinct_source_frames': frames}
+    summary = {'schema': 'zeno-fcis/meta-gate-semantics/6', 'held_out_seed': seed,
                'd1_instances': d1_count, 'd2_instances': d2_count,
                'admitted': sum(admitted.values()), 'refused': len(CELLS) - sum(admitted.values()),
                'rows': [{'question': q, 'certificate': c, 'shape': s, 'admitted': admitted[(q, c, s)],
@@ -484,6 +494,7 @@ def main():
                                        'first_d3_violation': d3_first.get((q, p, t))}
                                       for q, p, t in TRANSPORT_CELLS]},
                'runtime_score_checks': {'d3': d3_runtime, 'd4': d4_runtime},
+               'runtime_score_counts': runtime_counts,
                'p6_arbitrary_frames': p6,
                'p7_arbitrary_frames': p7,
                'failures': failures}

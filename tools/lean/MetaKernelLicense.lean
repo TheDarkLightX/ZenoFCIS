@@ -1,6 +1,6 @@
 import Lean
 
-/-! Extract the licensing statement's local definition dependencies from compiled declarations. -/
+/-! Extract the licensing statement's local declaration closure from the compiled environment. -/
 open Lean
 
 private def node (tag : String) (fields : Array Json) : Json :=
@@ -48,31 +48,45 @@ private def owningModule (env : Environment) (name : Name) : Option Name := do
   let index ← env.getModuleIdxFor? name
   env.header.moduleNames[index.toNat]?
 
-private partial def definitionClosure (env : Environment) (modules : NameSet) (pending : List Name)
-    (seen : NameSet) (values : List (String × Json)) : List (String × Json) :=
+private partial def declarationClosure (env : Environment) (modules : NameSet) (pending : List Name)
+    (seen : NameSet) (records : List (String × Json)) : List (String × Json) :=
   match pending with
-  | [] => values
+  | [] => records
   | name :: rest =>
     if seen.contains name then
-      definitionClosure env modules rest seen values
+      declarationClosure env modules rest seen records
     else if let some info := env.find? name then
       let seen := seen.insert name
       if (owningModule env name).any modules.contains then
+        let record (kind : String) (fields : Array Json) :=
+          node kind (#[normalizedValue info.type, toJson (info.levelParams.map Name.toString)] ++ fields)
         let signature := expressionNames info.type
-        let (dependencies, values) := match info with
+        let (dependencies, data) := match info with
           | .defnInfo defn =>
-            (expressionNames defn.value, (name.toString, normalizedValue defn.value) :: values)
-          | .inductInfo type => (type.ctors, values)
-          | .ctorInfo ctor => ([ctor.induct], values)
+            (expressionNames defn.value, record "definition" #[normalizedValue defn.value])
+          | .inductInfo induct =>
+            (induct.ctors, record "inductive"
+              #[toJson induct.numParams, toJson induct.numIndices, toJson (induct.ctors.map Name.toString)])
+          | .ctorInfo ctor =>
+            ([ctor.induct], record "constructor"
+              #[toJson ctor.induct.toString, toJson ctor.cidx, toJson ctor.numParams, toJson ctor.numFields])
           | .recInfo recursor =>
-            (recursor.rules.flatMap (fun rule => rule.ctor :: expressionNames rule.rhs), values)
-          -- Theorems contribute their signatures when referenced, but never their proofs.
-          | _ => ([], values)
-        definitionClosure env modules (signature ++ dependencies ++ rest) seen values
+            let rules := recursor.rules.map fun rule =>
+              Json.arr #[toJson rule.ctor.toString, toJson rule.nfields, normalizedValue rule.rhs]
+            (recursor.rules.flatMap (fun rule => rule.ctor :: expressionNames rule.rhs),
+              record "recursor" #[toJson recursor.numParams, toJson recursor.numIndices,
+                toJson recursor.numMotives, toJson recursor.numMinors, toJson recursor.k, toJson rules])
+          -- Theorems reached through the statement contribute signatures, without proof terms.
+          | .thmInfo _ => ([], record "theorem" #[])
+          | .axiomInfo _ => ([], record "axiom" #[])
+          | .opaqueInfo _ => ([], record "opaque" #[])
+          | .quotInfo _ => ([], record "quotient" #[])
+        declarationClosure env modules (signature ++ dependencies ++ rest) seen
+          ((name.toString, data) :: records)
       else
-        definitionClosure env modules rest seen values
+        declarationClosure env modules rest seen records
     else
-      definitionClosure env modules rest seen values
+      declarationClosure env modules rest seen records
 
 def main (args : List String) : IO Unit := do
   let moduleName :: theoremName :: auditedModules := args
@@ -85,4 +99,4 @@ def main (args : List String) : IO Unit := do
     (loadExts := false) (level := .private)
   let some (.thmInfo info) := env.find? theoremName.toName
     | throw (IO.userError s!"missing theorem: {theoremName}")
-  IO.println (Json.mkObj (definitionClosure env modules (expressionNames info.type) {} [])).compress
+  IO.println (Json.mkObj (declarationClosure env modules (expressionNames info.type) {} [])).compress
