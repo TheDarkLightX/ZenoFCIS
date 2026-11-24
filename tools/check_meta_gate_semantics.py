@@ -147,71 +147,107 @@ TRANSPORT_CELLS = list(itertools.product(meta_gate.QUESTIONS, meta_gate.POLARITI
 # P6's reviewed exhaustive domain. The final target ID decodes outside every source.
 P6_SOURCE_MAX = {'one-to-one-keeps-scores': 3, 'two-way-keeps-scores': 2}
 P6_TARGET_IDS = (0, -1, -2, -99)
-P6_SCORES = (None, 0, 1)
+# P6 and P7 use a rejected candidate and two distinct accepted scores.
+ARBITRARY_OBJECTIVES = (None, 0, 1)
+# P7's reviewed domain exercises empty families, ties, distinct regrets and foreign IDs.
+P7_SOURCE_MAX = 2
+P7_TARGET_IDS = (0, -1, -99)
+P7_COSTS = (0, 1)
+# Models require zero regret. Worlds also exercise the full spread of this cost palette.
+P7_BUDGETS = {
+    'optimal-in-every-model': (0,),
+    'within-budget-in-every-world': (0, 1),
+}
 
 
-def p6_frames(ids):
+def subdomains(ids):
     for size in range(len(ids) + 1):
-        for domain in itertools.combinations(ids, size):
-            for scores in itertools.product(P6_SCORES, repeat=size):
-                yield FiniteScoreProblem(domain, tuple(zip(domain, scores)))
+        yield from itertools.combinations(ids, size)
 
 
-def p6_expected(question, zero, source, target):
-    """Independent all-candidates oracle, in the gate's refusal order."""
-    target_accepted = [(w, s) for w, s in target.objective if s is not None]
-    for witness, score in target_accepted:
+def objective_frames(domain):
+    for scores in itertools.product(ARBITRARY_OBJECTIVES, repeat=len(domain)):
+        yield FiniteScoreProblem(domain, tuple(zip(domain, scores)))
+
+
+def family_frames(domains, budgets):
+    for domain in domains:
+        for frame in objective_frames(domain):
+            for budget in budgets:
+                for costs in itertools.product(P7_COSTS, repeat=len(domain)):
+                    yield frame._replace(conditions=((budget, tuple(zip(domain, costs))),))
+
+
+def arbitrary_frame_verdict(source, target):
+    """Expected coverage verdict for independently evaluated families with distinct IDs."""
+    for witness, score in target:
         if -witness not in source:
             return 'score-map-outside-family'
         if source[-witness] != score:
             return 'score-mismatch'
-    if len(target_accepted) != len(source):
+    if len(target) != len(source):
         return 'score-coverage-mismatch'
-    if question == 'bound' and zero and not source:
-        return 'score-answer-missing'
     return 'admitted'
 
 
-def check_p6_arbitrary_frames():
-    """Reviewer P6, with asserted answers and first refusal rules on the full domain."""
+def check_arbitrary_frames(family, sources, targets):
+    """Compare all served questions with a full-table source and target oracle."""
     fixture = Fixture()
-    family = 'all-candidates'
-    targets = tuple(p6_frames(P6_TARGET_IDS))
+    target_frames = [(frame, finite_score_enumeration(frame, family)) for frame in targets]
     verdicts, first_disagreement = {}, None
-    wrong_admissions = disagreements = 0
-    for kind, limit in P6_SOURCE_MAX.items():
+    wrong_admissions = wrong_refusals = 0
+    for kind, frames in sources.items():
         checker = SCORED_CHECKERS[kind]
-        for size in range(limit + 1):
-            domain = tuple(range(size))
-            for values in itertools.product(P6_SCORES, repeat=size):
-                source = FiniteScoreProblem(domain, tuple(zip(domain, values)))
-                accepted = {w: s for w, s in source.objective if s is not None}
-                for target in targets:
-                    case = fixture.prepare(source, target, family, target_variant='independent-frame')
-                    pin = fixture.pin(checker, case, family)
-                    for usage in SCORED_QUESTIONS[kind]:
-                        zero = usage == 'zero-gap-bound'
-                        question = 'bound' if zero else usage
-                        wanted = p6_expected(question, zero, accepted, target)
-                        result = fixture.ask(checker, question, case, family, pin=pin, zero=zero)
-                        verdict = result if isinstance(result, str) else 'admitted'
-                        key = f'{kind} {usage} {verdict}'
-                        verdicts[key] = verdicts.get(key, 0) + 1
-                        wrong = verdict == 'admitted' and (
-                            not answer_agrees(question, result['answer'], accepted) or
-                            (zero and (result['evidence'], result['claim'], result.get('gap')) !=
-                             ('exact', 'bounded', 0)))
+        for source in frames:
+            accepted = dict(finite_score_enumeration(source, family))
+            for target, target_accepted in target_frames:
+                expected = arbitrary_frame_verdict(accepted, target_accepted)
+                case = fixture.prepare(source, target, family, target_variant='independent-frame')
+                pin = fixture.pin(checker, case, family)
+                for usage in SCORED_QUESTIONS[kind]:
+                    zero = usage == 'zero-gap-bound'
+                    question = 'bound' if zero else usage
+                    wanted = 'score-answer-missing' if zero and not accepted and expected == 'admitted' else expected
+                    result = fixture.ask(checker, question, case, family, pin=pin, zero=zero)
+                    verdict = result if isinstance(result, str) else 'admitted'
+                    key = f'{kind} {usage} {verdict}'
+                    verdicts[key] = verdicts.get(key, 0) + 1
+                    if verdict == 'admitted':
+                        wrong = (wanted != verdict or not answer_agrees(question, result['answer'], accepted) or
+                                 (zero and (result['evidence'], result['claim'], result.get('gap')) !=
+                                  ('exact', 'bounded', 0)))
                         wrong_admissions += wrong
-                        if wrong or verdict != wanted:
-                            disagreements += 1
-                            if first_disagreement is None:
-                                first_disagreement = {'source': source, 'target': target,
-                                                      'question': usage, 'expected': wanted,
-                                                      'result': repr(result)}
+                    else:
+                        wrong = verdict != wanted
+                        wrong_refusals += wrong
+                    if wrong and first_disagreement is None:
+                        first_disagreement = {'checker': checker, 'source': source, 'target': target,
+                                              'question': usage, 'expected': wanted, 'result': repr(result)}
     admitted = sum(count for key, count in verdicts.items() if key.endswith(' admitted'))
     return {'calls': sum(verdicts.values()), 'admitted': admitted, 'wrong_admissions': wrong_admissions,
-            'disagreements': disagreements, 'first_disagreement': first_disagreement,
-            'by_verdict': verdicts}
+            'wrong_refusals': wrong_refusals, 'disagreements': wrong_admissions + wrong_refusals,
+            'first_disagreement': first_disagreement, 'by_verdict': verdicts}
+
+
+def check_p6_arbitrary_frames():
+    """Reviewer P6 over all-candidates."""
+    sources = {kind: tuple(frame for size in range(limit + 1)
+                           for frame in objective_frames(tuple(range(size))))
+               for kind, limit in P6_SOURCE_MAX.items()}
+    targets = (frame for domain in subdomains(P6_TARGET_IDS) for frame in objective_frames(domain))
+    return check_arbitrary_frames('all-candidates', sources, targets)
+
+
+def check_p7_arbitrary_frames():
+    """Reviewer P7 with unique frames and independently varying world budgets."""
+    domains = tuple(tuple(range(size)) for size in range(P7_SOURCE_MAX + 1))
+    results = {}
+    for family, budgets in P7_BUDGETS.items():
+        frames = tuple(family_frames(domains, budgets))
+        sources = dict.fromkeys(SCORED_CHECKERS, frames)
+        targets = family_frames(subdomains(P7_TARGET_IDS), budgets)
+        results[family] = check_arbitrary_frames(family, sources, targets)
+    return results
 
 
 def preserved_along(question, polarity, source, target, xs, ys, decode, thresholds):
@@ -406,6 +442,10 @@ def main():
     failures = []
     if p6['disagreements']:
         failures.append({'kind': 'P6 arbitrary frames', **p6})
+    p7 = check_p7_arbitrary_frames()
+    for family, row in p7.items():
+        if row['disagreements']:
+            failures.append({'kind': 'P7 arbitrary frames', 'family': family, **row})
     for cell in CELLS:
         if admitted[cell] and (d1[cell] or d2[cell]):
             failures.append({'cell': cell, 'kind': 'admitted combination violated', 'd1': d1[cell], 'd2': d2[cell]})
@@ -426,7 +466,7 @@ def main():
                 if row['disagreements'] or not (row['admitted'] and row['refused']):
                     failures.append({'domain': domain, 'family': family, 'transport': kind,
                                      'kind': 'runtime score check', **row})
-    summary = {'schema': 'zeno-fcis/meta-gate-semantics/3', 'held_out_seed': seed,
+    summary = {'schema': 'zeno-fcis/meta-gate-semantics/4', 'held_out_seed': seed,
                'd1_instances': d1_count, 'd2_instances': d2_count,
                'admitted': sum(admitted.values()), 'refused': len(CELLS) - sum(admitted.values()),
                'rows': [{'question': q, 'certificate': c, 'shape': s, 'admitted': admitted[(q, c, s)],
@@ -440,6 +480,7 @@ def main():
                                       for q, p, t in TRANSPORT_CELLS]},
                'runtime_score_checks': {'d3': d3_runtime, 'd4': d4_runtime},
                'p6_arbitrary_frames': p6,
+               'p7_arbitrary_frames': p7,
                'failures': failures}
     args.out.write_text(json.dumps(summary, indent=1) + '\n')
     print(json.dumps({k: summary[k] for k in ('held_out_seed', 'd1_instances', 'd2_instances', 'admitted',

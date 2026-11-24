@@ -45,6 +45,7 @@ SCORE_LOOP = '    for witness, score in target_scores(budgets, rows, family):\n'
 PIN_FIELDS = {
     'family': 'family', 'encoding': 'encoding',
     'statement_sha256': 'ENCODINGS[encoding].statement_sha256',
+    'licensing_statement_sha256': 'ENCODINGS[encoding].licensing_statement_sha256',
     'source_sha256': 'definition_sha256(case.source.definition)',
     'target_sha256': 'definition_sha256(case.target.definition)',
     'source_producer': 'case.source.producer', 'target_producer': 'case.target.producer',
@@ -114,6 +115,10 @@ DEFECTS = (
     {'id': 'runtime-omits-the-bijection-cardinality-check',
      'before': COVERAGE, 'after': '',
      'test': ROUND7 + 'test_full_target_is_checked_before_a_pruned_target_can_be_used'},
+    {'id': 'runtime-skips-reverse-coverage-when-source-count-is-missing',
+     'before': COVERAGE,
+     'after': COVERAGE.replace('    if (', '    if source.accepted_count is not None and ('),
+     'test': ROUND7 + 'test_source_count_must_be_an_integer_for_reverse_coverage'},
     {'id': 'runtime-two-way-check-allows-shorter-targets',
      'before': 'len(decoded) != source.accepted_count', 'after': 'len(decoded) > source.accepted_count',
      'test': ROUND7 + 'test_two_way_bound_requires_reverse_score_coverage'},

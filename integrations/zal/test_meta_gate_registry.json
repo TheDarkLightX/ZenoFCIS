@@ -2,7 +2,7 @@
   "meta-gate:one-to-one-keeps-scores": {
     "bridge": false,
     "certificate": "full-enumeration",
-    "checks": "The gate compares reflected definition bytes, checks each accepted target score against its decoded source score, and checks that distinct decoded witnesses match the Exact source count. Integer reflection then gives a score-preserving bijection.",
+    "checks": "The gate checks each decoded target witness and score against the Exact source reader and checks distinct decoded witnesses and equal counts. The licensing theorem gives a score-preserving bijection. Target Exact admission and reflected definition bytes are consistency checks.",
     "claim": "exact",
     "encoding": "reflected-integer/1",
     "evidence": "exact",
@@ -21,7 +21,7 @@
   "meta-gate:two-way-keeps-scores": {
     "bridge": false,
     "certificate": "full-enumeration",
-    "checks": "The gate compares reflected definition bytes, checks each accepted target score against its decoded source score, and checks that distinct decoded witnesses match the Exact source count. Integer reflection then gives a score-preserving bijection and hence two-way.",
+    "checks": "The gate checks each decoded target witness and score against the Exact source reader and checks distinct decoded witnesses and equal counts. The licensing theorem gives a score-preserving bijection and hence two-way. Target Exact admission and reflected definition bytes are consistency checks.",
     "claim": "exact",
     "encoding": "reflected-integer/1",
     "evidence": "exact",

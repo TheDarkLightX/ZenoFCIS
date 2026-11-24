@@ -11,8 +11,8 @@ audit. This wrapper adds what the rulebook needs:
 - every registered encoding theorem must match the digest of its elaborated statement;
 - the decision tables printed by the Lean definitions (tools/lean/MetaKernelTable.lean) must equal
   proofs/meta-kernel/gate-table.json, the file the Python and Rust gates are tested against;
-- `--controls` plants false statements and table mutations for Lean to reject, and a provable
-  weakened statement for the statement pin to reject.
+- `--controls` plants false statements and table mutations for Lean to reject, and provable
+  changed statements for the statement pins to reject.
 """
 from pathlib import Path
 import argparse
@@ -170,6 +170,12 @@ CONTROLS = (
                            "  change score (-(-x)) = score x\n"
                            "  rw [Int.neg_neg]", "  exact ⟨transport, rfl, rfl, fun _ _ => rfl⟩"),
      "pin": "MetaKernel.RegisteredEncoding.reflection_keeps_scores"},
+    {"id": "checked-reflection-requires-a-nonempty-source",
+     "file": "MetaKernel/RegisteredEncoding.lean",
+     "old": "    (hsize : ys.length = xs.length)\n    (kind : QuestionKind)",
+     "new": "    (hsize : ys.length = xs.length) (_hne : xs ≠ [])\n    (kind : QuestionKind)",
+     "proof_replacement": ("  · rfl\n  · decide\n", "  · rfl\n  · simp\n  · decide\n"),
+     "pin": "MetaKernel.RegisteredEncoding.checked_reflection_keeps_scores"},
 
     {"id": "table-admits-weak-for-all-ties", "file": "MetaKernel/QuestionKinds.lean",
      "old": "  | .allTies, .weak, _ => false\n", "new": "  | .allTies, .weak, _ => true\n",
@@ -284,7 +290,7 @@ CONTROLS = (
 )
 
 
-def run_controls(snapshots, order, pins):
+def run_controls(snapshots, order, pins, manifest):
     results = []
     digest = lambda data: hashlib.sha256(data).hexdigest()
     for control in CONTROLS:
@@ -321,8 +327,10 @@ def run_controls(snapshots, order, pins):
                     raise ValueError(f"control {control['id']}: {module} failed before the mutant")
             clp.emit(f"CONTROL {control['id']}: Lean exit {code}\n{output}")
             if theorem := control.get("pin"):
-                if code != 0 or (theorem, "") not in clp.AXIOMS.findall(output):
-                    raise ValueError(f"control {control['id']} must elaborate without axioms")
+                if code != 0:
+                    raise ValueError(f"control {control['id']} must elaborate before checking its pin")
+                expected = {name: manifest[name] for name in stated_theorems(source)}
+                clp.check_output(output, expected, ALLOWED)
                 try:
                     check_statement_pin(build, theorem, pins[theorem])
                 except StatementPinMismatch as refused:
@@ -370,7 +378,14 @@ def main():
     named = json.loads(manifest_bytes)
     sys.path.insert(0, str(ROOT / "integrations" / "zal"))
     from meta_gate_scores import ENCODINGS
-    pins = {encoding.theorem: encoding.statement_sha256 for encoding in ENCODINGS.values()}
+    pins = {
+        theorem: digest
+        for encoding in ENCODINGS.values()
+        for theorem, digest in (
+            (encoding.theorem, encoding.statement_sha256),
+            (encoding.licensing_theorem, encoding.licensing_statement_sha256),
+        )
+    }
     for theorem, digest in pins.items():
         if theorem not in named or len(digest) != SHA256_HEX_LENGTH or not re.fullmatch(r"[0-9a-f]+", digest):
             raise ValueError(f"registered encoding has an unpinned theorem: {theorem}")
@@ -456,7 +471,7 @@ def main():
         raise ValueError("the Lean-computed decision tables differ from proofs/meta-kernel/gate-table.json")
     results["table_sha256"] = hashlib.sha256(table.encode()).hexdigest()
     if args.controls:
-        results["controls"] = run_controls(snapshots, order, pins)
+        results["controls"] = run_controls(snapshots, order, pins, named)
     if args.report:
         args.report.write_text(json.dumps(results, indent=2, sort_keys=True) + "\n")
     clp.emit(f"PASS: {len(stated)} stated theorems kernel-replayed on Lean {VERSION}, axioms audited for every "

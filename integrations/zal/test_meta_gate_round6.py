@@ -178,9 +178,11 @@ class RegisteredScoredTransport(unittest.TestCase):
         if not BASELINE:
             case = self.fx.prepare(self.source, reflected(self.source), ALL)
             encoding = registry.REGISTRY[ONE]['encoding']
+            self.assertIn('licensing_statement_sha256', first['score_scope'])
             self.assertEqual(dict(first['score_scope']), {
-                'format': 'meta-gate/scored-case/3', 'family': ALL, 'encoding': encoding,
+                'format': 'meta-gate/scored-case/4', 'family': ALL, 'encoding': encoding,
                 'statement_sha256': scores.ENCODINGS[encoding].statement_sha256,
+                'licensing_statement_sha256': scores.ENCODINGS[encoding].licensing_statement_sha256,
                 'source_sha256': sha256(case.source.definition).hexdigest(),
                 'target_sha256': sha256(case.target.definition).hexdigest(),
                 'source_producer': case.source.producer, 'target_producer': case.target.producer,

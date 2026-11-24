@@ -7,8 +7,7 @@ abbrev integerProblem (accept : Int → Bool) : Problem :=
   ⟨Int, fun x => accept x = true, fun _ => inferInstance⟩
 
 /-- Reading: for any integer-witness family and integer objective, reflecting both by negation
-    gives a bijection of accepted witnesses. Both maps are negation and both keep scores. The
-    family can be the accepted predicate produced by any of the registered family tests. -/
+    gives a bijection of accepted witnesses. Both maps are negation and both keep scores. -/
 theorem reflection_keeps_scores (accept : Int → Bool) (score : Int → Int) :
     ∃ s : Transport.OneToOne (integerProblem accept) (integerProblem (fun y => accept (-y))),
       s.toTwoWay.toShift.decode = (fun y : Int => -y) ∧
@@ -65,10 +64,10 @@ theorem reflected_coverage (score score' : Int → Int) (xs ys : List Int)
 abbrev listedIntegerProblem (xs : List Int) : Problem :=
   ⟨Int, fun x => x ∈ xs, fun _ => inferInstance⟩
 
-/-- Reading: the Exact source and accepted target lists, distinct IDs, checked decoded source
+/-- Reading: for arbitrary duplicate-free source and target lists, checked decoded source
     membership and score equality, and matching counts license the order-free scored answers.
     Evaluate the target at its own scores, then decode with integer negation. Existence is
-    preserved in both directions. -/
+    preserved in both directions, including for empty lists. -/
 theorem checked_reflection_keeps_scores (score score' : Int → Int) (xs ys : List Int)
     (nx : xs.Nodup) (ny : ys.Nodup)
     (checked : ∀ y ∈ ys, -y ∈ xs ∧ score' y = score (-y))

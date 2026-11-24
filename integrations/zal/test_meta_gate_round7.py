@@ -1,4 +1,5 @@
 """Coverage and family regressions, with a round-6 fixture adapter for the red run."""
+from types import MappingProxyType
 import unittest
 from unittest.mock import patch
 
@@ -36,6 +37,20 @@ class ScoredCoverage(unittest.TestCase):
             with self.subTest(checker=checker):
                 self.assertEqual(self.fx.ask(checker, 'one-optimum', pruned, ALL),
                                  'score-coverage-mismatch')
+
+    def test_source_count_must_be_an_integer_for_reverse_coverage(self):
+        source = problem(((0, 0), (1, 1)))
+        case = self.prepare_independent(source, problem(((-1, 1),)))
+        key = (case.source.definition, case.source.receipt, ALL, scores.REFLECTED_INTEGER, 'source')
+        admission = self.fx.receipts[key]
+        # The target covers one of two witnesses. True and 1.0 compare equal to its size.
+        for count in (None, True, 1.0, '1'):
+            receipts = MappingProxyType({**self.fx.receipts, key: admission._replace(accepted_count=count)})
+            with patch.object(self.fx, 'receipts', receipts):
+                for checker in (ONE, TWO):
+                    with self.subTest(count=count, checker=checker):
+                        self.assertEqual(self.fx.ask(checker, 'one-optimum', case, ALL),
+                                         'score-coverage-mismatch')
 
     def test_equal_cardinality_does_not_license_repeated_decoded_witnesses(self):
         source = problem(((0, 0), (1, 0)))

@@ -5,12 +5,11 @@ only through `require(checker, question)`: the checker must be registered in
 `meta_gate_registry.py`, where its declaration is fixed in source. The caller names the question
 and supplies any family or comparison inputs the entry needs. The gate derives the scope
 relation from the recorded scope and the current scope. A registered scope function computes
-the current scope from the current case inputs. For a scored transport, registered Exact
-producers replay the endpoint receipts. The gate compares the target definition bytes with
-the registered encoding of the source definition bytes. It filters the target producer's
-enumeration, checks each decoded witness and score with the Exact source point scorer, and
-compares the distinct decoded witnesses' count with the Exact source count. The resulting
-answer is Exact for the presented source definition. Before using it, consumers compare
+the current scope from the current case inputs. For a scored transport, the gate filters the
+target rows, checks each decoded witness and score with the Exact source reader, and checks
+distinct decoded witnesses and equal counts. The source reader and count are trusted for the
+presented definition. The target's Exact admission and reflected definition bytes are
+consistency checks. The answer is Exact for the presented source definition. Before using it, consumers compare
 `score_scope['source_sha256']` with the SHA-256 of their own canonical definition.
 
 `kind_verdict` is the decision table of the Lean rulebook (`proofs/meta-kernel`, `Gate.gate`).

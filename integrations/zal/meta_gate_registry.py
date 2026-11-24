@@ -11,10 +11,11 @@ gate must compare a recorded scope object with the current one. A registered `sc
 derives the current scope from the current case inputs. For negative memory,
 `shift_reason_spec.scope` uses the reasons-mode identity returned by F5's `nm.py judge-build`.
 
-A scored entry names a registered encoding with a Lean theorem and a digest of its elaborated type.
-The gate replays the endpoints' Exact producer receipts and checks their definition digests.
-It enumerates the target and checks each accepted score with the registered decoder and the
-source's point scorer. The admission carries the answer and a consistency pin.
+A scored entry names a registered encoding with a model theorem and a licensing theorem in Lean,
+each with a digest of its elaborated type. The gate checks decoded target membership and score
+equality against the source reader, then checks distinct decoded witnesses and equal counts.
+The target's Exact admission and the reflected definition byte relation are consistency checks.
+The admission carries the answer and a consistency pin.
 
 Entries for Zeno-ADP name the checkers of its branch meta-0.8 as reviewed at 3e44915 by lane M (Fable
 5.2). The entries for StateChart::solve-within-check, Common::verify_for, WithinBudget::verify_for,
@@ -26,10 +27,10 @@ Trusted inputs include each checker's declaration, the caller's use of that chec
 evidence, the recorded scope from the evidence and the inputs from the current case passed to
 the scope function. Where no scope function is registered, the caller supplies the current
 scope object for entries that require a comparison.
-For scored entries, the producers are trusted to replay receipts against the presented
-definitions and supply Exact readers and the source's accepted-witness count. The
-gate checks reverse coverage using that count. The caller's choice of the authoritative
-source definition is trusted. Before using an answer, the caller compares
+For scored entries, the data trust base is the Exact source reader and its count for the presented
+definition. The count must equal the number of distinct witnesses the source reader accepts.
+Incorrect target rows can only cause refusal or leave the accepted scored family intact.
+The caller chooses the authoritative source definition. Before using an answer, the caller compares
 `score_scope['source_sha256']` with the SHA-256 of its own canonical definition.
 The production score producer registry is empty until the Rust producers are wired.
 """
@@ -73,15 +74,17 @@ def entry(checks, family, certificate, shape, *, evidence='exact', scope='same',
 
 REGISTRY = MappingProxyType({
     'meta-gate:two-way-keeps-scores': entry(
-        'The gate compares reflected definition bytes, checks each accepted target score against '
-        'its decoded source score, and checks that distinct decoded witnesses match the Exact '
-        'source count. Integer reflection then gives a score-preserving bijection and hence two-way.',
+        'The gate checks each decoded target witness and score against the Exact source reader '
+        'and checks distinct decoded witnesses and equal counts. The licensing theorem gives a '
+        'score-preserving bijection and hence two-way. Target Exact admission and reflected '
+        'definition bytes are consistency checks.',
         ALL, 'full-enumeration', 'literal-filter', transport=TWO_WAY_KEEPS_SCORES,
         encoding=REFLECTED_INTEGER),
     'meta-gate:one-to-one-keeps-scores': entry(
-        'The gate compares reflected definition bytes, checks each accepted target score against '
-        'its decoded source score, and checks that distinct decoded witnesses match the Exact '
-        'source count. Integer reflection then gives a score-preserving bijection.',
+        'The gate checks each decoded target witness and score against the Exact source reader '
+        'and checks distinct decoded witnesses and equal counts. The licensing theorem gives a '
+        'score-preserving bijection. Target Exact admission and reflected definition bytes are '
+        'consistency checks.',
         ALL, 'full-enumeration', 'literal-filter', transport=ONE_TO_ONE_KEEPS_SCORES,
         encoding=REFLECTED_INTEGER),
     # Negative memory: one re-checked counterexample or certificate, used in a later run.
