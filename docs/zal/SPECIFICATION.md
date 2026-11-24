@@ -309,8 +309,9 @@ It requires successful rendering of that exact model/checker/event cursor and
 no pending proposal. The cursor is captured with the displayed snapshot under
 the same workspace lock; an intervening event requires another display.
 Agreement records bind the candidate revision, canonical English and checker.
-The checker identity version `zal/checker/3` hashes `behavior.py`,
-`behavior2.py`, `symmetry2.py`, `workflow.py`, `factory.py`, `shared.py`, `terminal.py`,
+The checker identity version `zal/checker/4` hashes `behavior.py`,
+`behavior2.py`, `model_work.py`, `finite_program.py`, `finite_resources.py`,
+`symmetry2.py`, `workflow.py`, `factory.py`, `shared.py`, `terminal.py`,
 `mcp.py`, `workspace.py`, `server.py`, `workspace.html`, `explain.py`, `explain2.py`,
 `constructs.py`, `ladder_tools.py`, `ladder.py`, `ladder_en.json`,
 `temporal_lowering.py`, the withdrawal pilot's checker `withdrawal_pilot.py`
