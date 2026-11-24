@@ -5,7 +5,12 @@ only through `require(checker, question)`: the checker must be registered in
 `meta_gate_registry.py`, where its declaration is fixed in source. The caller names the question
 and supplies any family or comparison inputs the entry needs. The gate derives the scope
 relation from the recorded scope and the current scope. A registered scope function computes
-the current scope from the current case inputs. For a scored transport, the gate filters the
+the current scope from the current case inputs. For unscored use, the registered verifier
+replays a receipt and supplies a successful verdict for the requested answer, question,
+family and scope. A zero-gap bound uses the checked score of an attained Exact optimum.
+The trusted verifier derives its verdict from what it checked. The caller supplies the
+authoritative current scope where no scope function is registered. Production unscored
+admission requires a wired receipt verifier. For a scored transport, the gate filters the
 target rows, checks each decoded witness and score with the Exact source reader, and checks
 distinct decoded witnesses and equal counts. The source reader and count are trusted for the
 presented definition. The target's Exact admission and reflected definition bytes are
@@ -41,7 +46,7 @@ import json
 from collections.abc import Mapping
 from types import MappingProxyType
 
-from meta_gate_registry import _FROZEN_SCORE_PRODUCERS, _score_producer
+from meta_gate_registry import CheckerVerdict, _FROZEN_SCORE_PRODUCERS, _score_producer, _unscored_verifier
 from meta_gate_scores import (ENCODINGS, ONE_TO_ONE_KEEPS_SCORES, SCORED_TRANSPORTS,
                               TWO_WAY_KEEPS_SCORES, ScoreAdmission, ScoreEndpoint, ScoreRefused,
                               ScoredCase, definition_sha256, scored_scope, target_scores)
@@ -84,7 +89,7 @@ MEANINGS = {
     'label': {
         'exact': "A checked answer of the question's own exact predicate.",
         'bounded': 'A checked bound has its own predicate or is a checked exact answer with gap zero. A bounded claim serves a bound question.',
-        'estimated': 'An estimate with a stated error and failure probability, with a predicate of its own. No rule of the library models it.',
+        'estimated': 'An estimate with a stated error and failure probability. The library supplies no concrete Estimated score predicate. Outside scored transports, the abstract rules allow an Estimated bound to carry to an Estimated bound with a bridge.',
         'unchecked': 'No evidence.'},
     'bridge': {
         'no-bridge': 'No separate proof carries a non-exact label across.',
@@ -173,24 +178,31 @@ def kind_verdict(move):
     return ADMITTED
 
 
-def scope_relation(recorded, current):
-    """'same' when two scope objects are equal field by field as canonical JSON, else 'changed'
-    (Lean `Reuse.reuse_of_footprint`: evidence carries over between versions with one footprint)."""
-    if not isinstance(recorded, Mapping) or not isinstance(current, Mapping):
-        return 'changed'
+def _canonical_scope(scope):
+    if not isinstance(scope, Mapping):
+        return None
 
     def mapping_to_dict(value):
         if isinstance(value, Mapping):
             return dict(value)
         raise TypeError('scope values must be JSON data')
 
-    def canonical(value):
-        return json.dumps(value, sort_keys=True, separators=(',', ':'), default=mapping_to_dict)
-
     try:
-        return 'same' if canonical(recorded) == canonical(current) else 'changed'
+        return json.dumps(scope, sort_keys=True, separators=(',', ':'),
+                          default=mapping_to_dict).encode()
     except (TypeError, ValueError):
-        return 'changed'
+        return None
+
+
+def _scope_relation(recorded, current):
+    return 'same' if current is not None and recorded == current else 'changed'
+
+
+def scope_relation(recorded, current):
+    """'same' when two scope objects are equal field by field as canonical JSON, else 'changed'
+    (Lean `Reuse.reuse_of_footprint`: evidence carries over between versions with one footprint)."""
+    return _scope_relation(_canonical_scope(recorded), _canonical_scope(current))
+
 
 class MetaMoveRefused(ValueError):
     """A proposed meta move that the gate refused; `rule` names the refusing rule."""
@@ -294,21 +306,54 @@ def _require_scored(entry, question, family, case, recorded_scope, zero_gap_boun
     return MappingProxyType(binding), _scored_answer(question, decoded, zero_gap_bound)
 
 
-def _require(lookup, checker, question, *, family=None, recorded_scope=None, current_scope=None,
-             scope_context=None, score_context=None, zero_gap_bound=False):
+def _require_unscored(lookup, admission, scope, answer, receipt, zero_gap_bound):
+    checker, question = admission['checker'], admission['question']
+    if type(answer) is not bytes or type(receipt) is not bytes:
+        raise MetaMoveRefused('checker-verdict-required', checker, question)
+    if scope is None:
+        raise MetaMoveRefused('scope-objects-required', checker, question)
+    replay = lookup(checker)
+    if replay is None:
+        raise MetaMoveRefused('checker-not-wired', checker, question)
+    try:
+        verdict = replay(receipt)
+    except (OSError, TypeError, ValueError) as error:
+        raise MetaMoveRefused('checker-verdict-refused', checker, question) from error
+    if type(verdict) is not CheckerVerdict or type(verdict.status) is not str or verdict.status != 'accepted':
+        raise MetaMoveRefused('checker-verdict-refused', checker, question)
+    expected = (checker, 'one-optimum' if zero_gap_bound else question, admission['family'], scope, answer)
+    actual = (verdict.checker, verdict.question, verdict.family, verdict.scope, verdict.answer)
+    if any(type(got) is not type(want) or got != want for got, want in zip(actual, expected)):
+        raise MetaMoveRefused('checker-verdict-mismatch', checker, question)
+    if zero_gap_bound:
+        if type(verdict.optimum_score) is not int:
+            raise MetaMoveRefused('checker-optimum-required', checker, question)
+        return {'answer': verdict.optimum_score, 'optimum': verdict.answer}
+    return {'answer': verdict.answer}
+
+
+def _require(lookup, unscored_lookup, checker, question, *, family=None, recorded_scope=None,
+             current_scope=None, scope_context=None, score_context=None, answer=None,
+             checker_receipt=None, zero_gap_bound=False):
     """Admit the use of a registered checker's evidence for `question`, or raise `MetaMoveRefused`.
 
     The declaration comes from the registry. The caller names the question, and the family only
     when the checker is registered for several. A comparison takes the recorded scope and
-    the positional inputs (`scope_context`) for the registered scope function. Entries without
-    a scope function take the caller's current scope object for an ordinary scope comparison.
+    the positional inputs (`scope_context`) for the registered scope function. For an unscored
+    admission, supply canonical answer bytes and a `checker_receipt`. The fixed registry must
+    supply a verifier that replays the receipt and returns an accepted verdict for the same
+    checker, question, family, answer and canonical JSON scope. When there is no scope function,
+    the caller supplies the authoritative `current_scope` object. The verifier must derive its
+    verdict fields from the checked receipt and cover everything the checker reads. Production
+    currently has no unscored verifier adapters.
     A scored transport takes a `ScoredCase` and a consistency pin in `recorded_scope`.
     Its admission includes `answer`, computed from the checked target scores and the
     registered decoder, and `score_scope`, the pin for this request. Scored existence
     carries both presence and absence. An empty family
     gives None for a witness or bound, an empty tuple for ties, and zero for count.
-    `zero_gap_bound` requests a Bounded claim with gap zero from an Exact bound answer.
-    Other admissions return the declared move.
+    `zero_gap_bound` requests a Bounded claim with gap zero. For unscored evidence the supplied
+    answer must name an attained Exact optimum and the verdict must certify its integer score.
+    The move returns that score as `answer` and the checked witness bytes as `optimum`.
     """
     from meta_gate_registry import REGISTRY
     entry = REGISTRY.get(checker) if type(checker) is str else None
@@ -332,9 +377,9 @@ def _require(lookup, checker, question, *, family=None, recorded_scope=None, cur
                     raise MetaMoveRefused('scope-computation-failed', checker, question) from error
         if recorded_scope is None or current_scope is None:
             raise MetaMoveRefused('scope-objects-required', checker, question)
-        scope = scope_relation(recorded_scope, current_scope)
-    else:
-        scope = entry['scope']
+    canonical_scope = _canonical_scope(current_scope)
+    scope = (_scope_relation(_canonical_scope(recorded_scope), canonical_scope)
+             if entry['scope'] == 'compare' else entry['scope'])
     move = {'question': question, 'certificate': entry['certificate'], 'shape': entry['shape'],
             'evidence': entry['evidence'], 'claim': 'bounded' if zero_gap_bound else entry['claim'],
             'bridge': entry['bridge'],
@@ -351,24 +396,31 @@ def _require(lookup, checker, question, *, family=None, recorded_scope=None, cur
                 entry, question, family, score_context, recorded_scope, zero_gap_bound, lookup)
         except ScoreRefused as error:
             raise MetaMoveRefused(str(error), checker, question) from error
+    else:
+        admission.update(_require_unscored(unscored_lookup, admission, canonical_scope, answer,
+                                           checker_receipt, zero_gap_bound))
     if zero_gap_bound:
         admission['gap'] = 0
     return admission
 
 
-def _make_gate(lookup):
-    """Bind a gate to a producer lookup for production or an isolated fixture."""
+def _make_gate(lookup, unscored_lookup=_unscored_verifier):
+    """Bind a gate to evidence lookups for production or an isolated fixture."""
     def require(checker, question, *, family=None, recorded_scope=None, current_scope=None,
-                scope_context=None, score_context=None, zero_gap_bound=False):
-        return _require(lookup, checker, question, family=family, recorded_scope=recorded_scope,
-                        current_scope=current_scope, scope_context=scope_context,
-                        score_context=score_context, zero_gap_bound=zero_gap_bound)
+                scope_context=None, score_context=None, answer=None, checker_receipt=None,
+                zero_gap_bound=False):
+        return _require(lookup, unscored_lookup, checker, question, family=family,
+                        recorded_scope=recorded_scope, current_scope=current_scope,
+                        scope_context=scope_context, score_context=score_context, answer=answer,
+                        checker_receipt=checker_receipt, zero_gap_bound=zero_gap_bound)
 
     require.__doc__ = _require.__doc__
     return require
 
 
 # The production lookup is captured once and has no public registration route.
+# Same-process code can reach it through gc, by rebinding the registry names together before
+# import, or through require's closure, and the trusted runtime excludes such code.
 if (type(_FROZEN_SCORE_PRODUCERS) is not MappingProxyType or _FROZEN_SCORE_PRODUCERS or
         type(_score_producer) is not type(_FROZEN_SCORE_PRODUCERS.get) or
         _score_producer.__self__ is not _FROZEN_SCORE_PRODUCERS or _score_producer.__name__ != 'get'):

@@ -51,10 +51,9 @@ class Encoding(NamedTuple):
     decode: object
     target_definition: object
     families: tuple
-    theorem: str
-    statement_sha256: str
     licensing_theorem: str
     licensing_statement_sha256: str
+    licensing_definition_sha256: str
 
 
 def _reflect(witness):
@@ -72,10 +71,9 @@ ENCODINGS = MappingProxyType({
     REFLECTED_INTEGER: Encoding(
         SCORED_TRANSPORTS, _reflect, _reflected_definition,
         ('all-candidates', 'optimal-in-every-model', 'within-budget-in-every-world'),
-        'MetaKernel.RegisteredEncoding.reflection_keeps_scores',
-        '445b6f5b1c3469a4c2a13437f90c1c57bf0def43797188b7ca9768a764ff00cb',
         'MetaKernel.RegisteredEncoding.checked_reflection_keeps_scores',
         'e30da6b1140f96f6d83b246005d5958a08779632d0286b003d5c24acc8bac331',
+        'be6ac1d1c0013e2256419b189e0f781dc443f8583a302962a36bc03faf363451',
     ),
 })
 
@@ -86,10 +84,10 @@ def definition_sha256(definition):
 
 def scored_scope(case, family, encoding):
     """A consistency pin for the presented definitions, family, and registered encoding."""
-    # Version 4 also binds the licensing theorem's elaborated statement.
-    return {'format': 'meta-gate/scored-case/4', 'family': family, 'encoding': encoding,
-            'statement_sha256': ENCODINGS[encoding].statement_sha256,
+    # Version 5 binds the license's statement and its local definition closure.
+    return {'format': 'meta-gate/scored-case/5', 'family': family, 'encoding': encoding,
             'licensing_statement_sha256': ENCODINGS[encoding].licensing_statement_sha256,
+            'licensing_definition_sha256': ENCODINGS[encoding].licensing_definition_sha256,
             'source_sha256': definition_sha256(case.source.definition),
             'target_sha256': definition_sha256(case.target.definition),
             'source_producer': case.source.producer, 'target_producer': case.target.producer}
@@ -99,7 +97,7 @@ def target_scores(budgets, rows, family):
     """Apply the family test to the supplied target rows.
 
     Eligibility and regret comparisons use only scores, costs and budgets.
-    IDs are checked for shape and distinctness.
+    All row IDs must be integers. The gate checks distinctness on the accepted rows.
     """
     if (type(budgets) is not tuple or (family == 'all-candidates' and budgets) or
             any(type(budget) is not int or budget < 0 or

@@ -180,9 +180,9 @@ class RegisteredScoredTransport(unittest.TestCase):
             encoding = registry.REGISTRY[ONE]['encoding']
             self.assertIn('licensing_statement_sha256', first['score_scope'])
             self.assertEqual(dict(first['score_scope']), {
-                'format': 'meta-gate/scored-case/4', 'family': ALL, 'encoding': encoding,
-                'statement_sha256': scores.ENCODINGS[encoding].statement_sha256,
+                'format': 'meta-gate/scored-case/5', 'family': ALL, 'encoding': encoding,
                 'licensing_statement_sha256': scores.ENCODINGS[encoding].licensing_statement_sha256,
+                'licensing_definition_sha256': scores.ENCODINGS[encoding].licensing_definition_sha256,
                 'source_sha256': sha256(case.source.definition).hexdigest(),
                 'target_sha256': sha256(case.target.definition).hexdigest(),
                 'source_producer': case.source.producer, 'target_producer': case.target.producer,

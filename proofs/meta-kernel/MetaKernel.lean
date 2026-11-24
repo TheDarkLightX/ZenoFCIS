@@ -23,9 +23,10 @@ import MetaKernel.RegisteredEncoding
 
 namespace MetaKernel
 
-/-- Reading: each of the gate's tables admits exactly the cases that are sound in its stated
-    meaning: certificates for question kinds over all candidates and over every family, labels,
-    scope relations and transports of existence. -/
+/-- Reading: the following tables accept exactly the cases that are sound in their stated meanings.
+    They cover certificates over all candidates and over every family, labels, scope relations
+    and existence transport. The scored transport table has its own soundness theorem and
+    refuses some sound instances. -/
 theorem rulebook_tables_exact :
     (∀ q c s, admits q c s = true ↔ Sound q c s) ∧
     (∀ q c s, admits q c s = true ↔ Family.SoundIn q c s) ∧

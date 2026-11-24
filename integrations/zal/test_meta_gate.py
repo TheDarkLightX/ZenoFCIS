@@ -16,6 +16,7 @@ import meta_gate_registry
 from meta_gate_scores import ENCODINGS
 from test_meta_gate_round6 import RegisteredScoredTransport  # include scored regressions in this suite
 from test_meta_gate_round7 import ScoredCoverage
+from test_meta_gate_round9 import Round9
 from test_meta_gate_support import Fixture, FiniteScoreProblem, finite_score_enumeration
 
 TABLE = json.loads((Path(__file__).resolve().parents[2] / 'proofs' / 'meta-kernel' /
@@ -35,9 +36,27 @@ def moves():
         yield dict(zip(ORDER, values))
 
 
+def fixture_require(checker, question, *, checked_scope=None, **keywords):
+    """Replay a fixture receipt on the gate path used by a wired unscored checker."""
+    answer, receipt = b'fixture answer', b'fixture receipt'
+    scope = {'definition': 'fixture'} if checked_scope is None else checked_scope
+    entry = meta_gate_registry.REGISTRY.get(checker) if type(checker) is str else None
+    family = keywords.get('family') or (entry['family'][0] if entry else 'all-candidates')
+    zero_gap = keywords.get('zero_gap_bound') is True
+    verdict = meta_gate_registry.CheckerVerdict(
+        checker, 'accepted', 'one-optimum' if zero_gap else question, family,
+        json.dumps(scope, sort_keys=True, separators=(',', ':')).encode(), answer,
+        1 if zero_gap else None)
+    lookup = {checker: {receipt: verdict}.get}.get if type(checker) is str else {}.get
+    if entry and entry['scope'] != 'compare':
+        keywords.setdefault('current_scope', scope)
+    require = meta_gate._make_gate({}.get, lookup)
+    return require(checker, question, answer=answer, checker_receipt=receipt, **keywords)
+
+
 def refusal(checker, question, **keywords):
     try:
-        meta_gate.require(checker, question, **keywords)
+        fixture_require(checker, question, **keywords)
     except meta_gate.MetaMoveRefused as refused:
         return refused.rule
     return meta_gate.ADMITTED
@@ -221,7 +240,7 @@ class OwnerDecisions(unittest.TestCase):
             self.assertEqual(meta_gate.kind_verdict(move),
                              'admitted' if question == 'bound' else 'claim-is-not-an-answer')
         checker = 'zeno-adp:Quotient::verify'
-        admitted = meta_gate.require(checker, 'bound', zero_gap_bound=True)
+        admitted = fixture_require(checker, 'bound', zero_gap_bound=True)
         self.assertEqual((admitted['evidence'], admitted['claim'], admitted['gap']),
                          ('exact', 'bounded', 0))
         self.assertEqual(refusal(checker, 'count', zero_gap_bound=True), 'claim-is-not-an-answer')
@@ -319,7 +338,7 @@ class Registry(unittest.TestCase):
             self.assertEqual((entry['certificate'], entry['shape'], entry['family'], entry['scope']),
                              ('strict', 'literal-filter', (family,), 'same'), checker)
             for question in meta_gate.QUESTIONS:
-                admitted = meta_gate.require(checker, question)
+                admitted = fixture_require(checker, question)
                 self.assertEqual((admitted['family'], admitted['checker']), (family, checker))
 
     def test_a_certificate_answers_a_selection_or_budget_only_through_verify_for(self):
@@ -341,7 +360,8 @@ class Registry(unittest.TestCase):
             self.assertEqual(refusal(checker, 'count'), 'scope-objects-required')
             self.assertEqual(refusal(checker, 'count', recorded_scope=kept,
                                      current_scope={**kept, 'chart': 'R2-001'}), 'scope-changed')
-            self.assertEqual(refusal(checker, 'count', recorded_scope=kept, current_scope=dict(kept)),
+            self.assertEqual(refusal(checker, 'count', recorded_scope=kept, current_scope=dict(kept),
+                                     checked_scope=kept),
                              'admitted')
 
     def test_a_feature_set_replay_does_not_check_the_order_of_the_sets(self):
@@ -361,12 +381,13 @@ class Registry(unittest.TestCase):
 
 
 class Require(unittest.TestCase):
-    def test_the_caller_supplies_only_the_question(self):
-        admitted = meta_gate.require('zeno-adp:Quotient::verify', 'count')
+    def test_the_caller_cannot_supply_the_declaration(self):
+        admitted = fixture_require('zeno-adp:Quotient::verify', 'count')
         self.assertEqual(admitted, {'checker': 'zeno-adp:Quotient::verify', 'family': 'all-candidates',
                                     'question': 'count', 'certificate': 'exact-replay', 'shape': 'literal-filter',
                                     'evidence': 'exact', 'claim': 'exact', 'bridge': False, 'scope': 'same',
-                                    'polarity': 'positive', 'transport': 'none'})
+                                    'polarity': 'positive', 'transport': 'none',
+                                    'answer': b'fixture answer'})
         for word in ('certificate', 'shape', 'evidence', 'claim', 'bridge', 'scope', 'polarity', 'transport'):
             with self.assertRaises(TypeError, msg=word):
                 meta_gate.require('zeno-adp:Quotient::verify', 'count', **{word: 'exact-replay'})
@@ -390,7 +411,7 @@ class Require(unittest.TestCase):
         self.assertEqual(refusal('zeno-adp:Common::verify_for', 'count', family='all-candidates'),
                          'family-not-declared-by-checker')
         self.assertEqual(refusal('zeno-adp:enumeration', 'count'), 'family-not-declared-by-checker')
-        admitted = meta_gate.require('zeno-adp:enumeration', 'count', family='optimal-in-every-model')
+        admitted = fixture_require('zeno-adp:enumeration', 'count', family='optimal-in-every-model')
         self.assertEqual(admitted['family'], 'optimal-in-every-model')
         self.assertEqual(refusal('zeno-adp:enumeration', 'count', family='my-family'),
                          'family-not-declared-by-checker')
@@ -428,8 +449,8 @@ class CarelessDeclarations(unittest.TestCase):
                          'scope-changed')
         self.assertEqual(refusal(checker, 'count', recorded_scope='same', current_scope='same'),
                          'scope-changed')
-        admitted = meta_gate.require(checker, 'count', recorded_scope=recorded,
-                                     current_scope=json.loads(json.dumps(recorded)))
+        admitted = fixture_require(checker, 'count', recorded_scope=recorded, checked_scope=recorded,
+                                   current_scope=json.loads(json.dumps(recorded)))
         self.assertEqual(admitted['scope'], 'same')
 
     def test_a_caller_cannot_reuse_a_hard_record_by_supplying_its_scope_twice(self):
@@ -455,7 +476,8 @@ class CarelessDeclarations(unittest.TestCase):
                                  scope_context=scope_context), 'scope-changed')
         self.assertEqual(refusal(checker, 'existence', recorded_scope=current, scope_context=()),
                          'scope-computation-failed')
-        admitted = meta_gate.require(checker, 'existence', recorded_scope=current, scope_context=scope_context)
+        admitted = fixture_require(checker, 'existence', recorded_scope=current, scope_context=scope_context,
+                                   checked_scope=current)
         self.assertEqual(admitted['scope'], 'same')
         self.assertEqual(refusal(checker, 'count', recorded_scope=current, scope_context=scope_context),
                          'certificate-does-not-serve-question')

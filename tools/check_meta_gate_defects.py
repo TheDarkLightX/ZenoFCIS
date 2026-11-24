@@ -36,6 +36,9 @@ ENCODING_TEST = SCORED + 'test_altered_target_definition_bytes_are_refused'
 MISMATCH_TEST = SCORED + 'test_d1_checks_nonminima_and_reports_score_mismatch'
 ANSWER_TEST = SCORED + 'test_registered_decoder_supplies_the_licensed_answer'
 ROUND7 = 'test_meta_gate.ScoredCoverage.'
+ROUND9 = 'test_meta_gate.Round9.'
+# The first-condition shortcut deliberately discards every other selected model.
+FIRST_CONDITION_ONLY = 1
 # Reproduce the review's fold that first changes frames of this size.
 REVIEW_DROP_ROW_MINIMUM = 4
 COVERAGE = ("    if (type(source.accepted_count) is not int or len(decoded) != source.accepted_count or\n"
@@ -44,8 +47,8 @@ COVERAGE = ("    if (type(source.accepted_count) is not int or len(decoded) != s
 SCORE_LOOP = '    for witness, score in target_scores(budgets, rows, family):\n'
 PIN_FIELDS = {
     'family': 'family', 'encoding': 'encoding',
-    'statement_sha256': 'ENCODINGS[encoding].statement_sha256',
     'licensing_statement_sha256': 'ENCODINGS[encoding].licensing_statement_sha256',
+    'licensing_definition_sha256': 'ENCODINGS[encoding].licensing_definition_sha256',
     'source_sha256': 'definition_sha256(case.source.definition)',
     'target_sha256': 'definition_sha256(case.target.definition)',
     'source_producer': 'case.source.producer', 'target_producer': 'case.target.producer',
@@ -220,13 +223,13 @@ DEFECTS = (
      'before': "    return MALFORMED if kind_verdict(move) == MALFORMED else 'unregistered-declaration'\n",
      'after': "    return kind_verdict(move)\n", 'test': A1},
     {'id': 'scope-relation-always-same',
-     'before': "    return 'same' if canonical(recorded) == canonical(current) else 'changed'\n",
+     'before': "    return 'same' if current is not None and recorded == current else 'changed'\n",
      'after': "    return 'same'\n", 'test': A3},
     {'id': 'scope-objects-not-required',
      'before': "        if recorded_scope is None or current_scope is None:\n",
      'after': "        if False:\n", 'test': A3},
     {'id': 'scope-words-compared-as-scope-objects',
-     'before': "    if not isinstance(recorded, Mapping) or not isinstance(current, Mapping):\n",
+     'before': "    if not isinstance(scope, Mapping):\n",
      'after': "    if False:\n", 'test': A3},
     {'id': 'family-chosen-by-the-caller',
      'before': "    if type(family) is not str or family not in families:\n",
@@ -273,6 +276,28 @@ DEFECTS = (
      'before': "    'zeno-adp:Common::verify_for': entry(\n",
      'after': "    'zeno-adp:Common::verify': entry(\n",
      'test': 'test_meta_gate.Registry.test_a_certificate_answers_a_selection_or_budget_only_through_verify_for'},
+    {'id': 'runtime-checks-only-the-first-condition', 'file': 'meta_gate_scores.py',
+     'before': 'zip(costs, minima, budgets)',
+     'after': f'zip(costs[:{FIRST_CONDITION_ONLY}], minima, budgets)',
+     'test': ROUND9 + 'test_optimal_in_every_model_checks_both_selected_models'},
+    {'id': 'runtime-admits-an-unscored-declaration-without-a-verdict',
+     'before': "    else:\n        admission.update(_require_unscored(unscored_lookup, admission, canonical_scope, answer,\n"
+               "                                           checker_receipt, zero_gap_bound))\n",
+     'after': '',
+     'test': ROUND9 + 'test_unscored_declaration_without_a_verdict_is_refused'},
+    {'id': 'runtime-ignores-the-unscored-verdict-status',
+     'before': "if type(verdict) is not CheckerVerdict or type(verdict.status) is not str or verdict.status != 'accepted':",
+     'after': "if type(verdict) is not CheckerVerdict:",
+     'test': ROUND9 + 'test_unscored_verdict_must_bind_the_request'},
+    {'id': 'runtime-ignores-the-unscored-verdict-scope',
+     'before': '(verdict.checker, verdict.question, verdict.family, verdict.scope, verdict.answer)',
+     'after': '(verdict.checker, verdict.question, verdict.family, scope, verdict.answer)',
+     'test': ROUND9 + 'test_unscored_verdict_must_bind_the_request'},
+    {'id': 'runtime-admits-an-unscored-zero-gap-without-an-attained-optimum',
+     'before': '        if type(verdict.optimum_score) is not int:\n'
+               "            raise MetaMoveRefused('checker-optimum-required', checker, question)\n",
+     'after': '',
+     'test': ROUND9 + 'test_zero_gap_bound_requires_an_attained_exact_optimum'},
 ) + tuple(
     {'id': 'pin-omits-' + key, 'file': 'meta_gate_scores.py',
      'before': f"'{key}': {value}", 'after': f"'{key}': ''", 'test': PIN_TEST}

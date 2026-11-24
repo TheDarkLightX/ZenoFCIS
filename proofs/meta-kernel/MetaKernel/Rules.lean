@@ -79,8 +79,9 @@ def run (m : Move q r) (i : I) [Decidable (q.admits i)] [Decidable (m.guard i)]
 def freeze (first : Move q r) (next : Move r s) : Move q s :=
   first.thenMove next
 
-/-- Reading: if the last question's judge accepts an answer for the twice-encoded input, the first
-    question's own judge accepts the twice-decoded answer (one-way transport through a composition). -/
+/-- Reading: if the source admits the input, the first guard holds on that input, and the next
+    guard holds on the first encoded input, then an Exact answer accepted by the last judge for
+    the twice-encoded input decodes through both moves to an Exact answer accepted by the source judge. -/
 theorem frozen_sound (first : Move q r) (next : Move r s) (i : I)
     (h : q.admits i) (g : (freeze first next).guard i) (answer : s.Answer)
     (p : s.exact ((freeze first next).encode i) answer) :

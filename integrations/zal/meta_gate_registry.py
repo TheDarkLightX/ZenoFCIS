@@ -11,8 +11,8 @@ gate must compare a recorded scope object with the current one. A registered `sc
 derives the current scope from the current case inputs. For negative memory,
 `shift_reason_spec.scope` uses the reasons-mode identity returned by F5's `nm.py judge-build`.
 
-A scored entry names a registered encoding with a model theorem and a licensing theorem in Lean,
-each with a digest of its elaborated type. The gate checks decoded target membership and score
+A scored entry names a registered encoding with a Lean license and digests of its elaborated
+statement and its local definition values. The gate checks decoded target membership and score
 equality against the source reader, then checks distinct decoded witnesses and equal counts.
 The target's Exact admission and the reflected definition byte relation are consistency checks.
 The admission carries the answer and a consistency pin.
@@ -23,18 +23,21 @@ WinnerMasks::count_common, Optima::count_common and FeatureSets::verify were rev
 lane M (Opus 5.5 successor); the panel checkers are lane A's scripts under its work/panels/.
 An entry's `revision` pins a checker reviewed at a different revision.
 
-Trusted inputs include each checker's declaration, the caller's use of that checker on the
-evidence, the recorded scope from the evidence and the inputs from the current case passed to
-the scope function. Where no scope function is registered, the caller supplies the current
-scope object for entries that require a comparison.
+An unscored declaration needs a registered receipt verifier to establish a verdict for its
+answer and scope. The verifier and its declaration are trusted, including that the verdict
+scope covers everything the verifier reads. The caller supplies the authoritative current
+scope or the current case inputs for the registered scope function.
 For scored entries, the data trust base is the Exact source reader and its count for the presented
 definition. The count must equal the number of distinct witnesses the source reader accepts.
-Incorrect target rows can only cause refusal or leave the accepted scored family intact.
+Every admitted answer is exact for the presented definition, whatever target rows were supplied.
+A target frame is admitted only if its filtered rows decode to exactly the source's accepted
+witnesses with equal scores, and its consistency checks pass.
 The caller chooses the authoritative source definition. Before using an answer, the caller compares
 `score_scope['source_sha256']` with the SHA-256 of its own canonical definition.
 The production score producer registry is empty until the Rust producers are wired.
 """
 from types import MappingProxyType
+from typing import NamedTuple
 
 from meta_gate_scores import (ENCODINGS, ONE_TO_ONE_KEEPS_SCORES, REFLECTED_INTEGER,
                               SCORED_TRANSPORTS, TWO_WAY_KEEPS_SCORES)
@@ -51,6 +54,38 @@ WORLDS = ('within-budget-in-every-world',)
 _FROZEN_SCORE_PRODUCERS = MappingProxyType({})
 SCORE_PRODUCERS = _FROZEN_SCORE_PRODUCERS
 _score_producer = _FROZEN_SCORE_PRODUCERS.get
+
+
+class CheckerVerdict(NamedTuple):
+    """A registered receipt replay's result for one scoped, canonical answer.
+
+    An integer optimum_score asserts an attained optimum at that score, with
+    answer naming its witness. The gate uses this only for an Exact one-optimum verdict.
+    """
+
+    checker: str
+    status: str
+    question: str
+    family: str
+    scope: bytes
+    answer: bytes
+    optimum_score: int | None = None
+
+
+# Each wired verifier replays a receipt and derives its own verdict fields from
+# what it checked. Today's unscored declarations have no Python receipt adapters.
+_unscored_verifier = MappingProxyType({}).get
+
+
+SCORED_CHECKS = (
+    'The certificate and shape are on the target side. The original list is the full accepted '
+    'target list after the family test, and the retained list is that list kept as-is by the '
+    'identity filter. The gate checks each decoded target witness and score against the Exact '
+    'source reader and checks distinct decoded witnesses and equal counts. '
+    'reflected_coverage and score equality give the score-preserving bijection. '
+    'checked_reflection_keeps_scores gives PreservedAlong for the supported order-free questions. '
+    'Target Exact admission and reflected definition bytes are consistency checks.'
+)
 
 
 def entry(checks, family, certificate, shape, *, evidence='exact', scope='same', polarity='positive',
@@ -74,17 +109,11 @@ def entry(checks, family, certificate, shape, *, evidence='exact', scope='same',
 
 REGISTRY = MappingProxyType({
     'meta-gate:two-way-keeps-scores': entry(
-        'The gate checks each decoded target witness and score against the Exact source reader '
-        'and checks distinct decoded witnesses and equal counts. The licensing theorem gives a '
-        'score-preserving bijection and hence two-way. Target Exact admission and reflected '
-        'definition bytes are consistency checks.',
+        SCORED_CHECKS,
         ALL, 'full-enumeration', 'literal-filter', transport=TWO_WAY_KEEPS_SCORES,
         encoding=REFLECTED_INTEGER),
     'meta-gate:one-to-one-keeps-scores': entry(
-        'The gate checks each decoded target witness and score against the Exact source reader '
-        'and checks distinct decoded witnesses and equal counts. The licensing theorem gives a '
-        'score-preserving bijection. Target Exact admission and reflected definition bytes are '
-        'consistency checks.',
+        SCORED_CHECKS,
         ALL, 'full-enumeration', 'literal-filter', transport=ONE_TO_ONE_KEEPS_SCORES,
         encoding=REFLECTED_INTEGER),
     # Negative memory: one re-checked counterexample or certificate, used in a later run.

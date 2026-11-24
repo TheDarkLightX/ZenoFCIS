@@ -30,7 +30,7 @@ sources and the axiom manifest. "none" means the theorem depends on no axioms.
 | `Preservation.preserve_ordered_minimizers` | Reading: if a filter keeps every occurrence whose score is `m`, then the occurrences scoring `m` in the filtered list are those of the original list, in the same order and number. | Quot.sound, propext |
 | `Preservation.equality_is_valid_for_one` | Reading: keeping only `true` out of two candidates of equal score is a valid weak certificate. | propext |
 | `Preservation.equality_does_not_keep_every_optimum` | Reading: in that example `false` is an optimum of the original family and is not an optimum of the retained family, so a weak certificate does not keep every optimum. | propext |
-| `MetaRules.Move.frozen_sound` | Reading: if the last question's judge accepts an answer for the twice-encoded input, the first question's own judge accepts the twice-decoded answer (one-way transport through a composition). | none |
+| `MetaRules.Move.frozen_sound` | Reading: if the source admits the input, the first guard holds on that input, and the next guard holds on the first encoded input, then an Exact answer accepted by the last judge for the twice-encoded input decodes through both moves to an Exact answer accepted by the source judge. | none |
 | `MetaRules.Move.bounded_does_not_upgrade` | Reading: the exact-only runner turns a checked bound into Unknown; it never turns it into an answer. | none |
 | `MetaRules.Move.applyExact_standing` | Reading: the exact-only runner returns Exact when it was given Exact, and Unknown otherwise. | none |
 | `MetaRules.Move.applyWithBounds_standing` | Reading: with a bound bridge the runner returns exactly the standing it was given. | none |
@@ -165,7 +165,7 @@ sources and the axiom manifest. "none" means the theorem depends on no axioms.
 | `MetaKernel.Family.own_optima_of_the_kept_list_are_not_enough` | Reading: the optimum of each model must be taken over the original list. A filter can keep every common optimum (here there is none) and leave a candidate that is optimal in every model among the kept candidates only. | none |
 | `MetaKernel.Family.withinBudget_iff` | Reading: `withinBudget` is true exactly when the regret is at most the budget in every listed world. | Quot.sound, propext |
 | `MetaKernel.Family.budget_restriction_serves_every_question` | Reading (the per-world question): a filter that drops no candidate within budget in every world answers every kind of question about the best such candidates under one score, such as credit. | Classical.choice, Quot.sound, propext |
-| `MetaKernel.Family.shared_budget_is_not_the_per_world_test` | Reading: a budget shared by the worlds is not the per-world test: a candidate can be within a shared budget on the smaller regret and outside the budget of each world. | none |
+| `MetaKernel.Family.shared_budget_is_not_the_per_world_test` | Reading: a candidate with regrets 0 and 3 meets a shared budget of 2 on the smaller regret and exceeds the budget in one of the two worlds. | none |
 | `MetaKernel.Gate.exact_as_zero_gap_bound` | Reading: a checked target exact answer decodes to a checked source exact answer and certifies a Bounded claim with gap zero. | none |
 | `MetaKernel.Gate.labelAdmits_iff` | Reading: Exact supports Exact or a zero-gap Bounded claim. A non-exact label can support a claim of its own label with a bridge. Every other conversion is refused. | propext |
 | `MetaKernel.Gate.reuseAdmits_iff` | Reading: evidence carries over when the footprint is the same, and it does not carry over to a changed scope with nothing checked again. A check made again in the new scope is admitted because it is itself the evidence there; nothing carries over in that case. | propext |
@@ -187,7 +187,7 @@ sources and the axiom manifest. "none" means the theorem depends on no axioms.
 | `MetaKernel.RegisteredEncoding.reflection_keeps_scores` | Reading: for any integer-witness family and integer objective, reflecting both by negation gives a bijection of accepted witnesses. Both maps are negation and both keep scores. | none |
 | `MetaKernel.RegisteredEncoding.reflected_coverage` | Reading: for duplicate-free source and target lists of the same length, if every target witness decodes by negation to a source witness with the same score, the decoded target list is a permutation of the source list. | Classical.choice, Quot.sound, propext |
 | `MetaKernel.RegisteredEncoding.checked_reflection_keeps_scores` | Reading: for arbitrary duplicate-free source and target lists, checked decoded source membership and score equality, and matching counts license the order-free scored answers. Evaluate the target at its own scores, then decode with integer negation. Existence is preserved in both directions, including for empty lists. | Classical.choice, Quot.sound, propext |
-| `MetaKernel.rulebook_tables_exact` | Reading: each of the gate's tables admits exactly the cases that are sound in its stated meaning: certificates for question kinds over all candidates and over every family, labels, scope relations and transports of existence. | Classical.choice, Quot.sound, propext |
+| `MetaKernel.rulebook_tables_exact` | Reading: the following tables accept exactly the cases that are sound in their stated meanings. They cover certificates over all candidates and over every family, labels, scope relations and existence transport. The scored transport table has its own soundness theorem and refuses some sound instances. | Classical.choice, Quot.sound, propext |
 
 ## The gate's vocabulary: one sentence per word
 
@@ -220,7 +220,7 @@ what the Lean definition says; `integrations/zal/meta_gate.py` carries the same 
 
 - **exact**: A checked answer of the question's own exact predicate.
 - **bounded**: A checked bound has its own predicate or is a checked exact answer with gap zero. A bounded claim serves a bound question.
-- **estimated**: An estimate with a stated error and failure probability, with a predicate of its own. No rule of the library models it.
+- **estimated**: An estimate with a stated error and failure probability. The library supplies no concrete Estimated score predicate. Outside scored transports, the abstract rules allow an Estimated bound to carry to an Estimated bound with a bridge.
 - **unchecked**: No evidence.
 
 ### bridge

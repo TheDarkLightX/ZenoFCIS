@@ -311,8 +311,8 @@ theorem budget_restriction_serves_every_question (score : α → Int) (regret : 
     PreservedIn q score (withinBudget regret budget worlds) xs (xs.filter keep) :=
   filter_serves_every_question score _ keep xs keeps q
 
-/-- Reading: a budget shared by the worlds is not the per-world test: a candidate can be within a
-    shared budget on the smaller regret and outside the budget of each world. -/
+/-- Reading: a candidate with regrets 0 and 3 meets a shared budget of 2 on the smaller regret
+    and exceeds the budget in one of the two worlds. -/
 theorem shared_budget_is_not_the_per_world_test :
     ∃ (regret : Bool → Unit → Int),
       min (regret false ()) (regret true ()) ≤ 2 ∧

@@ -61,7 +61,7 @@ def meanings : List (String × List (String × String)) := [
   ("label", [
     ("exact", "A checked answer of the question's own exact predicate."),
     ("bounded", "A checked bound has its own predicate or is a checked exact answer with gap zero. A bounded claim serves a bound question."),
-    ("estimated", "An estimate with a stated error and failure probability, with a predicate of its own. No rule of the library models it."),
+    ("estimated", "An estimate with a stated error and failure probability. The library supplies no concrete Estimated score predicate. Outside scored transports, the abstract rules allow an Estimated bound to carry to an Estimated bound with a bridge."),
     ("unchecked", "No evidence.")]),
   ("bridge", [
     ("no-bridge", "No separate proof carries a non-exact label across."),

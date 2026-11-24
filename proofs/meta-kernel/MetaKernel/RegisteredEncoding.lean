@@ -61,9 +61,6 @@ theorem reflected_coverage (score score' : Int → Int) (xs ys : List Int)
   have full : kept = xs := sublist.eq_of_length (perm.length_eq.symm.trans length)
   simpa only [full] using perm
 
-abbrev listedIntegerProblem (xs : List Int) : Problem :=
-  ⟨Int, fun x => x ∈ xs, fun _ => inferInstance⟩
-
 /-- Reading: for arbitrary duplicate-free source and target lists, checked decoded source
     membership and score equality, and matching counts license the order-free scored answers.
     Evaluate the target at its own scores, then decode with integer negation. Existence is
@@ -75,20 +72,7 @@ theorem checked_reflection_keeps_scores (score score' : Int → Int) (xs ys : Li
     (kind : QuestionKind) (orderFree : kind ≠ .orderedMinimizers ∧ kind ≠ .witnessIdentity) :
     ExactTransport.PreservedAlong kind score score' (fun y => -y) xs ys := by
   have perm := reflected_coverage score score' xs ys nx ny checked hsize
-  have complete : ∀ x ∈ xs, -x ∈ ys := by
-    intro x hx
-    obtain ⟨y, hy, h⟩ := List.mem_map.mp (perm.mem_iff.mpr hx)
-    rw [← h, Int.neg_neg]
-    exact hy
-  let transport : Transport.OneToOne (listedIntegerProblem xs) (listedIntegerProblem ys) :=
-    { toTwoWay :=
-        { toShift := ⟨fun y => -y, fun y hy => (checked y hy).1⟩
-          encode := fun x => -x
-          complete := complete }
-      injective := fun _ _ _ _ h => Int.neg_inj.mp h
-      onto := fun x hx => ⟨-x, complete x hx, Int.neg_neg x⟩ }
-  exact Gate.one_to_one_keeps_scores_sound transport score score' xs ys nx ny
-    (fun _ => Iff.rfl) (fun _ => Iff.rfl) (fun y hy => (checked y hy).2) kind orderFree
+  exact ExactTransport.perm_transport_sound ⟨perm, fun y hy => (checked y hy).2⟩ kind orderFree
 
 example : ExactTransport.PreservedAlong .bound id (fun y : Int => -y) (fun y => -y)
     [0, 1] [-1, 0] := by

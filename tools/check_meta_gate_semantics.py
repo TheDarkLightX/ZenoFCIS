@@ -153,6 +153,8 @@ ARBITRARY_OBJECTIVES = (None, 0, 1)
 P7_SOURCE_MAX = 2
 P7_TARGET_IDS = (0, -1, -99)
 P7_COSTS = (0, 1)
+# Two conditions distinguish a conjunction from checking just one condition.
+P7_CONDITIONS_PER_FRAME = 2
 # Models require zero regret. Worlds also exercise the full spread of this cost palette.
 P7_BUDGETS = {
     'optimal-in-every-model': (0,),
@@ -172,10 +174,13 @@ def objective_frames(domain):
 
 def family_frames(domains, budgets):
     for domain in domains:
+        conditions = tuple((budget, tuple(zip(domain, costs)))
+                           for budget in budgets
+                           for costs in itertools.product(P7_COSTS, repeat=len(domain)))
         for frame in objective_frames(domain):
-            for budget in budgets:
-                for costs in itertools.product(P7_COSTS, repeat=len(domain)):
-                    yield frame._replace(conditions=((budget, tuple(zip(domain, costs))),))
+            # Condition order does not change the family. Repetitions cover the old one-condition cases.
+            for pair in itertools.combinations_with_replacement(conditions, P7_CONDITIONS_PER_FRAME):
+                yield frame._replace(conditions=pair)
 
 
 def arbitrary_frame_verdict(source, target):
@@ -466,7 +471,7 @@ def main():
                 if row['disagreements'] or not (row['admitted'] and row['refused']):
                     failures.append({'domain': domain, 'family': family, 'transport': kind,
                                      'kind': 'runtime score check', **row})
-    summary = {'schema': 'zeno-fcis/meta-gate-semantics/4', 'held_out_seed': seed,
+    summary = {'schema': 'zeno-fcis/meta-gate-semantics/5', 'held_out_seed': seed,
                'd1_instances': d1_count, 'd2_instances': d2_count,
                'admitted': sum(admitted.values()), 'refused': len(CELLS) - sum(admitted.values()),
                'rows': [{'question': q, 'certificate': c, 'shape': s, 'admitted': admitted[(q, c, s)],
