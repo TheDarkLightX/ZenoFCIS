@@ -76,9 +76,9 @@ and [model work budget](SPECIFICATION.md#model-work-budget). The family check re
 positive machine row allowance for its concrete judge calls. Integer literals
 have the symmetric signed 16-bit magnitude. Other parser and native format
 constraints are recorded in the [ZAL specification](SPECIFICATION.md#limits).
-The original row calibration at `83b89502` used two 64-value variables, two
-Boolean facts and one event. The resulting 16,384 declared tuples consumed
-36,870 legacy verification work units in 1.87 s, with 56,204 KiB peak RSS.
+The original numerical calibration at `83b89502` used two 64-value variables,
+two Boolean context names and one event. The resulting 16,384 declared tuples
+consumed 36,870 legacy verification work units in 1.87 s, with 56,204 KiB peak RSS.
 
 Instantiation calls `Template.instantiate` on every template endpoint.
 It emits a new directory with `source.zal`, `target.zal`
