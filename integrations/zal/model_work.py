@@ -18,13 +18,13 @@ from finite_program import Work, Allowance, BudgetStop
 from finite_program import Work as WorkType
 
 PROFILE = 'zal/model-work/1'
-# Maximum observed work in the round-4 replay of the historical check/export
-# census and the 2.8 examples, without a multiplier. The maximum was the
-# training_p3_6 export: 65,536 configurations and 262,144 tuples.
-# From the lane: prlimit --as=12884901888 python3 -B work/calibrate.py calibration-final
-# AMD Ryzen Threadripper 1950X, CPU 26, Linux, Python 3.12.3, 2026-11-24.
-# Historical census: 0e446acd:experiments/zal-domain-budget-20261115/logs/WORK-CALIBRATION.json.
-DEFAULT_BUDGET_WORK = 7_143_627
+# Upper bound on charged work under the former profile-2/3 caps. The largest
+# route is check with four games. Its nested fixed-point chains have at most
+# N+1 iterations each, and its three-priority solver recurses on fewer nodes
+# in both branches and on fewer priorities in the first. See the legacy
+# envelope derivation in docs/zal/SPECIFICATION.md under Model work budget.
+# Round 4's measured census maximum was 7,143,627 units (2026-11-24).
+DEFAULT_BUDGET_WORK = 32_311_127_085_680_550_087_786
 
 _CURRENT = ContextVar('zal_model_work', default=None)
 

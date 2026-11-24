@@ -309,7 +309,7 @@ It requires successful rendering of that exact model/checker/event cursor and
 no pending proposal. The cursor is captured with the displayed snapshot under
 the same workspace lock; an intervening event requires another display.
 Agreement records bind the candidate revision, canonical English and checker.
-The checker identity version `zal/checker/4` hashes `behavior.py`,
+The checker identity version `zal/checker/5` hashes `behavior.py`,
 `behavior2.py`, `model_work.py`, `finite_program.py`, `finite_resources.py`,
 `symmetry2.py`, `workflow.py`, `factory.py`, `shared.py`, `terminal.py`,
 `mcp.py`, `workspace.py`, `server.py`, `workspace.html`, `explain.py`, `explain2.py`,
@@ -609,14 +609,37 @@ evaluator visit, or an enumerated item. Nested operations spend from the same
 invocation allowance. Raw table, lens, simulation and shift tools also
 keep their existing row, traversal and verification meters.
 
-The default is **7,143,627 work units**, the largest completing check/export
-count in the round-4 replay census. The maximum came from a profile-3 export
-with 65,536 configurations and 262,144 input tuples. The serial measurement
-used Python 3.12.3 on CPU 26 of an AMD Ryzen Threadripper 1950X, on 2026-11-24.
-The exact command and historical calibration reference are beside
-[`DEFAULT_BUDGET_WORK`](../../integrations/zal/model_work.py).
-The count measures that workload. Wall time and memory also depend on the
-shape of the domain, the formulas and the property checks.
+The default is **32,311,127,085,680,550,087,786 work units**, an upper bound
+on charged visits over the former profile-2/3 caps. The budget covers up to
+4,096 configurations, 16,384 input tuples, 32 rules, 128 nodes per formula
+and eight properties including at most four games, as well as the old
+reader, axis, declaration, temporal and replay limits. An invocation can
+use less work, including when the model exceeds one of those former caps.
+[`DEFAULT_BUDGET_WORK`](../../integrations/zal/model_work.py)
+
+The largest bound is the ordinary check with games. A game has at most
+20,480 nodes after expanding context choice and 32,768 successor slots.
+Each nested fixed-point chain has at most one strict change per node plus
+one stable scan. The three-priority solver can duplicate that arena by up
+to four fairness assumptions and four recurring goals. At each recursive
+call both branches reduce the node count and the first branch also reduces
+the number of distinct priorities. For a subgame with j nodes and at most
+M successor slots, the local cost is at most 1 + 2(j − 1)(j + M).
+Summing this cost over the node/priority recurrence and adding the
+fixed-point scan yields the per-game bound. The default also accounts for
+both solvers on four games, the remaining ordinary properties, parsing,
+raw interpretation, reachability, invariants, requirements and symmetry.
+The former caps and the derived budget bound visits. Wall time and peak
+memory depend on the model and route.
+
+**Calibration history.** Round 4 measured a maximum of 7,143,627 units
+with the historical check/export census and the 2.8 examples. The largest
+sample was a profile-3 export with 65,536 configurations and 262,144
+input tuples. The serial run used Python 3.12.3 on CPU 26 of an AMD Ryzen
+Threadripper 1950X on 2026-11-24. It ran
+`prlimit --as=12884901888 python3 -B work/calibrate.py calibration-final`
+from the calibration lane. The earlier corpus is recorded at
+`0e446acd:experiments/zal-domain-budget-20261115/logs/models/`.
 
 `check`, `export`, `lower` and the other ordinary model commands take
 `--budget-work N`. With an earlier route's own verification allowance, use
@@ -633,13 +656,12 @@ Apply them to an ordinary model command, or before the subcommand to
 apply them to the model-reading routes. Python callers can use
 `behavior2.domain_caps(...)` around admission. The help lists the other
 optional source, formula and claim caps. Nested scopes may tighten an
-enclosing cap. An exceeded cap is an admission refusal. A model that fit
-the former size limits can still exhaust the work budget on complex checks.
+enclosing cap. An exceeded cap is an admission refusal.
 
 Signed integer limits, native declaration and table formats, and finite-table
 exchange are independent constraints. Raw machine tables enumerate under
 work and any explicit row allowance. The checker identity namespace is
-`zal/checker/4`. Canonical model revisions and factory source-map schemas
+`zal/checker/5`. Canonical model revisions and factory source-map schemas
 retain their existing formats. Source-bound evidence requires regeneration.
 
 ### Lowering

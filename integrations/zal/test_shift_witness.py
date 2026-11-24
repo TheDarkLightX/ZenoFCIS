@@ -26,7 +26,8 @@ ROOT = HERE.parents[1]
 # Round seven also binds the shared request syntax, family instantiation and endpoint export code.
 GOLDEN = HERE / 'test-data/shift-adoption-r9-first-bytes.json'
 PREVIOUS_GOLDEN = HERE / 'test-data/shift-adoption-r8-first-bytes.json'
-BUDGET_GOLDEN = HERE / 'test-data/shift-domain-budget-4-first-bytes.json'
+PREVIOUS_BUDGET_GOLDEN = HERE / 'test-data/shift-domain-budget-4-first-bytes.json'
+BUDGET_GOLDEN = HERE / 'test-data/shift-domain-budget-5-first-bytes.json'
 # These are test populations, not production limits. Four unequal positions
 # expose first-only sampling; 256 deterministic seeds give 64 expected per bin.
 PLANTED_INPUTS = 12
@@ -120,6 +121,7 @@ class FirstCompatibilityTests(unittest.TestCase):
         golden = read_json(BUDGET_GOLDEN)
         self.assertEqual(historical['previous_golden_sha256'], sha(PREVIOUS_GOLDEN.read_bytes()))
         self.assertEqual(golden['previous_golden_sha256'], sha(GOLDEN.read_bytes()))
+        self.assertEqual(golden['previous_default_golden_sha256'], sha(PREVIOUS_BUDGET_GOLDEN.read_bytes()))
         self.assertEqual(golden['cases'].keys(), historical['cases'].keys())
         actual_paths = {str(p.relative_to(ROOT)) for p, _ in shipped_shifts()}
         self.assertEqual(actual_paths, set(golden['cases']))

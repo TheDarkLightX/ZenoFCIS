@@ -39,6 +39,20 @@ rule again: holding + record [authorized] -> accept holding, key = cmd_key, valu
 
 
 class DomainCapsTests(unittest.TestCase):
+    def test_legacy_nested_guard_keeps_canonical_admission(self):
+        # Each pair adds two parser depth levels. At the old formula depth
+        # boundary, a negation before the leaf adds no formula recursion.
+        groups = behavior2.MAX_PARSE_DEPTH // 2
+        guard = "(" * groups + "!false" + ")" * groups
+        small = WIDE.replace("..=8", "..=1")
+        source = small.replace("[authorized]", f"[{guard}]", 1)
+        nested = behavior2.parse(source)
+        canonical = behavior2.parse(small.replace("[authorized]", "[!false]", 1))
+        self.assertEqual(nested.revision, canonical.revision)
+        self.assertEqual(behavior2.check(nested), behavior2.check(canonical))
+        with self.assertRaisesRegex(Refusal, "Formula nesting"):
+            behavior2.parse(source.replace(f"[{guard}]", f"[({guard})]"))
+
     def test_default_work_budget_and_explicit_caps_admit(self):
         self.assertEqual(behavior2.check(behavior2.parse(WIDE))["status"], "pass-with-scope")
         with behavior2.domain_caps(162, 26244):

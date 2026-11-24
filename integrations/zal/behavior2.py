@@ -39,6 +39,8 @@ MAX_FORMULA_CHARS = MAX_SOURCE // 16  # One formula uses at most 1/16 of the leg
 MAX_FORMULA_TOKENS = MAX_FORMULA_CHARS // 4  # Bound token object amplification before recursive parsing.
 MAX_PARSE_DEPTH = 64  # Recursive descent uses several frames per nested connective.
 MAX_AST_DEPTH = 16  # Bound recursion for canonical rendering and evaluation.
+# At the formula recursion boundary a canonical unary chain can still fit.
+MAX_UNARY_DEPTH = MAX_PARSE_DEPTH + MAX_AST_DEPTH
 MAX_IR_DEPTH = 24  # Includes the temporal wrappers and synthesized nodes added around step formulas.
 
 # Optional admission caps. Names are shared by the CLI and Python API.
@@ -425,8 +427,8 @@ class _Parser:
         return combine("and", terms)
 
     def unary(self, depth):
-        if depth > MAX_PARSE_DEPTH:
-            raise Refusal(f"Formula nesting exceeds {MAX_PARSE_DEPTH} levels")
+        if depth > MAX_UNARY_DEPTH:
+            raise Refusal(f"Formula nesting exceeds {MAX_UNARY_DEPTH} unary levels")
         if self.at("not" if self.english else "!"):
             self.take()
             return Expr("not", (self.unary(depth + 1),))
