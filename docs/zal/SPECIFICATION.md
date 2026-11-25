@@ -309,7 +309,7 @@ It requires successful rendering of that exact model/checker/event cursor and
 no pending proposal. The cursor is captured with the displayed snapshot under
 the same workspace lock; an intervening event requires another display.
 Agreement records bind the candidate revision, canonical English and checker.
-The checker identity version `zal/checker/5` hashes `behavior.py`,
+The checker identity version `zal/checker/6` hashes `behavior.py`,
 `behavior2.py`, `model_work.py`, `finite_program.py`, `finite_resources.py`,
 `symmetry2.py`, `workflow.py`, `factory.py`, `shared.py`, `terminal.py`,
 `mcp.py`, `workspace.py`, `server.py`, `workspace.html`, `explain.py`, `explain2.py`,
@@ -413,8 +413,8 @@ validate these help changes.
 Lowering emits `project.zeno`, `v2/policy.json`, a feasible persistent journey,
 an exhaustive reference table, a source map and a generated Authority test.
 The existing factory requires ordered cases and a literal-true fallback.
-ZAL first proves finite disjointness by exhaustive checking, then uses canonical
-case order plus explicit default. That is a tested correspondence, not a theorem.
+ZAL uses canonical case order and the explicit default after rule disjointness
+is finite checked on every declared configuration, event and context tuple.
 
 Qualification runs the existing CLI's generate, drift check, advisory review,
 and scaffold against the exact repository source. It normalizes only the
@@ -589,13 +589,14 @@ variable range is a changed domain.
 
 | Item | Admission or execution policy |
 | --- | --- |
-| Configurations, tuples, integer range width, inputs and variables | Invocation work and optional positive caller caps |
+| Configurations, tuples, integer range width, inputs and variables | Invocation work and optional positive caller caps. The range-width cap covers machine inputs and state variables. Effect output payload fields follow their own declarations. |
 | Statements, rules, facts, claim counts and formula nodes | Invocation work and optional positive caller caps |
 | Integer literals and bounds | Symmetric signed 16-bit magnitude, −32,767 to 32,767 |
 | States and events | Positive caller parser allowances, with the legacy reader policy used by default |
 | Formula surface and AST | The lexical and recursive syntax envelope bounds parser and renderer scratch |
 | `within`, recurring game goals, replayed or judged traces | Invocation work and optional positive caller caps. A literal deadline uses the signed literal magnitude. |
 | Table-form game export | 64 nodes, the native table format's entry limit |
+| Machine symmetry generators | Legacy default of four, with a positive caller override |
 
 See [the work budget](#model-work-budget) for command flags, units and how to
 interpret `UNKNOWN`. Checking uses the complete declared domain. A stop
@@ -609,16 +610,18 @@ evaluator visit, or an enumerated item. Nested operations spend from the same
 invocation allowance. Raw table, lens, simulation and shift tools also
 keep their existing row, traversal and verification meters.
 
-The default is **32,311,127,085,680,550,087,786 work units**, an upper bound
-on charged visits over the former profile-2/3 caps. The budget covers up to
+The default is **22,993,671,244,947,225,418,858 work units**, a derived
+compatibility allowance for counted visits over the former profile-2/3 caps.
+It is effectively no work cutoff under ordinary process limits. Supply a
+smaller allowance explicitly for a practical cutoff. The budget covers up to
 4,096 configurations, 16,384 input tuples, 32 rules, 128 nodes per formula
 and eight properties including at most four games, as well as the old
 reader, axis, declaration, temporal and replay limits. An invocation can
 use less work, including when the model exceeds one of those former caps.
-[`DEFAULT_BUDGET_WORK`](../../integrations/zal/model_work.py)
+See the [source derivation and exact calculator](BOUND.md).
 
 The largest bound is the ordinary check with games. A game has at most
-20,480 nodes after expanding context choice and 32,768 successor slots.
+18,432 nodes after expanding context choice and 32,768 successor slots.
 Each nested fixed-point chain has at most one strict change per node plus
 one stable scan. The three-priority solver can duplicate that arena by up
 to four fairness assumptions and four recurring goals. At each recursive
@@ -628,9 +631,16 @@ M successor slots, the local cost is at most 1 + 2(j − 1)(j + M).
 Summing this cost over the node/priority recurrence and adding the
 fixed-point scan yields the per-game bound. The default also accounts for
 both solvers on four games, the remaining ordinary properties, parsing,
-raw interpretation, reachability, invariants, requirements and symmetry.
+raw interpretation, reachability, invariants, requirements, advisories and symmetry.
 The former caps and the derived budget bound visits. Wall time and peak
 memory depend on the model and route.
+
+Ordinary recurring-game checking retains intermediate fixed-point sets. In a
+legacy-sized game with 4,096 configurations, 8,192 tuples and four recurring
+goals, a 12 GiB address-space limit stopped the process after 1,892,784,439
+counted visits, far below the default. A Python memory error in the scoped
+checker returns `UNKNOWN` with `model-memory-exhausted`, exit 2. An OS kill
+can end the process before it emits that packet. [Game and measurement scope](BOUND.md#memory-floor-for-a-recurring-game)
 
 **Calibration history.** Round 4 measured a maximum of 7,143,627 units
 with the historical check/export census and the 2.8 examples. The largest
@@ -644,7 +654,8 @@ from the calibration lane. The earlier corpus is recorded at
 `check`, `export`, `lower` and the other ordinary model commands take
 `--budget-work N`. With an earlier route's own verification allowance, use
 `run.py --model-budget-work N COMMAND ...` to select the separate model
-allowance. Python callers can enclose the whole operation with
+allowance. The command validates every supplied model-work value and uses
+their minimum, including repeats. Python callers can enclose the whole operation with
 `model_work.using(budget_work=N)`. Allowances are nonnegative integers.
 At exhaustion the tool returns `UNKNOWN`, exit 2, with work spent. A
 completing check reports a finite verdict over its declared domain.
@@ -655,13 +666,13 @@ Optional positive caller caps include `--max-configurations`,
 Apply them to an ordinary model command, or before the subcommand to
 apply them to the model-reading routes. Python callers can use
 `behavior2.domain_caps(...)` around admission. The help lists the other
-optional source, formula and claim caps. Nested scopes may tighten an
+optional source, formula, symmetry and claim caps. Nested scopes may tighten an
 enclosing cap. An exceeded cap is an admission refusal.
 
 Signed integer limits, native declaration and table formats, and finite-table
 exchange are independent constraints. Raw machine tables enumerate under
 work and any explicit row allowance. The checker identity namespace is
-`zal/checker/5`. Canonical model revisions and factory source-map schemas
+`zal/checker/6`. Canonical model revisions and factory source-map schemas
 retain their existing formats. Source-bound evidence requires regeneration.
 
 ### Lowering

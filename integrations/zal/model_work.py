@@ -22,9 +22,8 @@ PROFILE = 'zal/model-work/1'
 # route is check with four games. Its nested fixed-point chains have at most
 # N+1 iterations each, and its three-priority solver recurses on fewer nodes
 # in both branches and on fewer priorities in the first. See the legacy
-# envelope derivation in docs/zal/SPECIFICATION.md under Model work budget.
-# Round 4's measured census maximum was 7,143,627 units (2026-11-24).
-DEFAULT_BUDGET_WORK = 32_311_127_085_680_550_087_786
+# envelope calculation in docs/zal/BOUND.md and docs/zal/work_bound.py.
+DEFAULT_BUDGET_WORK = 22_993_671_244_947_225_418_858
 
 _CURRENT = ContextVar('zal_model_work', default=None)
 
@@ -54,10 +53,14 @@ def meter():
     return Work(DEFAULT_BUDGET_WORK) if work is None else work
 
 
-def for_budget(budget_work, work=None):
-    """Respect a nested allowance without resetting the invocation's spending."""
+def _validate_budget(budget_work):
     if type(budget_work) is not int or budget_work < 0:
         raise InvalidBudget('nonnegative integer budget-work required')
+
+
+def for_budget(budget_work, work=None):
+    """Respect a nested allowance without resetting the invocation's spending."""
+    _validate_budget(budget_work)
     if work is not None:
         return work
     parent = current()
@@ -132,15 +135,24 @@ def items(values, work=None):
         yield value
 
 
-def add_argument(parser, *, dest="budget_work"):
-    parser.add_argument('--budget-work', type=int, dest=dest, default=DEFAULT_BUDGET_WORK,
-                        help='finite profile 2/3 work units (default: %(default)s); exhaustion is UNKNOWN')
+def add_argument(parser, *, dest="budget_work", root=False):
+    # Keep every run.py spelling so each value can be validated before choosing the minimum.
+    collect = root or dest == "command_model_budget_work"
+    parser.add_argument('--model-budget-work' if root else '--budget-work', type=int, dest=dest,
+                        action='append' if collect else 'store',
+                        help=f'finite profile 2/3 counted visits. The derived compatibility allowance '
+                             f'({DEFAULT_BUDGET_WORK} by default) is effectively no work cutoff under ordinary '
+                             f'process limits. For a practical cutoff, supply a smaller allowance. '
+                             f'Exhaustion is UNKNOWN. run.py uses the smallest supplied model allowance.')
 
 
-def command(action, budget_work=None):
+def command(action, budget_work=None, *additional_budgets):
     """CLI boundary: no verdict or output-file publication after a budget stop."""
     try:
-        work = meter() if budget_work is None else for_budget(budget_work)
+        supplied = [value for value in (budget_work, *additional_budgets) if value is not None]
+        for value in supplied:
+            _validate_budget(value)
+        work = for_budget(min(supplied)) if supplied else meter()
         with using(work=work):
             return action()
     except Exhausted as error:

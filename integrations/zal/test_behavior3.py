@@ -197,7 +197,11 @@ class Profile3Tests(unittest.TestCase):
         for report in reports:
             self.assertEqual(report["profile"], b.PROFILE_3)
         self.assertEqual(b.legend(model)["entries"][0]["concept"], "header")
-        self.assertIn("three bounded", reports[1]["meaning"])
+        self.assertIn("bounded integer inputs", reports[1]["meaning"])
+        self.assertIn("pre-state add/sub terms", reports[1]["meaning"])
+        self.assertNotIn("up to three", reports[1]["meaning"])
+        widened = b.parse(TARGET + "\ninput extra in 0..=0;\n")
+        self.assertEqual(len(widened.inputs), 4)
         files = factory.lower(model)
         mapping = json.loads(files["zal-source-map.json"])
         self.assertEqual(mapping["profile"], b.PROFILE_3)

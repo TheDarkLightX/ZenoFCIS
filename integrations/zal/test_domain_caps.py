@@ -39,6 +39,22 @@ rule again: holding + record [authorized] -> accept holding, key = cmd_key, valu
 
 
 class DomainCapsTests(unittest.TestCase):
+    def test_symmetry_generator_count_is_a_positive_caller_cap(self):
+        source = ("zal 2;\nmachine symmetries;\nstates idle, waiting, ready;\nevents tick;\n"
+                  "context none;\ninitial idle;\nstep atomic; frame control_and_variables;\n"
+                  "default reject closed unchanged;\n"
+                  + "".join(f"symmetry swap_{i}: swap (waiting ready);\n" for i in range(5)))
+        with self.assertRaisesRegex(Refusal, "finiteness"):
+            behavior2.parse(source)
+        with behavior2.domain_caps(symmetry_generators=4), self.assertRaisesRegex(Refusal, "4 symmetry generators"):
+            behavior2.parse(source)
+        with behavior2.domain_caps(symmetry_generators=5):
+            model = behavior2.parse(source)
+            self.assertEqual(len(model.symmetries), 5)
+            self.assertEqual(behavior2.check(model)["status"], "pass-with-scope")
+        with self.assertRaises(Refusal), behavior2.domain_caps(symmetry_generators=0):
+            pass
+
     def test_legacy_nested_guard_keeps_canonical_admission(self):
         # Each pair adds two parser depth levels. At the old formula depth
         # boundary, a negation before the leaf adds no formula recursion.

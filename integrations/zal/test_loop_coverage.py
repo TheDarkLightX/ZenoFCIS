@@ -23,6 +23,21 @@ ROOT = HERE.parents[1]
 
 
 class CoverageBinaryTests(unittest.TestCase):
+    def test_proposal_preflight_matches_five_fact_export_and_refuses_wrong_field(self):
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            source = work / "five-facts.zal"
+            source.write_text((HERE / "examples/order2.zal").read_text().replace(
+                "context authorized;", "context authorized, flag_a, flag_b, flag_c, flag_d;"))
+            proposal = work / "proposal.txt"
+            proposal.write_text("require flags_are_boolean: true;\n")
+            project = factory.lower(behavior2.parse(source.read_text()))["project.zeno"]
+            self.assertIn("field 170 102 observed_flag_d", project)
+            self.assertEqual(len(coverage.proposals(proposal, source, project, lambda: 9000)), 1)
+            wrong = project.replace("field 170 102 observed_flag_d", "field 164 102 observed_flag_d")
+            with self.assertRaisesRegex(ValueError, "do not share the profile-2 lowering fields"):
+                coverage.proposals(proposal, source, wrong, lambda: 9000)
+
     def test_discovers_installed_binary_on_path(self):
         with tempfile.TemporaryDirectory() as directory:
             binary = Path(directory) / "zeno-fcis"

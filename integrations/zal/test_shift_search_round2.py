@@ -39,8 +39,8 @@ PILOT_KILLS = {'retry-guard': {'0': ('encoder', 4)}, 'wallet-guard': {'1': ('C1'
                'seats-single-sold': {k: ('encoder', 5) for k in '012'}}
 GOLDEN = HERE / 'test-data/shift-adoption-r9-feedback-bytes.json'
 PREVIOUS_GOLDEN = HERE / 'test-data/shift-adoption-r8-feedback-bytes.json'
-PREVIOUS_BUDGET_GOLDEN = HERE / 'test-data/shift-domain-budget-4-feedback-bytes.json'
-BUDGET_GOLDEN = HERE / 'test-data/shift-domain-budget-5-feedback-bytes.json'
+PREVIOUS_BUDGET_GOLDEN = HERE / 'test-data/shift-domain-budget-5-feedback-bytes.json'
+BUDGET_GOLDEN = HERE / 'test-data/shift-domain-budget-6-feedback-bytes.json'
 # One case holding every input: the split every card admits (test_shift_cases.ONE).
 ONE = {'schema': 'zal/shift-case-split/1', 'cases': ['all'],
        'program': {'schema': 'zal/finite-expression/1', 'expression': ['const', 'all']},

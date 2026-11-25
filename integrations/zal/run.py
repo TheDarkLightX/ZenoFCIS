@@ -101,8 +101,7 @@ def main(argv=None):
     from guide_help import example_help
     exit_help = "Exit 0 positive/answered, 1 counterexample/different/none-in-scope, 2 UNKNOWN/unfinished/unsupported/refused."
     parser = argparse.ArgumentParser(description=__doc__, epilog=exit_help + example_help("zal"), formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--model-budget-work', type=int,
-                        help='separate admission/enumeration allowance; exhaustion is UNKNOWN')
+    model_work.add_argument(parser, dest="model_budget_work", root=True)
     add_domain_caps(parser, prefix="root_max_")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("word-kernel", help="Read, question, synthesize and replay source-bound u64 machine kernels")
@@ -182,10 +181,8 @@ def main(argv=None):
     options = parser.parse_args(argv)
     # The new flags use a distinct destination. Earlier lens, simulation and
     # shift --budget-work options keep their own counters and meanings.
-    budget = options.model_budget_work
-    if budget is None:
-        budget = getattr(options, "command_model_budget_work", None)
-    return model_work.command(lambda: dispatch(options), budget)
+    return model_work.command(lambda: dispatch(options), *(options.model_budget_work or ()),
+                              *(getattr(options, "command_model_budget_work", None) or ()))
 
 
 def dispatch(options):

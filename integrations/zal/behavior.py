@@ -19,6 +19,10 @@ PROFILE = "zal/finite-fsm/1"
 MAX_SOURCE = LEGACY.max_source_bytes
 NAME = r"[a-z][a-z0-9_]{0,31}"
 FUTURE = {"effects", "liveness", "fairness", "arithmetic", "concurrency"}
+# Shared finite-FSM obligation text and decision-explanation formats (docs/zal/GRAMMAR.md).
+MAX_OBLIGATION_TEXT = 200
+OBLIGATION_TEXT = rf"[a-zA-Z0-9_ ,!?()/-]{{1,{MAX_OBLIGATION_TEXT}}}"
+MAX_EXPLANATION_BYTES = 512 * 1024
 
 
 class Refusal(ValueError):
@@ -360,7 +364,7 @@ def validate_model(model: FiniteStateMachine):
     if len(set(identifiers)) != len(identifiers) or [n for n, _ in model.invariants] != sorted(n for n, _ in model.invariants):
         raise Refusal("IR object IDs are duplicated or unordered")
     for item in model.obligations:
-        if not isinstance(item, tuple) or len(item) != 2 or item[0] not in FUTURE or not isinstance(item[1], str) or not re.fullmatch(r"[a-zA-Z0-9_ ,!?()/-]{1,200}", item[1]):
+        if not isinstance(item, tuple) or len(item) != 2 or item[0] not in FUTURE or not isinstance(item[1], str) or not re.fullmatch(OBLIGATION_TEXT, item[1]):
             raise Refusal("Invalid unresolved obligation")
     if tuple(sorted(model.obligations)) != model.obligations:
         raise Refusal("Unresolved obligations must be canonically sorted")
@@ -521,7 +525,7 @@ def parse(text: str, syntax="symbolic", *, parser_policy=LEGACY_PARSER) -> Finit
                 raw_invariants.append(match.groups())
                 locations[("invariant", match[1])] = (physical, column)
                 continue
-            match = re.fullmatch(rf"{'Unresolved' if english else 'unresolved'} ({NAME}): ([a-zA-Z0-9_ ,!?()/-]{{1,200}}){terminator}", line)
+            match = re.fullmatch(rf"{'Unresolved' if english else 'unresolved'} ({NAME}): ({OBLIGATION_TEXT}){terminator}", line)
             if match and match[1] in FUTURE:
                 obligations.append(match.groups())
                 continue
@@ -741,6 +745,6 @@ def explain(model: FiniteStateMachine, state: str, event: str, context: dict[str
               **assumption_groups(context),
               "scope": "Deterministic explanation of one supplied input; context facts are assumptions, not authenticated external truth.",
               "method": "typed AST evaluation; no language model", "authority": "none"}
-    if len(canonical(result).encode()) > 512 * 1024:
+    if len(canonical(result).encode()) > MAX_EXPLANATION_BYTES:
         raise Refusal("Explanation exceeds the 512 KiB output bound")
     return result

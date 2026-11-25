@@ -312,6 +312,16 @@ rendering. Context facts, inputs and variables share one namespace.
 
 ### Formulas
 
+Profiles 2 and 3 use a 4,096-character quota per formula, one of sixteen
+equal shares of the 64 KiB legacy reader allowance. At four characters of
+quota per lexical token, even for punctuation, the token limit is 1,024.
+Raw formula depth is limited to 64 to bound descent through redundant
+grouping. The canonical source formula depth is 16 after grouping is removed.
+The owned formula IR allows depth 24, including elaborated formulas and
+temporal wrappers. The unary parser envelope is the sum of the raw formula
+and canonical depth allowances so a canonical unary chain fits at the
+raw grouping boundary.
+
 ```ebnf
 formula     = implication, [ "<=>", implication ] ;
 implication = disjunction, [ "=>", disjunction ] ;
@@ -479,8 +489,9 @@ Symmetry rivals: swapping a with b and c with d changes nothing.
 
 Each pair contains declared names of one kind: variables with identical ranges
 and initial values, states, or events. Names in a generator are disjoint; a name
-shared by different declaration kinds is ambiguous and refused. At most four
-generators are allowed. Pair order, pair orientation and declaration order are
+shared by different declaration kinds is ambiguous and refused. The legacy
+default allows four generators. Supply a positive `--max-symmetry-generators`
+to set the machine admission cap. Pair order, pair orientation and declaration order are
 canonicalized. A machine without declarations retains its existing revision.
 
 Before reducing a graph, `check` checks all four obligations, exhaustively over

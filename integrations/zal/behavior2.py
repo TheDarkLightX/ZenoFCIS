@@ -17,7 +17,8 @@ import math
 import re
 from types import MappingProxyType
 
-from behavior import Model, FUTURE, NAME, Refusal, at_source, canonical, grammar_refusal, source_lines
+from behavior import (Model, FUTURE, NAME, MAX_EXPLANATION_BYTES, OBLIGATION_TEXT, Refusal,
+                      at_source, canonical, grammar_refusal, source_lines)
 from behavior import (DETERMINACY_MEANING, EXISTENCE_MEANING, competing, obligation_record,
                       obligations_record)
 from diagnostics import describe as source_diagnostic
@@ -33,22 +34,25 @@ MAX_SOURCE = LEGACY.max_source_bytes
 MAX_LITERAL = (1 << 15) - 1
 MAX_LITERAL_DIGITS = len(str(MAX_LITERAL))
 
-# The parser descends recursively. These bounds keep a formula's lexical
-# scratch and stack bounded even before canonical AST admission can charge it.
-MAX_FORMULA_CHARS = MAX_SOURCE // 16  # One formula uses at most 1/16 of the legacy source allowance.
-MAX_FORMULA_TOKENS = MAX_FORMULA_CHARS // 4  # Bound token object amplification before recursive parsing.
-MAX_PARSE_DEPTH = 64  # Recursive descent uses several frames per nested connective.
-MAX_AST_DEPTH = 16  # Bound recursion for canonical rendering and evaluation.
+# The profile-2/3 formula syntax envelope in docs/zal/GRAMMAR.md. The lexical
+# quotas give one formula one of sixteen equal shares of the legacy reader
+# allowance, with a four-character charge per retained token even for punctuation.
+FORMULA_SOURCE_SHARES = 16
+FORMULA_TOKEN_CHARS = 4
+MAX_FORMULA_CHARS = MAX_SOURCE // FORMULA_SOURCE_SHARES
+MAX_FORMULA_TOKENS = MAX_FORMULA_CHARS // FORMULA_TOKEN_CHARS
+MAX_PARSE_DEPTH = 64  # Raw formula nesting, including redundant source grouping.
+MAX_AST_DEPTH = 16  # Canonical source formula depth after grouping is removed.
 # At the formula recursion boundary a canonical unary chain can still fit.
 MAX_UNARY_DEPTH = MAX_PARSE_DEPTH + MAX_AST_DEPTH
-MAX_IR_DEPTH = 24  # Includes the temporal wrappers and synthesized nodes added around step formulas.
+MAX_IR_DEPTH = 24  # Owned IR envelope, including temporal and elaborated formulas.
 
 # Optional admission caps. Names are shared by the CLI and Python API.
 COLLECTION_CAPS = {"rules": "rule", "invariants": "invariant", "requirements": "require",
                    "fairness": "fairness", "games": "game", "obligations": "unresolved"}
 DOMAIN_CAPS = ("configurations", "tuples", "variables", "formula_nodes", "inputs",
                "range_values", "statements", "facts", "properties", "within",
-               "game_goals", "trace_steps", *COLLECTION_CAPS)
+               "game_goals", "trace_steps", "symmetry_generators", *COLLECTION_CAPS)
 _CAPS = ContextVar("zal_domain_caps", default=MappingProxyType({}))
 
 
@@ -56,7 +60,7 @@ _CAPS = ContextVar("zal_domain_caps", default=MappingProxyType({}))
 def domain_caps(configurations=None, tuples=None, variables=None, formula_nodes=None, rules=None, *,
                 inputs=None, range_values=None, statements=None, facts=None, properties=None,
                 invariants=None, requirements=None, fairness=None, games=None, obligations=None,
-                within=None, game_goals=None, trace_steps=None):
+                within=None, game_goals=None, trace_steps=None, symmetry_generators=None):
     """Bind positive caller caps for synchronous admission, including nested routes."""
     supplied = locals()
     limits = dict(_CAPS.get())
@@ -106,6 +110,9 @@ INTEGER = rf"-?[0-9]{{1,{MAX_LITERAL_DIGITS}}}"
 # Native game export emits a const table. The native spec MAX_TABLE_ENTRIES
 # is defined in crates/zeno-fcis-spec/src/tables.rs.
 GAME_TABLE_NODES = 64
+# Frozen default in generated native game projects. The component byte field
+# is independent of the Python work meter and the native table/law checks.
+NATIVE_GAME_COMPONENT_STEPS = 4096
 # The game solver is a two-player zero-sum solver, with opponent 1 - player.
 GAME_PLAYERS = 2
 COMPARISONS = ("==", "!=", "<", "<=", ">", ">=")
@@ -1181,12 +1188,12 @@ def validate_finite_state_machine(model: FiniteStateMachine):
             raise Refusal(f"Property {name}: liveness needs a fairness declaration")
     for item in model.obligations:
         if (not isinstance(item, tuple) or len(item) != 2 or item[0] not in FUTURE or not isinstance(item[1], str)
-                or not re.fullmatch(r"[a-zA-Z0-9_ ,!?()/-]{1,200}", item[1])):
+                or not re.fullmatch(OBLIGATION_TEXT, item[1])):
             raise Refusal("Invalid unresolved obligation")
     if tuple(sorted(model.obligations)) != model.obligations:
         raise Refusal("Unresolved obligations must be canonically sorted")
     from symmetry2 import validate_declarations
-    validate_declarations(model)
+    validate_declarations(model, max_generators=caps.get("symmetry_generators"))
     if any(len(model.render(english).encode("ascii")) > model.parser_policy.source_bytes for english in [False, True]):
         raise Refusal("Canonical symbolic or English model exceeds 64 KiB")
 
@@ -1226,7 +1233,7 @@ def statement_patterns(english=False):
             "symmetry": rf"Symmetry ({NAME}): swapping (.+) changes nothing\.",
             "game": rf"Property ({NAME}): ({NAME}) can force (.+)\.",
             "property": rf"Property ({NAME}): (.+)\.",
-            "unresolved": rf"Unresolved ({NAME}): ([a-zA-Z0-9_ ,!?()/-]{{1,200}})\.",
+            "unresolved": rf"Unresolved ({NAME}): ({OBLIGATION_TEXT})\.",
         }
     return {
         "input": rf"input ({NAME}) in ({INTEGER})\.\.=({INTEGER});",
@@ -1239,7 +1246,7 @@ def statement_patterns(english=False):
         "symmetry": rf"symmetry ({NAME}): swap (.+);",
         "game": rf"property ({NAME}): ({NAME}) can force (.+);",
         "property": rf"property ({NAME}): (.+);",
-        "unresolved": rf"unresolved ({NAME}): ([a-zA-Z0-9_ ,!?()/-]{{1,200}});",
+        "unresolved": rf"unresolved ({NAME}): ({OBLIGATION_TEXT});",
     }
 
 
@@ -1743,7 +1750,7 @@ def _game_table_project(graph, proposed_strata=None):
         "  reads pre.100;",
         "  writes post.100;",
         "  contexts context.102;",
-        "  budget steps 4096;",
+        f"  budget steps {NATIVE_GAME_COMPONENT_STEPS};",
         "}",
         "merge [400];",
     ]
@@ -1951,7 +1958,7 @@ def _deadline_table_project(graph, model, bound):
         "  reads pre.100;",
         "  writes post.100;",
         "  contexts context.102;",
-        "  budget steps 4096;",
+        f"  budget steps {NATIVE_GAME_COMPONENT_STEPS};",
         "}",
         "merge [400];",
     ]
@@ -2788,7 +2795,7 @@ def explain(model: FiniteStateMachine, state: str, variables: dict, event: str, 
                                         "before": holds(f, _Step(state, variables, None, {})),
                                         "after": holds(f, _Step(step.post_state, step.post_values, None, {}))}
                                        for n, f in model.invariants])
-    if len(canonical(explanation).encode()) > 512 * 1024:
+    if len(canonical(explanation).encode()) > MAX_EXPLANATION_BYTES:
         raise Refusal("Explanation exceeds the 512 KiB output bound")
     return explanation
 
@@ -3017,8 +3024,8 @@ def help_topic(model: FiniteStateMachine, topic="", renderer_identity="unbound")
         elif resolved in CONSTRUCTS:
             title, meaning = "Language concept: " + resolved, CONSTRUCTS[resolved][2]
             if resolved == "header" and model.profile == PROFILE_3:
-                meaning = ("The language version selects finite-FSM profile 3: up to three bounded integer inputs "
-                           "and pre-state add/sub terms in updates; every other profile-2 limit and step meaning is retained.")
+                meaning = ("The language version selects finite-FSM profile 3: bounded integer inputs "
+                           "and pre-state add/sub terms in updates. Admission uses the shared profile-2/3 limits.")
             entries = [e for e in pairs if e["concept"] == resolved] or [
                 {"symbolic": CONSTRUCTS[resolved][0], "english": CONSTRUCTS[resolved][1]}]
         else:

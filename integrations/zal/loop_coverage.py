@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import model_work
 
 SCHEMA = "zeno-fcis/coverage-loop/1"
@@ -289,14 +290,17 @@ def proposals(path, zal_path, project, allocate, *, idioms=False):
     model = None
     if zal_path:
         import behavior2
+        from factory import machine_fields
         model = behavior2.parse(read_text(zal_path))
         # Bind the numeric lowering vocabulary before any proposal is judged.
-        expected = [(110, 100, "control"), *[(170 + i, 100, "var_" + v.name) for i, v in enumerate(model.variables)],
-                    *[(160 + i, 102, "observed_" + n) for i, n in enumerate(model.facts)],
-                    *[(164 + i, 102, "input_" + v.name) for i, v in enumerate(model.inputs)]]
+        facts, inputs, variables = machine_fields(model)
+        expected = {(110, 100, "control")}
+        expected.update((field, 100, "var_" + name) for name, field in variables.items())
+        expected.update((field, 102, "observed_" + name) for name, field in facts.items())
+        expected.update((field, 102, "input_" + name) for name, field in inputs.items())
         fields = {(int(i), int(root), name) for i, root, name in
                   re.findall(r"field\s+(\d+)\s+(\d+)\s+(\w+)", project)}
-        if not set(expected) <= fields:
+        if not expected <= fields:
             raise ValueError("ZAL model and contract do not share the profile-2 lowering fields")
         variants = {(int(i), int(t), name) for i, t, name in
                     re.findall(r"variant\s+(\d+)\s+(\d+)\s+(\w+)", project)}
@@ -416,25 +420,16 @@ def binary_path():
     return Path(executable).resolve()
 
 
-def run(options):
-    binary = binary_path()
-    out, contract = options.out.resolve(), options.directory.resolve()
-    if out == contract or contract in out.parents:
-        raise ValueError("--out must be outside the contract directory")
-    out.mkdir(parents=True, exist_ok=True)
-    if any(out.iterdir()):
-        raise ValueError("--out must be an empty directory")
-    # Each invocation reads the same owned bytes, even if the caller edits DIR.
-    subject = out / "subject"
+def _snapshot_subject(contract, subject):
     for name in ("project.zeno", "v2/policy.json", "tests/decision-examples.txt"):
         original = contract / name
         if original.exists():
             destination = subject / name
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(original.read_bytes())
-    project = read_text(subject / "project.zeno")
-    policy = json.loads(read_text(subject / "v2/policy.json"),
-                        **json_numbers.integer_only(json_numbers.raising(ValueError, "v2/policy.json: "), json_numbers.I128))
+
+
+def _law_id_allocator(project):
     used = {int(x) for x in re.findall(r"\b(?:law|claim)\s+(\d+)", project)}
     next_id = 9000
     def allocate():
@@ -447,8 +442,32 @@ def run(options):
         result = next_id
         next_id += 1
         return result
-    supplied = proposals(options.proposals, options.zal, project, allocate)
-    supplied += proposals(getattr(options, "idioms", None), options.zal, project, allocate, idioms=True)
+    return allocate
+
+
+def run(options):
+    binary = binary_path()
+    out, contract = options.out.resolve(), options.directory.resolve()
+    if out == contract or contract in out.parents:
+        raise ValueError("--out must be outside the contract directory")
+    if out.exists() and any(out.iterdir()):
+        raise ValueError("--out must be an empty directory")
+    subject = out / "subject"
+    # Admit proposals against the same owned bytes the native judge will read.
+    with tempfile.TemporaryDirectory(prefix="zal-coverage-") as scratch:
+        snapshot_dir = Path(scratch) / "subject"
+        _snapshot_subject(contract, snapshot_dir)
+        project = read_text(snapshot_dir / "project.zeno")
+        policy = json.loads(read_text(snapshot_dir / "v2/policy.json"),
+                            **json_numbers.integer_only(json_numbers.raising(ValueError, "v2/policy.json: "),
+                                                       json_numbers.I128))
+        allocate = _law_id_allocator(project)
+        supplied = proposals(options.proposals, options.zal, project, allocate)
+        supplied += proposals(getattr(options, "idioms", None), options.zal, project, allocate, idioms=True)
+        out.mkdir(parents=True, exist_ok=True)
+        if any(out.iterdir()):
+            raise ValueError("--out must be an empty directory")
+        shutil.copytree(snapshot_dir, subject)
     report = {"schema": SCHEMA, "authority": "none", "status": "ran", "exit_code": 0, "rounds": [],
               "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
               "sources": {"project_sha256": hashlib.sha256(project.encode()).hexdigest(),
@@ -535,10 +554,6 @@ def add_command(subparsers):
 
 
 def main(options):
-    return model_work.command(lambda: _main(options), getattr(options, 'budget_work', None))
-
-
-def _main(options):
     try:
         return run(options)
     except (OSError, ValueError, KeyError, TypeError) as error:

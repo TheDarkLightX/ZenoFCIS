@@ -15,8 +15,8 @@ def refuse(name, obligation, detail):
     raise b.Refusal(f"Symmetry {name}: {obligation}: {detail}")
 
 
-# Existing declared symmetry profile cap; retained for compatibility. The
-# generated group is bounded independently by the finite configuration domain.
+# Default from the legacy machine profile and limit for the v1 lens
+# parameter format. Machine admission can supply a positive override.
 MAX_GENERATORS = 4
 DECLARATION_KINDS = frozenset({"names", "values", "inputs"})
 
@@ -75,8 +75,9 @@ def render_declaration(name, declaration, english=False, value_text=str):
     return f'Symmetry {name}: swapping {body} changes nothing.' if english else f'symmetry {name}: swap {body};'
 
 
-def validate_declarations(model):
+def validate_declarations(model, *, max_generators=None):
     items = model.symmetries
+    maximum = MAX_GENERATORS if max_generators is None else max_generators
     if type(items) is not tuple:
         refuse("declarations", "declaration", "symmetries must be owned tuples")
     seen = set()
@@ -94,8 +95,8 @@ def validate_declarations(model):
         if not re.fullmatch(b.NAME, name) or name in b.RESERVED or name in seen or name in object_ids:
             refuse(name, "declaration", "distinct statement ID required")
         seen.add(name)
-        if len(seen) > MAX_GENERATORS:
-            refuse(name, "finiteness", "at most four generators")
+        if len(seen) > maximum:
+            refuse(name, "finiteness", f"at most {maximum} symmetry generators")
         kind, variable, pairs = parts(declaration)
         if type(pairs) is not tuple or not pairs:
             refuse(name, "declaration", "nonempty owned pairs required")

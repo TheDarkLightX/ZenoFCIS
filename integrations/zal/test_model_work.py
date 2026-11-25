@@ -197,6 +197,51 @@ class ModelWorkTests(unittest.TestCase):
             self.assertEqual(stdout, B.parse(SMALL).render())
             self.assertEqual(constructor.call_args_list[0].args, (W.DEFAULT_BUDGET_WORK,))
 
+    def test_model_cli_spellings_take_the_smaller_explicit_allowance(self):
+        source = Path(__file__).with_name('examples') / 'order2.zal'
+        for root, subcommand in ((1000, 0), (0, 1000), (None, 0), (0, None)):
+            with self.subTest(root=root, subcommand=subcommand):
+                prefix = [] if root is None else ['--model-budget-work', str(root)]
+                suffix = [] if subcommand is None else ['--budget-work', str(subcommand)]
+                code, stdout, stderr = cli([*prefix, 'check', str(source), *suffix])
+                self.assertEqual((code, stderr), (2, ''))
+                result = json.loads(stdout)
+                self.assertEqual(result['status'], 'UNKNOWN')
+                self.assertEqual((result['budget_work'], result['work']), (0, 0))
+
+    def test_model_cli_validates_both_spellings_before_selecting(self):
+        source = Path(__file__).with_name('examples') / 'order2.zal'
+        for root, subcommand in ((1000, -1), (-1, 1000), (-1, 0), (0, -1)):
+            with self.subTest(root=root, subcommand=subcommand):
+                code, stdout, stderr = cli(['--model-budget-work', str(root), 'check', str(source),
+                                            '--budget-work', str(subcommand)])
+                self.assertEqual((code, stdout), (2, ''))
+                self.assertEqual(json.loads(stderr)['status'], 'refused')
+
+    def test_repeated_model_work_flags_use_all_values(self):
+        source = Path(__file__).with_name('examples') / 'order2.zal'
+        for flag, root in (('--model-budget-work', True), ('--budget-work', False)):
+            for limit in (0, -1):
+                with self.subTest(flag=flag, limit=limit):
+                    allowances = [flag, str(limit), flag, '1000']
+                    check = ['check', str(source)]
+                    code, stdout, stderr = cli(allowances + check if root else check + allowances)
+                    self.assertEqual(code, 2)
+                    packet = json.loads(stderr if limit < 0 else stdout)
+                    self.assertEqual(packet['status'], 'refused' if limit < 0 else 'UNKNOWN')
+
+    def test_coverage_does_not_publish_rejected_proposal_inputs(self):
+        source = Path(__file__).with_name('examples') / 'order2.zal'
+        contract = Path(__file__).resolve().parents[2] / 'examples/guide-counter'
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory) / 'absent'
+            with patch('loop_coverage.binary_path', return_value=Path(directory) / 'native'):
+                code, stdout, stderr = cli(['--model-budget-work', '0', 'coverage', str(contract),
+                                            '--zal', str(source), '--proposals', str(source), '--out', str(out)])
+            self.assertEqual((code, stderr), (2, ''))
+            self.assertEqual(json.loads(stdout)['reason'], 'model-work-budget-exhausted')
+            self.assertFalse(out.exists())
+
     def test_other_model_commands_accept_the_budget_flag(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / 'm.zal'; source.write_text(SMALL)
