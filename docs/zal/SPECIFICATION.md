@@ -674,7 +674,9 @@ An exceeded cap is an admission refusal.
 They tighten the machine parser policy. The smallest supplied value applies,
 including repeated root and command flags. The original source bytes and
 both canonical machine renderings must fit the byte allowance. An explicit
-file CLI byte cap also covers both typed machine renderings. In the file CLI,
+file CLI byte cap also covers both typed machine renderings. The
+`effect-app` command applies the source cap before decoding and returns
+a JSON refusal on stderr with exit 2 if the file exceeds it. In the file CLI,
 `coverage`, `shift-check`, `table`, `lens`, `simulate-check`, `instantiate`
 and `lift` take size flags before the subcommand. The same root flags apply
 when `relation --require-provenance` regenerates a machine-backed table or

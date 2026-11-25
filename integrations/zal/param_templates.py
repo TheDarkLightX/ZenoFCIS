@@ -190,8 +190,10 @@ def add_command(sub):
 def main(options):
     try:
         need(not any(p.is_symlink() for p in (options.source,*options.source.absolute().parents)),'source path contains symbolic link')
-        with options.source.open('rb') as stream:raw=stream.read(B.MAX_SOURCE+1)
-        need(len(raw)<=B.MAX_SOURCE,'source exceeds profile byte bound')
+        source_limit = parser_policy(None).source_bytes
+        with options.source.open('rb') as stream:raw=stream.read(source_limit+1)
+        need(len(raw)<=source_limit, 'source exceeds profile byte bound' if source_limit == B.MAX_SOURCE
+             else f'ASCII source exceeds {source_limit} source bytes')
         text=raw.decode('ascii')
         template=parse(text,options.syntax);bindings={}
         for raw in options.param:

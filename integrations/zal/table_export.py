@@ -11,6 +11,7 @@ import behavior
 import behavior2
 import model_work
 from finite_evidence import card, read_bytes, sha
+from finite_resources import parser_policy
 from workflow import checker_identity
 from zal_notation import reasoning
 from zal_notation.core import canonical, digest, keys, need
@@ -107,7 +108,10 @@ def generate(source, *, syntax='symbolic', model_source=None, _work=None):
              'exported authority examples require --model-source to regenerate their completeness; arbitrary contracts need the native Authority')
         return _export(source, Path(model_source), syntax, _work)
     need(model_source is None, '--model-source is only for an exported contract directory')
-    raw = read_bytes(source, behavior.MAX_SOURCE)
+    source_limit = parser_policy(None).source_bytes
+    overflow = (f'source exceeds exchange byte allowance ({source_limit} source bytes): {source}'
+                if source_limit < behavior.MAX_SOURCE else None)
+    raw = read_bytes(source, source_limit, overflow=overflow)
     source = source.absolute()
     model = behavior2.parse_any(raw.decode('ascii'), syntax)
     origin = {'source': {'kind': 'zal-model', 'path': str(source), 'syntax': syntax},
@@ -117,13 +121,14 @@ def generate(source, *, syntax='symbolic', model_source=None, _work=None):
     for given, outcome in decision_rows(model, maximum=min(MAX_CASES, MAX_RELATION_ENTRIES), work=_work):
         inputs.append(given); answers.append(outcome)
     result = _table(inputs, answers, origin)
-    need(read_bytes(source, behavior.MAX_SOURCE) == raw, 'source changed during table generation')
+    need(read_bytes(source, source_limit) == raw, 'source changed during table generation')
     return result
 
 
 def _export(directory, source, syntax, work=None, *, read=read_bytes):
     from factory import lower
-    raw = read(source, behavior.MAX_SOURCE)
+    source_limit = parser_policy(None).source_bytes
+    raw = read(source, source_limit)
     source = source.absolute()
     model = behavior2.parse_any(raw.decode('ascii'), syntax)
     regenerated = lower(model)
@@ -144,7 +149,7 @@ def _export(directory, source, syntax, work=None, *, read=read_bytes):
         answers.append({'class': fields[0], 'reason': None if fields[1] == '-' else int(fields[1]),
                         'successor': [int(n) for n in fields[2:]], 'deliveries': []})
     need(len(inputs) <= min(MAX_CASES, MAX_RELATION_ENTRIES), 'export exceeds finite relation domain allowance')
-    need(read(source, behavior.MAX_SOURCE) == raw, 'source changed during table generation')
+    need(read(source, source_limit) == raw, 'source changed during table generation')
     return _table(inputs, answers, {'source': {'kind': 'zal-export', 'path': str(directory),
                    'model_source': str(source), 'syntax': syntax}, 'source_sha256': digest(sources),
                    'profile': model.data()['profile'],

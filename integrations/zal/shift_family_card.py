@@ -11,6 +11,7 @@ import finite_program as program
 import shift_check as judge
 from factory import write_new
 from finite_evidence import read_bytes, sha
+from finite_resources import parser_policy
 from shift_verdict import exchange_text
 from zal_notation.core import canonical, keys, loads, name, need
 
@@ -57,7 +58,7 @@ def template(reference, base, read=read_bytes):
     keys(reference, {'kind', 'path', 'sha256', 'accepting_output'}, {'syntax'}, 'family template reference')
     need(reference['kind'] == TEMPLATE_KIND, 'family source must be a finite-state-machine template')
     need(type(reference['path']) is str, 'template path required')
-    raw = read(Path(base)/reference['path'], B.MAX_SOURCE)
+    raw = read(Path(base)/reference['path'], parser_policy(None).source_bytes)
     need(sha(raw) == reference['sha256'], 'template source digest mismatch: ' + reference['path'])
     return B.parse_template(raw.decode('ascii'), reference.get('syntax', 'symbolic'))
 

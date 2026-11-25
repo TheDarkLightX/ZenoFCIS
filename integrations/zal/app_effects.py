@@ -17,6 +17,8 @@ import factory
 import json_numbers
 from finite_resources import LEGACY, parser_policy, SCHEMA_ID_STOP
 
+SOURCE_BUDGET_REFUSAL = 'source must fit caller ASCII source budget'
+
 def need(ok, message):
     if not ok: raise b.Refusal('app-effects: '+message)
 
@@ -28,7 +30,7 @@ def json_value(text):
 @model_work.bounded
 def parse(source, *, resource_policy=None):
     allowance = parser_policy(resource_policy)
-    need(isinstance(source,str) and source.isascii() and len(source)<=allowance.source_bytes,'source must fit caller ASCII source budget')
+    need(isinstance(source,str) and source.isascii() and len(source)<=allowance.source_bytes,SOURCE_BUDGET_REFUSAL)
     base, channels, raw_sends, requirements = [], {}, {}, []
     marker = 0
     for line in source.splitlines():
@@ -220,11 +222,14 @@ def lower(source,binding_text, *, resource_policy=None):
 
 @model_work.bounded
 def lower_files(source_path,binding_path):
-    def read(path,limit):
+    def read(path,limit,overflow='input exceeds existing profile byte budget'):
         with Path(path).open('rb') as stream: data=stream.read(limit+1)
-        need(len(data)<=limit,'input exceeds existing profile byte budget')
+        need(len(data)<=limit,overflow)
         return data.decode('utf-8')
-    return lower(read(source_path,b.MAX_SOURCE),read(binding_path,app_profile.MAX_BINDING_BYTES))
+    source_limit = parser_policy(None).source_bytes
+    source = (read(source_path, source_limit) if source_limit == b.MAX_SOURCE
+              else read(source_path, source_limit, SOURCE_BUDGET_REFUSAL))
+    return lower(source,read(binding_path,app_profile.MAX_BINDING_BYTES))
 
 def add_options(parser, *, budget_dest="budget_work"):
     parser.add_argument('--source', type=Path, required=True)

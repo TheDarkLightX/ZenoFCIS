@@ -1,5 +1,6 @@
 """Optional positive caller caps; default admission is bounded by measured work."""
 from contextlib import redirect_stderr, redirect_stdout
+from dataclasses import replace
 from hashlib import sha256
 from io import StringIO
 import json
@@ -14,6 +15,7 @@ from unittest.mock import patch
 
 import behavior2
 from behavior import Refusal
+from finite_resources import LEGACY_PARSER, parser_caps
 
 HERE = Path(__file__).parent
 EXAMPLES = HERE / "examples"
@@ -35,6 +37,8 @@ LOOSE_DOMAIN_CAP = 100
 # The review measured the relay's larger carrier rendering and typed rendering.
 RELAY_CARRIER_BYTES = 1405
 RELAY_TYPED_BYTES = 1471
+# The round-8 review padded the shipped refund to its 867-byte English carrier.
+REFUND_SOURCE_BYTES = 867
 
 # 2 states x 9 x 9 values = 162 configurations; 162 x 1 event x 2 contexts x 9 x 9 inputs = 26244 tuples.
 WIDE = """zal 2;
@@ -78,6 +82,7 @@ class DomainCapsTests(unittest.TestCase):
                     ("root", (*tight, *loose, *command)),
                     ("command", (*command, *tight, *loose)),
                     ("both", (*tight, *loose, *command, *loose, *loose)),
+                    ("command tighter", (*loose, *command, *tight)),
                 ):
                     with self.subTest(flag=flag, repeat=label), redirect_stdout(StringIO()):
                         with patch.object(behavior2, "parse_any", side_effect=policy_at_admission) as parse:
@@ -95,9 +100,14 @@ class DomainCapsTests(unittest.TestCase):
                         self.assertIn("positive integer", errors.getvalue())
 
         flag = "--max-configurations"
-        result = self.run_cli("check", order, flag, STRICT_DOMAIN_CAP, flag, LOOSE_DOMAIN_CAP)
-        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        self.assertIn(f"caller allows at most {STRICT_DOMAIN_CAP} configurations", result.stderr)
+        for args in (
+            ("check", order, flag, STRICT_DOMAIN_CAP, flag, LOOSE_DOMAIN_CAP),
+            (flag, LOOSE_DOMAIN_CAP, "check", order, flag, STRICT_DOMAIN_CAP),
+        ):
+            with self.subTest(args=args):
+                result = self.run_cli(*args)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn(f"caller allows at most {STRICT_DOMAIN_CAP} configurations", result.stderr)
 
     def test_typed_renderings_use_explicit_byte_cap_on_render_and_check(self):
         relay = EXAMPLES / "relay_typed.zal"
@@ -147,6 +157,141 @@ class DomainCapsTests(unittest.TestCase):
                 self.assertEqual(packet["status"], "refused")
                 self.assertIn(diagnostic, packet["reason"])
                 self.assertEqual(packet["authority"], "none")
+
+    def test_effect_app_caps_raw_bytes_before_utf8_decode(self):
+        refund = HERE.parents[1] / "examples/zal-apps/refund"
+        scratch = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="zal-effect-source-")))
+        source = scratch / "refund.zal"
+        original = (refund / "model.zal").read_bytes()
+        padding = REFUND_SOURCE_BYTES - len(original) - len(b"#\n")
+        exact = original + b"#" + b" " * padding + b"\n"
+        self.assertEqual(len(exact), REFUND_SOURCE_BYTES)
+        args = ("--max-source-bytes", REFUND_SOURCE_BYTES, "effect-app", "--source", source,
+                "--binding", refund / "binding.json", "--plan")
+        source.write_bytes(exact)
+        accepted = self.run_cli(*args)
+        self.assertEqual(accepted.returncode, 0, accepted.stderr)
+        self.assertEqual(json.loads(accepted.stdout)["format"], "zal/effect-plan/1")
+
+        source.write_bytes(exact + b"\xff")
+        rejected = self.run_cli(*args)
+        self.assertEqual(rejected.returncode, 2, rejected.stderr)
+        self.assertEqual(rejected.stdout, "")
+        packet = json.loads(rejected.stderr)
+        self.assertEqual(packet["status"], "refused")
+        self.assertEqual(packet["reason"], "app-effects: source must fit caller ASCII source budget")
+        self.assertEqual(packet["authority"], "none")
+
+    def raw_source_fixture(self, original, parse=behavior2.parse):
+        work = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="zal-raw-cap-")))
+        raw = original.read_bytes()
+        model = parse(raw.decode("ascii"))
+        limit = max(len(raw) + len(b"#\n"), len(model.render(False)), len(model.render(True)))
+        exact = raw + b"#" + b" " * (limit - len(raw) - len(b"#\n")) + b"\n"
+        source = work / original.name
+        source.write_bytes(exact)
+        return source, exact, model, replace(LEGACY_PARSER, source_bytes=limit)
+
+    def test_tables_cap_raw_model_bytes_before_ascii_decode(self):
+        import factory
+        import table_export
+
+        source, exact, model, policy = self.raw_source_fixture(EXAMPLES / "order2.zal")
+        export = source.parent / "contract"
+        factory.write_new(factory.lower(model), export)
+        with parser_caps(policy):
+            for name, args, kwargs in (
+                ("model", (source,), {}),
+                ("export", (export,), {"model_source": source}),
+            ):
+                with self.subTest(reader=name):
+                    source.write_bytes(exact)
+                    self.assertEqual(table_export.generate(*args, **kwargs)["origin"]["source"]["kind"],
+                                     "zal-" + name)
+                    source.write_bytes(exact + b"\xff")
+                    with self.assertRaisesRegex(ValueError, "source exceeds exchange byte allowance"):
+                        table_export.generate(*args, **kwargs)
+
+    def test_machine_lens_and_simulation_loader_caps_raw_source(self):
+        from finite_machine import read_source
+
+        source, exact, model, policy = self.raw_source_fixture(EXAMPLES / "order2.zal")
+        with parser_caps(policy):
+            self.assertEqual(read_source(source).model.revision, model.revision)
+            source.write_bytes(exact + b"\xff")
+            with self.assertRaisesRegex(ValueError, "source exceeds exchange byte allowance"):
+                read_source(source)
+
+    def test_coverage_caps_raw_model_bytes_before_utf8_decode(self):
+        import factory
+        import loop_coverage
+
+        source, exact, model, policy = self.raw_source_fixture(EXAMPLES / "order2.zal")
+        proposal = source.parent / "proposal.txt"
+        proposal.write_text("require always: true;\n", encoding="ascii")
+        project = factory.lower(model)["project.zeno"]
+        with parser_caps(policy):
+            self.assertEqual(len(loop_coverage.proposals(proposal, source, project, lambda: 9000)), 1)
+            source.write_bytes(exact + b"\xff")
+            with self.assertRaisesRegex(ValueError, f"input exceeds {policy.source_bytes} bytes"):
+                loop_coverage.proposals(proposal, source, project, lambda: 9000)
+
+    def test_shift_endpoints_cap_raw_model_bytes_before_ascii_decode(self):
+        import factory
+        import shift_check
+        from zal_notation.core import digest
+
+        source, exact, model, policy = self.raw_source_fixture(EXAMPLES / "order2.zal")
+        export = source.parent / "contract"
+        files = factory.lower(model)
+        factory.write_new(files, export)
+        source_hash = sha256(exact).hexdigest()
+        export_hash = digest({"model": source_hash,
+                              **{name: sha256(text.encode("ascii")).hexdigest() for name, text in files.items()}})
+        with parser_caps(policy):
+            for reference in (
+                {"kind": "zal-model", "path": source.name, "sha256": source_hash},
+                {"kind": "zal-export", "path": export.name, "model_source": source.name, "sha256": export_hash},
+            ):
+                with self.subTest(endpoint=reference["kind"]):
+                    source.write_bytes(exact)
+                    _, snapshots = shift_check.verify_statement(reference, source.parent)
+                    self.assertEqual(snapshots[0], (source, exact))
+                    source.write_bytes(exact + b"\xff")
+                    with self.assertRaisesRegex(ValueError, "source exceeds exchange byte allowance"):
+                        shift_check.verify_statement(reference, source.parent)
+
+    def test_instantiate_caps_raw_template_bytes_before_ascii_decode(self):
+        source, exact, _, policy = self.raw_source_fixture(EXAMPLES / "templates/bounded-counter.zal",
+                                                           behavior2.parse_template)
+        args = ("--max-source-bytes", policy.source_bytes, "instantiate", source, "--param", "C=5")
+        out = source.parent / "raw-limit.zal"
+        accepted = self.run_cli(*args, "--out", out)
+        self.assertEqual(accepted.returncode, 0, accepted.stderr)
+        self.assertTrue(out.is_file())
+        source.write_bytes(exact + b"\xff")
+        rejected = self.run_cli(*args, "--out", source.parent / "over.zal")
+        self.assertEqual(rejected.returncode, 2, rejected.stderr)
+        self.assertEqual(rejected.stdout, "")
+        packet = json.loads(rejected.stderr)
+        self.assertEqual(packet["status"], "refused")
+        self.assertEqual(packet["reason"], f"template: ASCII source exceeds {policy.source_bytes} source bytes")
+        self.assertEqual(packet["authority"], "none")
+
+    def test_shift_family_caps_raw_template_bytes_before_ascii_decode(self):
+        import shift_family_card
+
+        source, exact, model, policy = self.raw_source_fixture(EXAMPLES / "templates/bounded-counter.zal",
+                                                               behavior2.parse_template)
+        reference = {"kind": "zal-template", "path": source.name,
+                     "sha256": sha256(exact).hexdigest(), "accepting_output": True}
+        with parser_caps(policy):
+            self.assertEqual(shift_family_card.template(reference, source.parent).revision, model.revision)
+            over = exact + b"\xff"
+            source.write_bytes(over)
+            reference["sha256"] = sha256(over).hexdigest()
+            with self.assertRaisesRegex(ValueError, "source exceeds exchange byte allowance"):
+                shift_family_card.template(reference, source.parent)
 
     def test_parser_caps_use_positive_minimum_and_refuse_at_admission(self):
         scratch = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="zal-parser-caps-")))

@@ -16,6 +16,7 @@ import behavior2
 import model_work
 import factory
 import json_numbers
+from finite_resources import LEGACY, parser_policy
 
 FORMAT = "zal/app-binding/1"
 PRESENTATION_FORMAT = "zal/app-presentation/1"
@@ -173,7 +174,6 @@ def lower(source, binding_text, *, resource_policy=None):
     supplied by the host; a role label or this adapter does not authenticate it.
     """
     _need(type(source) is str, "ZAL source must be text")
-    from finite_resources import parser_policy, LEGACY
     allowance = parser_policy(resource_policy)
     _need(len(source) <= allowance.source_bytes,
           "ZAL source exceeds 64 KiB" if resource_policy is None else "ZAL source exceeds caller source allowance")
@@ -222,7 +222,7 @@ def lower_files(source_path, binding_path):
             return data.decode("utf-8")
         except UnicodeError as error:
             raise behavior2.Refusal("app-binding: input is not UTF-8") from error
-    return lower(read(source_path, behavior2.MAX_SOURCE), read(binding_path, MAX_BINDING_BYTES))
+    return lower(read(source_path, parser_policy(None).source_bytes), read(binding_path, MAX_BINDING_BYTES))
 
 
 def main():

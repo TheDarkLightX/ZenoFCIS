@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import model_work
+from finite_resources import parser_policy
 
 SCHEMA = "zeno-fcis/coverage-loop/1"
 DIMENSIONS = ("value", "authority", "state", "input", "order", "privacy", "liveness",
@@ -38,12 +39,12 @@ def canonical(value):
     return json.dumps(value, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
 
 
-def read_text(path):
-    with Path(path).open(encoding="utf-8", newline="") as stream:
-        text = stream.read(MAX_FILE + 1)
-    if len(text.encode()) > MAX_FILE:
-        raise ValueError(f"input exceeds {MAX_FILE} bytes: {path}")
-    return text
+def read_text(path, maximum=MAX_FILE):
+    with Path(path).open("rb") as stream:
+        raw = stream.read(maximum + 1)
+    if len(raw) > maximum:
+        raise ValueError(f"input exceeds {maximum} bytes: {path}")
+    return raw.decode("utf-8")
 
 
 @dataclass(frozen=True)
@@ -291,7 +292,7 @@ def proposals(path, zal_path, project, allocate, *, idioms=False):
     if zal_path:
         import behavior2
         from factory import machine_fields
-        model = behavior2.parse(read_text(zal_path))
+        model = behavior2.parse(read_text(zal_path, parser_policy(None).source_bytes))
         # Bind the numeric lowering vocabulary before any proposal is judged.
         facts, inputs, variables = machine_fields(model)
         expected = {(110, 100, "control")}

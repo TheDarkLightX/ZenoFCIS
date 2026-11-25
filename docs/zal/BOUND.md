@@ -63,7 +63,7 @@ product identities matter even when several axes are singletons.
 | `behavior2.py:719–741` truth tree | A tree calls the evaluator on each rooted subtree. Each AST node belongs to at most 24 such subtrees, from the IR depth ceiling. Each truth tree costs at most 24F. |
 | `behavior2.py:1432–1446` graph pools and raw rows | At most C + T for pools, plus T slots charged by `items` and T outcomes. |
 | `behavior2.py:1461,1472,1479` reachability, trace and reachable steps | A BFS examines each reachable row at most once, at most T charges. A BFS-parent trace has fewer than C links. A complete reachable-step scan costs at most T. |
-| `table_export.py:74–94` raw rows | One full domain visit, one extra model-work spend per emitted row, and at most two outcomes per row. The second outcome comes from `decide`. Profile 1 charges at most once per emitted row. The optional row meter at lines 75 and 90 also charges but it retains its own legacy unit. |
+| `table_export.py:75–95` raw rows | One full domain visit, one extra model-work spend per emitted row, and at most two outcomes per row. The second outcome comes from `decide`. Profile 1 charges at most once per emitted row. The optional row meter at lines 76 and 91 also charges but it retains its own legacy unit. |
 | `model_work.py:110–131` meter helpers | `charge` and `spend` debit one. `items` debits once per yielded item. Entering a work scope, inheriting a meter and checking a budget add no units. |
 
 ## Ordinary checker and temporal objectives
@@ -252,7 +252,7 @@ the greatest single-meter obligation.
 | Effect app, `app_effects.py:28–100,133–189` | App lowering plus one parse, a domain enumeration, invariant filtering and one additional interpreted outcome per row. All sent-term occurrences are bounded by the finite source bytes, so their per-row AST cost is at most 65,536. |
 | Native lift or lift replay, `lift.py:135–155,194–211,214–260,272–291` | Parse and ordinary check of the generated model, whose generated claims are invariants and requirements. Then scan one law-correspondence domain. Each row accounts for one outcome, two invariant values per invariant, and H requirement values. Native checks use their own allowance. |
 | Game export, `behavior2.py:1997–2024,1911–1912,1978` | One graph build and exploration, C game-label visits per formula, then either one native-sized (≤64 nodes) fixed point or another context pool and at most B table layers for the deadline form. |
-| Table and provenance, `table_export.py:54–141,155–173` | Raw table as above, or one lowering for a factory export. Relation provenance can regenerate two tables. Table limits and semantic expression proof work are separate. Abstract problem-card statements use that finite-expression meter. |
+| Table and provenance, `table_export.py:55–156,159–181` | Raw table as above, or one lowering for a factory export. Relation provenance can regenerate two tables. Table limits and semantic expression proof work are separate. Abstract problem-card statements use that finite-expression meter. |
 | Finite-machine lenses and simulation, `finite_machine.py:73–111`, `machine_lenses.py:163–173,281–314,334–368`, `simulation.py:63–95,231–240,300–332`, `finite_routes.py:214–248` | Lens checks regenerate an application and build one more table for the audit. A symmetry lens can run symmetry obligations once on construction and once on audit. Simulation builds two tables. Tree paths and verification charges use legacy traversal meters. Four times the raw-table, symmetry/orbit and lowering envelope covers these compositions, including relation provenance and lens discovery/verification. Lens and simulation candidate lists can repeat the gate at most once per entry of a 2,000,000-byte exchange document. |
 | Observations and observation diagrams, `observations.py:90–114,124–194`, `observation_game.py:183–193,346–375`, `observation_diagrams.py:225–385` | The ordinary observation adapter admits context-free, state-only machines, checks symmetry and precomputes one decision per state and event. Compiled arena closure uses an independent counter and the precomputed decisions. The diagrams and verification paths can rebuild this work. |
 | Relational observation, `relational_observation.py:137–284` | Up to C roots and C² paired states. Each pair has at most D² coupled letters because secret contexts are paired and public inputs/events shared. Thus at most T² paired edges regardless of the caller's edge limit. Each takes two outcomes and two sets of invariant checks, plus CIF on roots. Allow a full regeneration when drawing diagrams. |
@@ -296,7 +296,7 @@ and collecting direct calls to `model_work.charge`,
 aliased imports of `model_work` and direct or wildcard imports of its meter
 helpers. The three forwarding/debit calls inside
 `model_work.py` are listed separately. Direct `work.charge()` in
-`symmetry2.py:219,250,260,269` and `table_export.py:75,90,139` takes
+`symmetry2.py:219,250,260,269` and `table_export.py:76,91,144` takes
 independent row or adapter work. The direct model debit is
 `model_work.py:125`.
 
@@ -317,14 +317,14 @@ independent row or adapter work. The direct model debit is
 | `behavior2.py` | 2109, 2118, 2121, 2153, 2156 | Tarjan roots, iterations and children, and fair-component passes (S_fair). This includes the extra advisory invocation. |
 | `behavior2.py` | 2222, 2225 | Liveness predecessor construction and traversal (2T) |
 | `symmetry2.py` | 307, 322, 334 | Orbit roots, generator applications and edge copies |
-| `table_export.py` | 76, 91 | Once per raw table row in either profile, independent of the optional row meter |
+| `table_export.py` | 77, 92 | Once per raw table row in either profile, independent of the optional row meter |
 | `model_work.py` | 119, 125, 134 | `charge` and `items` forward to `spend`, which debits one unit |
 
 Source SHA-256 pins for those line numbers:
 
 - `behavior2.py` `f6e6de1cb93e0efb59758324179cdd5e2043a18c49f811756bf9720e2515331f`
 - `symmetry2.py` `b4f5ff62960fc21ca4e9951930455a02d9c2ca24a1f8d39b2126947d9946c6c2`
-- `table_export.py` `47410f70778f42895680c8720cf1b1c1de18cd35e756cf3fd304ae87da135b13`
+- `table_export.py` `ee693691bb23a8438c1975b8682295e6dadde9e42df43fdbced314bbf145e958`
 - `model_work.py` `bd28ed8e8862310fb6c8e19e9435199694586d934ec0738d7a94fc271bf9395a`
 
 ## Evidence

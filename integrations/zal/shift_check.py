@@ -20,6 +20,7 @@ import shift_reasons
 import shift_cases
 import shift_verdict as verdict
 from finite_evidence import card, read_bytes, read_json, sha
+from finite_resources import parser_policy
 from workflow import checker_identity
 from zal_notation.core import MAX_BYTES, NotationError, canonical, digest, keys, loads, name, need
 
@@ -206,7 +207,7 @@ def verify_statement(reference, base, *, read=read_bytes):
         need(path.is_dir(), 'export directory required: ' + str(path))
         need('model_source' in reference, 'ZAL export needs its model source')
         model_path = Path(base) / reference['model_source']
-        raw = read(model_path)
+        raw = read(model_path, parser_policy(None).source_bytes)
         # Parsing verifies the declared ZAL header without enumerating outcomes.
         parse_machine(reference, raw)
         snapshots.append((model_path, raw))
@@ -222,7 +223,7 @@ def verify_statement(reference, base, *, read=read_bytes):
         need(captured[path / 'project.zeno'].startswith(b'zeno 1;'), 'export project schema header mismatch')
         actual = digest(sources)
     else:
-        raw = read(path)
+        raw = read(path, parser_policy(None).source_bytes) if kind == 'zal-model' else read(path)
         snapshots.append((path, raw))
         actual = sha(raw)
         if kind == 'problem-card':

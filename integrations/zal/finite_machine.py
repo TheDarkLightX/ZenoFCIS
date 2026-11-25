@@ -15,6 +15,7 @@ import behavior2
 import table_export
 import model_work
 from finite_evidence import read_bytes,sha
+from finite_resources import parser_policy
 from zal_notation.core import canonical,digest,need
 
 
@@ -36,14 +37,14 @@ class Source:
 
 def read_source(path,syntax='symbolic'):
     path=Path(path)
-    raw=read_bytes(path,behavior.MAX_SOURCE)
+    raw=read_bytes(path,parser_policy(None).source_bytes)
     model=behavior2.parse_any(raw.decode('ascii'),syntax)
     need(getattr(model,'profile',behavior.PROFILE) in {behavior.PROFILE,behavior2.PROFILE},'machine tools support ZAL profiles 1 and 2 only')
     return Source(str(path.absolute()),raw,model,syntax)
 
 
 def unchanged(source):
-    need(read_bytes(source.path,behavior.MAX_SOURCE)==source.raw,'machine source changed during checking: '+source.path)
+    need(read_bytes(source.path,parser_policy(None).source_bytes)==source.raw,'machine source changed during checking: '+source.path)
 
 
 @dataclass(frozen=True)
