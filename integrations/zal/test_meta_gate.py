@@ -468,7 +468,7 @@ class CarelessDeclarations(unittest.TestCase):
             frozen = shift_reason_spec.freeze(shift_check.verify_endpoints(document, '.'))
             context = shift_reason_spec.context(document, frozen, finite_program.Work(BUDGET))
         scope_context = (document, frozen, context.target)
-        current = meta_gate_registry.REGISTRY['nm:hard-record']['scope_function'](*scope_context)
+        current = meta_gate_registry.hard_record_scope(*scope_context)
         stale = dict(current, judge_build='40c698163fccc50d9c61e5294c4fb9ca083b70fa299a915d3d39ef47e413ed92')
         checker = 'nm:hard-record'
         self.assertEqual(refusal(checker, 'existence', recorded_scope=stale, current_scope=stale),

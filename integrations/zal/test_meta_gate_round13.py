@@ -123,11 +123,18 @@ class Round13(unittest.TestCase):
         fixture = Fixture()
         source = problem(((7, 1),))
         case = fixture.prepare(source, reflected_problem(source), ALL)
+
+        def checked_bound(version, producer):
+            versioned_case = scores.ScoredCase(*(endpoint._replace(producer=version) for endpoint in case))
+            require = meta_gate._make_gate({version: producer}.get)
+            try:
+                return require(ONE, 'bound', family=ALL, score_context=versioned_case,
+                               recorded_scope=fixture.pin(ONE, versioned_case, ALL))
+            except meta_gate.MetaMoveRefused as refused:
+                self.fail(f'valid binding fixture refused: {refused.rule}')
+
         versioned = 'test:score-producer/1'
-        normal_case = scores.ScoredCase(*(endpoint._replace(producer=versioned) for endpoint in case))
-        normal = meta_gate._make_gate({versioned: fixture.producer}.get)(
-            ONE, 'bound', family=ALL, score_context=normal_case,
-            recorded_scope=fixture.pin(ONE, normal_case, ALL))
+        normal = checked_bound(versioned, fixture.producer)
         self.assertEqual(normal['answer'], 1)
 
         alternate = 'test:alternate-score-producer/2'
@@ -139,10 +146,7 @@ class Round13(unittest.TestCase):
                 lambda: ((), ((-7, 2, ()),)))
             return checked._replace(read=read)
 
-        alternate_case = scores.ScoredCase(*(endpoint._replace(producer=alternate) for endpoint in case))
-        result = meta_gate._make_gate({alternate: producer}.get)(
-            ONE, 'bound', family=ALL, score_context=alternate_case,
-            recorded_scope=fixture.pin(ONE, alternate_case, ALL))
+        result = checked_bound(alternate, producer)
         self.assertEqual(result['answer'], 2)
         self.assertEqual(normal['score_scope']['source_sha256'], result['score_scope']['source_sha256'])
         matches = getattr(scores, 'matches_source_definition', None)
@@ -165,7 +169,7 @@ class Round13(unittest.TestCase):
             def __len__(self):
                 return 1
 
-        for error in (ValueError, OSError, KeyError, AttributeError):
+        for error in (ValueError, OSError, KeyError, AttributeError, TypeError):
             def fail(*args):
                 raise error('fixture adapter failure')
 
