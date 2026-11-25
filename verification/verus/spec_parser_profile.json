@@ -1187,6 +1187,11 @@
         "text": "#![cfg_attr(not(feature = \"std\"), no_std)]",
         "following": "#![forbid(unsafe_code)]\n\nextern crate alloc;",
         "reason": "Existing std/no_std crate selection; dependency build configuration is separately bound."
+      },
+      {
+        "text": "#[cfg(test)]",
+        "following": "mod caps_sweep {",
+        "reason": "Native test declaration; excluded from the checked library body."
       }
     ],
     "crates/zeno-fcis-spec/src/mini_determinator.rs": [
