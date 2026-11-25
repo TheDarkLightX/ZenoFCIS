@@ -14,7 +14,7 @@ from types import MappingProxyType
 import itertools
 import re
 
-from behavior import NAME, Refusal, canonical
+from behavior import MAX_EXPLANATION_BYTES, NAME, Refusal, canonical
 
 
 PROFILE = "zal/finite-types/1"
@@ -633,7 +633,7 @@ class Types:
                   "authority": "none"}
         if decl.form != "opaque":
             result.update(symbolic=decl.render(), english=decl.render(True))
-        if len(canonical(result).encode()) > 512 * 1024:
+        if len(canonical(result).encode()) > MAX_EXPLANATION_BYTES:
             raise Refusal("Explanation exceeds the 512 KiB output bound")
         return result
 

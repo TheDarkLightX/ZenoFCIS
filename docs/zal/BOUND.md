@@ -298,10 +298,10 @@ independent row or adapter work. The direct model debit is
 | Source | Lines | Bounded component |
 | --- | --- | --- |
 | `behavior2.py` | 1016, 1296, 1313 | Direct admission, parse entry and statements (S + 2) |
-| `behavior2.py` | 680, 696 | Arithmetic and Boolean AST visits (F per formula, U per update sequence, and 24F per truth tree); applied to laws, advisories, witnesses and adapters |
-| `behavior2.py` | 893, 905, 913 | Configuration and context pools and raw tuple enumeration (C + K + T per full domain pass); invariant advisories pay for their own configuration visits |
+| `behavior2.py` | 680, 696 | Arithmetic and Boolean AST visits (F per formula, U per update sequence, and 24F per truth tree) in laws, advisories, witnesses and adapters |
+| `behavior2.py` | 893, 905, 913 | Configuration and context pools and raw tuple enumeration (C + K + T per full domain pass). Invariant advisories pay for their own configuration visits. |
 | `behavior2.py` | 938 | Outcome entry (included in O and Z) |
-| `behavior2.py` | 1453, 1470, 1481, 1488 | Graph raw slots, BFS slots, trace links and reachable steps (T, T, C and T per pass); trigger advisories pay for their own reachable pass |
+| `behavior2.py` | 1453, 1470, 1481, 1488 | Graph raw slots, BFS slots, trace links and reachable steps (T, T, C and T per pass). Trigger advisories pay for their own reachable pass. |
 | `behavior2.py` | 1518 | Game graph configurations (C) |
 | `behavior2.py` | 1589, 1590, 1591, 1598 | Fixed-point predecessor node/slot visits and outer iteration |
 | `behavior2.py` | 1654, 1656, 1665, 1671, 1672, 1681 | Parity construction, attractor nodes and slots, and recursive call |
@@ -309,7 +309,7 @@ independent row or adapter work. The direct model debit is
 | `behavior2.py` | 1867, 1870, 1871, 1884, 1889, 1894 | Deadline attractor scans and layered graph construction |
 | `behavior2.py` | 1987 | Native deadline table layers (B), in addition to context enumeration |
 | `behavior2.py` | 2079, 2087 | Path search nodes and slots (S_path) |
-| `behavior2.py` | 2097, 2106, 2109, 2141, 2144 | Tarjan roots, iterations and children, and fair-component passes (S_fair); includes the extra advisory invocation |
+| `behavior2.py` | 2097, 2106, 2109, 2141, 2144 | Tarjan roots, iterations and children, and fair-component passes (S_fair). This includes the extra advisory invocation. |
 | `behavior2.py` | 2210, 2213 | Liveness predecessor construction and traversal (2T) |
 | `symmetry2.py` | 307, 322, 334 | Orbit roots, generator applications and edge copies |
 | `table_export.py` | 76, 91 | Once per raw table row in either profile, independent of the optional row meter |
@@ -332,9 +332,9 @@ initial trigger slots scans all 16,384 successor slots. These goal visits
 alone spend `8 × 127 × 16,384² = 272,730,423,296` work units.
 This finite geometry is independent of the upper-bound slack in the game
 solvers. The generated rejecting machine in the review spent 9 units without
-an invariant and 16 with `invariant tautology: true;`. Three units are
-ordinary invariant evaluations (two declared, one reachable); four are
-advisory visits (two enumerations and two evaluations). The finite
+an invariant and 16 with `invariant tautology: true;`. Ordinary invariant
+evaluations account for three units, two declared and one reachable.
+Advisories account for four units, two enumerations and two evaluations. The finite
 differential observed all five additional classes and no overshoots
 against their separate calculator terms.
 
