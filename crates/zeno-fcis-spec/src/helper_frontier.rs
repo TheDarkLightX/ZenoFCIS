@@ -142,6 +142,8 @@ fn raw_children<'a>(
 ///
 /// Proved for every input: termination; `Flattened` reports at most
 /// `nodes.len()` visits; `Direct` is the node's own child slice with no helper.
+/// Refusal is impossible when the direct scan and, if needed, the expansion
+/// can finish within their checks and the walk's visit budget.
 /// Proved when the forest premise holds (a complete derivation implies it, see
 /// `model::complete_to_forest`) and `node` is an in-range nonterminal: no
 /// refusal, the result is exactly `model::frontier`, and the walk visits at
@@ -154,7 +156,8 @@ fn raw_children<'a>(
                 && !model::has_helper(nodes@, names@, direct@),
             Ok(Frontier::Flattened { visits }) => visits <= nodes.len()
                 && model::has_helper(nodes@, names@, model::direct(nodes@, children@, node as int)),
-            Err(error) => error.kind == ErrorKind::CyclicScaffolding ==> error.node == node,
+            Err(error) => !model::frontier_fits(nodes@, children@, names@, node as int)
+                && (error.kind == ErrorKind::CyclicScaffolding ==> error.node == node),
         },
         model::certified_root(nodes@, children@, names@, node as int) ==> match result {
             Ok(Frontier::Direct(direct)) =>
@@ -181,6 +184,7 @@ pub(crate) fn helper_frontier<'a>(
     #[cfg(verus_keep_ghost)]
     proof_decl! {
         let ghost certified = model::certified_root(nodes@, children@, names@, node as int);
+        let ghost fits = model::frontier_fits(nodes@, children@, names@, node as int);
     }
     #[cfg(verus_keep_ghost)]
     proof! {
@@ -195,6 +199,7 @@ pub(crate) fn helper_frontier<'a>(
     #[cfg_attr(verus_keep_ghost, verus_spec(
         invariant
             certified == model::certified_root(nodes@, children@, names@, node as int),
+            fits == model::frontier_fits(nodes@, children@, names@, node as int),
             index <= direct.len(),
             model::child_range(nodes@, children@, node as int),
             direct@ == model::direct(nodes@, children@, node as int),
@@ -206,6 +211,9 @@ pub(crate) fn helper_frontier<'a>(
         // Evaluate every direct name, preserving the former refusal order.
         #[cfg(verus_keep_ghost)]
         proof! {
+            if fits {
+                assert(model::name_available(nodes@, names@, direct@[index as int] as int));
+            }
             if certified {
                 model::forest_node(nodes@, children@, names@, direct@[index as int] as int);
             }
@@ -256,6 +264,9 @@ pub(crate) fn helper_frontier<'a>(
     #[cfg_attr(verus_keep_ghost, verus_spec(
         invariant
             certified == model::certified_root(nodes@, children@, names@, node as int),
+            fits == model::frontier_fits(nodes@, children@, names@, node as int),
+            fits ==> model::walk_fits(nodes@, children@, names@, pending@,
+                (nodes.len() - visited) as nat),
             visited <= nodes.len(),
             model::has_helper(nodes@, names@, model::direct(nodes@, children@, node as int)),
             certified ==> model::valid_indices(nodes@, pending@),
@@ -281,6 +292,14 @@ pub(crate) fn helper_frontier<'a>(
         proof! {
             assert(child == before.last());
             assert(pending@ == before.drop_last());
+            if fits {
+                reveal(model::walk_fits);
+                assert(visited < nodes.len());
+                assert(model::name_available(nodes@, names@, child as int));
+                if model::helper(nodes@, names@, child as int) {
+                    assert(model::child_range(nodes@, children@, child as int));
+                }
+            }
             if certified {
                 model::pop_algebra(nodes@, children@, names@, before);
                 model::forest_node(nodes@, children@, names@, child as int);

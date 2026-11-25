@@ -131,7 +131,8 @@ impl Case {
                 let record = self.nodes[node];
                 let own = &self.edges[record.children_start..record.children_start + record.children_len];
                 assert!(core::ptr::eq(direct, own), "the direct case borrows the node's own slice");
-                assert_eq!(output, vec![usize::MAX], "the direct case leaves the buffers alone");
+                assert_eq!(output, vec![usize::MAX], "the direct case leaves output alone");
+                assert_eq!(pending, vec![usize::MAX], "the direct case leaves pending alone");
                 Ok((direct.to_vec(), None))
             }
             Frontier::Flattened { visits } => {
@@ -170,6 +171,32 @@ impl Case {
 
 fn rule(name: &'static str, children: Vec<Tree>) -> Tree {
     Tree::Rule(name, children)
+}
+
+#[test]
+fn reviewer_full_budget_is_available_on_acyclic_shared_child() {
+    let mut case = Case::new(rule("Root", vec![rule("_Helper", vec![Tree::Token(3)])]));
+    // The helper and the terminal's two occurrences use the entire node budget.
+    case.edges.push(0);
+    case.nodes[case.root].children_len += 1;
+    assert!(!case.certified());
+    assert_eq!(old_lowerer_parts(&case, case.root), Ok(vec![0, 0]));
+    assert_eq!(case.walk(case.root), Ok((vec![0, 0], Some(case.nodes.len()))));
+}
+
+#[test]
+fn reviewer_direct_preserves_pending_sentinel() {
+    let case = Case::new(rule("Root", vec![Tree::Token(3)]));
+    assert!(case.certified());
+    let mut output = vec![usize::MAX];
+    let mut pending = vec![usize::MAX];
+    assert!(matches!(
+        helper_frontier::helper_frontier(
+            &case.nodes, &case.edges, &case.names, case.root, &mut output, &mut pending,
+        ),
+        Ok(Frontier::Direct(_))
+    ));
+    assert_eq!(pending, vec![usize::MAX]);
 }
 
 type Refusal = (usize, &'static str);

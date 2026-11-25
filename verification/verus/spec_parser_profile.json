@@ -8,7 +8,7 @@
     "Actual nongeneric ValueExpr arithmetic and division constructors preserve operator, policy and ordered operands; exact division-name mapping; bounded binary-height transfer.",
     "The actual lexer finalization body preserves its entire candidate token vector, appends exactly one supplied-span EOF, and on success binds the preceding tokens to the complete source with no internal EOF; an earlier failed scan cannot be admitted.",
     "The actual surface_lexer::lex body has an unconditional diagnostic-free-success contract: its output prefix independently validates against the entire original source, remains within the token budget, contains no internal EOF, and ends with exactly one empty-spelling EOF with the span supplied by the scan. Actual SourceLimits and Diagnostic representations are shared with the harness.",
-    "The actual helper_frontier walk shared by Lowerer::parts and the resource preflight's parts terminates on every input and reports at most nodes.len() visits, refusing as cyclic scaffolding instead of a further visit. On a valid forest and an in-range nonterminal it never refuses and returns exactly the ordered non-helper frontier of the node's children (a recursive specification descending through '_' rules in source order), which covers the node's token range, with at most node - first_node visits. Complete derivations with grammar names covering every production imply the forest premise; both grammars check that name premise at compile time with the verified grammar_names_fit."
+    "The actual helper_frontier walk shared by Lowerer::parts and the resource preflight's parts terminates on every input. It counts at most nodes.len() visits and refuses as cyclic scaffolding before counting a further visit. The Err postcondition rules out refusal if the direct scan succeeds and any needed expansion has valid visited names and helper ranges and fits that budget. The budget counts each pending occurrence, including repeated edges, so acyclicity alone gives no bound of nodes.len(). On a valid forest and an in-range nonterminal the walk never refuses and returns exactly the ordered non-helper frontier of the node's children (a recursive specification descending through '_' rules in source order), which covers the node's token range, with at most node - first_node visits. Complete derivations with grammar names covering every production imply the forest premise. Both grammars check that name premise at compile time with the verified grammar_names_fit."
   ],
   "unproved": [
     "Grammar JSON to generated-table equivalence is reproducibility-checked, not formally proved.",
@@ -1044,8 +1044,8 @@
         "verification/verus/spec_helper_frontier.rs",
         "verification/verus/spec_helper_frontier_tests.rs"
       ],
-      "expected_verified": 74,
-      "expected_native_tests": 17,
+      "expected_verified": 75,
+      "expected_native_tests": 19,
       "target_functions": [
         "spec_helper_frontier::helper_frontier::grammar_names_fit",
         "spec_helper_frontier::helper_frontier::is_helper",
@@ -1109,6 +1109,16 @@
           "subject": "crates/zeno-fcis-spec/src/helper_frontier.rs",
           "old": "if visited == nodes.len() {",
           "new": "if visited > nodes.len() {",
+          "target_functions": [
+            "spec_helper_frontier::helper_frontier::helper_frontier"
+          ]
+        },
+        {
+          "name": "cyclic-guard-one-visit-early",
+          "function": "helper_frontier",
+          "subject": "crates/zeno-fcis-spec/src/helper_frontier.rs",
+          "old": "if visited == nodes.len() {",
+          "new": "if visited == nodes.len() || visited + 1 == nodes.len() {",
           "target_functions": [
             "spec_helper_frontier::helper_frontier::helper_frontier"
           ]

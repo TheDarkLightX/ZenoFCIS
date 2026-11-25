@@ -82,6 +82,42 @@ pub open spec fn reverse<A>(s: Seq<A>) -> Seq<A> {
     Seq::new(s.len(), |i: int| s[s.len() - 1 - i])
 }
 
+/// Whether the pending work can finish with this many visits. Each occurrence
+/// costs one visit, including repeated edges to the same node.
+#[verifier::opaque]
+pub open spec fn walk_fits(
+    nodes: Seq<Node>, edges: Seq<usize>, names: Seq<&str>, work: Seq<usize>, budget: nat,
+) -> bool
+    decreases budget,
+{
+    if work.len() == 0 {
+        true
+    } else if budget == 0 {
+        false
+    } else {
+        let child = work.last() as int;
+        let rest = work.drop_last();
+        &&& name_available(nodes, names, child)
+        &&& if helper(nodes, names, child) {
+            child_range(nodes, edges, child)
+                && walk_fits(nodes, edges, names, rest + reverse(direct(nodes, edges, child)),
+                    (budget - 1) as nat)
+        } else {
+            walk_fits(nodes, edges, names, rest, (budget - 1) as nat)
+        }
+    }
+}
+
+pub open spec fn frontier_fits(
+    nodes: Seq<Node>, edges: Seq<usize>, names: Seq<&str>, node: int,
+) -> bool {
+    let direct = direct(nodes, edges, node);
+    &&& child_range(nodes, edges, node)
+    &&& forall|i: int| 0 <= i < direct.len() ==> name_available(nodes, names, #[trigger] direct[i] as int)
+    &&& (!has_helper(nodes, names, direct)
+        || walk_fits(nodes, edges, names, reverse(direct), nodes.len()))
+}
+
 pub open spec fn concatenate(rows: Seq<Seq<usize>>) -> Seq<usize>
     decreases rows.len(),
 {
@@ -987,6 +1023,27 @@ pub proof fn nonvacuity_borrowed_and_owned()
     assert(frontier(nodes, edges, names, 2) == seq![0usize]);
     children_mass(nodes, edges, 2);
     assert(mass(nodes, direct(nodes, edges, 2)) == 2);
+
+    // Give the root a second edge to the terminal. The three occurrences
+    // consume the whole node budget even though all edges still go backward.
+    let shared = nodes.update(2, Node { children_len: 2, ..nodes[2] });
+    let shared_edges = edges.push(0);
+    assert(!shape(shared, shared_edges, 2));
+    assert(!certified_root(shared, shared_edges, names, 2));
+    assert(frontier_fits(shared, shared_edges, names, 2)) by {
+        reveal(walk_fits);
+        let one_terminal = seq![0usize];
+        let two_terminals = seq![0usize, 0usize];
+        assert(one_terminal.drop_last() =~= Seq::<usize>::empty());
+        assert(two_terminals.drop_last() =~= one_terminal);
+        assert(name_available(shared, names, 0) && !helper(shared, names, 0));
+        assert(walk_fits(shared, shared_edges, names, Seq::empty(), 0));
+        assert(walk_fits(shared, shared_edges, names, one_terminal, 1));
+        assert(walk_fits(shared, shared_edges, names, two_terminals, 2));
+        let work = reverse(direct(shared, shared_edges, 2));
+        assert(work =~= seq![0usize, 1usize]);
+        assert(work.drop_last() + reverse(direct(shared, shared_edges, 1)) =~= two_terminals);
+    }
 
     // The same certified tree with a named child retains that entire child;
     // the nested terminal is not promoted into the parent's immediate view.

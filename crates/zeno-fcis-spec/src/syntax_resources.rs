@@ -62,8 +62,9 @@ fn name(tree: &SyntaxTree, node: usize) -> &'static str {
 /// Flatten only generated EBNF helpers, through the shared, Verus-checked
 /// `helper_frontier`. Each helper belongs to one authored parent, so this
 /// performs linear work over the certificate as a whole. The caller's buffers
-/// are reused. A certified tree is never refused; a malformed one is refused
-/// rather than indexed out of range or walked without end.
+/// are reused. A certified tree is never refused. On arbitrary input the walk
+/// checks the names and ranges it reads, and bounds counted visits by the
+/// number of nodes.
 fn parts(
     tree: &SyntaxTree,
     node: usize,
@@ -501,16 +502,48 @@ mod helper_frontier_corpus {
     use super::*;
     use crate::syntax::{Grammar, Root};
 
-    /// Repository sources with lists, optional groups and nested helpers.
-    const CORPUS: &[&str] = &[
-        include_str!("../../../core-apps/equipment-booking/project.zeno"),
-        include_str!("../../../core-apps/document-release/components/review/project.zeno"),
-        include_str!("../../../core-apps/zenodex-spot/components/balance/project.zeno"),
-        include_str!("../../../examples/apps/library-loans/project.zeno"),
-        include_str!("../../../examples/apps/task-status/project.zeno"),
-        include_str!("../../../examples/apps/escrow-deal/project.zeno"),
-        include_str!("../../../examples/collections/token-balances/project.zeno"),
-        include_str!("../../../examples/contract-tables/library-loans/project.zeno"),
+    /// Fixture name, source, and whether Core accepts it. Extended accepts every fixture.
+    const CORPUS: &[(&str, &str, bool)] = &[
+        (
+            "equipment booking",
+            include_str!("../../../core-apps/equipment-booking/project.zeno"),
+            true,
+        ),
+        (
+            "document release review",
+            include_str!("../../../core-apps/document-release/components/review/project.zeno"),
+            false,
+        ),
+        (
+            "ZenoDEX spot balance",
+            include_str!("../../../core-apps/zenodex-spot/components/balance/project.zeno"),
+            true,
+        ),
+        (
+            "library loans app",
+            include_str!("../../../examples/apps/library-loans/project.zeno"),
+            false,
+        ),
+        (
+            "task status",
+            include_str!("../../../examples/apps/task-status/project.zeno"),
+            false,
+        ),
+        (
+            "escrow deal",
+            include_str!("../../../examples/apps/escrow-deal/project.zeno"),
+            true,
+        ),
+        (
+            "token balances collection",
+            include_str!("../../../examples/collections/token-balances/project.zeno"),
+            false,
+        ),
+        (
+            "library loans contract table",
+            include_str!("../../../examples/contract-tables/library-loans/project.zeno"),
+            false,
+        ),
     ];
 
     /// The pre-2.8 resource-preflight loop, verbatim apart from its name.
@@ -551,12 +584,20 @@ mod helper_frontier_corpus {
     fn shared_walk_equals_the_old_loop_on_certified_corpus_trees() {
         let mut compared = [0usize; 2];
         let mut flattened = [0usize; 2];
-        for source in CORPUS {
+        for &(fixture, source, core_accepts) in CORPUS {
             let (tokens, diagnostics) =
                 crate::surface_lexer::lex(source, crate::SourceLimits::default());
             assert!(diagnostics.is_empty());
             for (slot, grammar) in [Grammar::Extended, Grammar::Core].into_iter().enumerate() {
-                let Ok(tree) = crate::syntax::parse_tokens(&tokens, grammar, Root::Project) else {
+                let parsed = crate::syntax::parse_tokens(&tokens, grammar, Root::Project);
+                let expected = grammar == Grammar::Extended || core_accepts;
+                assert_eq!(
+                    parsed.is_ok(),
+                    expected,
+                    "{fixture} ({grammar:?}) parse outcome: {:?}",
+                    parsed.as_ref().err(),
+                );
+                let Ok(tree) = parsed else {
                     continue;
                 };
                 let (mut new, mut new_pending) = (Vec::new(), Vec::new());
