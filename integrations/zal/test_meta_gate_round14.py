@@ -25,8 +25,23 @@ WITHIN_BUDGET = 'zeno-adp:WithinBudget::verify_for'
 # Astra's checked Rust three-world example. No whole plan is optimal in all
 # three worlds, but the scan prefix has credit 5 and completes in each world.
 THREE_WORLD_BUDGETS = ('0', '0', '0')
+SCAN_STEPS = ((2, 3), (1, 0))
 SCAN_PREFIX = b'[[2,3],[1,0]]'
 SCAN_CREDIT = 5
+THREE_WORLD_PLANS = (
+    (((2, 0),), (0, 8, 8)),
+    (((2, 1),), (8, 0, 8)),
+    (((2, 2),), (8, 8, 0)),
+    (SCAN_STEPS + ((0, 0),), (0, 0, 2)),
+    (SCAN_STEPS + ((0, 1),), (2, 0, 0)),
+    (SCAN_STEPS + ((0, 2),), (0, 2, 0)),
+)
+# The two-step Rust example spends 2 in each world and exits with credit 5.
+TWO_STEP_BUDGETS = ('2', '2')
+TWO_STEP_PREFIX = b'[[1,0],[0,1]]'
+# Model optimality permits zero regret. The world budget permits the second ID's unit regret.
+MODEL_BUDGET = 0
+WORLD_BUDGET = 1
 # First magnitude above the RFC 8259 interoperability range, still a valid ADT value.
 WIDE_ADT_VALUE = 1 << 53
 SINGLETON_TARGET = 1  # a one-input chart suffices for the K1 encoder witness
@@ -38,6 +53,14 @@ def canonical_scope(scope):
 
 class Round14(unittest.TestCase):
     def test_zero_regret_presence_uses_the_checked_prefix(self):
+        paths, cost_vectors = zip(*THREE_WORLD_PLANS, strict=True)
+        optimal_plans = [{path for path, cost in zip(paths, costs, strict=True) if cost == min(costs)}
+                         for costs in zip(*cost_vectors, strict=True)]
+        self.assertEqual(set.intersection(*optimal_plans), set())
+        prefix_sets = [{path[:size] for path in plans for size in range(len(path) + 1)}
+                       for plans in optimal_plans]
+        self.assertEqual(set.intersection(*prefix_sets), {(), SCAN_STEPS[:1], SCAN_STEPS})
+        self.assertEqual(canonical_scope(SCAN_STEPS), SCAN_PREFIX)
         mapping = getattr(registry, 'robust_prefix_verdicts', None)
         self.assertTrue(callable(mapping), 'ZeroRegret needs a checked prefix projection')
         for prefix in (SCAN_PREFIX, b'[]'):
@@ -55,23 +78,24 @@ class Round14(unittest.TestCase):
                 replay.reset_mock()
                 for other in (('0', '1', '0'), (), (False, '0', '0'), None):
                     with self.subTest(budgets=other):
+                        other_scope = {**scope, 'world_budgets': other}
+                        replay.return_value = verdict._replace(scope=canonical_scope(other_scope))
                         with self.assertRaises(meta_gate.MetaMoveRefused) as caught:
-                            require(ZERO_REGRET, 'existence',
-                                    current_scope={**scope, 'world_budgets': other}, **request)
+                            require(ZERO_REGRET, 'existence', current_scope=other_scope, **request)
                         self.assertEqual(caught.exception.rule, 'zero-world-budgets-required')
                 replay.assert_not_called()
 
     def test_robust_prefix_minimum_is_negative_credit(self):
         mapping = getattr(registry, 'robust_prefix_verdicts', None)
         self.assertTrue(callable(mapping), 'Robust prefixes need a signed numeric projection')
-        for checker, budgets, count in ((ZERO_REGRET, THREE_WORLD_BUDGETS, b'1'),
-                                        (WITHIN_BUDGET, ('2', '2'), b'2')):
+        for checker, budgets, prefix in ((ZERO_REGRET, THREE_WORLD_BUDGETS, SCAN_PREFIX),
+                                         (WITHIN_BUDGET, TWO_STEP_BUDGETS, TWO_STEP_PREFIX)):
             with self.subTest(checker=checker):
                 scope = {'chart': 'checked fixture', 'world_budgets': budgets}
-                verdicts = mapping(checker, canonical_scope(scope), prefix=SCAN_PREFIX,
-                                   best_credit=SCAN_CREDIT, count=count)
+                verdicts = mapping(checker, canonical_scope(scope), prefix=prefix,
+                                   best_credit=SCAN_CREDIT, count=b'1')
                 self.assertEqual(verdicts['one-optimum'].optimum_score, -5)
-                for question, value in (('one-optimum', SCAN_PREFIX), ('count', count),
+                for question, value in (('one-optimum', prefix), ('count', b'1'),
                                         ('bound', b'-5')):
                     replay = {question.encode(): verdicts[question]}.get
                     require = meta_gate._make_gate({}.get, {checker: replay}.get)
@@ -80,7 +104,7 @@ class Round14(unittest.TestCase):
                     self.assertEqual(admitted['answer'], value)
                 require = meta_gate._make_gate(
                     {}.get, {checker: lambda _: verdicts['one-optimum']}.get)
-                admitted = require(checker, 'bound', current_scope=scope, answer=SCAN_PREFIX,
+                admitted = require(checker, 'bound', current_scope=scope, answer=prefix,
                                    checker_receipt=b'one-optimum', zero_gap_bound=True)
                 self.assertEqual((admitted['answer'], admitted['gap']), (-5, 0))
                 self.assertNotIn('all-ties', verdicts)  # Rust returns the count and first, not the list.
@@ -91,18 +115,26 @@ class Round14(unittest.TestCase):
         source = problem(((0, score(0)), (1, score(SCAN_CREDIT)), (2, score(SCAN_CREDIT))))
         fixture = Fixture()
         case = fixture.prepare(source, reflected_problem(source), WORLDS)
-        for question, expected in (('all-ties', {1, 2}), ('count', 2), ('bound', -5)):
+        maximizing_witnesses = {1, 2}
+        optimum = fixture.ask(ONE, 'one-optimum', case, WORLDS)
+        self.assertIsInstance(optimum, dict, optimum)
+        self.assertIn(optimum['answer'], maximizing_witnesses)
+        for question, expected in (('all-ties', maximizing_witnesses),
+                                   ('count', len(maximizing_witnesses)), ('bound', -5)):
             with self.subTest(question=question):
                 admitted = fixture.ask(ONE, question, case, WORLDS)
                 self.assertIsInstance(admitted, dict, admitted)
                 answer = admitted['answer']
-                self.assertEqual(set(answer) if question == 'all-ties' else answer, expected)
+                if question == 'all-ties':
+                    self.assertIsInstance(answer, tuple)
+                    answer = set(answer)
+                self.assertEqual(answer, expected)
 
     def test_consumer_binds_family_for_shared_definition_bytes(self):
         # Model optimality keeps only ID 7. A budget of one admits both IDs.
         costs = ((7, 0), (9, 1))
-        definitions = {MODELS: problem(((7, 1), (9, 0)), ((0, costs),)),
-                       WORLDS: problem(((7, 1), (9, 0)), ((1, costs),))}
+        definitions = {MODELS: problem(((7, 1), (9, 0)), ((MODEL_BUDGET, costs),)),
+                       WORLDS: problem(((7, 1), (9, 0)), ((WORLD_BUDGET, costs),))}
         shared = json.dumps(definitions, sort_keys=True, separators=(',', ':')).encode()
         encoded = scores.ENCODINGS[scores.REFLECTED_INTEGER].target_definition(shared)
         fixture = Fixture()
