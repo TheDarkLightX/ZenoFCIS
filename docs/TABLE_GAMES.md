@@ -12,9 +12,17 @@ zeno-fcis check --expand examples/contract-tables/games/release-pipeline/project
 ```
 
 Each `from_<state>` law expands to `true` where the controller wins and `false` elsewhere.
-The Büchi and GR(1) examples declare a `stable` law over their final adjacent strata.
-`check --expand` refuses a declared `stable` law unless its expansion is `true`.
-Refusal exits 2 with `unstable-table-game` in JSON and omits the expansion.
+For Büchi and GR(1) answers, select `--require-stable`. The project must declare
+a law named `stable` that expands to literal `true`. Compute equality of the
+final two strata of each required chain in a derived table and read that table
+from the law. Successful expansion checks the supplied law. The answer depends
+on the fixed-point equations and on comparing the correct strata.
+If the law is missing or fails the literal check, the command exits 2 with
+`unstable-table-game` in JSON and omits the expansion.
+
+```sh
+zeno-fcis check --expand --require-stable examples/contract-tables/games/withdrawal-window/project.zeno
+```
 
 For the GR(1) workflow, declare the arena and its recurring goals and assumptions,
 then expand the project and read the `from_<state>` laws after a successful check.
@@ -22,12 +30,11 @@ The following example asks whether withdrawals recur under the assumption that t
 operator reopens the window infinitely often.
 
 ```sh
-zeno-fcis check --expand examples/contract-tables/games/withdrawal-window-fair/project.zeno
+zeno-fcis check --expand --require-stable examples/contract-tables/games/withdrawal-window-fair/project.zeno
 ```
 
-Use `--show-unstable` with `--expand` to inspect provisional strata while debugging.
+Add `--show-unstable` to inspect provisional strata while debugging.
 Human output warns on stderr and JSON reports `provisional-expansion`.
-Use the default command for the game answer.
 For explicit priorities and replayable positional strategies, use the
 [parity arena workflow](TRACE_GAME.md#explicit-omega-objectives).
 

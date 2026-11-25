@@ -699,7 +699,7 @@ class GameTableTests(unittest.TestCase):
 
         binary = os.environ.get("ZENO_FCIS_BIN")
         if binary:
-            checked = subprocess.run([binary, "check", "--expand", str(WITHDRAWAL_PROJECT)],
+            checked = subprocess.run([binary, "check", "--expand", "--require-stable", str(WITHDRAWAL_PROJECT)],
                                      cwd=REPOSITORY, text=True, stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT, timeout=120)
             self.assertEqual(checked.returncode, 0, checked.stdout[-2000:])
@@ -773,7 +773,7 @@ class GameTableTests(unittest.TestCase):
         self.assertIn(" goal1 ", project_text)
         self.assertEqual(project_text.count("law 510 stable on commit = stable[0];"), 1)
         if binary:
-            checked = subprocess.run([binary, "check", "--expand", str(multi_project)],
+            checked = subprocess.run([binary, "check", "--expand", "--require-stable", str(multi_project)],
                                      cwd=REPOSITORY, text=True, stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT, timeout=120)
             self.assertEqual(checked.returncode, 0, checked.stdout[-2000:])
@@ -816,7 +816,7 @@ class GameTableTests(unittest.TestCase):
                 path = Path(temporary) / f"game-{case:03}.zeno"
                 path.write_text(project, encoding="ascii")
                 if binary:
-                    checked = subprocess.run([binary, "check", "--expand", str(path)], text=True,
+                    checked = subprocess.run([binary, "check", "--expand", "--require-stable", str(path)], text=True,
                                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
                     self.assertEqual(checked.returncode, 0, checked.stdout[-2000:])
                     stable = re.findall(r"^law 510 stable on commit = (true|false);$",
@@ -890,7 +890,7 @@ class GameTableTests(unittest.TestCase):
                 project = b._game_table_project(game)
                 path = Path(temporary) / f"multi-{case:03}.zeno"
                 path.write_text(project, encoding="ascii")
-                checked = subprocess.run([binary, "check", "--expand", str(path)], text=True,
+                checked = subprocess.run([binary, "check", "--expand", "--require-stable", str(path)], text=True,
                                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
                 self.assertEqual(checked.returncode, 0, checked.stdout[-2000:])
                 stable = re.findall(r"^law 510 stable on commit = (true|false);$",
@@ -938,7 +938,7 @@ class GameTableTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "project.zeno"
             path.write_text(b._game_table_project(graph, (1, {1: (1,)})), encoding="ascii")
-            command = [binary, "check", "--expand", "--format", "json", str(path)]
+            command = [binary, "check", "--expand", "--require-stable", "--format", "json", str(path)]
             refused = subprocess.run(command, capture_output=True, text=True)
             self.assertEqual(refused.returncode, 2, refused.stdout + refused.stderr)
             refusal = json.loads(refused.stdout)

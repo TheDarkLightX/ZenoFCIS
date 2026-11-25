@@ -338,8 +338,11 @@ All commands are bounded. The contained loop worker has a 64 MiB memory limit an
         /// Print the exact expansion of the project's tables and the size of its input domain, instead of the check summary.
         #[arg(long)]
         expand: bool,
-        /// Show a provisional expansion even when the stable law fails the table-game gate.
+        /// Require a stable law that expands to literal true for a Büchi or GR(1) table-game answer.
         #[arg(long, requires = "expand")]
+        require_stable: bool,
+        /// Show a provisional expansion when the table-game stability evidence is incomplete.
+        #[arg(long, requires = "require_stable")]
         show_unstable: bool,
     },
     /// Generate deterministic Rust and manifest artifacts, or check for drift.
@@ -720,9 +723,10 @@ fn run(command: Command) -> u8 {
             project,
             format,
             expand: true,
+            require_stable,
             show_unstable,
             ..
-        } => table_expansion::expand(&project, format, show_unstable),
+        } => table_expansion::expand(&project, format, require_stable, show_unstable),
         Command::Check {
             project,
             format,

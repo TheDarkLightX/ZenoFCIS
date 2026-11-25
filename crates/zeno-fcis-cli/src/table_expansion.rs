@@ -23,14 +23,13 @@ use crate::{BLOCKED, FAILURE, INVALID, JSON_SCHEMA, OK, OutputFormat, print_json
 /// The input tuples a finite contract check enumerates at most by default.
 const FINITE_CHECK_CAP: u128 = 1 << 20;
 const UNSTABLE_GAME_CODE: &str = "unstable-table-game";
-const STABILITY_REQUIRED: &str = "the stable law must expand to true";
 
 struct CheckedExpansion {
     expansion: TableExpansion,
     inputs: Vec<(String, Option<u128>)>,
     domain: Option<u128>,
     entries: u32,
-    unstable: bool,
+    stability_issue: Option<&'static str>,
 }
 
 enum ExpansionError {
@@ -41,6 +40,7 @@ enum ExpansionError {
 fn checked_expansion(
     source: &str,
     limits: SourceLimits,
+    require_stable: bool,
 ) -> Result<CheckedExpansion, ExpansionError> {
     let elaborated = |text: &str| {
         parse_project(text, limits)
@@ -59,20 +59,35 @@ fn checked_expansion(
         .iter()
         .try_fold(1u128, |product, (_, size)| product.checked_mul((*size)?));
     let entries = expansion.tables.iter().map(|table| table.size).sum();
-    // The elaborated project already contains the expanded law formulas.
-    let unstable = original.laws().iter().any(|law| {
-        law.name().as_str() == "stable" && !matches!(law.formula(), RelExpr::Bool(true))
-    });
+    let stability_issue = if require_stable {
+        // The elaborated project already contains the expanded law formulas.
+        let stable = original
+            .laws()
+            .iter()
+            .find(|law| law.name().as_str() == "stable");
+        match stable.map(|law| law.formula()) {
+            Some(RelExpr::Bool(true)) => None,
+            Some(_) => Some("the stable law must expand to true"),
+            None => Some("the required stable law is missing"),
+        }
+    } else {
+        None
+    };
     Ok(CheckedExpansion {
         expansion,
         inputs,
         domain,
         entries,
-        unstable,
+        stability_issue,
     })
 }
 
-pub(crate) fn expand(path: &Path, format: OutputFormat, show_unstable: bool) -> u8 {
+pub(crate) fn expand(
+    path: &Path,
+    format: OutputFormat,
+    require_stable: bool,
+    show_unstable: bool,
+) -> u8 {
     let limits = SourceLimits::default();
     let source =
         match fs::File::open(path).and_then(|file| crate::read_project_source(file, limits)) {
@@ -83,7 +98,7 @@ pub(crate) fn expand(path: &Path, format: OutputFormat, show_unstable: bool) -> 
                 return FAILURE;
             }
         };
-    let checked = match checked_expansion(&source, limits) {
+    let checked = match checked_expansion(&source, limits, require_stable) {
         Ok(checked) => checked,
         Err(ExpansionError::Diagnostics(set)) => {
             crate::print_diagnostics(path, &set, format);
@@ -100,17 +115,19 @@ pub(crate) fn expand(path: &Path, format: OutputFormat, show_unstable: bool) -> 
         inputs,
         domain,
         entries,
-        unstable,
+        stability_issue,
     } = checked;
-    if unstable && !show_unstable {
-        let message = format!("table game refused: {STABILITY_REQUIRED}");
+    if let Some(reason) = stability_issue
+        && !show_unstable
+    {
+        let message = format!("table game refused: {reason}");
         crate::print_command_error(path, UNSTABLE_GAME_CODE, &message, format);
         return BLOCKED;
     }
     match format {
         OutputFormat::Human => {
-            if unstable {
-                eprintln!("provisional table-game expansion: {STABILITY_REQUIRED}");
+            if let Some(reason) = stability_issue {
+                eprintln!("provisional table-game expansion: {reason}");
             }
             print!("{}", expansion.text);
             eprintln!(
@@ -163,10 +180,10 @@ pub(crate) fn expand(path: &Path, format: OutputFormat, show_unstable: bool) -> 
             "canonical_match": true,
             "expansion": expansion.text,
             });
-            if unstable {
+            if let Some(reason) = stability_issue {
                 result["status"] = json!("provisional-expansion");
                 result["warning"] = json!({
-                    "code": UNSTABLE_GAME_CODE, "message": STABILITY_REQUIRED,
+                    "code": UNSTABLE_GAME_CODE, "message": reason,
                 });
             }
             print_json(&result);

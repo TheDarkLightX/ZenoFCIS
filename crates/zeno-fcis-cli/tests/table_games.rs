@@ -70,10 +70,11 @@ fn root() -> PathBuf {
 }
 
 /// The guide's command, from the repository root.
-fn expand(project: &str) -> Output {
+fn expand(project: &str, require_stable: bool) -> Output {
     Command::new(env!("CARGO_BIN_EXE_zeno-fcis"))
         .current_dir(root())
         .args(["check", "--expand", project])
+        .args(require_stable.then_some("--require-stable"))
         .output()
         .unwrap_or_else(|error| panic!("guide fixture failed: {error:?}"))
 }
@@ -125,6 +126,12 @@ fn the_guide_command_gives_the_documented_answer_from_every_state() {
     assert!(README.contains(
         "zeno-fcis check --expand examples/contract-tables/games/<example>/project.zeno"
     ));
+    assert!(GUIDE.contains(
+        "zeno-fcis check --expand --require-stable examples/contract-tables/games/withdrawal-window/project.zeno"
+    ));
+    assert!(GUIDE.contains(
+        "zeno-fcis check --expand --require-stable examples/contract-tables/games/withdrawal-window-fair/project.zeno"
+    ));
     for (example, answer, states) in EXAMPLES {
         let row = format!("| `games/{example}` |");
         let line = GUIDE
@@ -137,9 +144,10 @@ fn the_guide_command_gives_the_documented_answer_from_every_state() {
             .iter()
             .map(|(state, wins)| ((*state).to_owned(), wins.to_string()))
             .collect();
-        let output = expand(&project);
+        let require_stable = example.starts_with("withdrawal-window") || example.ends_with("-fair");
+        let output = expand(&project, require_stable);
         assert_eq!(answers(&output), expected, "{example}");
-        if example.starts_with("withdrawal-window") || example.ends_with("-fair") {
+        if require_stable {
             assert_eq!(
                 stable(&output),
                 [(String::new(), "true".to_owned())],
@@ -170,7 +178,7 @@ fn the_fairness_examples_answer_no_without_their_assumption() {
             &dir,
             &text.replace(&declared, &declared.replace(assumption, &everywhere)),
         );
-        let output = expand(&project);
+        let output = expand(&project, true);
         assert_eq!(
             stable(&output),
             [(String::new(), "true".to_owned())],
@@ -215,7 +223,7 @@ fn the_scope_refusals_hold() {
     ] {
         assert_ne!(changed, text, "{name}: the change did not apply");
         let dir = scratch(name);
-        let output = expand(&write(&dir, &changed));
+        let output = expand(&write(&dir, &changed), true);
         assert!(!output.status.success(), "{name}");
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(stderr.contains(refusal), "{name}: {stderr}");

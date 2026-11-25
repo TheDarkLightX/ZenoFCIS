@@ -562,7 +562,7 @@ often:
 ```sh
 python3 integrations/zal/run.py check integrations/zal/examples/withdrawal_game2.zal
 python3 integrations/zal/run.py export-game integrations/zal/examples/withdrawal_game2.zal --property keep_withdrawing --out /tmp/withdrawal-game/project.zeno
-zeno-fcis check --expand /tmp/withdrawal-game/project.zeno
+zeno-fcis check --expand --require-stable /tmp/withdrawal-game/project.zeno
 ```
 
 The first command prints this JSON:
@@ -852,7 +852,7 @@ The recurring-goals example checks that every play visits both states infinitely
 ```sh
 python3 integrations/zal/run.py check integrations/zal/examples/recurring_goals_game2.zal
 python3 integrations/zal/run.py export-game integrations/zal/examples/recurring_goals_game2.zal --property both_goals --out /tmp/recurring-goals/project.zeno
-zeno-fcis check --expand /tmp/recurring-goals/project.zeno
+zeno-fcis check --expand --require-stable /tmp/recurring-goals/project.zeno
 ```
 
 The first command prints:

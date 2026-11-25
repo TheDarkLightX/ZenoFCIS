@@ -121,6 +121,74 @@ fn expand(source: &str, options: &[&str]) -> Output {
         .unwrap_or_else(|error| panic!("fixture expansion: {error}"))
 }
 
+const STABLE_LAW: &str = "law 510 stable on commit = stable[0];";
+const REQUIRE_STABLE: &str = "--require-stable";
+const WITHDRAWAL_WINDOW: &str =
+    include_str!("../../../examples/contract-tables/games/withdrawal-window/project.zeno");
+const MISSING_STABLE: &str = "the required stable law is missing";
+const STABILITY_REQUIRED: &str = "stable law must expand to true";
+
+fn one_update_withdrawal_window() -> String {
+    let (first, rest) = WITHDRAWAL_WINDOW
+        .split_once("derived table 702 z2")
+        .expect("z2");
+    let (_, stable) = rest
+        .split_once("derived table 704 stable")
+        .expect("stability table");
+    format!("{first}derived table 704 stable{stable}")
+        .replace(
+            "(!z2[i] || z3[i]) && (!z3[i] || z2[i])",
+            "(!true || z1[i]) && (!z1[i] || true)",
+        )
+        .replace("= z3[", "= z1[")
+}
+
+fn assert_game_refusal(source: &str, reason: &str) {
+    let output = expand(source, &[REQUIRE_STABLE, "--format", "json"]);
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    let packet: serde_json::Value = serde_json::from_slice(&output.stdout).expect("refusal JSON");
+    assert_eq!(packet["error"]["code"], "unstable-table-game");
+    assert!(
+        packet["error"]["message"]
+            .as_str()
+            .expect("reason")
+            .contains(reason),
+        "{packet}"
+    );
+    assert!(packet.get("expansion").is_none(), "{packet}");
+}
+
+#[test]
+fn a_game_with_the_stability_law_deleted_is_refused() {
+    let source = one_update_withdrawal_window();
+    assert!(source.contains(STABLE_LAW));
+    assert_game_refusal(&source.replace(STABLE_LAW, ""), MISSING_STABLE);
+}
+
+#[test]
+fn a_game_with_the_stability_law_renamed_is_refused() {
+    let source = one_update_withdrawal_window();
+    assert!(source.contains(STABLE_LAW));
+    let renamed = source.replace(STABLE_LAW, "law 510 converged on commit = stable[0];");
+    assert_game_refusal(&renamed, MISSING_STABLE);
+}
+
+#[test]
+fn a_game_requires_literal_truth_in_its_stability_law() {
+    assert!(WITHDRAWAL_WINDOW.contains(STABLE_LAW));
+    for formula in [
+        "pre.100.210[0] == post.100.210[0]",
+        "forall i in table 110 { (!z2[i] || z3[i]) && (!z3[i] || z2[i]) }",
+        "forall i in table 110 { (!z1[i] || z2[i]) && (!z2[i] || z1[i]) }",
+    ] {
+        let source = WITHDRAWAL_WINDOW.replace(
+            STABLE_LAW,
+            &format!("law 510 stable on commit = {formula};"),
+        );
+        assert_game_refusal(&source, STABILITY_REQUIRED);
+    }
+}
+
 fn certificate(
     n: usize,
     edges: u64,
@@ -129,7 +197,14 @@ fn certificate(
     options: &[&str],
 ) -> BTreeMap<u32, bool> {
     let source = certificate_source(n, edges, good, updates);
-    let output = expand(&source, options);
+    let options = [REQUIRE_STABLE]
+        .into_iter()
+        .chain(options.iter().copied())
+        .collect::<Vec<_>>();
+    expanded_laws(&source, expand(&source, &options))
+}
+
+fn expanded_laws(source: &str, output: Output) -> BTreeMap<u32, bool> {
     assert!(output.status.success(), "{source}\n{output:?}");
     let expanded = String::from_utf8(output.stdout)
         .unwrap_or_else(|error| panic!("fixture expansion encoding: {error}"));
@@ -143,7 +218,7 @@ fn expand_refuses_a_buchi_chain_without_its_final_repeat() {
     let edges = chain(states);
     let goal = 1;
     let truncated = certificate_source(states, edges, goal, states);
-    let refused = expand(&truncated, &[]);
+    let refused = expand(&truncated, &[REQUIRE_STABLE]);
     assert_eq!(
         refused.status.code(),
         Some(2),
@@ -152,20 +227,20 @@ fn expand_refuses_a_buchi_chain_without_its_final_repeat() {
     assert!(refused.stdout.is_empty());
     assert!(String::from_utf8_lossy(&refused.stderr).contains("stable law must expand to true"));
 
-    let refused = expand(&truncated, &["--format", "json"]);
+    let refused = expand(&truncated, &[REQUIRE_STABLE, "--format", "json"]);
     assert_eq!(refused.status.code(), Some(2), "{refused:?}");
     let json: serde_json::Value = serde_json::from_slice(&refused.stdout).expect("refusal JSON");
     assert_eq!(json["error"]["code"], "unstable-table-game");
     assert!(json.get("expansion").is_none());
 
-    let diagnostic = expand(&truncated, &["--show-unstable"]);
+    let diagnostic = expand(&truncated, &[REQUIRE_STABLE, "--show-unstable"]);
     assert!(diagnostic.status.success(), "{diagnostic:?}");
     assert!(String::from_utf8_lossy(&diagnostic.stderr).contains("provisional"));
     let text = String::from_utf8(diagnostic.stdout).expect("diagnostic text");
     assert!(!closed_table_laws::laws(&text)[&600]);
 
     let full = certificate_source(states, edges, goal, states + 1);
-    let accepted = expand(&full, &[]);
+    let accepted = expand(&full, &[REQUIRE_STABLE]);
     assert!(accepted.status.success(), "{accepted:?}");
     let text = String::from_utf8(accepted.stdout).expect("expansion text");
     let laws = closed_table_laws::laws(&text);
@@ -270,7 +345,20 @@ fn premature_certificates_are_refused_even_when_the_answer_is_right() {
     }
     let (mut wrong, mut lucky, mut accepted) = (0, 0, 0);
     for (n, edges, good, updates, stable) in cases {
-        let laws = certificate(n, edges, good, updates, &["--show-unstable"]);
+        let source = certificate_source(n, edges, good, updates);
+        let output = expand(&source, &[REQUIRE_STABLE]);
+        let output = if stable {
+            output
+        } else {
+            assert_eq!(output.status.code(), Some(2), "{source}\n{output:?}");
+            assert!(output.stdout.is_empty(), "{source}\n{output:?}");
+            assert!(
+                String::from_utf8_lossy(&output.stderr).contains(STABILITY_REQUIRED),
+                "{source}\n{output:?}"
+            );
+            expand(&source, &[REQUIRE_STABLE, "--show-unstable"])
+        };
+        let laws = expanded_laws(&source, output);
         assert_eq!(
             laws[&600], stable,
             "n={n}, edges={edges}, updates={updates}: certificate stability"
