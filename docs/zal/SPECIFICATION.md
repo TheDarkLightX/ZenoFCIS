@@ -671,8 +671,8 @@ enclosing cap. An exceeded cap is an admission refusal.
 
 `--max-states`, `--max-events` and `--max-source-bytes` require positive integers.
 They tighten the machine parser policy. The smallest supplied value applies,
-including repeated root and command flags, and both canonical machine
-renderings must fit the byte allowance. In the file CLI, `coverage`,
+including repeated root and command flags. The original source bytes and
+both canonical machine renderings must fit the byte allowance. In the file CLI, `coverage`,
 `shift-check`, `table`, `lens`, `simulate-check`, `instantiate` and `lift` take the
 size flags before the subcommand. The terminal and MCP expose no caller size
 caps. The machine symmetry generator option replaces the default of four

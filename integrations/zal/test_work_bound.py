@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+from runpy import run_path
 import subprocess
 import sys
 import unittest
@@ -97,7 +98,8 @@ class WorkBoundTests(unittest.TestCase):
                              f"direct meter charge inventory: {name} source pin")
 
     def test_calculator_matches_default_and_route_table(self):
-        output = subprocess.check_output([sys.executable, "-B", str(BOUND.with_name("work_bound.py"))])
+        calculator = str(BOUND.with_name("work_bound.py"))
+        output = subprocess.check_output([sys.executable, "-B", calculator])
         calculation = json.loads(output)
         rows = re.findall(r"^\| (.+) \| [\d,]+ \| ([\d,]+) \|$",
                           documented_section("Route table"), re.M)
@@ -106,6 +108,7 @@ class WorkBoundTests(unittest.TestCase):
                          "model-work route table: calculated work by route")
         self.assertEqual(calculation["maximum"], max(calculation["routes"].values()), "model-work route maximum")
         self.assertEqual(calculation["maximum"], model_work.DEFAULT_BUDGET_WORK, "default model-work allowance")
+        self.assertEqual(run_path(calculator)["IR_DEPTH"], behavior.MAX_IR_DEPTH, "truth-tree work depth")
 
     def assert_counts(self, case, counts, expected):
         for label, units in expected.items():

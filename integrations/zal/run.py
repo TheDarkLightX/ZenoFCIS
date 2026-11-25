@@ -227,6 +227,7 @@ def dispatch(options):
     import simulation
     import loop_coverage
     # Optional caller size caps are independent of the invocation work meter.
+    source_cap = None
     with contextlib.ExitStack() as caps_stack:
         try:
             for prefix in ("root_max_", "max_"):
@@ -239,6 +240,8 @@ def dispatch(options):
                         cap: min(size, getattr(LEGACY_PARSER, cap)) for cap, size in sizes.items()
                     })
                     caps_stack.enter_context(parser_caps(policy))
+                    if "source_bytes" in sizes:
+                        source_cap = limited_parser_policy(LEGACY_PARSER).source_bytes
         except behavior.Refusal as error:
             print(json.dumps({"status": "refused", "reason": str(error), "authority": "none"}), file=sys.stderr)
             return 2
@@ -265,17 +268,20 @@ def dispatch(options):
             return loop_coverage.main(options)
         source = ""
         try:
-            source_limit = limited_parser_policy(LEGACY_PARSER).source_bytes
+            # A supplied byte cap counts file bytes before newline translation.
+            raw_source = read_capped_source(options.source, source_cap) if source_cap is not None else None
             try:
-                if source_limit < MAX_SOURCE:
-                    source = read_capped_source(options.source, source_limit).decode("ascii")
+                if raw_source is not None:
+                    source = raw_source.decode("ascii")
                 else:
                     with options.source.open(encoding="ascii") as stream:
                         source = stream.read(MAX_SOURCE + 1)
             except UnicodeDecodeError as ascii_error:
-                try:
+                if raw_source is None:
                     with options.source.open("rb") as stream:
-                        json_source = stream.read(source_limit + 1).decode("utf-8")
+                        raw_source = stream.read(MAX_SOURCE + 1)
+                try:
+                    json_source = raw_source.decode("utf-8")
                 except UnicodeDecodeError:
                     raise ascii_error
                 format_refusal = ladder_json_refusal(json_source, options.source)
@@ -335,8 +341,8 @@ def dispatch(options):
                     with options.out.open('x', encoding='ascii') as stream:
                         stream.write(candidate.render())
             elif options.command == "diff":
-                candidate_source = (read_capped_source(options.candidate, source_limit).decode("ascii")
-                                    if source_limit < MAX_SOURCE else options.candidate.read_text(encoding="ascii"))
+                candidate_source = (read_capped_source(options.candidate, source_cap).decode("ascii")
+                                    if source_cap is not None else options.candidate.read_text(encoding="ascii"))
                 candidate = behavior2.parse_any(candidate_source, options.candidate_syntax)
                 result = behavior2.cross_profile_diff(model, candidate)
             elif options.command == "story":

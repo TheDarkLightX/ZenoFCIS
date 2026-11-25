@@ -78,6 +78,30 @@ class DomainCapsTests(unittest.TestCase):
                     self.assertIn("positive integer", result.stderr)
                     self.assertEqual(result.returncode, 2, result.stderr)
 
+    def test_source_byte_cap_counts_original_crlf_bytes(self):
+        work = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="zal-crlf-cap-")))
+        limit = behavior2.MAX_SOURCE
+        model = (EXAMPLES / "order2.zal").read_bytes()
+        comment = b"#\n"
+        normalized = comment * ((limit - len(model)) // len(comment)) + model
+        lf = work / "lf.zal"
+        lf.write_bytes(normalized)
+        crlf = work / "crlf.zal"
+        crlf.write_bytes(normalized.replace(b"\n", b"\r\n"))
+        self.assertLessEqual(lf.stat().st_size, limit)
+        self.assertGreater(crlf.stat().st_size, limit)
+        cap = ("--max-source-bytes", str(limit))
+        control = self.run_cli(*cap, "check", lf)
+        self.assertEqual(control.returncode, 0, control.stderr)
+        for command, args in (
+            ("primary", (*cap, "check", crlf)),
+            ("diff candidate", ("diff", lf, crlf, *cap)),
+        ):
+            with self.subTest(source=command):
+                result = self.run_cli(*args)
+                self.assertIn(f"Source exceeds {limit} source bytes", result.stderr)
+                self.assertEqual(result.returncode, 2, result.stderr)
+
     def run_cli(self, *args):
         return subprocess.run([sys.executable, "-B", str(HERE / "run.py"), *map(str, args)],
                               capture_output=True, text=True)
@@ -85,7 +109,7 @@ class DomainCapsTests(unittest.TestCase):
     def test_configuration_cap_reaches_cli_command_families(self):
         cap = ("--max-configurations", "1")
         order = EXAMPLES / "order2.zal"
-        # The shift, lens and simulation fixtures exercise small finite domains.
+        # The review probes give these shift, lens and simulation fixtures this allowance.
         route_work = "1000000"
         with tempfile.TemporaryDirectory(prefix="zal-cli-caps-") as scratch:
             work = Path(scratch)
@@ -102,12 +126,13 @@ class DomainCapsTests(unittest.TestCase):
             proposal.write_text("require always: true;\n", encoding="ascii")
             # The lift is refused in scalar interpretation, before native checks.
             native_checks = "12"  # The guide-counter fixture's declared scalar rows.
-            native_seconds = "10"  # Guard against native execution on an uncapped lift.
+            # The fixture has no executable. The positive seconds parameter is required by lift.
+            native_seconds = "1"
             simulation = EXAMPLES / "simulation"
             cases = (
                 ("instantiate", 2, (*cap, "instantiate", EXAMPLES / "templates/bounded-counter.zal",
                                     "--param", "C=5", "--out", work / "instantiated.zal")),
-                ("lift", 2, (*cap, "lift", CONTRACT, "--out", work / "lifted.zal", "--cli", sys.executable,
+                ("lift", 2, (*cap, "lift", CONTRACT, "--out", work / "lifted.zal", "--cli", work / "unavailable-native",
                               "--max-checks", native_checks, "--seconds", native_seconds)),
                 ("model root", 2, (*cap, "check", order)),
                 ("model command", 2, ("check", order, *cap)),
