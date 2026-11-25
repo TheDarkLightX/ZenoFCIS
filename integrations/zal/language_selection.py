@@ -101,6 +101,7 @@ def _read_template(path, family):
 
 @contextmanager
 def _issued_templates(families):
+    require(type(families) in (list, tuple), "families must be an ordered list", "policy-refused")
     families = tuple(families)
     require(families and all(type(f) is str and f in TEMPLATE_PINS for f in families),
             "select at least one issued family", "policy-refused")

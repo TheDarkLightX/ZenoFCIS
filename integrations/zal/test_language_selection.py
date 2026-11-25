@@ -82,16 +82,17 @@ class SelectionTests(unittest.TestCase):
 
             score = selection._score_library
 
-            def read_draw(*args):
-                try:
-                    draw.read_bytes()
-                except Refusal:
-                    pass
-                return score(*args)
+            for unissued in (draw, selection.TEMPLATE_ROOT / "selector.json"):
+                def read_unauthorized(*args):
+                    try:
+                        unissued.read_bytes()
+                    except Refusal:
+                        pass
+                    return score(*args)
 
-            with patch.object(selection, "_score_library", side_effect=read_draw):
-                with self.assertRaisesRegex(Refusal, "unauthorized selection input"):
-                    choose(["copy_sync"], body_cap=3)
+                with patch.object(selection, "_score_library", side_effect=read_unauthorized):
+                    with self.assertRaisesRegex(Refusal, "unauthorized selection input"):
+                        choose(["copy_sync"], body_cap=3)
 
     def test_equal_gain_and_size_use_canonical_order(self):
         chosen = self.choose(["selector"], body_cap=4)
