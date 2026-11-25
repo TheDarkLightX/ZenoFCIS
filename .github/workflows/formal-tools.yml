@@ -20,6 +20,7 @@ on:
       - "crates/zeno-fcis-cli/**"
       - "crates/zeno-fcis-spec/**"
       - "crates/zeno-fcis-synthesis/**"
+      - "examples/inductive-claims/**"
       - "release/formal-tools-linux-x86_64.sha256"
       - "release/lean-4.30.0-tree.sha256"
       - ".github/workflows/formal-tools.yml"
@@ -112,7 +113,7 @@ jobs:
           cargo +1.97.1 test -p zeno-fcis-formal-tools --locked -j 2 \
             lean_inductive::tests::pinned_lean_ -- --ignored --nocapture --test-threads=1
           cargo +1.97.1 test -p zeno-fcis-cli --locked -j 2 --test lean_inductive_cli \
-            pinned_lean_kernel_checks_both_inductive_pilots_through_prove -- --ignored --exact --nocapture
+            -- --ignored --nocapture --test-threads=1
           python3 tools/check_lean_inductive_mutations.py
       - name: Retain public induction fixture source and kernel output
         if: always()

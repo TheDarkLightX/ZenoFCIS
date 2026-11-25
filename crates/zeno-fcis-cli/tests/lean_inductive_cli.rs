@@ -196,3 +196,73 @@ fn pinned_lean_kernel_checks_both_inductive_pilots_through_prove() {
         }
     }
 }
+
+#[test]
+#[ignore = "requires the pinned Lean 4.30.0 runtime in ZENO_FCIS_LEAN and ZENO_FCIS_LEAN_ROOT"]
+fn symbolic_withdrawal_pause_is_kernel_checked() {
+    let binary = PathBuf::from(std::env::var_os("ZENO_FCIS_LEAN").expect("ZENO_FCIS_LEAN"));
+    let runtime =
+        PathBuf::from(std::env::var_os("ZENO_FCIS_LEAN_ROOT").expect("ZENO_FCIS_LEAN_ROOT"));
+    let directory = Directory::new();
+    let sha256 = RustCryptoSha256::hash(&fs::read(&binary).expect("read Lean")).to_string();
+    let tools = manifest(&directory, &binary, &runtime, &sha256);
+    let output = prove(
+        &directory,
+        include_str!("../../../examples/inductive-claims/withdrawal-pause/project.zeno"),
+        &tools,
+    );
+    let evidence = directory.path().join(".zeno-fcis/evidence");
+    let record = fs::read_dir(evidence)
+        .ok()
+        .and_then(|mut entries| entries.next())
+        .map(|entry| entry.expect("record entry").path());
+    let metadata: Value = record
+        .as_ref()
+        .map(|path| {
+            serde_json::from_slice(&fs::read(path.join("record.json")).expect("record metadata"))
+                .expect("parse metadata")
+        })
+        .unwrap_or(Value::Null);
+    let verdict = metadata["status"].as_str();
+    assert_eq!(
+        verdict,
+        Some("kernel_checked"),
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(output.status.success());
+    assert_eq!(metadata["toolchain_hash"], LEAN_LINUX_X86_64_TREE_SHA256);
+
+    let mut source =
+        fs::read_to_string(record.expect("kernel record").join("source")).expect("retained source");
+    source.push_str(
+        "\ndef genesis (c : Int) : State := { p_100_110 := c, p_100_111 := c }\n\
+         example (c : Int) (positive : 1 <= c) : StateInv (genesis c) := by\n\
+         \x20 simp only [StateInv, genesis, true_and, and_true]; omega\n",
+    );
+    for c in [1, i128::MAX] {
+        let after_tick = c - 1;
+        source.push_str(&format!(
+            "example : Admitted (genesis {c}) \
+             {{ p_100_110 := {c}, p_100_111 := {after_tick} }} {{}} 1 := \
+             by unfold Admitted inI128 genesis; decide\n\
+             example : Admitted {{ p_100_110 := {c}, p_100_111 := 0 }} \
+             {{ p_100_110 := {c}, p_100_111 := 0 }} {{}} 2 := \
+             by unfold Admitted inI128; decide\n"
+        ));
+    }
+    let witnesses = directory.path().join("Witnesses.lean");
+    fs::write(&witnesses, source).expect("write witness source");
+    let checked = Command::new(&binary)
+        .arg("--threads=1")
+        .arg(witnesses)
+        .output()
+        .expect("check boundary witnesses");
+    assert!(
+        checked.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&checked.stdout),
+        String::from_utf8_lossy(&checked.stderr)
+    );
+}

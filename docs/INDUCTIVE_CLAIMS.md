@@ -295,6 +295,26 @@ runtime inventory, and run record bind that evidence to its inputs.
 The CLI's ignored `pinned_lean_kernel_checks_both_inductive_pilots_through_prove`
 test exercises both pilots; running ordinary tests alone does not run it.
 
+### A symbolic withdrawal pause
+
+The [withdrawal pause example](../examples/inductive-claims/withdrawal-pause/project.zeno)
+uses one claim over the state fields `C` and `pause`. The exact genesis
+premise is `1 <= C && pause == C`. Each committing step preserves `C`,
+decrements a positive `pause`, and leaves a zero `pause` unchanged.
+
+```bash
+zeno-fcis prove examples/inductive-claims/withdrawal-pause/project.zeno \
+  --claim 600 --backend lean --tools /path/to/tools.json
+```
+
+With an admitted Lean proof run, `1 <= C && 0 <= pause && pause <= C` is
+**kernel-checked for every admitted `i128` value of C, conditional on the
+exact genesis and runtime conformance**. The declared capacity range runs
+from 1 through `i128::MAX`. The theorem covers finite histories of arbitrary
+length in this model. The natural-number family theorem is tier B.
+The CLI test `symbolic_withdrawal_pause_is_kernel_checked` also checks
+admitted countdown and zero-stutter witnesses at both ends of the range.
+
 Division, remainder, products of two nonconstant terms, sums, quantifiers,
 host predicates, text, bytes, and temporal claims remain refused by this
 exporter. A proof does not give external evidence runtime publication authority.
