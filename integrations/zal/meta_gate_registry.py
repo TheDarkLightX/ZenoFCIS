@@ -98,11 +98,13 @@ class CheckerVerdict(NamedTuple):
 
 # Each eventual verifier replays with its registered checker build and derives all verdict
 # fields from that replay. Hard records replay with the reasons-mode judge_build pinned in
-# scope. The contract-judge adapter replays the original-frame receipt with the pinned ZenoFCIS
-# judge executable hash and receipt ABI. Each Zeno-ADP adapter pins the build for its operation and the reviewed
-# revision above or in the declaration, including the StateChart same-model check at 9d54d72
-# or later; panel adapters pin the reviewed script and its runtime inputs. The revision notes
-# give provenance. Wiring an adapter also requires updating the corresponding import guard.
+# scope. The verifier derives hard_record_scope from the replayed candidate, frozen inputs
+# and interpreted target relation. The contract-judge adapter replays the original-frame
+# receipt with the pinned ZenoFCIS judge executable hash and receipt ABI. Each Zeno-ADP
+# adapter pins the build for its operation and the reviewed revision above or in the
+# declaration, including the StateChart same-model check at 9d54d72 or later. Panel adapters
+# pin the reviewed script and its runtime inputs. The revision notes give provenance.
+# Wiring an adapter also requires updating the corresponding import guard.
 _FROZEN_UNSCORED_VERIFIERS = MappingProxyType({})
 _unscored_verifier = _FROZEN_UNSCORED_VERIFIERS.get
 

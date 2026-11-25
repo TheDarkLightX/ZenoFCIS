@@ -364,6 +364,7 @@ CONTROLS = (
      "old": "  | _ => (decide (q = .existence) && existenceTransportAdmits pol tr) || scoredTransportAdmits q tr\n",
      "new": "  | _ => (decide (q = .existence) && existenceTransportAdmits pol tr) || "
             "scoredTransportAdmits q tr || decide (q = .count)\n",
+     "earlier_obligation": "count_over_a_transport_is_refused",
      "expect": "gate_sound"},
     {"id": "keeps-scores-word-declared-without-its-score-obligation", "file": "MetaKernel/Gate.lean",
      "old": "  ∀ y, q.Judge y → score' y = score (s.decode y)\n",
@@ -459,6 +460,24 @@ CONTROLS = (
 )
 
 
+def proof_diagnostic(control_id, theorem, lines, errors):
+    starts = [n for n, line in enumerate(lines, 1)
+              if re.match(rf"theorem\s+{re.escape(theorem)}\b", line)]
+    if len(starts) != 1:
+        raise ValueError(f"control {control_id}: expected declaration not found once")
+    begin = starts[0]
+    end = next((n for n, line in enumerate(lines, 1)
+                if n > begin and re.match(r"(theorem|def|structure|inductive|end|#print|/--|/-!)", line)),
+               len(lines) + 1)
+    diagnostic = next((error[2] for error in errors if begin <= int(error[1]) < end), None)
+    if diagnostic is None:
+        raise ValueError(f"control {control_id} was not rejected at {theorem}")
+    if re.search(r"unknown identifier|invalid field|invalid projection|function expected at|"
+                 r"unexpected token|failed to synthesize", diagnostic, re.I):
+        raise ValueError(f"control {control_id} did not build: {diagnostic}")
+    return diagnostic.lstrip(": ")
+
+
 def run_controls(snapshots, order, pins, manifest, modules):
     results = []
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -494,7 +513,8 @@ def run_controls(snapshots, order, pins, manifest, modules):
                 module = ".".join(path.with_suffix("").parts)
                 out = build / path.with_suffix(".olean")
                 out.parent.mkdir(parents=True, exist_ok=True)
-                diagnostic_limit = (f"-DmaxErrors={CONTROL_MAX_ERRORS}",) if path == stop and not theorem else ()
+                limit_errors = path == stop and not theorem and not control.get("earlier_obligation")
+                diagnostic_limit = (f"-DmaxErrors={CONTROL_MAX_ERRORS}",) if limit_errors else ()
                 code, output = clp.lean(VERSION, "-DwarningAsError=true", *diagnostic_limit, "--root", source_root,
                                         "-o", out, source_root / path, search_path=build)
                 if code and (declaration_control or path != stop):
@@ -536,29 +556,22 @@ def run_controls(snapshots, order, pins, manifest, modules):
                                     "declaration_sha256": checked["declaration_sha256"]})
                     continue
                 raise ValueError(f"control {control['id']} bypassed its pin")
-        # The first error must report a failed proof inside the named declaration.
+        if code != 1:
+            raise ValueError(f"control {control['id']} must exit with a Lean error, got {code}")
+        # Check the first obligation. When a control names a second affected
+        # theorem, also require that proof to fail at its own declaration.
         lines = mutated.decode().split("\n")
-        starts = [n for n, line in enumerate(lines, 1)
-                  if re.match(rf"theorem\s+{re.escape(control['expect'])}\b", line)]
-        if len(starts) != 1:
-            raise ValueError(f"control {control['id']}: expected declaration not found once")
-        begin = starts[0]
-        later = [n for n, line in enumerate(lines, 1)
-                 if n > begin and re.match(r"(theorem|def|structure|inductive|end|#print|/--|/-!)", line)]
-        end = later[0] if later else len(lines) + 1
-        error = re.search(r":(\d+):\d+: error([^\n]*)", output)
-        if code != 1 or error is None or not begin <= int(error[1]) < end:
-            raise ValueError(f"control {control['id']} was not rejected at {control['expect']}")
-        diagnostic = error[2]
-        if re.search(r"unknown identifier|invalid field|invalid projection|function expected at|"
-                     r"unexpected token|failed to synthesize", diagnostic, re.I):
-            raise ValueError(f"control {control['id']} did not build: {diagnostic}")
+        errors = list(re.finditer(r":(\d+):\d+: error([^\n]*)", output))
+        earlier = control.get("earlier_obligation")
+        if earlier:
+            proof_diagnostic(control["id"], earlier, lines, errors[:1])
+        diagnostic = proof_diagnostic(control["id"], control["expect"], lines, errors if earlier else errors[:1])
         decided = "Tactic `decide` proved that the proposition" in diagnostic
         if control.get("decision") and not decided:
             raise ValueError(f"control {control['id']} did not reach its Lean decision: {diagnostic}")
         results.append({"control": control["id"], "rejected_at": control["expect"], "exit": code,
                         "kind": "lean-decision" if decided else "proof-obligation",
-                        "diagnostic": diagnostic.lstrip(": "),
+                        "diagnostic": diagnostic,
                         "normal_sha256": digest(snapshots[relative]),
                         "mutated_sha256": digest(mutated)})
     return results
