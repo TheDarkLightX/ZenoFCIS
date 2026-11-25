@@ -28,7 +28,8 @@ PREVIOUS_GOLDEN = HERE / 'test-data/shift-adoption-r8-first-bytes.json'
 PREVIOUS_BUDGET_GOLDEN = HERE / 'test-data/shift-domain-budget-5-first-bytes.json'
 ROUND_SIX_BUDGET_GOLDEN = HERE / 'test-data/shift-domain-budget-6-first-bytes.json'
 ROUND_SEVEN_BUDGET_GOLDEN = HERE / 'test-data/shift-domain-budget-7-first-bytes.json'
-BUDGET_GOLDEN = HERE / 'test-data/shift-domain-budget-8-first-bytes.json'
+ROUND_EIGHT_BUDGET_GOLDEN = HERE / 'test-data/shift-domain-budget-8-first-bytes.json'
+BUDGET_GOLDEN = HERE / 'test-data/shift-domain-budget-9-first-bytes.json'
 # These are test populations, not production limits. Four unequal positions
 # expose first-only sampling; 256 deterministic seeds give 64 expected per bin.
 PLANTED_INPUTS = 12
@@ -125,6 +126,7 @@ class FirstCompatibilityTests(unittest.TestCase):
         self.assertEqual(golden['previous_default_golden_sha256'], sha(PREVIOUS_BUDGET_GOLDEN.read_bytes()))
         self.assertEqual(golden['previous_round_six_golden_sha256'], sha(ROUND_SIX_BUDGET_GOLDEN.read_bytes()))
         self.assertEqual(golden['previous_round_seven_golden_sha256'], sha(ROUND_SEVEN_BUDGET_GOLDEN.read_bytes()))
+        self.assertEqual(golden['previous_round_eight_golden_sha256'], sha(ROUND_EIGHT_BUDGET_GOLDEN.read_bytes()))
         self.assertEqual(golden['cases'].keys(), historical['cases'].keys())
         actual_paths = {str(p.relative_to(ROOT)) for p, _ in shipped_shifts()}
         self.assertEqual(actual_paths, set(golden['cases']))
