@@ -122,6 +122,7 @@ fn expand(source: &str, options: &[&str]) -> Output {
 }
 
 const STABLE_LAW: &str = "law 510 stable on commit = stable[0];";
+const RENAMED_LAW: &str = "law 510 converged on commit = stable[0];";
 const REQUIRE_STABLE: &str = "--require-stable";
 const WITHDRAWAL_WINDOW: &str =
     include_str!("../../../examples/contract-tables/games/withdrawal-window/project.zeno");
@@ -169,8 +170,70 @@ fn a_game_with_the_stability_law_deleted_is_refused() {
 fn a_game_with_the_stability_law_renamed_is_refused() {
     let source = one_update_withdrawal_window();
     assert!(source.contains(STABLE_LAW));
-    let renamed = source.replace(STABLE_LAW, "law 510 converged on commit = stable[0];");
+    let renamed = source.replace(STABLE_LAW, RENAMED_LAW);
     assert_game_refusal(&renamed, MISSING_STABLE);
+
+    let renamed = WITHDRAWAL_WINDOW.replace(STABLE_LAW, RENAMED_LAW);
+    let output = expand(&renamed, &[]);
+    assert!(output.status.success(), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stdout).contains("law 510 converged on commit = true;")
+    );
+    assert_game_refusal(&renamed, MISSING_STABLE);
+}
+
+#[test]
+fn plain_human_expansion_warns_about_literal_false_stability() {
+    let source = one_update_withdrawal_window();
+    let output = expand(&source, &[]);
+    assert!(output.status.success(), "{output:?}");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("law 510 stable on commit = false;"));
+    assert!(stdout.contains("law 600 from_open on commit = true;"));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let warnings: Vec<_> = stderr
+        .lines()
+        .filter(|line| line.starts_with("warning: "))
+        .collect();
+    assert_eq!(warnings.len(), 1, "{stderr}");
+    for text in ["`stable`", "`false`", "`true`", REQUIRE_STABLE] {
+        assert!(warnings[0].contains(text), "{stderr}");
+    }
+
+    for source in [
+        WITHDRAWAL_WINDOW.to_owned(),
+        source.replace(STABLE_LAW, ""),
+        source.replace(STABLE_LAW, RENAMED_LAW),
+    ] {
+        let output = expand(&source, &[]);
+        assert!(output.status.success(), "{output:?}");
+        assert!(!String::from_utf8_lossy(&output.stderr).contains("warning: "));
+    }
+}
+
+#[test]
+fn plain_json_expansion_reports_a_nonliteral_stability_formula() {
+    let source = include_str!("../../../examples/contract-tables/fee-tiers/project.zeno");
+    let law = "law 502 stable on commit = post.100.130 == post.100.130;";
+    let output = expand(&format!("{source}\n{law}\n"), &["--format", "json"]);
+    assert!(output.status.success(), "{output:?}");
+    let packet: serde_json::Value = serde_json::from_slice(&output.stdout).expect("expansion JSON");
+    assert_eq!(packet["status"], "expanded");
+    assert_eq!(packet["canonical_match"], true);
+    assert!(
+        packet["expansion"]
+            .as_str()
+            .expect("expansion")
+            .contains(law)
+    );
+    let warnings = packet["warnings"].as_array().expect("warnings array");
+    assert_eq!(warnings.len(), 1, "{packet}");
+    let message = warnings[0]["message"].as_str().expect("warning message");
+    for text in ["`stable`", "nonliteral formula", "`true`", REQUIRE_STABLE] {
+        assert!(message.contains(text), "{message}");
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(stderr, format!("warning: {message}\n"));
 }
 
 #[test]

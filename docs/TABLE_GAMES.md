@@ -3,9 +3,10 @@
 ## Journey
 "Can the maintainer always get a change released, however reviews go?" or "Can a user keep withdrawing forever,
 whatever the operator does?" Often the honest answer is "only if the other side is fair": "Can users keep
-withdrawing, provided the operator reopens the window now and then?" These are questions about what one party can *force* while others choose freely. In
-ZenoFCIS you declare the game as tables, and a recursive derived table computes the answer, exactly, over the
-declared game. Then `check --expand` prints the answer for every state, and laws can state it.
+withdrawing, provided the operator reopens the window now and then?" These are questions about what one party
+can *force* while others choose freely. In ZenoFCIS you declare the game as tables and use derived tables to
+compute the winning region. The `check --expand` command prints the expanded project. For a reachability
+game, read the `from_<state>` laws in that expansion.
 
 ```
 zeno-fcis check --expand examples/contract-tables/games/release-pipeline/project.zeno
@@ -19,6 +20,10 @@ from the law. Successful expansion checks the supplied law. The answer depends
 on the fixed-point equations and on comparing the correct strata.
 If the law is missing or fails the literal check, the command exits 2 with
 `unstable-table-game` in JSON and omits the expansion.
+
+Plain expansion still succeeds when a law named `stable` expands to `false` or a
+nonliteral formula. Both output formats warn on stderr, and JSON also includes
+the warning in its `warnings` field.
 
 ```sh
 zeno-fcis check --expand --require-stable examples/contract-tables/games/withdrawal-window/project.zeno

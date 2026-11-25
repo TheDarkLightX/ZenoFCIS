@@ -30,6 +30,7 @@ struct CheckedExpansion {
     domain: Option<u128>,
     entries: u32,
     stability_issue: Option<&'static str>,
+    plain_warning_formula: Option<&'static str>,
 }
 
 enum ExpansionError {
@@ -59,19 +60,18 @@ fn checked_expansion(
         .iter()
         .try_fold(1u128, |product, (_, size)| product.checked_mul((*size)?));
     let entries = expansion.tables.iter().map(|table| table.size).sum();
-    let stability_issue = if require_stable {
-        // The elaborated project already contains the expanded law formulas.
-        let stable = original
-            .laws()
-            .iter()
-            .find(|law| law.name().as_str() == "stable");
-        match stable.map(|law| law.formula()) {
-            Some(RelExpr::Bool(true)) => None,
-            Some(_) => Some("the stable law must expand to true"),
-            None => Some("the required stable law is missing"),
-        }
-    } else {
-        None
+    // The elaborated project already contains the expanded law formulas.
+    let stable = original
+        .laws()
+        .iter()
+        .find(|law| law.name().as_str() == "stable")
+        .map(|law| law.formula());
+    let (stability_issue, plain_warning_formula) = match (stable, require_stable) {
+        (Some(RelExpr::Bool(true)), _) | (None, false) => (None, None),
+        (Some(_), true) => (Some("the stable law must expand to true"), None),
+        (None, true) => (Some("the required stable law is missing"), None),
+        (Some(RelExpr::Bool(false)), false) => (None, Some("`false`")),
+        (Some(_), false) => (None, Some("a nonliteral formula")),
     };
     Ok(CheckedExpansion {
         expansion,
@@ -79,6 +79,7 @@ fn checked_expansion(
         domain,
         entries,
         stability_issue,
+        plain_warning_formula,
     })
 }
 
@@ -116,6 +117,7 @@ pub(crate) fn expand(
         domain,
         entries,
         stability_issue,
+        plain_warning_formula,
     } = checked;
     if let Some(reason) = stability_issue
         && !show_unstable
@@ -123,6 +125,14 @@ pub(crate) fn expand(
         let message = format!("table game refused: {reason}");
         crate::print_command_error(path, UNSTABLE_GAME_CODE, &message, format);
         return BLOCKED;
+    }
+    let plain_warning = plain_warning_formula.map(|formula| {
+        format!(
+            "The law named `stable` expands to {formula}. Use --require-stable to require literal `true` for game answers."
+        )
+    });
+    if let Some(message) = &plain_warning {
+        eprintln!("warning: {message}");
     }
     match format {
         OutputFormat::Human => {
@@ -185,6 +195,11 @@ pub(crate) fn expand(
                 result["warning"] = json!({
                     "code": UNSTABLE_GAME_CODE, "message": reason,
                 });
+            }
+            if let Some(message) = plain_warning {
+                result["warnings"] = json!([{
+                    "code": "stable-law-not-literal-true", "message": message,
+                }]);
             }
             print_json(&result);
         }
