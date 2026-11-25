@@ -48,16 +48,17 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(tightened["coverage"]["copy_sync"]["extended"], 14)
 
     def test_formal_cap_preserves_two_formal_word(self):
-        selected = self.choose(["copy_sync"], formal_cap=2)
+        selected = self.choose(["copy_sync"])
         self.assertEqual(selected["coverage"]["copy_sync"]["extended"], 20)
         words = selected["language"]["definitions"]
         self.assertEqual([d["args"] for d in words], [["Bool", "Bool"]])
+        self.assertEqual(self.choose(["copy_sync"], formal_cap=2)["language"], selected["language"])
         tightened = self.choose(["copy_sync"], formal_cap=1)
         self.assertEqual(tightened["language"]["definitions"], [])
 
     def test_caller_caps_refuse_widening_and_invalid_values(self):
         choose = self.entry("choose")
-        for caps in ({"body_cap": 9}, {"formal_cap": 4}, {"body_cap": 0},
+        for caps in ({"body_cap": 9}, {"formal_cap": 3}, {"body_cap": 0},
                      {"formal_cap": True}, {"body_cap": 4.0}):
             with self.subTest(caps=caps), self.assertRaisesRegex(Refusal, "cap"):
                 choose(["copy_sync"], **caps)
