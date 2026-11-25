@@ -130,7 +130,7 @@ SELECTION = (
         "language_synthesis.py",
         "def _score_library(templates, definitions):\n",
         'def _score_library(templates, definitions):\n'
-        '    Path(os.environ["PLG_HELDOUT_DRAW"]).read_bytes()\n',
+        '    SOURCE.with_name("held-out.json").read_bytes()\n',
         SELECT + "selection_digests_inputs_and_refuses_held_out_reads",
     ),
     Fault(

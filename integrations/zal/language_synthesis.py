@@ -2,20 +2,24 @@
 
 import argparse
 from contextlib import contextmanager
-from contextvars import ContextVar
-from dataclasses import dataclass
 from functools import cache
 from itertools import product
 import os
 from pathlib import Path
+import subprocess
 import sys
 from types import MappingProxyType
+
+# Isolated script mode omits the script directory from sys.path.
+SOURCE = Path(__file__).resolve()
+if __name__ == "__main__":
+    sys.path.insert(0, str(SOURCE.parent))
 
 from language_verdict.wire import DOCUMENT_BYTES, Refusal, canonical, decode, digest, require
 from problem_language import ORDER, PROFILE, SCHEMA, children, compositions, term_size
 
 
-TEMPLATE_ROOT = Path(__file__).resolve().with_name("language_templates")
+TEMPLATE_ROOT = SOURCE.with_name("language_templates")
 TEMPLATE_PINS = MappingProxyType({
     "copy_sync": "b6823090cc3b07f820f2d5cf456914f23f2eac5b16dc857c88bf7cfee4239d75",
     "selector": "c77be72135014161df0ba87fcd45e34bb72b25b1f44bc20a9a9e1b9a1a28efcc",
@@ -35,56 +39,54 @@ FAMILY_WORD_BOUNDS = MappingProxyType({"copy_sync": (8, 2), "selector": (8, 2)})
 # minimality, since unary identity and negation are already available.
 
 
-@dataclass
-class _SelectionReads:
-    allowed: frozenset
-    denied: str | None = None
-    observed: bool = False
-
-
-_ACTIVE_READS = ContextVar("language_selection_reads", default=None)
+OBJECTIVE = "coverage-gain-then-body-nodes-then-canonical-bytes/1"
 _AUDIT_PROBE = "zal.language_selection.custody"
 
+# Compile exactly the source bytes whose digest the worker puts in the receipt.
+_WORKER_BOOTSTRAP = """
+import hashlib
+import sys
 
-def _audit_selection(event, args):
-    reads = _ACTIVE_READS.get()
-    if reads is None:
-        return
-    if event == _AUDIT_PROBE:
-        reads.observed = True
-        return
-    if event == "open":
-        path, _, flags = args
-        if isinstance(path, bytes):
-            path = os.fsdecode(path)
-        if (path in reads.allowed and flags & os.O_ACCMODE == os.O_RDONLY
-                and not flags & (os.O_CREAT | os.O_TRUNC)):
-            return
-        reads.denied = f"unauthorized selection input: {path}"
-    elif event in {"os.listdir", "os.scandir", "subprocess.Popen", "os.system",
-                   "os.posix_spawn", "os.exec", "os.fork", "socket.__new__"}:
-        reads.denied = f"unauthorized selection input operation: {event}"
-    else:
-        return
-    raise Refusal(reads.denied)
-
-
-sys.addaudithook(_audit_selection)
+path = sys.argv[1]
+with open(path, "rb") as file:
+    source = file.read()
+sys.path.insert(0, path.rsplit("/", 1)[0])
+scope = {"__name__": "_language_synthesis_worker", "__file__": path}
+exec(compile(source, path, "exec"), scope)
+scope["_worker"](hashlib.sha256(source).hexdigest(), *sys.argv[2:])
+"""
 
 
 @contextmanager
-def _custody(paths):
-    require(_ACTIVE_READS.get() is None, "nested selection custody", "policy-refused")
-    reads = _SelectionReads(frozenset(map(os.fspath, paths)))
-    token = _ACTIVE_READS.set(reads)
+def _custody():
+    """Keep file access closed during computation in the dedicated worker."""
+    denied = None
+    observed = False
+
+    def audit(event, args):
+        nonlocal denied, observed
+        if event == _AUDIT_PROBE:
+            observed = True
+            return
+        if event == "open":
+            denied = f"unauthorized selection input: {args[0]}"
+        elif (event in {"os.listdir", "os.scandir", "subprocess.Popen", "os.system",
+                        "os.posix_spawn", "os.exec", "os.fork", "os.forkpty", "mmap.__new__"}
+              or event.startswith(("ctypes.", "socket."))):
+            denied = f"unauthorized selection input operation: {event}"
+        else:
+            return
+        raise Refusal(denied)
+
+    # This hook is process-wide and lives until the one-request worker exits.
+    sys.addaudithook(audit)
     try:
         sys.audit(_AUDIT_PROBE)
-        require(reads.observed, "selection custody hook unavailable", "policy-refused")
+        require(observed, "selection custody hook unavailable", "policy-refused")
         yield
     finally:
-        _ACTIVE_READS.reset(token)
-        if reads.denied is not None:
-            raise Refusal(reads.denied)
+        if denied is not None:
+            raise Refusal(denied)
 
 
 def _read_template(path, family):
@@ -102,10 +104,9 @@ def _read_template(path, family):
             "outside-profile")
     pin = digest(raw)
     require(pin == TEMPLATE_PINS[family], f"issued template digest differs: {family}", "policy-refused")
-    return decode(raw), {"family": family, "path": f"{TEMPLATE_ROOT.name}/{path.name}", "sha256": pin}
+    return raw
 
 
-@contextmanager
 def _issued_templates(families):
     require(type(families) in (list, tuple), "families must be an ordered list", "policy-refused")
     families = tuple(families)
@@ -113,10 +114,50 @@ def _issued_templates(families):
             "select at least one issued family", "policy-refused")
     require(len(families) == len(set(families)), "duplicate selection family", "policy-refused")
     families = tuple(sorted(families))
-    paths = tuple(TEMPLATE_ROOT / f"{f}.json" for f in families)
-    with _custody(paths):
-        templates, pins = zip(*(_read_template(p, f) for p, f in zip(paths, families)))
-        yield templates, pins
+    return families, tuple(_read_template(TEMPLATE_ROOT / f"{f}.json", f) for f in families)
+
+
+def _run_worker(mode, families, body_cap=None, formal_cap=None):
+    families, raw = _issued_templates(families)
+    body_nodes = formals = 0  # Derive uses the ceilings and signatures of the selected families.
+    if mode == "choose":
+        issued = [FAMILY_WORD_BOUNDS[f] for f in families]
+        body_nodes = _cap(body_cap, max(n for n, _ in issued), "body")
+        formals = _cap(formal_cap, max(a for _, a in issued), "formal")
+    command = [sys.executable, "-I", "-B", "-S", "-c", _WORKER_BOOTSTRAP, str(SOURCE),
+               mode, str(body_nodes), str(formals), *families]
+    try:
+        result = subprocess.run(command, input=canonical([r.decode("utf-8") for r in raw]),
+                                capture_output=True, env={}, close_fds=True, cwd=SOURCE.parent)
+    except OSError as error:
+        raise Refusal("cannot launch selection worker") from error
+    if result.returncode == 2:
+        status, separator, reason = result.stderr.decode("utf-8").strip().partition(": ")
+        if separator:
+            raise Refusal(reason, status)
+    require(result.returncode == 0, "selection worker did not complete", "incomplete")
+    return decode(result.stdout)
+
+
+def _worker(source_sha256, mode, body_nodes, formals, *families):
+    try:
+        with _custody():
+            raw = [text.encode("utf-8") for text in decode(sys.stdin.buffer.read())]
+            templates = tuple(map(decode, raw))
+            pins = [{"family": family, "path": f"{TEMPLATE_ROOT.name}/{family}.json",
+                     "sha256": digest(data)} for family, data in zip(families, raw, strict=True)]
+            if mode == "choose":
+                result = _choose(templates, pins, int(body_nodes), int(formals), source_sha256)
+            else:
+                result = _derive(templates, pins)
+    except Refusal as error:
+        _exit_refusal(error)
+    sys.stdout.buffer.write(canonical(result))
+
+
+def _exit_refusal(error):
+    sys.stderr.write(f"{error.status}: {error}\n")
+    sys.exit(2)
 
 
 def _cap(value, bound, name):
@@ -232,66 +273,77 @@ def _score_library(templates, definitions):
 
 def choose(families, *, body_cap=None, formal_cap=None):
     """Synthesize the best empty or singleton library on the selected templates."""
-    with _issued_templates(families) as (templates, pins):
-        issued = [FAMILY_WORD_BOUNDS[t["family"]] for t in templates]
-        body_nodes = _cap(body_cap, max(n for n, _ in issued), "body")
-        formals = _cap(formal_cap, max(a for _, a in issued), "formal")
-        bounds = {"body_nodes": body_nodes, "formals": formals}
-        cut = templates[0]["surface_nodes"]
-        base = _score_library(templates, ())
-        maximum = sum(len(t["keys"]) for t in templates)
-        selected, coverage = (), base
-        best = (0, 0, canonical(selected))
-        for size, word in _word_candidates(body_nodes, formals):
-            if sum(coverage.values()) == maximum and size > best[1]:
-                continue  # Full coverage and a smaller body already win.
-            library = (word,)
-            counts = _score_library(templates, library)
-            gain = sum(counts.values()) - sum(base.values())
-            rank = (-gain, size, canonical(library))
-            if rank < best:
-                selected, coverage, best = library, counts, rank
-        inputs = {"templates": list(pins), "word_bounds": dict(bounds),
-                  "library_shape": "empty-or-singleton",
-                  "base_language": boolean_language((), cut)}
-        return {"schema": "zal/problem-language-selection/1",
-                "inputs": inputs, "input_sha256": digest(canonical(inputs)), "word_bounds": bounds,
-                "gain": -best[0], "language": boolean_language(selected, cut),
-                "coverage": {t["family"]: {"base": base[t["family"]],
-                                           "extended": coverage[t["family"]],
-                                           "keys": len(t["keys"])} for t in templates}}
+    return _run_worker("choose", families, body_cap, formal_cap)
+
+
+def _choose(templates, pins, body_nodes, formals, source_sha256):
+    bounds = {"body_nodes": body_nodes, "formals": formals}
+    cut = templates[0]["surface_nodes"]
+    base = _score_library(templates, ())
+    maximum = sum(len(t["keys"]) for t in templates)
+    selected, coverage = (), base
+    best = (0, 0, canonical(selected))
+    for size, word in _word_candidates(body_nodes, formals):
+        if sum(coverage.values()) == maximum and size > best[1]:
+            continue  # Full coverage and a smaller body already win.
+        library = (word,)
+        counts = _score_library(templates, library)
+        gain = sum(counts.values()) - sum(base.values())
+        rank = (-gain, size, canonical(library))
+        if rank < best:
+            selected, coverage, best = library, counts, rank
+    inputs = {"templates": list(pins), "word_bounds": dict(bounds),
+              "library_shape": "empty-or-singleton",
+              "synthesizer_sha256": source_sha256, "objective": OBJECTIVE,
+              "base_language": boolean_language((), cut)}
+    return {"schema": "zal/problem-language-selection/1",
+            "inputs": inputs, "input_sha256": digest(canonical(inputs)), "word_bounds": bounds,
+            "gain": -best[0], "language": boolean_language(selected, cut),
+            "coverage": {t["family"]: {"base": base[t["family"]],
+                                       "extended": coverage[t["family"]],
+                                       "keys": len(t["keys"])} for t in templates}}
 
 
 def derive(families):
     """Enumerate first gain, full coverage and all words at the larger signature."""
-    with _issued_templates(families) as (templates, pins):
-        base = _score_library(templates, ())
-        families = {}
-        body_nodes = max(FAMILY_WORD_BOUNDS[t["family"]][0] for t in templates)
-        formals = max(n for t in templates for n in t["word_formals"])
-        words = [(size, w, _score_library(templates, (w,)))
-                 for size, w in _word_candidates(body_nodes, formals)]
-        for template in templates:
-            name = template["family"]
-            total = len(template["keys"])
-            counts = [(size, len(word["args"]), word["body"], coverage[name])
-                      for size, word, coverage in words]
-            gain = min(((size, arity) for size, arity, _, n in counts if n > base[name]), default=None)
-            full = min(((size, arity) for size, arity, _, n in counts if n == total), default=None)
-            require(gain is not None and full is not None,
-                    f"template coverage did not validate its issued bound: {name}", "policy-refused")
-            families[name] = {
-                "keys": total, "base": base[name],
-                "first_gain": dict(zip(("body_nodes", "formals"), gain)),
-                "first_full": dict(zip(("body_nodes", "formals"), full)),
-                "max_coverage_by_body_nodes": {
-                    size: max([base[name], *(n for s, _, _, n in counts if s <= size)])
-                    for size in range(1, body_nodes + 1)},
-                "three_formal_words": [
-                    {"body_nodes": size, "body": body, "coverage": n}
-                    for size, arity, body, n in sorted(counts) if arity == max(template["word_formals"])],
-            }
-        return {"inputs": list(pins), "families": families}
+    result = _run_worker("derive", families)
+    for row in result["families"].values():
+        row["max_coverage_by_body_nodes"] = {
+            int(size): count for size, count in row["max_coverage_by_body_nodes"].items()
+        }
+    return result
+
+
+def _derive(templates, pins):
+    base = _score_library(templates, ())
+    families = {}
+    body_nodes = max(FAMILY_WORD_BOUNDS[t["family"]][0] for t in templates)
+    formals = max(n for t in templates for n in t["word_formals"])
+    words = [(size, w, _score_library(templates, (w,)))
+             for size, w in _word_candidates(body_nodes, formals)]
+    for template in templates:
+        name = template["family"]
+        total = len(template["keys"])
+        counts = [(size, len(word["args"]), word["body"], coverage[name])
+                  for size, word, coverage in words]
+        gain = min(((size, arity) for size, arity, _, n in counts if n > base[name]), default=None)
+        full = min(((size, arity) for size, arity, _, n in counts if n == total), default=None)
+        require(gain is not None and full is not None,
+                f"template coverage did not validate its issued bound: {name}", "policy-refused")
+        families[name] = {
+            "keys": total, "base": base[name],
+            "first_gain": dict(zip(("body_nodes", "formals"), gain)),
+            "first_full": dict(zip(("body_nodes", "formals"), full)),
+            "max_coverage_by_body_nodes": {
+                size: max([base[name], *(n for s, _, _, n in counts if s <= size)])
+                for size in range(1, body_nodes + 1)},
+            "three_formal_words": [
+                {"body_nodes": size, "body": body, "coverage": n}
+                for size, arity, body, n in sorted(counts) if arity == max(template["word_formals"])],
+        }
+    return {"inputs": list(pins), "families": families}
+
+
 
 
 def development_compression_score(library, bank, cut):
@@ -324,11 +376,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode", required=True)
     for mode in ("choose", "derive"):
-        command = modes.add_parser(mode)
-        command.add_argument("--family", action="append", choices=TEMPLATE_PINS, required=True)
+        command = modes.add_parser(mode, description=(
+            "Opt-in synthesis for two pinned families. Exact at cut 12 with the default XOR "
+            "word. All 20/20 "
+            "copy_sync keys and 140/140 selector keys are surface-expressible. "
+            "Bounded (2.8 ceilings). Native learning stopped at the work ceiling in every arm."
+        ), epilog=(
+            "The choose receipt binds the template digests, base language, library shape, "
+            "effective caps, synthesizer source digest and objective."
+        ))
+        command.add_argument("--family", action="append", choices=TEMPLATE_PINS, required=True,
+                             help="select copy_sync or selector (repeat to use both pinned templates)")
         if mode == "choose":
-            command.add_argument("--body-cap", type=int)
-            command.add_argument("--formal-cap", type=int)
+            command.add_argument("--body-cap", type=int,
+                                 help="tighten the pinned word body-node bound")
+            command.add_argument("--formal-cap", type=int,
+                                 help="tighten the pinned number of word formals")
     args = parser.parse_args()
     try:
         result = (choose(args.family, body_cap=args.body_cap, formal_cap=args.formal_cap)

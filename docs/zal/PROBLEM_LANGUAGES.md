@@ -41,6 +41,29 @@ The language file has schema `zal/problem-language/1`. It retains the base gramm
 
 The session phases are `development`, `incomplete` and `sealed`. A committed incomplete phase retains its revision and original reason if the issue or result rows become unavailable. The response identifies the unavailable evidence separately.
 
+## Opt-in Boolean vocabulary synthesis
+
+`language_synthesis.py` is a newly admitted, opt-in 2.8 tool. It accepts only
+the two pinned four-port Boolean templates, `copy_sync` and `selector`. Run it
+from the repository root.
+
+```sh
+python3 -I -B integrations/zal/language_synthesis.py choose --family selector
+python3 -I -B integrations/zal/language_synthesis.py derive --family copy_sync --family selector
+```
+
+**Exact at surface cut 12.** At the default bounds, either template alone
+selects the same XOR word. It makes all 20/20 `copy_sync` keys and all 140/140
+`selector` keys surface-expressible. **Bounded (2.8 ceilings).** Native
+learning stopped at the work ceiling in every measured arm.
+
+The word bounds are pinned constants confirmed by `derive`. The optional
+`--body-cap` and `--formal-cap` flags can only tighten them. Adding a family
+requires a code change. The `choose` receipt's `input_sha256` binds the template
+paths and byte digests, effective caps, base language, empty-or-singleton
+library shape, synthesizer source digest and versioned ranking objective. The
+synthesized language is in the receipt's `language` field. [Synthesis command](../../integrations/zal/language_synthesis.py)
+
 ## Claims refused in 2.8
 
 | Requested claim | Reason for the release decision |

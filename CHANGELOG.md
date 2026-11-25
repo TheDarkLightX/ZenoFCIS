@@ -6,6 +6,12 @@ embedded in ZenoFCIS values.
 
 ## Unreleased: 2.8.0 development
 
+- Opt-in ZAL Boolean vocabulary synthesis accepts only the pinned `copy_sync` and `selector` families.
+  At cut 12, XOR makes all 20/20 copy keys and 140/140 selector keys surface-expressible (Exact).
+  Native learning stopped at the work ceiling in every measured arm (Bounded, 2.8 ceilings).
+  The receipt binds template paths and digests, effective caps, base language, library shape, synthesizer source
+  digest and ranking objective. See [Problem languages](docs/zal/PROBLEM_LANGUAGES.md#opt-in-boolean-vocabulary-synthesis).
+
 - Contract judge slicing is experimental and requires `--slicing` or
   `ZENO_FCIS_SLICING=1`. Full evaluation is the default. The receipt records
   the requested and executed modes and the stages of unsigned proposal scans.
