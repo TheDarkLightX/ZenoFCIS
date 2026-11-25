@@ -219,17 +219,27 @@ def reflected_problem(source):
 
 
 def answer_agrees(question, answer, accepted):
-    """Check the returned answer against a full, independently judged source."""
+    """Check the scored answer's wire type and meaning against a full source enumeration."""
     if question == 'existence':
-        return answer in accepted if accepted else answer is None
+        return type(answer) is int and answer in accepted if accepted else answer is None
     best = min(accepted.values(), default=None)
     ties = {w for w, score in accepted.items() if score == best}
     if question == 'one-optimum':
-        return answer in ties if ties else answer is None
+        return type(answer) is int and answer in ties if ties else answer is None
     if question == 'all-ties':
-        return type(answer) is tuple and len(answer) == len(ties) and set(answer) == ties
+        return (type(answer) is tuple and len(answer) == len(ties) and
+                all(type(witness) is int for witness in answer) and set(answer) == ties)
     if question == 'count':
         return type(answer) is int and answer == len(ties)
     if question == 'bound':
-        return answer == best
+        return type(answer) is type(best) and answer == best
     raise ValueError(question)
+
+
+def scored_admission_agrees(question, admission, accepted, *, zero):
+    """Check the fixture admission's answer, evidence, claim and gap."""
+    return (answer_agrees(question, admission['answer'], accepted) and
+            admission['evidence'] == 'exact' and
+            admission['claim'] == ('bounded' if zero else 'exact') and
+            (type(admission.get('gap')) is int and admission['gap'] == 0 if zero
+             else 'gap' not in admission))

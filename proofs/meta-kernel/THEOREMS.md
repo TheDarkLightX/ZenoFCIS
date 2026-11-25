@@ -51,7 +51,7 @@ sources and the axiom manifest. "none" means the theorem depends on no axioms.
 | `MetaKernel.Obstruction.group_obstruction_allowed` | Reading: if every world of a group gives the same outcome as a reference on every available test, and every kept action fails to be safe in some world of the group, then no policy that asks only available tests and returns only kept actions is safe in every world of the group. | propext |
 | `MetaKernel.Obstruction.observeAll_allowed` | Reading: the ask-everything policy asks only the listed tests and returns only selector values. | propext |
 | `MetaKernel.Obstruction.classSafe_iff` | Reading: `classSafe` is true exactly when the action is safe in every listed world whose outcome vector is the given one. | Quot.sound, propext |
-| `MetaKernel.Obstruction.policy_exists_iff_no_blocked_group` | Reading (the characterisation): for finite lists of worlds, available tests and kept actions, a policy that asks only available tests, returns only kept actions and is safe in every listed world exists if and only if some action is kept and, for every listed world, one kept action is safe in all listed worlds that give the same outcome on every available test. | Quot.sound, propext |
+| `MetaKernel.Obstruction.policy_exists_iff_no_blocked_group` | Reading (the characterisation): for finite lists of worlds, available tests and kept actions, a policy that asks only available tests, returns only kept actions and is safe in every listed world exists if and only if some action is kept and, for every listed world, one kept action is safe in all listed worlds that give the same outcome on every available test. The kept-action list must be nonempty even when no worlds are listed. | Quot.sound, propext |
 | `MetaKernel.Obstruction.no_policy_iff_blocked_group` | Reading (the witness of impossibility): when some action is kept, no such policy exists if and only if some listed world's class is blocked: every kept action fails to be safe in a listed world that gives the same outcome on every available test. | Classical.choice, Quot.sound, propext |
 | `MetaKernel.isMin_iff` | Reading: `isMin` is true exactly when `a` scores no more than every member. | Quot.sound, propext |
 | `MetaKernel.mem_minimizers` | Reading: the members of `minimizers` are exactly the optima of the list. | Quot.sound, propext |
@@ -69,7 +69,7 @@ sources and the axiom manifest. "none" means the theorem depends on no axioms.
 | `MetaKernel.ordered_exact_criterion` | Reading (exact criterion, order and multiplicity): a literal filter leaves the ordered list of minimizing occurrences unchanged if and only if it keeps every minimizing occurrence. | Quot.sound, propext |
 | `MetaKernel.count_exact_criterion` | Reading (exact criterion, count): if a literal filter keeps some minimizing occurrence, it leaves the number of minimizing occurrences unchanged if and only if it keeps all of them. | Quot.sound, propext |
 | `MetaKernel.count_criterion_needs_kept_optimum` | Reading: the premise of `count_exact_criterion` is needed: a filter can drop the only minimizing occurrence and still leave the number of minimizing occurrences unchanged. | propext |
-| `MetaKernel.identity_exact_criterion` | Reading (exact criterion, witness identity): a literal filter leaves the first minimizing occurrence unchanged if and only if it keeps that occurrence. | Quot.sound, propext |
+| `MetaKernel.identity_exact_criterion` | Reading (exact criterion, witness identity): a literal filter preserves the optional value returned by `head?` on the minimizers exactly when the filter keeps that value whenever it exists. Distinguishing physical occurrences of equal values requires occurrence IDs. | Quot.sound, propext |
 | `MetaKernel.strict_filter_iff` | Reading: for a literal filter, the strict certificate holds if and only if the filter keeps every minimizing occurrence. | Quot.sound, propext |
 | `MetaKernel.strict_filter_ordered` | Reading: under a strict certificate and a literal filter, the ordered list of minimizing occurrences is unchanged. | Quot.sound, propext |
 | `MetaKernel.ordered_of_admits` | Reading: for each admitted combination among the three occurrence-level kinds, the ordered list of minimizing occurrences is unchanged. | Quot.sound, propext |
@@ -149,7 +149,7 @@ sources and the axiom manifest. "none" means the theorem depends on no axioms.
 | `MetaKernel.Family.filter_all` | Reading: the test that passes every candidate leaves a list unchanged. | Quot.sound, propext |
 | `MetaKernel.Family.certIn_of_cert` | Reading: with the test that passes every candidate, a certificate is a certificate over the family. | none |
 | `MetaKernel.Family.sound_in_family` | Reading: every combination that the table admits is sound over every family. | Classical.choice, Quot.sound, propext |
-| `MetaKernel.Family.admits_iff_sound_in_family` | Reading: the table admits a combination if and only if that combination is sound over every family. So the table is the same whichever family the question is about. | Classical.choice, Quot.sound, propext |
+| `MetaKernel.Family.admits_iff_sound_in_family` | Reading: the table admits a combination exactly when it preserves the answer for every candidate type, score, family predicate and original and retained list satisfying the certificate and shape. A refused combination can still preserve the answer on a particular family, for example when the family is always empty. | Classical.choice, Quot.sound, propext |
 | `MetaKernel.Family.strict_filter_admitted` | Reading: a strict certificate with a literal filter is admitted for every question kind. | propext |
 | `MetaKernel.Family.filter_is_strict` | Reading (the generalised literal-filter rule): a filter that drops no member of the family is a strict certificate over the family, whatever the score. | propext |
 | `MetaKernel.Family.filter_serves_every_question` | Reading: a filter that drops no member of the family answers every kind of question about the family: one optimum, all ties, ordered minimizers, count, witness identity, existence and bound. | Classical.choice, Quot.sound, propext |
@@ -186,12 +186,12 @@ sources and the axiom manifest. "none" means the theorem depends on no axioms.
 | `MetaKernel.Gate.label_only_changes_downward` | Reading: an admitted label stays the same except when Exact supplies a Bounded claim for a bound question. Estimated stays separate, and Bounded never supplies Exact. | propext |
 | `MetaKernel.RegisteredEncoding.reflection_keeps_scores` | Reading: for any integer-witness family and integer objective, reflecting both by negation gives a bijection of accepted witnesses. Both maps are negation and both keep scores. | none |
 | `MetaKernel.RegisteredEncoding.reflected_coverage` | Reading: for duplicate-free source and target lists of the same length, if every target witness decodes by negation to a source witness, the decoded target list is a permutation of the source list. | Classical.choice, Quot.sound, propext |
-| `MetaKernel.RegisteredEncoding.checked_reflection_keeps_scores` | Reading: for arbitrary duplicate-free source and target lists, checked decoded source membership and score equality, and matching counts license the order-free scored answers. Evaluate the target at its own scores, then decode with integer negation. Existence is preserved in both directions, including for empty lists. | Classical.choice, Quot.sound, propext |
+| `MetaKernel.RegisteredEncoding.checked_reflection_keeps_scores` | Reading: for arbitrary duplicate-free source and target lists, checked decoded source membership and score equality, and matching counts license the order-free scored answers. Evaluate the target at its own scores, then decode with integer negation. Existence is preserved in both directions, including for empty lists. For the minimizing count, `reflected_coverage` gives the decoded permutation, and score-preserving permutation transport preserves the number of minimizing occurrences. | Classical.choice, Quot.sound, propext |
 | `MetaKernel.rulebook_tables_exact` | Reading: the following tables accept exactly the cases that are sound in their stated meanings. They cover certificates over all candidates and over every family, labels, scope relations and existence transport. The scored transport table has its own soundness theorem and refuses some sound instances. | Classical.choice, Quot.sound, propext |
 
 ## Scored license pin
 
-Scope format `meta-gate/scored-case/8` binds two digests for `checked_reflection_keeps_scores`.
+Scope format `meta-gate/scored-case/9` binds two digests for `checked_reflection_keeps_scores`.
 `licensing_statement_sha256` hashes the JSON array of the normalized kernel type
 and the ordered universe parameter names from the compiled theorem.
 `licensing_declaration_sha256` hashes the reached declaration records.
@@ -210,6 +210,8 @@ rules with constructor name, field count, and normalized right-hand side.
 Theorems, axioms, opaques, and quotient constants contribute the common fields.
 The expression encoding preserves kernel expression structure, including binder
 annotations and universe arguments, and discards term binder names and source metadata.
+Every retained Lean name is encoded recursively with distinct tags for the anonymous root,
+string components and numeric components. Closure keys are the compact JSON of those structures.
 For the closure, SHA-256 hashes each tagged declaration record, then the name-to-digest
 map. All hashes use compact ASCII-escaped JSON with sorted object keys, encoded as UTF-8.
 
@@ -293,8 +295,8 @@ The gate refuses these sound moves under the stated declarations.
   the count is kept, but `full-enumeration` asserts only the same members. The score-keeping one-to-one
   transport serves the count when the lists enumerate distinct accepted witnesses and the decoder
   is a bijection. For scored lists with repetitions, restore the order and declare `exact-replay`.
-- **One optimum over a one-way transport whose judge is optimality.** Ask `existence` for the judge
-  "is an optimum".
+- **One optimum over a one-way transport whose judge is optimality.** Ask positive `existence`
+  for the judge "is an optimum". This carries a witness when one is found.
 - **A count over a plain one-to-one transport.** `Transport.oneToOne_count` keeps the number of accepted
   witnesses. Preserving the number of minimizing occurrences requires more than plain one-to-one
   transport guarantees (`Gate.count_is_not_sound_over_a_one_to_one_transport`). Declare

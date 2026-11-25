@@ -37,6 +37,7 @@ MISMATCH_TEST = SCORED + 'test_d1_checks_nonminima_and_reports_score_mismatch'
 ANSWER_TEST = SCORED + 'test_registered_decoder_supplies_the_licensed_answer'
 ROUND7 = 'test_meta_gate.ScoredCoverage.'
 ROUND9 = 'test_meta_gate.Round9.'
+ROUND13 = 'test_meta_gate.Round13.'
 VERDICT_BINDING_TEST = ROUND9 + 'test_unscored_verdict_must_bind_the_request'
 SCOPE_JSON_TEST = ROUND9 + 'test_unscored_scope_requires_string_keys_and_finite_numbers'
 SCOPE_INTEGER_TEST = ROUND9 + 'test_unscored_scope_numbers_are_interoperable_integers'
@@ -251,15 +252,15 @@ DEFECTS = (
               "        EVERYONE, 'weak', 'set-level', transport='one-way'),\n",
      'test': OWNER + 'test_slice_registry_only_trusts_the_full_frame_replayed_witness'},
     {'id': 'registry-says-a-hard-record-is-an-exact-replay', 'file': 'meta_gate_registry.py',
-     'before': "        EVERYONE, 'weak', 'set-level', scope='compare', scope_function=reason_scope),\n",
-     'after': "        EVERYONE, 'exact-replay', 'set-level', scope='compare', scope_function=reason_scope),\n",
+     'before': "        EVERYONE, 'weak', 'set-level', scope='compare', scope_function=hard_record_scope),\n",
+     'after': "        EVERYONE, 'exact-replay', 'set-level', scope='compare', scope_function=hard_record_scope),\n",
      'test': 'test_meta_gate.Registry.test_exact_replay_is_registered_only_for_lists_that_are_reproduced'},
     {'id': 'registry-says-a-rule-restriction-is-an-exact-replay', 'file': 'meta_gate_registry.py',
      'before': "        '(MetaCommon.restrict_unfold_optimal).',\n        MODELS, 'strict', 'literal-filter'),\n",
      'after': "        '(MetaCommon.restrict_unfold_optimal).',\n        MODELS, 'exact-replay', 'literal-filter'),\n",
      'test': 'test_meta_gate.Registry.test_a_rule_restriction_is_strict_with_a_literal_filter_over_its_family'},
     {'id': 'registry-says-a-hard-record-needs-no-scope-comparison', 'file': 'meta_gate_registry.py',
-     'before': "        EVERYONE, 'weak', 'set-level', scope='compare', scope_function=reason_scope),\n",
+     'before': "        EVERYONE, 'weak', 'set-level', scope='compare', scope_function=hard_record_scope),\n",
      'after': "        EVERYONE, 'weak', 'set-level'),\n", 'test': NM_SCOPE},
     {'id': 'caller-scope-used-in-place-of-the-registered-function',
      'before': "        if scope_function is not None:\n",
@@ -285,8 +286,10 @@ DEFECTS = (
      'after': f'zip(costs[:{FIRST_CONDITION_ONLY}], minima, budgets)',
      'test': ROUND9 + 'test_optimal_in_every_model_checks_both_selected_models'},
     {'id': 'runtime-admits-an-unscored-declaration-without-a-verdict',
-     'before': "    else:\n        admission.update(_require_unscored(unscored_lookup, admission, canonical_scope, answer,\n"
-               "                                           checker_receipt, zero_gap_bound))\n",
+     'before': "    else:\n"
+               "        candidate_sha256 = current_scope['candidate_sha256'] if checker == HARD_RECORD else None\n"
+               "        admission.update(_require_unscored(unscored_lookup, admission, canonical_scope, answer,\n"
+               "                                           checker_receipt, zero_gap_bound, candidate_sha256))\n",
      'after': '',
      'test': ROUND9 + 'test_unscored_declaration_without_a_verdict_is_refused'},
     {'id': 'runtime-ignores-the-unscored-verdict-status',
@@ -339,6 +342,22 @@ DEFECTS = (
                "            raise MetaMoveRefused('checker-optimum-required', checker, question)\n",
      'after': '',
      'test': ROUND9 + 'test_zero_gap_bound_requires_an_attained_exact_optimum'},
+    {'id': 'hard-record-scope-omits-the-encoder', 'file': 'meta_gate_registry.py',
+     'before': "            'encoder_id': digest(document['encoder']),\n",
+     'after': '',
+     'test': ROUND13 + 'test_hard_record_scope_covers_encoder_and_target_relation'},
+    {'id': 'hard-record-scope-omits-the-target-relation', 'file': 'meta_gate_registry.py',
+     'before': "            'target_relation_sha256': definition_sha256(target_relation),\n",
+     'after': '',
+     'test': ROUND13 + 'test_hard_record_scope_covers_encoder_and_target_relation'},
+    {'id': 'runtime-ignores-the-checked-hard-record-candidate',
+     'before': "    if checker == HARD_RECORD:\n        expected['candidate_sha256'] = candidate_sha256\n",
+     'after': '',
+     'test': ROUND13 + 'test_hard_record_receipt_binds_current_candidate'},
+    {'id': 'consumer-compares-only-the-source-hash', 'file': 'meta_gate_scores.py',
+     'before': "            score_scope.get('source_producer') == producer and\n",
+     'after': '',
+     'test': ROUND13 + 'test_consumer_binds_versioned_producer_and_definition'},
 ) + tuple(
     {'id': 'pin-omits-' + key, 'file': 'meta_gate_scores.py',
      'before': f"'{key}': {value}", 'after': f"'{key}': ''", 'test': PIN_TEST}

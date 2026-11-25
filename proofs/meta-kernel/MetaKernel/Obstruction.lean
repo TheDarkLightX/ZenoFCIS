@@ -85,7 +85,8 @@ theorem classSafe_iff (obs : W → T → Bool) (safe : W → A → Bool) (worlds
 /-- Reading (the characterisation): for finite lists of worlds, available tests and kept actions,
     a policy that asks only available tests, returns only kept actions and is safe in every listed
     world exists if and only if some action is kept and, for every listed world, one kept action is
-    safe in all listed worlds that give the same outcome on every available test. -/
+    safe in all listed worlds that give the same outcome on every available test. The kept-action
+    list must be nonempty even when no worlds are listed. -/
 theorem policy_exists_iff_no_blocked_group (obs : W → T → Bool) (safe : W → A → Bool)
     (worlds : List W) (tests : List T) (kept : List A) :
     (∃ p : Policy T A, p.allowed (fun t => t ∈ tests) (fun a => a ∈ kept) ∧

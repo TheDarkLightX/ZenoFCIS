@@ -17,6 +17,7 @@ from meta_gate_scores import ENCODINGS
 from test_meta_gate_round6 import RegisteredScoredTransport  # include scored regressions in this suite
 from test_meta_gate_round7 import ScoredCoverage
 from test_meta_gate_round9 import Round9
+from test_meta_gate_round13 import Round13
 from test_meta_gate_support import Fixture, FiniteScoreProblem, finite_score_enumeration
 
 TABLE = json.loads((Path(__file__).resolve().parents[2] / 'proofs' / 'meta-kernel' /
@@ -46,7 +47,7 @@ def fixture_require(checker, question, *, checked_scope=None, **keywords):
     verdict = meta_gate_registry.CheckerVerdict(
         checker, 'accepted', 'one-optimum' if zero_gap else question, family,
         json.dumps(scope, sort_keys=True, separators=(',', ':')).encode(), answer,
-        1 if zero_gap else None)
+        1 if zero_gap else None, scope.get('candidate_sha256'))
     lookup = {checker: {receipt: verdict}.get}.get if type(checker) is str else {}.get
     if entry and entry['scope'] != 'compare':
         keywords.setdefault('current_scope', scope)
@@ -68,7 +69,8 @@ class Differential(unittest.TestCase):
         self.assertIn(family, meta_gate.__doc__)
         self.assertIn(family, meta_gate_registry.__doc__)
         self.assertIn('an unscored transport serves existence only', meta_gate.__doc__)
-        self.assertIn('uses the accepted-witness count theorem only with the score check', meta_gate.__doc__)
+        self.assertIn('uses `reflected_coverage` and score-preserving permutation', meta_gate.__doc__)
+        self.assertIn('The accepted-witness count table is a separate result.', meta_gate.__doc__)
         count = meta_gate.MEANINGS['question']['count']
         self.assertIn('minimizing occurrences', count)
         self.assertIn('every accepted target witness',
@@ -310,7 +312,7 @@ class Registry(unittest.TestCase):
             self.assertTrue(entry['family'] and set(entry['family']) <= set(meta_gate.FAMILIES), checker)
             self.assertIn(entry['scope'], ('same', 'revalidated', 'compare'), checker)
             if entry['scope_function'] is not None:
-                self.assertIn(entry['scope_function'], (meta_gate_registry.reason_scope,), checker)
+                self.assertIs(entry['scope_function'], meta_gate_registry.hard_record_scope, checker)
                 self.assertEqual(entry['scope'], 'compare', checker)
             fixed = {**entry, 'question': 'existence', 'scope': 'same'}
             del fixed['checks'], fixed['family'], fixed['scope_function'], fixed['revision']
@@ -387,7 +389,7 @@ class Require(unittest.TestCase):
                                     'question': 'count', 'certificate': 'exact-replay', 'shape': 'literal-filter',
                                     'evidence': 'exact', 'claim': 'exact', 'bridge': False, 'scope': 'same',
                                     'polarity': 'positive', 'transport': 'none',
-                                    'answer': b'fixture answer'})
+                                    'answer': b'fixture answer', 'bound_scope': b'{"definition":"fixture"}'})
         for word in ('certificate', 'shape', 'evidence', 'claim', 'bridge', 'scope', 'polarity', 'transport'):
             with self.assertRaises(TypeError, msg=word):
                 meta_gate.require('zeno-adp:Quotient::verify', 'count', **{word: 'exact-replay'})
@@ -465,7 +467,7 @@ class CarelessDeclarations(unittest.TestCase):
             frozen = shift_reason_spec.freeze(shift_check.verify_endpoints(document, '.'))
             context = shift_reason_spec.context(document, frozen, finite_program.Work(BUDGET))
         scope_context = (document, frozen, context.target)
-        current = shift_reason_spec.scope(*scope_context)
+        current = meta_gate_registry.REGISTRY['nm:hard-record']['scope_function'](*scope_context)
         stale = dict(current, judge_build='40c698163fccc50d9c61e5294c4fb9ca083b70fa299a915d3d39ef47e413ed92')
         checker = 'nm:hard-record'
         self.assertEqual(refusal(checker, 'existence', recorded_scope=stale, current_scope=stale),

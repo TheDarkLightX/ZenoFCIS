@@ -7,7 +7,7 @@ audit. This wrapper adds what the rulebook needs:
 
 - modules are compiled in import order (the root module imports the others);
 - every named theorem in the source inventory must have a `#print axioms` report, a manifest entry
-  and an English reading in the comment above it;
+  and an English reading in the comment above it. The generated inventory must match THEOREMS.md;
 - every registered encoding license must match the digests of its structural kernel type and its
   transitive declaration records owned by the audited proof modules;
 - the decision tables printed by the Lean definitions (tools/lean/MetaKernelTable.lean) must equal
@@ -33,6 +33,7 @@ PROOFS = ROOT / "proofs" / "meta-kernel"
 TABLE_TOOL = ROOT / "tools" / "lean" / "MetaKernelTable.lean"
 LICENSE_TOOL = ROOT / "tools" / "lean" / "MetaKernelLicense.lean"
 TABLE = PROOFS / "gate-table.json"
+INVENTORY = PROOFS / "THEOREMS.md"
 # The toolchain the lane brief names for the unified library (2026-11-23). The owner's five
 # original files replay separately on Lean 4.19.0 (proofs/meta-kernel/PORT.md).
 VERSION = "4.32.0"
@@ -46,6 +47,8 @@ THEOREM = re.compile(r"^theorem\s+([^\s:({\[]+)", re.M)
 NAMESPACE = re.compile(r"^(namespace|end)\s+(\S+)\s*$", re.M)
 SHA256_HEX_LENGTH = hashlib.sha256().digest_size * 2
 REFLECTION_LICENSE = "MetaKernel.RegisteredEncoding.checked_reflection_keeps_scores"
+# The first failed proof obligation is enough. Later diagnostics may cascade from it.
+CONTROL_MAX_ERRORS = 1
 
 
 def auditor_text():
@@ -166,8 +169,8 @@ OVER_REFUSALS = [
     "  the count is kept, but `full-enumeration` asserts only the same members. The score-keeping one-to-one",
     "  transport serves the count when the lists enumerate distinct accepted witnesses and the decoder",
     "  is a bijection. For scored lists with repetitions, restore the order and declare `exact-replay`.",
-    "- **One optimum over a one-way transport whose judge is optimality.** Ask `existence` for the judge",
-    "  \"is an optimum\".",
+    "- **One optimum over a one-way transport whose judge is optimality.** Ask positive `existence`",
+    "  for the judge \"is an optimum\". This carries a witness when one is found.",
     "- **A count over a plain one-to-one transport.** `Transport.oneToOne_count` keeps the number of accepted",
     "  witnesses. Preserving the number of minimizing occurrences requires more than plain one-to-one",
     "  transport guarantees (`Gate.count_is_not_sound_over_a_one_to_one_transport`). Declare",
@@ -179,7 +182,14 @@ OVER_REFUSALS = [
     "",
 ]
 
-# Each control mutates one source text and names the declaration Lean must reject.
+# A proof control names the declaration with the first failed obligation. Pin controls
+# compile and replay the changed modules before checking the compiled license.
+LABEL_PROOF = "    labelAdmits evidence claim bridge = true ↔ LabelSound evidence claim bridge := by\n"
+BOUNDED_UPGRADE_OBLIGATION = (
+    LABEL_PROOF,
+    LABEL_PROOF + "  have : labelAdmits .bounded .exact false = false := by decide\n",
+)
+CHECKED_SCORED_PROOF = "  classical\n  obtain ⟨nodup, members, _⟩ := Transport.oneToOne_count s ys ny allY\n"
 CONTROLS = (
     {"id": "checked-reflection-optimality-type-changes",
      "file": "MetaKernel/Prune.lean",
@@ -216,6 +226,24 @@ CONTROLS = (
      "old": "def minimizers (score : α → Int) (xs : List α) : List α :=",
      "new": "def minimizers (score : α → Int) (xs : List α) : (fun T => T) (List α) :=",
      "pin": REFLECTION_LICENSE, "declarations": True},
+    {"id": "checked-reflection-binder-rename",
+     "file": "MetaKernel/RegisteredEncoding.lean",
+     # Round-12 Opus review, variant S. Only the binder and its occurrences change.
+     "old": "theorem checked_reflection_keeps_scores (score score' : Int → Int) (xs ys : List Int)\n"
+            "    (nx : xs.Nodup) (ny : ys.Nodup)\n"
+            "    (checked : ∀ y ∈ ys, -y ∈ xs ∧ score' y = score (-y))\n"
+            "    (hsize : ys.length = xs.length)",
+     "new": "theorem checked_reflection_keeps_scores (score score' : Int → Int) (sx ys : List Int)\n"
+            "    (nx : sx.Nodup) (ny : ys.Nodup)\n"
+            "    (checked : ∀ y ∈ ys, -y ∈ sx ∧ score' y = score (-y))\n"
+            "    (hsize : ys.length = sx.length)",
+     "proof_replacement": (
+         "    ExactTransport.PreservedAlong kind score score' (fun y => -y) xs ys := by\n"
+         "  have perm := reflected_coverage xs ys nx ny (fun y hy => (checked y hy).1) hsize",
+         "    ExactTransport.PreservedAlong kind score score' (fun y => -y) sx ys := by\n"
+         "  have perm := reflected_coverage sx ys nx ny (fun y hy => (checked y hy).1) hsize",
+     ),
+     "pin": REFLECTION_LICENSE, "pin_pass": True},
     {"id": "registered-reflection-with-an-identity-decoder",
      "file": "MetaKernel/RegisteredEncoding.lean",
      "old": "s.toTwoWay.toShift.decode = (fun y : Int => -y)",
@@ -281,15 +309,24 @@ CONTROLS = (
      "old": "    (hkept : ∃ a, a ∈ xs ∧ isMin score xs a = true ∧ keep a = true) :\n"
             "    (minimizers score (xs.filter keep)).length = (minimizers score xs).length ↔",
      "new": "    :\n    (minimizers score (xs.filter keep)).length = (minimizers score xs).length ↔",
+     "proof_replacement": (
+         "    rw [minimizers_filter score keep xs hkept] at h\n",
+         "    have hkept : ∃ a, a ∈ xs ∧ isMin score xs a = true ∧ keep a = true := by assumption\n"
+         "    rw [minimizers_filter score keep xs hkept] at h\n",
+     ),
      "expect": "count_exact_criterion"},
     {"id": "label-rule-lets-a-bound-become-exact", "file": "MetaKernel/Gate.lean",
      "old": "    (decide (evidence = claim) && (decide (evidence = .exact) || bridge))\n",
      "new": "    (decide (claim = .exact) || (decide (evidence = claim) && bridge))\n",
+     "proof_replacement": BOUNDED_UPGRADE_OBLIGATION,
+     "decision": True,
      "expect": "labelAdmits_iff"},
     {"id": "zero-gap-label-rule-also-upgrades-bounded-to-exact", "file": "MetaKernel/Gate.lean",
      "old": "  decide (evidence = .exact ∧ claim = .bounded) ||\n",
      "new": "  decide ((evidence = .exact ∧ claim = .bounded) ∨\n"
             "    (evidence = .bounded ∧ claim = .exact)) ||\n",
+     "proof_replacement": BOUNDED_UPGRADE_OBLIGATION,
+     "decision": True,
      "expect": "labelAdmits_iff"},
     {"id": "scope-rule-admits-a-changed-scope", "file": "MetaKernel/Gate.lean",
      "old": "  | .changed => false\n", "new": "  | .changed => true\n",
@@ -306,6 +343,12 @@ CONTROLS = (
      "expect": "reuse"},
     {"id": "rearrangement-serves-order-and-identity", "file": "MetaKernel/ExactTransport.lean",
      "old": "    (hq : q ≠ .orderedMinimizers ∧ q ≠ .witnessIdentity) :\n", "new": "    :\n",
+     "proof_replacement": (
+         "    PreservedAlong q score score' d xs ys := by\n  obtain ⟨hperm, keeps⟩ := h\n",
+         "    PreservedAlong q score score' d xs ys := by\n"
+         "  have hq : q ≠ .orderedMinimizers ∧ q ≠ .witnessIdentity := by assumption\n"
+         "  obtain ⟨hperm, keeps⟩ := h\n",
+     ),
      "expect": "perm_transport_sound"},
     {"id": "exact-transport-without-score-keeping", "file": "MetaKernel/ExactTransport.lean",
      "old": "  ys.map d = xs ∧ ∀ y, y ∈ ys → score' y = score (d y)\n\n/-- A transport that is exact up to order",
@@ -329,16 +372,34 @@ CONTROLS = (
     {"id": "scored-transport-checks-an-unbound-decoder", "file": "MetaKernel/Gate.lean",
      "old": "    (keeps : KeepsScores s.toTwoWay.toShift score score')\n",
      "new": "    (keeps : ∃ d : q.Witness → p.Witness, ∀ y, q.Judge y → score' y = score (d y))\n",
+     "proof_replacement": (
+         CHECKED_SCORED_PROOF,
+         "  classical\n  have keeps : KeepsScores s.toTwoWay.toShift score score' := by assumption\n"
+         "  obtain ⟨nodup, members, _⟩ := Transport.oneToOne_count s ys ny allY\n",
+     ),
      "expect": "one_to_one_keeps_scores_sound"},
     {"id": "scored-transport-accepts-duplicate-witnesses", "file": "MetaKernel/Gate.lean",
      "old": "(nx : xs.Nodup) (ny : ys.Nodup)",
      "new": "(nx : xs.Nodup ∨ xs ≠ []) (ny : ys.Nodup ∨ ys ≠ [])",
+     "proof_replacement": (
+         CHECKED_SCORED_PROOF,
+         "  classical\n  have nx : xs.Nodup := by assumption\n"
+         "  have ny : ys.Nodup := by assumption\n"
+         "  obtain ⟨nodup, members, _⟩ := Transport.oneToOne_count s ys ny allY\n",
+     ),
      "expect": "one_to_one_keeps_scores_sound"},
     {"id": "scored-transport-allows-omitted-source-witnesses", "file": "MetaKernel/Gate.lean",
      "old": "    (allX : ∀ x, x ∈ xs ↔ p.Judge x) (allY : ∀ y, y ∈ ys ↔ q.Judge y)\n"
             "    (keeps : KeepsScores s.toTwoWay.toShift score score')\n",
      "new": "    (allX : ∀ x, x ∈ xs → p.Judge x) (allY : ∀ y, y ∈ ys ↔ q.Judge y)\n"
             "    (keeps : KeepsScores s.toTwoWay.toShift score score')\n",
+     "proof_replacement": (
+         "    have same : x ∈ ys.map s.toTwoWay.toShift.decode ↔ x ∈ xs :=\n"
+         "      (members x).trans (allX x).symm\n",
+         "    have complete : p.Judge x → x ∈ xs := by assumption\n"
+         "    have same : x ∈ ys.map s.toTwoWay.toShift.decode ↔ x ∈ xs :=\n"
+         "      (members x).trans ⟨complete, allX x⟩\n",
+     ),
      "expect": "one_to_one_keeps_scores_sound"},
     {"id": "scored-transport-trusts-empty-lists", "file": "MetaKernel/Gate.lean",
      "old": "    (allX : ∀ x, x ∈ xs ↔ p.Judge x) (allY : ∀ y, y ∈ ys ↔ q.Judge y)\n"
@@ -346,6 +407,12 @@ CONTROLS = (
      "new": "    (allX : xs = [] ∨ ∀ x, x ∈ xs ↔ p.Judge x)\n"
             "    (allY : ys = [] ∨ ∀ y, y ∈ ys ↔ q.Judge y)\n"
             "    (keeps : KeepsScores s.toTwoWay.toShift score score')\n",
+     "proof_replacement": (
+         CHECKED_SCORED_PROOF,
+         "  classical\n  have allX : ∀ x, x ∈ xs ↔ p.Judge x := by assumption\n"
+         "  have allY : ∀ y, y ∈ ys ↔ q.Judge y := by assumption\n"
+         "  obtain ⟨nodup, members, _⟩ := Transport.oneToOne_count s ys ny allY\n",
+     ),
      "expect": "one_to_one_keeps_scores_sound"},
     {"id": "scored-transport-checks-only-the-pruned-target", "file": "MetaKernel/Gate.lean",
      "old": "      KeepsScores s.toTwoWay.toShift score score' →\n      Preserved kind score' ys zs →",
@@ -355,6 +422,11 @@ CONTROLS = (
     {"id": "zero-gap-interval-from-membership-alone", "file": "MetaKernel/ExactTransport.lean",
      "old": "    (ha : Optimal score (· ∈ xs) a) :\n    NumericBound",
      "new": "    (ha : a ∈ xs) :\n    NumericBound",
+     "proof_replacement": (
+         "  refine ⟨⟨ha.2, ⟨a, ha.1, Int.le_refl _⟩⟩, ?_, ?_⟩\n",
+         "  have ha : Optimal score (· ∈ xs) a := ⟨ha, by assumption⟩\n"
+         "  refine ⟨⟨ha.2, ⟨a, ha.1, Int.le_refl _⟩⟩, ?_, ?_⟩\n",
+     ),
      "expect": "exact_optimum_numeric_bound"},
     {"id": "scored-estimated-bound-is-treated-as-an-answer", "file": "MetaKernel/Gate.lean",
      "old": "  else if ¬ ClaimAnswers m then .claimIsNotAnAnswer\n",
@@ -370,8 +442,14 @@ CONTROLS = (
      "expect": "value_cover_refutes_one_coordinate"},
     {"id": "family-filter-that-may-drop-family-members", "file": "MetaKernel/Family.lean",
      "old": "    (keeps : ∀ x, x ∈ xs → fam x = true → keep x = true) :\n"
-            "    CertIn .strict score fam xs (xs.filter keep) :=",
-     "new": "    :\n    CertIn .strict score fam xs (xs.filter keep) :=",
+            "    CertIn .strict score fam xs (xs.filter keep) :=\n"
+            "  ⟨fun _ hx => (List.mem_filter.mp hx).1,\n"
+            "    fun x hx hd hf => absurd (List.mem_filter.mpr ⟨hx, keeps x hx hf⟩) hd⟩",
+     "new": "    : CertIn .strict score fam xs (xs.filter keep) := by\n"
+            "  refine ⟨fun _ hx => (List.mem_filter.mp hx).1, ?_⟩\n"
+            "  intro x hx hd hf\n"
+            "  have selected : keep x = true := by assumption\n"
+            "  exact absurd (List.mem_filter.mpr ⟨hx, selected⟩) hd",
      "expect": "filter_is_strict"},
     {"id": "false-statement-weak-keeps-all-ties", "file": "MetaKernel/QuestionKinds.lean",
      "old": "\nend MetaKernel\n",
@@ -416,7 +494,8 @@ def run_controls(snapshots, order, pins, manifest, modules):
                 module = ".".join(path.with_suffix("").parts)
                 out = build / path.with_suffix(".olean")
                 out.parent.mkdir(parents=True, exist_ok=True)
-                code, output = clp.lean(VERSION, "-DwarningAsError=true", "--root", source_root,
+                diagnostic_limit = (f"-DmaxErrors={CONTROL_MAX_ERRORS}",) if path == stop and not theorem else ()
+                code, output = clp.lean(VERSION, "-DwarningAsError=true", *diagnostic_limit, "--root", source_root,
                                         "-o", out, source_root / path, search_path=build)
                 if code and (declaration_control or path != stop):
                     raise ValueError(f"control {control['id']}: {module} failed before the mutant\n{output}")
@@ -435,20 +514,29 @@ def run_controls(snapshots, order, pins, manifest, modules):
                 if not declaration_control:
                     expected = {name: manifest[name] for name in stated_theorems(source)}
                     clp.check_output(output, expected, ALLOWED)
+                    clp.replay_module(VERSION, ".".join(stop.with_suffix("").parts), build)
                 expected_error = DeclarationPinMismatch if declaration_control else StatementPinMismatch
                 try:
-                    check_license_pin(build, theorem, pins[theorem], modules)
+                    checked = check_license_pin(build, theorem, pins[theorem], modules)
                 except expected_error as refused:
+                    if control.get("pin_pass"):
+                        raise
                     clp.emit(f"CONTROL {control['id']}: {refused}")
                     results.append({"control": control["id"], "rejected_at": str(refused),
+                                    "kind": "declaration-pin" if declaration_control else "statement-pin",
                                     "lean_exit": code, "normal_sha256": digest(snapshots[relative]),
                                     "mutated_sha256": digest(mutated),
                                     "changed_modules": {str(path): digest(raw) for path, raw in changes.items()}})
                     continue
+                if control.get("pin_pass"):
+                    clp.emit(f"CONTROL {control['id']}: both pins match")
+                    results.append({"control": control["id"], "kind": "pin-agreement", "lean_exit": code,
+                                    "normal_sha256": digest(snapshots[relative]), "mutated_sha256": digest(mutated),
+                                    "statement_sha256": checked["statement_sha256"],
+                                    "declaration_sha256": checked["declaration_sha256"]})
+                    continue
                 raise ValueError(f"control {control['id']} bypassed its pin")
-        # The rejection must be an error (not a crash or timeout) that Lean reports inside the named
-        # declaration: Lean prints the failing declaration's position, so require an error whose
-        # line lies within that declaration in the mutated text.
+        # The first error must report a failed proof inside the named declaration.
         lines = mutated.decode().split("\n")
         starts = [n for n, line in enumerate(lines, 1)
                   if re.match(rf"theorem\s+{re.escape(control['expect'])}\b", line)]
@@ -458,13 +546,147 @@ def run_controls(snapshots, order, pins, manifest, modules):
         later = [n for n, line in enumerate(lines, 1)
                  if n > begin and re.match(r"(theorem|def|structure|inductive|end|#print|/--|/-!)", line)]
         end = later[0] if later else len(lines) + 1
-        errors = [int(n) for n in re.findall(r":(\d+):\d+: error", output)]
-        if code != 1 or not any(begin <= n < end for n in errors):
+        error = re.search(r":(\d+):\d+: error([^\n]*)", output)
+        if code != 1 or error is None or not begin <= int(error[1]) < end:
             raise ValueError(f"control {control['id']} was not rejected at {control['expect']}")
+        diagnostic = error[2]
+        if re.search(r"unknown identifier|invalid field|invalid projection|function expected at|"
+                     r"unexpected token|failed to synthesize", diagnostic, re.I):
+            raise ValueError(f"control {control['id']} did not build: {diagnostic}")
+        decided = "Tactic `decide` proved that the proposition" in diagnostic
+        if control.get("decision") and not decided:
+            raise ValueError(f"control {control['id']} did not reach its Lean decision: {diagnostic}")
         results.append({"control": control["id"], "rejected_at": control["expect"], "exit": code,
+                        "kind": "lean-decision" if decided else "proof-obligation",
+                        "diagnostic": diagnostic.lstrip(": "),
                         "normal_sha256": digest(snapshots[relative]),
                         "mutated_sha256": digest(mutated)})
     return results
+
+
+def inventory_bytes(snapshots, order, stated, named, scope_format):
+    read = {}
+    for path in order:
+        source = snapshots[path].decode()
+        local = readings(source)
+        for name in stated_theorems(source):
+            if name.rsplit(".", 1)[-1] not in local:
+                raise ValueError(f"theorem without an English reading: {name}")
+            read[name] = local[name.rsplit(".", 1)[-1]]
+    lines = ["# Theorems of the meta-kernel rulebook", "",
+             "Generated by `python3 -B tools/check_meta_kernel_proofs.py --theorems FILE` from the readings in the",
+             "sources and the axiom manifest. \"none\" means the theorem depends on no axioms.", "",
+             "| Theorem | Reading | Axioms |", "|---|---|---|"]
+    for name in stated:
+        text = read[name].replace("|", "\\|")
+        lines.append(f"| `{name}` | {text} | {', '.join(named[name]) or 'none'} |")
+    lines += ["", "## Scored license pin", "",
+              f"Scope format `{scope_format}` binds two digests for `checked_reflection_keeps_scores`.",
+              "`licensing_statement_sha256` hashes the JSON array of the normalized kernel type",
+              "and the ordered universe parameter names from the compiled theorem.",
+              "`licensing_declaration_sha256` hashes the reached declaration records.",
+              "Starting at the compiled theorem type, the traversal follows constants and projection",
+              "structures through local types, definition bodies, inductive constructor lists,",
+              "constructors' parent inductives, and recursor rule constructors and right-hand sides.",
+              "Compiled module ownership limits the traversal to the audited proof modules.",
+              "The installed Lean core and Std library supply the trusted primitives.", "",
+              "Each reached local constant contributes its declaration kind, normalized type, and ordered",
+              "universe parameter names. Definitions add their normalized values. Inductives add their",
+              "parameter and index counts and ordered constructor names. Constructors add their parent",
+              "inductive, constructor index, parameter count, and field count. Recursors add their",
+              "parameter, index, motive, and minor premise counts, their K-reduction flag, and ordered",
+              "rules with constructor name, field count, and normalized right-hand side.",
+              "Theorems, axioms, opaques, and quotient constants contribute the common fields.",
+              "The expression encoding preserves kernel expression structure, including binder",
+              "annotations and universe arguments, and discards term binder names and source metadata.",
+              "Every retained Lean name is encoded recursively with distinct tags for the anonymous root,",
+              "string components and numeric components. Closure keys are the compact JSON of those structures.",
+              "For the closure, SHA-256 hashes each tagged declaration record, then the name-to-digest",
+              "map. All hashes use compact ASCII-escaped JSON with sorted object keys, encoded as UTF-8.", "",
+              "The traversal starts from the proposition. Lean replay checks proof steps such as",
+              "`MetaKernel.mem_minimizers` against that proposition, and the axiom audit checks the",
+              "assumptions used by the proof."]
+    lines += ["", "## The gate's vocabulary", "",
+              "The Lean table tool prints these descriptions of the rules and their intended interpretations",
+              "in `proofs/meta-kernel/gate-table.json`. The Python gate carries the same wording.", ""]
+    for group, words in json.loads(TABLE.read_text())["meanings"].items():
+        lines += [f"### {group}", ""]
+        if group == "family":
+            lines += ["The answer is read over the retained family members; a checker whose retained list is the",
+                      "family itself says so.", ""]
+        lines += [f"- **{word}**: {sentence}" for word, sentence in words.items()] + [""]
+    lines += OVER_REFUSALS
+    lines += ["## Remark on zero-gap claims", "",
+              "The Exact branch of a zero-gap Bounded claim supplies the premise of",
+              "`exact_optimum_numeric_bound` when the Exact judge checks optimality.", ""]
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+class TheoremInventoryMismatch(ValueError):
+    """The checked-in inventory is stale."""
+
+
+def check_inventory(generated, committed):
+    if generated != committed:
+        raise TheoremInventoryMismatch(
+            "generated theorem inventory differs from proofs/meta-kernel/THEOREMS.md; "
+            "regenerate with --theorems FILE and review the diff")
+
+
+def run_inventory_control(snapshots, order, stated, named, scope_format, committed):
+    relative = Path("MetaKernel/Family.lean")
+    normal = snapshots[relative]
+    reading = b"Reading (the generalised literal-filter rule)"
+    if normal.count(reading) != 1:
+        raise ValueError("inventory control reading anchor is not unique")
+    mutated = normal.replace(reading, b"Reading (the generalised literal-filter rule, edited)")
+    generated = inventory_bytes({**snapshots, relative: mutated}, order, stated, named, scope_format)
+    try:
+        check_inventory(generated, committed)
+    except TheoremInventoryMismatch as refused:
+        clp.emit(f"CONTROL theorem-reading-changes: {refused}")
+        return {"control": "theorem-reading-changes", "kind": "inventory",
+                "rejected_at": str(refused), "normal_sha256": hashlib.sha256(normal).hexdigest(),
+                "mutated_sha256": hashlib.sha256(mutated).hexdigest()}
+    raise ValueError("changed theorem reading bypassed the inventory check")
+
+
+NAME_COLLISION_CONTROL = """
+
+private def checkNameCollision : IO Unit := do
+  let flat := Name.str .anonymous "#x.y"
+  let dotted := Name.str (Name.str .anonymous "#x") "y"
+  unless flat != dotted && flat.toString == dotted.toString do
+    throw (IO.userError "name collision setup failed")
+  unless (normalizedValue (.const flat [])).compress !=
+      (normalizedValue (.const dotted [])).compress && nameKey flat != nameKey dotted do
+    throw (IO.userError "distinct Lean names share a pin encoding")
+
+#eval checkNameCollision
+"""
+
+
+def run_name_control():
+    normal = LICENSE_TOOL.read_text()
+    start = normal.index("private def nameValue : Name → Json")
+    end = normal.index("private def nameKey", start)
+    mutated = normal[:start] + "private def nameValue (name : Name) : Json := toJson name.toString\n\n" + normal[end:]
+    with tempfile.TemporaryDirectory(prefix="meta-kernel-name-control-") as directory:
+        fixture = Path(directory) / "NameCollision.lean"
+        fixture.write_text(normal + NAME_COLLISION_CONTROL)
+        code, output = clp.lean(VERSION, "-DwarningAsError=true", fixture)
+        if code:
+            raise ValueError(f"structured name fixture failed: {output}")
+        fixture.write_text(mutated + NAME_COLLISION_CONTROL)
+        code, output = clp.lean(VERSION, "-DwarningAsError=true", fixture)
+    clp.emit(f"CONTROL equal-print-lean-names: Lean exit {code}\n{output}")
+    diagnostic = "distinct Lean names share a pin encoding"
+    if code != 1 or re.findall(r": error[:(].*", output) != [f": error: {diagnostic}"]:
+        raise ValueError("display-name mutation did not reach the name-collision check")
+    return {"control": "equal-print-lean-names", "kind": "lean-evaluation", "lean_exit": code,
+            "normal_lean_exit": 0, "rejected_at": diagnostic,
+            "normal_sha256": hashlib.sha256(normal.encode()).hexdigest(),
+            "mutated_sha256": hashlib.sha256(mutated.encode()).hexdigest()}
 
 
 def main():
@@ -503,73 +725,25 @@ def main():
         raise ValueError("stated theorems and the axiom manifest differ: "
                          f"unlisted {sorted(set(stated) - set(named))}, "
                          f"unstated {sorted(set(named) - set(stated))}")
-    read = {}
-    for path in order:
-        source = snapshots[path].decode()
-        local = readings(source)
-        for name in stated_theorems(source):
-            if name.rsplit(".", 1)[-1] not in local:
-                raise ValueError(f"theorem without an English reading: {name}")
-            read[name] = local[name.rsplit(".", 1)[-1]]
-    if args.theorems:
-        lines = ["# Theorems of the meta-kernel rulebook", "",
-                 "Generated by `python3 -B tools/check_meta_kernel_proofs.py --theorems FILE` from the readings in the",
-                 "sources and the axiom manifest. \"none\" means the theorem depends on no axioms.", "",
-                 "| Theorem | Reading | Axioms |", "|---|---|---|"]
-        for name in stated:
-            text = read[name].replace("|", "\\|")
-            lines.append(f"| `{name}` | {text} | {', '.join(named[name]) or 'none'} |")
-        lines += ["", "## Scored license pin", "",
-                  f"Scope format `{SCORED_SCOPE_FORMAT}` binds two digests for `checked_reflection_keeps_scores`.",
-                  "`licensing_statement_sha256` hashes the JSON array of the normalized kernel type",
-                  "and the ordered universe parameter names from the compiled theorem.",
-                  "`licensing_declaration_sha256` hashes the reached declaration records.",
-                  "Starting at the compiled theorem type, the traversal follows constants and projection",
-                  "structures through local types, definition bodies, inductive constructor lists,",
-                  "constructors' parent inductives, and recursor rule constructors and right-hand sides.",
-                  "Compiled module ownership limits the traversal to the audited proof modules.",
-                  "The installed Lean core and Std library supply the trusted primitives.", "",
-                  "Each reached local constant contributes its declaration kind, normalized type, and ordered",
-                  "universe parameter names. Definitions add their normalized values. Inductives add their",
-                  "parameter and index counts and ordered constructor names. Constructors add their parent",
-                  "inductive, constructor index, parameter count, and field count. Recursors add their",
-                  "parameter, index, motive, and minor premise counts, their K-reduction flag, and ordered",
-                  "rules with constructor name, field count, and normalized right-hand side.",
-                  "Theorems, axioms, opaques, and quotient constants contribute the common fields.",
-                  "The expression encoding preserves kernel expression structure, including binder",
-                  "annotations and universe arguments, and discards term binder names and source metadata.",
-                  "For the closure, SHA-256 hashes each tagged declaration record, then the name-to-digest",
-                  "map. All hashes use compact ASCII-escaped JSON with sorted object keys, encoded as UTF-8.", "",
-                  "The traversal starts from the proposition. Lean replay checks proof steps such as",
-                  "`MetaKernel.mem_minimizers` against that proposition, and the axiom audit checks the",
-                  "assumptions used by the proof."]
-        lines += ["", "## The gate's vocabulary", "",
-                  "The Lean table tool prints these descriptions of the rules and their intended interpretations",
-                  "in `proofs/meta-kernel/gate-table.json`. The Python gate carries the same wording.", ""]
-        for group, words in json.loads(TABLE.read_text())["meanings"].items():
-            lines += [f"### {group}", ""]
-            if group == "family":
-                lines += ["The answer is read over the retained family members; a checker whose retained list is the",
-                          "family itself says so.", ""]
-            lines += [f"- **{word}**: {sentence}" for word, sentence in words.items()] + [""]
-        lines += OVER_REFUSALS
-        lines += ["## Remark on zero-gap claims", "",
-                  "The Exact branch of a zero-gap Bounded claim supplies the premise of",
-                  "`exact_optimum_numeric_bound` when the Exact judge checks optimality.", ""]
-        args.theorems.write_text("\n".join(lines) + "\n")
+    generated = inventory_bytes(snapshots, order, stated, named, SCORED_SCOPE_FORMAT)
+    committed = INVENTORY.read_bytes()
+    if args.theorems and args.theorems.resolve() != INVENTORY.resolve():
+        args.theorems.write_bytes(generated)
+    check_inventory(generated, committed)
     code, output = clp.lean(VERSION, "--version")
     if code or f"version {VERSION}," not in output:
         raise ValueError(f"wrong or unavailable Lean {VERSION}: {output}")
     clp.emit(output.strip())
     auditor_source = auditor_text()
-    results = {"schema": "zeno-fcis/meta-kernel-proof-check/3", "toolchain": VERSION,
+    results = {"schema": "zeno-fcis/meta-kernel-proof-check/4", "toolchain": VERSION,
                "source_sha256": {str(p): hashlib.sha256(b).hexdigest() for p, b in snapshots.items()},
                "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
                "gate_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                "license_tool_sha256": hashlib.sha256(LICENSE_TOOL.read_bytes()).hexdigest(),
                "reused_gate_sha256": hashlib.sha256(Path(clp.__file__).read_bytes()).hexdigest(),
                "auditor_sha256": hashlib.sha256(auditor_source.encode()).hexdigest(),
-               "allowed_axioms": sorted(ALLOWED), "theorems": len(stated), "controls": []}
+               "allowed_axioms": sorted(ALLOWED), "theorems": len(stated),
+               "inventory_sha256": hashlib.sha256(generated).hexdigest(), "controls": []}
     with tempfile.TemporaryDirectory(prefix="meta-kernel-proof-check-") as directory:
         temp = Path(directory)
         source_root, build = temp / "source", temp / "build"
@@ -600,11 +774,14 @@ def main():
         raise ValueError("the Lean-computed decision tables differ from proofs/meta-kernel/gate-table.json")
     results["table_sha256"] = hashlib.sha256(table.encode()).hexdigest()
     if args.controls:
-        results["controls"] = run_controls(snapshots, order, pins, named, modules)
+        results["controls"] = [run_inventory_control(snapshots, order, stated, named,
+                                                     SCORED_SCOPE_FORMAT, committed),
+                               run_name_control()]
+        results["controls"].extend(run_controls(snapshots, order, pins, named, modules))
     if args.report:
         args.report.write_text(json.dumps(results, indent=2, sort_keys=True) + "\n")
     clp.emit(f"PASS: {len(stated)} stated theorems kernel-replayed on Lean {VERSION}, axioms audited for every "
-             f"module constant, manifest exact, license pins match, decision tables equal, "
+             f"module constant, manifest exact, inventory equal, license pins match, decision tables equal, "
              f"controls: {len(results['controls'])}")
     if args.transcript:
         args.transcript.write_text("\n".join(clp.TRANSCRIPT) + "\n")

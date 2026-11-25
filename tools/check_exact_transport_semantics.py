@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Brute-force check of the exact-transport rule on finite domains.
+"""Check an independent Python reading of exact transport on its finite domains.
 
 Restates from the English what it means for a target list `ys`, scored by `target`, to answer a
-question about a source list `xs`, scored by `source`, through a decoder. Lean proves the rule
-(`MetaKernel.ExactTransport`); this asks whether the Lean definitions say what the English says.
+question about a source list `xs`, scored by `source`, through a decoder. Lean proves the rule about
+its own definitions in `MetaKernel.ExactTransport`. This sweep evaluates the Python reading.
 """
 import argparse
 import itertools
@@ -107,8 +107,9 @@ def main():
     for kind in ('ordered-minimizers', 'witness-identity'):
         if not d1_reordered[kind]:
             failures.append(f'no up-to-order violation found for {kind}')
-    if not control_exact['one-optimum']:
-        failures.append('the unsafe baseline (scores not kept) was not caught')
+    for kind in ('one-optimum', 'bound'):
+        if not control_exact[kind]:
+            failures.append(f'no violation in the score-changing control for {kind}')
     summary = {'schema': 'zeno-fcis/exact-transport-semantics/1', 'held_out_seed': seed,
                'd1': {'exact_instances': d1_counts[0], 'up_to_order_instances': d1_counts[1],
                       'exact_violations': d1_exact, 'up_to_order_violations': d1_reordered},
@@ -117,7 +118,7 @@ def main():
                'control_scores_not_kept': control_exact, 'failures': failures}
     args.out.write_text(json.dumps(summary, indent=1) + '\n')
     print(json.dumps({'seed': seed, 'd1': d1_counts, 'd2': d2_counts,
-                      'd1_up_to_order': d1_reordered, 'control_one_optimum': control_exact['one-optimum']}))
+                      'd1_up_to_order': d1_reordered, 'control_scores_not_kept': control_exact}))
     if failures:
         raise SystemExit('exact-transport semantic check failed: ' + '; '.join(failures))
     print('PASS: finite checked on D1 (exhaustive) and D2 (held-out)')

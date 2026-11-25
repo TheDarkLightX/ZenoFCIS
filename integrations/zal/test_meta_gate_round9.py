@@ -191,13 +191,14 @@ except RuntimeError as error:
         fixture = Fixture()
         case = fixture.prepare(source, reflected_problem(source), MODELS)
         scope = fixture.pin(ONE, case, MODELS)
-        self.assertEqual(scope['format'], 'meta-gate/scored-case/8')
+        self.assertEqual(scope['format'], 'meta-gate/scored-case/9')
         self.assertIn('licensing_declaration_sha256', scope)
         self.assertEqual(scope['licensing_declaration_sha256'],
                          ENCODINGS[REFLECTED_INTEGER].licensing_declaration_sha256)
         self.assertNotIn('statement_sha256', scope)
         for version in ('meta-gate/scored-case/4', 'meta-gate/scored-case/5',
-                        'meta-gate/scored-case/6', 'meta-gate/scored-case/7'):
+                        'meta-gate/scored-case/6', 'meta-gate/scored-case/7',
+                        'meta-gate/scored-case/8'):
             with self.subTest(version=version):
                 old_format = {**scope, 'format': version}
                 self.assertEqual(fixture.ask(ONE, 'count', case, MODELS, pin=old_format), 'scope-changed')

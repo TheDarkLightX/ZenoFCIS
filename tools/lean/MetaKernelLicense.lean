@@ -6,22 +6,30 @@ open Lean
 private def node (tag : String) (fields : Array Json) : Json :=
   .arr (#[toJson tag] ++ fields)
 
+private def nameValue : Name → Json
+  | .anonymous => node "anonymous" #[]
+  | .str parent text => node "str" #[nameValue parent, toJson text]
+  | .num parent index => node "num" #[nameValue parent, toJson index]
+
+private def nameKey (name : Name) : String :=
+  (nameValue name).compress
+
 private partial def levelValue : Level → Json
   | .zero => node "zero" #[]
   | .succ u => node "succ" #[levelValue u]
   | .max u v => node "max" #[levelValue u, levelValue v]
   | .imax u v => node "imax" #[levelValue u, levelValue v]
-  | .param name => node "param" #[toJson name.toString]
-  | .mvar id => node "mvar" #[toJson id.name.toString]
+  | .param name => node "param" #[nameValue name]
+  | .mvar id => node "mvar" #[nameValue id.name]
 
 -- Retain kernel expression structure and universe arguments. Bound variables
 -- already use de Bruijn indices, so discard binder names and source metadata.
 private partial def normalizedValue : Expr → Json
   | .bvar index => node "bvar" #[toJson index]
-  | .fvar id => node "fvar" #[toJson id.name.toString]
-  | .mvar id => node "mvar" #[toJson id.name.toString]
+  | .fvar id => node "fvar" #[nameValue id.name]
+  | .mvar id => node "mvar" #[nameValue id.name]
   | .sort u => node "sort" #[levelValue u]
-  | .const name us => node "const" #[toJson name.toString, .arr (us.toArray.map levelValue)]
+  | .const name us => node "const" #[nameValue name, .arr (us.toArray.map levelValue)]
   | .app f x => node "app" #[normalizedValue f, normalizedValue x]
   | .lam _ type body info =>
     node "lam" #[toJson (reprStr info), normalizedValue type, normalizedValue body]
@@ -32,10 +40,10 @@ private partial def normalizedValue : Expr → Json
   | .lit (.natVal n) => node "nat" #[toJson n]
   | .lit (.strVal s) => node "string" #[toJson s]
   | .mdata _ body => normalizedValue body
-  | .proj name index body => node "proj" #[toJson name.toString, toJson index, normalizedValue body]
+  | .proj name index body => node "proj" #[nameValue name, toJson index, normalizedValue body]
 
 private def normalizedSignature (type : Expr) (levelParams : List Name) : Array Json :=
-  #[normalizedValue type, toJson (levelParams.map Name.toString)]
+  #[normalizedValue type, toJson (levelParams.map nameValue)]
 
 -- A projection also names its structure, even though it is not a const node.
 private def expressionNames (expr : Expr) : List Name :=
@@ -69,13 +77,13 @@ private partial def declarationClosure (env : Environment) (modules : NameSet) (
             (expressionNames defn.value, record "definition" #[normalizedValue defn.value])
           | .inductInfo induct =>
             (induct.ctors, record "inductive"
-              #[toJson induct.numParams, toJson induct.numIndices, toJson (induct.ctors.map Name.toString)])
+              #[toJson induct.numParams, toJson induct.numIndices, toJson (induct.ctors.map nameValue)])
           | .ctorInfo ctor =>
             ([ctor.induct], record "constructor"
-              #[toJson ctor.induct.toString, toJson ctor.cidx, toJson ctor.numParams, toJson ctor.numFields])
+              #[nameValue ctor.induct, toJson ctor.cidx, toJson ctor.numParams, toJson ctor.numFields])
           | .recInfo recursor =>
             let rules := recursor.rules.map fun rule =>
-              Json.arr #[toJson rule.ctor.toString, toJson rule.nfields, normalizedValue rule.rhs]
+              Json.arr #[nameValue rule.ctor, toJson rule.nfields, normalizedValue rule.rhs]
             (recursor.rules.flatMap (fun rule => rule.ctor :: expressionNames rule.rhs),
               record "recursor" #[toJson recursor.numParams, toJson recursor.numIndices,
                 toJson recursor.numMotives, toJson recursor.numMinors, toJson recursor.k, toJson rules])
@@ -85,7 +93,7 @@ private partial def declarationClosure (env : Environment) (modules : NameSet) (
           | .opaqueInfo _ => ([], record "opaque" #[])
           | .quotInfo _ => ([], record "quotient" #[])
         declarationClosure env modules (signature ++ dependencies ++ rest) seen
-          ((name.toString, data) :: records)
+          ((nameKey name, data) :: records)
       else
         declarationClosure env modules rest seen records
     else

@@ -117,8 +117,10 @@ theorem sound_in_family (q : QuestionKind) (c : CertificateKind) (s : Shape)
   fun α score fam _ _ hc hs =>
     sound_of_admits q c s h α score _ _ (cert_of_certIn c hc) (shape_of_family s fam hs)
 
-/-- Reading: the table admits a combination if and only if that combination is sound over every
-    family. So the table is the same whichever family the question is about. -/
+/-- Reading: the table admits a combination exactly when it preserves the answer for every
+    candidate type, score, family predicate and original and retained list satisfying the
+    certificate and shape. A refused combination can still preserve the answer on a particular
+    family, for example when the family is always empty. -/
 theorem admits_iff_sound_in_family (q : QuestionKind) (c : CertificateKind) (s : Shape) :
     admits q c s = true ↔ SoundIn q c s := by
   constructor

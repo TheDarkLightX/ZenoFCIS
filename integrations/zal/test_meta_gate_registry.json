@@ -40,7 +40,7 @@
   "nm:hard-record": {
     "bridge": false,
     "certificate": "weak",
-    "checks": "nm.py re-checked the record with its registered checker when it was added. One witness is retained, so every other witness has a retained one that is no worse.",
+    "checks": "Replay a checked hard-record certificate as a positive existence witness for the bound candidate under the reasons-mode judge build. Cross-candidate K2 and K3 prefiltering belongs to the reason store and uses its kind-specific checks.",
     "claim": "exact",
     "evidence": "exact",
     "family": [
@@ -49,7 +49,7 @@
     "polarity": "positive",
     "revision": null,
     "scope": "compare",
-    "scope_function": "shift_reason_spec.scope",
+    "scope_function": "meta_gate_registry.hard_record_scope",
     "shape": "set-level",
     "transport": "none"
   },

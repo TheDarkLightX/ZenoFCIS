@@ -17,7 +17,8 @@ presented definition. The target's Exact admission and reflected definition byte
 consistency checks. An Exact claim answers the presented source definition under the reader and count contract.
 A nonempty zero-gap request returns the exact minimum under a Bounded claim. An empty zero-gap request
 refuses with `score-answer-missing`. An ordinary bound on an empty family returns None. Before using an
-answer, consumers compare `score_scope['source_sha256']` with the SHA-256 of their own canonical definition.
+answer, consumers compare the versioned source producer and SHA-256 in `score_scope` against their own
+expected producer and canonical definition.
 
 `kind_verdict` is the decision table of the Lean rulebook (`proofs/meta-kernel`, `Gate.gate`).
 `test_meta_gate.py` compares it with the Lean-computed table on every
@@ -35,20 +36,21 @@ A declaration is ten words:
   claim        the label claimed for the result
   bridge       whether a separate proof carries a non-exact label across
   scope        how the evidence's scope relates to the scope it is used in
-  polarity     what a transport carries back: a witness or an absence
+  polarity     the declaration's witness or absence field (scored existence can answer either)
   transport    whether the candidates are changed, and with what proof
 
 The family fixes what the certificate words are about (Lean `Family.admits_iff_sound_in_family`).
 The answer is read over the retained family members; a checker whose retained list is the family
 itself says so. In the gate an unscored transport serves existence only. Scored transports use
-the target's own scores and decode its answer. The count question counts minimizing occurrences
-and uses the accepted-witness count theorem only with the score check.
+the target's own scores and decode its answer. The count question counts minimizing occurrences.
+The scored reflection license uses `reflected_coverage` and score-preserving permutation to keep
+that count. The accepted-witness count table is a separate result.
 """
 import json
 from collections.abc import Mapping
 from types import MappingProxyType
 
-from meta_gate_registry import (CheckerVerdict, _FROZEN_SCORE_PRODUCERS, _FROZEN_UNSCORED_VERIFIERS,
+from meta_gate_registry import (HARD_RECORD, CheckerVerdict, _FROZEN_SCORE_PRODUCERS, _FROZEN_UNSCORED_VERIFIERS,
                                 _score_producer, _unscored_verifier)
 from meta_gate_scores import (ENCODINGS, ONE_TO_ONE_KEEPS_SCORES, SCORED_TRANSPORTS,
                               TWO_WAY_KEEPS_SCORES, ScoreAdmission, ScoreEndpoint, ScoreRefused,
@@ -211,13 +213,16 @@ def _scope_json_value(value):
     raise TypeError('scope values must be JSON data')
 
 
+_ADAPTER_ERRORS = (AttributeError, KeyError, OSError, TypeError, ValueError)
+
+
 def _canonical_scope(scope):
     if not isinstance(scope, Mapping):
         return None
     try:
         return json.dumps(_scope_json_value(scope), sort_keys=True, separators=(',', ':'),
                           ensure_ascii=True, allow_nan=False).encode('utf-8')
-    except (TypeError, ValueError, RecursionError):
+    except (*_ADAPTER_ERRORS, RecursionError):
         return None
 
 
@@ -262,7 +267,7 @@ def _score_admission(endpoint, family, encoding, side, lookup):
         admission = producer(endpoint.definition, endpoint.receipt, family, encoding, side)
     except ScoreRefused as error:
         raise _producer_refusal(error) from error
-    except (TypeError, ValueError) as error:
+    except _ADAPTER_ERRORS as error:
         raise ScoreRefused('score-source-not-exact') from error
     if (type(admission) is not ScoreAdmission or admission.evidence != 'exact' or
             admission.certificate not in ('full-enumeration', 'exact-replay') or
@@ -313,7 +318,7 @@ def _require_scored(entry, question, family, case, recorded_scope, zero_gap_boun
         rows = tuple(rows)
     except ScoreRefused as error:
         raise _producer_refusal(error) from error
-    except (TypeError, ValueError) as error:
+    except _ADAPTER_ERRORS as error:
         raise ScoreRefused('score-definition-incomplete') from error
     decoded = []
     for witness, score in target_scores(budgets, rows, family):
@@ -322,6 +327,8 @@ def _require_scored(entry, question, family, case, recorded_scope, zero_gap_boun
             source_score = source.read(original)
         except ScoreRefused as error:
             raise _producer_refusal(error) from error
+        except _ADAPTER_ERRORS as error:
+            raise ScoreRefused('score-source-not-exact') from error
         if source_score is None:
             raise ScoreRefused('score-map-outside-family')
         if type(source_score) is not int or source_score != score:
@@ -333,7 +340,7 @@ def _require_scored(entry, question, family, case, recorded_scope, zero_gap_boun
     return MappingProxyType(binding), _scored_answer(question, decoded, zero_gap_bound)
 
 
-def _require_unscored(lookup, admission, scope, answer, receipt, zero_gap_bound):
+def _require_unscored(lookup, admission, scope, answer, receipt, zero_gap_bound, candidate_sha256):
     checker, question = admission['checker'], admission['question']
     if type(answer) is not bytes or type(receipt) is not bytes:
         raise MetaMoveRefused('checker-verdict-required', checker, question)
@@ -344,12 +351,14 @@ def _require_unscored(lookup, admission, scope, answer, receipt, zero_gap_bound)
         raise MetaMoveRefused('checker-not-wired', checker, question)
     try:
         verdict = replay(receipt)
-    except (OSError, TypeError, ValueError) as error:
+    except _ADAPTER_ERRORS as error:
         raise MetaMoveRefused('checker-verdict-refused', checker, question) from error
     if type(verdict) is not CheckerVerdict or type(verdict.status) is not str or verdict.status != 'accepted':
         raise MetaMoveRefused('checker-verdict-refused', checker, question)
     expected = {'checker': checker, 'question': 'one-optimum' if zero_gap_bound else question,
                 'family': admission['family'], 'scope': scope, 'answer': answer}
+    if checker == HARD_RECORD:
+        expected['candidate_sha256'] = candidate_sha256
     for field, want in expected.items():
         got = getattr(verdict, field)
         if type(got) is not type(want) or got != want:
@@ -357,8 +366,8 @@ def _require_unscored(lookup, admission, scope, answer, receipt, zero_gap_bound)
     if zero_gap_bound:
         if type(verdict.optimum_score) is not int:
             raise MetaMoveRefused('checker-optimum-required', checker, question)
-        return {'answer': verdict.optimum_score, 'optimum': verdict.answer}
-    return {'answer': verdict.answer}
+        return {'answer': verdict.optimum_score, 'optimum': verdict.answer, 'bound_scope': verdict.scope}
+    return {'answer': verdict.answer, 'bound_scope': verdict.scope}
 
 
 def _require(lookup, unscored_lookup, checker, question, *, family=None, recorded_scope=None,
@@ -371,7 +380,9 @@ def _require(lookup, unscored_lookup, checker, question, *, family=None, recorde
     the positional inputs (`scope_context`) for the registered scope function. For an unscored
     admission, supply canonical answer bytes and a `checker_receipt`. The fixed registry must
     supply a verifier that replays the receipt and returns an accepted verdict for the same
-    checker, question, family, answer and canonical JSON scope. When there is no scope function,
+    checker, question, family, answer and canonical JSON scope. An unscored admission returns those
+    scope bytes as `bound_scope`. A hard-record verifier must also return the digest of the candidate
+    from the replayed receipt for comparison with the current candidate. When there is no scope function,
     the caller supplies the authoritative `current_scope` object. The verifier must derive its
     verdict fields from the checked receipt and cover everything the checker reads. Encode the
     scope as a JSON object with string keys at every level, lists and tuples as arrays in order,
@@ -387,12 +398,16 @@ def _require(lookup, unscored_lookup, checker, question, *, family=None, recorde
     of their UTF-16 code units, using a pair of escapes for a supplementary scalar.
     Encode the resulting ASCII as UTF-8 without a newline or BOM.
     The verifier enforces its field types, including excluding booleans from integer fields.
+    Expected replay, reader and scope errors (AttributeError, KeyError, OSError, TypeError and
+    ValueError) at their adapter boundaries become typed refusals.
     Production currently has no unscored verifier adapters.
     A scored transport takes a `ScoredCase` and a consistency pin in `recorded_scope`.
     Its admission includes `answer`, computed from the checked target scores and the
-    registered decoder, and `score_scope`, the pin for this request. Scored existence
-    carries both presence and absence. An empty family gives None for a witness, an empty
-    tuple for ties, and zero for count. An ordinary bound returns the minimum under an Exact
+    registered decoder, and `score_scope`, the pin for this request. For scored admissions,
+    polarity is a declaration field. Scored existence returns an integer witness for presence
+    and None for absence. The ties tuple represents a set of optimal witnesses in unspecified order.
+    An empty family gives None for a witness, an empty tuple for ties, and zero for count.
+    An ordinary bound returns the minimum under an Exact
     claim for a nonempty family and None for an empty family. A scored zero-gap request
     requires an attained minimum and otherwise refuses with `score-answer-missing`.
     `zero_gap_bound` requests a Bounded claim with gap zero. For unscored evidence the supplied
@@ -417,7 +432,7 @@ def _require(lookup, unscored_lookup, checker, question, *, family=None, recorde
             if scope_context is not None:
                 try:
                     current_scope = scope_function(*scope_context)
-                except (AttributeError, KeyError, OSError, TypeError, ValueError) as error:
+                except _ADAPTER_ERRORS as error:
                     raise MetaMoveRefused('scope-computation-failed', checker, question) from error
         if recorded_scope is None or current_scope is None:
             raise MetaMoveRefused('scope-objects-required', checker, question)
@@ -431,6 +446,8 @@ def _require(lookup, unscored_lookup, checker, question, *, family=None, recorde
     verdict = kind_verdict(move)
     if verdict != ADMITTED:
         raise MetaMoveRefused(verdict, checker, question)
+    if checker == HARD_RECORD and question != 'existence':
+        raise MetaMoveRefused('certificate-does-not-serve-question', checker, question)
     if zero_gap_bound and move['evidence'] != 'exact':
         raise MetaMoveRefused('label-refused', checker, question)
     admission = {'checker': checker, 'family': family, **move}
@@ -441,8 +458,9 @@ def _require(lookup, unscored_lookup, checker, question, *, family=None, recorde
         except ScoreRefused as error:
             raise MetaMoveRefused(str(error), checker, question) from error
     else:
+        candidate_sha256 = current_scope['candidate_sha256'] if checker == HARD_RECORD else None
         admission.update(_require_unscored(unscored_lookup, admission, canonical_scope, answer,
-                                           checker_receipt, zero_gap_bound))
+                                           checker_receipt, zero_gap_bound, candidate_sha256))
     if zero_gap_bound:
         admission['gap'] = 0
     return admission
@@ -470,7 +488,7 @@ def _is_frozen_empty_lookup(registry, lookup):
 
 # The score producer and unscored verifier lookups are captured at import, with no public
 # registration route. The trusted runtime excludes same-process access through gc, rebinding
-# the registry names together before import, and access through require's closure.
+# the registry names (including REGISTRY and ENCODINGS), and access through require's closure.
 if not _is_frozen_empty_lookup(_FROZEN_SCORE_PRODUCERS, _score_producer):
     raise RuntimeError('invalid frozen score producer lookup')
 if not _is_frozen_empty_lookup(_FROZEN_UNSCORED_VERIFIERS, _unscored_verifier):

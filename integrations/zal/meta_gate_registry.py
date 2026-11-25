@@ -28,33 +28,50 @@ An unscored declaration needs a registered receipt verifier to establish a verdi
 answer and scope. The verifier and its declaration are trusted, including that the verdict
 scope covers everything the verifier reads. The caller supplies the authoritative current
 scope or the current case inputs for the registered scope function.
-For scored entries, the data trust base is the Exact source reader and its count for the presented
-definition. The count must equal the number of distinct witnesses the source reader accepts.
+For scored entries, the data trust base is the stable Exact source `read(witness)` and its
+`accepted_count` snapshot of the same family for the presented definition. Each accepted occurrence
+must have its own integer ID. The producer refuses repeated accepted IDs before issuing Exact.
 For an Exact claim, the admitted answer is exact for the presented definition under that contract.
 A nonempty zero-gap request returns the exact minimum under a Bounded claim.
 An empty zero-gap request refuses with `score-answer-missing`.
 An ordinary bound on an empty family returns None.
 A target frame is admitted only if its filtered rows decode to exactly the source's accepted
 witnesses with equal scores, and its consistency checks pass.
-The caller chooses the authoritative source definition. Before using an answer, the caller compares
-`score_scope['source_sha256']` with the SHA-256 of its own canonical definition.
+The caller chooses the authoritative source definition and its expected versioned producer identity.
+Before using an answer, the caller checks both against `score_scope` with
+`meta_gate_scores.matches_source_definition`. The producer identity binds the interpretation of
+the bytes, and the SHA-256 binds the bytes under that interpretation.
 The production score producer registry is empty until the Rust producers are wired.
 """
+import json
 from types import MappingProxyType
 from typing import NamedTuple
 
 from meta_gate_scores import (ENCODINGS, ONE_TO_ONE_KEEPS_SCORES, REFLECTED_INTEGER,
-                              SCORED_TRANSPORTS, TWO_WAY_KEEPS_SCORES)
+                              SCORED_TRANSPORTS, TWO_WAY_KEEPS_SCORES, definition_sha256)
 from shift_reason_spec import scope as reason_scope
+from zal_notation.core import digest
 
 ALL = ('all-candidates', 'optimal-in-every-model', 'within-budget-in-every-world')
 EVERYONE = ('all-candidates',)
 MODELS = ('optimal-in-every-model',)
 WORLDS = ('within-budget-in-every-world',)
+HARD_RECORD = 'nm:hard-record'
 
 
-# Replay functions belong here when the Rust producers are wired. Each verifies the
-# family, definition, and encoding side before returning a scoped ScoreAdmission.
+def hard_record_scope(document, frozen, target):
+    """Bind the entire candidate and the interpreted relation used by hard replay."""
+    target_relation = json.dumps((target.inputs, target.universe, target.answers),
+                                 ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+    return {**reason_scope(document, frozen, target),
+            'encoder_id': digest(document['encoder']),
+            'target_relation_sha256': definition_sha256(target_relation),
+            'candidate_sha256': digest(document)}
+
+
+# Each eventual Rust adapter replays the receipt under its source-registered, versioned
+# producer identity, which binds the checker build and its definition format. It verifies
+# the family, model content hash and encoding side before returning a scoped ScoreAdmission.
 _FROZEN_SCORE_PRODUCERS = MappingProxyType({})
 SCORE_PRODUCERS = _FROZEN_SCORE_PRODUCERS
 _score_producer = _FROZEN_SCORE_PRODUCERS.get
@@ -65,6 +82,7 @@ class CheckerVerdict(NamedTuple):
 
     An integer optimum_score asserts an attained optimum at that score, with
     answer naming its witness. The gate uses this only for an Exact one-optimum verdict.
+    A hard-record verdict includes the digest of the candidate from the checked receipt.
     Scope is encoded as specified by meta_gate.require.
     """
 
@@ -75,10 +93,16 @@ class CheckerVerdict(NamedTuple):
     scope: bytes
     answer: bytes
     optimum_score: int | None = None
+    candidate_sha256: str | None = None
 
 
-# Each wired verifier replays a receipt and derives its own verdict fields from
-# what it checked. Today's unscored declarations have no Python receipt adapters.
+# Each eventual verifier replays with its registered checker build and derives all verdict
+# fields from that replay. Hard records replay with the reasons-mode judge_build pinned in
+# scope. For contract judges the adapter must pin the full checker build for the original-frame
+# replay. For Zeno-ADP, each adapter pins the build for the registered operation and the reviewed
+# revision above or in the declaration, including the StateChart same-model check at 9d54d72
+# or later; panel adapters pin the reviewed script and its runtime inputs. The revision notes
+# give provenance. Wiring an adapter also requires updating the corresponding import guard.
 _FROZEN_UNSCORED_VERIFIERS = MappingProxyType({})
 _unscored_verifier = _FROZEN_UNSCORED_VERIFIERS.get
 
@@ -123,10 +147,11 @@ REGISTRY = MappingProxyType({
         ALL, 'full-enumeration', 'literal-filter', transport=ONE_TO_ONE_KEEPS_SCORES,
         encoding=REFLECTED_INTEGER),
     # Negative memory: one re-checked counterexample or certificate, used in a later run.
-    'nm:hard-record': entry(
-        'nm.py re-checked the record with its registered checker when it was added. One witness is '
-        'retained, so every other witness has a retained one that is no worse.',
-        EVERYONE, 'weak', 'set-level', scope='compare', scope_function=reason_scope),
+    HARD_RECORD: entry(
+        'Replay a checked hard-record certificate as a positive existence witness for the bound '
+        'candidate under the reasons-mode judge build. Cross-candidate K2 and K3 prefiltering '
+        'belongs to the reason store and uses its kind-specific checks.',
+        EVERYONE, 'weak', 'set-level', scope='compare', scope_function=hard_record_scope),
     # Contract-judge slicing (audit gap G1).
     'zenofcis:contract-judge-replayed-witness': entry(
         'The judge checks the sliced witness again on its original full frame and accepts the '

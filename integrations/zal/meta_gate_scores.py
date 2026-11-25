@@ -6,7 +6,7 @@ from typing import NamedTuple
 
 
 class ScoreEndpoint(NamedTuple):
-    """A canonical definition and a receipt for its named producer to replay."""
+    """A canonical definition and a receipt for its versioned producer identity to replay."""
 
     producer: str
     definition: bytes
@@ -21,8 +21,10 @@ class ScoredCase(NamedTuple):
 class ScoreAdmission(NamedTuple):
     """A registered producer's replay verdict and reader for an endpoint.
 
-    The trusted source read(witness) returns its accepted score or None.
-    The count must equal the number of distinct witnesses the source reader accepts.
+    The stable source read(witness) returns its accepted integer score or None.
+    The accepted_count snapshot counts the accepted occurrences of that same definition
+    and family, with every accepted occurrence assigned its own integer ID. A source
+    producer must verify this property or refuse repeated accepted IDs before issuing Exact.
     The target read() returns (budgets, rows), with one (witness, objective-or-None,
     costs) row per domain witness by protocol. The target's Exact admission is a
     consistency check. Incorrect target rows can only cause refusal or leave the
@@ -67,21 +69,28 @@ def _reflected_definition(source):
 
 
 REFLECTED_INTEGER = 'reflected-integer/1'
-# Version 8 pins the structural kernel type and its ordered universe parameters.
-SCORED_SCOPE_FORMAT = 'meta-gate/scored-case/8'
+# Version 9 structurally encodes Lean names throughout the compiled license pins.
+SCORED_SCOPE_FORMAT = 'meta-gate/scored-case/9'
 ENCODINGS = MappingProxyType({
     REFLECTED_INTEGER: Encoding(
         SCORED_TRANSPORTS, _reflect, _reflected_definition,
         ('all-candidates', 'optimal-in-every-model', 'within-budget-in-every-world'),
         'MetaKernel.RegisteredEncoding.checked_reflection_keeps_scores',
-        '5ef573b8ef0780eeb42653da60b2ba15c586a4a1fb983e3ae9b04d9ebe3ddaf5',
-        '636464c6f9f7a57b807522fd4948118ff95025319b1eddb437c87e2a1caa4f91',
+        'fda2a48f9325bb42a654f2eef4562adbc0cf6c84d1dab0986fd1062ca11e2809',
+        'd8b75eb0d185660a68e6ddb731a45cf8abb03c540ba8f830f3aae04bb3eaf936',
     ),
 })
 
 
 def definition_sha256(definition):
     return sha256(definition).hexdigest()
+
+
+def matches_source_definition(score_scope, *, producer, definition):
+    """Compare an admitted scope with the consumer's own versioned producer and canonical bytes."""
+    return (type(producer) is str and type(definition) is bytes and
+            score_scope.get('source_producer') == producer and
+            score_scope.get('source_sha256') == definition_sha256(definition))
 
 
 def scored_scope(case, family, encoding):

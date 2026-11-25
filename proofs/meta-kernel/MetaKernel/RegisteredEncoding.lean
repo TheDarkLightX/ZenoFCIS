@@ -64,7 +64,9 @@ theorem reflected_coverage (xs ys : List Int)
 /-- Reading: for arbitrary duplicate-free source and target lists, checked decoded source
     membership and score equality, and matching counts license the order-free scored answers.
     Evaluate the target at its own scores, then decode with integer negation. Existence is
-    preserved in both directions, including for empty lists. -/
+    preserved in both directions, including for empty lists. For the minimizing count,
+    `reflected_coverage` gives the decoded permutation, and score-preserving permutation
+    transport preserves the number of minimizing occurrences. -/
 theorem checked_reflection_keeps_scores (score score' : Int → Int) (xs ys : List Int)
     (nx : xs.Nodup) (ny : ys.Nodup)
     (checked : ∀ y ∈ ys, -y ∈ xs ∧ score' y = score (-y))

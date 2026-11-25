@@ -21,7 +21,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'integrations' / 'zal'))
 import meta_gate  # noqa: E402
-from test_meta_gate_support import (Fixture, FiniteScoreProblem, answer_agrees,  # noqa: E402
+from test_meta_gate_support import (Fixture, FiniteScoreProblem, scored_admission_agrees,  # noqa: E402
                                     finite_score_enumeration, reflected_problem)
 
 
@@ -197,7 +197,7 @@ def arbitrary_frame_verdict(source, target):
 
 
 def check_arbitrary_frames(family, sources, targets):
-    """Compare all served questions with a full-table source and target oracle."""
+    """Compare target filtering and verdicts using the fixture's source enumeration as reference."""
     fixture = Fixture()
     target_frames = [(frame, finite_score_enumeration(frame, family)) for frame in targets]
     verdicts, first_disagreement = {}, None
@@ -219,9 +219,8 @@ def check_arbitrary_frames(family, sources, targets):
                     key = f'{kind} {usage} {verdict}'
                     verdicts[key] = verdicts.get(key, 0) + 1
                     if verdict == 'admitted':
-                        wrong = (wanted != verdict or not answer_agrees(question, result['answer'], accepted) or
-                                 (zero and (result['evidence'], result['claim'], result.get('gap')) !=
-                                  ('exact', 'bounded', 0)))
+                        wrong = wanted != verdict or not scored_admission_agrees(
+                            question, result, accepted, zero=zero)
                         wrong_admissions += wrong
                     else:
                         wrong = verdict != wanted
@@ -350,9 +349,7 @@ def check_runtime(fixture, runtime, source, xs):
                     totals[verdict] = totals.get(verdict, 0) + 1
                     row['admitted' if verdict == 'admitted' else 'refused'] += 1
                     good_answer = (verdict != 'admitted' or
-                                   (answer_agrees(question, result['answer'], accepted) and
-                                    (not zero or (result['evidence'], result['claim'], result.get('gap')) ==
-                                     ('exact', 'bounded', 0))))
+                                   scored_admission_agrees(question, result, accepted, zero=zero))
                     if verdict != want or not good_answer:
                         row['disagreements'] += 1
                         if row['first_disagreement'] is None:

@@ -262,8 +262,9 @@ theorem count_criterion_needs_kept_optimum :
   intro h
   exact absurd (h false (by decide) (by decide)) (by decide)
 
-/-- Reading (exact criterion, witness identity): a literal filter leaves the first minimizing
-    occurrence unchanged if and only if it keeps that occurrence. -/
+/-- Reading (exact criterion, witness identity): a literal filter preserves the optional value
+    returned by `head?` on the minimizers exactly when the filter keeps that value whenever it
+    exists. Distinguishing physical occurrences of equal values requires occurrence IDs. -/
 theorem identity_exact_criterion (score : α → Int) (keep : α → Bool) (xs : List α) :
     (minimizers score (xs.filter keep)).head? = (minimizers score xs).head? ↔
       ∀ a, (minimizers score xs).head? = some a → keep a = true := by
