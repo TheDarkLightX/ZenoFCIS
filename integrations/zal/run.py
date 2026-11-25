@@ -2,6 +2,7 @@
 
 import argparse
 import contextlib
+from dataclasses import replace
 import json
 import os
 from pathlib import Path
@@ -18,8 +19,13 @@ from behavior import MAX_SOURCE
 import behavior2
 import model_work
 from factory import ObligationRefusal, lower, qualify, write_new
+from finite_resources import LEGACY_PARSER, limited_parser_policy, parser_caps
 import json_numbers
+from symmetry2 import MAX_GENERATORS
 from workflow import checker_identity
+
+
+PARSER_CAPS = ("states", "events", "source_bytes")
 
 
 def verdict_exit(result):
@@ -85,11 +91,35 @@ def syntax_mismatch(source, syntax):
     return None
 
 
+def positive_size(text):
+    try:
+        size = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError("expected a positive integer") from None
+    if size <= 0:
+        raise argparse.ArgumentTypeError("expected a positive integer")
+    return size
+
+
 def add_domain_caps(parser, *, prefix="max_"):
     for cap in behavior2.DOMAIN_CAPS:
+        help_text = "optional positive profile 2/3 cap on " + cap.replace("_", " ")
+        if cap == "symmetry_generators":
+            help_text = f"default {MAX_GENERATORS}; a positive value replaces the default; nested values take the minimum"
         parser.add_argument("--max-" + cap.replace("_", "-"), dest=prefix + cap,
-                            type=int, default=argparse.SUPPRESS,
-                            help="optional positive profile 2/3 cap on " + cap.replace("_", " "))
+                            type=int, default=argparse.SUPPRESS, help=help_text)
+    for cap in PARSER_CAPS:
+        parser.add_argument("--max-" + cap.replace("_", "-"), dest=prefix + cap,
+                            type=positive_size, action="append", default=argparse.SUPPRESS,
+                            help="optional positive machine parser cap on " + cap.replace("_", " "))
+
+
+def read_capped_source(path, limit):
+    with path.open("rb") as stream:
+        raw = stream.read(limit + 1)
+    if len(raw) > limit:
+        raise behavior.Refusal(f"Source exceeds {limit} source bytes")
+    return raw
 
 
 def main(argv=None):
@@ -202,6 +232,13 @@ def dispatch(options):
             for prefix in ("root_max_", "max_"):
                 caps = {cap: getattr(options, prefix + cap, None) for cap in behavior2.DOMAIN_CAPS}
                 caps_stack.enter_context(behavior2.domain_caps(**caps))
+                sizes = {cap: min(values) for cap in PARSER_CAPS
+                         if (values := getattr(options, prefix + cap, None))}
+                if sizes:
+                    policy = replace(LEGACY_PARSER, **{
+                        cap: min(size, getattr(LEGACY_PARSER, cap)) for cap, size in sizes.items()
+                    })
+                    caps_stack.enter_context(parser_caps(policy))
         except behavior.Refusal as error:
             print(json.dumps({"status": "refused", "reason": str(error), "authority": "none"}), file=sys.stderr)
             return 2
@@ -228,13 +265,17 @@ def dispatch(options):
             return loop_coverage.main(options)
         source = ""
         try:
+            source_limit = limited_parser_policy(LEGACY_PARSER).source_bytes
             try:
-                with options.source.open(encoding="ascii") as stream:
-                    source = stream.read(MAX_SOURCE + 1)
+                if source_limit < MAX_SOURCE:
+                    source = read_capped_source(options.source, source_limit).decode("ascii")
+                else:
+                    with options.source.open(encoding="ascii") as stream:
+                        source = stream.read(MAX_SOURCE + 1)
             except UnicodeDecodeError as ascii_error:
                 try:
                     with options.source.open("rb") as stream:
-                        json_source = stream.read(MAX_SOURCE + 1).decode("utf-8")
+                        json_source = stream.read(source_limit + 1).decode("utf-8")
                 except UnicodeDecodeError:
                     raise ascii_error
                 format_refusal = ladder_json_refusal(json_source, options.source)
@@ -294,7 +335,9 @@ def dispatch(options):
                     with options.out.open('x', encoding='ascii') as stream:
                         stream.write(candidate.render())
             elif options.command == "diff":
-                candidate = behavior2.parse_any(options.candidate.read_text(encoding="ascii"), options.candidate_syntax)
+                candidate_source = (read_capped_source(options.candidate, source_limit).decode("ascii")
+                                    if source_limit < MAX_SOURCE else options.candidate.read_text(encoding="ascii"))
+                candidate = behavior2.parse_any(candidate_source, options.candidate_syntax)
                 result = behavior2.cross_profile_diff(model, candidate)
             elif options.command == "story":
                 import explain

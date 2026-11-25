@@ -1,5 +1,7 @@
 """Optional positive caller caps; default admission is bounded by measured work."""
+from hashlib import sha256
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -10,6 +12,8 @@ import behavior2
 from behavior import Refusal
 
 HERE = Path(__file__).parent
+EXAMPLES = HERE / "examples"
+CONTRACT = HERE.parents[1] / "examples/guide-counter"
 
 # The 2.8 baseline geometric refusal thresholds. Tests also exercise them as caller policies.
 OLD_CONFIGURATIONS = 4096
@@ -39,6 +43,93 @@ rule again: holding + record [authorized] -> accept holding, key = cmd_key, valu
 
 
 class DomainCapsTests(unittest.TestCase):
+    def test_parser_caps_use_positive_minimum_and_refuse_at_admission(self):
+        scratch = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="zal-parser-caps-")))
+        order = EXAMPLES / "order2.zal"
+        model = behavior2.parse(order.read_text(encoding="ascii"))
+        # Source admission includes both canonical renderings.
+        source_bytes = max(order.stat().st_size, *(len(model.render(english)) for english in (False, True)))
+        for flag, accepted, refused, diagnostic in (
+            ("--max-states", len(model.states), 1, "states needs 1..1 distinct names"),
+            ("--max-events", len(model.events), 1, "events needs 1..1 distinct names"),
+            ("--max-source-bytes", source_bytes, 1, "source bytes"),
+        ):
+            good = (flag, str(accepted))
+            bad = (flag, str(refused))
+            with self.subTest(flag=flag, case="accepted"):
+                result = self.run_cli("check", order, *good)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout)["revision"], model.revision)
+            for name, args in (
+                ("root", (*bad, "check", order)),
+                ("command", ("check", order, *bad)),
+                ("root and command", (*bad, "check", order, *good)),
+                ("repeated", ("check", order, *bad, *good)),
+                ("auxiliary route", (*bad, "table", order, "--out", scratch / f"{flag}.json")),
+            ):
+                with self.subTest(flag=flag, case=name):
+                    result = self.run_cli(*args)
+                    self.assertIn(diagnostic, result.stderr + result.stdout)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertNotIn("unrecognized arguments", result.stderr)
+            for value in ("0", "-1", "not-an-integer"):
+                with self.subTest(flag=flag, invalid=value):
+                    result = self.run_cli(flag, value, *good, "check", order)
+                    self.assertIn("positive integer", result.stderr)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+
+    def run_cli(self, *args):
+        return subprocess.run([sys.executable, "-B", str(HERE / "run.py"), *map(str, args)],
+                              capture_output=True, text=True)
+
+    def test_configuration_cap_reaches_cli_command_families(self):
+        cap = ("--max-configurations", "1")
+        order = EXAMPLES / "order2.zal"
+        # The shift, lens and simulation fixtures exercise small finite domains.
+        route_work = "1000000"
+        with tempfile.TemporaryDirectory(prefix="zal-cli-caps-") as scratch:
+            work = Path(scratch)
+            shift_fixtures = EXAMPLES / "shifts/review"
+            card = json.loads((shift_fixtures / "zal_model_vacuous_c2.json").read_bytes())
+            (work / order.name).write_bytes(order.read_bytes())
+            card["source"].update(path=order.name, sha256=sha256(order.read_bytes()).hexdigest())
+            target = shift_fixtures / card["target"]["path"]
+            (work / target.name).write_bytes(target.read_bytes())
+            shift_card = work / "shift.json"
+            shift_card.write_text(json.dumps(card), encoding="ascii")
+            # Coverage reads and caps its ZAL model before calling the native judge.
+            proposal = work / "proposal.txt"
+            proposal.write_text("require always: true;\n", encoding="ascii")
+            # The lift is refused in scalar interpretation, before native checks.
+            native_checks = "12"  # The guide-counter fixture's declared scalar rows.
+            native_seconds = "10"  # Guard against native execution on an uncapped lift.
+            simulation = EXAMPLES / "simulation"
+            cases = (
+                ("instantiate", 2, (*cap, "instantiate", EXAMPLES / "templates/bounded-counter.zal",
+                                    "--param", "C=5", "--out", work / "instantiated.zal")),
+                ("lift", 2, (*cap, "lift", CONTRACT, "--out", work / "lifted.zal", "--cli", sys.executable,
+                              "--max-checks", native_checks, "--seconds", native_seconds)),
+                ("model root", 2, (*cap, "check", order)),
+                ("model command", 2, ("check", order, *cap)),
+                ("coverage", 65, (*cap, "coverage", CONTRACT, "--zal", order, "--proposals", proposal,
+                                   "--out", work / "coverage")),
+                ("shift", 2, (*cap, "shift-check", shift_card, "--budget-work", route_work, "--out", work / "shift")),
+                ("table", 2, (*cap, "table", order, "--out", work / "table.json")),
+                ("lens", 2, (*cap, "lens", "check", order, "--lens", "execution-tree", "--depth", "1",
+                              "--budget-work", route_work)),
+                ("simulation", 2, (*cap, "simulate-check", simulation / "transfer.zal",
+                                    simulation / "debit-credit.zal", "--map", simulation / "map.json",
+                                    "--budget-work", route_work, "--out", work / "simulation")),
+            )
+            for family, refusal_exit, args in cases:
+                with self.subTest(family=family):
+                    result = subprocess.run([sys.executable, "-B", str(HERE / "run.py"), *map(str, args)],
+                                            env={**os.environ, "ZENO_FCIS_BIN": sys.executable},
+                                            capture_output=True, text=True)
+                    output = result.stdout + result.stderr
+                    self.assertIn("caller allows at most 1 configurations", output, f"{family}: {output}")
+                    self.assertEqual(result.returncode, refusal_exit, f"{family}: {output}")
+
     def test_symmetry_generator_count_is_a_positive_caller_cap(self):
         source = ("zal 2;\nmachine symmetries;\nstates idle, waiting, ready;\nevents tick;\n"
                   "context none;\ninitial idle;\nstep atomic; frame control_and_variables;\n"

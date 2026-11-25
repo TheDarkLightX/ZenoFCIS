@@ -12,6 +12,7 @@ import re
 import behavior2 as B
 import model_work
 from behavior import Refusal, canonical, source_lines
+from finite_resources import parser_policy
 
 PROFILE='zal/finite-fsm-template/2'
 # A distinct constant namespace avoids confusing an unbound parameter with an
@@ -109,7 +110,10 @@ def has_parameters(text):
 
 @model_work.bounded
 def parse(text,syntax='symbolic'):
-    need(type(text) is str and text.isascii() and len(text.encode('ascii'))<=B.MAX_SOURCE,'ASCII source exceeds profile byte bound')
+    source_limit = parser_policy(None).source_bytes
+    overflow = ('ASCII source exceeds profile byte bound' if source_limit == B.MAX_SOURCE
+                else f'ASCII source exceeds {source_limit} source bytes')
+    need(type(text) is str and text.isascii() and len(text.encode('ascii'))<=source_limit, overflow)
     need(syntax in {'symbolic','english'},'choose symbolic or english')
     english=syntax=='english';lines=source_lines(text)
     B.check_statement_count(lines)
@@ -169,7 +173,9 @@ def parse(text,syntax='symbolic'):
     # This is an admission check at the declared lower endpoint only. It grants
     # no claim for larger bindings; all instances are parsed again on request.
     template.instantiate(dict(parameters))
-    need(all(len(template.render(e).encode('ascii'))<=B.MAX_SOURCE for e in (False,True)),'canonical template exceeds profile byte bound')
+    need(all(len(template.render(e).encode('ascii'))<=source_limit for e in (False,True)),
+         'canonical template exceeds profile byte bound' if source_limit == B.MAX_SOURCE
+         else f'canonical template exceeds {source_limit} source bytes')
     return template
 
 

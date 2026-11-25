@@ -60,7 +60,10 @@ practical cutoff. Exhaustion returns `UNKNOWN`, exit 2, with work spent.
 Optional positive caller caps include `--max-configurations`, `--max-tuples`,
 `--max-inputs`, `--max-variables` and `--max-range-values`. Range width caps
 cover machine integer inputs and state variables. Effect output payload fields
-follow their own declarations. See the [work budget](SPECIFICATION.md#model-work-budget).
+follow their own declarations. `--max-states`, `--max-events` and
+`--max-source-bytes` tighten the ordinary machine parser's legacy allowances.
+Put the flags before the subcommand for auxiliary model readers. MCP and
+the terminal expose no caller size caps. See the [work budget](SPECIFICATION.md#model-work-budget).
 
 ## 1. Inspect a model without a provider
 
@@ -583,7 +586,7 @@ The first command prints this JSON:
   "status": "pass-with-scope",
   "revision": "62f361bbe3dbdb74bdbfe7050626e26f4d029990be5ddc1d37f9187dd729b8e0",
   "profile": "zal/finite-fsm/2",
-  "checker": "1611bedc6195488d9ad3649971b1c50bf5cf4e30dbc4d8fbad047bcc026da628",
+  "checker": "f3dcfd2b9d001a337ad285ccca2cb839b373917858aa463a353f358cad8fb2ef",
   "scope": "Finite atomic steps over declared control states and integer variables; context ranges over fresh Boolean and integer inputs on every step. Ranges, invariant preservation and requirements cover every admissible configuration (declared and satisfying every invariant); properties range over every infinite execution from the initial configuration, liveness only over executions satisfying every fairness declaration; game properties range over every play from the initial configuration in which each player chooses the event in its own states and the other player chooses the context.",
   "checks": {
     "initial_nonempty": "pass-with-scope",
@@ -709,7 +712,7 @@ The first command prints:
   "status": "pass-with-scope",
   "revision": "f9d5a4db71761f0ef6b9a5dff04bfec3189c617f56ff8cfe18b77facd49e9aef",
   "profile": "zal/finite-fsm/2",
-  "checker": "1611bedc6195488d9ad3649971b1c50bf5cf4e30dbc4d8fbad047bcc026da628",
+  "checker": "f3dcfd2b9d001a337ad285ccca2cb839b373917858aa463a353f358cad8fb2ef",
   "scope": "Finite atomic steps over declared control states and integer variables; context ranges over fresh Boolean and integer inputs on every step. Ranges, invariant preservation and requirements cover every admissible configuration (declared and satisfying every invariant); properties range over every infinite execution from the initial configuration, liveness only over executions satisfying every fairness declaration; game properties range over every play from the initial configuration in which each player chooses the event in its own states and the other player chooses the context.",
   "checks": {
     "initial_nonempty": "pass-with-scope",
@@ -881,7 +884,7 @@ The first command prints:
   "status": "pass-with-scope",
   "revision": "5eb629ebc9bff7c65dc6e06613dd1126f0cf4775a080f161adabbfb7531da3af",
   "profile": "zal/finite-fsm/2",
-  "checker": "1611bedc6195488d9ad3649971b1c50bf5cf4e30dbc4d8fbad047bcc026da628",
+  "checker": "f3dcfd2b9d001a337ad285ccca2cb839b373917858aa463a353f358cad8fb2ef",
   "scope": "Finite atomic steps over declared control states and integer variables; context ranges over fresh Boolean and integer inputs on every step. Ranges, invariant preservation and requirements cover every admissible configuration (declared and satisfying every invariant); properties range over every infinite execution from the initial configuration, liveness only over executions satisfying every fairness declaration; game properties range over every play from the initial configuration in which each player chooses the event in its own states and the other player chooses the context.",
   "checks": {
     "initial_nonempty": "pass-with-scope",

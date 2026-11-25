@@ -22,7 +22,7 @@ from behavior import (Model, FUTURE, NAME, MAX_EXPLANATION_BYTES, OBLIGATION_TEX
 from behavior import (DETERMINACY_MEANING, EXISTENCE_MEANING, competing, obligation_record,
                       obligations_record)
 from diagnostics import describe as source_diagnostic
-from finite_resources import LEGACY, LEGACY_PARSER, ParserPolicy
+from finite_resources import LEGACY, LEGACY_PARSER, ParserPolicy, limited_parser_policy
 import model_work
 
 
@@ -34,18 +34,25 @@ MAX_SOURCE = LEGACY.max_source_bytes
 MAX_LITERAL = (1 << 15) - 1
 MAX_LITERAL_DIGITS = len(str(MAX_LITERAL))
 
-# The profile-2/3 formula syntax envelope in docs/zal/GRAMMAR.md. The lexical
-# quotas give one formula one of sixteen equal shares of the legacy reader
-# allowance, with a four-character charge per retained token even for punctuation.
+# The legacy invariant and requirement capacities total 16 law slots. Reserve
+# at most one such share of the reader envelope for a single formula.
 FORMULA_SOURCE_SHARES = 16
+# Charge token slots at the width of `true`, the shortest literal that is
+# itself a formula. This separately bounds scanner storage for punctuation.
 FORMULA_TOKEN_CHARS = 4
 MAX_FORMULA_CHARS = MAX_SOURCE // FORMULA_SOURCE_SHARES
 MAX_FORMULA_TOKENS = MAX_FORMULA_CHARS // FORMULA_TOKEN_CHARS
-MAX_PARSE_DEPTH = 64  # Raw formula nesting, including redundant source grouping.
-MAX_AST_DEPTH = 16  # Canonical source formula depth after grouping is removed.
+# Each raw group uses two depth increments. Retain the 32-pair compatibility
+# boundary exercised by the nested-legacy probe.
+MAX_PARSE_DEPTH = 64
+# Bound canonical recursion. A longest unary chain fits 15 operators plus its
+# leaf and takes 136 truth-tree visits (boundary measurement in GRAMMAR.md).
+MAX_AST_DEPTH = 16
 # At the formula recursion boundary a canonical unary chain can still fit.
 MAX_UNARY_DEPTH = MAX_PARSE_DEPTH + MAX_AST_DEPTH
-MAX_IR_DEPTH = 24  # Owned IR envelope, including temporal and elaborated formulas.
+# At depth 24, a node contributes to at most 24 subtree evaluations in a truth
+# tree. This is the 24F term in BOUND.md, so changing the ceiling is versioned.
+MAX_IR_DEPTH = 24
 
 # Optional admission caps. Names are shared by the CLI and Python API.
 COLLECTION_CAPS = {"rules": "rule", "invariants": "invariant", "requirements": "require",
@@ -1195,6 +1202,8 @@ def validate_finite_state_machine(model: FiniteStateMachine):
     from symmetry2 import validate_declarations
     validate_declarations(model, max_generators=caps.get("symmetry_generators"))
     if any(len(model.render(english).encode("ascii")) > model.parser_policy.source_bytes for english in [False, True]):
+        if model.parser_policy.source_bytes != MAX_SOURCE:
+            raise Refusal(f"Canonical model exceeds {model.parser_policy.source_bytes} source bytes")
         raise Refusal("Canonical symbolic or English model exceeds 64 KiB")
 
 
@@ -1296,7 +1305,10 @@ def parse(text: str, syntax="symbolic", *, parser_policy=LEGACY_PARSER) -> Finit
     model_work.charge()
     if type(parser_policy) is not ParserPolicy:
         raise Refusal('owned parser policy required')
+    parser_policy = limited_parser_policy(parser_policy)
     if not isinstance(text, str) or len(text.encode()) > parser_policy.source_bytes or not text.isascii():
+        if parser_policy.source_bytes != MAX_SOURCE:
+            raise Refusal(f"Source must be ASCII text at most {parser_policy.source_bytes} source bytes")
         raise Refusal("Source must be ASCII text at most 64 KiB")
     if any(line.startswith(('param ', 'Parameter ')) for _, _, line in source_lines(text)):
         raise Refusal("Unbound profile-2 parameters: use parse_template or run.py instantiate; no unlisted-instance claim")

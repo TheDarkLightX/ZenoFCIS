@@ -13,9 +13,11 @@ route table with exact integers. The largest row is the default.
 
 **Bounded.** This is a source derivation for counted visits under the former
 plain profile-2/3 dimensions and the route scopes below. It was finite
-checked by meter differentials on 24 generated layouts (12 per profile,
-seed 20261124), each with safety, temporal, export and deterministic range
-paths, plus the reviewer's two-configuration pair. The arithmetic is
+checked for width draws of one two-state template, plus the reviewer pair.
+The template has two events and no context. The 24 draws (12 per profile,
+seed 20261124) exercise widths 1 to 4 across safety, temporal, export and
+deterministic range cases. The game and symmetry terms that set the default
+rest on the source argument below (**Bounded**). The arithmetic is
 **Exact**. Work counts are independent of elapsed time and memory.
 
 ## Reference dimensions
@@ -286,8 +288,8 @@ expression and its stated route envelope.
 
 ## Direct charge inventory
 
-The inventory comes from parsing each production Python file under
-`integrations/zal` and collecting calls to `model_work.charge`,
+The inventory comes from parsing the repository's production Python files
+and collecting calls to `model_work.charge`,
 `model_work.spend` and `model_work.items`. An import scan found no
 aliases of these functions. The three forwarding/debit calls inside
 `model_work.py` are listed separately. Direct `work.charge()` in
@@ -297,27 +299,27 @@ independent row or adapter work. The direct model debit is
 
 | Source | Lines | Bounded component |
 | --- | --- | --- |
-| `behavior2.py` | 1016, 1296, 1313 | Direct admission, parse entry and statements (S + 2) |
-| `behavior2.py` | 680, 696 | Arithmetic and Boolean AST visits (F per formula, U per update sequence, and 24F per truth tree) in laws, advisories, witnesses and adapters |
-| `behavior2.py` | 893, 905, 913 | Configuration and context pools and raw tuple enumeration (C + K + T per full domain pass). Invariant advisories pay for their own configuration visits. |
-| `behavior2.py` | 938 | Outcome entry (included in O and Z) |
-| `behavior2.py` | 1453, 1470, 1481, 1488 | Graph raw slots, BFS slots, trace links and reachable steps (T, T, C and T per pass). Trigger advisories pay for their own reachable pass. |
-| `behavior2.py` | 1518 | Game graph configurations (C) |
-| `behavior2.py` | 1589, 1590, 1591, 1598 | Fixed-point predecessor node/slot visits and outer iteration |
-| `behavior2.py` | 1654, 1656, 1665, 1671, 1672, 1681 | Parity construction, attractor nodes and slots, and recursive call |
-| `behavior2.py` | 1843, 1847, 1848, 1850, 1852 | Fixed deadline recurrence configurations and two-layer slots |
-| `behavior2.py` | 1867, 1870, 1871, 1884, 1889, 1894 | Deadline attractor scans and layered graph construction |
-| `behavior2.py` | 1987 | Native deadline table layers (B), in addition to context enumeration |
-| `behavior2.py` | 2079, 2087 | Path search nodes and slots (S_path) |
-| `behavior2.py` | 2097, 2106, 2109, 2141, 2144 | Tarjan roots, iterations and children, and fair-component passes (S_fair). This includes the extra advisory invocation. |
-| `behavior2.py` | 2210, 2213 | Liveness predecessor construction and traversal (2T) |
+| `behavior2.py` | 1023, 1305, 1325 | Direct admission, parse entry and statements (S + 2) |
+| `behavior2.py` | 687, 703 | Arithmetic and Boolean AST visits (F per formula, U per update sequence, and 24F per truth tree) in laws, advisories, witnesses and adapters |
+| `behavior2.py` | 900, 912, 920 | Configuration and context pools and raw tuple enumeration (C + K + T per full domain pass). Invariant advisories pay for their own configuration visits. |
+| `behavior2.py` | 945 | Outcome entry (included in O and Z) |
+| `behavior2.py` | 1465, 1482, 1493, 1500 | Graph raw slots, BFS slots, trace links and reachable steps (T, T, C and T per pass). Trigger advisories pay for their own reachable pass. |
+| `behavior2.py` | 1530 | Game graph configurations (C) |
+| `behavior2.py` | 1601, 1602, 1603, 1610 | Fixed-point predecessor node/slot visits and outer iteration |
+| `behavior2.py` | 1666, 1668, 1677, 1683, 1684, 1693 | Parity construction, attractor nodes and slots, and recursive call |
+| `behavior2.py` | 1855, 1859, 1860, 1862, 1864 | Fixed deadline recurrence configurations and two-layer slots |
+| `behavior2.py` | 1879, 1882, 1883, 1896, 1901, 1906 | Deadline attractor scans and layered graph construction |
+| `behavior2.py` | 1999 | Native deadline table layers (B), in addition to context enumeration |
+| `behavior2.py` | 2091, 2099 | Path search nodes and slots (S_path) |
+| `behavior2.py` | 2109, 2118, 2121, 2153, 2156 | Tarjan roots, iterations and children, and fair-component passes (S_fair). This includes the extra advisory invocation. |
+| `behavior2.py` | 2222, 2225 | Liveness predecessor construction and traversal (2T) |
 | `symmetry2.py` | 307, 322, 334 | Orbit roots, generator applications and edge copies |
 | `table_export.py` | 76, 91 | Once per raw table row in either profile, independent of the optional row meter |
 | `model_work.py` | 119, 125, 134 | `charge` and `items` forward to `spend`, which debits one unit |
 
 Source SHA-256 pins for those line numbers:
 
-- `behavior2.py` `9ca84cebb7ecf680bccf46fba6fb8fa05dfbe6763c0185178db8528522d8981b`
+- `behavior2.py` `f6e6de1cb93e0efb59758324179cdd5e2043a18c49f811756bf9720e2515331f`
 - `symmetry2.py` `b4f5ff62960fc21ca4e9951930455a02d9c2ca24a1f8d39b2126947d9946c6c2`
 - `table_export.py` `47410f70778f42895680c8720cf1b1c1de18cd35e756cf3fd304ae87da135b13`
 - `model_work.py` `bd28ed8e8862310fb6c8e19e9435199694586d934ec0738d7a94fc271bf9395a`

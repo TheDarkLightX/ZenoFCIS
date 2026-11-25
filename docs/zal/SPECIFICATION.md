@@ -309,7 +309,7 @@ It requires successful rendering of that exact model/checker/event cursor and
 no pending proposal. The cursor is captured with the displayed snapshot under
 the same workspace lock; an intervening event requires another display.
 Agreement records bind the candidate revision, canonical English and checker.
-The checker identity version `zal/checker/6` hashes `behavior.py`,
+The checker identity version `zal/checker/7` hashes `behavior.py`,
 `behavior2.py`, `model_work.py`, `finite_program.py`, `finite_resources.py`,
 `symmetry2.py`, `workflow.py`, `factory.py`, `shared.py`, `terminal.py`,
 `mcp.py`, `workspace.py`, `server.py`, `workspace.html`, `explain.py`, `explain2.py`,
@@ -592,7 +592,7 @@ variable range is a changed domain.
 | Configurations, tuples, integer range width, inputs and variables | Invocation work and optional positive caller caps. The range-width cap covers machine inputs and state variables. Effect output payload fields follow their own declarations. |
 | Statements, rules, facts, claim counts and formula nodes | Invocation work and optional positive caller caps |
 | Integer literals and bounds | Symmetric signed 16-bit magnitude, −32,767 to 32,767 |
-| States and events | Positive caller parser allowances, with the legacy reader policy used by default |
+| States, events and source bytes | Legacy reader allowances of eight states, eight events and 64 KiB. The file CLI can tighten them through `ParserPolicy`. |
 | Formula surface and AST | The lexical and recursive syntax envelope bounds parser and renderer scratch |
 | `within`, recurring game goals, replayed or judged traces | Invocation work and optional positive caller caps. A literal deadline uses the signed literal magnitude. |
 | Table-form game export | 64 nodes, the native table format's entry limit |
@@ -669,10 +669,20 @@ apply them to the model-reading routes. Python callers can use
 optional source, formula, symmetry and claim caps. Nested scopes may tighten an
 enclosing cap. An exceeded cap is an admission refusal.
 
+`--max-states`, `--max-events` and `--max-source-bytes` require positive integers.
+They tighten the machine parser policy. The smallest supplied value applies,
+including repeated root and command flags, and both canonical machine
+renderings must fit the byte allowance. In the file CLI, `coverage`,
+`shift-check`, `table`, `lens`, `simulate-check`, `instantiate` and `lift` take the
+size flags before the subcommand. The terminal and MCP expose no caller size
+caps. The machine symmetry generator option replaces the default of four
+when supplied and nested values take the minimum. Further options that raise
+a default require a versioned change.
+
 Signed integer limits, native declaration and table formats, and finite-table
 exchange are independent constraints. Raw machine tables enumerate under
 work and any explicit row allowance. The checker identity namespace is
-`zal/checker/6`. Canonical model revisions and factory source-map schemas
+`zal/checker/7`. Canonical model revisions and factory source-map schemas
 retain their existing formats. Source-bound evidence requires regeneration.
 
 ### Lowering

@@ -12,7 +12,7 @@ import hashlib
 import itertools
 import json
 import re
-from finite_resources import LEGACY, LEGACY_PARSER, ParserPolicy
+from finite_resources import LEGACY, LEGACY_PARSER, ParserPolicy, limited_parser_policy
 
 
 PROFILE = "zal/finite-fsm/1"
@@ -369,6 +369,8 @@ def validate_model(model: FiniteStateMachine):
     if tuple(sorted(model.obligations)) != model.obligations:
         raise Refusal("Unresolved obligations must be canonically sorted")
     if any(len(model.render(english).encode("ascii")) > model.parser_policy.source_bytes for english in [False, True]):
+        if model.parser_policy.source_bytes != MAX_SOURCE:
+            raise Refusal(f"Canonical model exceeds {model.parser_policy.source_bytes} source bytes")
         raise Refusal("Canonical symbolic or English model exceeds 64 KiB")
 
 
@@ -491,7 +493,10 @@ def help_topic(model: FiniteStateMachine, topic="", renderer_identity="unbound")
 def parse(text: str, syntax="symbolic", *, parser_policy=LEGACY_PARSER) -> FiniteStateMachine:
     if type(parser_policy) is not ParserPolicy:
         raise Refusal('owned parser policy required')
+    parser_policy = limited_parser_policy(parser_policy)
     if not isinstance(text, str) or len(text.encode()) > parser_policy.source_bytes or not text.isascii():
+        if parser_policy.source_bytes != MAX_SOURCE:
+            raise Refusal(f"Source must be ASCII text at most {parser_policy.source_bytes} source bytes")
         raise Refusal("Source must be ASCII text at most 64 KiB")
     if syntax not in {"symbolic", "english"}:
         raise Refusal("Choose symbolic or english syntax")
