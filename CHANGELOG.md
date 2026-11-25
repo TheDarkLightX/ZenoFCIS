@@ -10,7 +10,9 @@ embedded in ZenoFCIS values.
   At cut 12, XOR makes all 20/20 copy keys and 140/140 selector keys surface-expressible (Exact).
   Native learning stopped at the work ceiling in every measured arm (Bounded, 2.8 ceilings).
   The receipt binds template paths and digests, effective caps, base language, library shape, synthesizer source
-  digest and ranking objective. See [Problem languages](docs/zal/PROBLEM_LANGUAGES.md#opt-in-boolean-vocabulary-synthesis).
+  digest and ranking objective. The receipt, now `zal/problem-language-selection/2`, also binds a manifest of
+  the 18 repository sources the worker compiled.
+  See [Problem languages](docs/zal/PROBLEM_LANGUAGES.md#opt-in-boolean-vocabulary-synthesis).
 
 - Contract judge slicing is experimental and requires `--slicing` or
   `ZENO_FCIS_SLICING=1`. Full evaluation is the default. The receipt records

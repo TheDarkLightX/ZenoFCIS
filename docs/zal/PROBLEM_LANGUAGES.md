@@ -71,6 +71,14 @@ objective. Its versioned `inputs.module_manifest` maps paths relative to
 worker compiled, including the bootstrap and synthesizer. The synthesized
 language is in the receipt's `language` field. [Synthesis command](../../integrations/zal/language_synthesis.py)
 
+The worker reads only its supplied templates as synthesis inputs. An audit hook
+refuses file opens, directory listings, process creation, ctypes and sockets
+during synthesizer module initialization and scoring. Kernel limits refuse new
+processes and descriptors on unprivileged Linux. The guard checks for accidental
+reads. Code that reads on purpose is outside its scope, as are preloaded
+dependency initialization, file metadata, and path changes. The interpreter and
+standard library are also outside the guard and the receipt's source binding.
+
 ## Claims refused in 2.8
 
 | Requested claim | Reason for the release decision |

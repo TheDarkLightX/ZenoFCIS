@@ -159,6 +159,7 @@ class SelectionTests(unittest.TestCase):
                 result = self.choose([family])
                 self.assertEqual(result["coverage"][family],
                                  {"base": base, "extended": total, "keys": total})
+                self.assertEqual(result["gain"], total - base)
                 self.assertEqual(canonical(result["language"]), XOR_LANGUAGE)
                 self.assertEqual(result["word_bounds"], {"body_nodes": 8, "formals": 2})
                 inputs = result["inputs"]
@@ -275,22 +276,50 @@ class SelectionTests(unittest.TestCase):
 
     def test_scorer_cannot_start_a_child_and_has_kernel_limits(self):
         root = self.fixture()
-        proc = self.invoke(root, "choose", "--family", "copy_sync", "--body-cap", "3", injected="""
+        probe = """
             import resource
 
-            def _score_library(*args):
+            def check_limits_and_fork(*args):
                 if any(resource.getrlimit(resource.RLIMIT_NPROC)):
                     raise Refusal("selection process limit missing")
-                standard_streams = len((sys.stdin, sys.stdout, sys.stderr))
-                if resource.getrlimit(resource.RLIMIT_NOFILE) != (standard_streams, standard_streams):
+                if resource.getrlimit(resource.RLIMIT_NOFILE) != (0, 0):
                     raise Refusal("selection descriptor limit missing")
                 child = os.fork()
                 if child == 0:
                     os._exit(0)
                 os.waitpid(child, 0)
-                raise Refusal("scorer started a child")
+                raise Refusal("synthesizer started a child")
+        """
+        for phase in ("startup", "scoring"):
+            with self.subTest(phase=phase):
+                action = ('if __name__ != "__main__":\n    check_limits_and_fork()\n'
+                          if phase == "startup" else "_score_library = check_limits_and_fork\n")
+                proc = self.invoke(root, "choose", "--family", "copy_sync", "--body-cap", "3",
+                                   injected=dedent(probe) + action)
+                self.refused(proc, "policy-refused: unauthorized selection input operation: os.fork")
+
+    def test_scorer_cannot_open_file_after_closing_stdin(self):
+        root = self.fixture()
+        draw = root / "held-out.json"
+        draw.write_bytes(b"held-out\n")
+        proc = self.invoke(root, "choose", "--family", "copy_sync", "--body-cap", "3", injected=f"""
+            import errno
+
+            def _score_library(*args):
+                stdin_fd = sys.stdin.fileno()
+                os.close(stdin_fd)
+                # Linux dup2 reports EBADF when the target is outside RLIMIT_NOFILE.
+                try:
+                    os.dup2(sys.stdout.fileno(), stdin_fd)
+                except OSError as error:
+                    if error.errno != errno.EBADF:
+                        raise Refusal(f"unexpected descriptor error: {{error}}")
+                else:
+                    os.close(stdin_fd)
+                    raise Refusal("scorer acquired a descriptor after closing stdin")
+                Path({str(draw)!r}).read_bytes()
         """)
-        self.refused(proc, "policy-refused: unauthorized selection input operation: os.fork")
+        self.refused(proc, f"policy-refused: unauthorized selection input: {draw}")
 
     def test_directory_listing_is_refused_at_startup_and_in_scoring(self):
         root = self.fixture()

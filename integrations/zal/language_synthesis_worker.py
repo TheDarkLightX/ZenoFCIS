@@ -12,10 +12,10 @@ from types import MappingProxyType
 # Linux counts processes and threads for the real UID. A zero limit forbids
 # creating either in the unprivileged worker.
 _PROCESS_LIMIT = 0
-# The descriptor ceiling leaves stdin, stdout and stderr for the request,
-# receipt and refusal. The parent closes all other inherited descriptors.
-_DESCRIPTOR_LIMIT = 3
-_AUDIT_PROBE = "zal.language_selection.custody"
+# RLIMIT_NOFILE is one greater than the highest descriptor number the worker
+# can newly allocate. The worker only uses inherited descriptors 0–2, so it
+# can forbid new descriptors even if one of those streams closes.
+_DESCRIPTOR_LIMIT = 0
 
 
 def _preload(root, digests):
@@ -56,12 +56,13 @@ def _preload(root, digests):
 def _custody():
     from language_verdict.wire import Refusal, require
 
+    audit_probe = "zal.language_selection.custody"
     denied = None
     observed = False
 
     def audit(event, args):
         nonlocal denied, observed
-        if event == _AUDIT_PROBE:
+        if event == audit_probe:
             observed = True
             return
         if event == "open":
@@ -77,13 +78,19 @@ def _custody():
     # This hook is process-wide and lives until the one-request worker exits.
     sys.addaudithook(audit)
     try:
-        sys.audit(_AUDIT_PROBE)
+        sys.audit(audit_probe)
         require(observed, "selection custody hook unavailable", "policy-refused")
+        process_limit = (_PROCESS_LIMIT, _PROCESS_LIMIT)
+        descriptor_limit = (_DESCRIPTOR_LIMIT, _DESCRIPTOR_LIMIT)
         try:
-            resource.setrlimit(resource.RLIMIT_NPROC, (_PROCESS_LIMIT, _PROCESS_LIMIT))
-            resource.setrlimit(resource.RLIMIT_NOFILE, (_DESCRIPTOR_LIMIT, _DESCRIPTOR_LIMIT))
+            resource.setrlimit(resource.RLIMIT_NPROC, process_limit)
+            resource.setrlimit(resource.RLIMIT_NOFILE, descriptor_limit)
         except (OSError, ValueError) as error:
             raise Refusal("cannot set selection custody limits") from error
+        require(resource.getrlimit(resource.RLIMIT_NPROC) == process_limit,
+                "selection process limit differs", "policy-refused")
+        require(resource.getrlimit(resource.RLIMIT_NOFILE) == descriptor_limit,
+                "selection descriptor limit differs", "policy-refused")
         yield
     finally:
         if denied is not None:
