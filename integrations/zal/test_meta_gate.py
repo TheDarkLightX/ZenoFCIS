@@ -461,6 +461,9 @@ class CarelessDeclarations(unittest.TestCase):
         self.assertEqual(refusal(checker, 'count', current_scope=current), 'scope-objects-required')
         self.assertEqual(refusal(checker, 'count', recorded_scope=recorded, current_scope=current),
                          'scope-changed')
+        # Even a receipt that matches the current selection cannot make the recorded scope match.
+        self.assertEqual(refusal(checker, 'count', recorded_scope=recorded, current_scope=current,
+                                 checked_scope=current, checked_question='count'), 'scope-changed')
         self.assertEqual(refusal(checker, 'count', recorded_scope=recorded,
                                  current_scope={'selection': recorded['selection']}),
                          'scope-changed')

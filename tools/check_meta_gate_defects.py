@@ -224,7 +224,7 @@ DEFECTS = (
     {'id': 'require-returns-a-refused-move',
      'before': "    if verdict != ADMITTED:\n        raise MetaMoveRefused(verdict, checker, question)\n",
      'after': "    if False:\n        raise MetaMoveRefused(verdict, checker, question)\n",
-     'test': 'test_meta_gate.Require.test_one_re_checked_witness_serves_existence_and_not_a_count'},
+     'test': A3},
     {'id': 'free-form-declaration-decided-by-the-table',
      'before': "    return MALFORMED if kind_verdict(move) == MALFORMED else 'unregistered-declaration'\n",
      'after': "    return kind_verdict(move)\n", 'test': A1},
