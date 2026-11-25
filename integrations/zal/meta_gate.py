@@ -17,8 +17,9 @@ presented definition. The target's Exact admission and reflected definition byte
 consistency checks. An Exact claim answers the presented source definition under the reader and count contract.
 A nonempty zero-gap request returns the exact minimum under a Bounded claim. An empty zero-gap request
 refuses with `score-answer-missing`. An ordinary bound on an empty family returns None. Before using an
-answer, consumers compare the versioned source producer and SHA-256 in `score_scope` against their own
-expected producer and canonical definition.
+answer, consumers compare the producer, SHA-256 and family in `score_scope` against their own
+expected producer, canonical definition and family. For stored admissions they also compare the
+admitted question and claim with the request.
 
 `kind_verdict` is the decision table of the Lean rulebook (`proofs/meta-kernel`, `Gate.gate`).
 `test_meta_gate.py` compares it with the Lean-computed table on every
@@ -107,8 +108,8 @@ MEANINGS = {
         'revalidated': 'The scope changed and the registered checker checked the evidence again in the new scope. Nothing is carried over.',
         'changed': 'The scope changed and nothing was checked again.'},
     'polarity': {
-        'positive': 'A witness is carried back.',
-        'negative': 'An absence of witnesses is carried back.'},
+        'positive': 'For unscored existence transport, a witness is carried back. In scored transport this is declaration metadata, and an existence answer may be a witness or absence.',
+        'negative': 'For unscored existence transport, absence is carried back. In scored transport this is declaration metadata, and an existence answer may be a witness or absence.'},
     'transport': {
         'none': 'The candidates are not changed. An exact transport is also declared this way, by its exact-replay certificate.',
         'one-way': 'A decoder with a proof from the target judge to the source judge. This transport serves existence only, carrying witnesses back.',
@@ -375,8 +376,9 @@ def _require(lookup, unscored_lookup, checker, question, *, family=None, recorde
              checker_receipt=None, zero_gap_bound=False):
     r"""Admit the use of a registered checker's evidence for `question`, or raise `MetaMoveRefused`.
 
-    The declaration comes from the registry. The caller names the question, and the family only
-    when the checker is registered for several. A comparison takes the recorded scope and
+    The declaration comes from the registry. The caller names a question the checker can answer
+    from its receipt, and supplies the family when the checker is registered for several.
+    A comparison takes the recorded scope and
     the positional inputs (`scope_context`) for the registered scope function. For an unscored
     admission, supply canonical answer bytes and a `checker_receipt`. The fixed registry must
     supply a verifier that replays the receipt and returns an accepted verdict for the same
@@ -400,12 +402,15 @@ def _require(lookup, unscored_lookup, checker, question, *, family=None, recorde
     The verifier enforces its field types, including excluding booleans from integer fields.
     Expected replay, reader and scope errors (AttributeError, KeyError, OSError, TypeError and
     ValueError) at their adapter boundaries become typed refusals.
+    A ZeroRegret scope must give a nonempty world_budgets array of canonical decimal zero strings.
+    The verifier binds the full requested chart and its world vector to the checked receipt.
     Production currently has no unscored verifier adapters.
     A scored transport takes a `ScoredCase` and a consistency pin in `recorded_scope`.
     Its admission includes `answer`, computed from the checked target scores and the
     registered decoder, and `score_scope`, the pin for this request. For scored admissions,
     polarity is a declaration field. Scored existence returns an integer witness for presence
-    and None for absence. The ties tuple represents a set of optimal witnesses in unspecified order.
+    and None for absence. A scored one-optimum answer is a witness ID only. Ask a bound question
+    to obtain the minimum value. The ties tuple represents a set of optimal witnesses in unspecified order.
     An empty family gives None for a witness, an empty tuple for ties, and zero for count.
     An ordinary bound returns the minimum under an Exact
     claim for a nonempty family and None for an empty family. A scored zero-gap request
@@ -446,10 +451,15 @@ def _require(lookup, unscored_lookup, checker, question, *, family=None, recorde
     verdict = kind_verdict(move)
     if verdict != ADMITTED:
         raise MetaMoveRefused(verdict, checker, question)
-    if checker == HARD_RECORD and question != 'existence':
+    receipt_question = 'one-optimum' if zero_gap_bound else question
+    if receipt_question not in entry['questions']:
         raise MetaMoveRefused('certificate-does-not-serve-question', checker, question)
     if zero_gap_bound and move['evidence'] != 'exact':
         raise MetaMoveRefused('label-refused', checker, question)
+    if entry['zero_budget_only']:
+        budgets = json.loads(canonical_scope).get('world_budgets') if canonical_scope else None
+        if type(budgets) is not list or not budgets or any(budget != '0' for budget in budgets):
+            raise MetaMoveRefused('zero-world-budgets-required', checker, question)
     admission = {'checker': checker, 'family': family, **move}
     if move['transport'] in SCORED_TRANSPORTS:
         try:

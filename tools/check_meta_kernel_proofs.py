@@ -45,6 +45,7 @@ AUDITOR_ANCHOR = "def allowedAxioms : Array Name := #[`propext, `Quot.sound]"
 AUDITOR_ALLOWANCE = "def allowedAxioms : Array Name := #[`propext, `Quot.sound, `Classical.choice]"
 THEOREM = re.compile(r"^theorem\s+([^\s:({\[]+)", re.M)
 NAMESPACE = re.compile(r"^(namespace|end)\s+(\S+)\s*$", re.M)
+READING = re.compile(r"/--(?P<doc>(?:(?!-/).)*)-/\s*(?P<declaration>^theorem)\s+", re.M | re.S)
 SHA256_HEX_LENGTH = hashlib.sha256().digest_size * 2
 REFLECTION_LICENSE = "MetaKernel.RegisteredEncoding.checked_reflection_keeps_scores"
 # The first failed proof obligation is enough. Later diagnostics may cascade from it.
@@ -60,31 +61,25 @@ def auditor_text():
 
 
 def stated_theorems(source):
-    """Fully qualified names of the theorems a source file states, by namespace tracking."""
+    """Map qualified names to readings attached at the same declaration position."""
+    docs = {match.start("declaration"): " ".join(match.group("doc").split())
+            for match in READING.finditer(source)}
     events = [(m.start(), "ns", m.group(1), m.group(2)) for m in NAMESPACE.finditer(source)]
     events += [(m.start(), "thm", m.group(1), None) for m in THEOREM.finditer(source)]
-    stack, names = [], []
-    for _, kind, first, second in sorted(events):
+    stack, readings, short_names = [], {}, set()
+    for position, kind, first, second in sorted(events):
         if kind == "thm":
-            names.append(".".join(stack + [first]))
+            short = first.rsplit(".", 1)[-1]
+            if short in short_names:
+                raise ValueError(f"duplicate short theorem name: {short}")
+            short_names.add(short)
+            doc = docs.get(position, "")
+            readings[".".join(stack + [first])] = doc[doc.index("Reading"):] if "Reading" in doc else None
         elif first == "namespace":
             stack.append(second)
         elif stack and stack[-1] == second:
             stack.pop()
-    return names
-
-
-READING = re.compile(r"/--(?P<doc>(?:(?!-/).)*)-/\s*theorem\s+(?P<name>[^\s:({\[]+)", re.S)
-
-
-def readings(source):
-    """The English reading written above each theorem: {short name: one line}."""
-    found = {}
-    for match in READING.finditer(source):
-        doc = " ".join(match.group("doc").split())
-        if "Reading" in doc:
-            found[match.group("name")] = doc[doc.index("Reading"):]
-    return found
+    return readings
 
 
 def import_order(snapshots):
@@ -189,6 +184,7 @@ BOUNDED_UPGRADE_OBLIGATION = (
     LABEL_PROOF,
     LABEL_PROOF + "  have : labelAdmits .bounded .exact false = false := by decide\n",
 )
+BOUNDED_UPGRADE_DECISION = "labelAdmits Label.bounded Label.exact false = false"
 CHECKED_SCORED_PROOF = "  classical\n  obtain ⟨nodup, members, _⟩ := Transport.oneToOne_count s ys ny allY\n"
 CONTROLS = (
     {"id": "checked-reflection-optimality-type-changes",
@@ -248,7 +244,8 @@ CONTROLS = (
      "file": "MetaKernel/RegisteredEncoding.lean",
      "old": "s.toTwoWay.toShift.decode = (fun y : Int => -y)",
      "new": "s.toTwoWay.toShift.decode = (fun y : Int => y)",
-     "expect": "reflection_keeps_scores"},
+     "expect": "reflection_keeps_scores",
+     "diagnostic_text": "transport.toTwoWay.toShift.decode = fun y => y\nin the application\n  And.intro rfl"},
     {"id": "reflection-coverage-without-equal-length",
      "file": "MetaKernel/RegisteredEncoding.lean",
      "old": "    (membership : ∀ y ∈ ys, -y ∈ xs)\n"
@@ -298,12 +295,16 @@ CONTROLS = (
 
     {"id": "table-admits-weak-for-all-ties", "file": "MetaKernel/QuestionKinds.lean",
      "old": "  | .allTies, .weak, _ => false\n", "new": "  | .allTies, .weak, _ => true\n",
+     "decision": True,
+     "diagnostic_text": "¬admits QuestionKind.allTies CertificateKind.weak Shape.setLevel = true",
      "expect": "sound_of_admits"},
     {"id": "table-refuses-strict-for-all-ties", "file": "MetaKernel/QuestionKinds.lean",
      "old": "  | .allTies, _, _ => true\n", "new": "  | .allTies, _, _ => false\n",
      "expect": "not_sound_of_refuses"},
-    {"id": "table-admits-set-level-strict-for-count", "file": "MetaKernel/QuestionKinds.lean",
+    {"id": "table-admits-set-level-strict-for-ordered-minimizers", "file": "MetaKernel/QuestionKinds.lean",
      "old": "  | _, _, .setLevel => false\n", "new": "  | _, _, .setLevel => true\n",
+     "decision": True,
+     "diagnostic_text": "¬admits QuestionKind.orderedMinimizers CertificateKind.strict Shape.setLevel = true",
      "expect": "ordered_of_admits"},
     {"id": "count-criterion-without-kept-optimum", "file": "MetaKernel/QuestionKinds.lean",
      "old": "    (hkept : ∃ a, a ∈ xs ∧ isMin score xs a = true ∧ keep a = true) :\n"
@@ -320,6 +321,7 @@ CONTROLS = (
      "new": "    (decide (claim = .exact) || (decide (evidence = claim) && bridge))\n",
      "proof_replacement": BOUNDED_UPGRADE_OBLIGATION,
      "decision": True,
+     "diagnostic_text": BOUNDED_UPGRADE_DECISION,
      "expect": "labelAdmits_iff"},
     {"id": "zero-gap-label-rule-also-upgrades-bounded-to-exact", "file": "MetaKernel/Gate.lean",
      "old": "  decide (evidence = .exact ∧ claim = .bounded) ||\n",
@@ -327,12 +329,16 @@ CONTROLS = (
             "    (evidence = .bounded ∧ claim = .exact)) ||\n",
      "proof_replacement": BOUNDED_UPGRADE_OBLIGATION,
      "decision": True,
+     "diagnostic_text": BOUNDED_UPGRADE_DECISION,
      "expect": "labelAdmits_iff"},
     {"id": "scope-rule-admits-a-changed-scope", "file": "MetaKernel/Gate.lean",
      "old": "  | .changed => false\n", "new": "  | .changed => true\n",
+     "decision": True, "diagnostic_text": "¬reuseAdmits ScopeRelation.changed = true",
      "expect": "reuseAdmits_iff"},
     {"id": "transport-rule-carries-an-absence-one-way", "file": "MetaKernel/Gate.lean",
      "old": "  | .negative, .oneWay => false\n", "new": "  | .negative, .oneWay => true\n",
+     "decision": True,
+     "diagnostic_text": "¬existenceTransportAdmits Polarity.negative TransportKind.oneWay = true",
      "expect": "existenceTransportAdmits_iff"},
     {"id": "reuse-without-the-same-verdict", "file": "MetaKernel/Reuse.lean",
      "old": "    (evidence : Holds marks old w) (legalNow : new.legal w)\n"
@@ -358,6 +364,7 @@ CONTROLS = (
     {"id": "accepted-count-rule-admits-a-two-way-transport", "file": "MetaKernel/Gate.lean",
      "old": "  | .oneToOneKeepsScores => true\n  | _ => false\n",
      "new": "  | .oneToOneKeepsScores => true\n  | .twoWay => true\n  | _ => false\n",
+     "decision": True, "diagnostic_text": "¬acceptedCountTransportAdmits TransportKind.twoWay = true",
      "expect": "acceptedCountTransportAdmits_iff"},
     # Fix round 2: the transport rule must not carry a count again, and the counterexample must use two scores.
     {"id": "transport-rule-carries-a-count-again", "file": "MetaKernel/Gate.lean",
@@ -433,10 +440,11 @@ CONTROLS = (
      "old": "  else if ¬ ClaimAnswers m then .claimIsNotAnAnswer\n",
      "new": "  else if ¬ (m.claim = .exact ∨ m.question = .bound) then .claimIsNotAnAnswer\n",
      "expect": "gate_iff"},
-    {"id": "count-counterexample-with-the-source-score-on-both-sides", "file": "MetaKernel/Gate.lean",
+    {"id": "count-counterexample-proof-rejects-changed-target-score", "file": "MetaKernel/Gate.lean",
      "old": "    fun _ => 0, [false, true], [false, true], ?_, ?_, ?_, ?_, ?_⟩\n",
      "new": "    fun b : Bool => if b then 1 else 0, [false, true], [false, true], ?_, ?_, ?_, ?_, ?_⟩\n",
-     "expect": "count_is_not_sound_over_a_one_to_one_transport"},
+     "expect": "count_is_not_sound_over_a_one_to_one_transport",
+     "diagnostic_text": "'show' tactic failed, pattern"},
     {"id": "value-cover-with-the-dependence-assumed-on-the-probes-only", "file": "MetaKernel/Summary.lean",
      "old": "(g : V → A) (depends : ∀ w, w ∈ members → q w = g (coord w))",
      "new": "(g : V → A) (depends : ∀ w, w ∈ probes → q w = g (coord w))",
@@ -456,6 +464,7 @@ CONTROLS = (
      "old": "\nend MetaKernel\n",
      "new": "\ntheorem planted_false : admits .allTies .weak .setLevel = true := by decide\n"
             "\nend MetaKernel\n",
+     "decision": True, "diagnostic_text": "admits QuestionKind.allTies CertificateKind.weak Shape.setLevel = true",
      "expect": "planted_false"},
 )
 
@@ -569,6 +578,8 @@ def run_controls(snapshots, order, pins, manifest, modules):
         decided = "Tactic `decide` proved that the proposition" in diagnostic
         if control.get("decision") and not decided:
             raise ValueError(f"control {control['id']} did not reach its Lean decision: {diagnostic}")
+        if "diagnostic_text" in control and control["diagnostic_text"] not in output:
+            raise ValueError(f"control {control['id']} missed its expected diagnostic: {diagnostic}")
         results.append({"control": control["id"], "rejected_at": control["expect"], "exit": code,
                         "kind": "lean-decision" if decided else "proof-obligation",
                         "diagnostic": diagnostic,
@@ -580,15 +591,17 @@ def run_controls(snapshots, order, pins, manifest, modules):
 def inventory_bytes(snapshots, order, stated, named, scope_format):
     read = {}
     for path in order:
-        source = snapshots[path].decode()
-        local = readings(source)
-        for name in stated_theorems(source):
-            if name.rsplit(".", 1)[-1] not in local:
+        for name, reading in stated_theorems(snapshots[path].decode()).items():
+            if reading is None:
                 raise ValueError(f"theorem without an English reading: {name}")
-            read[name] = local[name.rsplit(".", 1)[-1]]
+            read[name] = reading
     lines = ["# Theorems of the meta-kernel rulebook", "",
              "Generated by `python3 -B tools/check_meta_kernel_proofs.py --theorems FILE` from the readings in the",
              "sources and the axiom manifest. \"none\" means the theorem depends on no axioms.", "",
+             "The inventory follows the rulebook layout. Start named theorem declarations at column one",
+             "with plain `theorem`, place the reading in the preceding doc comment, and delimit",
+             "namespaces with column-one `namespace NAME` and `end NAME`. Short theorem names",
+             "must be unique within each source file. The module audit also checks compiled constants.", "",
              "| Theorem | Reading | Axioms |", "|---|---|---|"]
     for name in stated:
         text = read[name].replace("|", "\\|")
@@ -709,7 +722,7 @@ def main():
     parser.add_argument("--transcript", type=Path, help="retain the complete transcript")
     parser.add_argument("--theorems", type=Path, help="write the table of theorems, readings and axioms")
     parser.add_argument("--print-table", action="store_true",
-                        help="print the Lean-computed decision tables and stop after the proof checks")
+                        help="emit the Lean-computed decision tables in place of the byte comparison")
     args = parser.parse_args()
     clp.ALLOWED = ALLOWED  # the reused gate reads this module global at each check
     files = clp.proof_files(PROOFS)
@@ -781,11 +794,12 @@ def main():
         results["statement_pins"] = {theorem: check_license_pin(build, theorem, digests, modules)
                                      for theorem, digests in pins.items()}
         table = run_table(build)
+    table_bytes = table.encode("utf-8")
     if args.print_table:
         sys.stdout.write(table)
-    elif table != TABLE.read_text():
+    elif table_bytes != TABLE.read_bytes():
         raise ValueError("the Lean-computed decision tables differ from proofs/meta-kernel/gate-table.json")
-    results["table_sha256"] = hashlib.sha256(table.encode()).hexdigest()
+    results["table_sha256"] = hashlib.sha256(table_bytes).hexdigest()
     if args.controls:
         results["controls"] = [run_inventory_control(snapshots, order, stated, named,
                                                      SCORED_SCOPE_FORMAT, committed),
@@ -793,8 +807,9 @@ def main():
         results["controls"].extend(run_controls(snapshots, order, pins, named, modules))
     if args.report:
         args.report.write_text(json.dumps(results, indent=2, sort_keys=True) + "\n")
+    table_status = "decision tables emitted" if args.print_table else "decision table bytes equal"
     clp.emit(f"PASS: {len(stated)} stated theorems kernel-replayed on Lean {VERSION}, axioms audited for every "
-             f"module constant, manifest exact, inventory equal, license pins match, decision tables equal, "
+             f"module constant, manifest exact, inventory equal, license pins match, {table_status}, "
              f"controls: {len(results['controls'])}")
     if args.transcript:
         args.transcript.write_text("\n".join(clp.TRANSCRIPT) + "\n")

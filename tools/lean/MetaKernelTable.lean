@@ -72,8 +72,8 @@ def meanings : List (String × List (String × String)) := [
     ("revalidated", "The scope changed and the registered checker checked the evidence again in the new scope. Nothing is carried over."),
     ("changed", "The scope changed and nothing was checked again.")]),
   ("polarity", [
-    ("positive", "A witness is carried back."),
-    ("negative", "An absence of witnesses is carried back.")]),
+    ("positive", "For unscored existence transport, a witness is carried back. In scored transport this is declaration metadata, and an existence answer may be a witness or absence."),
+    ("negative", "For unscored existence transport, absence is carried back. In scored transport this is declaration metadata, and an existence answer may be a witness or absence.")]),
   ("transport", [
     ("none", "The candidates are not changed. An exact transport is also declared this way, by its exact-replay certificate."),
     ("one-way", "A decoder with a proof from the target judge to the source judge. This transport serves existence only, carrying witnesses back."),

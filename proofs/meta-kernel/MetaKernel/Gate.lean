@@ -278,9 +278,10 @@ def acceptedCountTransportAdmits : TransportKind → Bool
   | .oneToOneKeepsScores => true
   | _ => false
 
-/-- Reading: only a one-to-one transport (or no transport) keeps the number of accepted witnesses; a
-    one-way or a two-way transport does not. (The number of accepted witnesses, not the count of
-    minimizing occurrences that the count question asks for.) -/
+/-- Reading: no transport and the one-to-one kinds guarantee that for every transport instance
+    every duplicate-free complete target enumeration decodes to a duplicate-free complete
+    source enumeration. The one-way and two-way kinds lack this uniform guarantee. This
+    enumeration result concerns all accepted witnesses, independently of their scores. -/
 theorem acceptedCountTransportAdmits_iff (tr : TransportKind) :
     acceptedCountTransportAdmits tr = true ↔ AcceptedCountTransportSound tr := by
   cases tr
@@ -344,8 +345,9 @@ theorem one_to_one_keeps_scores_sound {p q : Problem} (s : Transport.OneToOne p 
   exact ExactTransport.perm_transport_sound
     ⟨permutation, fun y hy => keeps y ((allY y).mp hy)⟩ kind orderFree
 
-/-- Reading: a two-way transport with equal scores along both maps on accepted witnesses carries
-    one optimum and bound when the target is scored before decoding. -/
+/-- Reading: if each list enumerates exactly the witnesses accepted by its judge and both maps
+    keep scores on all accepted inputs, a two-way transport preserves one optimum and bound
+    when the target is scored before decoding. -/
 theorem two_way_keeps_scores_sound {p q : Problem} (s : Transport.TwoWay p q)
     (score : p.Witness → Int) (score' : q.Witness → Int)
     (xs : List p.Witness) (ys : List q.Witness)

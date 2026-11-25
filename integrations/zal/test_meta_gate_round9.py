@@ -32,13 +32,13 @@ except RuntimeError as error:
                          (0, 'invalid frozen unscored verifier lookup'), child.stderr)
 
     def test_unscored_declaration_without_a_verdict_is_refused(self):
-        checker = 'zeno-adp:Quotient::verify'
+        checker = 'zeno-adp:StateChart::solve-within-check'
         for question, options in (('count', {}), ('bound', {'zero_gap_bound': True})):
             with self.subTest(question=question), self.assertRaises(meta_gate.MetaMoveRefused):
                 meta_gate.require(checker, question, **options)
 
     def test_unscored_verdict_must_bind_the_request(self):
-        checker = 'zeno-adp:Quotient::verify'
+        checker = 'zeno-adp:StateChart::solve-within-check'
         answer = b'count:2'
         scope = {'definition': 'fixture'}
         receipt = b'verified finite replay'
@@ -79,7 +79,7 @@ except RuntimeError as error:
             with self.subTest(recorded=recorded, current=current):
                 self.assertEqual(meta_gate.scope_relation(recorded, current), 'changed')
 
-        checker = 'zeno-adp:Quotient::verify'
+        checker = 'zeno-adp:StateChart::solve-within-check'
         verdict = registry.CheckerVerdict(checker, 'accepted', 'count', 'all-candidates',
                                           b'{"1":"frame"}', b'count:2')
         replay = Mock(return_value=verdict)
@@ -96,7 +96,7 @@ except RuntimeError as error:
         replay.assert_not_called()
 
     def test_unscored_scope_binds_the_canonical_json_bytes(self):
-        checker = 'zeno-adp:Quotient::verify'
+        checker = 'zeno-adp:StateChart::solve-within-check'
         scope = MappingProxyType({'z': (True, -2, 1, None), 'a': {'é': 'frame', 'b': 0}})
         verdict = registry.CheckerVerdict(
             checker, 'accepted', 'count', 'all-candidates',
@@ -109,7 +109,7 @@ except RuntimeError as error:
         scalar = '\U0001f600'
         pair = '\ud83d\ude00'
         lone = '\ud800'
-        checker = 'zeno-adp:Quotient::verify'
+        checker = 'zeno-adp:StateChart::solve-within-check'
         valid = {scalar: scalar}
         verdict = registry.CheckerVerdict(
             checker, 'accepted', 'count', 'all-candidates',
@@ -137,7 +137,7 @@ except RuntimeError as error:
         replay.assert_not_called()
 
     def test_unscored_scope_numbers_are_interoperable_integers(self):
-        checker = 'zeno-adp:Quotient::verify'
+        checker = 'zeno-adp:StateChart::solve-within-check'
         # RFC 8259 section 6 endpoint, also the expected base-ten bytes on the wire.
         endpoint = b'9007199254740991'
         limit = int(endpoint)
@@ -166,7 +166,7 @@ except RuntimeError as error:
         replay.assert_not_called()
 
     def test_zero_gap_bound_requires_an_attained_exact_optimum(self):
-        checker = 'zeno-adp:Quotient::verify'
+        checker = 'zeno-adp:StateChart::solve-within-check'
         optimum = b'witness:7'
         expected = registry.CheckerVerdict(checker, 'accepted', 'one-optimum', 'all-candidates',
                                            b'{}', optimum, -2)

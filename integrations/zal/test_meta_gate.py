@@ -18,6 +18,7 @@ from test_meta_gate_round6 import RegisteredScoredTransport  # include scored re
 from test_meta_gate_round7 import ScoredCoverage
 from test_meta_gate_round9 import Round9
 from test_meta_gate_round13 import Round13
+from test_meta_gate_round14 import Round14
 from test_meta_gate_support import Fixture, FiniteScoreProblem, finite_score_enumeration
 
 TABLE = json.loads((Path(__file__).resolve().parents[2] / 'proofs' / 'meta-kernel' /
@@ -37,17 +38,18 @@ def moves():
         yield dict(zip(ORDER, values))
 
 
-def fixture_require(checker, question, *, checked_scope=None, **keywords):
+def fixture_require(checker, question, *, checked_scope=None, checked_question='existence', **keywords):
     """Replay a fixture receipt on the gate path used by a wired unscored checker."""
     answer, receipt = b'fixture answer', b'fixture receipt'
     scope = {'definition': 'fixture'} if checked_scope is None else checked_scope
     entry = meta_gate_registry.REGISTRY.get(checker) if type(checker) is str else None
     family = keywords.get('family') or (entry['family'][0] if entry else 'all-candidates')
-    zero_gap = keywords.get('zero_gap_bound') is True
+    if checker == meta_gate_registry.ZERO_REGRET and checked_scope is None:
+        scope['world_budgets'] = ['0']
     verdict = meta_gate_registry.CheckerVerdict(
-        checker, 'accepted', 'one-optimum' if zero_gap else question, family,
+        checker, 'accepted', checked_question, family,
         json.dumps(scope, sort_keys=True, separators=(',', ':')).encode(), answer,
-        1 if zero_gap else None, scope.get('candidate_sha256'))
+        1 if checked_question == 'one-optimum' else None, scope.get('candidate_sha256'))
     lookup = {checker: {receipt: verdict}.get}.get if type(checker) is str else {}.get
     if entry and entry['scope'] != 'compare':
         keywords.setdefault('current_scope', scope)
@@ -242,8 +244,8 @@ class OwnerDecisions(unittest.TestCase):
             move = {**GOOD, 'question': question, 'claim': 'bounded'}
             self.assertEqual(meta_gate.kind_verdict(move),
                              'admitted' if question == 'bound' else 'claim-is-not-an-answer')
-        checker = 'zeno-adp:Quotient::verify'
-        admitted = fixture_require(checker, 'bound', zero_gap_bound=True)
+        checker = 'zeno-adp:StateChart::solve-within-check'
+        admitted = fixture_require(checker, 'bound', zero_gap_bound=True, checked_question='one-optimum')
         self.assertEqual((admitted['evidence'], admitted['claim'], admitted['gap']),
                          ('exact', 'bounded', 0))
         self.assertEqual(refusal(checker, 'count', zero_gap_bound=True), 'claim-is-not-an-answer')
@@ -303,7 +305,8 @@ class Registry(unittest.TestCase):
     def test_every_entry_uses_the_fixed_vocabulary(self):
         for checker, entry in meta_gate_registry.REGISTRY.items():
             fields = {'checks', 'family', 'certificate', 'shape', 'evidence', 'claim', 'bridge',
-                      'scope', 'polarity', 'transport', 'scope_function', 'revision'}
+                      'scope', 'polarity', 'transport', 'scope_function', 'revision',
+                      'questions', 'zero_budget_only'}
             if entry['transport'] in meta_gate.SCORED_TRANSPORTS:
                 fields.add('encoding')
                 self.assertIn(entry['encoding'], ENCODINGS, checker)
@@ -315,10 +318,12 @@ class Registry(unittest.TestCase):
             if entry['scope_function'] is not None:
                 self.assertIs(entry['scope_function'], meta_gate_registry.hard_record_scope, checker)
                 self.assertEqual(entry['scope'], 'compare', checker)
-            fixed = {**entry, 'question': 'existence', 'scope': 'same'}
-            del fixed['checks'], fixed['family'], fixed['scope_function'], fixed['revision']
-            fixed.pop('encoding', None)
+            fixed = {**{word: entry[word] for word in meta_gate.FIELDS if word != 'question'},
+                     'question': 'existence', 'scope': 'same'}
             self.assertNotEqual(meta_gate.kind_verdict(fixed), 'malformed-move', checker)
+            self.assertLessEqual(set(entry['questions']), set(meta_gate.QUESTIONS), checker)
+            if checker.startswith('zeno-adp:'):
+                self.assertEqual(entry['revision'], meta_gate_registry.ZENO_ADP_RELEASE, checker)
 
     def test_no_registered_checker_declares_a_bridge_or_a_label_change(self):
         for checker, entry in meta_gate_registry.REGISTRY.items():
@@ -341,8 +346,14 @@ class Registry(unittest.TestCase):
             self.assertEqual((entry['certificate'], entry['shape'], entry['family'], entry['scope']),
                              ('strict', 'literal-filter', (family,), 'same'), checker)
             for question in meta_gate.QUESTIONS:
-                admitted = fixture_require(checker, question)
-                self.assertEqual((admitted['family'], admitted['checker']), (family, checker))
+                move = {**GOOD, 'question': question, 'certificate': entry['certificate'],
+                        'shape': entry['shape']}
+                self.assertEqual(meta_gate.kind_verdict(move), 'admitted')
+                if question in entry['questions']:
+                    admitted = fixture_require(checker, question, checked_question=question)
+                    self.assertEqual((admitted['family'], admitted['checker']), (family, checker))
+                else:
+                    self.assertEqual(refusal(checker, question), 'certificate-does-not-serve-question')
 
     def test_a_certificate_answers_a_selection_or_budget_only_through_verify_for(self):
         # Common::verify and WithinBudget::verify check the answer to the selection or budget recorded
@@ -364,7 +375,7 @@ class Registry(unittest.TestCase):
             self.assertEqual(refusal(checker, 'count', recorded_scope=kept,
                                      current_scope={**kept, 'chart': 'R2-001'}), 'scope-changed')
             self.assertEqual(refusal(checker, 'count', recorded_scope=kept, current_scope=dict(kept),
-                                     checked_scope=kept),
+                                     checked_scope=kept, checked_question='count'),
                              'admitted')
 
     def test_a_feature_set_replay_does_not_check_the_order_of_the_sets(self):
@@ -373,27 +384,29 @@ class Registry(unittest.TestCase):
         self.assertEqual((entry['certificate'], entry['shape'], entry['family'], entry['scope']),
                          ('strict', 'set-level', ('all-candidates',), 'same'))
         for question in ('one-optimum', 'all-ties', 'existence'):
-            self.assertEqual(refusal('zeno-adp:FeatureSets::verify', question), 'admitted', question)
+            self.assertEqual(refusal('zeno-adp:FeatureSets::verify', question, checked_question=question),
+                             'admitted', question)
         for question in ('ordered-minimizers', 'count', 'witness-identity'):
             self.assertEqual(refusal('zeno-adp:FeatureSets::verify', question),
                              'certificate-does-not-serve-question', question)
 
     def test_the_exact_label_beyond_the_checked_scorer_rests_on_a_named_revision(self):
-        # From Zeno-ADP 9d54d72 the scorer label is tied to the same RawModel::read; at 3e44915 it was not.
-        self.assertIn('9d54d72', meta_gate_registry.REGISTRY['zeno-adp:StateChart::solve-within-check']['checks'])
+        entry = meta_gate_registry.REGISTRY['zeno-adp:StateChart::solve-within-check']
+        self.assertIn("check's table with its own by pointer", entry['checks'])
+        self.assertEqual(entry['revision'], meta_gate_registry.ZENO_ADP_RELEASE)
 
 
 class Require(unittest.TestCase):
     def test_the_caller_cannot_supply_the_declaration(self):
-        admitted = fixture_require('zeno-adp:Quotient::verify', 'count')
-        self.assertEqual(admitted, {'checker': 'zeno-adp:Quotient::verify', 'family': 'all-candidates',
+        admitted = fixture_require('zeno-adp:StateChart::solve-within-check', 'count', checked_question='count')
+        self.assertEqual(admitted, {'checker': 'zeno-adp:StateChart::solve-within-check', 'family': 'all-candidates',
                                     'question': 'count', 'certificate': 'exact-replay', 'shape': 'literal-filter',
                                     'evidence': 'exact', 'claim': 'exact', 'bridge': False, 'scope': 'same',
                                     'polarity': 'positive', 'transport': 'none',
                                     'answer': b'fixture answer', 'bound_scope': b'{"definition":"fixture"}'})
         for word in ('certificate', 'shape', 'evidence', 'claim', 'bridge', 'scope', 'polarity', 'transport'):
             with self.assertRaises(TypeError, msg=word):
-                meta_gate.require('zeno-adp:Quotient::verify', 'count', **{word: 'exact-replay'})
+                meta_gate.require('zeno-adp:StateChart::solve-within-check', 'count', **{word: 'exact-replay'})
 
     def test_an_unregistered_checker_is_refused(self):
         self.assertEqual(refusal('my-own-checker', 'count'), 'unregistered-checker')
@@ -401,8 +414,8 @@ class Require(unittest.TestCase):
         self.assertEqual(refusal(['nm:hard-record'], 'existence'), 'unregistered-checker')
 
     def test_a_question_outside_the_vocabulary_is_refused(self):
-        self.assertEqual(refusal('zeno-adp:Quotient::verify', 'proved'), 'malformed-move')
-        self.assertEqual(refusal('zeno-adp:Quotient::verify', None), 'malformed-move')
+        self.assertEqual(refusal('zeno-adp:StateChart::solve-within-check', 'proved'), 'malformed-move')
+        self.assertEqual(refusal('zeno-adp:StateChart::solve-within-check', None), 'malformed-move')
 
     def test_one_re_checked_witness_serves_existence_and_not_a_count(self):
         for checker in ('zeno-adp:Violation::replay', 'zeno-adp:Refusal::replay', 'zeno-adp:Collision::verify'):
@@ -414,7 +427,8 @@ class Require(unittest.TestCase):
         self.assertEqual(refusal('zeno-adp:Common::verify_for', 'count', family='all-candidates'),
                          'family-not-declared-by-checker')
         self.assertEqual(refusal('zeno-adp:enumeration', 'count'), 'family-not-declared-by-checker')
-        admitted = fixture_require('zeno-adp:enumeration', 'count', family='optimal-in-every-model')
+        admitted = fixture_require('zeno-adp:enumeration', 'count', family='optimal-in-every-model',
+                                   checked_question='count')
         self.assertEqual(admitted['family'], 'optimal-in-every-model')
         self.assertEqual(refusal('zeno-adp:enumeration', 'count', family='my-family'),
                          'family-not-declared-by-checker')
@@ -453,7 +467,7 @@ class CarelessDeclarations(unittest.TestCase):
         self.assertEqual(refusal(checker, 'count', recorded_scope='same', current_scope='same'),
                          'scope-changed')
         admitted = fixture_require(checker, 'count', recorded_scope=recorded, checked_scope=recorded,
-                                   current_scope=json.loads(json.dumps(recorded)))
+                                   current_scope=json.loads(json.dumps(recorded)), checked_question='count')
         self.assertEqual(admitted['scope'], 'same')
 
     def test_a_caller_cannot_reuse_a_hard_record_by_supplying_its_scope_twice(self):
@@ -494,13 +508,14 @@ class CarelessDeclarations(unittest.TestCase):
 
     def test_a5_a6_no_caller_can_declare_a_bridge(self):
         with self.assertRaises(TypeError):
-            meta_gate.require('zeno-adp:Quotient::verify', 'bound', bridge=True)
+            meta_gate.require('zeno-adp:StateChart::solve-within-check', 'bound', bridge=True)
         self.assertEqual(meta_gate.gate({**GOOD, 'question': 'bound', 'evidence': 'bounded', 'claim': 'bounded',
                                          'bridge': True}), 'unregistered-declaration')
 
     def test_an_answer_beyond_the_checked_length_is_unchecked(self):
         self.assertEqual(refusal('zeno-adp:StateChart::solve-beyond-check', 'one-optimum'), 'unchecked-evidence')
-        self.assertEqual(refusal('zeno-adp:StateChart::solve-within-check', 'one-optimum'), 'admitted')
+        self.assertEqual(refusal('zeno-adp:StateChart::solve-within-check', 'one-optimum',
+                                 checked_question='one-optimum'), 'admitted')
 
 
 class Malformed(unittest.TestCase):

@@ -8,8 +8,9 @@ the answer; for each refused combination some instance of the exhaustive domain 
 
 Transport uses the target's own score and decodes the answer. The unscored cases retain the
 counterexamples to transporting a count. The runtime arm builds scored reflection fixtures once
-per distinct ordered source input. P6 and P7 compare the production gate and an independent
-reference on independently formed source and target frames, including score mismatches.
+per distinct ordered source input. P6 and P7 vary source and target frames independently
+and compare target filtering and verdicts using the fixture's source enumeration as reference.
+P7 enumerates each pair of conditions with repetition up to permutation.
 """
 import argparse
 import itertools
@@ -244,7 +245,7 @@ def check_p6_arbitrary_frames():
 
 
 def check_p7_arbitrary_frames():
-    """Reviewer P7 with unique frames and independently varying world budgets."""
+    """Reviewer P7 with condition pairs up to permutation and independently varying budgets."""
     domains = tuple(tuple(range(size)) for size in range(P7_SOURCE_MAX + 1))
     results = {}
     for family, budgets in P7_BUDGETS.items():

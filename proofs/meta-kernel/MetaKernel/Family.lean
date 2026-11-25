@@ -306,9 +306,11 @@ theorem withinBudget_iff (regret : W → α → Int) (budget : W → Int) (world
     withinBudget regret budget worlds a = true ↔ ∀ w, w ∈ worlds → regret w a ≤ budget w := by
   simp only [withinBudget, List.all_eq_true, decide_eq_true_eq]
 
-/-- Reading (the per-world question): a filter that drops no candidate within budget in every
-    world answers every kind of question about the best such candidates under one score, such as
-    credit. -/
+/-- Reading (the per-world question): for any integer objective and any question kind, a literal
+    filter that keeps every candidate within budget in all listed worlds preserves the answer on
+    that family. For robust prefixes use `score(p) = -Int(credit(p))`. With a checked zero budget
+    in every world, existence is presence of a checked prefix with an optimal completion in each
+    world. The prefix can be empty, and the completions may differ by world. -/
 theorem budget_restriction_serves_every_question (score : α → Int) (regret : W → α → Int)
     (budget : W → Int) (worlds : List W) (keep : α → Bool) (xs : List α)
     (keeps : ∀ x, x ∈ xs → withinBudget regret budget worlds x = true → keep x = true)

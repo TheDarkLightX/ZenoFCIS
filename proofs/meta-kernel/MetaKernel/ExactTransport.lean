@@ -254,8 +254,8 @@ theorem order_is_needed :
     exact absurd (show (minimizers tiedScore [true, false]).head?.map id =
       (minimizers tiedScore [false, true]).head? from h) (by decide)
 
-/-- Reading: keeping every score is needed: the same list under another score can have another
-    optimum. -/
+/-- Reading: there are two scores on the same Boolean list for which decoding by identity
+    fails to preserve one optimum. -/
 theorem scores_are_needed :
     ∃ (score score' : Bool → Int),
       ¬ PreservedAlong .oneOptimum score score' id [false, true] [false, true] := by

@@ -151,7 +151,7 @@ class Round13(unittest.TestCase):
         self.assertEqual(normal['score_scope']['source_sha256'], result['score_scope']['source_sha256'])
         matches = getattr(scores, 'matches_source_definition', None)
         self.assertTrue(callable(matches), 'consumer must have a producer-and-hash binding check')
-        expected = dict(producer=versioned, definition=case.source.definition)
+        expected = dict(producer=versioned, definition=case.source.definition, family=ALL)
         self.assertTrue(matches(normal['score_scope'], **expected))
         self.assertFalse(matches(result['score_scope'], **expected))
         self.assertFalse(matches(normal['score_scope'], **{**expected, 'definition': b'elsewhere'}))
@@ -183,14 +183,18 @@ class Round13(unittest.TestCase):
                 with self.subTest(stage=stage, error=error):
                     require = meta_gate._make_gate(
                         {fixture.PRODUCER: fail if stage == 'producer' else producer}.get)
-                    with self.assertRaisesRegex(meta_gate.MetaMoveRefused, rule):
+                    with self.assertRaises(Exception) as caught:
                         require(ONE, 'bound', family=ALL, score_context=case,
                                 recorded_scope=fixture.pin(ONE, case, ALL))
+                    self.assertIs(type(caught.exception), meta_gate.MetaMoveRefused)
+                    self.assertEqual(caught.exception.rule, rule)
 
-            checker = 'zeno-adp:Quotient::verify'
+            checker = 'zeno-adp:StateChart::solve-within-check'
             for stage, rule in (('replay', 'checker-verdict-refused'), ('scope', 'scope-objects-required')):
                 with self.subTest(stage=stage, error=error):
                     require = meta_gate._make_gate({}.get, {checker: fail}.get)
-                    with self.assertRaisesRegex(meta_gate.MetaMoveRefused, rule):
+                    with self.assertRaises(Exception) as caught:
                         require(checker, 'existence', answer=b'witness', checker_receipt=b'receipt',
                                 current_scope=BrokenScope() if stage == 'scope' else {'definition': 'test'})
+                    self.assertIs(type(caught.exception), meta_gate.MetaMoveRefused)
+                    self.assertEqual(caught.exception.rule, rule)

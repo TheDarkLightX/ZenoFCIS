@@ -125,9 +125,8 @@ def padZeroTwoWay (vs : List Nat) (t : Nat) : TwoWay (subset vs t) (subset (0 ::
     change score (.cons false wit : Pick (0 :: vs)) = t
     simpa [score] using h
 
-/-- Reading: a two-way shift need not preserve witness identity: under the zero-padding shift, two
-    different accepted target witnesses decode to the same source witness. So the decoder is not
-    one-to-one, which is the premise `count_transport` needs. -/
+/-- Reading: the zero-padding two-way shift has two distinct accepted target witnesses with the
+    same decoded value. This exhibits a decoder that fails injectivity on the accepted witnesses. -/
 theorem two_way_does_not_preserve_identity :
     ∃ w₁ w₂ : Pick [0, 4, 5], w₁ ≠ w₂ ∧
       (subset [0, 4, 5] 4).Judge w₁ ∧ (subset [0, 4, 5] 4).Judge w₂ ∧

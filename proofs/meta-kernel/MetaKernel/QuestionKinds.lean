@@ -122,7 +122,8 @@ theorem eq_nil_of_minimizers_eq_nil (score : α → Int) (xs : List α)
 theorem weak_of_strict (h : Cert .strict score xs ys) : Cert .weak score xs ys :=
   ⟨h.1, fun x hx hd => let ⟨y, hy, hlt⟩ := h.2 x hx hd; ⟨y, hy, Int.le_of_lt hlt⟩⟩
 
-/-- Reading: a full enumeration is a strict certificate, because nothing is dropped. -/
+/-- Reading: a full enumeration is a strict certificate because every original member value
+    is kept, regardless of the order or number of its occurrences. -/
 theorem strict_of_full (h : Cert .fullEnumeration score xs ys) : Cert .strict score xs ys :=
   ⟨fun x hx => (h x).mp hx, fun x hx hd => absurd ((h x).mpr hx) hd⟩
 

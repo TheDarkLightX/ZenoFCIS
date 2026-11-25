@@ -12,11 +12,19 @@
       "within-budget-in-every-world"
     ],
     "polarity": "positive",
+    "questions": [
+      "one-optimum",
+      "all-ties",
+      "count",
+      "bound",
+      "existence"
+    ],
     "revision": null,
     "scope": "same",
     "scope_function": null,
     "shape": "literal-filter",
-    "transport": "one-to-one-keeps-scores"
+    "transport": "one-to-one-keeps-scores",
+    "zero_budget_only": false
   },
   "meta-gate:two-way-keeps-scores": {
     "bridge": false,
@@ -31,11 +39,17 @@
       "within-budget-in-every-world"
     ],
     "polarity": "positive",
+    "questions": [
+      "one-optimum",
+      "bound",
+      "existence"
+    ],
     "revision": null,
     "scope": "same",
     "scope_function": null,
     "shape": "literal-filter",
-    "transport": "two-way-keeps-scores"
+    "transport": "two-way-keeps-scores",
+    "zero_budget_only": false
   },
   "nm:hard-record": {
     "bridge": false,
@@ -47,27 +61,36 @@
       "all-candidates"
     ],
     "polarity": "positive",
+    "questions": [
+      "existence"
+    ],
     "revision": null,
     "scope": "compare",
     "scope_function": "meta_gate_registry.hard_record_scope",
     "shape": "set-level",
-    "transport": "none"
+    "transport": "none",
+    "zero_budget_only": false
   },
   "zeno-adp:AnswerTable::get": {
     "bridge": false,
     "certificate": "strict",
-    "checks": "The count kept for a selection, built from the winner masks of the same chart. The gate compares the chart and selection recorded with the table with the ones asked about.",
+    "checks": "The count kept for a selection, built from the winner masks of the same chart. The gate compares the chart and selection recorded with the table with the ones asked about. A present count decides existence by whether it is positive.",
     "claim": "exact",
     "evidence": "exact",
     "family": [
       "optimal-in-every-model"
     ],
     "polarity": "positive",
-    "revision": null,
+    "questions": [
+      "count",
+      "existence"
+    ],
+    "revision": "b4003a1bcf4745bb736a576a635a19958d490c84",
     "scope": "compare",
     "scope_function": null,
     "shape": "literal-filter",
-    "transport": "none"
+    "transport": "none",
+    "zero_budget_only": false
   },
   "zeno-adp:Collision::verify": {
     "bridge": false,
@@ -79,11 +102,15 @@
       "all-candidates"
     ],
     "polarity": "positive",
-    "revision": null,
+    "questions": [
+      "existence"
+    ],
+    "revision": "b4003a1bcf4745bb736a576a635a19958d490c84",
     "scope": "revalidated",
     "scope_function": null,
     "shape": "set-level",
-    "transport": "none"
+    "transport": "none",
+    "zero_budget_only": false
   },
   "zeno-adp:Common::verify_for": {
     "bridge": false,
@@ -95,11 +122,16 @@
       "optimal-in-every-model"
     ],
     "polarity": "positive",
-    "revision": null,
+    "questions": [
+      "count",
+      "existence"
+    ],
+    "revision": "b4003a1bcf4745bb736a576a635a19958d490c84",
     "scope": "same",
     "scope_function": null,
     "shape": "literal-filter",
-    "transport": "none"
+    "transport": "none",
+    "zero_budget_only": false
   },
   "zeno-adp:FeatureSets::verify": {
     "bridge": false,
@@ -111,11 +143,18 @@
       "all-candidates"
     ],
     "polarity": "positive",
-    "revision": null,
+    "questions": [
+      "one-optimum",
+      "all-ties",
+      "bound",
+      "existence"
+    ],
+    "revision": "b4003a1bcf4745bb736a576a635a19958d490c84",
     "scope": "same",
     "scope_function": null,
     "shape": "set-level",
-    "transport": "none"
+    "transport": "none",
+    "zero_budget_only": false
   },
   "zeno-adp:Optima::count_common": {
     "bridge": false,
@@ -127,43 +166,54 @@
       "optimal-in-every-model"
     ],
     "polarity": "positive",
-    "revision": null,
+    "questions": [
+      "count",
+      "existence"
+    ],
+    "revision": "b4003a1bcf4745bb736a576a635a19958d490c84",
     "scope": "compare",
     "scope_function": null,
     "shape": "literal-filter",
-    "transport": "none"
+    "transport": "none",
+    "zero_budget_only": false
   },
   "zeno-adp:Quotient::verify": {
     "bridge": false,
     "certificate": "exact-replay",
-    "checks": "Closure on every reachable state and symbol and separation of every class pair, against the raw table. The chart over classes then lists the words of the chart over raw states in the same order with the same scores (ExactTransport.state_merge_serves_every_question_on).",
+    "checks": "Closure on every reachable state and symbol and separation of every class pair, against the raw table. The chart over classes then lists the words of the chart over raw states in the same order with the same scores (ExactTransport.state_merge_serves_every_question_on). The verified quotient is a preservation certificate. An answer needs a separate checked read.",
     "claim": "exact",
     "evidence": "exact",
     "family": [
       "all-candidates"
     ],
     "polarity": "positive",
-    "revision": null,
+    "questions": [],
+    "revision": "b4003a1bcf4745bb736a576a635a19958d490c84",
     "scope": "same",
     "scope_function": null,
     "shape": "literal-filter",
-    "transport": "none"
+    "transport": "none",
+    "zero_budget_only": false
   },
   "zeno-adp:RawModel::check": {
     "bridge": false,
     "certificate": "full-enumeration",
-    "checks": "A successful check asks the supplied scorer exactly once for every word up to the checked length, including the empty word, and establishes agreement with the observer and with every cached read answer within that length.",
+    "checks": "A successful check asks the supplied scorer exactly once for every word up to the checked length, including the empty word, and establishes agreement with the observer and with every cached read answer within that length. It certifies absence of a violation on that domain.",
     "claim": "exact",
     "evidence": "exact",
     "family": [
       "all-candidates"
     ],
     "polarity": "negative",
-    "revision": "1f4dab0",
+    "questions": [
+      "existence"
+    ],
+    "revision": "b4003a1bcf4745bb736a576a635a19958d490c84",
     "scope": "same",
     "scope_function": null,
     "shape": "set-level",
-    "transport": "none"
+    "transport": "none",
+    "zero_budget_only": false
   },
   "zeno-adp:Refusal::replay": {
     "bridge": false,
@@ -175,11 +225,15 @@
       "all-candidates"
     ],
     "polarity": "positive",
-    "revision": null,
+    "questions": [
+      "existence"
+    ],
+    "revision": "b4003a1bcf4745bb736a576a635a19958d490c84",
     "scope": "revalidated",
     "scope_function": null,
     "shape": "set-level",
-    "transport": "none"
+    "transport": "none",
+    "zero_budget_only": false
   },
   "zeno-adp:StateChart::solve-beyond-check": {
     "bridge": false,
@@ -191,27 +245,36 @@
       "all-candidates"
     ],
     "polarity": "positive",
-    "revision": null,
+    "questions": [],
+    "revision": "b4003a1bcf4745bb736a576a635a19958d490c84",
     "scope": "same",
     "scope_function": null,
     "shape": "literal-filter",
-    "transport": "none"
+    "transport": "none",
+    "zero_budget_only": false
   },
   "zeno-adp:StateChart::solve-within-check": {
     "bridge": false,
     "certificate": "exact-replay",
-    "checks": "Every candidate word of the instance is within the length checked by RawModel::check for the same raw model, and the quotient is verified against that raw model. The label rests on the same raw model from Zeno-ADP 9d54d72 on, where solve takes Option<&Exact<ObserverCheck>> and compares the check's table with its own by pointer; at 3e44915 it did not.",
+    "checks": "Every candidate word of the instance is within the length checked by RawModel::check for the same raw model, and the quotient is verified against that raw model. solve compares the check's table with its own by pointer. Use the checked witness and derivation count. Convert the numeric value to a minimum according to the checked score sense.",
     "claim": "exact",
     "evidence": "exact",
     "family": [
       "all-candidates"
     ],
     "polarity": "positive",
-    "revision": null,
+    "questions": [
+      "one-optimum",
+      "bound",
+      "count",
+      "existence"
+    ],
+    "revision": "b4003a1bcf4745bb736a576a635a19958d490c84",
     "scope": "same",
     "scope_function": null,
     "shape": "literal-filter",
-    "transport": "none"
+    "transport": "none",
+    "zero_budget_only": false
   },
   "zeno-adp:Violation::replay": {
     "bridge": false,
@@ -223,11 +286,15 @@
       "all-candidates"
     ],
     "polarity": "positive",
-    "revision": null,
+    "questions": [
+      "existence"
+    ],
+    "revision": "b4003a1bcf4745bb736a576a635a19958d490c84",
     "scope": "revalidated",
     "scope_function": null,
     "shape": "set-level",
-    "transport": "none"
+    "transport": "none",
+    "zero_budget_only": false
   },
   "zeno-adp:WinnerMasks::count_common": {
     "bridge": false,
@@ -239,43 +306,63 @@
       "optimal-in-every-model"
     ],
     "polarity": "positive",
-    "revision": null,
+    "questions": [
+      "count",
+      "existence"
+    ],
+    "revision": "b4003a1bcf4745bb736a576a635a19958d490c84",
     "scope": "compare",
     "scope_function": null,
     "shape": "literal-filter",
-    "transport": "none"
+    "transport": "none",
+    "zero_budget_only": false
   },
   "zeno-adp:WithinBudget::verify_for": {
     "bridge": false,
     "certificate": "strict",
-    "checks": "verify_for refuses a certificate for another budget than the one asked about, then checks every cell value of every world; the budget program is replayed over every prefix within budget for the greatest credit, the count and the first prefix; the greatest credit is also re-derived by a forward search. The budget restriction drops no prefix within budget in every world and keeps no other derivation (MetaRobust.within_budget_iff).",
+    "checks": "verify_for refuses a certificate for another budget than the one asked about, then checks every cell value of every world; the budget program is replayed over every prefix within budget for the greatest credit, the count and the first prefix; the greatest credit is also re-derived by a forward search. The budget restriction drops no prefix within budget in every world and keeps no other derivation (MetaRobust.within_budget_iff). Use score(p) = -Int(credit(p)) and count the maximum-credit prefixes.",
     "claim": "exact",
     "evidence": "exact",
     "family": [
       "within-budget-in-every-world"
     ],
     "polarity": "positive",
-    "revision": null,
+    "questions": [
+      "one-optimum",
+      "count",
+      "witness-identity",
+      "bound"
+    ],
+    "revision": "b4003a1bcf4745bb736a576a635a19958d490c84",
     "scope": "same",
     "scope_function": null,
     "shape": "literal-filter",
-    "transport": "none"
+    "transport": "none",
+    "zero_budget_only": false
   },
   "zeno-adp:ZeroRegret::verify": {
     "bridge": false,
     "certificate": "strict",
-    "checks": "Every cell value of every world, and the credit, count and reach equations over the rules with zero slack in every world. The restriction drops no prefix with an optimal completion in every world and keeps no other derivation (MetaRobust.zero_regret_iff_tight).",
+    "checks": "Every cell value of every world, and the credit, count and reach equations over the rules with zero slack in every world. The restriction drops no prefix with an optimal completion in every world and keeps no other derivation (MetaRobust.zero_regret_iff_tight). The scope binds a zero budget for each checked world. Existence is presence of the checked prefix, including the empty prefix when verified. common_plan_exists is about whole plans. Use score(p) = -Int(credit(p)) and count the maximum-credit prefixes.",
     "claim": "exact",
     "evidence": "exact",
     "family": [
       "within-budget-in-every-world"
     ],
     "polarity": "positive",
-    "revision": null,
+    "questions": [
+      "one-optimum",
+      "count",
+      "witness-identity",
+      "bound",
+      "existence"
+    ],
+    "revision": "b4003a1bcf4745bb736a576a635a19958d490c84",
     "scope": "same",
     "scope_function": null,
     "shape": "literal-filter",
-    "transport": "none"
+    "transport": "none",
+    "zero_budget_only": true
   },
   "zeno-adp:count_common_rescan": {
     "bridge": false,
@@ -287,16 +374,21 @@
       "optimal-in-every-model"
     ],
     "polarity": "positive",
-    "revision": null,
+    "questions": [
+      "count",
+      "existence"
+    ],
+    "revision": "b4003a1bcf4745bb736a576a635a19958d490c84",
     "scope": "same",
     "scope_function": null,
     "shape": "literal-filter",
-    "transport": "none"
+    "transport": "none",
+    "zero_budget_only": false
   },
   "zeno-adp:enumeration": {
     "bridge": false,
     "certificate": "full-enumeration",
-    "checks": "Every candidate of the declared finite domain is enumerated in the order of the library and none is dropped.",
+    "checks": "Every candidate of the declared finite domain is enumerated in the order of the library and none is dropped. The answer is computed from the checked enumeration and its bound scores.",
     "claim": "exact",
     "evidence": "exact",
     "family": [
@@ -305,11 +397,21 @@
       "within-budget-in-every-world"
     ],
     "polarity": "positive",
-    "revision": null,
+    "questions": [
+      "one-optimum",
+      "all-ties",
+      "ordered-minimizers",
+      "count",
+      "witness-identity",
+      "existence",
+      "bound"
+    ],
+    "revision": "b4003a1bcf4745bb736a576a635a19958d490c84",
     "scope": "same",
     "scope_function": null,
     "shape": "literal-filter",
-    "transport": "none"
+    "transport": "none",
+    "zero_budget_only": false
   },
   "zeno-adp:minimum_feature_sets": {
     "bridge": false,
@@ -321,11 +423,18 @@
       "all-candidates"
     ],
     "polarity": "positive",
-    "revision": null,
+    "questions": [
+      "one-optimum",
+      "all-ties",
+      "bound",
+      "existence"
+    ],
+    "revision": "b4003a1bcf4745bb736a576a635a19958d490c84",
     "scope": "same",
     "scope_function": null,
     "shape": "literal-filter",
-    "transport": "none"
+    "transport": "none",
+    "zero_budget_only": false
   },
   "zeno-adp:panel-dp": {
     "bridge": false,
@@ -337,11 +446,16 @@
       "optimal-in-every-model"
     ],
     "polarity": "positive",
-    "revision": null,
+    "questions": [
+      "count",
+      "existence"
+    ],
+    "revision": "b4003a1bcf4745bb736a576a635a19958d490c84",
     "scope": "same",
     "scope_function": null,
     "shape": "literal-filter",
-    "transport": "none"
+    "transport": "none",
+    "zero_budget_only": false
   },
   "zenofcis:contract-judge-replayed-witness": {
     "bridge": false,
@@ -353,11 +467,15 @@
       "all-candidates"
     ],
     "polarity": "positive",
+    "questions": [
+      "existence"
+    ],
     "revision": null,
     "scope": "revalidated",
     "scope_function": null,
     "shape": "set-level",
-    "transport": "one-way"
+    "transport": "one-way",
+    "zero_budget_only": false
   },
   "zenofcis:contract-judge-sliced-absence": {
     "bridge": false,
@@ -369,11 +487,13 @@
       "all-candidates"
     ],
     "polarity": "negative",
+    "questions": [],
     "revision": null,
     "scope": "same",
     "scope_function": null,
     "shape": "set-level",
-    "transport": "one-way"
+    "transport": "one-way",
+    "zero_budget_only": false
   },
   "zenofcis:contract-judge-sliced-count": {
     "bridge": false,
@@ -385,11 +505,13 @@
       "all-candidates"
     ],
     "polarity": "positive",
+    "questions": [],
     "revision": null,
     "scope": "same",
     "scope_function": null,
     "shape": "set-level",
-    "transport": "one-way"
+    "transport": "one-way",
+    "zero_budget_only": false
   },
   "zenofcis:contract-judge-sliced-digest": {
     "bridge": false,
@@ -401,11 +523,13 @@
       "all-candidates"
     ],
     "polarity": "positive",
+    "questions": [],
     "revision": null,
     "scope": "same",
     "scope_function": null,
     "shape": "set-level",
-    "transport": "one-way"
+    "transport": "one-way",
+    "zero_budget_only": false
   },
   "zenofcis:contract-judge-sliced-table": {
     "bridge": false,
@@ -417,11 +541,13 @@
       "all-candidates"
     ],
     "polarity": "positive",
+    "questions": [],
     "revision": null,
     "scope": "same",
     "scope_function": null,
     "shape": "set-level",
-    "transport": "one-way"
+    "transport": "one-way",
+    "zero_budget_only": false
   },
   "zenofcis:contract-judge-sliced-tally": {
     "bridge": false,
@@ -433,10 +559,12 @@
       "all-candidates"
     ],
     "polarity": "positive",
+    "questions": [],
     "revision": null,
     "scope": "same",
     "scope_function": null,
     "shape": "set-level",
-    "transport": "one-way"
+    "transport": "one-way",
+    "zero_budget_only": false
   }
 }

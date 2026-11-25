@@ -30,10 +30,11 @@ theorem same_observations_same_output {T A : Type} (p : Policy T A) {f g : T →
   | finish x => rfl
   | ask t left right ihL ihR => simp [Policy.run, h t, ihL, ihR]
 
-/-- Reading: if every world of a group gives the same outcome as a reference on every test, and
-    every action fails to be safe in some world of the group, then no policy is safe in every world of the
-    group. A whole indistinguishable group can refute every adaptive policy, even when no pair in
-    the group refutes a common answer. -/
+/- As an illustration, three worlds can have the same observations and safe action sets
+   `{a,b}`, `{b,c}` and `{a,c}`. Every pair has a common safe action. The whole group has none. -/
+/-- Reading: if every world of a group agrees with a reference on every test and for every action
+    some world in the group rejects it as safe, then every policy returns an action that fails
+    safety in some world of the group. -/
 theorem group_obstruction {W T A : Type} {obs : W → T → Bool}
     {safe : W → A → Prop} {group : W → Prop} {reference : W}
     (same : ∀ w, group w → ∀ t, obs w t = obs reference t)

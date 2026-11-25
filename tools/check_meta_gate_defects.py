@@ -38,6 +38,7 @@ ANSWER_TEST = SCORED + 'test_registered_decoder_supplies_the_licensed_answer'
 ROUND7 = 'test_meta_gate.ScoredCoverage.'
 ROUND9 = 'test_meta_gate.Round9.'
 ROUND13 = 'test_meta_gate.Round13.'
+ROUND14 = 'test_meta_gate.Round14.'
 VERDICT_BINDING_TEST = ROUND9 + 'test_unscored_verdict_must_bind_the_request'
 SCOPE_JSON_TEST = ROUND9 + 'test_unscored_scope_requires_string_keys_and_finite_numbers'
 SCOPE_INTEGER_TEST = ROUND9 + 'test_unscored_scope_numbers_are_interoperable_integers'
@@ -252,16 +253,16 @@ DEFECTS = (
               "        EVERYONE, 'weak', 'set-level', transport='one-way'),\n",
      'test': OWNER + 'test_slice_registry_only_trusts_the_full_frame_replayed_witness'},
     {'id': 'registry-says-a-hard-record-is-an-exact-replay', 'file': 'meta_gate_registry.py',
-     'before': "        EVERYONE, 'weak', 'set-level', scope='compare', scope_function=hard_record_scope),\n",
-     'after': "        EVERYONE, 'exact-replay', 'set-level', scope='compare', scope_function=hard_record_scope),\n",
+     'before': "        EVERYONE, 'weak', 'set-level', scope='compare', scope_function=hard_record_scope,\n",
+     'after': "        EVERYONE, 'exact-replay', 'set-level', scope='compare', scope_function=hard_record_scope,\n",
      'test': 'test_meta_gate.Registry.test_exact_replay_is_registered_only_for_lists_that_are_reproduced'},
     {'id': 'registry-says-a-rule-restriction-is-an-exact-replay', 'file': 'meta_gate_registry.py',
-     'before': "        '(MetaCommon.restrict_unfold_optimal).',\n        MODELS, 'strict', 'literal-filter'),\n",
-     'after': "        '(MetaCommon.restrict_unfold_optimal).',\n        MODELS, 'exact-replay', 'literal-filter'),\n",
+     'before': "        '(MetaCommon.restrict_unfold_optimal).',\n        MODELS, 'strict', 'literal-filter',",
+     'after': "        '(MetaCommon.restrict_unfold_optimal).',\n        MODELS, 'exact-replay', 'literal-filter',",
      'test': 'test_meta_gate.Registry.test_a_rule_restriction_is_strict_with_a_literal_filter_over_its_family'},
     {'id': 'registry-says-a-hard-record-needs-no-scope-comparison', 'file': 'meta_gate_registry.py',
-     'before': "        EVERYONE, 'weak', 'set-level', scope='compare', scope_function=hard_record_scope),\n",
-     'after': "        EVERYONE, 'weak', 'set-level'),\n", 'test': NM_SCOPE},
+     'before': "        EVERYONE, 'weak', 'set-level', scope='compare', scope_function=hard_record_scope,\n",
+     'after': "        EVERYONE, 'weak', 'set-level',\n", 'test': NM_SCOPE},
     {'id': 'caller-scope-used-in-place-of-the-registered-function',
      'before': "        if scope_function is not None:\n",
      'after': "        if scope_function is not None and current_scope is None:\n",
@@ -269,13 +270,15 @@ DEFECTS = (
     # Fix round 1, successor: the entries lane A proposed or asked to change.
     {'id': 'registry-says-kept-masks-need-no-chart-comparison', 'file': 'meta_gate_registry.py',
      'before': "        'compares the chart recorded with the masks with the chart asked about.',\n"
-               "        MODELS, 'strict', 'literal-filter', scope='compare'),\n",
+               "        MODELS, 'strict', 'literal-filter', scope='compare',",
      'after': "        'compares the chart recorded with the masks with the chart asked about.',\n"
-              "        MODELS, 'strict', 'literal-filter'),\n",
+              "        MODELS, 'strict', 'literal-filter',",
      'test': 'test_meta_gate.Registry.test_a_count_from_kept_masks_or_optima_needs_the_chart_they_were_kept_for'},
     {'id': 'registry-says-a-feature-set-replay-is-a-literal-filter', 'file': 'meta_gate_registry.py',
-     'before': "        'stated size, compared as sets: their order is not checked.',\n        EVERYONE, 'strict', 'set-level'),\n",
-     'after': "        'stated size, compared as sets: their order is not checked.',\n        EVERYONE, 'strict', 'literal-filter'),\n",
+     'before': "        'stated size, compared as sets: their order is not checked.',\n"
+               "        EVERYONE, 'strict', 'set-level',",
+     'after': "        'stated size, compared as sets: their order is not checked.',\n"
+              "        EVERYONE, 'strict', 'literal-filter',",
      'test': 'test_meta_gate.Registry.test_a_feature_set_replay_does_not_check_the_order_of_the_sets'},
     {'id': 'registry-registers-verify-without-the-selection-check', 'file': 'meta_gate_registry.py',
      'before': "    'zeno-adp:Common::verify_for': entry(\n",
@@ -358,6 +361,27 @@ DEFECTS = (
      'before': "            score_scope.get('source_producer') == producer and\n",
      'after': '',
      'test': ROUND13 + 'test_consumer_binds_versioned_producer_and_definition'},
+    {'id': 'adapter-errors-omit-attribute-error',
+     'before': '_ADAPTER_ERRORS = (AttributeError, KeyError, OSError, TypeError, ValueError)',
+     'after': '_ADAPTER_ERRORS = (KeyError, OSError, TypeError, ValueError)',
+     'test': ROUND13 + 'test_expected_adapter_errors_are_typed_refusals'},
+    {'id': 'consumer-ignores-requested-family', 'file': 'meta_gate_scores.py',
+     'before': "            score_scope.get('family') == family and\n",
+     'after': '',
+     'test': ROUND14 + 'test_consumer_binds_family_for_shared_definition_bytes'},
+    {'id': 'robust-prefix-score-uses-credit', 'file': 'meta_gate_registry.py',
+     'before': '    return -credit\n', 'after': '    return credit\n',
+     'test': ROUND14 + 'test_robust_prefix_minimum_is_negative_credit'},
+    {'id': 'zero-regret-serves-nonzero-budgets',
+     'before': "    if entry['zero_budget_only']:\n", 'after': '    if False:\n',
+     'test': ROUND14 + 'test_zero_regret_presence_uses_the_checked_prefix'},
+    {'id': 'runtime-uses-certificate-in-place-of-receipt-questions',
+     'before': "    if receipt_question not in entry['questions']:\n",
+     'after': "    if checker == HARD_RECORD and question != 'existence':\n",
+     'test': ROUND14 + 'test_witness_receipts_serve_existence_only'},
+    {'id': 'hard-record-scope-embeds-decoded-target-universe', 'file': 'meta_gate_registry.py',
+     'before': "            'target_answer_universe': list(target.universe),\n", 'after': '',
+     'test': ROUND14 + 'test_hard_record_accepts_wide_canonical_adt_value'},
 ) + tuple(
     {'id': 'pin-omits-' + key, 'file': 'meta_gate_scores.py',
      'before': f"'{key}': {value}", 'after': f"'{key}': ''", 'test': PIN_TEST}

@@ -86,9 +86,10 @@ def definition_sha256(definition):
     return sha256(definition).hexdigest()
 
 
-def matches_source_definition(score_scope, *, producer, definition):
-    """Compare an admitted scope with the consumer's own versioned producer and canonical bytes."""
-    return (type(producer) is str and type(definition) is bytes and
+def matches_source_definition(score_scope, *, producer, definition, family):
+    """Bind an admitted scope to the consumer's producer, canonical bytes and family."""
+    return (type(producer) is str and type(definition) is bytes and type(family) is str and
+            score_scope.get('family') == family and
             score_scope.get('source_producer') == producer and
             score_scope.get('source_sha256') == definition_sha256(definition))
 
