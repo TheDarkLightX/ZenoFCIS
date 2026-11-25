@@ -11,7 +11,7 @@ from pathlib import Path
 import sys
 from types import MappingProxyType
 
-from language_verdict.wire import Refusal, canonical, decode, digest, require
+from language_verdict.wire import DOCUMENT_BYTES, Refusal, canonical, decode, digest, require
 from problem_language import ORDER, PROFILE, SCHEMA, children, compositions, term_size
 
 
@@ -89,11 +89,17 @@ def _custody(paths):
 
 def _read_template(path, family):
     require(path.resolve() == path, f"template path redirects: {family}", "policy-refused")
+
+    def opener(name, flags):
+        return os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK)
+
     try:
-        with open(path, "rb", opener=lambda p, flags: os.open(p, flags | os.O_NOFOLLOW)) as source:
-            raw = source.read()
+        with open(path, "rb", opener=opener) as source:
+            raw = source.read(DOCUMENT_BYTES + 1)
     except OSError as error:
         raise Refusal(f"cannot read issued template: {family}") from error
+    require(len(raw) <= DOCUMENT_BYTES, f"issued template exceeds the document ceiling: {family}",
+            "outside-profile")
     pin = digest(raw)
     require(pin == TEMPLATE_PINS[family], f"issued template digest differs: {family}", "policy-refused")
     return decode(raw), {"family": family, "path": f"{TEMPLATE_ROOT.name}/{path.name}", "sha256": pin}
