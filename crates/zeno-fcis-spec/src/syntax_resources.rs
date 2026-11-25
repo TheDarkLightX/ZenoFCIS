@@ -495,3 +495,91 @@ pub(crate) fn check(
         recursion: shapes[tree.root].recursion,
     })
 }
+
+#[cfg(test)]
+mod helper_frontier_corpus {
+    use super::*;
+    use crate::syntax::{Grammar, Root};
+
+    /// Repository sources with lists, optional groups and nested helpers.
+    const CORPUS: &[&str] = &[
+        include_str!("../../../core-apps/equipment-booking/project.zeno"),
+        include_str!("../../../core-apps/document-release/components/review/project.zeno"),
+        include_str!("../../../core-apps/zenodex-spot/components/balance/project.zeno"),
+        include_str!("../../../examples/apps/library-loans/project.zeno"),
+        include_str!("../../../examples/apps/task-status/project.zeno"),
+        include_str!("../../../examples/apps/escrow-deal/project.zeno"),
+        include_str!("../../../examples/collections/token-balances/project.zeno"),
+        include_str!("../../../examples/contract-tables/library-loans/project.zeno"),
+    ];
+
+    /// The pre-2.8 resource-preflight loop, verbatim apart from its name.
+    fn old_parts(
+        tree: &SyntaxTree,
+        node: usize,
+        output: &mut Vec<usize>,
+        pending: &mut Vec<usize>,
+    ) {
+        output.clear();
+        pending.clear();
+        let node = &tree.nodes[node];
+        pending.extend(
+            tree.children[node.children_start..node.children_start + node.children_len]
+                .iter()
+                .rev()
+                .copied(),
+        );
+        while let Some(child) = pending.pop() {
+            if name(tree, child).starts_with('_') {
+                let child = &tree.nodes[child];
+                pending.extend(
+                    tree.children[child.children_start..child.children_start + child.children_len]
+                        .iter()
+                        .rev()
+                        .copied(),
+                );
+            } else {
+                output.push(child);
+            }
+        }
+    }
+
+    /// On every nonterminal of every certified corpus tree, in both grammars,
+    /// the shared walk returns what the old loop returned. With the core names
+    /// on core trees, it is also exactly the walk `Lowerer::parts` runs.
+    #[test]
+    fn shared_walk_equals_the_old_loop_on_certified_corpus_trees() {
+        let mut compared = [0usize; 2];
+        let mut flattened = [0usize; 2];
+        for source in CORPUS {
+            let (tokens, diagnostics) =
+                crate::surface_lexer::lex(source, crate::SourceLimits::default());
+            assert!(diagnostics.is_empty());
+            for (slot, grammar) in [Grammar::Extended, Grammar::Core].into_iter().enumerate() {
+                let Ok(tree) = crate::syntax::parse_tokens(&tokens, grammar, Root::Project) else {
+                    continue;
+                };
+                let (mut new, mut new_pending) = (Vec::new(), Vec::new());
+                let (mut old, mut old_pending) = (Vec::new(), Vec::new());
+                for node in 0..tree.nodes.len() {
+                    if tree.nodes[node].symbol.terminal {
+                        continue;
+                    }
+                    assert_eq!(parts(&tree, node, &mut new, &mut new_pending), Ok(()));
+                    old_parts(&tree, node, &mut old, &mut old_pending);
+                    assert_eq!(new, old);
+                    let record = &tree.nodes[node];
+                    if new[..]
+                        != tree.children
+                            [record.children_start..record.children_start + record.children_len]
+                    {
+                        flattened[slot] += 1;
+                    }
+                    compared[slot] += 1;
+                }
+            }
+        }
+        assert!(compared.iter().all(|&count| count > 0), "{compared:?}");
+        assert!(flattened.iter().all(|&count| count > 0), "{flattened:?}");
+    }
+}

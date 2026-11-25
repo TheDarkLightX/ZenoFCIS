@@ -1432,6 +1432,13 @@
         "reason": "Verifier annotation on the same runtime declaration; no native item replacement."
       }
     ],
+    "crates/zeno-fcis-spec/src/syntax_resources.rs": [
+      {
+        "text": "#[cfg(test)]",
+        "following": "mod helper_frontier_corpus {",
+        "reason": "Native test declaration; excluded from the checked library body."
+      }
+    ],
     "crates/zeno-fcis-spec/src/tables.rs": [
       {
         "text": "#[cfg(test)]",
