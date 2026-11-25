@@ -48,7 +48,7 @@ def meanings : List (String × List (String × String)) := [
     ("all-ties", "The retained family members and the original family members have the same optima."),
     ("ordered-minimizers", "The minimizing occurrences of the retained family members are those of the original family members, in the same order and number."),
     ("count", "The retained family members and the original family members have the same number of minimizing occurrences."),
-    ("witness-identity", "The first minimizing occurrence of the retained family members is the first minimizing occurrence of the original family members."),
+    ("witness-identity", "The optional first minimizing value returned by head? is equal for the retained and original family members."),
     ("existence", "The retained family is nonempty exactly when the original family is."),
     ("bound", "Every lower bound on the scores of the retained family members holds for the original family members, and whenever a retained family member scores at most some value, an original family member scores at most that value.")]),
   ("certificate", [

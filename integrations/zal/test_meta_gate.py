@@ -73,6 +73,7 @@ class Differential(unittest.TestCase):
         self.assertIn('The accepted-witness count table is a separate result.', meta_gate.__doc__)
         count = meta_gate.MEANINGS['question']['count']
         self.assertIn('minimizing occurrences', count)
+        self.assertIn('optional first minimizing value', meta_gate.MEANINGS['question']['witness-identity'])
         self.assertIn('every accepted target witness',
                       meta_gate.MEANINGS['transport']['one-to-one-keeps-scores'])
         for transport in ('one-way', 'two-way', 'one-to-one'):

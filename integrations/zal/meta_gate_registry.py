@@ -22,7 +22,7 @@ Entries for Zeno-ADP name the checkers of its branch meta-0.8 as reviewed at 3e4
 5.2). The entries for StateChart::solve-within-check, Common::verify_for, WithinBudget::verify_for,
 WinnerMasks::count_common, Optima::count_common and FeatureSets::verify were reviewed at 4b6f5c9 by
 lane M (Opus 5.5 successor); the panel checkers are lane A's scripts under its work/panels/.
-An entry's `revision` pins a checker reviewed at a different revision.
+An entry's `revision` records a review at a different revision.
 
 An unscored declaration needs a registered receipt verifier to establish a verdict for its
 answer and scope. The verifier and its declaration are trusted, including that the verdict
@@ -98,8 +98,8 @@ class CheckerVerdict(NamedTuple):
 
 # Each eventual verifier replays with its registered checker build and derives all verdict
 # fields from that replay. Hard records replay with the reasons-mode judge_build pinned in
-# scope. For contract judges the adapter must pin the full checker build for the original-frame
-# replay. For Zeno-ADP, each adapter pins the build for the registered operation and the reviewed
+# scope. The contract-judge adapter replays the original-frame receipt with the pinned ZenoFCIS
+# judge executable hash and receipt ABI. Each Zeno-ADP adapter pins the build for its operation and the reviewed
 # revision above or in the declaration, including the StateChart same-model check at 9d54d72
 # or later; panel adapters pin the reviewed script and its runtime inputs. The revision notes
 # give provenance. Wiring an adapter also requires updating the corresponding import guard.

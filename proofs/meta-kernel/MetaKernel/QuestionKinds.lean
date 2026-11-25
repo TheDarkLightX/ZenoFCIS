@@ -390,7 +390,7 @@ theorem e1_not_count : ¬ Preserved .count tiedScore [false, true] [true] := by
   exact absurd (show (minimizers tiedScore [true]).length =
     (minimizers tiedScore [false, true]).length from h) (by decide)
 
-/-- Reading: in that example the first minimizing occurrence changes from `false` to `true`. -/
+/-- Reading: in that example the first minimizing value changes from `false` to `true`. -/
 theorem e1_not_identity : ¬ Preserved .witnessIdentity tiedScore [false, true] [true] := by
   intro h
   exact absurd (show (minimizers tiedScore [true]).head? =
@@ -402,7 +402,7 @@ theorem e2_not_ordered : ¬ Preserved .orderedMinimizers tiedScore [false, true]
   exact absurd (show minimizers tiedScore [true, false] = minimizers tiedScore [false, true] from h)
     (by decide)
 
-/-- Reading: after the reordering the first minimizing occurrence changes. -/
+/-- Reading: after the reordering the first minimizing value changes. -/
 theorem e2_not_identity : ¬ Preserved .witnessIdentity tiedScore [false, true] [true, false] := by
   intro h
   exact absurd (show (minimizers tiedScore [true, false]).head? =

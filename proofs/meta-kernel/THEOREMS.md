@@ -80,9 +80,9 @@ sources and the axiom manifest. "none" means the theorem depends on no axioms.
 | `MetaKernel.e1_not_allTies` | Reading: in that example the retained list does not have the original optima: `false` is lost. | propext |
 | `MetaKernel.e1_not_ordered` | Reading: in that example the ordered list of minimizing occurrences changes. | none |
 | `MetaKernel.e1_not_count` | Reading: in that example the number of minimizing occurrences changes from 2 to 1. | none |
-| `MetaKernel.e1_not_identity` | Reading: in that example the first minimizing occurrence changes from `false` to `true`. | none |
+| `MetaKernel.e1_not_identity` | Reading: in that example the first minimizing value changes from `false` to `true`. | none |
 | `MetaKernel.e2_not_ordered` | Reading: after the reordering the ordered list of minimizing occurrences changes. | none |
-| `MetaKernel.e2_not_identity` | Reading: after the reordering the first minimizing occurrence changes. | none |
+| `MetaKernel.e2_not_identity` | Reading: after the reordering the first minimizing value changes. | none |
 | `MetaKernel.e3_not_count` | Reading: after the duplication the number of minimizing occurrences changes from 1 to 2. | none |
 | `MetaKernel.sound_of_admits` | Reading: every combination that the table admits is sound. | Classical.choice, Quot.sound, propext |
 | `MetaKernel.not_sound_of_refuses` | Reading: every combination that the table refuses is unsound: some candidate type, score, original list and retained list satisfy the certificate and the shape and change the answer. | propext |
@@ -230,7 +230,7 @@ in `proofs/meta-kernel/gate-table.json`. The Python gate carries the same wordin
 - **all-ties**: The retained family members and the original family members have the same optima.
 - **ordered-minimizers**: The minimizing occurrences of the retained family members are those of the original family members, in the same order and number.
 - **count**: The retained family members and the original family members have the same number of minimizing occurrences.
-- **witness-identity**: The first minimizing occurrence of the retained family members is the first minimizing occurrence of the original family members.
+- **witness-identity**: The optional first minimizing value returned by head? is equal for the retained and original family members.
 - **existence**: The retained family is nonempty exactly when the original family is.
 - **bound**: Every lower bound on the scores of the retained family members holds for the original family members, and whenever a retained family member scores at most some value, an original family member scores at most that value.
 

@@ -5,8 +5,8 @@ Some questions are not about every candidate but about the candidates that pass 
 original list: the candidates optimal in every selected cost model, or the candidates within
 budget in every world. The seven question kinds, the four certificate kinds and the two shapes
 keep their meanings, read over the family: a dropped candidate matters only if it is in the
-family, and a retained one stands for it only if it is in the family too. The decision table is
-the same for every family (`admits_iff_sound_in_family`).
+family, and a retained one stands for it only if it is in the family too. The decision table
+gives a uniform guarantee over all family predicates (`admits_iff_sound_in_family`).
 
 This settles how a rule restriction is declared. A filter that drops no common optimum is a strict
 certificate with a literal filter over the family of common optima. It is not an exact replay
