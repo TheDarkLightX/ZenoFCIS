@@ -132,7 +132,7 @@ class CoverageVerdictTests(unittest.TestCase):
             binary = Path(tmp) / "binary"
             binary.write_text("fixture")
             with patch.dict(os.environ, {"ZENO_FCIS_BIN": str(binary)}), \
-                 patch.object(coverage, "proposals", return_value=[candidate]), \
+                 patch.object(coverage, "_proposals", return_value=[candidate]), \
                  patch.object(coverage, "synthesize", return_value=[]), \
                  patch.object(coverage.Judge, "review", review):
                 self.assertEqual(coverage.run(options), 1)
@@ -185,7 +185,7 @@ class CoverageVerdictTests(unittest.TestCase):
             binary = Path(tmp) / "binary"
             binary.write_text("fixture")
             with patch.dict(os.environ, {"ZENO_FCIS_BIN": str(binary)}), \
-                 patch.object(coverage, "proposals", side_effect=lambda *a, **kw: [] if kw.get("idioms") else [proposed]), \
+                 patch.object(coverage, "_proposals", side_effect=lambda *a, **kw: [] if kw.get("idioms") else [proposed]), \
                  patch.object(coverage, "synthesize", return_value=[synthesized]), \
                  patch.object(coverage.Judge, "review", review):
                 self.assertEqual(coverage.run(options), 0)

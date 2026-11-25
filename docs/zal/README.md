@@ -368,6 +368,8 @@ To view and review the same existing terminal/MCP workspace:
 python3 integrations/zal/run.py ui --workspace "$ZAL_WORKSPACE" --port 8765
 ```
 
+For 2.8, the standalone `server.py --source` launcher is unsupported and `run.py ui` is the entry point.
+
 Open `http://127.0.0.1:8765/`. The companion starts in local replay mode; replay
 is a disclosed fixture, not a live model. It provides paired rule views, graph
 and table selection, traces, witnesses, built-in contextual help and

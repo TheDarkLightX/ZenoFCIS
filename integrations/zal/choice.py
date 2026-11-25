@@ -26,7 +26,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 import behavior2  # noqa: E402
-from finite_resources import V1_ENUMERATED_ALPHABET  # noqa: E402
+from finite_resources import V1_ENUMERATED_ALPHABET, parser_policy  # noqa: E402
 from behavior import NAME, Refusal, canonical, competing, obligation_record, source_lines  # noqa: E402
 from behavior2 import (INTEGER, PROFILE_3, Expr, Input, Rule, Update, _Step, _outcome_data, combine,  # noqa: E402
                        holds, step_data, value_of)
@@ -589,9 +589,14 @@ def _with_rules(site):
 
 
 def _read_source(path):
-    """The text of a source file, or a refusal by name (choice-source-unreadable) carrying the path."""
+    """Read a source within the active parser allowance, before decoding."""
+    source_limit = parser_policy(None).source_bytes
     try:
-        return Path(path).read_text(encoding="utf-8")
+        with Path(path).open("rb") as stream:
+            raw = stream.read(source_limit + 1)
+        if len(raw) > source_limit:
+            _refuse("choice-source", f"Source exceeds {source_limit} source bytes")
+        return raw.decode("utf-8")
     except (OSError, UnicodeDecodeError) as error:
         reason = error.strerror if isinstance(error, OSError) and error.strerror else type(error).__name__
         _refuse("choice-source-unreadable", f"{path}: {reason}", path=str(path))

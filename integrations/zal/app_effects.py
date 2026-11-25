@@ -257,7 +257,7 @@ def execute(args):
         else:
             need(args.out is not None,'--out required');factory.write_new(files,args.out,exact_utf8=True)
         return 0
-    except b.Refusal as error:
+    except (OSError, ValueError) as error:
         print(json.dumps({"status": "refused", "reason": str(error), "authority": "none"}), file=sys.stderr)
         return 2
 

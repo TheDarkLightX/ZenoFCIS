@@ -248,7 +248,7 @@ def parse(text: str, syntax="symbolic") -> TypedMachine:
     # fit the same parser allowance so a canonical rendering can be read back.
     source_limit = machine.parser_policy.source_bytes
     if any(len(model.render(english).encode("ascii")) > source_limit for english in (False, True)):
-        raise Refusal(f"Source exceeds {source_limit} source bytes")
+        raise Refusal(f"Canonical model exceeds {source_limit} source bytes")
     return model
 
 

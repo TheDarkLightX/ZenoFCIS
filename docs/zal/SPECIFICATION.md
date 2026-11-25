@@ -309,7 +309,7 @@ It requires successful rendering of that exact model/checker/event cursor and
 no pending proposal. The cursor is captured with the displayed snapshot under
 the same workspace lock; an intervening event requires another display.
 Agreement records bind the candidate revision, canonical English and checker.
-The checker identity version `zal/checker/8` hashes `behavior.py`,
+The checker identity version `zal/checker/9` hashes `behavior.py`,
 `behavior2.py`, `model_work.py`, `finite_program.py`, `finite_resources.py`,
 `symmetry2.py`, `workflow.py`, `factory.py`, `shared.py`, `terminal.py`,
 `mcp.py`, `workspace.py`, `server.py`, `workspace.html`, `explain.py`, `explain2.py`,
@@ -688,7 +688,7 @@ a default require a versioned change.
 Signed integer limits, native declaration and table formats, and finite-table
 exchange are independent constraints. Raw machine tables enumerate under
 work and any explicit row allowance. The checker identity namespace is
-`zal/checker/8`. Canonical model revisions and factory source-map schemas
+`zal/checker/9`. Canonical model revisions and factory source-map schemas
 retain their existing formats. Source-bound evidence requires regeneration.
 
 ### Lowering

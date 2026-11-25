@@ -39,6 +39,9 @@ RELAY_CARRIER_BYTES = 1405
 RELAY_TYPED_BYTES = 1471
 # The round-8 review padded the shipped refund to its 867-byte English carrier.
 REFUND_SOURCE_BYTES = 867
+# The round-10 review measured shell_effects.zal and its canonical English rendering.
+EFFECT_SIGNATURE_SOURCE_BYTES = 6836
+EFFECT_SIGNATURE_ENGLISH_BYTES = 7932
 
 # 2 states x 9 x 9 values = 162 configurations; 162 x 1 event x 2 contexts x 9 x 9 inputs = 26244 tuples.
 WIDE = """zal 2;
@@ -59,6 +62,68 @@ rule again: holding + record [authorized] -> accept holding, key = cmd_key, valu
 
 
 class DomainCapsTests(unittest.TestCase):
+    def test_effect_signature_round_trip_uses_explicit_byte_cap(self):
+        source = EXAMPLES / "shell_effects.zal"
+        self.assertEqual(source.stat().st_size, EFFECT_SIGNATURE_SOURCE_BYTES)
+        first_line = source.read_text(encoding="ascii").splitlines()[0]
+        scratch = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="zal-effect-round-trip-")))
+        english = scratch / "shell_effects.english"
+        exact = ("--max-source-bytes", EFFECT_SIGNATURE_ENGLISH_BYTES)
+        rendered = self.run_cli(*exact, "render", source, "--to", "english")
+        self.assertEqual(rendered.returncode, 0, rendered.stderr)
+        english.write_bytes(rendered.stdout.encode("ascii"))
+        self.assertEqual(english.stat().st_size, EFFECT_SIGNATURE_ENGLISH_BYTES)
+        symbolic_check = self.run_cli(*exact, "check", source)
+        english_check = self.run_cli(*exact, "check", english, "--syntax", "english")
+        self.assertEqual(symbolic_check.returncode, 0, symbolic_check.stderr)
+        self.assertEqual(english_check.returncode, 0, english_check.stderr)
+        self.assertEqual(json.loads(english_check.stdout)["revision"],
+                         json.loads(symbolic_check.stdout)["revision"])
+
+        for limit in (EFFECT_SIGNATURE_SOURCE_BYTES, EFFECT_SIGNATURE_ENGLISH_BYTES - 1):
+            for args in (("render", source, "--to", "english"), ("check", source)):
+                with self.subTest(limit=limit, command=args[0]):
+                    result = self.run_cli("--max-source-bytes", limit, *args)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertEqual(result.stdout, "")
+                    reason = f"Canonical model exceeds {limit} source bytes"
+                    self.assertEqual(json.loads(result.stderr), {
+                        "status": "refused", "diagnostic": reason,
+                        "source_diagnostic": {
+                            "schema": "zal/source-diagnostic/1", "code": "controlled-grammar",
+                            "reason": reason, "location": {"file": str(source), "line": 1, "column": 1},
+                            "suggested_fix": "Use one complete controlled-grammar declaration per line; "
+                                             "see docs/zal/GRAMMAR.md.",
+                            "source_line": first_line, "location_scope": "operation",
+                        },
+                        "authority": "none",
+                    })
+
+    def test_effect_app_input_errors_are_structured_on_both_entry_points(self):
+        refund = HERE.parents[1] / "examples/zal-apps/refund"
+        scratch = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="zal-effect-input-")))
+        missing = scratch / "missing.zal"
+        invalid = scratch / "binding.json"
+        invalid.write_text("{broken", encoding="ascii")
+        routes = ((HERE / "run.py", "effect-app"), (HERE / "app_effects.py",))
+        for route in routes:
+            for source, binding, reason in (
+                (missing, refund / "binding.json", missing.name),
+                (refund / "model.zal", invalid, "Expecting property name"),
+            ):
+                with self.subTest(entry=route[0].name, reason=reason):
+                    result = subprocess.run(
+                        [sys.executable, "-B", *map(str, route), "--source", str(source),
+                         "--binding", str(binding), "--plan"],
+                        capture_output=True, text=True,
+                    )
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertEqual(result.stdout, "")
+                    packet = json.loads(result.stderr)
+                    self.assertEqual(packet["status"], "refused")
+                    self.assertIn(reason, packet["reason"])
+                    self.assertEqual(packet["authority"], "none")
+
     def test_repeated_domain_flags_use_the_positive_minimum(self):
         order = EXAMPLES / "order2.zal"
         model = behavior2.parse(order.read_text(encoding="ascii"))
@@ -129,7 +194,7 @@ class DomainCapsTests(unittest.TestCase):
                 self.assertEqual(rejected.stdout, "")
                 packet = json.loads(rejected.stderr)
                 self.assertEqual(packet["status"], "refused")
-                self.assertEqual(packet["diagnostic"], f"Source exceeds {RELAY_CARRIER_BYTES} source bytes")
+                self.assertEqual(packet["diagnostic"], f"Canonical model exceeds {RELAY_CARRIER_BYTES} source bytes")
                 self.assertEqual(packet["authority"], "none")
 
     def test_typed_admission_keeps_both_default_renderings_parseable(self):
@@ -160,7 +225,7 @@ class DomainCapsTests(unittest.TestCase):
                 self.assertEqual(result.stdout, "")
                 packet = json.loads(result.stderr)
                 self.assertEqual(packet["status"], "refused")
-                self.assertEqual(packet["diagnostic"], f"Source exceeds {limit} source bytes")
+                self.assertEqual(packet["diagnostic"], f"Canonical model exceeds {limit} source bytes")
                 self.assertEqual(packet["authority"], "none")
 
     def test_effect_app_parser_caps_are_structured_refusals(self):
@@ -294,6 +359,27 @@ class DomainCapsTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "source exceeds exchange byte allowance"):
                 read_source(source)
 
+    def test_choice_caps_raw_source_at_the_default_limit(self):
+        scratch = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="zal-choice-source-")))
+        source = scratch / "choice.zal"
+        raw = (EXAMPLES / "choice/auction.zal").read_bytes()
+        limit = LEGACY_PARSER.source_bytes
+        comment = b"\n#"
+        exact = raw + comment + b" " * (limit - len(raw) - len(comment))
+        self.assertEqual(len(exact), limit)
+        command = [sys.executable, "-B", str(HERE / "choice.py"), "check", str(source)]
+        source.write_bytes(exact)
+        control = subprocess.run(command, capture_output=True, text=True)
+        self.assertEqual(control.returncode, 0, control.stdout + control.stderr)
+        self.assertEqual(json.loads(control.stdout)["status"], "pass-with-scope")
+        source.write_bytes(exact + b" ")
+        result = subprocess.run(command, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertEqual(result.stderr, "")
+        packet = json.loads(result.stdout)
+        self.assertEqual(packet["status"], "refused")
+        self.assertIn(f"Source exceeds {limit} source bytes", packet["message"])
+
     def test_coverage_caps_raw_model_bytes_before_utf8_decode(self):
         import factory
         import loop_coverage
@@ -305,7 +391,7 @@ class DomainCapsTests(unittest.TestCase):
         with parser_caps(policy):
             self.assertEqual(len(loop_coverage.proposals(proposal, source, project, lambda: 9000)), 1)
             source.write_bytes(exact + b"\xff")
-            with self.assertRaisesRegex(ValueError, f"input exceeds {policy.source_bytes} bytes"):
+            with self.assertRaisesRegex(ValueError, f"Source exceeds {policy.source_bytes} source bytes"):
                 loop_coverage.proposals(proposal, source, project, lambda: 9000)
 
     def test_coverage_model_caps_return_cli_refusal(self):
@@ -319,7 +405,7 @@ class DomainCapsTests(unittest.TestCase):
         out = source.parent / "coverage"
         # The shipped order model has one configuration per state.
         configurations = len(model.states) - 1
-        byte_reason = f"input exceeds {policy.source_bytes} bytes"
+        byte_reason = f"Source exceeds {policy.source_bytes} source bytes"
         for raw, cap, reason in (
             (exact + b" ", ("--max-source-bytes", policy.source_bytes), byte_reason),
             (exact + b"\xff", ("--max-source-bytes", policy.source_bytes), byte_reason),
@@ -348,6 +434,30 @@ class DomainCapsTests(unittest.TestCase):
         self.assertEqual(result.stdout, "")
         self.assertEqual(json.loads(result.stderr)["status"], "refused")
         self.assertFalse(out.exists())
+
+    def test_coverage_admits_zal_without_proposals_or_idioms(self):
+        import factory
+
+        source, exact, model, policy = self.raw_source_fixture(EXAMPLES / "order2.zal")
+        contract = source.parent / "contract"
+        factory.write_new(factory.lower(model), contract)
+        for label, raw, reason in (
+            ("over-cap", exact + b" ", f"Source exceeds {policy.source_bytes} source bytes"),
+            ("ill-formed", b"zal 2;\nmalformed;\n", "controlled grammar"),
+        ):
+            with self.subTest(label=label):
+                out = source.parent / label
+                source.write_bytes(raw)
+                with patch.dict(os.environ, {"ZENO_FCIS_BIN": sys.executable}):
+                    result = self.run_cli("--max-source-bytes", policy.source_bytes, "coverage",
+                                          contract, "--zal", source, "--out", out)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertEqual(result.stdout, "")
+                packet = json.loads(result.stderr)
+                self.assertEqual(packet["status"], "refused")
+                self.assertIn(reason, packet["reason"])
+                self.assertEqual(packet["authority"], "none")
+                self.assertFalse(out.exists())
 
     def test_shift_endpoints_cap_raw_model_bytes_before_ascii_decode(self):
         import factory

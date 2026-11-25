@@ -44,11 +44,13 @@ class ModelRefusal(Refusal):
     """A refusal admitting coverage's ZAL model."""
 
 
-def read_text(path, maximum=MAX_FILE, *, overflow=ValueError):
+def read_text(path, maximum=MAX_FILE, *, overflow=None):
     with Path(path).open("rb") as stream:
         raw = stream.read(maximum + 1)
     if len(raw) > maximum:
-        raise overflow(f"input exceeds {maximum} bytes: {path}")
+        if overflow is not None:
+            raise overflow
+        raise ValueError(f"input exceeds {maximum} bytes: {path}")
     return raw.decode("utf-8")
 
 
@@ -289,36 +291,49 @@ def synthesize(packet, policy, before, allocate):
     return candidates
 
 
+def _admit_model(path, project):
+    if path is None:
+        return None
+    import behavior2
+    from factory import machine_fields
+    source_limit = parser_policy(None).source_bytes
+    try:
+        model = behavior2.parse(read_text(path, source_limit,
+                                         overflow=Refusal(f"Source exceeds {source_limit} source bytes")))
+    except UnicodeDecodeError:
+        raise ModelRefusal(f"invalid UTF-8: {path}") from None
+    except Refusal as error:
+        raise ModelRefusal(str(error)) from error
+    # Bind the numeric lowering vocabulary before any proposal is judged.
+    facts, inputs, variables = machine_fields(model)
+    expected = {(110, 100, "control")}
+    expected.update((field, 100, "var_" + name) for name, field in variables.items())
+    expected.update((field, 102, "observed_" + name) for name, field in facts.items())
+    expected.update((field, 102, "input_" + name) for name, field in inputs.items())
+    fields = {(int(i), int(root), name) for i, root, name in
+              re.findall(r"field\s+(\d+)\s+(\d+)\s+(\w+)", project)}
+    if not expected <= fields:
+        raise ValueError("ZAL model and contract do not share the profile-2 lowering fields")
+    variants = {(int(i), int(t), name) for i, t, name in
+                re.findall(r"variant\s+(\d+)\s+(\d+)\s+(\w+)", project)}
+    expected_variants = {(150 + i, 105, "state_" + n) for i, n in enumerate(model.states)}
+    expected_variants |= {(120 + i, 101, "event_" + n) for i, n in enumerate(model.events)}
+    if not expected_variants <= variants:
+        raise ValueError("ZAL model and contract do not share the profile-2 lowering variants")
+    return model
+
+
 def proposals(path, zal_path, project, allocate, *, idioms=False):
+    """Admit the model and load one proposal file."""
+    if path is None:
+        return []
+    return _proposals(path, _admit_model(zal_path, project), allocate, idioms=idioms)
+
+
+def _proposals(path, model, allocate, *, idioms=False):
     """One law or profile-2 statement per line, with optional # targets: TAG,..."""
     if path is None:
         return []
-    model = None
-    if zal_path:
-        import behavior2
-        from factory import machine_fields
-        try:
-            model = behavior2.parse(read_text(zal_path, parser_policy(None).source_bytes, overflow=Refusal))
-        except UnicodeDecodeError:
-            raise ModelRefusal(f"invalid UTF-8: {zal_path}") from None
-        except Refusal as error:
-            raise ModelRefusal(str(error)) from error
-        # Bind the numeric lowering vocabulary before any proposal is judged.
-        facts, inputs, variables = machine_fields(model)
-        expected = {(110, 100, "control")}
-        expected.update((field, 100, "var_" + name) for name, field in variables.items())
-        expected.update((field, 102, "observed_" + name) for name, field in facts.items())
-        expected.update((field, 102, "input_" + name) for name, field in inputs.items())
-        fields = {(int(i), int(root), name) for i, root, name in
-                  re.findall(r"field\s+(\d+)\s+(\d+)\s+(\w+)", project)}
-        if not expected <= fields:
-            raise ValueError("ZAL model and contract do not share the profile-2 lowering fields")
-        variants = {(int(i), int(t), name) for i, t, name in
-                    re.findall(r"variant\s+(\d+)\s+(\d+)\s+(\w+)", project)}
-        expected_variants = {(150 + i, 105, "state_" + n) for i, n in enumerate(model.states)}
-        expected_variants |= {(120 + i, 101, "event_" + n) for i, n in enumerate(model.events)}
-        if not expected_variants <= variants:
-            raise ValueError("ZAL model and contract do not share the profile-2 lowering variants")
     if idioms:
         instances = json.loads(read_text(path), **json_numbers.hooks(json_numbers.raising(ValueError, "idioms: ")))
         if not isinstance(instances, list) or len(instances) > MAX_PROPOSALS:
@@ -472,9 +487,10 @@ def run(options):
         policy = json.loads(read_text(snapshot_dir / "v2/policy.json"),
                             **json_numbers.integer_only(json_numbers.raising(ValueError, "v2/policy.json: "),
                                                        json_numbers.I128))
+        model = _admit_model(options.zal, project)
         allocate = _law_id_allocator(project)
-        supplied = proposals(options.proposals, options.zal, project, allocate)
-        supplied += proposals(getattr(options, "idioms", None), options.zal, project, allocate, idioms=True)
+        supplied = _proposals(options.proposals, model, allocate)
+        supplied += _proposals(getattr(options, "idioms", None), model, allocate, idioms=True)
         out.mkdir(parents=True, exist_ok=True)
         if any(out.iterdir()):
             raise ValueError("--out must be an empty directory")
