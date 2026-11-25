@@ -6,6 +6,7 @@
 //! payloads selected by the certificate's leaves.
 
 use crate::DiagnosticCode;
+use crate::helper_frontier;
 use crate::surface_lexer::{Token, TokenKind};
 use crate::syntax_certificate::{self, Node, Symbol};
 use crate::syntax_certificate::{Decision, PreparedDecisions, Production};
@@ -18,6 +19,19 @@ const CORE_DECISIONS: PreparedDecisions<'static> =
     syntax_certificate::prepare_decisions(core::DECISIONS);
 const EXTENDED_DECISIONS: PreparedDecisions<'static> =
     syntax_certificate::prepare_decisions(extended::DECISIONS);
+
+// Every production's left-hand tag indexes the rule names, so the name lookup
+// of a certified nonterminal cannot fail. This is the grammar premise of the
+// helper-frontier proof; the verified `grammar_names_fit` body runs here during
+// constant evaluation, never per parse.
+const _: () = assert!(helper_frontier::grammar_names_fit(
+    core::PRODUCTIONS,
+    core::RULE_NAMES.len()
+));
+const _: () = assert!(helper_frontier::grammar_names_fit(
+    extended::PRODUCTIONS,
+    extended::RULE_NAMES.len()
+));
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[allow(dead_code)] // The core entry is retained for the independent core fold.
@@ -87,11 +101,15 @@ impl Grammar {
     }
 
     pub(crate) fn rule_name(self, tag: u32) -> Option<&'static str> {
-        let names = match self {
+        self.rule_names().get(tag as usize).copied()
+    }
+
+    /// This grammar's rule names, indexed by nonterminal tag.
+    pub(crate) fn rule_names(self) -> &'static [&'static str] {
+        match self {
             Self::Core => core::RULE_NAMES,
             Self::Extended => extended::RULE_NAMES,
-        };
-        names.get(tag as usize).copied()
+        }
     }
 }
 

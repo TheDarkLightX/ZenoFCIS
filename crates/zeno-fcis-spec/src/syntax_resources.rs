@@ -5,6 +5,7 @@
 //! separately. The semantic expansion pass still charges its actual node work;
 //! this executable guard is not a proof of that pass's semantic mapping.
 
+use crate::helper_frontier::{Frontier, helper_frontier};
 use crate::surface_lexer::{Token, TokenKind};
 use crate::syntax::{SyntaxError, SyntaxTree};
 use crate::{DiagnosticCode, MAX_FORMULA_DEPTH, MAX_PARSED_EXPRESSION_HEIGHT, MAX_TABLE_ENTRIES};
@@ -58,30 +59,37 @@ fn name(tree: &SyntaxTree, node: usize) -> &'static str {
     }
 }
 
-/// Flatten only generated EBNF helpers. Each helper belongs to one authored
-/// parent, so this performs linear work over the certificate as a whole.
-fn parts(tree: &SyntaxTree, node: usize, output: &mut Vec<usize>, pending: &mut Vec<usize>) {
-    output.clear();
-    pending.clear();
-    let node = &tree.nodes[node];
-    pending.extend(
-        tree.children[node.children_start..node.children_start + node.children_len]
-            .iter()
-            .rev()
-            .copied(),
-    );
-    while let Some(child) = pending.pop() {
-        if name(tree, child).starts_with('_') {
-            let child = &tree.nodes[child];
-            pending.extend(
-                tree.children[child.children_start..child.children_start + child.children_len]
-                    .iter()
-                    .rev()
-                    .copied(),
-            );
-        } else {
-            output.push(child);
+/// Flatten only generated EBNF helpers, through the shared, Verus-checked
+/// `helper_frontier`. Each helper belongs to one authored parent, so this
+/// performs linear work over the certificate as a whole. The caller's buffers
+/// are reused. A certified tree is never refused; a malformed one is refused
+/// rather than indexed out of range or walked without end.
+fn parts(
+    tree: &SyntaxTree,
+    node: usize,
+    output: &mut Vec<usize>,
+    pending: &mut Vec<usize>,
+) -> Result<(), SyntaxError> {
+    match helper_frontier(
+        &tree.nodes,
+        &tree.children,
+        tree.grammar.rule_names(),
+        node,
+        output,
+        pending,
+    ) {
+        Ok(Frontier::Direct(children)) => {
+            output.clear();
+            output.extend_from_slice(children);
+            Ok(())
         }
+        Ok(Frontier::Flattened { .. }) => Ok(()),
+        Err(error) => Err(SyntaxError {
+            token: tree.nodes.get(error.node).map_or(0, |node| node.start),
+            resource_limit: false,
+            code: DiagnosticCode::InvalidDeclaration,
+            message: error.message(),
+        }),
     }
 }
 
@@ -141,7 +149,7 @@ pub(crate) fn check(
         let word = first.map_or("", |token| token.spelling);
         match rule {
             "ExprNamed" => {
-                parts(tree, index, &mut children, &mut pending);
+                parts(tree, index, &mut children, &mut pending)?;
                 let imported = derived.get(word).copied();
                 let own = own_scopes
                     .get(word)
@@ -246,7 +254,7 @@ pub(crate) fn check(
                 }
             }
             "ExprImplies" => {
-                parts(tree, index, &mut children, &mut pending);
+                parts(tree, index, &mut children, &mut pending)?;
                 if children
                     .iter()
                     .any(|&child| name(tree, child) == "ExprImplies")
@@ -256,7 +264,7 @@ pub(crate) fn check(
                 }
             }
             "ExprComparison" => {
-                parts(tree, index, &mut children, &mut pending);
+                parts(tree, index, &mut children, &mut pending)?;
                 if children
                     .iter()
                     .any(|&child| name(tree, child) == "CompareOp")
@@ -276,7 +284,7 @@ pub(crate) fn check(
                     "TemporalOr" => "TemporalAnd",
                     _ => "TemporalAtom",
                 };
-                parts(tree, index, &mut children, &mut pending);
+                parts(tree, index, &mut children, &mut pending)?;
                 let mut height = None;
                 let mut count = 0;
                 for &child in &children {
@@ -374,7 +382,7 @@ pub(crate) fn check(
                 shape.recursion += 1;
             }
             "TableRead" => {
-                parts(tree, index, &mut children, &mut pending);
+                parts(tree, index, &mut children, &mut pending)?;
                 let imported = derived.get(word).copied();
                 let mut size = imported.map_or(MAX_TABLE_ENTRIES as usize, |value| value.size);
                 let mut selection = 0usize;

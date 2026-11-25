@@ -18,6 +18,7 @@ mod comparison_ops;
 mod diagnostic;
 mod distribution;
 mod elaborate;
+mod helper_frontier;
 mod induction;
 mod lexer;
 mod lexical_core;

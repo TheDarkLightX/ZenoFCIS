@@ -7,7 +7,8 @@
     "Exact six-way lexical mapping to the actual CompareOp enum, with full-width ordered i128/u128 comparison semantics.",
     "Actual nongeneric ValueExpr arithmetic and division constructors preserve operator, policy and ordered operands; exact division-name mapping; bounded binary-height transfer.",
     "The actual lexer finalization body preserves its entire candidate token vector, appends exactly one supplied-span EOF, and on success binds the preceding tokens to the complete source with no internal EOF; an earlier failed scan cannot be admitted.",
-    "The actual surface_lexer::lex body has an unconditional diagnostic-free-success contract: its output prefix independently validates against the entire original source, remains within the token budget, contains no internal EOF, and ends with exactly one empty-spelling EOF with the span supplied by the scan. Actual SourceLimits and Diagnostic representations are shared with the harness."
+    "The actual surface_lexer::lex body has an unconditional diagnostic-free-success contract: its output prefix independently validates against the entire original source, remains within the token budget, contains no internal EOF, and ends with exactly one empty-spelling EOF with the span supplied by the scan. Actual SourceLimits and Diagnostic representations are shared with the harness.",
+    "The actual helper_frontier walk shared by Lowerer::parts and the resource preflight's parts terminates on every input and reports at most nodes.len() visits, refusing as cyclic scaffolding instead of a further visit. On a valid forest and an in-range nonterminal it never refuses and returns exactly the ordered non-helper frontier of the node's children (a recursive specification descending through '_' rules in source order), which covers the node's token range, with at most node - first_node visits. Complete derivations with grammar names covering every production imply the forest premise; both grammars check that name premise at compile time with the verified grammar_names_fit."
   ],
   "unproved": [
     "Grammar JSON to generated-table equivalence is reproducibility-checked, not formally proved.",
@@ -18,7 +19,8 @@
     "Scalar-height lemmas parameterize relational height; the complete source-to-AST height correspondence remains separate.",
     "The complete runtime syntax-resource preflight, its mapping from certified source children, and strict diagnostic collection are source-reviewed/tested rather than proved as a whole.",
     "The actual borrowed-token validator proves successful-check soundness. Acceptance completeness and native Token derive operations remain outside that theorem; the actual diagnostic-free lexer success implication is now separately proved.",
-    "The lexer wrapper does not prove EOF span coordinates correspond to the independently certified frontier coordinates. Diagnostic text fidelity, retained-diagnostic collection, and useful completeness remain separate."
+    "The lexer wrapper does not prove EOF span coordinates correspond to the independently certified frontier coordinates. Diagnostic text fidelity, retained-diagnostic collection, and useful completeness remain separate.",
+    "The helper-frontier theorem does not prove that each caller passes the tree certified by parse_tokens with that grammar's names and only nonterminal nodes, the Cow conversion and buffer copy in the two thin wrappers, physical borrowed-pointer identity or allocation counts, error text, or the refusal order on malformed trees beyond the stated cases; those are source-reviewed and natively tested."
   ],
   "bindings": [
     ".github/workflows/verus.yml",
@@ -1031,6 +1033,97 @@
           ]
         }
       ]
+    },
+    {
+      "name": "helper-frontier",
+      "harness": "verification/verus/spec_helper_frontier.rs",
+      "files": [
+        "crates/zeno-fcis-spec/src/syntax_certificate.rs",
+        "crates/zeno-fcis-spec/src/helper_frontier.rs",
+        "crates/zeno-fcis-spec/src/helper_frontier_model.rs",
+        "verification/verus/spec_helper_frontier.rs",
+        "verification/verus/spec_helper_frontier_tests.rs"
+      ],
+      "expected_verified": 74,
+      "expected_native_tests": 17,
+      "target_functions": [
+        "spec_helper_frontier::helper_frontier::grammar_names_fit",
+        "spec_helper_frontier::helper_frontier::is_helper",
+        "spec_helper_frontier::helper_frontier::raw_children",
+        "spec_helper_frontier::helper_frontier::helper_frontier",
+        "spec_helper_frontier::helper_frontier::extend_reversed",
+        "spec_helper_frontier::helper_frontier::model::descend_step",
+        "spec_helper_frontier::helper_frontier::model::keep_step",
+        "spec_helper_frontier::helper_frontier::model::derives_shape",
+        "spec_helper_frontier::helper_frontier::model::complete_to_forest",
+        "spec_helper_frontier::helper_frontier::model::expand_at",
+        "spec_helper_frontier::helper_frontier::model::frontier_properties",
+        "spec_helper_frontier::helper_frontier::model::frontier_prefix_properties",
+        "spec_helper_frontier::helper_frontier::model::nonvacuity_borrowed_and_owned",
+        "spec_helper_frontier::helper_frontier::model::nonvacuity_nested_multiple_helpers"
+      ],
+      "mutations": [
+        {
+          "name": "push-helper-not-descend",
+          "function": "helper_frontier",
+          "subject": "crates/zeno-fcis-spec/src/helper_frontier.rs",
+          "old": "if is_helper(nodes, names, child)? {",
+          "new": "if is_helper(nodes, names, child)? && false {",
+          "target_functions": [
+            "spec_helper_frontier::helper_frontier::helper_frontier"
+          ]
+        },
+        {
+          "name": "drop-rev-initial",
+          "function": "helper_frontier",
+          "subject": "crates/zeno-fcis-spec/src/helper_frontier.rs",
+          "old": "extend_reversed(pending, direct);",
+          "new": "pending.extend_from_slice(direct);",
+          "target_functions": [
+            "spec_helper_frontier::helper_frontier::helper_frontier"
+          ]
+        },
+        {
+          "name": "drop-rev-descend",
+          "function": "helper_frontier",
+          "subject": "crates/zeno-fcis-spec/src/helper_frontier.rs",
+          "old": "extend_reversed(pending, descendants);",
+          "new": "pending.extend_from_slice(descendants);",
+          "target_functions": [
+            "spec_helper_frontier::helper_frontier::helper_frontier"
+          ]
+        },
+        {
+          "name": "skip-last-child",
+          "function": "helper_frontier",
+          "subject": "crates/zeno-fcis-spec/src/helper_frontier.rs",
+          "old": "extend_reversed(pending, direct);",
+          "new": "extend_reversed(pending, &direct[0..direct.len() - 1]);",
+          "target_functions": [
+            "spec_helper_frontier::helper_frontier::helper_frontier"
+          ]
+        },
+        {
+          "name": "cyclic-guard-off-by-one",
+          "function": "helper_frontier",
+          "subject": "crates/zeno-fcis-spec/src/helper_frontier.rs",
+          "old": "if visited == nodes.len() {",
+          "new": "if visited > nodes.len() {",
+          "target_functions": [
+            "spec_helper_frontier::helper_frontier::helper_frontier"
+          ]
+        },
+        {
+          "name": "reversal-pushes-forward",
+          "function": "extend_reversed",
+          "subject": "crates/zeno-fcis-spec/src/helper_frontier.rs",
+          "old": "pending.push(items[cursor]);",
+          "new": "pending.push(items[items.len() - 1 - cursor]);",
+          "target_functions": [
+            "spec_helper_frontier::helper_frontier::extend_reversed"
+          ]
+        }
+      ]
     }
   ],
   "binding_directories": [
@@ -1156,6 +1249,23 @@
         "text": "#[cfg(not(verus_keep_ghost))]",
         "following": "pub(crate) fn text(value: impl fmt::Display) -> Box<str> {",
         "reason": "Native diagnostic formatting or collection; outside verified lexical success admission."
+      }
+    ],
+    "crates/zeno-fcis-spec/src/helper_frontier.rs": [
+      {
+        "text": "#[cfg_attr(verus_keep_ghost, verus_verify)]",
+        "following": "#[derive(Clone, Copy, Debug, Eq, PartialEq)]\npub(crate) enum ErrorKind {",
+        "reason": "Verifier annotation on the same runtime declaration; no native item replacement."
+      },
+      {
+        "text": "#[cfg_attr(verus_keep_ghost, verus_verify)]",
+        "following": "#[derive(Clone, Copy, Debug, Eq, PartialEq)]\npub(crate) struct Error {",
+        "reason": "Verifier annotation on the same runtime declaration; no native item replacement."
+      },
+      {
+        "text": "#[cfg_attr(verus_keep_ghost, verus_verify)]",
+        "following": "#[derive(Debug)]\npub(crate) enum Frontier<'a> {",
+        "reason": "Verifier annotation on the same runtime declaration; no native item replacement."
       }
     ],
     "crates/zeno-fcis-spec/src/induction.rs": [
@@ -1360,6 +1470,18 @@
       {
         "text": "#[cfg(test)]",
         "following": "#[path = \"spec_comparison_ops_tests.rs\"]\nmod tests;",
+        "reason": "Native test declaration; excluded from the checked library body."
+      }
+    ],
+    "verification/verus/spec_helper_frontier.rs": [
+      {
+        "text": "#![cfg_attr(verus_keep_ghost, feature(proc_macro_hygiene))]",
+        "following": "extern crate alloc;",
+        "reason": "Verifier-only macro hygiene feature; the shared executable function body stays present."
+      },
+      {
+        "text": "#[cfg(test)]",
+        "following": "#[path = \"spec_helper_frontier_tests.rs\"]\nmod tests;",
         "reason": "Native test declaration; excluded from the checked library body."
       }
     ],
