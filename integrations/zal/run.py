@@ -253,11 +253,7 @@ def dispatch(options):
             return 2
         if options.command == "effect-app":
             from app_effects import execute
-            try:
-                return execute(options)
-            except behavior.Refusal as error:
-                print(json.dumps({"status": "refused", "reason": str(error), "authority": "none"}), file=sys.stderr)
-                return 2
+            return execute(options)
         if options.command == "instantiate":
             return param_templates.main(options)
         if options.command == "lift":
@@ -308,7 +304,7 @@ def dispatch(options):
                 raise mismatch
             first =next((line.strip() for line in source.splitlines() if line.strip() and not line.lstrip().startswith("#")), "")
             if first in {"zal effects 1;", "ZAL effects version 1.", "zal typed 1;", "ZAL typed version 1."}:
-                return typed_or_effects(options, source, first, source_cap)
+                return typed_or_effects(options, source, first)
             if options.command == "guide":
                 raise behavior.Refusal("The guide command supports zal/effects/1 and zal/typed-fsm/1 sources")
             if options.command == "render" and param_templates.has_parameters(source):
@@ -430,16 +426,13 @@ def write_game_export(model, options, source):
     return decision.exit_code
 
 
-def typed_or_effects(options, source, first, source_cap=None):
+def typed_or_effects(options, source, first):
     """Render, check, lower, explain and guide for effect signatures and typed machines."""
     import effects
     import effects_guide
     import typed2
     module = effects if first in {"zal effects 1;", "ZAL effects version 1."} else typed2
     model = module.parse(source, options.syntax)
-    if source_cap is not None and isinstance(model, typed2.TypedMachine):
-        if any(len(model.render(english).encode("utf-8")) > source_cap for english in (False, True)):
-            raise behavior.Refusal(f"Source exceeds {source_cap} source bytes")
     if options.command == "export-game":
         return write_game_export(model, options, source)
     signatures = isinstance(model, effects.Signatures)

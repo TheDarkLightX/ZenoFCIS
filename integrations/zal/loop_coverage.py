@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import model_work
+from behavior import Refusal
 from finite_resources import parser_policy
 
 SCHEMA = "zeno-fcis/coverage-loop/1"
@@ -39,11 +40,15 @@ def canonical(value):
     return json.dumps(value, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
 
 
-def read_text(path, maximum=MAX_FILE):
+class ModelRefusal(Refusal):
+    """A refusal admitting coverage's ZAL model."""
+
+
+def read_text(path, maximum=MAX_FILE, *, overflow=ValueError):
     with Path(path).open("rb") as stream:
         raw = stream.read(maximum + 1)
     if len(raw) > maximum:
-        raise ValueError(f"input exceeds {maximum} bytes: {path}")
+        raise overflow(f"input exceeds {maximum} bytes: {path}")
     return raw.decode("utf-8")
 
 
@@ -292,7 +297,12 @@ def proposals(path, zal_path, project, allocate, *, idioms=False):
     if zal_path:
         import behavior2
         from factory import machine_fields
-        model = behavior2.parse(read_text(zal_path, parser_policy(None).source_bytes))
+        try:
+            model = behavior2.parse(read_text(zal_path, parser_policy(None).source_bytes, overflow=Refusal))
+        except UnicodeDecodeError:
+            raise ModelRefusal(f"invalid UTF-8: {zal_path}") from None
+        except Refusal as error:
+            raise ModelRefusal(str(error)) from error
         # Bind the numeric lowering vocabulary before any proposal is judged.
         facts, inputs, variables = machine_fields(model)
         expected = {(110, 100, "control")}
@@ -559,4 +569,6 @@ def main(options):
         return run(options)
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(json.dumps({"status": "refused", "reason": str(error), "authority": "none"}), file=sys.stderr)
+        if isinstance(error, ModelRefusal):
+            return 2
         return 3 if isinstance(error, OSError) else 65

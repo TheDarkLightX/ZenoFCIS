@@ -10,6 +10,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import sys
 import app_profile
 import behavior2 as b
 import model_work
@@ -225,7 +226,10 @@ def lower_files(source_path,binding_path):
     def read(path,limit,overflow='input exceeds existing profile byte budget'):
         with Path(path).open('rb') as stream: data=stream.read(limit+1)
         need(len(data)<=limit,overflow)
-        return data.decode('utf-8')
+        try:
+            return data.decode('utf-8')
+        except UnicodeDecodeError:
+            raise b.Refusal('app-effects: invalid UTF-8') from None
     source_limit = parser_policy(None).source_bytes
     source = (read(source_path, source_limit) if source_limit == b.MAX_SOURCE
               else read(source_path, source_limit, SOURCE_BUDGET_REFUSAL))
@@ -247,10 +251,14 @@ def main(argv=None):
 
 
 def execute(args):
-    files=lower_files(args.source,args.binding)
-    if args.plan: print(files['zal-effect-plan.json'],end='')
-    else:
-        need(args.out is not None,'--out required');factory.write_new(files,args.out,exact_utf8=True)
-    return 0
+    try:
+        files=lower_files(args.source,args.binding)
+        if args.plan: print(files['zal-effect-plan.json'],end='')
+        else:
+            need(args.out is not None,'--out required');factory.write_new(files,args.out,exact_utf8=True)
+        return 0
+    except b.Refusal as error:
+        print(json.dumps({"status": "refused", "reason": str(error), "authority": "none"}), file=sys.stderr)
+        return 2
 
 if __name__=='__main__': raise SystemExit(main())

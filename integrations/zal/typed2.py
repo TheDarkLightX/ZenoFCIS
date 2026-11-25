@@ -243,7 +243,13 @@ def parse(text: str, syntax="symbolic") -> TypedMachine:
     clashes = cases & ({*machine.facts} | {i.name for i in machine.inputs} | {v.name for v in machine.variables})
     if clashes:
         raise Refusal("A case name may not also name a context fact, input or variable: " + ", ".join(sorted(clashes)))
-    return TypedMachine(types, tuple(sorted(typed.values(), key=lambda t: t.name)), machine)
+    model = TypedMachine(types, tuple(sorted(typed.values(), key=lambda t: t.name)), machine)
+    # The carrier check excludes typed declarations. Both typed surfaces must
+    # fit the same parser allowance so a canonical rendering can be read back.
+    source_limit = machine.parser_policy.source_bytes
+    if any(len(model.render(english).encode("ascii")) > source_limit for english in (False, True)):
+        raise Refusal(f"Source exceeds {source_limit} source bytes")
+    return model
 
 
 def _atom(node, encoded):
