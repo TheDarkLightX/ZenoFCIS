@@ -261,9 +261,13 @@ def _choose(templates, pins, body_nodes, formals, modules):
         rank = (-gain, size, canonical(library))
         if rank < best:
             selected, coverage, best = library, counts, rank
+    # Python retains the actual -c text even if the parent loaded it from
+    # a different source snapshot than the one this worker compiled.
+    launcher = sys.orig_argv[sys.orig_argv.index("-c") + 1]
     inputs = {"templates": list(pins), "word_bounds": dict(bounds),
               "library_shape": "empty-or-singleton",
               "synthesizer_sha256": modules[SOURCE.name], "objective": OBJECTIVE,
+              "launcher_sha256": digest(launcher.encode("utf-8")),
               "module_manifest": {"schema": MODULE_MANIFEST_SCHEMA, "modules": dict(modules)},
               "base_language": boolean_language((), cut)}
     return {"schema": "zal/problem-language-selection/2",
@@ -350,10 +354,11 @@ def main():
             "Opt-in synthesis for two pinned families. Exact at cut 12 with the default XOR "
             "word. All 20/20 "
             "copy_sync keys and 140/140 selector keys are surface-expressible. "
-            "Bounded (2.8 ceilings). Native learning stopped at the work ceiling in every arm."
+            "Bounded (2.8 ceilings). Native learning stopped at the work ceiling in every measured arm."
         ), epilog=(
             "The choose receipt binds the template digests, base language, library shape, "
-            "effective caps, synthesizer source digest, versioned module manifest and objective."
+            "effective caps, synthesizer source digest, inline launcher digest, versioned module manifest "
+            "and objective. See docs/zal/PROBLEM_LANGUAGES.md for the isolation scope."
         ))
         command.add_argument("--family", action="append", choices=TEMPLATE_PINS, required=True,
                              help="select copy_sync or selector (repeat to use both pinned templates)")

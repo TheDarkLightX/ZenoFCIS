@@ -27,6 +27,12 @@ XOR_LANGUAGE = (
 )
 AND_NOT = ["and", ["arg", 0], ["not", ["arg", 1]]]
 
+# Neither adjacent body cap can fit a new Boolean word, so the selected
+# language stays identical while the receipt must distinguish the caps.
+TIGHT_BODY_CAP, NEXT_BODY_CAP = 2, 3
+# One formal is below the pinned two-formal bound and cannot express XOR.
+TIGHT_FORMAL_CAP = 1
+
 # The current local import closure, excluding the synthesizer and its bootstrap.
 DEPENDENCY_SOURCES = (
     "finite_program.py",
@@ -143,8 +149,11 @@ class SelectionTests(unittest.TestCase):
         words = selected["language"]["definitions"]
         self.assertEqual([d["args"] for d in words], [["Bool", "Bool"]])
         self.assertEqual(self.choose(["copy_sync"], formal_cap=2)["language"], selected["language"])
-        tightened = self.choose(["copy_sync"], formal_cap=1)
+        tightened = self.choose(["copy_sync"], formal_cap=TIGHT_FORMAL_CAP)
         self.assertEqual(tightened["language"]["definitions"], [])
+        for scope, payload in (("receipt", tightened), ("inputs", tightened["inputs"])):
+            with self.subTest(scope=scope):
+                self.assertEqual(payload["word_bounds"]["formals"], TIGHT_FORMAL_CAP)
 
     def test_caller_caps_refuse_widening_and_invalid_values(self):
         choose = self.entry("choose")
@@ -163,9 +172,11 @@ class SelectionTests(unittest.TestCase):
                 self.assertEqual(canonical(result["language"]), XOR_LANGUAGE)
                 self.assertEqual(result["word_bounds"], {"body_nodes": 8, "formals": 2})
                 inputs = result["inputs"]
+                with self.subTest(field="schema"):
+                    self.assertEqual(result["schema"], "zal/problem-language-selection/2")
                 self.assertEqual(set(inputs), {"templates", "word_bounds", "library_shape",
                                                "base_language", "synthesizer_sha256", "objective",
-                                               "module_manifest"})
+                                               "module_manifest", "launcher_sha256"})
                 self.assertEqual(result["input_sha256"], digest(canonical(inputs)))
                 self.assertEqual(inputs["word_bounds"], result["word_bounds"])
                 self.assertEqual(inputs["library_shape"], "empty-or-singleton")
@@ -179,8 +190,16 @@ class SelectionTests(unittest.TestCase):
                     "family": family, "path": f"language_templates/{family}.json",
                     "sha256": digest(path.read_bytes()),
                 }])
-                self.assertNotEqual(result["input_sha256"],
-                                    self.choose([family], body_cap=3)["input_sha256"])
+                tight = self.choose([family], body_cap=TIGHT_BODY_CAP)
+                next_cap = self.choose([family], body_cap=NEXT_BODY_CAP)
+                self.assertEqual(tight["language"], next_cap["language"])
+                with self.subTest(field="input_sha256"):
+                    self.assertNotEqual(result["input_sha256"], next_cap["input_sha256"])
+                    self.assertNotEqual(tight["input_sha256"], next_cap["input_sha256"])
+                for cap, capped in ((TIGHT_BODY_CAP, tight), (NEXT_BODY_CAP, next_cap)):
+                    for scope, payload in (("receipt", capped), ("inputs", capped["inputs"])):
+                        with self.subTest(body_cap=cap, scope=scope):
+                            self.assertEqual(payload["word_bounds"]["body_nodes"], cap)
 
         root = self.fixture()
         draw = root / "held-out.json"
@@ -368,16 +387,18 @@ class SelectionTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(source_root / name, path)
 
-            def receipt():
+            def receipt_bytes():
                 proc = subprocess.run(
                     [sys.executable, "-I", "-B", str(root / "language_synthesis.py"),
                      "choose", "--family", "copy_sync", "--body-cap", "1"],
                     cwd=root, capture_output=True,
                 )
                 self.assertEqual(proc.returncode, 0, proc.stderr.decode())
-                return json.loads(proc.stdout)
+                return proc.stdout
 
-            before = receipt()
+            clean = receipt_bytes()
+            self.assertEqual(receipt_bytes(), clean)
+            before = json.loads(clean)
             for name in source_names:
                 with self.subTest(module=name):
                     path = root / name
@@ -385,7 +406,7 @@ class SelectionTests(unittest.TestCase):
                     changed = original + b"\n# Receipt binding probe.\n"
                     try:
                         path.write_bytes(changed)
-                        after = receipt()
+                        after = json.loads(receipt_bytes())
                     finally:
                         path.write_bytes(original)
                     self.assertNotEqual(after["input_sha256"], before["input_sha256"])
@@ -399,6 +420,37 @@ class SelectionTests(unittest.TestCase):
             self.assertEqual(list(manifest["modules"]), sorted(source_names))
             self.assertEqual(manifest["modules"],
                              {name: digest((root / name).read_bytes()) for name in source_names})
+
+    def test_inline_launcher_snapshot_changes_receipt(self):
+        root = self.fixture()
+        args = ("choose", "--family", "copy_sync", "--body-cap", str(TIGHT_BODY_CAP))
+        marker = "\n# Receipt snapshot probe.\n"
+        clean = self.invoke(root, *args, isolated=True)
+        changed = self.invoke(root, *args, isolated=True,
+                              preload=f"selection._WORKER_BOOTSTRAP += {marker!r}")
+        for proc in (clean, changed):
+            self.assertEqual(proc.returncode, 0, proc.stderr.decode())
+        before, after = (json.loads(proc.stdout) for proc in (clean, changed))
+        self.assertEqual(before["language"], after["language"])
+        self.assertEqual(before["inputs"]["module_manifest"], after["inputs"]["module_manifest"])
+        with self.subTest(field="input_sha256"):
+            self.assertNotEqual(before["input_sha256"], after["input_sha256"])
+        for receipt, launcher in ((before, selection._WORKER_BOOTSTRAP),
+                                  (after, selection._WORKER_BOOTSTRAP + marker)):
+            with self.subTest(receipt=receipt["input_sha256"], field="launcher_sha256"):
+                self.assertEqual(receipt["inputs"].get("launcher_sha256"),
+                                 digest(launcher.encode("utf-8")))
+
+    def test_subcommand_help_scopes_measurements_and_isolation(self):
+        root = self.fixture()
+        for mode in ("choose", "derive"):
+            proc = self.invoke(root, mode, "--help", isolated=True)
+            self.assertEqual(proc.returncode, 0, proc.stderr.decode())
+            help_text = " ".join(proc.stdout.decode().split())
+            with self.subTest(mode=mode, claim="native comparison"):
+                self.assertIn("in every measured arm", help_text)
+            with self.subTest(mode=mode, claim="isolation"):
+                self.assertIn("docs/zal/PROBLEM_LANGUAGES.md for the isolation scope", help_text)
 
     def test_scoring_cannot_reach_caller_data(self):
         root = self.fixture()

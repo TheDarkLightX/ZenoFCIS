@@ -65,8 +65,10 @@ The word bounds are pinned constants confirmed by `derive`. The optional
 `--body-cap` and `--formal-cap` flags can only tighten them. Adding a family
 requires a code change. The `zal/problem-language-selection/2` receipt's
 `input_sha256` binds the template paths and byte digests, effective caps,
-base language, empty-or-singleton library shape and versioned ranking
-objective. Its versioned `inputs.module_manifest` maps paths relative to
+base language, empty-or-singleton library shape, versioned ranking
+objective, the inline launcher digest and the versioned module manifest.
+`inputs.launcher_sha256` hashes the exact UTF-8 text the child runs via `-c`.
+The versioned `inputs.module_manifest` maps paths relative to
 `integrations/zal` to SHA-256 digests of the source bytes the
 worker compiled, including the bootstrap and synthesizer. The synthesized
 language is in the receipt's `language` field. [Synthesis command](../../integrations/zal/language_synthesis.py)
