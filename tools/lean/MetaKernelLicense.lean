@@ -1,6 +1,6 @@
 import Lean
 
-/-! Extract the licensing statement's local declaration closure from the compiled environment. -/
+/-! Extract the licensing statement and its local declaration closure from the compiled environment. -/
 open Lean
 
 private def node (tag : String) (fields : Array Json) : Json :=
@@ -34,6 +34,9 @@ private partial def normalizedValue : Expr → Json
   | .mdata _ body => normalizedValue body
   | .proj name index body => node "proj" #[toJson name.toString, toJson index, normalizedValue body]
 
+private def normalizedSignature (type : Expr) (levelParams : List Name) : Array Json :=
+  #[normalizedValue type, toJson (levelParams.map Name.toString)]
+
 -- A projection also names its structure, even though it is not a const node.
 private def expressionNames (expr : Expr) : List Name :=
   runST fun world => do
@@ -59,7 +62,7 @@ private partial def declarationClosure (env : Environment) (modules : NameSet) (
       let seen := seen.insert name
       if (owningModule env name).any modules.contains then
         let record (kind : String) (fields : Array Json) :=
-          node kind (#[normalizedValue info.type, toJson (info.levelParams.map Name.toString)] ++ fields)
+          node kind (normalizedSignature info.type info.levelParams ++ fields)
         let signature := expressionNames info.type
         let (dependencies, data) := match info with
           | .defnInfo defn =>
@@ -99,4 +102,6 @@ def main (args : List String) : IO Unit := do
     (loadExts := false) (level := .private)
   let some (.thmInfo info) := env.find? theoremName.toName
     | throw (IO.userError s!"missing theorem: {theoremName}")
-  IO.println (Json.mkObj (declarationClosure env modules (expressionNames info.type) {} [])).compress
+  let statement := Json.arr (normalizedSignature info.type info.levelParams)
+  let declarations := Json.mkObj (declarationClosure env modules (expressionNames info.type) {} [])
+  IO.println (Json.mkObj [("statement", statement), ("declarations", declarations)]).compress

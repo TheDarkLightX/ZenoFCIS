@@ -293,8 +293,8 @@ theorem own_optima_of_the_kept_list_are_not_enough :
 section Budget
 variable {α W : Type}
 
-/-- The candidate's regret is within the budget of every listed world. A zero budget asks for an
-    optimal completion in every world. -/
+/-- The candidate's regret is within the budget of every listed world. A zero budget selects
+    optimal completions when regret is measured from the least eligible cost in each world. -/
 def withinBudget (regret : W → α → Int) (budget : W → Int) (worlds : List W) (a : α) : Bool :=
   worlds.all (fun w => decide (regret w a ≤ budget w))
 

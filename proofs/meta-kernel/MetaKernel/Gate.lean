@@ -530,8 +530,8 @@ theorem two_way_keeps_scores_does_not_keep_all_ties_or_count :
     have impossible : (1 : Nat) = 2 := count
     exact absurd impossible (by decide)
 
-/-- Reading: a one-to-one transport does not keep the count of minimizing occurrences. Source and
-    target accept the same two witnesses and the decoder is the identity; with source scores 0 and
+/-- Reading: plain one-to-one transport alone can change the count of minimizing occurrences.
+    Source and target accept the same two witnesses and the decoder is the identity; with source scores 0 and
     1 and target scores 0 and 0, the target, answering with its own score, has two minimizing
     occurrences and the source has one. -/
 theorem count_is_not_sound_over_a_one_to_one_transport :

@@ -3,8 +3,9 @@ import MetaKernel.Gate
 /-!
 Development tool, not a proof module: print the gate's decision tables as computed by the Lean
 definitions that the exactness theorems are about. `tools/check_meta_kernel_proofs.py` runs it and
-compares the output with `proofs/meta-kernel/gate-table.json`; the Python and Rust gates are tested
-against that file. The enumeration order is the order of the lists below, last field fastest.
+compares the output with `proofs/meta-kernel/gate-table.json`. The Python differential
+tests the Python gate against that file. The enumeration order is the order of the lists below,
+last field fastest.
 -/
 open MetaKernel MetaKernel.Gate
 
@@ -37,7 +38,7 @@ def families : List (String × FamilyKind) :=
   [("all-candidates", .allCandidates), ("optimal-in-every-model", .optimalInEveryModel),
    ("within-budget-in-every-world", .withinBudgetInEveryWorld)]
 
-/-- One sentence for each word, saying what the Lean definition says (`Preserved`, `Family.CertIn`,
+/-- The gate's vocabulary describes Lean rules and their intended interpretations (`Preserved`, `Family.CertIn`,
     `ShapeOK`, `ExactTransport.Exact`, `Gate.LabelSound`, `Gate.ReuseSound`, the transport
     structures, and the family tests). The family of a question is the candidates it is asked
     over; with the family of all candidates the sentences are those of `Cert`. -/
@@ -61,7 +62,7 @@ def meanings : List (String × List (String × String)) := [
   ("label", [
     ("exact", "A checked answer of the question's own exact predicate."),
     ("bounded", "A checked bound has its own predicate or is a checked exact answer with gap zero. A bounded claim serves a bound question."),
-    ("estimated", "An estimate with a stated error and failure probability. The library supplies no concrete Estimated score predicate. Outside scored transports, the abstract rules allow an Estimated bound to carry to an Estimated bound with a bridge."),
+    ("estimated", "The intended estimate contract states an error and a failure probability. The library leaves the Estimated score predicate abstract. Outside scored transports, the abstract rules allow an Estimated bound to carry to an Estimated bound with a bridge."),
     ("unchecked", "No evidence.")]),
   ("bridge", [
     ("no-bridge", "No separate proof carries a non-exact label across."),
@@ -83,7 +84,7 @@ def meanings : List (String × List (String × String)) := [
   ("family", [
     ("all-candidates", "Every candidate of the original list."),
     ("optimal-in-every-model", "The candidates that are optimal, among the original list, in every selected model."),
-    ("within-budget-in-every-world", "The candidates whose regret is within the budget of every world. A zero budget asks for an optimal completion in every world.")])]
+    ("within-budget-in-every-world", "The candidates whose regret is within the budget of every world. A zero budget selects optimal completions when regret is measured from the least eligible cost in each world.")])]
 
 def meaningsJson : String :=
   "{" ++ ", ".intercalate (meanings.map fun group =>

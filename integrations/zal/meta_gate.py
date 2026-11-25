@@ -15,14 +15,14 @@ target rows, checks each decoded witness and score with the Exact source reader,
 distinct decoded witnesses and equal counts. The source reader and count are trusted for the
 presented definition. The target's Exact admission and reflected definition bytes are
 consistency checks. An Exact claim answers the presented source definition under the reader and count contract.
-A nonempty zero-gap request returns the exact minimum under a Bounded claim. An ordinary bound on an empty
-family returns None. Before using an answer, consumers compare `score_scope['source_sha256']` with the SHA-256
-of their own canonical definition.
+A nonempty zero-gap request returns the exact minimum under a Bounded claim. An empty zero-gap request
+refuses with `score-answer-missing`. An ordinary bound on an empty family returns None. Before using an
+answer, consumers compare `score_scope['source_sha256']` with the SHA-256 of their own canonical definition.
 
 `kind_verdict` is the decision table of the Lean rulebook (`proofs/meta-kernel`, `Gate.gate`).
 `test_meta_gate.py` compares it with the Lean-computed table on every
-well-formed move. `MEANINGS` gives one sentence per word, the same sentences the Lean table tool
-prints; each says what the Lean definition says. A declaration is true or false by those sentences,
+well-formed move. `MEANINGS` describes the Lean rules and their intended interpretations using the
+same wording as the Lean table tool. A declaration is true or false by those meanings,
 whatever the word suggests in ordinary speech: `exact-replay` means the retained list is the
 original list, not that some computation was replayed.
 
@@ -95,7 +95,7 @@ MEANINGS = {
     'label': {
         'exact': "A checked answer of the question's own exact predicate.",
         'bounded': 'A checked bound has its own predicate or is a checked exact answer with gap zero. A bounded claim serves a bound question.',
-        'estimated': 'An estimate with a stated error and failure probability. The library supplies no concrete Estimated score predicate. Outside scored transports, the abstract rules allow an Estimated bound to carry to an Estimated bound with a bridge.',
+        'estimated': 'The intended estimate contract states an error and a failure probability. The library leaves the Estimated score predicate abstract. Outside scored transports, the abstract rules allow an Estimated bound to carry to an Estimated bound with a bridge.',
         'unchecked': 'No evidence.'},
     'bridge': {
         'no-bridge': 'No separate proof carries a non-exact label across.',
@@ -117,7 +117,7 @@ MEANINGS = {
     'family': {
         'all-candidates': 'Every candidate of the original list.',
         'optimal-in-every-model': 'The candidates that are optimal, among the original list, in every selected model.',
-        'within-budget-in-every-world': 'The candidates whose regret is within the budget of every world. A zero budget asks for an optimal completion in every world.'},
+        'within-budget-in-every-world': 'The candidates whose regret is within the budget of every world. A zero budget selects optimal completions when regret is measured from the least eligible cost in each world.'},
 }
 
 
@@ -184,13 +184,19 @@ def kind_verdict(move):
     return ADMITTED
 
 
+def _scope_string(value):
+    # Strict UTF-8 encoding rejects surrogate code points, including paired ones.
+    value.encode('utf-8')
+    return value
+
+
 def _scope_json_value(value):
     if isinstance(value, Mapping):
         result = {}
         for key, field in value.items():
             if type(key) is not str:
                 raise TypeError('scope keys must be strings')
-            result[key] = _scope_json_value(field)
+            result[_scope_string(key)] = _scope_json_value(field)
         return result
     if isinstance(value, (list, tuple)):
         return [_scope_json_value(item) for item in value]
@@ -198,7 +204,9 @@ def _scope_json_value(value):
         if -MAX_SCOPE_INTEGER <= value <= MAX_SCOPE_INTEGER:
             return value
         raise ValueError('scope integer is outside the interoperable range')
-    if type(value) in (str, bool, type(None)):
+    if type(value) is str:
+        return _scope_string(value)
+    if type(value) in (bool, type(None)):
         return value
     raise TypeError('scope values must be JSON data')
 
@@ -367,21 +375,26 @@ def _require(lookup, unscored_lookup, checker, question, *, family=None, recorde
     the caller supplies the authoritative `current_scope` object. The verifier must derive its
     verdict fields from the checked receipt and cover everything the checker reads. Encode the
     scope as a JSON object with string keys at every level, lists and tuples as arrays in order,
-    and string, integer, boolean and null scalars. Numbers must be integers with magnitude at
-    most `MAX_SCOPE_INTEGER` (RFC 8259 section 6). Use bare base-ten digits with a minus sign for
-    negative integers and no leading zeros, with zero spelled `0`. Floats are refused. Sort object keys
-    lexicographically by Unicode code point before escaping. Use commas and colons without
-    whitespace and the literals `true`, `false` and `null`. In strings, escape double quote and
+    and string, integer, boolean and null scalars. All string keys and values must consist of
+    Unicode scalar values. Any surrogate code point (U+D800 through U+DFFF) is refused.
+    Numbers must be integers with magnitude at most `MAX_SCOPE_INTEGER` (RFC 8259 section 6).
+    Use bare base-ten digits with a minus sign for negative integers and no leading zeros,
+    with zero spelled `0`. Floats are refused. Sort object keys lexicographically by Unicode
+    code point before escaping. Use commas and colons without whitespace and the literals
+    `true`, `false` and `null`. In strings, escape double quote and
     backslash as `\"` and `\\`, and use `\b`, `\t`, `\n`, `\f` and `\r` for those controls.
     Emit other characters outside U+0020 through U+007E as lowercase four-digit `\u` escapes
-    of their UTF-16 code units. Encode the resulting ASCII as UTF-8 without a newline or BOM.
+    of their UTF-16 code units, using a pair of escapes for a supplementary scalar.
+    Encode the resulting ASCII as UTF-8 without a newline or BOM.
     The verifier enforces its field types, including excluding booleans from integer fields.
     Production currently has no unscored verifier adapters.
     A scored transport takes a `ScoredCase` and a consistency pin in `recorded_scope`.
     Its admission includes `answer`, computed from the checked target scores and the
     registered decoder, and `score_scope`, the pin for this request. Scored existence
-    carries both presence and absence. An empty family
-    gives None for a witness or bound, an empty tuple for ties, and zero for count.
+    carries both presence and absence. An empty family gives None for a witness, an empty
+    tuple for ties, and zero for count. An ordinary bound returns the minimum under an Exact
+    claim for a nonempty family and None for an empty family. A scored zero-gap request
+    requires an attained minimum and otherwise refuses with `score-answer-missing`.
     `zero_gap_bound` requests a Bounded claim with gap zero. For unscored evidence the supplied
     answer must name an attained Exact optimum and the verdict must certify its integer score.
     The move returns that score as `answer` and the checked witness bytes as `optimum`.

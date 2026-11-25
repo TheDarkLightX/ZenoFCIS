@@ -177,7 +177,7 @@ sources and the axiom manifest. "none" means the theorem depends on no axioms.
 | `MetaKernel.Gate.scoredTransport_sound` | Reading: for each score question enabled by the transport table, score keeping on the full judged lists followed by question-preserving target pruning preserves the question along the decoder. | Classical.choice, Quot.sound, propext |
 | `MetaKernel.Gate.two_way_decode_scores_alone_do_not_keep_a_bound` | Reading: equal decoded scores alone do not preserve an optimum or a bound over a two-way transport. A source witness scoring zero may be missing even though the target witness decodes with its score of one intact. | propext |
 | `MetaKernel.Gate.two_way_keeps_scores_does_not_keep_all_ties_or_count` | Reading: even with both maps keeping scores on all accepted witnesses, a two-way transport can miss a tied source optimum and change the count. Two tied source witnesses can encode to one witness that decodes to only one of them. | propext |
-| `MetaKernel.Gate.count_is_not_sound_over_a_one_to_one_transport` | Reading: a one-to-one transport does not keep the count of minimizing occurrences. Source and target accept the same two witnesses and the decoder is the identity; with source scores 0 and 1 and target scores 0 and 0, the target, answering with its own score, has two minimizing occurrences and the source has one. | propext |
+| `MetaKernel.Gate.count_is_not_sound_over_a_one_to_one_transport` | Reading: plain one-to-one transport alone can change the count of minimizing occurrences. Source and target accept the same two witnesses and the decoder is the identity; with source scores 0 and 1 and target scores 0 and 0, the target, answering with its own score, has two minimizing occurrences and the source has one. | propext |
 | `MetaKernel.Gate.count_over_a_transport_is_refused` | Reading: the gate refuses a transported count unless it has a one-to-one score-keeping transport, whatever the polarity. | propext |
 | `MetaKernel.Gate.gate_iff` | Reading: the gate admits a move if and only if its evidence is not Unchecked and each of the five other rules passes. | propext |
 | `MetaKernel.Gate.gate_sound` | Reading: for every move the gate admits, the label rule, the scope rule and the certificate rule each hold in their stated meaning, the claim rule holds, and if the move uses a transport then either the existence rule holds or the score question is preserved along the decoder. | Classical.choice, Quot.sound, propext |
@@ -191,9 +191,10 @@ sources and the axiom manifest. "none" means the theorem depends on no axioms.
 
 ## Scored license pin
 
-The statement digest hashes the whitespace-normalized Lean `#check` output for
-`checked_reflection_keeps_scores` with `pp.all` enabled.
-Scope format `meta-gate/scored-case/7` also binds `licensing_declaration_sha256`.
+Scope format `meta-gate/scored-case/8` binds two digests for `checked_reflection_keeps_scores`.
+`licensing_statement_sha256` hashes the JSON array of the normalized kernel type
+and the ordered universe parameter names from the compiled theorem.
+`licensing_declaration_sha256` hashes the reached declaration records.
 Starting at the compiled theorem type, the traversal follows constants and projection
 structures through local types, definition bodies, inductive constructor lists,
 constructors' parent inductives, and recursor rule constructors and right-hand sides.
@@ -209,17 +210,17 @@ rules with constructor name, field count, and normalized right-hand side.
 Theorems, axioms, opaques, and quotient constants contribute the common fields.
 The expression encoding preserves kernel expression structure, including binder
 annotations and universe arguments, and discards term binder names and source metadata.
-SHA-256 hashes each tagged JSON record, then the name-to-digest map. Both use compact
-ASCII-escaped JSON with sorted object keys, encoded as UTF-8.
+For the closure, SHA-256 hashes each tagged declaration record, then the name-to-digest
+map. All hashes use compact ASCII-escaped JSON with sorted object keys, encoded as UTF-8.
 
 The traversal starts from the proposition. Lean replay checks proof steps such as
 `MetaKernel.mem_minimizers` against that proposition, and the axiom audit checks the
 assumptions used by the proof.
 
-## The gate's vocabulary: one sentence per word
+## The gate's vocabulary
 
-From `proofs/meta-kernel/gate-table.json`, which the Lean table tool prints. Each sentence says
-what the Lean definition says; `integrations/zal/meta_gate.py` carries the same sentences.
+The Lean table tool prints these descriptions of the rules and their intended interpretations
+in `proofs/meta-kernel/gate-table.json`. The Python gate carries the same wording.
 
 ### question
 
@@ -247,7 +248,7 @@ what the Lean definition says; `integrations/zal/meta_gate.py` carries the same 
 
 - **exact**: A checked answer of the question's own exact predicate.
 - **bounded**: A checked bound has its own predicate or is a checked exact answer with gap zero. A bounded claim serves a bound question.
-- **estimated**: An estimate with a stated error and failure probability. The library supplies no concrete Estimated score predicate. Outside scored transports, the abstract rules allow an Estimated bound to carry to an Estimated bound with a bridge.
+- **estimated**: The intended estimate contract states an error and a failure probability. The library leaves the Estimated score predicate abstract. Outside scored transports, the abstract rules allow an Estimated bound to carry to an Estimated bound with a bridge.
 - **unchecked**: No evidence.
 
 ### bridge
@@ -282,7 +283,7 @@ family itself says so.
 
 - **all-candidates**: Every candidate of the original list.
 - **optimal-in-every-model**: The candidates that are optimal, among the original list, in every selected model.
-- **within-budget-in-every-world**: The candidates whose regret is within the budget of every world. A zero budget asks for an optimal completion in every world.
+- **within-budget-in-every-world**: The candidates whose regret is within the budget of every world. A zero budget selects optimal completions when regret is measured from the least eligible cost in each world.
 
 ## Sound moves the gate refuses
 
@@ -295,11 +296,12 @@ The gate refuses these sound moves under the stated declarations.
 - **One optimum over a one-way transport whose judge is optimality.** Ask `existence` for the judge
   "is an optimum".
 - **A count over a plain one-to-one transport.** `Transport.oneToOne_count` keeps the number of accepted
-  witnesses. The count question asks for minimizing occurrences, which plain one-to-one transport can
-  change (`Gate.count_is_not_sound_over_a_one_to_one_transport`). Declare `one-to-one-keeps-scores` with
-  the run-time score check when it holds. When the judge accepts exactly the
-  minimizers, decode the accepted witnesses, put them in the source's order and declare `strict` with
-  `literal-filter` and no transport; otherwise decode the whole list, restore its order and declare
+  witnesses. Preserving the number of minimizing occurrences requires more than plain one-to-one
+  transport guarantees (`Gate.count_is_not_sound_over_a_one_to_one_transport`). Declare
+  `one-to-one-keeps-scores` with the run-time score check when it holds. When the judge accepts exactly
+  the minimizers, filter the original list by membership in the decoded accepted witnesses.
+  This retains every occurrence of each minimizer. Declare `strict` with `literal-filter` and no transport.
+  If you can reproduce the full original list in order with its multiplicities and scores, declare
   `exact-replay` with no transport.
 
 ## Remark on zero-gap claims

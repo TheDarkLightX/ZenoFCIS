@@ -105,6 +105,37 @@ except RuntimeError as error:
         self.assertEqual(require(checker, 'count', answer=verdict.answer, checker_receipt=b'receipt',
                                  current_scope=scope)['answer'], verdict.answer)
 
+    def test_unscored_scope_requires_unicode_scalar_values(self):
+        scalar = '\U0001f600'
+        pair = '\ud83d\ude00'
+        lone = '\ud800'
+        checker = 'zeno-adp:Quotient::verify'
+        valid = {scalar: scalar}
+        verdict = registry.CheckerVerdict(
+            checker, 'accepted', 'count', 'all-candidates',
+            br'{"\ud83d\ude00":"\ud83d\ude00"}', b'count:2')
+        replay = Mock(return_value=verdict)
+        require = meta_gate._make_gate({}.get, {checker: replay}.get)
+        request = {'answer': verdict.answer, 'checker_receipt': b'receipt'}
+        result = require(checker, 'count', current_scope=valid, **request)
+        self.assertEqual(result['answer'], verdict.answer)
+        self.assertEqual(meta_gate.scope_relation(valid, valid), 'same')
+        replay.assert_called_once_with(b'receipt')
+        replay.reset_mock()
+
+        paired_value = {scalar: pair}
+        for recorded, current in ((valid, paired_value), (paired_value, valid)):
+            with self.subTest(recorded=recorded, current=current):
+                self.assertEqual(meta_gate.scope_relation(recorded, current), 'changed')
+        for scope in (paired_value, {'rows': [{scalar: scalar, pair: pair}]},
+                      {'rows': [{lone: 'frame'}]}, {'rows': [lone]}):
+            with self.subTest(scope=scope):
+                with self.assertRaises(meta_gate.MetaMoveRefused) as refused:
+                    require(checker, 'count', current_scope=scope, **request)
+                self.assertEqual(refused.exception.rule, 'scope-objects-required')
+                self.assertEqual(meta_gate.scope_relation(scope, scope), 'changed')
+        replay.assert_not_called()
+
     def test_unscored_scope_numbers_are_interoperable_integers(self):
         checker = 'zeno-adp:Quotient::verify'
         # RFC 8259 section 6 endpoint, also the expected base-ten bytes on the wire.
@@ -116,8 +147,13 @@ except RuntimeError as error:
         replay = Mock(return_value=verdict)
         require = meta_gate._make_gate({}.get, {checker: replay}.get)
         request = {'answer': verdict.answer, 'checker_receipt': b'receipt'}
-        self.assertEqual(require(checker, 'count', current_scope={'rows': (-limit, limit)},
-                                 **request)['answer'], verdict.answer)
+        endpoints = {'rows': (-limit, limit)}
+        try:
+            result = require(checker, 'count', current_scope=endpoints, **request)
+        except meta_gate.MetaMoveRefused as refused:
+            self.fail(f'interoperable integer endpoints were refused: {refused.rule}')
+        self.assertEqual(result['answer'], verdict.answer)
+        self.assertEqual(meta_gate.scope_relation(endpoints, {'rows': [-limit, limit]}), 'same')
         replay.assert_called_once_with(b'receipt')
         replay.reset_mock()
         for value in (limit + 1, -(limit + 1), 1.5):
@@ -155,12 +191,13 @@ except RuntimeError as error:
         fixture = Fixture()
         case = fixture.prepare(source, reflected_problem(source), MODELS)
         scope = fixture.pin(ONE, case, MODELS)
-        self.assertEqual(scope['format'], 'meta-gate/scored-case/7')
+        self.assertEqual(scope['format'], 'meta-gate/scored-case/8')
         self.assertIn('licensing_declaration_sha256', scope)
         self.assertEqual(scope['licensing_declaration_sha256'],
                          ENCODINGS[REFLECTED_INTEGER].licensing_declaration_sha256)
         self.assertNotIn('statement_sha256', scope)
-        for version in ('meta-gate/scored-case/4', 'meta-gate/scored-case/5', 'meta-gate/scored-case/6'):
+        for version in ('meta-gate/scored-case/4', 'meta-gate/scored-case/5',
+                        'meta-gate/scored-case/6', 'meta-gate/scored-case/7'):
             with self.subTest(version=version):
                 old_format = {**scope, 'format': version}
                 self.assertEqual(fixture.ask(ONE, 'count', case, MODELS, pin=old_format), 'scope-changed')

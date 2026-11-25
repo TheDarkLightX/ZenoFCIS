@@ -40,7 +40,7 @@ ROUND9 = 'test_meta_gate.Round9.'
 VERDICT_BINDING_TEST = ROUND9 + 'test_unscored_verdict_must_bind_the_request'
 SCOPE_JSON_TEST = ROUND9 + 'test_unscored_scope_requires_string_keys_and_finite_numbers'
 SCOPE_INTEGER_TEST = ROUND9 + 'test_unscored_scope_numbers_are_interoperable_integers'
-SCOPE_SCALARS = "    if type(value) in (str, bool, type(None)):\n"
+SCOPE_SCALARS = "    if type(value) in (bool, type(None)):\n"
 # The first-condition shortcut deliberately discards every other selected model.
 FIRST_CONDITION_ONLY = 1
 # Reproduce the review's fold that first changes frames of this size.
@@ -314,15 +314,23 @@ DEFECTS = (
      # Both checks now need to regress to admit nonfinite JSON tokens.
      'before': 'ensure_ascii=True, allow_nan=False)',
      'after': 'ensure_ascii=True, allow_nan=True)',
-     'additional_edit': (SCOPE_SCALARS, "    if type(value) in (str, float, bool, type(None)):\n"),
+     'additional_edit': (SCOPE_SCALARS, "    if type(value) in (float, bool, type(None)):\n"),
      'test': SCOPE_JSON_TEST},
     {'id': 'scope-json-accepts-finite-floats',
-     'before': SCOPE_SCALARS, 'after': "    if type(value) in (str, float, bool, type(None)):\n",
+     'before': SCOPE_SCALARS, 'after': "    if type(value) in (float, bool, type(None)):\n",
      'test': SCOPE_INTEGER_TEST},
     {'id': 'scope-json-accepts-integers-outside-the-interoperable-range',
      'before': "        if -MAX_SCOPE_INTEGER <= value <= MAX_SCOPE_INTEGER:\n            return value\n"
                "        raise ValueError('scope integer is outside the interoperable range')\n",
      'after': "        return value\n", 'test': SCOPE_INTEGER_TEST},
+    {'id': 'scope-json-refuses-the-interoperable-upper-endpoint',
+     'before': 'if -MAX_SCOPE_INTEGER <= value <= MAX_SCOPE_INTEGER:',
+     'after': 'if -MAX_SCOPE_INTEGER <= value < MAX_SCOPE_INTEGER:',
+     'test': SCOPE_INTEGER_TEST},
+    {'id': 'scope-json-accepts-surrogate-code-points',
+     'before': "    value.encode('utf-8')\n",
+     'after': '',
+     'test': ROUND9 + 'test_unscored_scope_requires_unicode_scalar_values'},
     {'id': 'runtime-admits-an-unscored-zero-gap-without-an-attained-optimum',
      'before': '        if type(verdict.optimum_score) is not int:\n'
                "            raise MetaMoveRefused('checker-optimum-required', checker, question)\n",

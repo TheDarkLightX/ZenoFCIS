@@ -6,9 +6,9 @@ fresh compilation of byte snapshots, kernel replay with leanchecker, and the who
 audit. This wrapper adds what the rulebook needs:
 
 - modules are compiled in import order (the root module imports the others);
-- every `theorem` stated in a source file must have a `#print axioms` report, a manifest entry
+- every named theorem in the source inventory must have a `#print axioms` report, a manifest entry
   and an English reading in the comment above it;
-- every registered encoding license must match the digests of its elaborated statement and its
+- every registered encoding license must match the digests of its structural kernel type and its
   transitive declaration records owned by the audited proof modules;
 - the decision tables printed by the Lean definitions (tools/lean/MetaKernelTable.lean) must equal
   proofs/meta-kernel/gate-table.json. The Python differential in integrations/zal/test_meta_gate.py
@@ -115,51 +115,46 @@ class DeclarationPinMismatch(ValueError):
     pass
 
 
-def check_statement_pin(build, theorem, expected):
-    """Read the compiled declaration's elaborated type with all printing details enabled."""
-    module, _, _ = theorem.rpartition(".")
-    if not re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+", theorem, re.ASCII):
-        raise ValueError(f"invalid registered theorem name: {theorem}")
-    with tempfile.TemporaryDirectory(prefix="meta-kernel-statement-") as directory:
-        query = Path(directory) / "Statement.lean"
-        query.write_text(f"import {module}\nset_option pp.all true in\n#check @{theorem}\n")
-        code, output = clp.lean(VERSION, query, search_path=build)
-    statement = " ".join(output.split())
-    if code or not statement.startswith((f"{theorem} ", f"@{theorem} ")):
-        raise ValueError(f"cannot read the elaborated statement of {theorem}: exit {code}\n{output}")
-    digest = hashlib.sha256(statement.encode()).hexdigest()
-    if digest != expected:
-        raise StatementPinMismatch(
-            f"statement pin mismatch for {theorem}: expected {expected}, got {digest}")
-    return {"statement_sha256": digest, "elaborated_statement": statement}
-
-
 def json_digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def license_declarations(build, theorem, modules):
+def license_records(build, theorem, modules):
+    if not re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+", theorem, re.ASCII):
+        raise ValueError(f"invalid registered theorem name: {theorem}")
     module = theorem.rpartition(".")[0]
     code, output = clp.lean(VERSION, "--run", LICENSE_TOOL, module, theorem, *sorted(modules),
                             search_path=build)
     if code:
-        raise ValueError(f"cannot read the declaration closure of {theorem}: exit {code}\n{output}")
+        raise ValueError(f"cannot read the compiled license of {theorem}: exit {code}\n{output}")
     records = json.loads(output)
-    if not isinstance(records, dict) or any(not isinstance(record, list) for record in records.values()):
+    if not isinstance(records, dict) or records.keys() != {"statement", "declarations"}:
+        raise ValueError(f"invalid compiled license for {theorem}")
+    match records["statement"]:
+        case [list(), list()]:
+            pass
+        case _:
+            raise ValueError(f"invalid statement record for {theorem}")
+    declarations = records["declarations"]
+    if not isinstance(declarations, dict) or any(not isinstance(record, list) for record in declarations.values()):
         raise ValueError(f"invalid declaration closure for {theorem}")
-    declarations = {name: json_digest(record) for name, record in records.items()}
-    return {"declaration_sha256": json_digest(declarations), "declarations": declarations}
+    return records
 
 
 def check_license_pin(build, theorem, pins, modules):
     expected_statement, expected_declarations = pins
-    statement = check_statement_pin(build, theorem, expected_statement)
-    closure = license_declarations(build, theorem, modules)
-    if closure["declaration_sha256"] != expected_declarations:
+    records = license_records(build, theorem, modules)
+    statement = json_digest(records["statement"])
+    if statement != expected_statement:
+        raise StatementPinMismatch(
+            f"statement pin mismatch for {theorem}: expected {expected_statement}, got {statement}")
+    declarations = {name: json_digest(record) for name, record in records["declarations"].items()}
+    closure = json_digest(declarations)
+    if closure != expected_declarations:
         raise DeclarationPinMismatch(
             f"declaration pin mismatch for {theorem}: expected {expected_declarations}, got "
-            f"{closure['declaration_sha256']} (statement pin still matches {expected_statement})")
-    return {**statement, **closure}
+            f"{closure} (statement pin still matches {expected_statement})")
+    return {"statement_sha256": statement, "declaration_sha256": closure, "declarations": declarations}
 
 
 # Sound moves that the gate refuses, each with the reason and the truthful way to declare it
@@ -174,11 +169,12 @@ OVER_REFUSALS = [
     "- **One optimum over a one-way transport whose judge is optimality.** Ask `existence` for the judge",
     "  \"is an optimum\".",
     "- **A count over a plain one-to-one transport.** `Transport.oneToOne_count` keeps the number of accepted",
-    "  witnesses. The count question asks for minimizing occurrences, which plain one-to-one transport can",
-    "  change (`Gate.count_is_not_sound_over_a_one_to_one_transport`). Declare `one-to-one-keeps-scores` with",
-    "  the run-time score check when it holds. When the judge accepts exactly the",
-    "  minimizers, decode the accepted witnesses, put them in the source's order and declare `strict` with",
-    "  `literal-filter` and no transport; otherwise decode the whole list, restore its order and declare",
+    "  witnesses. Preserving the number of minimizing occurrences requires more than plain one-to-one",
+    "  transport guarantees (`Gate.count_is_not_sound_over_a_one_to_one_transport`). Declare",
+    "  `one-to-one-keeps-scores` with the run-time score check when it holds. When the judge accepts exactly",
+    "  the minimizers, filter the original list by membership in the decoded accepted witnesses.",
+    "  This retains every occurrence of each minimizer. Declare `strict` with `literal-filter` and no transport.",
+    "  If you can reproduce the full original list in order with its multiplicities and scores, declare",
     "  `exact-replay` with no transport.",
     "",
 ]
@@ -213,6 +209,12 @@ CONTROLS = (
      # Round-10 Opus review, variant I.
      "old": "  | oneOptimum | allTies | orderedMinimizers | count | witnessIdentity | existence | bound",
      "new": "  | oneOptimum | allTies | orderedMinimizers | bound | witnessIdentity | existence | count",
+     "pin": REFLECTION_LICENSE, "declarations": True},
+    {"id": "checked-reflection-minimizers-type-changes",
+     "file": "MetaKernel/QuestionKinds.lean",
+     # Round-11 Opus review, variant T. The new result type is definitionally equal.
+     "old": "def minimizers (score : α → Int) (xs : List α) : List α :=",
+     "new": "def minimizers (score : α → Int) (xs : List α) : (fun T => T) (List α) :=",
      "pin": REFLECTION_LICENSE, "declarations": True},
     {"id": "registered-reflection-with-an-identity-decoder",
      "file": "MetaKernel/RegisteredEncoding.lean",
@@ -435,10 +437,7 @@ def run_controls(snapshots, order, pins, manifest, modules):
                     clp.check_output(output, expected, ALLOWED)
                 expected_error = DeclarationPinMismatch if declaration_control else StatementPinMismatch
                 try:
-                    if declaration_control:
-                        check_license_pin(build, theorem, pins[theorem], modules)
-                    else:
-                        check_statement_pin(build, theorem, pins[theorem][0])
+                    check_license_pin(build, theorem, pins[theorem], modules)
                 except expected_error as refused:
                     clp.emit(f"CONTROL {control['id']}: {refused}")
                     results.append({"control": control["id"], "rejected_at": str(refused),
@@ -484,7 +483,7 @@ def main():
     manifest_bytes = (PROOFS / "AXIOMS.json").read_bytes()
     named = json.loads(manifest_bytes)
     sys.path.insert(0, str(ROOT / "integrations" / "zal"))
-    from meta_gate_scores import ENCODINGS
+    from meta_gate_scores import ENCODINGS, SCORED_SCOPE_FORMAT
     pins = {}
     for encoding in ENCODINGS.values():
         theorem = encoding.licensing_theorem
@@ -521,9 +520,10 @@ def main():
             text = read[name].replace("|", "\\|")
             lines.append(f"| `{name}` | {text} | {', '.join(named[name]) or 'none'} |")
         lines += ["", "## Scored license pin", "",
-                  "The statement digest hashes the whitespace-normalized Lean `#check` output for",
-                  "`checked_reflection_keeps_scores` with `pp.all` enabled.",
-                  "Scope format `meta-gate/scored-case/7` also binds `licensing_declaration_sha256`.",
+                  f"Scope format `{SCORED_SCOPE_FORMAT}` binds two digests for `checked_reflection_keeps_scores`.",
+                  "`licensing_statement_sha256` hashes the JSON array of the normalized kernel type",
+                  "and the ordered universe parameter names from the compiled theorem.",
+                  "`licensing_declaration_sha256` hashes the reached declaration records.",
                   "Starting at the compiled theorem type, the traversal follows constants and projection",
                   "structures through local types, definition bodies, inductive constructor lists,",
                   "constructors' parent inductives, and recursor rule constructors and right-hand sides.",
@@ -538,14 +538,14 @@ def main():
                   "Theorems, axioms, opaques, and quotient constants contribute the common fields.",
                   "The expression encoding preserves kernel expression structure, including binder",
                   "annotations and universe arguments, and discards term binder names and source metadata.",
-                  "SHA-256 hashes each tagged JSON record, then the name-to-digest map. Both use compact",
-                  "ASCII-escaped JSON with sorted object keys, encoded as UTF-8.", "",
+                  "For the closure, SHA-256 hashes each tagged declaration record, then the name-to-digest",
+                  "map. All hashes use compact ASCII-escaped JSON with sorted object keys, encoded as UTF-8.", "",
                   "The traversal starts from the proposition. Lean replay checks proof steps such as",
                   "`MetaKernel.mem_minimizers` against that proposition, and the axiom audit checks the",
                   "assumptions used by the proof."]
-        lines += ["", "## The gate's vocabulary: one sentence per word", "",
-                  "From `proofs/meta-kernel/gate-table.json`, which the Lean table tool prints. Each sentence says",
-                  "what the Lean definition says; `integrations/zal/meta_gate.py` carries the same sentences.", ""]
+        lines += ["", "## The gate's vocabulary", "",
+                  "The Lean table tool prints these descriptions of the rules and their intended interpretations",
+                  "in `proofs/meta-kernel/gate-table.json`. The Python gate carries the same wording.", ""]
         for group, words in json.loads(TABLE.read_text())["meanings"].items():
             lines += [f"### {group}", ""]
             if group == "family":
@@ -562,7 +562,7 @@ def main():
         raise ValueError(f"wrong or unavailable Lean {VERSION}: {output}")
     clp.emit(output.strip())
     auditor_source = auditor_text()
-    results = {"schema": "zeno-fcis/meta-kernel-proof-check/2", "toolchain": VERSION,
+    results = {"schema": "zeno-fcis/meta-kernel-proof-check/3", "toolchain": VERSION,
                "source_sha256": {str(p): hashlib.sha256(b).hexdigest() for p, b in snapshots.items()},
                "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
                "gate_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),

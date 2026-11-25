@@ -32,6 +32,7 @@ For scored entries, the data trust base is the Exact source reader and its count
 definition. The count must equal the number of distinct witnesses the source reader accepts.
 For an Exact claim, the admitted answer is exact for the presented definition under that contract.
 A nonempty zero-gap request returns the exact minimum under a Bounded claim.
+An empty zero-gap request refuses with `score-answer-missing`.
 An ordinary bound on an empty family returns None.
 A target frame is admitted only if its filtered rows decode to exactly the source's accepted
 witnesses with equal scores, and its consistency checks pass.
