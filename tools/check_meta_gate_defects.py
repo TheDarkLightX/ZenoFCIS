@@ -2,7 +2,7 @@
 """Plant, catch and byte-for-byte restore defects in the production meta-move gate, offline.
 
 Quality assurance on our own tool, in the style of tools/check_shift_reason_defects.py. Each
-defect is one textual change to the gate, its scored provider or its registry under
+defect is a targeted edit to the gate, its scored provider or its registry under
 integrations/zal. The mutated file must still compile
 (otherwise the row is DID NOT BUILD, which is not a catch), and the named test of
 integrations/zal/test_meta_gate.py must fail on it. The file is restored and compared byte for byte
@@ -309,6 +309,9 @@ DEFECTS = (
     {'id': 'scope-json-coerces-non-string-keys',
      'before': "            if type(key) is not str:\n                raise TypeError('scope keys must be strings')\n",
      'after': '',
+     # Leave scalar validation on string keys while passing numeric keys to JSON.
+     'additional_edit': ("            result[_scope_string(key)] = _scope_json_value(field)\n",
+                         "            result[_scope_string(key) if type(key) is str else key] = _scope_json_value(field)\n"),
      'test': SCOPE_JSON_TEST},
     {'id': 'scope-json-accepts-nonfinite-numbers',
      # Both checks now need to regress to admit nonfinite JSON tokens.
