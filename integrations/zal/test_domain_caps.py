@@ -1,5 +1,7 @@
 """Optional positive caller caps; default admission is bounded by measured work."""
+from contextlib import redirect_stderr, redirect_stdout
 from hashlib import sha256
+from io import StringIO
 import json
 import os
 import subprocess
@@ -7,6 +9,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from runpy import run_path
+from unittest.mock import patch
 
 import behavior2
 from behavior import Refusal
@@ -23,6 +27,14 @@ OLD_STATEMENTS = 96
 OLD_VARIABLES = 4
 OLD_RULES = 32
 OLD_FORMULA_NODES = 128
+
+# The review's duplicate-flag witness uses the smallest positive cap and a
+# loose cap that admits the four configurations of the shipped order example.
+STRICT_DOMAIN_CAP = 1
+LOOSE_DOMAIN_CAP = 100
+# The review measured the relay's larger carrier rendering and typed rendering.
+RELAY_CARRIER_BYTES = 1405
+RELAY_TYPED_BYTES = 1471
 
 # 2 states x 9 x 9 values = 162 configurations; 162 x 1 event x 2 contexts x 9 x 9 inputs = 26244 tuples.
 WIDE = """zal 2;
@@ -43,6 +55,99 @@ rule again: holding + record [authorized] -> accept holding, key = cmd_key, valu
 
 
 class DomainCapsTests(unittest.TestCase):
+    def test_repeated_domain_flags_use_the_positive_minimum(self):
+        order = EXAMPLES / "order2.zal"
+        model = behavior2.parse(order.read_text(encoding="ascii"))
+        # The suite also imports other command drivers named run.
+        main = run_path(str(HERE / "run.py"))["main"]
+
+        def policy_at_admission(*_):
+            with behavior2.domain_caps() as caps:
+                self.assertEqual(caps, {cap: STRICT_DOMAIN_CAP})
+            return model
+
+        command = ("render", str(order), "--to", "symbolic")
+        # Observe the policy at real CLI dispatch for all flags, including
+        # those that govern features absent from this model, such as traces.
+        with patch.object(sys, "path", sys.path.copy()):
+            for cap in behavior2.DOMAIN_CAPS:
+                flag = "--max-" + cap.replace("_", "-")
+                tight = (flag, str(STRICT_DOMAIN_CAP))
+                loose = (flag, str(LOOSE_DOMAIN_CAP))
+                for label, args in (
+                    ("root", (*tight, *loose, *command)),
+                    ("command", (*command, *tight, *loose)),
+                    ("both", (*tight, *loose, *command, *loose, *loose)),
+                ):
+                    with self.subTest(flag=flag, repeat=label), redirect_stdout(StringIO()):
+                        with patch.object(behavior2, "parse_any", side_effect=policy_at_admission) as parse:
+                            self.assertEqual(main(args), 0)
+                        parse.assert_called_once()
+                invalid = (flag, "0")
+                for label, args in (
+                    ("root", (*invalid, *loose, *command)),
+                    ("command", (*command, *invalid, *loose)),
+                ):
+                    with self.subTest(flag=flag, invalid=label), redirect_stderr(StringIO()) as errors:
+                        with redirect_stdout(StringIO()), self.assertRaises(SystemExit) as refusal:
+                            main(args)
+                        self.assertEqual(refusal.exception.code, 2)
+                        self.assertIn("positive integer", errors.getvalue())
+
+        flag = "--max-configurations"
+        result = self.run_cli("check", order, flag, STRICT_DOMAIN_CAP, flag, LOOSE_DOMAIN_CAP)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn(f"caller allows at most {STRICT_DOMAIN_CAP} configurations", result.stderr)
+
+    def test_typed_renderings_use_explicit_byte_cap_on_render_and_check(self):
+        relay = EXAMPLES / "relay_typed.zal"
+        for args in (
+            ("render", relay, "--to", "english"),
+            ("render", relay, "--to", "symbolic"),
+            ("check", relay),
+        ):
+            with self.subTest(command=args[0], target=args[-1]):
+                rejected = self.run_cli(*args, "--max-source-bytes", RELAY_CARRIER_BYTES)
+                accepted = self.run_cli(*args, "--max-source-bytes", RELAY_TYPED_BYTES)
+                self.assertEqual(accepted.returncode, 0, accepted.stderr)
+                if args[0] == "render":
+                    size = len(accepted.stdout.encode("ascii"))
+                    self.assertLessEqual(size, RELAY_TYPED_BYTES)
+                    if args[-1] == "english":
+                        self.assertEqual(size, RELAY_TYPED_BYTES)
+                self.assertEqual(rejected.returncode, 2, rejected.stderr or repr(len(rejected.stdout)))
+                self.assertEqual(rejected.stdout, "")
+                packet = json.loads(rejected.stderr)
+                self.assertEqual(packet["status"], "refused")
+                self.assertEqual(packet["diagnostic"], f"Source exceeds {RELAY_CARRIER_BYTES} source bytes")
+                self.assertEqual(packet["authority"], "none")
+
+    def test_effect_app_parser_caps_are_structured_refusals(self):
+        refund = HERE.parents[1] / "examples/zal-apps/refund"
+        model = refund / "model.zal"
+        plan = ("effect-app", "--source", model, "--binding", refund / "binding.json", "--plan")
+        control = self.run_cli(*plan)
+        self.assertEqual(control.returncode, 0, control.stderr)
+        self.assertEqual(json.loads(control.stdout)["format"], "zal/effect-plan/1")
+        # Shipped refund declares three states and two events. Each cap is
+        # one below the corresponding raw source dimension.
+        state_cap = 3 - 1
+        event_cap = 2 - 1
+        source_cap = model.stat().st_size - 1
+        for flag, cap, diagnostic in (
+            ("--max-states", state_cap, f"states needs 1..{state_cap} distinct names"),
+            ("--max-events", event_cap, f"events needs 1..{event_cap} distinct names"),
+            ("--max-source-bytes", source_cap, "source must fit caller ASCII source budget"),
+        ):
+            with self.subTest(flag=flag):
+                result = self.run_cli(flag, cap, *plan)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(result.stdout, "")
+                packet = json.loads(result.stderr)
+                self.assertEqual(packet["status"], "refused")
+                self.assertIn(diagnostic, packet["reason"])
+                self.assertEqual(packet["authority"], "none")
+
     def test_parser_caps_use_positive_minimum_and_refuse_at_admission(self):
         scratch = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="zal-parser-caps-")))
         order = EXAMPLES / "order2.zal"

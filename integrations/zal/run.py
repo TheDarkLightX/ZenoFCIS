@@ -3,6 +3,7 @@
 import argparse
 import contextlib
 from dataclasses import replace
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -91,27 +92,34 @@ def syntax_mismatch(source, syntax):
     return None
 
 
-def positive_size(text):
+def positive_size(text, *, diagnostic="expected a positive integer"):
     try:
         size = int(text)
     except ValueError:
-        raise argparse.ArgumentTypeError("expected a positive integer") from None
+        raise argparse.ArgumentTypeError(diagnostic) from None
     if size <= 0:
-        raise argparse.ArgumentTypeError("expected a positive integer")
+        raise argparse.ArgumentTypeError(diagnostic)
     return size
 
 
 def add_domain_caps(parser, *, prefix="max_"):
-    for cap in behavior2.DOMAIN_CAPS:
-        help_text = "optional positive profile 2/3 cap on " + cap.replace("_", " ")
-        if cap == "symmetry_generators":
+    domain_size = partial(positive_size, diagnostic="domain caps must be positive integers")
+    for cap in (*behavior2.DOMAIN_CAPS, *PARSER_CAPS):
+        parser_cap = cap in PARSER_CAPS
+        label = cap.replace("_", " ")
+        if parser_cap:
+            help_text = "optional positive machine parser cap on " + label
+        elif cap == "symmetry_generators":
             help_text = f"default {MAX_GENERATORS}; a positive value replaces the default; nested values take the minimum"
+        else:
+            help_text = "optional positive profile 2/3 cap on " + label
         parser.add_argument("--max-" + cap.replace("_", "-"), dest=prefix + cap,
-                            type=int, default=argparse.SUPPRESS, help=help_text)
-    for cap in PARSER_CAPS:
-        parser.add_argument("--max-" + cap.replace("_", "-"), dest=prefix + cap,
-                            type=positive_size, action="append", default=argparse.SUPPRESS,
-                            help="optional positive machine parser cap on " + cap.replace("_", " "))
+                            type=positive_size if parser_cap else domain_size, action="append",
+                            default=argparse.SUPPRESS, help=help_text)
+
+
+def minimum_caps(options, prefix, names):
+    return {name: min(values) for name in names if (values := getattr(options, prefix + name, None))}
 
 
 def read_capped_source(path, limit):
@@ -231,10 +239,8 @@ def dispatch(options):
     with contextlib.ExitStack() as caps_stack:
         try:
             for prefix in ("root_max_", "max_"):
-                caps = {cap: getattr(options, prefix + cap, None) for cap in behavior2.DOMAIN_CAPS}
-                caps_stack.enter_context(behavior2.domain_caps(**caps))
-                sizes = {cap: min(values) for cap in PARSER_CAPS
-                         if (values := getattr(options, prefix + cap, None))}
+                caps_stack.enter_context(behavior2.domain_caps(**minimum_caps(options, prefix, behavior2.DOMAIN_CAPS)))
+                sizes = minimum_caps(options, prefix, PARSER_CAPS)
                 if sizes:
                     policy = replace(LEGACY_PARSER, **{
                         cap: min(size, getattr(LEGACY_PARSER, cap)) for cap, size in sizes.items()
@@ -247,7 +253,11 @@ def dispatch(options):
             return 2
         if options.command == "effect-app":
             from app_effects import execute
-            return execute(options)
+            try:
+                return execute(options)
+            except behavior.Refusal as error:
+                print(json.dumps({"status": "refused", "reason": str(error), "authority": "none"}), file=sys.stderr)
+                return 2
         if options.command == "instantiate":
             return param_templates.main(options)
         if options.command == "lift":
@@ -298,7 +308,7 @@ def dispatch(options):
                 raise mismatch
             first =next((line.strip() for line in source.splitlines() if line.strip() and not line.lstrip().startswith("#")), "")
             if first in {"zal effects 1;", "ZAL effects version 1.", "zal typed 1;", "ZAL typed version 1."}:
-                return typed_or_effects(options, source, first)
+                return typed_or_effects(options, source, first, source_cap)
             if options.command == "guide":
                 raise behavior.Refusal("The guide command supports zal/effects/1 and zal/typed-fsm/1 sources")
             if options.command == "render" and param_templates.has_parameters(source):
@@ -420,13 +430,16 @@ def write_game_export(model, options, source):
     return decision.exit_code
 
 
-def typed_or_effects(options, source, first):
+def typed_or_effects(options, source, first, source_cap=None):
     """Render, check, lower, explain and guide for effect signatures and typed machines."""
     import effects
     import effects_guide
     import typed2
     module = effects if first in {"zal effects 1;", "ZAL effects version 1."} else typed2
     model = module.parse(source, options.syntax)
+    if source_cap is not None and isinstance(model, typed2.TypedMachine):
+        if any(len(model.render(english).encode("utf-8")) > source_cap for english in (False, True)):
+            raise behavior.Refusal(f"Source exceeds {source_cap} source bytes")
     if options.command == "export-game":
         return write_game_export(model, options, source)
     signatures = isinstance(model, effects.Signatures)

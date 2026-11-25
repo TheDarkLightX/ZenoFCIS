@@ -309,7 +309,7 @@ It requires successful rendering of that exact model/checker/event cursor and
 no pending proposal. The cursor is captured with the displayed snapshot under
 the same workspace lock; an intervening event requires another display.
 Agreement records bind the candidate revision, canonical English and checker.
-The checker identity version `zal/checker/7` hashes `behavior.py`,
+The checker identity version `zal/checker/8` hashes `behavior.py`,
 `behavior2.py`, `model_work.py`, `finite_program.py`, `finite_resources.py`,
 `symmetry2.py`, `workflow.py`, `factory.py`, `shared.py`, `terminal.py`,
 `mcp.py`, `workspace.py`, `server.py`, `workspace.html`, `explain.py`, `explain2.py`,
@@ -666,23 +666,27 @@ Optional positive caller caps include `--max-configurations`,
 Apply them to an ordinary model command, or before the subcommand to
 apply them to the model-reading routes. Python callers can use
 `behavior2.domain_caps(...)` around admission. The help lists the other
-optional source, formula, symmetry and claim caps. Nested scopes may tighten an
-enclosing cap. An exceeded cap is an admission refusal.
+optional source, formula, symmetry and claim caps. The smallest explicit
+domain cap applies across repeated root and command flags and nested scopes.
+An exceeded cap is an admission refusal.
 
 `--max-states`, `--max-events` and `--max-source-bytes` require positive integers.
 They tighten the machine parser policy. The smallest supplied value applies,
 including repeated root and command flags. The original source bytes and
-both canonical machine renderings must fit the byte allowance. In the file CLI, `coverage`,
-`shift-check`, `table`, `lens`, `simulate-check`, `instantiate` and `lift` take the
-size flags before the subcommand. The terminal and MCP expose no caller size
-caps. The machine symmetry generator option replaces the default of four
+both canonical machine renderings must fit the byte allowance. An explicit
+file CLI byte cap also covers both typed machine renderings. In the file CLI,
+`coverage`, `shift-check`, `table`, `lens`, `simulate-check`, `instantiate`
+and `lift` take size flags before the subcommand. The same root flags apply
+when `relation --require-provenance` regenerates a machine-backed table or
+when `shift-value` interprets machine-backed endpoints. The terminal and MCP
+expose no caller size caps. The machine symmetry generator option replaces the default of four
 when supplied and nested values take the minimum. Further options that raise
 a default require a versioned change.
 
 Signed integer limits, native declaration and table formats, and finite-table
 exchange are independent constraints. Raw machine tables enumerate under
 work and any explicit row allowance. The checker identity namespace is
-`zal/checker/7`. Canonical model revisions and factory source-map schemas
+`zal/checker/8`. Canonical model revisions and factory source-map schemas
 retain their existing formats. Source-bound evidence requires regeneration.
 
 ### Lowering
@@ -744,8 +748,9 @@ per port. `effects.check` runs the named checks `record_schema`,
 canonical bytes. The shipped source `examples/shell_effects.zal` lowers to the
 shell registry's bytes and identity; this is a tested correspondence against
 the built library, not a proof. Laws are named and checked for existence and
-use, not against any handler. These profiles have no review-terminal, MCP or
-browser surface yet; `run.py` selects them by header.
+use, not against any handler. The file CLI selects typed machines and effect
+signatures by header. The review terminal and MCP also admit typed machines
+and check their finite carriers. The browser workspace supports profile 1.
 
 ## Future profiles and release gates
 

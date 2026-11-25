@@ -49,6 +49,14 @@ def meter_sites():
             path = Path(directory) / name
             nodes = ast.walk(ast.parse(path.read_bytes(), filename=str(path)))
             for node in nodes:
+                if isinstance(node, ast.Import) and any(
+                    alias.name == "model_work" and alias.asname for alias in node.names
+                ):
+                    raise AssertionError(f"{path}:{node.lineno}: import model_work without an alias")
+                if isinstance(node, ast.ImportFrom) and node.module == "model_work" and any(
+                    alias.name in METER_CALLS | {"*"} for alias in node.names
+                ):
+                    raise AssertionError(f"{path}:{node.lineno}: call meter helpers through model_work")
                 if not isinstance(node, ast.Call):
                     continue
                 call = node.func

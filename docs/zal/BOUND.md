@@ -1,8 +1,10 @@
 # Legacy ZAL model-work bound
 
-The reference dimensions come from `99152ced`. The route notes retain
-round-4 source references at `80d5a01e` for unchanged control flow. The direct
-charge inventory below gives the final checker source hashes and line numbers. All costs are calls to the model-work meter. The separately versioned
+The reference dimensions come from the pre-budget baseline `99152ced`.
+Unless a reference names another revision or links to a file, derivation
+line numbers refer to round 4 at `80d5a01e`. The direct charge inventory
+gives the current checker source pins and line numbers. All costs are calls
+to the model-work meter. The separately versioned
 native, relation, traversal, evidence, finite-expression and observation meters
 have their own units and admission. The bound is for the old model dimensions
 at the documented route entry points. A manifest route also needs its own
@@ -81,22 +83,22 @@ visit. Counting the initial admissibility pass, the laws cost
 most `C + 24F`. The final rule reachability report visits at most T
 more steps. Add `C+T + T(1+O) + T` for pools, raw rows and BFS.
 
-For deterministic range refusal, `behavior2.py:2331–2354` records the
+For deterministic range refusal, the [current checker](../../integrations/zal/behavior2.py#L2331) records the
 first admissible trap as a one-rule existence witness. The raw outcome
 already settled the rule. Rendering the witness settles it once more,
 costing at most U. The overlap path already includes both of its possible
 witness settlements in 2RU. Deterministic range refusal returns before
 success advisories, so the calculator takes the larger of those addends.
 
-The final result calls `_advisories` at `behavior2.py:2499`. Its budget is
+The [final check result](../../integrations/zal/behavior2.py#L2511) calls `_advisories`. Its budget is
 separate from ordinary claim checks and the final unreachable-rule scan.
 
 | Advisory source in `behavior2.py` | Count bound | Units at reference caps |
 | --- | --- | ---: |
-| 2524–2527, invariant tautology | I × C × (1 + F), a configuration visit and predicate evaluation per row | 4,227,072 |
-| 2528–2531, implication premise | H × T × F, up to T evaluations over the already-collected admitted steps | 16,777,216 |
-| 2532–2537, nontrivial temporal trigger | P × T × (1 + F), a reachable step visit and trigger evaluation per row | 16,908,288 |
-| 2538–2542, absence of fair execution | One additional `S_fair` when at least one liveness property and a fairness declaration exist | 16,838,656 |
+| [Invariant tautology](../../integrations/zal/behavior2.py#L2536) | I × C × (1 + F), a configuration visit and predicate evaluation per row | 4,227,072 |
+| [Implication premise](../../integrations/zal/behavior2.py#L2540) | H × T × F, up to T evaluations over the already-collected admitted steps | 16,777,216 |
+| [Nontrivial temporal trigger](../../integrations/zal/behavior2.py#L2544) | P × T × (1 + F), a reachable step visit and trigger evaluation per row | 16,908,288 |
+| [Absence of fair execution](../../integrations/zal/behavior2.py#L2550) | One additional `S_fair` when at least one liveness property and a fairness declaration exist | 16,838,656 |
 
 The sum is 54,751,232 units. Export inherits the invariant and premise
 terms (21,004,288 units) through `factory.py:339–361`. Its safety-only
@@ -109,7 +111,7 @@ Each ordinary property is checked once. `property_shape`
 A synthesized `never` negation replaces its temporal wrapper within F.
 The following bounds apply per property, excluding the graph build.
 
-| Property and lines | Bound |
+| Property and lines at `80d5a01e` | Bound |
 | --- | --- |
 | Safety, 2163–2167 | T(1+F) + C for the reachable scan, predicate and possible trace |
 | Next, 2168–2177 | T(1+F+TF) + C. At most T triggers and at most D ≤ T rows of the successor per trigger. An initial next can attain T² pairs when C = 1. |
@@ -239,7 +241,7 @@ components are repeated in one invocation and which independent admission
 limits are used. Counted calls made without a parent meter can only reduce
 the greatest single-meter obligation.
 
-| Route and call sites | Account in one invocation |
+| Route and call sites at `80d5a01e` | Account in one invocation |
 | --- | --- |
 | `run.py:259–284` render, legend, instantiate; `param_templates.py:96–103,110–172`; `loop_coverage.py:285–292,450–451` | One model parse for render/legend. Template parsing validates one lower-bound concrete instance and instantiate validates one requested instance. Coverage loads at most two copies for proposals and idioms. Other formula decoding and rendering has no meter charges. |
 | Explain and what-if, `behavior2.py:2734–2788`, `explain2.py:246–262` | One outcome, up to R guard truth trees and R update sequences, requirement values and trees, and three invariant sets. What-if uses two explanations. |
@@ -289,9 +291,10 @@ expression and its stated route envelope.
 ## Direct charge inventory
 
 The inventory comes from parsing the repository's production Python files
-and collecting calls to `model_work.charge`,
-`model_work.spend` and `model_work.items`. An import scan found no
-aliases of these functions. The three forwarding/debit calls inside
+and collecting direct calls to `model_work.charge`,
+`model_work.spend` and `model_work.items`. The repository test rejects
+aliased imports of `model_work` and direct or wildcard imports of its meter
+helpers. The three forwarding/debit calls inside
 `model_work.py` are listed separately. Direct `work.charge()` in
 `symmetry2.py:219,250,260,269` and `table_export.py:75,90,139` takes
 independent row or adapter work. The direct model debit is
