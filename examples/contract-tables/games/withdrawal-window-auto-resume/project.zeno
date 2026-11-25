@@ -39,7 +39,11 @@ derived table 703 z3[i] in table 110 rounds 3 {
   when true then ((mover[i] == 0 && exists j in table 110 { (next0[i] == j + 1 || next1[i] == j + 1) && z3[j] }) || (mover[i] == 1 && (next0[i] != 0 || next1[i] != 0) && forall j in table 110 { !(next0[i] == j + 1 || next1[i] == j + 1) || z3[j] })) || (goal[i] == 1 && (((mover[i] == 0 && exists j in table 110 { (next0[i] == j + 1 || next1[i] == j + 1) && z2[j] }) || (mover[i] == 1 && (next0[i] != 0 || next1[i] != 0) && forall j in table 110 { !(next0[i] == j + 1 || next1[i] == j + 1) || z2[j] }))));
   default false;
 };
+derived table 704 stable[s] in table 110 rounds 3 {
+  default forall i in table 110 { (!z2[i] || z3[i]) && (!z3[i] || z2[i]) };
+};
 law 500 domains on commit, genesis = forall i in table 110 { post.100.210[i] >= 0 && post.100.210[i] <= 1 };
+law 510 stable on commit = stable[0];
 law 600 from_open on commit = z3[0];
 law 601 from_withdrawn on commit = z3[1];
 law 602 from_paused on commit = z3[2];

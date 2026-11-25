@@ -83,7 +83,7 @@ fn answers(output: &Output) -> Vec<(String, String)> {
     laws(output, " from_")
 }
 
-/// The fairness examples' `stable` law, which must expand to exactly `true`.
+/// The Büchi and fairness examples' `stable` law, which must expand to exactly `true`.
 fn stable(output: &Output) -> Vec<(String, String)> {
     laws(output, " stable")
 }
@@ -139,7 +139,7 @@ fn the_guide_command_gives_the_documented_answer_from_every_state() {
             .collect();
         let output = expand(&project);
         assert_eq!(answers(&output), expected, "{example}");
-        if example.ends_with("-fair") {
+        if example.starts_with("withdrawal-window") || example.ends_with("-fair") {
             assert_eq!(
                 stable(&output),
                 [(String::new(), "true".to_owned())],

@@ -1,10 +1,10 @@
 //! Stability is a certificate condition, separate from reaching the right value.
-//! Like the games guide, consumers must require the expanded `stable` law to
-//! be true. `check --expand` itself only validates and expands declarations.
+//! The answer surface refuses instability. Its explicit diagnostic view lets
+//! the tests inspect every approximant, including premature ones.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Output};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[path = "support/closed_table_laws.rs"]
@@ -31,7 +31,7 @@ impl Drop for Scratch {
     }
 }
 
-fn certificate(n: usize, edges: u64, good: u64, updates: usize) -> BTreeMap<u32, bool> {
+fn certificate_source(n: usize, edges: u64, good: u64, updates: usize) -> String {
     let bits = |mask: u64| {
         (0..n)
             .map(|i| ((mask >> i) & 1).to_string())
@@ -91,8 +91,11 @@ fn certificate(n: usize, edges: u64, good: u64, updates: usize) -> BTreeMap<u32,
         format!("z{}[i]", updates - 1)
     };
     source.push_str(&format!(
-        "law 600 stable on commit = forall i in table 110 {{
-         (!z{updates}[i] || {previous}) && (!({previous}) || z{updates}[i]) }};\n"
+        "derived table 900 stable[s] in table 110 rounds {n} {{
+         default forall i in table 110 {{
+           (!z{updates}[i] || {previous}) && (!({previous}) || z{updates}[i]) }};
+         }};
+         law 600 stable on commit = stable[0];\n"
     ));
     // Retain every computed approximant, not just the last winning set.
     for step in 1..=updates {
@@ -103,18 +106,71 @@ fn certificate(n: usize, edges: u64, good: u64, updates: usize) -> BTreeMap<u32,
             ));
         }
     }
+    source
+}
+
+fn expand(source: &str, options: &[&str]) -> Output {
     let scratch = Scratch::new();
     let path = scratch.0.join("project.zeno");
-    std::fs::write(&path, &source).unwrap_or_else(|error| panic!("fixture write: {error}"));
-    let output = Command::new(env!("CARGO_BIN_EXE_zeno-fcis"))
+    std::fs::write(&path, source).unwrap_or_else(|error| panic!("fixture write: {error}"));
+    Command::new(env!("CARGO_BIN_EXE_zeno-fcis"))
         .args(["--no-kb", "check", "--expand"])
+        .args(options)
         .arg(&path)
         .output()
-        .unwrap_or_else(|error| panic!("fixture expansion: {error}"));
+        .unwrap_or_else(|error| panic!("fixture expansion: {error}"))
+}
+
+fn certificate(
+    n: usize,
+    edges: u64,
+    good: u64,
+    updates: usize,
+    options: &[&str],
+) -> BTreeMap<u32, bool> {
+    let source = certificate_source(n, edges, good, updates);
+    let output = expand(&source, options);
     assert!(output.status.success(), "{source}\n{output:?}");
     let expanded = String::from_utf8(output.stdout)
         .unwrap_or_else(|error| panic!("fixture expansion encoding: {error}"));
     closed_table_laws::laws(&expanded)
+}
+
+#[test]
+fn expand_refuses_a_buchi_chain_without_its_final_repeat() {
+    // A goal followed by an absorbing non-goal, one removal per update.
+    let states = 2;
+    let edges = chain(states);
+    let goal = 1;
+    let truncated = certificate_source(states, edges, goal, states);
+    let refused = expand(&truncated, &[]);
+    assert_eq!(
+        refused.status.code(),
+        Some(2),
+        "truncated Büchi chain: {refused:?}"
+    );
+    assert!(refused.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("stable law must expand to true"));
+
+    let refused = expand(&truncated, &["--format", "json"]);
+    assert_eq!(refused.status.code(), Some(2), "{refused:?}");
+    let json: serde_json::Value = serde_json::from_slice(&refused.stdout).expect("refusal JSON");
+    assert_eq!(json["error"]["code"], "unstable-table-game");
+    assert!(json.get("expansion").is_none());
+
+    let diagnostic = expand(&truncated, &["--show-unstable"]);
+    assert!(diagnostic.status.success(), "{diagnostic:?}");
+    assert!(String::from_utf8_lossy(&diagnostic.stderr).contains("provisional"));
+    let text = String::from_utf8(diagnostic.stdout).expect("diagnostic text");
+    assert!(!closed_table_laws::laws(&text)[&600]);
+
+    let full = certificate_source(states, edges, goal, states + 1);
+    let accepted = expand(&full, &[]);
+    assert!(accepted.status.success(), "{accepted:?}");
+    let text = String::from_utf8(accepted.stdout).expect("expansion text");
+    let laws = closed_table_laws::laws(&text);
+    assert!(laws[&600]);
+    assert_eq!(answers(&laws, states), vec![false; states]);
 }
 
 fn chain(n: usize) -> u64 {
@@ -129,7 +185,13 @@ fn answers(laws: &BTreeMap<u32, bool>, n: usize) -> Vec<bool> {
 fn total_chains_need_an_adjacent_repeat_after_reaching_the_fixed_point() {
     for n in 1..=8 {
         for updates in 1..=n + 1 {
-            let laws = certificate(n, chain(n), (1 << (n - 1)) - 1, updates);
+            let laws = certificate(
+                n,
+                chain(n),
+                (1 << (n - 1)) - 1,
+                updates,
+                &["--show-unstable"],
+            );
             for step in 1..=updates {
                 let row: Vec<_> = (0..n)
                     .map(|i| laws[&((1000 + step * 64 + i) as u32)])
@@ -150,7 +212,7 @@ fn total_chains_need_an_adjacent_repeat_after_reaching_the_fixed_point() {
 fn full_chain_certificate_is_accepted() {
     for n in 1..=8 {
         let updates = n + 1;
-        let laws = certificate(n, chain(n), (1 << (n - 1)) - 1, updates);
+        let laws = certificate(n, chain(n), (1 << (n - 1)) - 1, updates, &[]);
         assert!(
             laws[&600],
             "n={n}, updates={updates}: the full certificate must have an adjacent repeat"
@@ -208,7 +270,7 @@ fn premature_certificates_are_refused_even_when_the_answer_is_right() {
     }
     let (mut wrong, mut lucky, mut accepted) = (0, 0, 0);
     for (n, edges, good, updates, stable) in cases {
-        let laws = certificate(n, edges, good, updates);
+        let laws = certificate(n, edges, good, updates, &["--show-unstable"]);
         assert_eq!(
             laws[&600], stable,
             "n={n}, edges={edges}, updates={updates}: certificate stability"

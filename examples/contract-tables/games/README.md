@@ -9,7 +9,8 @@ zeno-fcis check --expand examples/contract-tables/games/<example>/project.zeno
 ```
 
 The `from_<state>` laws print `true` where the controller (mover 0) can force the goal, and `false` where it cannot.
-In the fairness examples, read the `stable` law first: the answers count only when it prints `true`.
+The Büchi and fairness examples include a `stable` law. The command refuses to print their answers
+unless that law expands to `true`. Use `--show-unstable` to inspect a provisional expansion.
 
 The `recurrence` example asks whether **some run** visits a good state infinitely often, using a binary nonempty
 path table. Its answers are true from entry, good and return, and false from the isolated good state.

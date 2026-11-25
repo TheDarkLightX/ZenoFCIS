@@ -295,6 +295,19 @@ even. This convention must be converted explicitly when using a minimum-priority
 specification. The controller and environment have positional strategies on
 this declared arena; a monitor product can carry application history.
 
+Solve a finite, explicit, perfect-information parity arena, then replay the
+bound certificate with the independent checker.
+
+```sh
+python3 -B tools/trace_game/arena.py solve --game test-data/trace-games/parity-cycle.json --out ../parity-evidence
+python3 -B tools/trace_game/certificate_check.py ../parity-evidence certificate.json
+```
+
+Declare a move at every node, using an absorbing self-loop for a terminal
+outcome with its intended priority. The replay reports the declared roots in
+`winning_concrete_roots` and `losing_concrete_roots`. In the example root 0
+loses because the environment can remain on its priority-1 self-loop.
+
 Büchi uses priorities 2 on its recurring set and 1 elsewhere. Co-Büchi uses
 0 on its permanent set and 1 elsewhere. Zielonka's recursive attractor algorithm
 solves these parity games. Reachability uses a ranked attractor. Every returned
@@ -304,13 +317,17 @@ absence of adverse cycles at **every** priority threshold. Checking only the
 maximum priority of a whole strongly connected component would miss adverse
 subcycles. An omitted certificate state or action is refused.
 
-The state, edge, work and time bounds above also apply here; recursion exhaustion
-returns UNKNOWN. The independent checker has its own work/time limits and may
-refuse a result it cannot finish checking. Quantitative objectives (mean payoff,
-energy and discounted rewards) remain deferred to 2.7. Stochastic objectives,
-a direct GR(1) syntax, and partial-observation omega objectives remain unsupported;
-a supplied deterministic parity-monitor product can express omega-regular
-requirements with perfect information. No LTL-to-monitor compiler is provided.
+The state, edge, work and time bounds above also apply here. Recursion
+exhaustion returns UNKNOWN. The independent checker has its own work and time
+limits and refuses a result it cannot finish checking. The verdict is exact
+for infinite plays in the declared arena. Any correspondence between that arena
+and a contract or a monitor product is a separate premise.
+
+This workflow excludes partial-observation parity and stochastic or quantitative
+objectives such as mean payoff, energy and discounted rewards. A supplied
+deterministic parity monitor can express an omega-regular requirement on a
+perfect-information product. For GR(1) with explicit recurring assumptions
+and guarantees, use the [stable table-game workflow](TABLE_GAMES.md).
 
 ## Native acquisition profiles
 
