@@ -6,6 +6,20 @@ embedded in ZenoFCIS values.
 
 ## Unreleased: 2.8.0 development
 
+- Select `check --expand --require-stable` for Büchi and GR(1) table-game
+  answers. Invalid declarations exit 1. A missing `stable` law or a formula
+  that expands to anything other than literal `true` exits 2 with
+  `unstable-table-game` and omits the expansion. Add `--show-unstable` for
+  provisional output with a warning and exit 0. Ordinary expansion continues
+  to accept valid declarations regardless of law names.
+- Standalone arena certificate replay exits 1 for certified unrealizability
+  and 2 for a false certificate. Arena solve exits 0 on completion with a
+  checked certificate.
+- Add a symbolic withdrawal-pause example for inductive Lean export over
+  admitted `i128` capacities, conditional on exact genesis and runtime
+  conformance. Direct Lean kernel evidence is available. Qualified CLI
+  evidence for this fixture is Unchecked.
+
 - Contract judge slicing is experimental and requires `--slicing` or
   `ZENO_FCIS_SLICING=1`. Full evaluation is the default. The receipt records
   the requested and executed modes and the stages of unsigned proposal scans.

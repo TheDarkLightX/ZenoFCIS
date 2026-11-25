@@ -307,13 +307,15 @@ zeno-fcis prove examples/inductive-claims/withdrawal-pause/project.zeno \
   --claim 600 --backend lean --tools /path/to/tools.json
 ```
 
-With an admitted Lean proof run, `1 <= C && 0 <= pause && pause <= C` is
-**kernel-checked for every admitted `i128` value of C, conditional on the
-exact genesis and runtime conformance**. The declared capacity range runs
-from 1 through `i128::MAX`. The theorem covers finite histories of arbitrary
-length in this model. The natural-number family theorem is tier B.
-The CLI test `symbolic_withdrawal_pause_is_kernel_checked` also checks
-admitted countdown and zero-stutter witnesses at both ends of the range.
+Lean 4.30.0 kernel-checked the theorem emitted by the production exporter
+for every admitted `i128` capacity, conditional on the application's exact
+genesis and runtime conformance. Qualified `prove --backend lean` evidence
+for this fixture is Unchecked. The theorem covers finite histories of
+arbitrary length starting in any state satisfying
+`1 <= C && 0 <= pause && pause <= C`. The natural-number family theorem
+is tier B. The CLI qualification test checks the invariant's symbolic
+meaning and admitted countdown and zero-stutter witnesses at both ends of
+the capacity range, from 1 through `i128::MAX`.
 
 Division, remainder, products of two nonconstant terms, sums, quantifiers,
 host predicates, text, bytes, and temporal claims remain refused by this
