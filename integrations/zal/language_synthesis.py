@@ -23,7 +23,7 @@ TEMPLATE_PINS = MappingProxyType({
 OPERATORS = ("and", "or", "not")
 BOOL = "Bool"
 
-# Run `python3 -B integrations/zal/language_selection.py derive --family copy_sync
+# Run `python3 -B integrations/zal/language_synthesis.py derive --family copy_sync
 # --family selector` to enumerate minimum bodies by Boolean function and fold
 # every singleton through the issued surface cut. Copy coverage first grows at
 # 8 nodes and selector coverage at 4. Both first reach all keys at 8 nodes,

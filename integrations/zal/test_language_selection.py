@@ -8,8 +8,8 @@ from unittest.mock import patch
 from language_verdict.wire import Refusal, canonical, digest
 
 
-if importlib.util.find_spec("language_selection"):
-    import language_selection as selection
+if importlib.util.find_spec("language_synthesis"):
+    import language_synthesis as selection
 else:
     selection = None
 

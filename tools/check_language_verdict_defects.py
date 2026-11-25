@@ -113,21 +113,21 @@ ASTRA_12 = (
 SELECTION = (
     Fault(
         "selection-body-bound-short",
-        "language_selection.py",
+        "language_synthesis.py",
         '"copy_sync": (8, 2)',
         '"copy_sync": (7, 2)',
         SELECT + "derived_body_bound_preserves_copy_gain",
     ),
     Fault(
         "selection-formal-dropped",
-        "language_selection.py",
+        "language_synthesis.py",
         '"copy_sync": (8, 2)',
         '"copy_sync": (8, 1)',
         SELECT + "formal_cap_preserves_two_formal_word",
     ),
     Fault(
         "selection-reads-held-out-draw",
-        "language_selection.py",
+        "language_synthesis.py",
         "def _score_library(templates, definitions):\n",
         'def _score_library(templates, definitions):\n'
         '    Path(os.environ["PLG_HELDOUT_DRAW"]).read_bytes()\n',
@@ -135,14 +135,14 @@ SELECTION = (
     ),
     Fault(
         "selection-input-order-ties",
-        "language_selection.py",
+        "language_synthesis.py",
         "rank = (-gain, size, canonical(library))",
         "rank = (-gain, size, b'')",
         SELECT + "equal_gain_and_size_use_canonical_order",
     ),
     Fault(
         "selection-counts-base",
-        "language_selection.py",
+        "language_synthesis.py",
         '_reachable(profile["ports"], profile["surface_nodes"], definitions, wanted)',
         '_reachable(profile["ports"], profile["surface_nodes"], (), wanted)',
         SELECT + "scores_extended_coverage_on_the_declared_keys",
