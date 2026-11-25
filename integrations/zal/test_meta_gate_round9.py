@@ -127,7 +127,7 @@ except RuntimeError as error:
         for recorded, current in ((valid, paired_value), (paired_value, valid)):
             with self.subTest(recorded=recorded, current=current):
                 self.assertEqual(meta_gate.scope_relation(recorded, current), 'changed')
-        for scope in (paired_value, {'rows': [{scalar: scalar, pair: pair}]},
+        for scope in (paired_value, {'rows': [{scalar: 'scalar', pair: 'surrogates'}]},
                       {'rows': [{lone: 'frame'}]}, {'rows': [lone]}):
             with self.subTest(scope=scope):
                 with self.assertRaises(meta_gate.MetaMoveRefused) as refused:
