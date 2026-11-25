@@ -350,8 +350,9 @@ def main():
         if (args.directory/'arena-binding.json').exists():
             from arena import check_bound
             need(args.certificate=='certificate.json','unbound arena certificate')
-            print(json.dumps(check_bound(args.directory),sort_keys=True))
-            return
+            verdict = check_bound(args.directory)
+            print(json.dumps(verdict, sort_keys=True))
+            return verdict_exit(verdict)
         user_game=(args.directory/'game-binding.json').exists()
         if user_game:
             from game_check import load_bound as load_game_bound

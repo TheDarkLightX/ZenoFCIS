@@ -32,7 +32,8 @@ class ArenaCLI(unittest.TestCase):
             self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
             command = (ROOT/'tools/trace_game/certificate_check.py', out, 'certificate.json')
             checked = run(*command)
-            self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+            with self.subTest(certificate='honest losing region'):
+                self.assertEqual(checked.returncode, 1, checked.stdout + checked.stderr)
             self.assertEqual(json.loads(checked.stdout)['losing_concrete_roots'], [0, 1])
 
             certificate_path = out / 'certificate.json'
@@ -46,7 +47,7 @@ class ArenaCLI(unittest.TestCase):
             binding['artifacts']['certificate.json'] = hashlib.sha256(bad_certificate).hexdigest()
             binding_path.write_text(json.dumps(binding))
             refused = run(*command)
-            self.assertNotEqual(refused.returncode, 0, refused.stdout + refused.stderr)
+            self.assertEqual(refused.returncode, 2, refused.stdout + refused.stderr)
             self.assertIn('adverse parity cycle', refused.stderr)
 
     def test_bound_cli_and_common_checker(self):

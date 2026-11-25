@@ -58,13 +58,12 @@ and unsigned scalar contracts yield `UNKNOWN`. The existing 10,000-state,
 are shared across guard attempts. Result files include `game-binding.json`,
 `native-table.json`, `certificate.json` and `verdict.json`.
 
-Read `evidence`, not only exit status. Completed `game.py` results exit 0,
-including `counterexample` and `no guard in class`; `checked up to K`,
-`certified safety` and `certified reachability` have distinct scopes. Invalid
-input or a resource stop exits 2 with `UNKNOWN`. The independent certificate
-checker exits 0 when it accepts the evidence, including a bound `UNKNOWN`
-diagnostic, and 2 on refusal. A repeated generic safety `scope` string on a
-negative/unknown result does not override its `evidence` and `claim`.
+Read `evidence` for the scope of a result. Both `game.py` and independent
+certificate replay use the [shared exit contract](CLI_REFERENCE.md#exit-codes).
+Exit 0 covers positive results, including `checked up to K`, `certified safety`
+and `certified reachability`. Exit 1 covers negative results such as
+`counterexample`, `no guard in class` and `certified unrealizability`.
+Exit 2 covers `UNKNOWN`, including a bound diagnostic, and refusal.
 
 **The ask, in one line:** "Can anyone in this withdrawal policy move money without permission, or block my exit
 past its deadline?"
@@ -307,6 +306,10 @@ Declare a move at every node, using an absorbing self-loop for a terminal
 outcome with its intended priority. The replay reports the declared roots in
 `winning_concrete_roots` and `losing_concrete_roots`. In the example root 0
 loses because the environment can remain on its priority-1 self-loop.
+The arena solve command exits 0 when it completes with a checked certificate,
+including for a losing region, and 2 on UNKNOWN. The standalone replay uses
+the shared verdict exits. It exits 1 for the example's certified losing region
+and 2 for a false certificate.
 
 Büchi uses priorities 2 on its recurring set and 1 elsewhere. Co-Büchi uses
 0 on its permanent set and 1 elsewhere. Zielonka's recursive attractor algorithm
@@ -407,9 +410,6 @@ decreasing ranks establish only their declared finite-game claims. The JSON
 interface and evidence binding are implementation choices; no new game-solving
 method is claimed here.
 
-The [shared exit contract](CLI_REFERENCE.md#exit-codes) applies to `game.py`
-and the standalone certificate checker. A counterexample or exhausted guard
-class exits 1; UNKNOWN diagnostics exit 2 even when their binding replays.
 Campaign runners report completion of the whole test harness separately.
 
 Background for process exits: IEEE and The Open Group, *POSIX.1-2024*,
