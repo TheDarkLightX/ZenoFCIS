@@ -1,7 +1,6 @@
 """Opt-in synthesis from the issued four-port Boolean family templates."""
 
 import argparse
-from contextlib import contextmanager
 from functools import cache
 from itertools import product
 import os
@@ -40,9 +39,9 @@ FAMILY_WORD_BOUNDS = MappingProxyType({"copy_sync": (8, 2), "selector": (8, 2)})
 
 
 OBJECTIVE = "coverage-gain-then-body-nodes-then-canonical-bytes/1"
-_AUDIT_PROBE = "zal.language_selection.custody"
+MODULE_MANIFEST_SCHEMA = "zal/selection-module-manifest/1"
 
-# Compile exactly the source bytes whose digest the worker puts in the receipt.
+# Start the trusted bootstrap from the same bytes the worker binds.
 _WORKER_BOOTSTRAP = """
 import hashlib
 import sys
@@ -50,43 +49,10 @@ import sys
 path = sys.argv[1]
 with open(path, "rb") as file:
     source = file.read()
-sys.path.insert(0, path.rsplit("/", 1)[0])
-scope = {"__name__": "_language_synthesis_worker", "__file__": path}
+scope = {"__name__": "_selection_bootstrap", "__file__": path}
 exec(compile(source, path, "exec"), scope)
-scope["_worker"](hashlib.sha256(source).hexdigest(), *sys.argv[2:])
+scope["run"](path, hashlib.sha256(source).hexdigest(), *sys.argv[2:])
 """
-
-
-@contextmanager
-def _custody():
-    """Keep file access closed during computation in the dedicated worker."""
-    denied = None
-    observed = False
-
-    def audit(event, args):
-        nonlocal denied, observed
-        if event == _AUDIT_PROBE:
-            observed = True
-            return
-        if event == "open":
-            denied = f"unauthorized selection input: {args[0]}"
-        elif (event in {"os.listdir", "os.scandir", "subprocess.Popen", "os.system",
-                        "os.posix_spawn", "os.exec", "os.fork", "os.forkpty", "mmap.__new__"}
-              or event.startswith(("ctypes.", "socket."))):
-            denied = f"unauthorized selection input operation: {event}"
-        else:
-            return
-        raise Refusal(denied)
-
-    # This hook is process-wide and lives until the one-request worker exits.
-    sys.addaudithook(audit)
-    try:
-        sys.audit(_AUDIT_PROBE)
-        require(observed, "selection custody hook unavailable", "policy-refused")
-        yield
-    finally:
-        if denied is not None:
-            raise Refusal(denied)
 
 
 def _read_template(path, family):
@@ -107,13 +73,17 @@ def _read_template(path, family):
     return raw
 
 
-def _issued_templates(families):
+def _selected_families(families):
     require(type(families) in (list, tuple), "families must be an ordered list", "policy-refused")
     families = tuple(families)
     require(families and all(type(f) is str and f in TEMPLATE_PINS for f in families),
             "select at least one issued family", "policy-refused")
     require(len(families) == len(set(families)), "duplicate selection family", "policy-refused")
-    families = tuple(sorted(families))
+    return tuple(sorted(families))
+
+
+def _issued_templates(families):
+    families = _selected_families(families)
     return families, tuple(_read_template(TEMPLATE_ROOT / f"{f}.json", f) for f in families)
 
 
@@ -124,8 +94,9 @@ def _run_worker(mode, families, body_cap=None, formal_cap=None):
         issued = [FAMILY_WORD_BOUNDS[f] for f in families]
         body_nodes = _cap(body_cap, max(n for n, _ in issued), "body")
         formals = _cap(formal_cap, max(a for _, a in issued), "formal")
-    command = [sys.executable, "-I", "-B", "-S", "-c", _WORKER_BOOTSTRAP, str(SOURCE),
-               mode, str(body_nodes), str(formals), *families]
+    bootstrap = SOURCE.with_name("language_synthesis_worker.py")
+    command = [sys.executable, "-I", "-B", "-S", "-c", _WORKER_BOOTSTRAP, str(bootstrap),
+               str(SOURCE), mode, str(body_nodes), str(formals), *families]
     try:
         result = subprocess.run(command, input=canonical([r.decode("utf-8") for r in raw]),
                                 capture_output=True, env={}, close_fds=True, cwd=SOURCE.parent)
@@ -139,25 +110,23 @@ def _run_worker(mode, families, body_cap=None, formal_cap=None):
     return decode(result.stdout)
 
 
-def _worker(source_sha256, mode, body_nodes, formals, *families):
-    try:
-        with _custody():
-            raw = [text.encode("utf-8") for text in decode(sys.stdin.buffer.read())]
-            templates = tuple(map(decode, raw))
-            pins = [{"family": family, "path": f"{TEMPLATE_ROOT.name}/{family}.json",
-                     "sha256": digest(data)} for family, data in zip(families, raw, strict=True)]
-            if mode == "choose":
-                result = _choose(templates, pins, int(body_nodes), int(formals), source_sha256)
-            else:
-                result = _derive(templates, pins)
-    except Refusal as error:
-        _exit_refusal(error)
-    sys.stdout.buffer.write(canonical(result))
-
-
-def _exit_refusal(error):
-    sys.stderr.write(f"{error.status}: {error}\n")
-    sys.exit(2)
+def _worker(modules, mode, body_nodes, formals, *families):
+    require(families == _selected_families(families), "selection families out of order", "policy-refused")
+    texts = decode(sys.stdin.buffer.read())
+    require(type(texts) is list and len(texts) == len(families),
+            "selection template count differs", "policy-refused")
+    raw, pins = [], []
+    for family, text in zip(families, texts, strict=True):
+        require(type(text) is str, f"selection template is not text: {family}", "policy-refused")
+        data = text.encode("utf-8")
+        pin = digest(data)
+        require(pin == TEMPLATE_PINS[family], f"issued template digest differs: {family}", "policy-refused")
+        raw.append(data)
+        pins.append({"family": family, "path": f"{TEMPLATE_ROOT.name}/{family}.json", "sha256": pin})
+    templates = tuple(map(decode, raw))
+    if mode == "choose":
+        return _choose(templates, pins, int(body_nodes), int(formals), modules)
+    return _derive(templates, pins)
 
 
 def _cap(value, bound, name):
@@ -276,7 +245,7 @@ def choose(families, *, body_cap=None, formal_cap=None):
     return _run_worker("choose", families, body_cap, formal_cap)
 
 
-def _choose(templates, pins, body_nodes, formals, source_sha256):
+def _choose(templates, pins, body_nodes, formals, modules):
     bounds = {"body_nodes": body_nodes, "formals": formals}
     cut = templates[0]["surface_nodes"]
     base = _score_library(templates, ())
@@ -294,9 +263,10 @@ def _choose(templates, pins, body_nodes, formals, source_sha256):
             selected, coverage, best = library, counts, rank
     inputs = {"templates": list(pins), "word_bounds": dict(bounds),
               "library_shape": "empty-or-singleton",
-              "synthesizer_sha256": source_sha256, "objective": OBJECTIVE,
+              "synthesizer_sha256": modules[SOURCE.name], "objective": OBJECTIVE,
+              "module_manifest": {"schema": MODULE_MANIFEST_SCHEMA, "modules": dict(modules)},
               "base_language": boolean_language((), cut)}
-    return {"schema": "zal/problem-language-selection/1",
+    return {"schema": "zal/problem-language-selection/2",
             "inputs": inputs, "input_sha256": digest(canonical(inputs)), "word_bounds": bounds,
             "gain": -best[0], "language": boolean_language(selected, cut),
             "coverage": {t["family"]: {"base": base[t["family"]],
@@ -383,7 +353,7 @@ def main():
             "Bounded (2.8 ceilings). Native learning stopped at the work ceiling in every arm."
         ), epilog=(
             "The choose receipt binds the template digests, base language, library shape, "
-            "effective caps, synthesizer source digest and objective."
+            "effective caps, synthesizer source digest, versioned module manifest and objective."
         ))
         command.add_argument("--family", action="append", choices=TEMPLATE_PINS, required=True,
                              help="select copy_sync or selector (repeat to use both pinned templates)")

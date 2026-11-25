@@ -5,7 +5,7 @@ import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
-from textwrap import dedent
+from textwrap import dedent, indent
 import unittest
 
 from language_verdict.wire import Refusal, canonical, digest
@@ -26,6 +26,26 @@ XOR_LANGUAGE = (
     b'"schema":"zal/problem-language/1","types":["Bool"]}\n'
 )
 AND_NOT = ["and", ["arg", 0], ["not", ["arg", 1]]]
+
+# The current local import closure, excluding the synthesizer and its bootstrap.
+DEPENDENCY_SOURCES = (
+    "finite_program.py",
+    "language_verdict/__init__.py",
+    "language_verdict/model.py",
+    "language_verdict/wire.py",
+    "problem_language.py",
+    "zal_notation/__init__.py",
+    "zal_notation/abstractions.py",
+    "zal_notation/builtin.py",
+    "zal_notation/core.py",
+    "zal_notation/lens_library.py",
+    "zal_notation/normalizer.py",
+    "zal_notation/reasoning.py",
+    "zal_notation/semantics.py",
+    "zal_notation/sharing.py",
+    "zal_notation/story.py",
+    "zal_notation/syntax.py",
+)
 
 
 class SelectionTests(unittest.TestCase):
@@ -50,14 +70,21 @@ class SelectionTests(unittest.TestCase):
             (root / name).symlink_to(source.parent / name)
         shutil.copytree(selection.TEMPLATE_ROOT, root / "language_templates")
         (root / source.name).write_bytes(source.read_bytes())
+        bootstrap = source.with_name("language_synthesis_worker.py")
+        shutil.copyfile(bootstrap, root / bootstrap.name)
         return root
 
-    def invoke(self, root, *args, injected="", preload="", isolated=False):
+    def invoke(self, root, *args, injected="", preload="", worker_setup="", isolated=False):
         source = root / Path(selection.__file__).name
         original = source.read_text()
         anchor = '\nif __name__ == "__main__":\n    main()'
         self.assertEqual(original.count(anchor), 1)
-        source.write_text(original.replace(anchor, "\n" + dedent(injected) + anchor))
+        bootstrap = root / "language_synthesis_worker.py"
+        if worker_setup:
+            startup = bootstrap.read_text()
+            enter = "    modules = MappingProxyType("
+            self.assertEqual(startup.count(enter), 1)
+            bootstrap.write_text(startup.replace(enter, indent(dedent(worker_setup), "    ") + enter))
         flags = ["-I", "-B"] if isolated else ["-B"]
         if preload:
             # Seed the invoking interpreter only. Inheritable descriptors are
@@ -72,9 +99,12 @@ class SelectionTests(unittest.TestCase):
         else:
             command = [sys.executable, *flags, str(source), *args]
         try:
+            source.write_text(original.replace(anchor, "\n" + dedent(injected) + anchor))
             return subprocess.run(command, cwd=root, capture_output=True)
         finally:
             source.write_text(original)
+            if worker_setup:
+                bootstrap.write_text(startup)
 
     def refused(self, proc, reason):
         self.assertEqual(proc.returncode, 2, proc.stderr.decode())
@@ -133,7 +163,8 @@ class SelectionTests(unittest.TestCase):
                 self.assertEqual(result["word_bounds"], {"body_nodes": 8, "formals": 2})
                 inputs = result["inputs"]
                 self.assertEqual(set(inputs), {"templates", "word_bounds", "library_shape",
-                                               "base_language", "synthesizer_sha256", "objective"})
+                                               "base_language", "synthesizer_sha256", "objective",
+                                               "module_manifest"})
                 self.assertEqual(result["input_sha256"], digest(canonical(inputs)))
                 self.assertEqual(inputs["word_bounds"], result["word_bounds"])
                 self.assertEqual(inputs["library_shape"], "empty-or-singleton")
@@ -220,13 +251,125 @@ class SelectionTests(unittest.TestCase):
         root = self.fixture()
         draw = root / "held-out.json"
         draw.write_bytes(b"held-out\n")
-        proc = self.invoke(root, "derive", "--family", "selector", injected=f"""
+        proc = self.invoke(root, "derive", "--family", "selector",
+                           worker_setup="import contextvars\n", injected=f"""
             from contextvars import Context
             def _score_library(*args):
                 Context().run(lambda: Path({str(draw)!r}).read_bytes())
                 raise Refusal("derive scorer read the draw")
         """)
         self.refused(proc, "unauthorized selection input")
+
+    def test_worker_enters_custody_before_executing_synthesizer(self):
+        root = self.fixture()
+        draw = root / "held-out.json"
+        draw.write_bytes(b"held-out\n")
+        proc = self.invoke(root, "choose", "--family", "copy_sync", "--body-cap", "3", injected=f"""
+            if __name__ != "__main__":
+                try:
+                    Path({str(draw)!r}).read_bytes()
+                except Refusal:
+                    pass
+        """)
+        self.refused(proc, f"policy-refused: unauthorized selection input: {draw}")
+
+    def test_scorer_cannot_start_a_child_and_has_kernel_limits(self):
+        root = self.fixture()
+        proc = self.invoke(root, "choose", "--family", "copy_sync", "--body-cap", "3", injected="""
+            import resource
+
+            def _score_library(*args):
+                if any(resource.getrlimit(resource.RLIMIT_NPROC)):
+                    raise Refusal("selection process limit missing")
+                standard_streams = len((sys.stdin, sys.stdout, sys.stderr))
+                if resource.getrlimit(resource.RLIMIT_NOFILE) != (standard_streams, standard_streams):
+                    raise Refusal("selection descriptor limit missing")
+                child = os.fork()
+                if child == 0:
+                    os._exit(0)
+                os.waitpid(child, 0)
+                raise Refusal("scorer started a child")
+        """)
+        self.refused(proc, "policy-refused: unauthorized selection input operation: os.fork")
+
+    def test_directory_listing_is_refused_at_startup_and_in_scoring(self):
+        root = self.fixture()
+        for operation in ("listdir", "scandir"):
+            for phase in ("startup", "scoring"):
+                with self.subTest(operation=operation, phase=phase):
+                    action = f"os.{operation}({str(root)!r})"
+                    probe = (f'if __name__ != "__main__":\n    {action}\n'
+                             if phase == "startup" else
+                             f"def _score_library(*args):\n    {action}\n")
+                    proc = self.invoke(root, "choose", "--family", "copy_sync", "--body-cap", "3",
+                                       injected=probe)
+                    self.refused(proc, f"policy-refused: unauthorized selection input operation: os.{operation}")
+
+    def test_worker_validates_exact_template_count_and_digest(self):
+        root = self.fixture()
+        for replacement, reason in (
+            ("(*raw, other)", "selection template count differs"),
+            ("()", "selection template count differs"),
+            ("(other,)", "issued template digest differs: copy_sync"),
+        ):
+            with self.subTest(replacement=replacement):
+                proc = self.invoke(root, "choose", "--family", "copy_sync", "--body-cap", "3",
+                                   injected=f"""
+                    if __name__ == "__main__":
+                        _issue = _issued_templates
+                        def _issued_templates(families):
+                            families, raw = _issue(families)
+                            other = (TEMPLATE_ROOT / "selector.json").read_bytes()
+                            return families, {replacement}
+                """)
+                self.refused(proc, f"policy-refused: {reason}")
+
+    def test_every_worker_dependency_changes_the_receipt(self):
+        self.entry("choose")
+        source_root = Path(selection.__file__).parent
+        source_names = ("language_synthesis.py", *DEPENDENCY_SOURCES)
+        bootstrap = "language_synthesis_worker.py"
+        if (source_root / bootstrap).is_file():
+            source_names += (bootstrap,)
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            shutil.copytree(selection.TEMPLATE_ROOT, root / "language_templates")
+            for name in source_names:
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source_root / name, path)
+
+            def receipt():
+                proc = subprocess.run(
+                    [sys.executable, "-I", "-B", str(root / "language_synthesis.py"),
+                     "choose", "--family", "copy_sync", "--body-cap", "1"],
+                    cwd=root, capture_output=True,
+                )
+                self.assertEqual(proc.returncode, 0, proc.stderr.decode())
+                return json.loads(proc.stdout)
+
+            before = receipt()
+            for name in source_names:
+                with self.subTest(module=name):
+                    path = root / name
+                    original = path.read_bytes()
+                    changed = original + b"\n# Receipt binding probe.\n"
+                    try:
+                        path.write_bytes(changed)
+                        after = receipt()
+                    finally:
+                        path.write_bytes(original)
+                    self.assertNotEqual(after["input_sha256"], before["input_sha256"])
+                    self.assertEqual(after["language"], before["language"])
+                    after_manifest = after["inputs"].get("module_manifest", {})
+                    self.assertEqual(after_manifest.get("modules", {}).get(name), digest(changed))
+
+            manifest = before["inputs"].get("module_manifest")
+            self.assertIsNotNone(manifest, "worker receipt omits the module manifest")
+            self.assertEqual(manifest["schema"], "zal/selection-module-manifest/1")
+            self.assertEqual(list(manifest["modules"]), sorted(source_names))
+            self.assertEqual(manifest["modules"],
+                             {name: digest((root / name).read_bytes()) for name in source_names})
 
     def test_scoring_cannot_reach_caller_data(self):
         root = self.fixture()
@@ -245,6 +388,36 @@ class SelectionTests(unittest.TestCase):
             linecache.getline({str(draw)!r}, 1)
             sys.modules[{marker!r}] = types.SimpleNamespace(DATA=Path({str(draw)!r}).read_bytes())
         """
+        # The production ceiling prevents starting threads after entry. Start
+        # this fixture thread beforehand to exercise process-wide auditing.
+        worker_setup = """
+            import contextvars
+            import ctypes
+            import errno
+            import linecache
+            import mmap
+            from queue import Queue
+            import threading
+
+            requests, replies = Queue(), Queue()
+            def work():
+                while True:
+                    read = requests.get()
+                    try:
+                        replies.put((read(), None))
+                    except Exception as error:
+                        replies.put((None, error))
+
+            threading.Thread(target=work, daemon=True).start()
+            def selection_test_read(read):
+                requests.put(read)
+                value, error = replies.get()
+                if error is not None:
+                    raise error
+                return value
+
+            threading.selection_test_read = selection_test_read
+        """
         probes = {
             "worker thread": f"in_thread(lambda: Path({str(draw)!r}).read_bytes())",
             "fresh context": f"Context().run(lambda: Path({str(draw)!r}).read_bytes())",
@@ -258,25 +431,19 @@ class SelectionTests(unittest.TestCase):
         for route, action in probes.items():
             with self.subTest(route=route):
                 proc = self.invoke(root, "choose", "--family", "copy_sync", "--body-cap", "3",
-                                   preload=preload, injected=f"""
+                                   preload=preload, worker_setup=worker_setup, injected=f"""
                     from contextvars import Context
                     import ctypes
                     import errno
                     import linecache
                     import mmap
-                    from threading import Thread
 
                     def in_thread(read):
-                        found = []
-                        def work():
-                            try:
-                                found.append(read())
-                            except Refusal:
-                                pass
-                        worker = Thread(target=work)
-                        worker.start()
-                        worker.join()
-                        return found
+                        from threading import selection_test_read
+                        try:
+                            return selection_test_read(read)
+                        except Refusal:
+                            return None
 
                     def ctypes_read():
                         libc = ctypes.CDLL(None)

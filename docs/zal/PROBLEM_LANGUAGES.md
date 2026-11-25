@@ -53,16 +53,23 @@ python3 -I -B integrations/zal/language_synthesis.py derive --family copy_sync -
 ```
 
 **Exact at surface cut 12.** At the default bounds, either template alone
-selects the same XOR word. It makes all 20/20 `copy_sync` keys and all 140/140
-`selector` keys surface-expressible. **Bounded (2.8 ceilings).** Native
-learning stopped at the work ceiling in every measured arm.
+selects the same XOR word. The issued templates enumerate their issuers'
+complete key spaces. The word makes all 20/20 `copy_sync` keys and all
+140/140 `selector` keys surface-expressible, which accounts for the 10/10
+held-out surface result in each family. The replay checked agreement between
+the issuer, the truth-vector fold, and the standalone verifier.
+**Bounded (2.8 ceilings).** Native learning stopped at the work ceiling in
+every measured arm.
 
 The word bounds are pinned constants confirmed by `derive`. The optional
 `--body-cap` and `--formal-cap` flags can only tighten them. Adding a family
-requires a code change. The `choose` receipt's `input_sha256` binds the template
-paths and byte digests, effective caps, base language, empty-or-singleton
-library shape, synthesizer source digest and versioned ranking objective. The
-synthesized language is in the receipt's `language` field. [Synthesis command](../../integrations/zal/language_synthesis.py)
+requires a code change. The `zal/problem-language-selection/2` receipt's
+`input_sha256` binds the template paths and byte digests, effective caps,
+base language, empty-or-singleton library shape and versioned ranking
+objective. Its versioned `inputs.module_manifest` maps paths relative to
+`integrations/zal` to SHA-256 digests of the source bytes the
+worker compiled, including the bootstrap and synthesizer. The synthesized
+language is in the receipt's `language` field. [Synthesis command](../../integrations/zal/language_synthesis.py)
 
 ## Claims refused in 2.8
 
