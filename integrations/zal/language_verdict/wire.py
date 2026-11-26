@@ -30,6 +30,10 @@ class Refusal(ValueError):
         self.status = status
 
 
+class JSONDepthRefusal(Refusal):
+    """The wire document exceeded its nesting allowance."""
+
+
 class Stopped(Refusal):
     def __init__(self, reason):
         super().__init__(reason, "stopped")
@@ -157,13 +161,16 @@ def decode(raw, *, max_depth=JSON_DEPTH):
         pending = [(data, 1)]
         while pending:
             value, depth = pending.pop()
-            require(depth <= max_depth, "JSON depth ceiling")
+            if depth > max_depth:
+                raise JSONDepthRefusal("JSON depth ceiling", "malformed")
             if isinstance(value, dict):
                 pending.extend((v, depth + 1) for v in value.values())
             elif isinstance(value, list):
                 pending.extend((v, depth + 1) for v in value)
         return data
-    except (UnicodeError, ValueError, RecursionError) as error:
+    except RecursionError as error:
+        raise JSONDepthRefusal(f"invalid JSON: {error}", "malformed") from error
+    except ValueError as error:
         if isinstance(error, Refusal):
             raise
         raise Refusal(f"invalid JSON: {error}", "malformed") from error
