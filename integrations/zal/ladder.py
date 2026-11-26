@@ -568,8 +568,15 @@ def _number_hooks():
     return {"parse_int": parse_int, "parse_float": parse_float, "parse_constant": parse_constant}
 
 
+def _file_json(path):
+    try:
+        return json.loads(Path(path).read_text(), **_number_hooks())
+    except RecursionError as error:
+        raise Refusal('context: JSON nests too deeply') from error
+
+
 def load(path):
-    return Context.from_data(json.loads(Path(path).read_text(), **_number_hooks()))
+    return Context.from_data(_file_json(path))
 
 
 def expand(n, ctx, stack=(), derived=True):
@@ -1745,7 +1752,7 @@ def fixture_text(n,ctx,fixture):
 
 
 def file_theory(path):
-    name=json.loads(Path(path).read_text(),**_number_hooks()).get('theory')
+    name=_file_json(path).get('theory')
     if not isinstance(name,str) or not name:
         raise Refusal('unsupported-theory: '+str(name))
     return name

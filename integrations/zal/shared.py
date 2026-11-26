@@ -47,7 +47,11 @@ class SharedWorkspace:
             raw = stream.read(MAX_SNAPSHOT + 1)
         if len(raw) > MAX_SNAPSHOT:
             raise Refusal("Shared workspace exceeds32MiB")
-        saved = json.loads(raw)
+        try:
+            saved = json.loads(raw)
+        except RecursionError as error:
+            # MCP clients already read "nested too deeply" for this workspace.
+            raise Refusal("Shared workspace JSON is nested too deeply") from error
         if isinstance(saved, dict) and set(saved) == {"schema", "session"} and saved["schema"] == "zal/shared-workspace/2":
             from extended_review import Session as ExtendedSession
             return ExtendedSession.restore(saved["session"])

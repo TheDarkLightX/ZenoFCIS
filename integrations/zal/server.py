@@ -386,4 +386,10 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--workspace", type=Path, help="Use an existing terminal/MCP shared workspace")
     options = parser.parse_args()
-    serve(options.source.read_text(), Path.cwd(), options.port, options.workspace)
+    try:
+        serve(options.source.read_text(), Path.cwd(), options.port, options.workspace)
+    except Refusal as error:
+        # A refused shared store stops the launcher before it listens, as run.py ui reports it.
+        import sys
+        print(json.dumps({"status": "refused", "diagnostic": str(error), "authority": "none"}), file=sys.stderr)
+        raise SystemExit(2)

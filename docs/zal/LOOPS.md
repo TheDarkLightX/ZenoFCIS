@@ -426,8 +426,10 @@ consumes instantiated candidates; it does not interpret an idiom library.
 With `--zal MODEL.zal`, lines may instead contain profile-2 `invariant` or
 `require` statements, for example `require authorized_change: accepted => authorized;`
 when the model declares `authorized`. The model and contract must share the
-lowering vocabulary; otherwise the model is refused with exit 2 and no output
-is written. The shared profile-2 syntax lowering produces the laws;
+lowering vocabulary. A `--zal` model that exceeds the source allowance, fails
+to parse, or lacks the contract's profile-2 lowering fields and variants is
+refused with exit 2 before any output is written. The shared profile-2 syntax
+lowering produces the laws;
 no Python model check decides whether a proposal is true. Each statement's ZAL
 text, lowered laws and existing controlled-English reading stay together.
 One requirement may lower to separate accept and reject laws; it is judged
