@@ -60,10 +60,11 @@ FIXTURES = {
 }
 # Rows whose reader checks an allowlist schema and prints the refusal's text: on the wrong top-level type the
 # schema itself must refuse, so the refusal names it, before any later check or native call could. (Capture prints
-# reason codes only; its row is checked by exit, output and the absence of a traceback.)
+# reason codes only, and the app bindings' field checks name a refusal the schema decides; those rows are checked
+# by exit, output and the absence of a traceback.)
 SCHEMA_REFUSAL = 'expected object, got array'
 SCHEMA_ROWS = frozenset({
-    'effect-app-plan', 'effect-app-export', 'app-effects-plan', 'app-effects-export', 'app-profile', 'coverage-policy',
+    'coverage-policy',
     'lift-policy', 'lift-reading-policy', 'ui-workspace', 'ladder-render', 'ladder-lower', 'ladder-parse-context',
     'ladder-same-left', 'ladder-same-right', 'ladder-find-subject', 'ladder-find-corpus', 'terminal-review-workspace', 'workspace-export', 'workspace-verify', 'mcp-workspace', 'server-workspace',
     'terminal-loop-policy', 'observations-game', 'observations-relational',

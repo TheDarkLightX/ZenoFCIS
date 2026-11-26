@@ -1,0 +1,10 @@
+{
+  "failures": [
+    "refusal wrote language_session/blobs/37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570, language_session/blobs/96ba8ae0b0a324bf871326a52a824f4f2dab391a7bda8a421f3ba596739ef032, language_session/runs/nested/, language_session/runs/nested/admission.json, language_session/runs/nested/failure.json, language_session/runs/nested/language.json, language_session/runs/nested/results.json, language_session/state.json"
+  ],
+  "mutation": "size-below-cap",
+  "payload_base64": "W10=",
+  "route": "language-revise-candidate-file",
+  "schema": "zal/route-fuzz-regression/1",
+  "seed": 15
+}

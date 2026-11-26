@@ -1,0 +1,12 @@
+{
+  "failures": [
+    "traceback",
+    "exit 1, documented 2",
+    "missing refusal output"
+  ],
+  "mutation": "depth-above-bound",
+  "payload_base64": "W10=",
+  "route": "relational-vendor-adapter-context",
+  "schema": "zal/route-fuzz-regression/1",
+  "seed": 15
+}
