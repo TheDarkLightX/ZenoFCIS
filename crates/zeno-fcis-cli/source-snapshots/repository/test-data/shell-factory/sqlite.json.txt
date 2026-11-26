@@ -1,62 +1,62 @@
 {
   "authoring_sources": {
     "integrations/zal/adt.py": "061c048cb0ed7aa9683ea39e47e0fcf9aa6def7794d6acebdd3d467e28ae77f5",
-    "integrations/zal/behavior.py": "0802d62f67a1c1ac91279304c8dce1c3c2178f26bfa8ec2d06d5387d5183ff0a",
+    "integrations/zal/behavior.py": "43ea478b1296056004ab15dc9775e7b12ffb41473e7c69cad37d55a6186d0fc0",
     "integrations/zal/constructs.py": "a4e8394b2107679a4d16d84c8929c5c3fc14f451d6781ffff6cadcf24247a3f1",
     "integrations/zal/effects.py": "aa411cd0ba4d0fda259895bebb27c846cf469373f3d8114b1e313eec89d8812d"
   },
   "checks": {
     "common-model": {
       "exit": 0,
-      "log_sha256": "7fc979d0649028b0342bc4646c64fdea4ccfab773ac3743c52ed8ac494ab2f23"
+      "log_sha256": "8d8ab5e972ea5554e5f1b1c0ab7341c7b102777a6ea4f49ead3a9147be50d7dd"
     },
     "exclusive-external-refusal": {
       "exit": 0,
-      "log_sha256": "74cfa0823ad0b52f9e9ec625476d3c68f14050c6d886706d93c42f9efcb646e8"
+      "log_sha256": "1ce3f5187a489e9a041962c26224c8fa7c1168ac0cf12ef08a8f26a8c48e5de0"
     },
     "exclusive-reopen-restored": {
       "exit": 0,
-      "log_sha256": "f3607402be9e9752f9ae0a1493b89cc17535dac15599d627d010b755299ba03a"
+      "log_sha256": "8db0fd7ad2d2258956c448d5d45b978751d0f3eacfaf4b1354b858b4261215ea"
     },
     "foreign-publication-restored": {
       "exit": 0,
-      "log_sha256": "a3c48857b34448d57a50efb4bdfe597a3f3c1f4cb324b95c0f302185ec907ebf"
+      "log_sha256": "d2b4c1b5a2bfbf7660403556d6513a665c1b0254ed1d0819ea4ea9314396e613"
     },
     "generated-journey": {
       "exit": 0,
-      "log_sha256": "47a2cab622c8bfa55dfb485eba737de61b370e38e93ac0cdb7decd171ba2eed1"
+      "log_sha256": "abde61ceb5f6c8c03e9c314aa246ea47baa59d109c848319e1a7e92ddd929ac0"
     },
     "independent-protocol": {
       "exit": 0,
-      "log_sha256": "905f3013d3a65cea3d67e844fe571fede833445c90ad0f1dabbf5f61e229336a"
+      "log_sha256": "fad0aff380e7d16debdf11a0daf0a5c090575d25f8dabbfe31abd0ad1f3af0e7"
     },
     "ingress-dependencies": {
       "exit": 0,
-      "log_sha256": "c81e7c1cd22c102b9b4d0f9a1d7439f9e308d7c0aa6ce1924c35e32087028604"
+      "log_sha256": "d9f52caf8a0ddb42c8bd68d0cc39db2177b0fee7025ee50667a234dbb9c29a10"
     },
     "ingress-durable": {
       "exit": 0,
-      "log_sha256": "4ed3816814d11e99642ea3d2c75dccd261d37f6e8d7d94c865c493b1e4d941b8"
+      "log_sha256": "3143ea26a487223eaab4b38b2d7f7c3267fa1e7422365bde9397c48d82097885"
     },
     "ingress-recovery": {
       "exit": 0,
-      "log_sha256": "286495fde97f6a6b602af605c357b0867b1cef28b6d1d2da0e862777b637a335"
+      "log_sha256": "6972f2d727440340851e150d1d71fa83755152a4ca229a4f1e413675214d170a"
     },
     "missing-pending-restored": {
       "exit": 0,
-      "log_sha256": "29540bee1e54bec5129526f720841c7b936e98261f401aeaed8a5151b6585d73"
+      "log_sha256": "84db7a1bf90529f6bba67382075cc9fba39d65fbd517559e7db84d9aa5e0b126"
     },
     "production-boundaries": {
       "exit": 0,
-      "log_sha256": "0fcf4dc45803d888de0e4fbef3e7bef18d1f210c6a64114a07260e09602966d9"
+      "log_sha256": "bdae3409a0dab13d2702a14f852788a663cb6c2efd50ce2a86f8ae4f8851d97e"
     },
     "publication-binding": {
       "exit": 0,
-      "log_sha256": "28726582596260069db438c7b758dd8db58189692d7f82b0eaee2e7efc0b323c"
+      "log_sha256": "8e4304d30c2618be0ffb195e240d697d905f55d8be43fcbc9313205684defffb"
     },
     "store-identity": {
       "exit": 0,
-      "log_sha256": "3775c8e636166eb63d48797f1cf2f7885f25d9963197f00e24bebb55298d4d82"
+      "log_sha256": "5ccdb9e85edbe8c1a2f16b1cc774076b9e343c5c62c920e55535c65784b26ca4"
     }
   },
   "configuration": {
