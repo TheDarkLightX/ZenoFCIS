@@ -11,7 +11,7 @@
     {
       "family": "reservation-pool",
       "instance": "components/pool/core-instance.json",
-      "instance_sha256": "140bc25e69ffc1dc0b015f7df4f4fc506a8940dc83d877e45ccc4460163abcbc",
+      "instance_sha256": "e255b2a7d55e5e3ee5e5f6a7de6f9f7f043fe15b57403dc9c423ef3ab45bef59",
       "local_evidence": "Identified; replay required",
       "name": "pool",
       "owns_fields": [
@@ -40,7 +40,7 @@
     {
       "family": "idempotency-slot",
       "instance": "components/memo/core-instance.json",
-      "instance_sha256": "d50437b51a57cbd924bbeb9d84b436b0e50fa1d5a2ec61f8164734dc964fc71a",
+      "instance_sha256": "ef9ff3326635c331b1f63192345fd20401850e6d965c9504719fdf9457d923dc",
       "local_evidence": "Identified; replay required",
       "name": "memo",
       "owns_fields": [
@@ -69,7 +69,7 @@
     {
       "family": "finite-phase-machine",
       "instance": "components/phase/core-instance.json",
-      "instance_sha256": "f8b051a1a820a6109ef1112519269edfd9d63d1668aa89db532d4a2857041291",
+      "instance_sha256": "e6c66fcbf1b0d41f89f9134dc550081550e71177a50926587d63beae85dd410e",
       "local_evidence": "Identified; replay required",
       "name": "phase",
       "owns_fields": [

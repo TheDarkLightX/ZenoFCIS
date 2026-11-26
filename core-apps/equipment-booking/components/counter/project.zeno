@@ -35,5 +35,5 @@ law 541 acceptance_eligibility on accept = (((true) && !(context.102.130 == 0)) 
 law 542 no_committed_failure on failure = false;
 // Core seed bounded-counter/1; parameters {"C": 2}.
 // Instance source-set SHA256 89b0b6bce248b1aede09d92fe786aefdde2307d66a01a4a134216afab89eb39a.
-// Family proof reference: Identified finite certificate in bound source tree core-components/proofs/bounded-counter.json SHA256 e83b3c421a65ef1040926362029c2bb9378d54cd7a2bdd76ff0ef48338b6c16b; replay required; no KernelChecked claim.
+// Family proof reference: Identified finite certificate in bound source tree core-components/proofs/bounded-counter.json SHA256 d8bd6ec9440a6b8051bfd39bb1220f683e2b2a102f2cb89f85526d20b2fb2b78; replay required; no KernelChecked claim.
 // Qualification procedure: tools/check_core_components.py in the source tree.
